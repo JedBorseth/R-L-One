@@ -114,3 +114,35 @@ test("the PO order book takes acknowledgements and expected values; PO reports e
   ).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("row").filter({ hasText: line })).toContainText("200.00");
 });
+
+test("orders due analysis sums what is due by machine and lists the deliveries behind it", async ({
+  page,
+  request,
+}) => {
+  const job = await newJob(request);
+
+  await page.goto(`/reports/orders-due?customer=${job.code}&by=machine`);
+  await expect(page.getByRole("heading", { name: "Orders due", level: 1 })).toBeVisible();
+  const summary = page.getByRole("table", { name: "Orders due summary" });
+  const machineRow = summary.getByRole("row").filter({ hasText: job.machineCode });
+  await expect(machineRow).toBeVisible({ timeout: 30_000 });
+  await expect(machineRow).toContainText("1,000");
+  const deliveries = page.getByRole("table", { name: "Deliveries due" });
+  await expect(deliveries.getByRole("row").filter({ hasText: `PO-${job.code}` })).toContainText(
+    `ZZ Print ${job.code}`,
+  );
+
+  // Value instead of quantity: 1,000 at 1.50.
+  await page.getByRole("radio", { name: "Value" }).click();
+  await expect(machineRow).toContainText("1,500.00");
+
+  // By customer, picking the customer's row lists its deliveries only.
+  await page.getByRole("radio", { name: "Customer" }).click();
+  await summary.getByRole("button", { name: `${job.code} ZZ Print ${job.code}` }).click();
+  await expect(
+    page.getByRole("heading", { name: new RegExp(`Deliveries due · ${job.code}`) }),
+  ).toBeVisible();
+  const csv = await downloadCsv(page);
+  expect(csv.name).toMatch(/^orders-due-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(csv.text).toContain(`,${job.orderNo}/1,${job.code},ZZ Print ${job.code},PO-${job.code},`);
+});

@@ -1,20 +1,26 @@
 import { AccessRpcs } from "./Access.ts";
 import { CallOffRpcs } from "./CallOff.ts";
+import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
+import { FinanceRpcs } from "./Finance.ts";
 import { FloorRpcs } from "./Floor.ts";
+import { FreightRpcs } from "./Freight.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { KitRpcs } from "./Kit.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
+import { CustomerRequestRpcs, PortalRequestRpcs } from "./PortalRequest.ts";
+import { PriceChangeRpcs, SpecDeletionRpcs } from "./PriceChange.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
+import { PurchaseInvoiceRpcs } from "./PurchaseInvoice.ts";
 import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
 import { QuoteRpcs } from "./Quote.ts";
@@ -23,12 +29,15 @@ import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SearchRpcs } from "./Search.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { SpecCostingRpcs } from "./SpecCosting.ts";
+import { SpecialExportRpcs } from "./SpecialExports.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockReportRpcs } from "./StockReport.ts";
 import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
+import { SupplierRequestRpcs } from "./SupplierRequest.ts";
+import { SupplierReturnRpcs } from "./SupplierReturn.ts";
 import { ToolingRpcs } from "./Tooling.ts";
 import { TransportSetupRpcs } from "./Transport.ts";
 import { TripRpcs } from "./Trip.ts";
@@ -38,7 +47,8 @@ import { TripRpcs } from "./Trip.ts";
  * one. Both sides import it; one Schema codec round-trips every value over the wire.
  * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
  * `.middleware(Authentication)`; only groups meant for customers leave it off
- * (`OrderStatusRpcs`, the order-status links).
+ * (`OrderStatusRpcs`, the order-status links, and `PortalRequestRpcs`, the requests sent
+ * through them).
  * RPC_PERMISSIONS (RpcPermissions.ts) names the permission each staff RPC needs.
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
@@ -53,6 +63,8 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   ProductionPlanRpcs,
   ProductionReportRpcs,
   PurchasingRpcs,
+  SupplierReturnRpcs,
+  PurchaseInvoiceRpcs,
   StockRpcs,
   StocktakeRpcs,
   StockReportRpcs,
@@ -64,6 +76,8 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SummaryRpcs,
   StatusLinkRpcs,
   OrderStatusRpcs,
+  PortalRequestRpcs,
+  CustomerRequestRpcs,
   AccessRpcs,
   KitRpcs,
   OutworkRpcs,
@@ -73,7 +87,14 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SearchRpcs,
   TransportSetupRpcs,
   TripRpcs,
+  CollectionTripRpcs,
   DeliveryScheduleRpcs,
   DriverRpcs,
   SpecCostingRpcs,
+  SpecialExportRpcs,
+  FreightRpcs,
+  PriceChangeRpcs,
+  SpecDeletionRpcs,
+  FinanceRpcs,
+  SupplierRequestRpcs,
 );

@@ -82,6 +82,16 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
   the token is not sent to sites it links to.
+- **Requests** (OrderlineBOX `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
+  created to take requests. Its page then lets the customer ask for a quote, or for a repeat of
+  one of their items that has been ordered before, and lists their requests with status and
+  staff's reply (`PortalRequestRpcs`, no middleware, `apps/server/src/portal-requests/`). The
+  token is the only key: every read and write is filtered by the link's customer, a customer
+  code in the payload is ignored, and an item that isn't theirs is refused. Every field has a
+  length cap in the contract and the table, quantities are whole numbers up to ten million, a
+  quote asks for one to six, and at most 25 requests wait per customer. Nothing is raised by
+  itself: staff accept a request on Customer requests (`CustomerRequestRpcs`, behind the
+  middleware), which starts a quote or enters the order under the usual rules, or decline it.
 
 ## Roles and permissions
 
@@ -97,7 +107,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
-| Accounts | create invoices, issue and post them, credit notes and voids; see prices and costs |
+| Accounts | create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
 | Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
 
@@ -170,6 +180,10 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   version went out at are blanked too.)
 - **Samples** (`listSpecSamples`): no "requested by" or "replied by", which are usually the
   customer's people, and notes without phone numbers or emails.
+- **Exports** (`exportCustomerContacts`, `exportMarketingContacts`): refused with
+  `Forbidden { permission: "contacts.view" }`, since the file is nothing but contact details;
+  the Exports screen hides them. A list's Export CSV button writes only the rows the list
+  already shows, blanked as on screen.
 
 The customer, contact, delivery address and CRM calls need `sales.view`, which Shop floor
 doesn't hold, and the ⌘K search indexes contact details only for kinds that need it.

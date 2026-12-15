@@ -9,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -140,6 +141,7 @@ function LinkRow({ link, canRevoke }: { readonly link: StatusLink; readonly canR
           <LinkIcon className="text-muted-foreground size-3.5 shrink-0" />
           <span className="truncate font-mono text-[12.5px]">/s/{link.tokenHint}…</span>
           <StatusBadge tone={stateTone[link.state]}>{stateLabel[link.state]}</StatusBadge>
+          {link.allowRequests && <StatusBadge tone="info">Takes requests</StatusBadge>}
         </span>
         {link.state === "active" && canRevoke && (
           <Button
@@ -185,6 +187,7 @@ function CreateLinkDialog({
 }) {
   const create = useAtomSet(createStatusLinkAtom, { mode: "promiseExit" });
   const [expiry, setExpiry] = useState<string>("90");
+  const [allowRequests, setAllowRequests] = useState(false);
   const [pending, setPending] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -194,6 +197,7 @@ function CreateLinkDialog({
     if (!next) {
       setUrl(null);
       setCopied(false);
+      setAllowRequests(false);
     }
   };
 
@@ -204,6 +208,7 @@ function CreateLinkDialog({
       payload: {
         ...scope,
         ...(days !== null ? { expiresOn: addDays(todayIso(), days) as IsoDate } : {}),
+        ...(allowRequests ? { allowRequests: true } : {}),
       },
       reactivityKeys: [statusLinksKey],
     });
@@ -266,6 +271,24 @@ function CreateLinkDialog({
                 </SelectContent>
               </Select>
             </div>
+            {scope.customerCode !== undefined && (
+              <div className="flex items-start gap-2.5">
+                <Checkbox
+                  id="status-link-requests"
+                  checked={allowRequests}
+                  onCheckedChange={(next) => setAllowRequests(next === true)}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-0.5">
+                  <Label htmlFor="status-link-requests">Let them send requests</Label>
+                  <p className="text-muted-foreground text-xs">
+                    The customer can ask for a quote, or to repeat an item they have ordered before,
+                    from the page. Requests wait on Customer requests for someone to accept or
+                    decline them.
+                  </p>
+                </div>
+              </div>
+            )}
             <DialogFooter>
               <Button variant="outline" onClick={() => close(false)} disabled={pending}>
                 Cancel

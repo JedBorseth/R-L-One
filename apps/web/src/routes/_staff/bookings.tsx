@@ -1,11 +1,14 @@
 import type { IsoDate, MachineJob, ProductionBooking } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ListChecksIcon } from "lucide-react";
 import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { productionKey } from "@/rpc/production";
@@ -138,6 +141,7 @@ function MachineJobs({
 }
 
 function BookingsPage() {
+  const { canCall } = useAccess();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -156,6 +160,16 @@ function BookingsPage() {
     <Page
       title="Production bookings"
       description="Good, scrap and time booked against job operations; pick a machine for its outstanding jobs."
+      actions={
+        canCall("bookProductionBatch") ? (
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/bookings/batch">
+              <ListChecksIcon />
+              Batch bookings
+            </Link>
+          </Button>
+        ) : undefined
+      }
     >
       {search.machine && /^[A-Z0-9]{1,6}$/.test(search.machine) && (
         <MachineJobs

@@ -136,6 +136,16 @@ export const OutsideProcessAttributes = Schema.Struct({
   expenseCodes: Schema.optionalKey(Schema.Array(TrimmedText).check(Schema.isMaxLength(3))),
 });
 
+/**
+ * A CRM task type: OrderlineBOX's "Initial Default Task?" (`defaulttask`). The task type
+ * marked so is the one raised to follow a quote up when it is sent (`QuoteRepo.raiseFollowUp`);
+ * at most one is marked, and marking one clears the others. With none marked, the follow-up
+ * takes the task type in the quoting settings.
+ */
+export const CrmTaskTypeAttributes = Schema.Struct({
+  defaultTask: Schema.optionalKey(Schema.Boolean),
+});
+
 /** The kinds where exactly one active code is the default (`isDefault`). */
 export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = ["warehouse", "cost_centre"];
 
@@ -173,6 +183,8 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return OperationCodeAttributes;
     case "outside_process":
       return OutsideProcessAttributes;
+    case "crm_task_type":
+      return CrmTaskTypeAttributes;
     default:
       return LooseAttributes;
   }
@@ -235,6 +247,29 @@ export const UpsertOutsideProcessContractInput = Schema.Struct({
 });
 export type UpsertOutsideProcessContractInput = typeof UpsertOutsideProcessContractInput.Type;
 
+/** The most days a lead time may be. */
+export const MAX_LEAD_DAYS = 365;
+
+const LeadDays = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_LEAD_DAYS }));
+
+/**
+ * Lead times (OrderlineBOX PCKs014), kept with the system parameters: the days added to today
+ * to propose the due date of a new sales order line (`salesDays`) and of a purchase order line
+ * entered without one (`purchaseDays`). 0 proposes nothing, as at RL Packaging.
+ */
+export class LeadTimes extends Schema.Class<LeadTimes>("LeadTimes")({
+  salesDays: Schema.Int,
+  purchaseDays: Schema.Int,
+  updatedAt: Schema.Date,
+}) {}
+
+/** `from` plus `days` calendar days, as an ISO date. */
+export const addLeadDays = (from: string, days: number): string => {
+  const d = new Date(`${from}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
 export class ReferenceRpcs extends RpcGroup.make(
   /** Codes of one kind by sort order, active only unless `includeInactive`. */
   Rpc.make("listReferenceCodes", {
@@ -285,6 +320,13 @@ export class ReferenceRpcs extends RpcGroup.make(
     payload: { processCode: Code, supplierCode: AccountCode },
     success: Schema.Void,
     error: NotFound,
+  }),
+  Rpc.make("getLeadTimes", {
+    success: LeadTimes,
+  }),
+  Rpc.make("setLeadTimes", {
+    payload: { salesDays: LeadDays, purchaseDays: LeadDays },
+    success: LeadTimes,
   }),
   Rpc.make("listNumberSequences", {
     success: Schema.Array(NumberSequence),

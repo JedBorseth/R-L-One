@@ -1,6 +1,7 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
   OrderStatusRpcs,
+  PortalRequestRpcs,
   permissionsFor,
   RlOneRpcs,
   ROLES,
@@ -47,8 +48,11 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
   (it) => {
     describe("enforcement", () => {
       it("names a permission for every staff RPC", () => {
-        // The customers' order-status group has no sign-in, so no permission.
-        const customer = new Set(OrderStatusRpcs.requests.keys());
+        // The customers' order-status and request groups have no sign-in, so no permission.
+        const customer = new Set([
+          ...OrderStatusRpcs.requests.keys(),
+          ...PortalRequestRpcs.requests.keys(),
+        ]);
         const missing = [...RlOneRpcs.requests.keys()].filter(
           (name) => !customer.has(name) && !(name in RPC_PERMISSIONS),
         );
@@ -210,6 +214,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             defaultLocationCode: null,
             salesCoordinatorCode: null,
             printImmediately: false,
+            listPageSize: null,
             accessHours: null,
           });
 
@@ -219,6 +224,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
               defaultLocationCode: location,
               salesCoordinatorCode: coordinator,
               printImmediately: true,
+              listPageSize: 50,
               accessHours: { from: "22:00", until: "06:30" },
             })
             .pipe(as(admin));
@@ -226,11 +232,23 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             defaultLocationCode: location,
             salesCoordinatorCode: coordinator,
             printImmediately: true,
+            listPageSize: 50,
             accessHours: { from: "22:00", until: "06:30" },
           });
           // The user reads their own; only admins read or change anyone's.
           const mine = yield* client.getMyPreferences().pipe(as(user));
-          expect(mine.printImmediately).toBe(true);
+          expect(mine).toMatchObject({ printImmediately: true, listPageSize: 50 });
+          // Saving without a page size keeps it.
+          const kept = yield* client
+            .setStaffPreferences({
+              userId: user.id,
+              defaultLocationCode: location,
+              salesCoordinatorCode: coordinator,
+              printImmediately: false,
+              accessHours: { from: "22:00", until: "06:30" },
+            })
+            .pipe(as(admin));
+          expect(kept.listPageSize).toBe(50);
           const refused = yield* client
             .getStaffPreferences({ userId: admin.id })
             .pipe(as(user), Effect.flip);

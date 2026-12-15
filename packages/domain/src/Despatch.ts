@@ -18,6 +18,7 @@ import {
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
 import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput, StopDelivery } from "./Delivery.ts";
+import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { despatchStatuses } from "./literals.ts";
 
@@ -101,6 +102,18 @@ export const DespatchableLine = Schema.Struct({
   exactQty: Schema.Boolean,
   /** The item's pallet type (a `pallet_type` code); null when its spec gives none. */
   palletTypeCode: Schema.NullOr(Schema.String),
+  /**
+   * The open draft despatch note this row is on (the same order line and call-off), if any:
+   * its note is printed for picking but not yet confirmed.
+   */
+  draftNo: Schema.NullOr(RowId),
+  /**
+   * The back-to-back PO whose supplier delivers this line straight to the customer, so it can
+   * be despatched with no stock (`dropShip`); null when there is none.
+   */
+  dropShipPoNo: Schema.NullOr(RowId),
+  /** The planned trip the order line is on, if any (`planOrderLines`). */
+  tripNo: Schema.NullOr(RowId),
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -112,8 +125,18 @@ export const ListDespatchableLinesPayload = Schema.Struct({
   dueTo: Schema.optionalKey(IsoDate),
   /** Lines whose order delivers to this address; null for the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
-  /** Also list lines with no stock to ship. Default false. */
+  /**
+   * Also list lines with no stock to ship. Default false. Lines a supplier delivers direct
+   * (`dropShipPoNo`) are listed either way.
+   */
   includeWithoutStock: Schema.optionalKey(Schema.Boolean),
+  /** Only the order lines planned on this trip. */
+  tripNo: Schema.optionalKey(RowId),
+  /**
+   * The delivery requirements' report type: true lists only rows on an open draft despatch
+   * note (despatch not confirmed), false only rows on none (despatch note not printed).
+   */
+  onDraft: Schema.optionalKey(Schema.Boolean),
   ...Paging,
 });
 export type ListDespatchableLinesPayload = typeof ListDespatchableLinesPayload.Type;
@@ -140,6 +163,11 @@ export const DespatchLineInput = Schema.Struct({
   pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
   /** How many pallets the line went on (`nopallets`). */
   palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /**
+   * The supplier ships it straight to the customer (a back-to-back despatch): no stock is
+   * taken. Only for a line bought on a back-to-back PO that delivers to the customer.
+   */
+  dropShip: Schema.optionalKey(Schema.Boolean),
 });
 export type DespatchLineInput = typeof DespatchLineInput.Type;
 
@@ -196,6 +224,16 @@ export const CreateDespatchPayload = Schema.Struct({
   palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** A retried request with the same key returns the despatch already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * The freight line its invoice bills. Omit to add the freight the freight settings give
+   * (none while the method is "No automatic freight"); null adds none.
+   */
+  freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
+  /**
+   * The trip whose drops this despatches (OrderlineBOX's `trip`): the BOL goes on it as its
+   * last stop. The trip must still be planned and the despatch go on our own truck.
+   */
+  tripNo: Schema.optionalKey(RowId),
   lines: Schema.Array(DespatchLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateDespatchPayload = typeof CreateDespatchPayload.Type;
@@ -231,6 +269,8 @@ export const DespatchLine = Schema.Struct({
   pallets: Schema.Array(DespatchPallet),
   /** How many pallets the line went on; null when not recorded. */
   palletCount: Schema.NullOr(Schema.Int),
+  /** The supplier shipped it straight to the customer: no stock was taken. */
+  dropShip: Schema.Boolean,
 });
 export type DespatchLine = typeof DespatchLine.Type;
 
@@ -349,6 +389,8 @@ export const DespatchDetail = Schema.Struct({
   proofOfDelivery: Schema.NullOr(ProofOfDelivery),
   /** The driver's record of the delivery, from driver mode; null until then. */
   delivery: Schema.NullOr(StopDelivery),
+  /** The freight line its invoice bills; null when there is none (docs/transport.md). */
+  freight: Schema.NullOr(FreightLine),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
@@ -377,6 +419,16 @@ export const SetDespatchDeliveryPayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
+
+/**
+ * Change or remove a despatch's freight line while its invoice is pending. Omit `freight` to
+ * work it out again from the freight settings; null removes it.
+ */
+export const SetDespatchFreightPayload = Schema.Struct({
+  despatchNo: RowId,
+  freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
+});
+export type SetDespatchFreightPayload = typeof SetDespatchFreightPayload.Type;
 
 /** Despatched before, on or after the date it was due. */
 export const DespatchTiming = Schema.Literals(["early", "on_time", "late"]);
@@ -465,9 +517,162 @@ export const OrderNote = Schema.Struct({
 });
 export type OrderNote = typeof OrderNote.Type;
 
+/* Draft despatch notes (OrderlineBOX PCKt027 / PCKt028) ---------------------------------- */
+
+/** Draft note number, 1 on (apart from BOLs). */
+export const DraftNo = RowId;
+
+export const DraftDespatchStatus = Schema.Literals(["open", "confirmed", "cancelled"]);
+export type DraftDespatchStatus = typeof DraftDespatchStatus.Type;
+
+/** A line of a draft: what is to ship against one order line, without choosing pallets. */
+export const DraftDespatchLineInput = Schema.Struct({
+  salesOrderLineId: RowId,
+  quantity: Positive,
+  /** Close the order line on confirming even if less than outstanding ships. */
+  completeLine: Schema.optionalKey(Schema.Boolean),
+  /** As on `createDespatch`: omit for the earliest instalment owed, null for none. */
+  callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
+  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** The supplier ships it straight to the customer (back-to-back). */
+  dropShip: Schema.optionalKey(Schema.Boolean),
+});
+export type DraftDespatchLineInput = typeof DraftDespatchLineInput.Type;
+
+/**
+ * Prepare a despatch for the warehouse to pick and load: the same header and lines as
+ * `createDespatch`, saved without taking stock or raising the invoice. Each order line (or
+ * call-off instalment) is on one open draft at most.
+ */
+export const CreateDraftDespatchPayload = Schema.Struct({
+  customerCode: AccountCode,
+  deliveryAddressId: Schema.optionalKey(RowId),
+  moveOrdersToAddress: Schema.optionalKey(Schema.Boolean),
+  /** The day it is to go. Defaults to today. */
+  despatchDate: Schema.optionalKey(IsoDate),
+  narrative: Schema.optionalKey(Schema.String),
+  haulier: Schema.optionalKey(Schema.String),
+  ...DeliveryTermsInput,
+  blind: Schema.optionalKey(Schema.Boolean),
+  grossWeight: Schema.optionalKey(NonNegative),
+  netWeight: Schema.optionalKey(NonNegative),
+  volume: Schema.optionalKey(NonNegative),
+  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
+  /** The trip whose drops it prepares; the BOL joins the trip when the draft is confirmed. */
+  tripNo: Schema.optionalKey(RowId),
+  lines: Schema.Array(DraftDespatchLineInput).check(Schema.isMinLength(1)),
+});
+export type CreateDraftDespatchPayload = typeof CreateDraftDespatchPayload.Type;
+
+export const DraftDespatchLine = Schema.Struct({
+  salesOrderLineId: RowId,
+  orderNo: RowId,
+  lineNo: RowId,
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  customerRef: Schema.String,
+  description: Schema.String,
+  dueOn: IsoDate,
+  callOffId: Schema.NullOr(RowId),
+  callOffSeq: Schema.NullOr(Schema.Int),
+  callOffReference: Schema.NullOr(Schema.String),
+  /** The quantity no call-off instalment calls off. */
+  unscheduled: Schema.Boolean,
+  quantity: Schema.Number,
+  palletCount: Schema.NullOr(Schema.Int),
+  completeLine: Schema.Boolean,
+  dropShip: Schema.Boolean,
+  /** What the order line still owes now. */
+  outstanding: Schema.Number,
+  /** Stock on the line's job pallets and free pallets of the part now. */
+  inStock: Schema.Number,
+  /** The order line is no longer open (shipped, closed or cancelled since). */
+  closed: Schema.Boolean,
+});
+export type DraftDespatchLine = typeof DraftDespatchLine.Type;
+
+export const DraftDespatchSummary = Schema.Struct({
+  draftNo: DraftNo,
+  status: DraftDespatchStatus,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  deliveryAddressId: Schema.NullOr(RowId),
+  /** The delivery address's name, or "" for the account's own address. */
+  deliverTo: Schema.String,
+  despatchDate: IsoDate,
+  totalQuantity: Schema.Number,
+  lineCount: Schema.Int,
+  palletCount: Schema.NullOr(Schema.Int),
+  tripNo: Schema.NullOr(RowId),
+  /** The BOL it became, once confirmed. */
+  despatchNo: Schema.NullOr(DespatchNo),
+  createdBy: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+});
+export type DraftDespatchSummary = typeof DraftDespatchSummary.Type;
+
+/** As `DespatchDetail`, staff without `contacts.view` get the addresses by name only. */
+export const DraftDespatch = Schema.Struct({
+  ...DraftDespatchSummary.fields,
+  moveOrdersToAddress: Schema.Boolean,
+  narrative: Schema.String,
+  haulier: Schema.String,
+  blind: Schema.Boolean,
+  /** The delivery terms keyed on the draft; the rest are the customer's when confirmed. */
+  deliveryTerms: Schema.Struct(DeliveryTermsInput),
+  grossWeight: Schema.NullOr(Schema.Number),
+  netWeight: Schema.NullOr(Schema.Number),
+  volume: Schema.NullOr(Schema.Number),
+  palletGroups: Schema.Array(PalletGroup),
+  cancelReason: Schema.String,
+  closedAt: Schema.NullOr(Schema.Date),
+  deliveryAddress: Schema.NullOr(DespatchAddress),
+  invoiceAddress: PrintedAddress,
+  deliveryInstructions: Schema.String,
+  lines: Schema.Array(DraftDespatchLine),
+});
+export type DraftDespatch = typeof DraftDespatch.Type;
+
+export const ListDraftDespatchesPayload = Schema.Struct({
+  /** Default `open`. */
+  status: Schema.optionalKey(DraftDespatchStatus),
+  customerCode: Schema.optionalKey(AccountCode),
+  ...Paging,
+});
+export type ListDraftDespatchesPayload = typeof ListDraftDespatchesPayload.Type;
+
+/**
+ * Confirm a draft (PCKt028): make its despatch and invoice with every check `createDespatch`
+ * makes. Lines given replace the draft's quantities and pallets as picked; a draft line left
+ * out does not ship.
+ */
+export const ConfirmDraftDespatchPayload = Schema.Struct({
+  draftNo: DraftNo,
+  /** Defaults to the draft's date. */
+  despatchDate: Schema.optionalKey(IsoDate),
+  /** A BOL number keyed by hand, as on `createDespatch`. */
+  despatchNo: Schema.optionalKey(PositiveInt),
+  lines: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        salesOrderLineId: RowId,
+        quantity: Positive,
+        palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+        completeLine: Schema.optionalKey(Schema.Boolean),
+      }),
+    ).check(Schema.isMinLength(1)),
+  ),
+  grossWeight: Schema.optionalKey(NonNegative),
+  netWeight: Schema.optionalKey(NonNegative),
+  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type ConfirmDraftDespatchPayload = typeof ConfirmDraftDespatchPayload.Type;
+
 /**
  * Despatch notes: what can ship, shipping it (with its invoice), cancelling, printing blind,
- * and the signed proof of delivery; the despatch history line by line; and from the delivery
+ * and the signed proof of delivery; draft notes prepared for picking, then confirmed; the despatch history line by line; and from the delivery
  * requirements, moving due dates and noting orders.
  */
 export class DespatchRpcs extends RpcGroup.make(
@@ -510,6 +715,11 @@ export class DespatchRpcs extends RpcGroup.make(
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  Rpc.make("setDespatchFreight", {
+    payload: SetDespatchFreightPayload,
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
   Rpc.make("uploadProofOfDelivery", {
     payload: UploadProofOfDeliveryPayload,
     success: ProofOfDelivery,
@@ -541,5 +751,35 @@ export class DespatchRpcs extends RpcGroup.make(
     },
     success: OrderNote,
     error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("createDraftDespatch", {
+    payload: CreateDraftDespatchPayload,
+    success: DraftDespatch,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, OverShipment]),
+  }),
+  Rpc.make("listDraftDespatches", {
+    payload: ListDraftDespatchesPayload,
+    success: Schema.Array(DraftDespatchSummary),
+  }),
+  Rpc.make("getDraftDespatch", {
+    payload: { draftNo: DraftNo },
+    success: DraftDespatch,
+    error: NotFound,
+  }),
+  Rpc.make("confirmDraftDespatch", {
+    payload: ConfirmDraftDespatchPayload,
+    success: DespatchDetail,
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      InsufficientStock,
+      OverShipment,
+    ]),
+  }),
+  Rpc.make("cancelDraftDespatch", {
+    payload: { draftNo: DraftNo, reason: Schema.NonEmptyString },
+    success: DraftDespatch,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}

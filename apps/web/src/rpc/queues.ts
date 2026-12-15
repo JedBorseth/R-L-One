@@ -1,6 +1,7 @@
 import type { IsoDate } from "@rl-one/domain";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
+import { customerRequestsKey } from "@/rpc/portal-requests";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
@@ -22,6 +23,7 @@ export const workQueuesQuery = (today: string) =>
     { asOf: today as IsoDate },
     {
       reactivityKeys: [
+        customerRequestsKey,
         quotesKey,
         specsKey,
         salesOrdersKey,

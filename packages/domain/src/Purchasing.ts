@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { CollectionStatus } from "./CollectionTrip.ts";
 import {
   AccountCode,
   Code,
@@ -111,10 +112,19 @@ export const isShortBeyondTolerance = (
  * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
  * than was ordered, or the line was closed more than the tolerance short.
  */
-export const PurchaseFollowUpReason = Schema.Literals(["damaged", "over_received", "short"]);
+/** `returned`: goods sent back to the supplier (`returnToSupplier`), for credit. */
+export const PurchaseFollowUpReason = Schema.Literals([
+  "damaged",
+  "over_received",
+  "short",
+  "returned",
+]);
 export type PurchaseFollowUpReason = typeof PurchaseFollowUpReason.Type;
 
-/** What to ask the supplier: damaged and over-received goods for credit, short the rest. */
+/**
+ * What to ask the supplier: damaged, over-received and returned goods for credit, short the
+ * rest.
+ */
 export const PurchaseFollowUpAction = Schema.Literals(["ask_for_credit", "ask_to_send_rest"]);
 export type PurchaseFollowUpAction = typeof PurchaseFollowUpAction.Type;
 
@@ -244,6 +254,20 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   /** The value of what has been received, at the line's price; `null` without `costs.view`. */
   receivedValue: Schema.NullOr(Schema.Number),
   /**
+   * The supplier invoices matched to the line's receipts (OrderlineBOX `InvNo`, `PCKt008a`),
+   * oldest first.
+   */
+  invoices: Schema.Array(Schema.Struct({ id: RowId, invoiceNo: Schema.String })),
+  /** Quantity on those invoices. */
+  invoicedQty: Schema.Number,
+  /** What the supplier invoiced for the line; `null` without `costs.view`. */
+  invoicedValue: Schema.NullOr(Schema.Number),
+  /**
+   * OrderlineBOX "Inv Comp": the line is complete and every unit received is on a supplier
+   * invoice.
+   */
+  invoiceComplete: Schema.Boolean,
+  /**
    * The customer and spec the line is bought for: through its sales order line or job, the
    * PO's sales order, or the finished part it buys. `null` when it is for no customer.
    */
@@ -271,6 +295,11 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
    * items times the item's blank area on finished parts; `null` when neither is known.
    */
   areaFt2: Schema.NullOr(Schema.Number),
+  /** The collection schedule's status (OrderlineBOX On Order / Ready / Collected / Late). */
+  collectionStatus: CollectionStatus,
+  /** The collection trip the line is on, and that trip's date; null when on none. */
+  collectionTripNo: Schema.NullOr(Schema.Int),
+  collectionTripDate: Schema.NullOr(IsoDate),
 }) {}
 
 /** How order-book lines sort: by due date (no due date last) or by the PO's order date. */
@@ -306,6 +335,17 @@ const purchaseOrderHeaderFields = {
    * %: the supplier's shipping tolerance (`Supplier.boardTolerancePct`, default 10).
    */
   receiptTolerancePct: Schema.Number,
+  /**
+   * When the order was printed for the supplier (marked printed, or marked sent), and by
+   * whom: OrderlineBOX's `orderslocked`. While set the order is locked: its header and lines
+   * cannot be changed until it is unlocked (`unlockPurchaseOrder`, OrderlineBOX PCKs016).
+   * Receiving, completing and cancelling stay open. `null` while not printed.
+   */
+  printedAt: Schema.NullOr(Schema.Date),
+  printedByName: Schema.NullOr(Schema.String),
+  /** The last time the order was unlocked after printing, and by whom; `null` if never. */
+  unlockedAt: Schema.NullOr(Schema.Date),
+  unlockedByName: Schema.NullOr(Schema.String),
 };
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -656,7 +696,10 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
-  /** When the board is wanted: the job's first planned operation, else its due date. */
+  /**
+   * When the board is wanted: the board required date the order was entered with, else the
+   * job's first planned operation, else its due date.
+   */
   requiredBy: IsoDate,
   materialId: RowId,
   grade: Schema.String,
@@ -898,6 +941,8 @@ export class PurchasingRpcs extends RpcGroup.make(
       orderedTo: Schema.optionalKey(IsoDate),
       /** Only open and part-received lines the supplier has not acknowledged. */
       unacknowledgedOnly: Schema.optionalKey(Schema.Boolean),
+      /** Only lines with one of these collection statuses (the collection schedule). */
+      collectionStatuses: Schema.optionalKey(Schema.Array(CollectionStatus)),
       /** Default `due`. */
       sortBy: Schema.optionalKey(PurchaseOrderLineSort),
       ...Paging,
@@ -953,6 +998,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       NotLatestSpecVersion,
     ]),
   }),
+  /** Refused (`InvalidState`) while the order is printed: unlock it first. */
   Rpc.make("updatePurchaseOrder", {
     payload: {
       poNo: PositiveInt,
@@ -965,8 +1011,9 @@ export class PurchasingRpcs extends RpcGroup.make(
       exchangeRate: Schema.optionalKey(Schema.NullOr(Positive)),
     },
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
+  /** Refused (`InvalidState`) while the order is printed: unlock it first. */
   Rpc.make("addPurchaseOrderLine", {
     payload: { poNo: PositiveInt, line: NewPurchaseOrderLine },
     success: PurchaseOrderLine,
@@ -978,6 +1025,7 @@ export class PurchasingRpcs extends RpcGroup.make(
       NotLatestSpecVersion,
     ]),
   }),
+  /** Refused (`InvalidState`) while the order is printed: unlock it first. */
   Rpc.make("updatePurchaseOrderLine", {
     payload: {
       id: RowId,
@@ -1034,6 +1082,79 @@ export class PurchasingRpcs extends RpcGroup.make(
       note: Schema.optionalKey(Schema.String),
     },
     success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Purchase orders to print in one run (OrderlineBOX Board Orders, Batch `PCKp005` and Select
+   * `PCKp045`): the given numbers, or those matching the filters, lowest number first, at most
+   * 100. Cancelled orders are left out.
+   */
+  Rpc.make("listPurchaseOrdersToPrint", {
+    payload: {
+      /** These orders (a selection); the filters below are then ignored. */
+      poNos: Schema.optionalKey(
+        Schema.Array(PositiveInt).pipe(Schema.check(Schema.isMaxLength(100))),
+      ),
+      type: Schema.optionalKey(PurchaseOrderType),
+      supplierCode: Schema.optionalKey(AccountCode),
+      orderedFrom: Schema.optionalKey(IsoDate),
+      orderedTo: Schema.optionalKey(IsoDate),
+      /** Only orders not printed yet (or unlocked since). */
+      unprintedOnly: Schema.optionalKey(Schema.Boolean),
+    },
+    success: Schema.Array(PurchaseOrder),
+  }),
+  /**
+   * Marks orders printed (OrderlineBOX `PCKp005`), which locks them against changes. Orders
+   * already printed keep their first print; cancelled orders are skipped. Returns how many
+   * were marked.
+   */
+  Rpc.make("markPurchaseOrdersPrinted", {
+    payload: {
+      poNos: Schema.Array(PositiveInt).pipe(
+        Schema.check(Schema.isMinLength(1)),
+        Schema.check(Schema.isMaxLength(100)),
+      ),
+    },
+    success: Schema.Struct({ marked: Schema.Int }),
+    error: NotFound,
+  }),
+  /**
+   * Unlocks a printed order so it can be changed again (OrderlineBOX Unlock Printed PO,
+   * `PCKs016`). It counts as not printed until it is printed or sent again.
+   */
+  Rpc.make("unlockPurchaseOrder", {
+    payload: { poNo: PositiveInt },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Old board orders nothing needs any more (OrderlineBOX Delete Board Orders, `PCKs003`):
+   * board PO lines still open with nothing received, ordered before the date, and for no live
+   * sales order (no job or order, or one that is complete or cancelled). Narrowed to the
+   * customers in a code range when given. Oldest first, at most 500.
+   */
+  Rpc.make("listStaleBoardOrderLines", {
+    payload: {
+      orderedBefore: IsoDate,
+      customerFrom: Schema.optionalKey(AccountCode),
+      customerTo: Schema.optionalKey(AccountCode),
+    },
+    success: Schema.Array(PurchaseOrderBookLine),
+  }),
+  /**
+   * Cancels several PO lines at once, each by the rules of `cancelPurchaseOrderLine` (refused
+   * once anything has been received on it). All or nothing; lines already cancelled are left
+   * as they are. Returns how many were cancelled.
+   */
+  Rpc.make("cancelPurchaseOrderLines", {
+    payload: {
+      ids: Schema.Array(RowId).pipe(
+        Schema.check(Schema.isMinLength(1)),
+        Schema.check(Schema.isMaxLength(500)),
+      ),
+    },
+    success: Schema.Struct({ cancelled: Schema.Int }),
     error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("receiveGoods", {

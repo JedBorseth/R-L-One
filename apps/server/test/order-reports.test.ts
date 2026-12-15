@@ -1,5 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, OrderReportRpcs, ProductionRpcs, PurchasingRpcs } from "@rl-one/domain";
+import {
+  type IsoDate,
+  OrderReportRpcs,
+  ProductionRpcs,
+  PurchasingRpcs,
+  summariseOrdersDue,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -328,6 +334,102 @@ layer(TestLive)("order reports", (it) => {
         })
         .pipe(Effect.flip);
       expect(tooLong._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("analyses orders due by week, customer, part and machine (SOPe016)", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const reports = yield* RpcTest.makeClient(OrderReportRpcs);
+      const a = zz("DA");
+      const b = zz("DB");
+      yield* fixtures.customer(a, { name: "ZZ Due Alpha" });
+      yield* fixtures.customer(b, { name: "ZZ Due Beta" });
+      const machine = yield* fixtures.machine();
+      const specA = yield* fixtures.spec(a, { machines: [machine] });
+      const partA = yield* fixtures.finishedPart(specA.specVersionId, a);
+      const specB = yield* fixtures.spec(b);
+      const partB = yield* fixtures.finishedPart(specB.specVersionId, b);
+
+      // asOf is a Wednesday: this week runs to Sunday 2033-03-13.
+      const asOf = "2033-03-09" as IsoDate;
+      const orderA = yield* salesOrder(a, "2033-02-01");
+      // Late, with a job whose first step is done and second is on the machine.
+      const lateLine = yield* orderLine(orderA, 1, partA, "2033-03-01", 250);
+      const woA = orderA * 100 + 1;
+      yield* sql`
+        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+        VALUES (${woA}, ${lateLine}, ${partA}, 1000, '2033-03-01')
+      `.pipe(Effect.orDie);
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code, completed_at)
+        VALUES (${woA}, 10, ${machine}, now()), (${woA}, 20, ${machine}, NULL)
+      `.pipe(Effect.orDie);
+      // Called off in two instalments: one this week, one in the week of 2033-03-21.
+      const calledOff = yield* orderLine(orderA, 2, partA, "2033-03-11");
+      yield* sql`
+        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity, reference)
+        VALUES (${calledOff}, 1, '2033-03-11', 400, 'ZZ-CO1'), (${calledOff}, 2, '2033-03-22', 600, 'ZZ-CO2')
+      `.pipe(Effect.orDie);
+      const orderB = yield* salesOrder(b, "2033-02-01");
+      // Next week, and well after the four weeks.
+      yield* orderLine(orderB, 1, partB, "2033-03-14");
+      yield* orderLine(orderB, 2, partB, "2033-06-01");
+      // Shipped in full: not due.
+      yield* orderLine(orderB, 3, partB, "2033-03-10", 1000);
+
+      const analysis = yield* reports.ordersDueAnalysis({ asOf, customerCode: a });
+      expect(analysis.buckets.map((x) => [x.label, x.from, x.to])).toEqual([
+        ["Late", null, "2033-03-08"],
+        ["This week", "2033-03-09", "2033-03-13"],
+        ["Week of Mar 14", "2033-03-14", "2033-03-20"],
+        ["Week of Mar 21", "2033-03-21", "2033-03-27"],
+        ["Week of Mar 28", "2033-03-28", "2033-04-03"],
+        ["Week of Apr 4", "2033-04-04", "2033-04-10"],
+        ["Later", "2033-04-11", null],
+      ]);
+      expect(
+        analysis.rows.map((r) => [r.lineNo, r.callOffSeq, r.dueOn, r.quantity, r.bucket]),
+      ).toEqual([
+        [1, null, "2033-03-01", 750, 0],
+        [2, 1, "2033-03-11", 400, 1],
+        [2, 2, "2033-03-22", 600, 3],
+      ]);
+      expect(analysis.rows[0]).toMatchObject({
+        customerName: "ZZ Due Alpha",
+        customerPo: "ZZPO1",
+        value: 1500,
+        worksOrderNo: woA,
+        machineCode: machine,
+      });
+      expect(analysis.rows[1]).toMatchObject({ callOffReference: "ZZ-CO1", machineCode: null });
+
+      const both = yield* reports.ordersDueAnalysis({ asOf });
+      const mine = {
+        ...both,
+        rows: both.rows.filter((r) => r.customerCode === a || r.customerCode === b),
+      };
+      expect(mine.rows.filter((r) => r.customerCode === b).map((r) => r.bucket)).toEqual([2, 6]);
+      const byCustomer = summariseOrdersDue(mine, "customer", "value");
+      expect(byCustomer.map((g) => [g.key, g.due, g.total])).toEqual([
+        [b, [0, 0, 2000, 0, 0, 0, 2000], 4000],
+        [a, [1500, 800, 0, 1200, 0, 0, 0], 3500],
+      ]);
+      const byMachine = summariseOrdersDue(mine, "machine", "quantity");
+      expect(byMachine.map((g) => [g.label, g.total])).toEqual([
+        ["No machine", 3000],
+        [expect.stringContaining(machine), 750],
+      ]);
+
+      // Staff without prices.view get quantities only.
+      const blank = yield* reports
+        .ordersDueAnalysis({ asOf, customerCode: a })
+        .pipe(asRoles(["readonly"]));
+      expect(blank.rows.every((r) => r.value === null)).toBe(true);
+      const refused = yield* reports
+        .ordersDueAnalysis({ asOf })
+        .pipe(asRoles(["driver"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "orders.view" });
     }),
   );
 });

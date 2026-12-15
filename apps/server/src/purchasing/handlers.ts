@@ -5,8 +5,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
-import { SalesOrderLive } from "../sales/handlers.ts";
-import { OrderEntry } from "../sales/OrderEntry.ts";
+import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BackToBackOrders } from "./BackToBackOrders.ts";
@@ -41,7 +40,7 @@ export const PurchasingServices = Layer.mergeAll(
 
 /** Back-to-back orders enter a sales order too, through order entry. */
 const BackToBackLive = BackToBackOrders.layer.pipe(
-  Layer.provide(OrderEntry.layer),
+  Layer.provide(OrderEntryLive),
   Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
 );
 
@@ -80,6 +79,23 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
       cancelPurchaseOrder: ({ poNo }) => repo.cancelPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
       recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(withCosts(blankOrder)),
+      listPurchaseOrdersToPrint: (input) =>
+        repo.listToPrint(input).pipe(withCosts(eachOf(blankOrder))),
+      markPurchaseOrdersPrinted: ({ poNos }) =>
+        repo.markPrinted(poNos).pipe(Effect.map((marked) => ({ marked }))),
+      unlockPurchaseOrder: ({ poNo }) => repo.unlock(poNo).pipe(withCosts(blankOrder)),
+      listStaleBoardOrderLines: (input) =>
+        repo
+          .listPurchaseOrderLines({
+            staleBefore: input.orderedBefore,
+            ...(input.customerFrom ? { customerFrom: input.customerFrom } : {}),
+            ...(input.customerTo ? { customerTo: input.customerTo } : {}),
+            sortBy: "ordered",
+            limit: 500,
+          })
+          .pipe(withCosts(eachOf(blankBookLine))),
+      cancelPurchaseOrderLines: ({ ids }) =>
+        repo.cancelLines(ids).pipe(Effect.map((cancelled) => ({ cancelled }))),
       listPurchasableParts: (input) =>
         partPrices.purchasable(input).pipe(withCosts(eachOf(blankPurchasablePart))),
       listSupplierPartPrices: (input) =>

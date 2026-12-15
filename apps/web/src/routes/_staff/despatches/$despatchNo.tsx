@@ -1,7 +1,7 @@
 import type { DespatchLine } from "@rl-one/domain";
 import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CircleSlashIcon, PrinterIcon, TruckIcon } from "lucide-react";
+import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
@@ -9,6 +9,7 @@ import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dial
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
+import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -61,6 +62,8 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const mayChangeDelivery = canCall("setDespatchDelivery");
   const [cancelling, setCancelling] = useState(false);
   const [changingDelivery, setChangingDelivery] = useState(false);
+  const mayChangeFreight = canCall("setDespatchFreight") && prices;
+  const [changingFreight, setChangingFreight] = useState(false);
   const atom = despatchAtom(despatchNo);
   return (
     <QueryView
@@ -77,6 +80,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
     >
       {(d) => {
         const address = d.deliveryAddress;
+        // Freight can change until accounting issues the invoice (docs/transport.md).
+        const freightEditable =
+          mayChangeFreight && d.status === "confirmed" && d.invoiceStatus === "pending";
         return (
           <Page
             title={
@@ -88,6 +94,12 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             actions={
               d.status === "confirmed" && (
                 <div className="flex flex-wrap gap-2">
+                  {freightEditable && (
+                    <Button variant="outline" onClick={() => setChangingFreight(true)}>
+                      <ReceiptIcon />
+                      Change freight
+                    </Button>
+                  )}
                   {mayChangeDelivery && (
                     <Button variant="outline" onClick={() => setChangingDelivery(true)}>
                       <TruckIcon />
@@ -118,6 +130,13 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 despatch={d}
                 open={changingDelivery}
                 onOpenChange={setChangingDelivery}
+              />
+            )}
+            {freightEditable && (
+              <DespatchFreightDialog
+                despatch={d}
+                open={changingFreight}
+                onOpenChange={setChangingFreight}
               />
             )}
             {mayCancel && (
@@ -162,6 +181,12 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                     ),
                   ],
                   ...(prices ? [["Invoice total", money(d.invoiceTotal)] as const] : []),
+                  [
+                    "Freight",
+                    d.freight
+                      ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${money(d.freight.amount)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
+                      : "None",
+                  ],
                   ["Lines", d.lineCount],
                   ["Total quantity", qty(d.totalQuantity)],
                   ["Narrative", text(d.narrative)],

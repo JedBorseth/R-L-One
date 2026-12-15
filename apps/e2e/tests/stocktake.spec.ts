@@ -62,7 +62,7 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await expect(page.getByText("0 of 1")).toBeVisible();
 
   // Count on the touch screen: a pallet number then a part number, as a scanner types them.
-  await page.getByRole("link", { name: "Count" }).click();
+  await page.getByRole("link", { name: "Count", exact: true }).click();
   await expect(page.getByRole("heading", { name: /^Count · stocktake \d+/ })).toBeVisible();
   const code = page.getByLabel("Part or pallet number");
   const quantity = page.getByLabel("Quantity counted");

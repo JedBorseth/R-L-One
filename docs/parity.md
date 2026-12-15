@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 120 | 75% |
-| Has a screen | 120 | 75% |
-| Browser-tested | 120 | 75% |
-| Done | 80 | 50% |
+| In scope (not `wont-build`) | 158 of 192 | |
+| Has an API | 153 | 97% |
+| Has a screen | 153 | 97% |
+| Browser-tested | 153 | 97% |
+| Done | 110 | 70% |
 
-Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
+Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
 ## sales
 
@@ -33,16 +33,16 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
-| `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
-| `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
+| `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
+| `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 1 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 3 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 11 |  |
-| `PCKt030` | Batch Order Entry | `phase-1` | `e2e` | 6 | The board required date and the job board PO cannot be set from order entry (left for later). |
+| `PCKt030` | Batch Order Entry | `phase-1` | `done` | 6 |  |
 | `PCKt014` | Sales Order | `phase-1` | `e2e` | 21 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
-| `PCKt022` | Customer Quote Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
-| `PCKt023` | Customer Order Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
+| `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
+| `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 4 | The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |
 
 ## estimating
@@ -51,9 +51,9 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm003` | Styles | `phase-1` | `e2e` | 6 | Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this. |
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
-| `PCKm001` | Material Prices | `phase-1` | `e2e` | 6 | Replacing a supplier material's price bands keeps no history of old and new prices (left for later). |
+| `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 34 | Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 40 | A document marked "remind on acknowledgement" (`PCKt001g`) is kept but not printed on the order acknowledgement. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -63,13 +63,13 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 21 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 2 | Batch-printed quotations cannot be emailed from RL One. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 6 |  |
-| `PCKs021` | Costing Material Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs010` | Supplier Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKm009` | Material Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKm010` | Pallet Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs008` | Spec Rate Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
+| `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKs010` | Supplier Prices - Global Change | `phase-1` | `done` | 4 |  |
+| `PCKm009` | Material Import Costs | `wont-build` | `none` | 0 | Import (transport) costs have no place in RL One's pricing: the price books are the suppliers' delivered prices (a book can carry its own freight adder) and rl-erp has no import-cost adder. docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKm010` | Pallet Import Costs | `wont-build` | `none` | 0 | Pallet and material import costs have no place in RL One's pricing: the price books are the suppliers' delivered prices, freight to the customer is quoted from pallets and trucks, and rl-erp has no import-cost adder. docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKs008` | Spec Rate Change | `phase-1` | `done` | 4 |  |
 | `PCKm004` | Selling Prices - Global Change | `phase-1` | `done` | 7 |  |
-| `PCKs004` | Delete Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
+| `PCKs004` | Delete Specifications | `phase-1` | `done` | 3 |  |
 | `PCKs020` | Archive Specifications | `phase-1` | `done` | 4 |  |
 | `PCKs022` | Amend Specification Customer | `phase-1` | `done` | 2 |  |
 
@@ -78,9 +78,9 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
-| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 5 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs.; Saving a machine cannot recost the specs that use it (`recostspecs`). |
-| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 7 | The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
-| `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 7 | A contract's blanket PO is kept as a reference only: outwork is not called off against it. |
+| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Reverse tools (`maxrevtools`) are stored but not checked: specs do not record reverse scores, so a job's reverse tools cannot be counted. |
+| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 8 | The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
+| `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 8 |  |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
@@ -89,14 +89,14 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
 | `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
-| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 5 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED").; A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together). |
+| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
-| `PCKt033` | Batch Production Bookings | `later` | `none` | 0 | Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch. |
+| `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
-| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 14 | What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later). |
+| `PCKt020` | Works Order Plan | `phase-1` | `done` | 18 |  |
 | `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built. |
 
 ## purchasing
@@ -107,28 +107,28 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `POPm004` | Supplier Details | `phase-1` | `done` | 13 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 3 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 8 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
-| `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
-| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 16 | Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets. |
+| `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 1 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 18 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `done` | 17 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 12 |  |
-| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 12 | RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent. |
+| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 13 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
-| `PCKt006` | Receive Orders | `phase-1` | `done` | 8 |  |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 9 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 7 |  |
-| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 3 | The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later). |
-| `PCKp005` | Board Orders (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKp062` | Supplier Returns | `later` | `none` | 0 | Supplier returns and GRN reversal are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 1 | PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).; The collection trip and trip date per line are not supported (left for later). |
-| `PCKs003` | Delete Board Orders | `later` | `none` | 0 | Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine. |
-| `PCKs016` | Unlock Printed PO | `later` | `none` | 0 | PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKt008` | PO Order Book | `phase-1` | `done` | 4 |  |
+| `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 2 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities. |
+| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).; A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
+| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone, though delivery post codes now map to zones (PCKm020). |
+| `PCKs003` | Delete Board Orders | `phase-1` | `e2e` | 2 | The range is by customer code only: OrderlineBOX also takes a customer ledger range. |
+| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
 
 ## stock
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`). |
+| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 6 |  |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
@@ -150,36 +150,36 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 3 | Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later). |
-| `PCKm019` | Default Delivery Costs | `later` | `none` | 0 | Despatch charges by delivery code or zone are left for later (docs/api-phase-1.md, Despatch). |
+| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
+| `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as OrderlineBOX's do.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `SOPe018` | Despatch History | `phase-1` | `done` | 3 |  |
-| `SOPe017` | Delivery Requirements | `phase-1` | `e2e` | 5 | The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later). |
+| `SOPe017` | Delivery Requirements | `phase-1` | `done` | 5 |  |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 11 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
-| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 7 | Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later). |
-| `PCKt027` | Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
-| `PCKt028` | Confirm Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
-| `PCKt031` | Balance List | `later` | `none` | 0 | The balance list is left for later (docs/api-phase-1.md, Despatch). |
+| `PCKt009` | Despatch By Customer | `phase-1` | `done` | 7 |  |
+| `PCKt027` | Draft Despatch | `phase-1` | `done` | 5 |  |
+| `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 3 |  |
+| `PCKt031` | Balance List | `phase-1` | `done` | 2 |  |
 
 ## transport
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
+| `PCKm020` | Delivery Post Codes | `phase-1` | `e2e` | 4 | Post code colours are kept but do not yet highlight rows on the delivery schedules.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
-| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | Zone prices are never charged on a despatch or invoice (left for later). |
+| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
-| `PCKm031` | Collection Trips | `later` | `none` | 0 | Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md). |
+| `PCKm031` | Collection Trips | `phase-1` | `e2e` | 8 | Driver mode shows only delivery trips, so a driver can't see or confirm their collections on the phone.; Plan the day does not know a truck is out on a collection trip that day.; A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.; The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types. |
 
 ## finance
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm008` | Sage Customer Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `SOPe002` | Invoice/Credit Notes | `phase-1` | `e2e` | 6 | The customer PO of an issued invoice cannot be edited (`CustOrder`) (left for later). |
-| `PCKe013` | Invoices Not Updated | `phase-1` | `e2e` | 4 | Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).; Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later). |
+| `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 7 |  |
+| `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 6 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 6 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 5 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
@@ -187,22 +187,22 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `SAGESOPs001` | Update Invoices | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 2 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKt017` | Allocate PO Invoice | `later` | `none` | 0 | Supplier invoice matching and posting are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 6 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 2 |  |
-| `PCKp066` | Unallocated Purchase Receipts | `later` | `none` | 0 | Supplier invoice matching is left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKs013` | Export Invoice Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKs017` | Override Credit Check | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `SOPs010` | Period End | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `UTLm009` | Create Accounting Calendar | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `UTLm009a` | Update Accounting Calendar | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `PCKs025` | Maintain Printed/Updated Invoices | `later` | `none` | 0 | Amending issued invoices is left for later (docs/api-phase-1.md, Despatch, transport and finance). |
+| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
+| `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
+| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15). |
+| `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
+| `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |
+| `UTLm009a` | Update Accounting Calendar | `phase-1` | `done` | 2 |  |
+| `PCKs025` | Maintain Printed/Updated Invoices | `phase-1` | `done` | 3 |  |
 
 ## reports
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `SOPe016` | Orders Due Analysis | `later` | `none` | 0 | Kept for later: the owner checks late jobs and total orders every day (go-live questionnaire R3, 2026-12-14), which this analysis answers; the dashboard covers the daily numbers first. |
+| `SOPe016` | Orders Due Analysis | `phase-1` | `done` | 1 |  |
 | `SOPe011` | Customer Sales History | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKe015` | Employee KPI | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp003` | Styles | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
@@ -246,17 +246,17 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `PCKp075` | Downtime Report | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp065` | Weight Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp067` | Board Volume Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKs011` | Export Specifications | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `SOPs016` | Export Customer Contacts | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `PCKs023` | Export Supplier Contacts | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `PCKs027` | Export Marketing Campaign Data | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
+| `PCKs011` | Export Specifications | `phase-1` | `e2e` | 1 | The export has no unit weight column: RL One does not work out a box's weight yet. |
+| `SOPs016` | Export Customer Contacts | `phase-1` | `done` | 1 |  |
+| `PCKs023` | Export Supplier Contacts | `phase-1` | `done` | 1 |  |
+| `PCKs027` | Export Marketing Campaign Data | `phase-1` | `done` | 1 |  |
 
 ## admin
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
+| `PCKs014` | Lead Times | `phase-1` | `done` | 2 |  |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
-| `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |
+| `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

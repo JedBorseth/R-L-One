@@ -120,7 +120,7 @@ test.describe("an admin", () => {
     // The shop floor can't manage users or see customers.
     await expect(page.getByTestId("no-access")).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Bookings" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Bookings", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Customers" })).toHaveCount(0);
 
     // The banner is server-rendered: a click before hydration does nothing, so retry it.

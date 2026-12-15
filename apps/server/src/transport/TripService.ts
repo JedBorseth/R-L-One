@@ -337,7 +337,7 @@ export class TripService extends Context.Service<
 
       const tripRows = (where: Statement.Fragment, lock = false) =>
         sql`
-          ${sql.literal(TRIP_SELECT)} WHERE ${where}
+          ${sql.literal(TRIP_SELECT)} WHERE r.kind = 'delivery' AND ${where}
           ORDER BY r.trip_date, r.depart_at NULLS FIRST, r.trip_no
           ${lock ? sql`FOR UPDATE OF r` : sql``}
         `.pipe(Effect.flatMap(decodeTrips), Effect.orDie);
@@ -779,6 +779,7 @@ export class TripService extends Context.Service<
               ? ["planned", "dispatched"]
               : [input.status];
         const filters = [
+          sql`r.kind = 'delivery'`,
           ...(input.from === undefined ? [] : [sql`r.trip_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`r.trip_date <= ${input.to}::date`]),
           ...(statuses === null ? [] : [sql`r.status IN ${sql.in(statuses)}`]),

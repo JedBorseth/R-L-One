@@ -19,6 +19,14 @@ export const OrderReportHandlers = OrderReportRpcs.toLayer(
             ? lines
             : lines.map((l) => ({ ...l, price: null, outstandingValue: null }));
         }),
+      ordersDueAnalysis: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const analysis = yield* reports.ordersDue(input);
+          return user.can("prices.view")
+            ? analysis
+            : { ...analysis, rows: analysis.rows.map((r) => ({ ...r, value: null })) };
+        }),
       purchaseOrderReport: (input) =>
         reports.purchaseOrders(input).pipe(withCosts(eachOf(blankBookLine))),
     };

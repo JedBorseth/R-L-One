@@ -24,7 +24,14 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm } from "@/components/form";
+import {
+  DespatchFreightField,
+  type FreightChoice,
+  freightChoiceValid,
+  freightPayload,
+} from "@/components/freight/despatch-freight";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,13 +57,14 @@ import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   createDespatchAtom,
+  createDraftDespatchAtom,
   despatchAddressesAtom,
   despatchCustomerAtom,
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
-import { canShipBlind, deliverToLabel, type ReadyRow } from "./model";
+import { canShipBlind, deliverToLabel, draftLabel, type ReadyRow } from "./model";
 import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
 
 /** Pallet types and what each weighs empty, for the gross weight hint. */
@@ -88,11 +96,17 @@ export function CreateDespatchDialog({
   open,
   onOpenChange,
   onCreated,
+  onDrafted,
+  tripNo,
 }: {
   readonly rows: ReadonlyArray<ReadyRow>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCreated: (despatchNo: number) => void;
+  /** Saved as a draft note instead (PCKt027); without it the dialog offers no draft. */
+  readonly onDrafted?: (draftNo: number) => void;
+  /** The trip whose drops these are: the BOL goes on it. */
+  readonly tripNo?: number;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -102,6 +116,8 @@ export function CreateDespatchDialog({
             rows={rows}
             onCancel={() => onOpenChange(false)}
             onCreated={onCreated}
+            {...(onDrafted ? { onDrafted } : {})}
+            {...(tripNo === undefined ? {} : { tripNo })}
           />
         )}
       </DialogContent>
@@ -113,17 +129,35 @@ function CreateDespatchBody({
   rows,
   onCancel,
   onCreated,
+  onDrafted,
+  tripNo,
 }: {
   readonly rows: ReadonlyArray<ReadyRow>;
   readonly onCancel: () => void;
   readonly onCreated: (despatchNo: number) => void;
+  readonly onDrafted?: (draftNo: number) => void;
+  readonly tripNo?: number;
 }) {
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
+  const createDraft = useAtomSet(createDraftDespatchAtom, { mode: "promiseExit" });
+  const canDraft = useAccess().canCall("createDraftDespatch") && onDrafted !== undefined;
+  const [drafting, setDrafting] = useState(false);
+  // Lines the supplier ships straight to the customer (back-to-back): no stock of ours.
+  const [dropShips, setDropShips] = useState<ReadonlyArray<boolean>>(() =>
+    rows.map((r) => r.dropShip),
+  );
   const [serverError, setServerError] = useState<string | null>(null);
   const customer = useDespatchCustomer(rows[0]?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
-  const onStop = creditStatus === "on_stop";
+  const stopped = creditStatus === "on_stop";
+  // A credit override (PCKs017) lets one despatch through; the server uses it up.
+  const override = useOpenCreditOverride(rows[0]?.customerCode, "despatch", stopped);
+  const onStop = stopped && override === null;
   const [blind, setBlind] = useState(false);
+  // Freight: what the freight settings propose unless the shipper changes or removes it.
+  const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
+  const { can: canDo, canCall } = useAccess();
+  const showFreight = canCall("proposeDespatchFreight");
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const first = rows[0];
@@ -182,61 +216,22 @@ function CreateDespatchBody({
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
+      const problem = problemWith(value);
+      if (problem !== null) {
+        setServerError(problem);
+        return;
+      }
       if (!first) return;
-      if (onStop) {
-        setServerError(onStopMessage(first.customerName));
-        return;
-      }
-      if (mixedAddresses) {
-        setServerError("These lines go to different delivery addresses: despatch them separately.");
-        return;
-      }
-      const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
-      if (overLimit) {
-        setServerError(overLimitMessage(overLimit));
-        return;
-      }
-      if (elsewhere && !moveOrders) {
-        setServerError(
-          "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.",
-        );
-        return;
-      }
-      const groups = palletGroups.filter(
-        (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
-      );
-      const over = rows.find((r, i) => (value.quantities[i] ?? 0) > r.available);
-      if (over) {
-        setServerError(
-          `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`,
-        );
+      if (!freightChoiceValid(freight)) {
+        setServerError("Enter the freight amount, or remove the freight.");
         return;
       }
       const exit = await create({
         payload: {
-          customerCode: first.customerCode,
-          despatchDate: value.despatchDate as IsoDate,
+          ...payloadOf(value, first.customerCode),
+          ...freightPayload(freight),
           idempotencyKey,
-          ...(blind && blindAllowed ? { blind: true } : {}),
-          lines: rows.map((r, i) => ({
-            salesOrderLineId: r.line.salesOrderLineId,
-            quantity: value.quantities[i] ?? 0,
-            ...(r.line.callOffId !== null || r.line.unscheduled
-              ? { callOffId: r.line.callOffId }
-              : {}),
-            ...(value.linePallets[i] !== undefined ? { palletCount: value.linePallets[i] } : {}),
-          })),
-          ...(shipTo !== null ? { deliveryAddressId: shipTo } : {}),
-          ...(elsewhere ? { moveOrdersToAddress: true } : {}),
           ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
-          ...(value.palletCount !== undefined ? { palletCount: value.palletCount } : {}),
-          ...(groups.length > 0 ? { palletGroups: groups } : {}),
-          ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
-          ...(value.delivery !== null ? termsOf(value.delivery) : {}),
-          ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
-          ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
-          ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
-          ...(value.volume !== undefined ? { volume: value.volume } : {}),
         },
         reactivityKeys: [despatchKey, stockKey],
       });
@@ -252,6 +247,97 @@ function CreateDespatchBody({
       }
     },
   });
+
+  type FormValues = typeof form.state.values;
+
+  /** What stops these lines shipping as entered, checked before the server is asked. */
+  const problemWith = (value: FormValues): string | null => {
+    if (!first) return "Pick the lines to despatch";
+    if (onStop) return onStopMessage(first.customerName);
+    if (mixedAddresses) {
+      return "These lines go to different delivery addresses: despatch them separately.";
+    }
+    const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
+    if (overLimit) return overLimitMessage(overLimit);
+    if (elsewhere && !moveOrders) {
+      return "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.";
+    }
+    const over = rows.find((r, i) => !dropShips[i] && (value.quantities[i] ?? 0) > r.available);
+    if (over)
+      return `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`;
+    return null;
+  };
+
+  /** The despatch as entered, for `createDespatch` or `createDraftDespatch`. */
+  const payloadOf = (value: FormValues, customerCode: ReadyRow["line"]["customerCode"]) => {
+    const groups = palletGroups.filter(
+      (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
+    );
+    return {
+      customerCode: customerCode as Customer["code"],
+      despatchDate: value.despatchDate as IsoDate,
+      ...(blind && blindAllowed ? { blind: true } : {}),
+      lines: rows.map((r, i) => ({
+        salesOrderLineId: r.line.salesOrderLineId,
+        quantity: value.quantities[i] ?? 0,
+        ...(r.line.callOffId !== null || r.line.unscheduled ? { callOffId: r.line.callOffId } : {}),
+        ...(value.linePallets[i] !== undefined ? { palletCount: value.linePallets[i] } : {}),
+        ...(dropShips[i] ? { dropShip: true } : {}),
+      })),
+      ...(shipTo !== null ? { deliveryAddressId: shipTo } : {}),
+      ...(elsewhere ? { moveOrdersToAddress: true } : {}),
+      ...(value.palletCount !== undefined ? { palletCount: value.palletCount } : {}),
+      ...(groups.length > 0 ? { palletGroups: groups } : {}),
+      ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
+      ...(value.delivery !== null ? termsOf(value.delivery) : {}),
+      ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
+      ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
+      ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
+      ...(value.volume !== undefined ? { volume: value.volume } : {}),
+      ...(tripNo === undefined ? {} : { tripNo }),
+    };
+  };
+
+  /**
+   * Save as a draft note for the warehouse to pick (PCKt027): nothing moves and nothing is
+   * invoiced until it is confirmed. Its date is the day it is to go, so it needs no warning.
+   */
+  const saveDraft = async () => {
+    setServerError(null);
+    const value = form.state.values;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value.despatchDate)) {
+      setServerError("Pick the date the despatch is to go");
+      return;
+    }
+    if (value.quantities.some((q) => q === undefined || q <= 0)) {
+      setServerError("Enter a quantity above 0 on every line");
+      return;
+    }
+    if (value.despatchNo !== undefined) {
+      setServerError("A draft takes its BOL number when it is confirmed: clear the BOL number.");
+      return;
+    }
+    const problem = problemWith(value);
+    if (problem !== null) {
+      setServerError(problem);
+      return;
+    }
+    if (!first) return;
+    setDrafting(true);
+    const exit = await createDraft({
+      payload: payloadOf(value, first.customerCode),
+      reactivityKeys: [despatchKey],
+    });
+    setDrafting(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Draft note ${draftLabel(exit.value.draftNo)} saved`, {
+        description: "Print it for picking; confirm it once the goods are loaded.",
+      });
+      onDrafted?.(exit.value.draftNo);
+    } else {
+      setServerError(mutationErrorMessage(exit.cause));
+    }
+  };
 
   return (
     <form
@@ -271,6 +357,22 @@ function CreateDespatchBody({
       </DialogHeader>
 
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        {stopped && override !== null && (
+          <div
+            role="status"
+            className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">
+                {first?.customerName} is on stop: a credit override lets this despatch through
+              </p>
+              <p className="opacity-90">
+                Given by {override.createdBy || "accounts"}: {override.reason}
+              </p>
+            </div>
+          </div>
+        )}
         {onStop ? (
           <div
             role="alert"
@@ -286,6 +388,7 @@ function CreateDespatchBody({
           </div>
         ) : (
           creditStatus !== null &&
+          !stopped &&
           creditStatus !== "clear" &&
           creditStatus !== "new_or_closed" && (
             <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
@@ -328,6 +431,18 @@ function CreateDespatchBody({
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(r.available)}
+                    {r.line.dropShipPoNo !== null && (
+                      <Label className="mt-1 justify-end text-xs font-normal">
+                        <Checkbox
+                          checked={dropShips[i] ?? false}
+                          onCheckedChange={(v) =>
+                            setDropShips((prev) => prev.map((d, j) => (j === i ? v === true : d)))
+                          }
+                          aria-label={`Supplier ships line ${r.orderRef} direct`}
+                        />
+                        Direct (PO {r.line.dropShipPoNo})
+                      </Label>
+                    )}
                   </td>
                   <td className="text-right">
                     <form.Field name={`quantities[${i}]`}>
@@ -336,7 +451,10 @@ function CreateDespatchBody({
                         const invalid =
                           value === undefined ||
                           value <= 0 ||
-                          value > Math.min(r.available, r.line.maxQuantity);
+                          value >
+                            (dropShips[i]
+                              ? r.line.maxQuantity
+                              : Math.min(r.available, r.line.maxQuantity));
                         return (
                           <Input
                             type="number"
@@ -609,6 +727,43 @@ function CreateDespatchBody({
             </p>
           )}
         </div>
+        {showFreight && first && (
+          <form.Subscribe
+            selector={(state) =>
+              [
+                state.values.quantities,
+                state.values.linePallets,
+                state.values.palletCount,
+                state.values.grossWeight,
+                state.values.volume,
+              ] as const
+            }
+          >
+            {([quantities, linePallets, palletCount, grossWeight, volume]) => (
+              <DespatchFreightField
+                prices={canDo("prices.view")}
+                value={freight}
+                onChange={setFreight}
+                request={{
+                  customerCode: first.customerCode,
+                  deliveryAddressId: shipTo,
+                  lines: rows.map((r, i) => ({
+                    salesOrderLineId: r.line.salesOrderLineId,
+                    quantity: Math.max(quantities[i] ?? 0, 0.01),
+                    ...(linePallets[i] !== undefined && linePallets[i]! >= 0
+                      ? { palletCount: Math.round(linePallets[i]!) }
+                      : {}),
+                  })),
+                  ...(palletCount !== undefined && palletCount >= 0
+                    ? { palletCount: Math.round(palletCount) }
+                    : {}),
+                  ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
+                  ...(volume !== undefined && volume >= 0 ? { volume } : {}),
+                }}
+              />
+            )}
+          </form.Subscribe>
+        )}
         {customer?.deliveryInstructions && (
           <div className="text-sm">
             <p className="text-muted-foreground text-xs">
@@ -693,6 +848,16 @@ function CreateDespatchBody({
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
+        {canDraft && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={onStop || drafting}
+            onClick={() => void saveDraft()}
+          >
+            Save as draft
+          </Button>
+        )}
         <form.AppForm>
           <form.SubmitButton disabled={onStop}>Despatch and invoice</form.SubmitButton>
         </form.AppForm>

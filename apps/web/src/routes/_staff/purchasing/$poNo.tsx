@@ -15,6 +15,8 @@ import {
   ChevronRightIcon,
   CircleAlertIcon,
   FileSearchIcon,
+  LockIcon,
+  LockOpenIcon,
   MailCheckIcon,
   PackageCheckIcon,
   PackageOpenIcon,
@@ -33,6 +35,7 @@ import {
   CancelReceiptDialog,
   MarkSentDialog,
   sendMethodLabels,
+  UnlockPoDialog,
 } from "@/components/purchasing/po-actions";
 import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
@@ -144,9 +147,14 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const { canCall } = useAccess();
   const canReceive = canCall("receiveGoods");
   const notCancelled = order.status !== "cancelled";
-  const canAddLine = entersLines(order) && notCancelled && canCall("addPurchaseOrderLine");
+  // Printed (or sent) for the supplier: locked against changes until unlocked (PCKs016).
+  const locked = order.printedAt !== null;
+  const canAddLine =
+    entersLines(order) && notCancelled && !locked && canCall("addPurchaseOrderLine");
   const canEditLines = canCall("updatePurchaseOrderLine");
-  const canEdit = notCancelled && canCall("updatePurchaseOrder");
+  const canEdit = notCancelled && !locked && canCall("updatePurchaseOrder");
+  const canUnlock = locked && notCancelled && canCall("unlockPurchaseOrder");
+  const [unlocking, setUnlocking] = useState(false);
   const canMarkSent = notCancelled && canCall("recordPurchaseOrderSent");
   const canCancelReceipts = canCall("cancelGoodsReceipt");
   const [receiving, setReceiving] = useState(false);
@@ -184,7 +192,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
                     : "bg-warning-soft text-warning-ink",
                 )}
               >
-                {lastSend ? `Sent ${formatDate(lastSend.sentAt)}` : "Not sent"}
+                {lastSend
+                  ? `Sent ${formatDate(lastSend.sentAt)}`
+                  : order.printedAt
+                    ? `Printed ${formatDate(order.printedAt)}`
+                    : "Not sent"}
               </span>
             )}
             <FollowUpFlag count={openFollowUps.length} />
@@ -248,6 +260,27 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           </>
         }
       />
+
+      {locked && notCancelled && (
+        <div
+          role="status"
+          aria-label="Locked"
+          className="bg-muted flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <LockIcon className="text-muted-foreground size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Printed {order.printedAt && dateTime(order.printedAt)}
+            {order.printedByName ? ` by ${order.printedByName}` : ""}, so it is locked: unlock it to
+            change the order or its lines. Goods can still be received.
+          </span>
+          {canUnlock && (
+            <Button variant="outline" size="sm" onClick={() => setUnlocking(true)}>
+              <LockOpenIcon />
+              Unlock
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
@@ -324,6 +357,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         <MarkSentDialog order={order} open={markingSent} onOpenChange={setMarkingSent} />
       )}
       {canCancel && <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />}
+      {canUnlock && <UnlockPoDialog order={order} open={unlocking} onOpenChange={setUnlocking} />}
     </Page>
   );
 }

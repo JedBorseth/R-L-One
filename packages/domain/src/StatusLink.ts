@@ -51,6 +51,8 @@ export class StatusLink extends Schema.Class<StatusLink>("StatusLink")({
   /** When the page was last opened with it; null if never. */
   lastViewedAt: Schema.NullOr(Schema.Date),
   viewCount: Schema.Int,
+  /** The customer may send quote and order requests through it (customer-wide links only). */
+  allowRequests: Schema.Boolean,
 }) {}
 
 /** A new link and its token: the only time the token leaves the server. */
@@ -74,6 +76,8 @@ export const CreateStatusLinkInput = Schema.Struct({
   ...StatusLinkScope.fields,
   /** The last day the link works (today or later); omit for no expiry. */
   expiresOn: Schema.optionalKey(IsoDate),
+  /** Let the customer send quote and order requests through it (a customer's link only). */
+  allowRequests: Schema.optionalKey(Schema.Boolean),
 });
 export type CreateStatusLinkInput = typeof CreateStatusLinkInput.Type;
 
@@ -161,6 +165,8 @@ export class OrderStatusView extends Schema.Class<OrderStatusView>("OrderStatusV
   /** `order`: one order's link; `customer`: every open order of the customer. */
   scope: Schema.Literals(["order", "customer"]),
   orders: Schema.Array(OrderStatusOrder),
+  /** The customer may send quote and order requests from the page (`PortalRequestRpcs`). */
+  requests: Schema.Boolean,
   /** The business day the ETAs were worked out on. */
   asOf: IsoDate,
 }) {}

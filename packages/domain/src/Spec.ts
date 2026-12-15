@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { specSampleStatuses } from "./literals.ts";
@@ -460,6 +461,46 @@ const ArchiveCutOff = {
 // ---------------------------------------------------------------------------------------
 // Samples
 
+/**
+ * A document attached to a spec (OrderlineBOX PCKt001g): artwork, a drawing, the customer's
+ * spec sheet. RL One keeps where it is (a link) rather than the file. The job sheet lists the
+ * ones marked to remind staff of them there.
+ */
+export class SpecDocument extends Schema.Class<SpecDocument>("SpecDocument")({
+  id: RowId,
+  specNo: ItemNo,
+  reference: Schema.String,
+  /** Where the document is: a web or file-share link; empty when not recorded. */
+  url: Schema.String,
+  notes: Schema.String,
+  /** The job sheet lists it. */
+  remindOnJobSheet: Schema.Boolean,
+  /** The order acknowledgement should remind staff of it (kept; not printed yet). */
+  remindOnAcknowledgement: Schema.Boolean,
+  createdAt: Schema.Date,
+}) {}
+
+const SpecDocumentFields = {
+  reference: Schema.String.pipe(
+    Schema.check(Schema.isNonEmpty()),
+    Schema.check(Schema.isMaxLength(60)),
+  ),
+  url: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  notes: Schema.optionalKey(Schema.String),
+  remindOnJobSheet: Schema.optionalKey(Schema.Boolean),
+  remindOnAcknowledgement: Schema.optionalKey(Schema.Boolean),
+};
+
+export const AddSpecDocumentInput = Schema.Struct({ specNo: ItemNo, ...SpecDocumentFields });
+export type AddSpecDocumentInput = typeof AddSpecDocumentInput.Type;
+
+export const UpdateSpecDocumentInput = Schema.Struct({
+  id: RowId,
+  ...SpecDocumentFields,
+  reference: Schema.optionalKey(SpecDocumentFields.reference),
+});
+export type UpdateSpecDocumentInput = typeof UpdateSpecDocumentInput.Type;
+
 export const SpecSampleStatus = Schema.Literals(specSampleStatuses);
 export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
@@ -728,6 +769,27 @@ export class SpecRpcs extends RpcGroup.make(
     error: NotFound,
   }),
 
+  /** Documents attached to the spec (PCKt001g), oldest first. */
+  Rpc.make("listSpecDocuments", {
+    payload: { specNo: ItemNo },
+    success: Schema.Array(SpecDocument),
+    error: NotFound,
+  }),
+  Rpc.make("addSpecDocument", {
+    payload: AddSpecDocumentInput,
+    success: SpecDocument,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("updateSpecDocument", {
+    payload: UpdateSpecDocumentInput,
+    success: SpecDocument,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("removeSpecDocument", {
+    payload: { id: RowId },
+    error: NotFound,
+  }),
+
   Rpc.make("listSpecSamples", {
     payload: {
       specNo: Schema.optionalKey(ItemNo),
@@ -809,6 +871,26 @@ export class SpecRpcs extends RpcGroup.make(
       reason: Schema.NonEmptyString,
     },
     success: CustomerPrice,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * A deliver-to price list against cost (OrderlineBOX `PCKt015a`): each band's price, today's
+   * cost from the item's costed breaks and the cost it was approved at. Costs are blanked
+   * without `costs.view`.
+   */
+  Rpc.make("getDeliverToPricing", {
+    payload: { customerPriceId: RowId },
+    success: DeliverToPricing,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /**
+   * Approves a deliver-to list's prices as set against cost (margin, allowance or recost on
+   * screen): saves the bands with a history row each, and records today's cost per band and
+   * who approved them. Any later change to the bands clears the approval.
+   */
+  Rpc.make("approveDeliverToPrices", {
+    payload: ApproveDeliverToPricesInput,
+    success: DeliverToPricing,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listCustomerPriceHistory", {

@@ -373,9 +373,25 @@ export function TripCard({
 
       {trip.lines.length > 0 && (
         <section aria-label={`Order lines planned on ${label}`} className="grid gap-1">
-          <h3 className="text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase">
-            Planned, not shipped yet ({trip.lines.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase">
+              Planned, not shipped yet ({trip.lines.length})
+            </h3>
+            {/* Despatch a customer's drops on this trip together (OrderlineBOX's trip "Desp"). */}
+            {editable && (
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ...new Map(trip.lines.map((l) => [l.customerCode, l.customerName])).entries(),
+                ].map(([code, name]) => (
+                  <Button key={code} variant="outline" size="sm" className="h-7" asChild>
+                    <Link to="/despatch" search={{ trip: trip.tripNo, customer: code }}>
+                      Despatch {name}
+                    </Link>
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
           <ul className="divide-y">
             {trip.lines.map((line) => (
               <li key={line.salesOrderLineId} className="flex flex-wrap items-center gap-3 py-2">

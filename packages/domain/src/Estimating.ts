@@ -392,6 +392,8 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   transportCost: Schema.optionalKey(NonNegative),
   contractPrices: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
+  /** Kept with the old and new bands in the price history when the bands change. */
+  reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
   /** Replaces every band when given: ascending, not overlapping, at most 10. */
   bands: Schema.optionalKey(
     Schema.Array(
@@ -406,6 +408,20 @@ export type UpsertSupplierMaterialInput = typeof UpsertSupplierMaterialInput.Typ
 
 export const MachineCapability = Schema.Literals(machineCapabilities);
 export type MachineCapability = typeof MachineCapability.Type;
+
+/**
+ * A machine kept as an alternate for another (OrderlineBOX WIPm002a), for jobs whose sheet
+ * width (along the deckle, sixteenths) is within its range; a null bound is no limit.
+ */
+export const MachineAlternate = Schema.Struct({
+  machineCode: MachineCode,
+  minSheetWidth16ths: Schema.NullOr(PositiveSixteenths),
+  maxSheetWidth16ths: Schema.NullOr(PositiveSixteenths),
+});
+export type MachineAlternate = typeof MachineAlternate.Type;
+
+/** At most this many kept alternates per machine. */
+export const MAX_MACHINE_ALTERNATES = 5;
 
 const MachineSettingFields = {
   description: Schema.String,
@@ -470,6 +486,13 @@ const MachineSettingFields = {
   minBoardFt2: Schema.NullOr(NonNegative),
   /** The largest job quantity it should take; null = no limit. */
   maxOrderQty: Schema.NullOr(PositiveInt),
+  /**
+   * Machines kept as its alternates, in order (WIPm002a): offered first, beside the ones worked
+   * out, when a job's sheet width is within the alternate's range. Saving replaces the list.
+   */
+  alternates: Schema.Array(MachineAlternate).pipe(
+    Schema.check(Schema.isMaxLength(MAX_MACHINE_ALTERNATES)),
+  ),
 };
 
 /** A machine. Its rates and minimum order charge are costs: null without `costs.view`. */
@@ -531,7 +554,69 @@ export interface JobFit {
   readonly quantity: number;
   /** Blanks on a sheet (number out across the deckle times along the chop); at least 1. */
   readonly numberUp: number;
+  /**
+   * The blanks laid out on the sheet without trim (blank times number out); null or omitted
+   * when unknown. A machine that does not die-cut needs them plus its trim (`sheetOnMachine`).
+   */
+  readonly blanks?: SheetSize | null;
+  /** What the machine sets for the job (`toolingNeeds`); null or omitted when unknown. */
+  readonly tooling?: {
+    /** Cross (slotter) score lines on the blank. */
+    readonly crossScoreLines: number;
+    /** Blanks across the deckle. */
+    readonly numberOutDeckle: number;
+  } | null;
 }
+
+/** A machine's trim and tooling, as `jobMisfits` reads them; omitted fields are no trim or limit. */
+type MachineTrimAndTooling = Partial<
+  Pick<Machine, "capabilities" | "deckleTrim16ths" | "chopTrim16ths" | "maxTools" | "maxKnives">
+>;
+
+/** The machine trims the sheet's edges: it does not die-cut and has a non-die-cut trim. */
+const trims = (machine: MachineTrimAndTooling) =>
+  !(machine.capabilities ?? []).includes("die_cutter") &&
+  ((machine.deckleTrim16ths ?? 0) > 0 || (machine.chopTrim16ths ?? 0) > 0);
+
+/**
+ * The sheet a job needs on a machine (OrderlineBOX's non-die-cut trim, WIPm002): a machine
+ * that does not die-cut trims the sheet's edges, so it needs at least the blanks plus its
+ * deckle and chop trim. A sheet already that big is unchanged. The board ordered and its cost
+ * stay the spec's (docs/orderline-departures.md, "Sheet sizes are checked against the machine").
+ */
+export const sheetOnMachine = (
+  machine: MachineTrimAndTooling,
+  fit: Pick<JobFit, "sheet" | "blanks">,
+): SheetSize | null => {
+  const { sheet } = fit;
+  const blanks = fit.blanks ?? null;
+  if (blanks === null || !trims(machine)) return sheet;
+  const width = blanks.width16ths + (machine.deckleTrim16ths ?? 0);
+  const length = blanks.length16ths + (machine.chopTrim16ths ?? 0);
+  if (sheet === null) return { width16ths: width, length16ths: length };
+  return {
+    width16ths: Math.max(sheet.width16ths, width),
+    length16ths: Math.max(sheet.length16ths, length),
+  };
+};
+
+/**
+ * What a machine sets for a job: a scoring tool for each cross score line (`maxTools`), and a
+ * knife for each slit across the deckle, between the blanks and at both trimmed edges
+ * (`maxKnives`). Null when the job's spec does not say.
+ */
+export const toolingNeeds = (
+  machine: MachineTrimAndTooling,
+  fit: Pick<JobFit, "tooling">,
+): { readonly tools: number; readonly knives: number } | null => {
+  const tooling = fit.tooling ?? null;
+  if (tooling === null) return null;
+  const edges = trims(machine) && (machine.deckleTrim16ths ?? 0) > 0 ? 2 : 0;
+  return {
+    tools: Math.max(0, tooling.crossScoreLines),
+    knives: Math.max(0, tooling.numberOutDeckle - 1) + edges,
+  };
+};
 
 /** One way a job is outside a machine's limits. */
 export type JobMisfit =
@@ -542,7 +627,13 @@ export type JobMisfit =
       readonly limit16ths: number;
     }
   | { readonly dimension: "quantity"; readonly limit: "max"; readonly limitQty: number }
-  | { readonly dimension: "board"; readonly limit: "min"; readonly limitFt2: number };
+  | { readonly dimension: "board"; readonly limit: "min"; readonly limitFt2: number }
+  | {
+      readonly dimension: "tools" | "knives";
+      readonly limit: "max";
+      readonly needed: number;
+      readonly limitCount: number;
+    };
 
 /** Sheets a job runs: its quantity over the number up, rounded up (RL orders no overs). */
 export const sheetsFor = (fit: Pick<JobFit, "quantity" | "numberUp">) =>
@@ -573,11 +664,14 @@ export const jobMisfits = (
     | "maxChop16ths"
     | "maxOrderQty"
     | "minBoardFt2"
-  >,
+  > &
+    MachineTrimAndTooling,
   fit: JobFit,
 ): ReadonlyArray<JobMisfit> => {
-  const out: Array<JobMisfit> = [...sheetMisfits(machine, fit.sheet)];
-  const sheet = fit.sheet !== null && fit.sheet.length16ths > 0 ? fit.sheet : null;
+  // The limits apply to the sheet the machine is fed: with its trim when it trims.
+  const fed = sheetOnMachine(machine, fit);
+  const out: Array<JobMisfit> = [...sheetMisfits(machine, fed)];
+  const sheet = fed !== null && fed.length16ths > 0 ? fed : null;
   if (sheet !== null) {
     const { minChop16ths: min, maxChop16ths: max } = machine;
     if (min !== null && sheet.length16ths < min) {
@@ -608,8 +702,35 @@ export const jobMisfits = (
       out.push({ dimension: "board", limit: "min", limitFt2: machine.minBoardFt2 });
     }
   }
+  const needs = toolingNeeds(machine, fit);
+  if (needs !== null) {
+    const { maxTools, maxKnives } = machine;
+    if (maxTools != null && needs.tools > maxTools) {
+      out.push({ dimension: "tools", limit: "max", needed: needs.tools, limitCount: maxTools });
+    }
+    if (maxKnives != null && needs.knives > maxKnives) {
+      out.push({ dimension: "knives", limit: "max", needed: needs.knives, limitCount: maxKnives });
+    }
+  }
   return out;
 };
+
+/**
+ * The machines kept as `machine`'s alternates (WIPm002a) whose board width range takes a sheet
+ * `width16ths` wide, in their order; every kept one when the width is unknown.
+ */
+export const keptAlternates = (
+  machine: Pick<Machine, "alternates">,
+  width16ths: number | null,
+): ReadonlyArray<string> =>
+  machine.alternates
+    .filter(
+      (a) =>
+        width16ths === null ||
+        ((a.minSheetWidth16ths === null || width16ths >= a.minSheetWidth16ths) &&
+          (a.maxSheetWidth16ths === null || width16ths <= a.maxSheetWidth16ths)),
+    )
+    .map((a) => a.machineCode);
 
 /**
  * The crew a machine's standards give a step on a job with `sheet`: its operators, plus its

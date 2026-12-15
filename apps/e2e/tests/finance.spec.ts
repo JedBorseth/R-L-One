@@ -1,0 +1,165 @@
+import * as NodeFs from "node:fs/promises";
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { rpc, testCode } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * Finance routines: amending an issued invoice (PCKs025), the invoice export file (PCKs013),
+ * credit-check overrides (PCKs017) and the accounting calendar with period end (UTLm009,
+ * UTLm009a, SOPs010). Every record is a made-up ZZ one.
+ */
+
+interface Invoice {
+  readonly invoiceNo: number;
+  readonly total: number;
+}
+
+/** An issued manual invoice for a new ZZ customer: 100 at 2.00, zero-rated. */
+async function issuedInvoice(request: APIRequestContext) {
+  const code = testCode();
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "createCustomer", { code, name: `ZZ Finance ${code}`, taxCode: tax.code });
+  const invoice = await rpc<Invoice>(request, "createManualInvoice", {
+    customerCode: code,
+    customerPo: "ZZ-PO-OLD",
+    lines: [{ description: "ZZ finance boxes", quantity: 100, price: 2, costPrice: 1 }],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [invoice.invoiceNo] });
+  return { code, invoiceNo: invoice.invoiceNo };
+}
+
+test("amends an issued invoice with a reason and shows who changed what", async ({
+  page,
+  request,
+}) => {
+  const { invoiceNo } = await issuedInvoice(request);
+
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Amend", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  await dialog.getByLabel("Price, line 1").fill("2.5");
+  await dialog.getByLabel("Customer PO").fill("ZZ-PO-NEW");
+  // No reason, no amendment.
+  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await dialog.getByLabel("Reason for the amendment").fill("ZZ price agreed after issue");
+  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  await expect(page.getByText("Amendments", { exact: true })).toBeVisible();
+  const priceRow = page.getByRole("row").filter({ hasText: "Price, line 1" });
+  await expect(priceRow).toContainText("2.5");
+  await expect(priceRow).toContainText("ZZ price agreed after issue");
+  await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-NEW" }).first()).toBeVisible();
+  const after = await rpc<Invoice>(request, "getInvoice", { invoiceNo });
+  expect(after.total).toBe(250);
+
+  // Posted, it is corrected by a credit note: Amend goes.
+  await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Raise credit note" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Amend", exact: true })).toHaveCount(0);
+});
+
+test("downloads the invoice lines as a CSV file", async ({ page, request }) => {
+  const { code, invoiceNo } = await issuedInvoice(request);
+
+  await page.goto("/finance/export");
+  await expect(page.getByRole("heading", { name: "Invoice export" })).toBeVisible();
+  // Enabled once the page has hydrated: the file is made in the browser.
+  await expect(page.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^invoice-lines-.*\.csv$/);
+  const csv = await NodeFs.readFile(await download.path(), "utf8");
+  expect(csv).toContain("Invoice No,Type,Status,Invoice Date");
+  const row = csv.split("\r\n").find((line) => line.startsWith(`${invoiceNo},`));
+  expect(row).toContain(code);
+  expect(row).toContain("ZZ finance boxes");
+  expect(row).toContain("ZZ-PO-OLD");
+});
+
+test("a credit override lets one order through for an account on stop", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ On stop ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ override carton",
+    length16ths: 192,
+    width16ths: 160,
+    depth16ths: 128,
+    blankWidth16ths: 293,
+    blankLength16ths: 736,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 500, priceEach: 2 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  await rpc(request, "updateCustomer", { code, creditStatus: "on_stop" });
+  const order = { specNo: spec.specNo, quantity: 500, price: 2, dueOn: businessDaysFromToday(10) };
+
+  await page.goto(`/finance/credit-overrides?customer=${code}`);
+  await expect(page.getByRole("heading", { name: "Credit overrides" })).toBeVisible();
+  await expect(page.getByText("No credit overrides.")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Add override" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add credit override" });
+  await expect(dialog.getByLabel("Customer")).toHaveValue(code);
+  await dialog.getByLabel("Reason").fill("ZZ cheque received");
+  await dialog.getByRole("button", { name: "Add override" }).click();
+  await expect(dialog).toBeHidden();
+  const row = page.getByRole("row").filter({ hasText: "ZZ cheque received" });
+  await expect(row).toContainText("Open");
+  await expect(row).toContainText("One order");
+
+  // The order goes through once and uses the override up.
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", order);
+  await page.reload();
+  await expect(row).toContainText("Used");
+  await expect(row.getByRole("link", { name: String(created.order.orderNo) })).toBeVisible();
+  await expect(rpc(request, "createOrderFromSpec", order)).rejects.toThrow(/on stop/);
+});
+
+test("creates an account year and closes the current period", async ({ page, request }) => {
+  const calendar = await rpc<{
+    years: ReadonlyArray<{ yearNo: number }>;
+    nextYearNo: number | null;
+  }>(request, "getAccountingCalendar", null);
+
+  await page.goto("/finance/calendar");
+  await expect(page.getByRole("heading", { name: "Accounting periods" })).toBeVisible();
+  if (calendar.years.length === 0) {
+    await page.getByRole("button", { name: "Create the first year" }).click();
+    const dialog = page.getByRole("dialog", { name: "New account year" });
+    await dialog.getByLabel("Account year number").fill("2627");
+    await dialog.getByLabel("Begins").fill("2026-04-01");
+    await dialog.getByRole("button", { name: "Save year" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Account year 2627" })).toBeVisible();
+  }
+  // Update Accounting Calendar: the next year, so the current period can always close.
+  const next = calendar.years.length === 0 ? 2728 : calendar.nextYearNo!;
+  await page.getByRole("button", { name: `Create next year (${next})` }).click();
+  await expect(page.getByRole("heading", { name: `Account year ${next}` })).toBeVisible();
+
+  // Period end.
+  const current = page.getByTestId("current-period");
+  await expect(current).toBeVisible();
+  const before = (await current.locator(".font-mono").first().textContent()) ?? "";
+  await page.getByRole("button", { name: `Close period ${before}` }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Are you sure you wish to close the current period?");
+  await confirm.getByRole("button", { name: "Close period" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(current.locator(".font-mono").first()).not.toHaveText(before);
+  await expect(page.getByRole("row").filter({ hasText: before })).toContainText("Closed");
+});

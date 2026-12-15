@@ -1,0 +1,465 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  type IsoDate,
+  OutworkRpcs,
+  PurchasingRpcs,
+  ReferenceRpcs,
+  SupplierRequestRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { OutworkHandlers } from "../src/outwork/handlers.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { SupplierRequestHandlers } from "../src/purchasing/supplierRequestHandlers.ts";
+import { ReferenceHandlers } from "../src/reference/handlers.ts";
+import { Sequences } from "../src/shared/index.ts";
+import { asRoles, fixtures, rolledBack, testLayer, testUser } from "./support.ts";
+
+/**
+ * Purchase order documents and housekeeping: printing board orders in a batch or by
+ * selection and the lock printing puts on a PO (PCKp005, PCKp045, PCKs016), deleting old
+ * board orders in bulk (PCKs003), supplier quote requests (PCKp023), lead times (PCKs014) and
+ * calling outwork off against a blanket PO (WIPm007).
+ */
+
+const TestLive = testLayer(
+  Layer.mergeAll(PurchasingHandlers, OutworkHandlers, ReferenceHandlers, SupplierRequestHandlers),
+);
+
+const day = (s: string) => s as IsoDate;
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** A board part the supplier sells, for board PO lines. */
+const boardFor = (supplierCode: string) =>
+  Effect.gen(function* () {
+    const { partId, materialId } = yield* fixtures.boardPart();
+    yield* fixtures.supplies(supplierCode, materialId);
+    return partId;
+  });
+
+layer(TestLive)("po documents", (it) => {
+  it.effect("prints board orders in a batch, locks them, and unlocks one to change it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const board = yield* boardFor(supplierCode);
+      const first = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: board, quantity: 100, price: 100 }],
+      });
+      const second = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: board, quantity: 50, price: 100 }],
+      });
+      const sundry = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 2 }],
+      });
+      expect(first.printedAt).toBeNull();
+
+      // The batch: this supplier's board orders not printed yet, lowest number first.
+      const batch = yield* client.listPurchaseOrdersToPrint({
+        type: "board",
+        supplierCode,
+        unprintedOnly: true,
+      });
+      expect(batch.map((po) => po.poNo)).toEqual([first.poNo, second.poNo]);
+      // A selection prints just what was picked, whatever its type.
+      const picked = yield* client.listPurchaseOrdersToPrint({ poNos: [sundry.poNo] });
+      expect(picked.map((po) => po.poNo)).toEqual([sundry.poNo]);
+
+      const { marked } = yield* client.markPurchaseOrdersPrinted({
+        poNos: [first.poNo, second.poNo],
+      });
+      expect(marked).toBe(2);
+      // Printing again keeps the first print.
+      expect((yield* client.markPurchaseOrdersPrinted({ poNos: [first.poNo] })).marked).toBe(0);
+      const missing = yield* client
+        .markPurchaseOrdersPrinted({ poNos: [999_999_999] })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+      const printed = yield* client.getPurchaseOrder({ poNo: first.poNo });
+      expect(printed.printedAt).not.toBeNull();
+      expect(printed.printedByName).toBe(testUser.name);
+      expect(
+        yield* client.listPurchaseOrdersToPrint({
+          type: "board",
+          supplierCode,
+          unprintedOnly: true,
+        }),
+      ).toEqual([]);
+
+      // Locked: the header and lines cannot change, nor can lines be added.
+      const lineId = printed.lines[0]!.id;
+      const refusals = yield* Effect.all([
+        client.updatePurchaseOrder({ poNo: first.poNo, notes: "ZZ late change" }).pipe(Effect.flip),
+        client.updatePurchaseOrderLine({ id: lineId, quantity: 120 }).pipe(Effect.flip),
+        client
+          .addPurchaseOrderLine({ poNo: first.poNo, line: { partId: board, quantity: 5 } })
+          .pipe(Effect.flip),
+      ]);
+      for (const refused of refusals) {
+        expect(refused._tag).toBe("InvalidState");
+        expect(refused).toHaveProperty("message", expect.stringContaining("unlock it"));
+      }
+
+      // Unlock, change, and it is back in the batch to print again.
+      const unlocked = yield* client.unlockPurchaseOrder({ poNo: first.poNo });
+      expect(unlocked.printedAt).toBeNull();
+      expect(unlocked.unlockedByName).toBe(testUser.name);
+      const changed = yield* client.updatePurchaseOrderLine({ id: lineId, quantity: 120 });
+      expect(changed.quantity).toBe(120);
+      const again = yield* client.unlockPurchaseOrder({ poNo: first.poNo }).pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+      const reprint = yield* client.listPurchaseOrdersToPrint({
+        type: "board",
+        supplierCode,
+        unprintedOnly: true,
+      });
+      expect(reprint.map((po) => po.poNo)).toEqual([first.poNo]);
+
+      // Marking a PO sent locks it too; goods can still be received on a locked PO.
+      yield* client.recordPurchaseOrderSent({ poNo: sundry.poNo, method: "email" });
+      const sent = yield* client.getPurchaseOrder({ poNo: sundry.poNo });
+      expect(sent.printedAt).not.toBeNull();
+      const receipt = yield* client.receiveGoods({
+        poNo: second.poNo,
+        lines: [
+          {
+            poLineId: (yield* client.getPurchaseOrder({ poNo: second.poNo })).lines[0]!.id,
+            quantity: 50,
+          },
+        ],
+      });
+      expect(receipt.lines).toHaveLength(1);
+
+      // Viewers can print but not mark printed or unlock.
+      const viewer = yield* client
+        .unlockPurchaseOrder({ poNo: sundry.poNo })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(viewer).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+    }),
+  );
+
+  it.effect("lists old board orders nothing needs and cancels them together", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const supplierCode = yield* fixtures.supplier();
+      const board = yield* boardFor(supplierCode);
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const job = (status: string) =>
+        Effect.gen(function* () {
+          const woNo = yield* (yield* Sequences).next("sales_order");
+          yield* sql`
+            INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status)
+            VALUES (${woNo}, ${partId}, 100, '2020-02-01', ${status})
+          `;
+          return woNo;
+        });
+      const doneJob = yield* job("complete");
+      const liveJob = yield* job("open");
+      const raise = (worksOrderNo?: number) =>
+        client.createPurchaseOrder({
+          type: "board",
+          supplierCode,
+          orderDate: day("2020-01-15"),
+          lines: [
+            {
+              partId: board,
+              quantity: 40,
+              price: 100,
+              ...(worksOrderNo === undefined ? {} : { worksOrderNo }),
+            },
+          ],
+        });
+      const forDoneJob = yield* raise(doneJob);
+      const forLiveJob = yield* raise(liveJob);
+      const forStock = yield* raise();
+      const received = yield* raise();
+      yield* client.receiveGoods({
+        poNo: received.poNo,
+        lines: [{ poLineId: received.lines[0]!.id, quantity: 10 }],
+      });
+
+      const stale = yield* client.listStaleBoardOrderLines({ orderedBefore: day("2020-02-01") });
+      const mine = stale.filter((l) => l.supplierCode === supplierCode).map((l) => l.poNo);
+      // Not the live job's board, nor a line with something received.
+      expect(mine.sort()).toEqual([forDoneJob.poNo, forStock.poNo].sort());
+      // A customer range narrows it to lines bought for those customers: the finished job's.
+      const forCustomer = yield* client.listStaleBoardOrderLines({
+        orderedBefore: day("2020-02-01"),
+        customerFrom: customerCode,
+        customerTo: customerCode,
+      });
+      expect(forCustomer.filter((l) => l.supplierCode === supplierCode).map((l) => l.poNo)).toEqual(
+        [forDoneJob.poNo],
+      );
+      // Ordered on or after the date: none.
+      const newer = yield* client.listStaleBoardOrderLines({ orderedBefore: day("2020-01-15") });
+      expect(newer.filter((l) => l.supplierCode === supplierCode)).toEqual([]);
+
+      // One line with goods received refuses the lot, as cancelling it alone would.
+      const refused = yield* client
+        .cancelPurchaseOrderLines({
+          ids: [forStock.lines[0]!.id, received.lines[0]!.id],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      expect((yield* client.getPurchaseOrder({ poNo: forStock.poNo })).lines[0]!.status).toBe(
+        "open",
+      );
+
+      const { cancelled } = yield* client.cancelPurchaseOrderLines({
+        ids: [forDoneJob.lines[0]!.id, forStock.lines[0]!.id],
+      });
+      expect(cancelled).toBe(2);
+      expect((yield* client.getPurchaseOrder({ poNo: forStock.poNo })).status).toBe("cancelled");
+      // Already cancelled lines are left as they are.
+      expect(
+        (yield* client.cancelPurchaseOrderLines({ ids: [forStock.lines[0]!.id] })).cancelled,
+      ).toBe(0);
+      expect(
+        (yield* client.listStaleBoardOrderLines({ orderedBefore: day("2020-02-01") })).filter(
+          (l) => l.supplierCode === supplierCode,
+        ),
+      ).toEqual([]);
+      void forLiveJob;
+    }),
+  );
+
+  it.effect("records a supplier quote request, how it was sent and the prices back", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRequestRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+
+      const empty = yield* client
+        .createSupplierRequest({ supplierCode, breaks: [{ quantity: 1000 }] })
+        .pipe(Effect.flip);
+      expect(empty._tag).toBe("ValidationFailed");
+
+      const request = yield* client.createSupplierRequest({
+        supplierCode,
+        specNo: spec.specNo,
+        description: "ZZ printed tray",
+        replyBy: day("2033-01-10"),
+        breaks: [{ quantity: 1000 }, { quantity: 5000 }],
+      });
+      expect(request).toMatchObject({
+        status: "draft",
+        specNo: spec.specNo,
+        customerCode,
+        createdByName: testUser.name,
+      });
+      expect(request.breaks.map((b) => [b.seq, b.quantity, b.price])).toEqual([
+        [1, 1000, null],
+        [2, 5000, null],
+      ]);
+
+      const edited = yield* client.updateSupplierRequest({
+        requestNo: request.requestNo,
+        notes: "ZZ kraft only",
+        breaks: [{ quantity: 1000 }, { quantity: 5000 }, { quantity: 10000 }],
+      });
+      expect(edited.breaks).toHaveLength(3);
+
+      const sent = yield* client.recordSupplierRequestSent({
+        requestNo: request.requestNo,
+        method: "email",
+        sentTo: " quotes@zz.example ",
+      });
+      expect(sent).toMatchObject({
+        status: "sent",
+        sentMethod: "email",
+        sentTo: "quotes@zz.example",
+      });
+      const locked = yield* client
+        .updateSupplierRequest({ requestNo: request.requestNo, notes: "late" })
+        .pipe(Effect.flip);
+      expect(locked._tag).toBe("InvalidState");
+
+      const open = yield* client.listSupplierRequests({ supplierCode });
+      expect(open.map((r) => r.requestNo)).toEqual([request.requestNo]);
+
+      const bad = yield* client
+        .recordSupplierRequestReply({
+          requestNo: request.requestNo,
+          prices: [{ seq: 9, price: 1 }],
+        })
+        .pipe(Effect.flip);
+      expect(bad._tag).toBe("ValidationFailed");
+      const replied = yield* client.recordSupplierRequestReply({
+        requestNo: request.requestNo,
+        repliedOn: day("2033-01-05"),
+        prices: [
+          { seq: 1, price: 0.5 },
+          { seq: 2, price: 0.4 },
+        ],
+        note: "ZZ no price at 10000",
+      });
+      expect(replied.status).toBe("replied");
+      expect(replied.breaks.map((b) => b.price)).toEqual([0.5, 0.4, null]);
+      expect(yield* client.listSupplierRequests({ supplierCode })).toEqual([]);
+      expect(
+        (yield* client.listSupplierRequests({ supplierCode, includeClosed: true })).length,
+      ).toBe(1);
+
+      // Prices are costs: hidden from staff who cannot see costs, and they cannot enter them.
+      const hidden = yield* client
+        .getSupplierRequest({ requestNo: request.requestNo })
+        .pipe(asRoles(["readonly"]));
+      expect(hidden.breaks.map((b) => b.price)).toEqual([null, null, null]);
+
+      const cancelled = yield* client.cancelSupplierRequest({ requestNo: request.requestNo });
+      expect(cancelled.status).toBe("cancelled");
+      const twice = yield* client
+        .cancelSupplierRequest({ requestNo: request.requestNo })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("proposes a PO line's due date from the purchase lead time; 0 proposes none", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const reference = yield* RpcTest.makeClient(ReferenceRpcs);
+        const client = yield* RpcTest.makeClient(PurchasingRpcs);
+        const supplierCode = yield* fixtures.supplier();
+        const before = yield* reference.getLeadTimes();
+        expect(before).toMatchObject({ salesDays: 0, purchaseDays: 0 });
+        const none = yield* client.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ description: "ZZ string", quantity: 1 }],
+        });
+        expect(none.lines[0]!.dueOn).toBeNull();
+
+        const set = yield* reference.setLeadTimes({ salesDays: 3, purchaseDays: 10 });
+        expect(set).toMatchObject({ salesDays: 3, purchaseDays: 10 });
+        const sql = yield* SqlClient.SqlClient;
+        const [today] = yield* sql`SELECT (current_date + 10)::text AS id`.pipe(
+          Effect.flatMap(
+            Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String }))),
+          ),
+        );
+        const proposed = yield* client.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [
+            { description: "ZZ string", quantity: 1 },
+            { description: "ZZ glue", quantity: 1, dueOn: day("2033-05-01") },
+          ],
+        });
+        expect(proposed.lines.map((l) => l.dueOn)).toEqual([today!.id, "2033-05-01"]);
+
+        const refused = yield* reference
+          .setLeadTimes({ salesDays: 1, purchaseDays: 1 })
+          .pipe(asRoles(["purchasing"]), Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+      }),
+    ),
+  );
+
+  it.effect("calls a job step off against the supplier's blanket outwork PO", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const customerCode = yield* fixtures.customer();
+      const supplierCode = yield* fixtures.supplier();
+      const otherSupplier = yield* fixtures.supplier();
+      const m1 = yield* fixtures.machine();
+      const spec = yield* fixtures.spec(customerCode, { machines: [m1] });
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const jobStep = Effect.gen(function* () {
+        const woNo = yield* (yield* Sequences).next("sales_order");
+        yield* sql`
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (${woNo}, ${partId}, 1000, '2033-03-31')
+        `;
+        const [op] = yield* sql`
+          INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
+                                      run_speed, operators)
+          VALUES (${woNo}, 20, ${m1}, 1000, 30, 1000, 2) RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        return op!.id;
+      });
+
+      // The blanket: an outwork PO raised for the first step, printed and sent.
+      const blanket = yield* outwork.raiseOutworkOrder({
+        operationId: yield* jobStep,
+        outsideProcessCode: "PRINT",
+        supplierCode,
+        quantity: 1000,
+        price: 0.2,
+        dueOn: day("2033-03-10"),
+      });
+      yield* purchasing.recordPurchaseOrderSent({ poNo: blanket.poNo, method: "email" });
+
+      // The next job's step is called off against it: a second line, though it is printed.
+      const step = yield* jobStep;
+      const calledOff = yield* outwork.raiseOutworkOrder({
+        operationId: step,
+        outsideProcessCode: "PRINT",
+        supplierCode,
+        quantity: 1000,
+        price: 0.2,
+        dueOn: day("2033-03-20"),
+        blanketPoNo: blanket.poNo,
+      });
+      expect(calledOff.poNo).toBe(blanket.poNo);
+      expect(calledOff.lines).toHaveLength(2);
+      expect(calledOff.lines[1]).toMatchObject({ jobOperationId: step, dueOn: "2033-03-20" });
+      const items = yield* outwork.listOutwork({ openOnly: true });
+      expect(items.find((i) => i.operationId === step)).toMatchObject({
+        poNo: blanket.poNo,
+        status: "ordered",
+      });
+
+      // Not another supplier's PO, and not a PO that is not for outwork.
+      const otherStep = yield* jobStep;
+      const wrongSupplier = yield* outwork
+        .raiseOutworkOrder({
+          operationId: otherStep,
+          outsideProcessCode: "PRINT",
+          supplierCode: otherSupplier,
+          quantity: 1000,
+          price: 0.2,
+          dueOn: day("2033-03-20"),
+          blanketPoNo: blanket.poNo,
+        })
+        .pipe(Effect.flip);
+      expect(wrongSupplier._tag).toBe("InvalidState");
+      const sundry = yield* purchasing.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 1 }],
+      });
+      const notOutwork = yield* outwork
+        .raiseOutworkOrder({
+          operationId: otherStep,
+          outsideProcessCode: "PRINT",
+          supplierCode,
+          quantity: 1000,
+          price: 0.2,
+          dueOn: day("2033-03-20"),
+          blanketPoNo: sundry.poNo,
+        })
+        .pipe(Effect.flip);
+      expect(notOutwork).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("not an outwork order"),
+      });
+    }),
+  );
+});

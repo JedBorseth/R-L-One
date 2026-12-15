@@ -16,6 +16,7 @@ import {
   type IsoDate,
   type Machine,
   type MachineSchedule,
+  type PlanMove,
   type PlanSuggestion,
   type ReferenceCode,
   sheetMisfits,
@@ -86,6 +87,7 @@ export function PlanningWorkspace({
   weeks = 1,
   refreshing,
   toolbar,
+  whatIf = null,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -103,6 +105,11 @@ export function PlanningWorkspace({
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
   readonly toolbar: React.ReactNode;
+  /**
+   * What-if mode: drops become moves handed to `onMove` (the page works out the plan they
+   * make) instead of being saved. Null when the board saves each drop.
+   */
+  readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
 }) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
@@ -112,7 +119,7 @@ export function PlanningWorkspace({
   const acceptSuggestions = useAtomSet(acceptPlanSuggestionsAtom, { mode: "promiseExit" });
   const [accepting, setAccepting] = useState(false);
   const { canCall } = useAccess();
-  const canMove = canCall("moveOperation");
+  const canMove = whatIf ? canCall("planWhatIf") : canCall("moveOperation");
   const canCrew = canCall("setMachineCrew");
 
   const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
@@ -177,19 +184,28 @@ export function PlanningWorkspace({
   };
 
   const unplanItem = (item: PlanItem) =>
-    send(
-      {
-        operationId: item.operationId,
-        machineCode: item.machineCode,
-        plannedOn: null,
-        position: undefined,
-      },
-      () => unplan({ payload: { operationId: item.operationId }, reactivityKeys: [productionKey] }),
-      `Job ${item.woNo} is back in the drawer`,
-    );
+    whatIf
+      ? whatIf.onMove({ operationId: item.operationId, plannedOn: null })
+      : send(
+          {
+            operationId: item.operationId,
+            machineCode: item.machineCode,
+            plannedOn: null,
+            position: undefined,
+          },
+          () =>
+            unplan({ payload: { operationId: item.operationId }, reactivityKeys: [productionKey] }),
+          `Job ${item.woNo} is back in the drawer`,
+        );
 
   const toggleLock = async (item: PlanItem) => {
     if (item.plannedOn === null) return;
+    if (whatIf) {
+      toast.info("Locks are not part of a what-if", {
+        description: "Save or discard the what-if first.",
+      });
+      return;
+    }
     const exit = await plan({
       payload: {
         operationId: item.operationId,
@@ -332,6 +348,15 @@ export function PlanningWorkspace({
       });
     }
     const machineChange = check.machineCode !== item.machineCode;
+    if (whatIf) {
+      whatIf.onMove({
+        operationId: item.operationId,
+        plannedOn: cell.day as IsoDate,
+        ...(machineChange ? { machineCode: check.machineCode } : {}),
+        ...(position !== undefined ? { position } : {}),
+      });
+      return;
+    }
     void send(
       {
         operationId: item.operationId,
@@ -456,7 +481,9 @@ export function PlanningWorkspace({
                 onCopyCrew={canCall("copyWeekCrew") ? copyLastWeek : null}
                 crewBusy={crewBusy}
                 suggestions={suggestions}
-                onAcceptSuggestions={canCall("acceptPlanSuggestions") ? acceptSuggested : null}
+                onAcceptSuggestions={
+                  canCall("acceptPlanSuggestions") && !whatIf ? acceptSuggested : null
+                }
                 accepting={accepting}
               />
             )}

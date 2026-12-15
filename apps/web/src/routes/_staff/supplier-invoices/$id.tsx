@@ -1,0 +1,287 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { PurchaseInvoice, PurchaseInvoiceLine } from "@rl-one/domain";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import { BookCheckIcon, Loader2Icon, XIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { type Column, DataTable } from "@/components/data-table";
+import { DetailList } from "@/components/detail-list";
+import { GoodsReceiptLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
+import { Page, Section } from "@/components/page";
+import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { date, dateTime, money, qty, text } from "@/lib/format";
+import { purchasingKey } from "@/rpc/purchasing";
+import {
+  markPurchaseInvoicesPostedAtom,
+  purchaseInvoiceAtom,
+  removePurchaseInvoiceLineAtom,
+} from "@/rpc/supplier-invoices";
+
+export const Route = createFileRoute("/_staff/supplier-invoices/$id")({
+  component: SupplierInvoicePage,
+});
+
+const lineColumns: ReadonlyArray<Column<PurchaseInvoiceLine>> = [
+  {
+    header: "GRN",
+    cell: (l) => (l.grnNo === null ? "Charge" : <GoodsReceiptLink grnNo={l.grnNo} />),
+  },
+  { header: "Received", cell: (l) => date(l.receivedOn) },
+  {
+    header: "PO / line",
+    cell: (l) =>
+      l.poNo === null ? (
+        "—"
+      ) : (
+        <PurchaseOrderLink poNo={l.poNo}>
+          {l.poNo}/{l.lineNo}
+        </PurchaseOrderLink>
+      ),
+  },
+  { header: "Advice no.", cell: (l) => text(l.supplierAdviceNo) },
+  {
+    header: "Part",
+    cell: (l) => (l.partId ? <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink> : "—"),
+  },
+  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  {
+    header: "Quantity",
+    cell: (l) => (l.grnLineId === null ? "" : `${qty(l.quantity)} ${l.unitCode ?? ""}`),
+    numeric: true,
+  },
+  {
+    header: "PO value",
+    cell: (l) => (l.grnLineId === null ? "" : money(l.receiptValue)),
+    numeric: true,
+  },
+  { header: "Invoiced", cell: (l) => money(l.value), numeric: true },
+  {
+    header: "Variance",
+    cell: (l) => (Math.abs(l.variance) >= 0.005 ? money(l.variance) : ""),
+    numeric: true,
+  },
+  { header: "Nominal", cell: (l) => l.nominal || "—" },
+];
+
+/** Clears a receipt or charge off an entered invoice ("Clear Receipt From Allocation List?"). */
+function ClearLineAction({
+  invoice,
+  line,
+}: {
+  readonly invoice: PurchaseInvoice;
+  readonly line: PurchaseInvoiceLine;
+}) {
+  const navigate = useNavigate();
+  const clear = useAtomSet(removePurchaseInvoiceLineAtom, { mode: "promiseExit" });
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = line.grnNo === null ? `the charge "${line.description}"` : `GRN ${line.grnNo}`;
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    const exit = await clear({ payload: { id: line.id }, reactivityKeys: [purchasingKey] });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      setOpen(false);
+      if (exit.value === null) {
+        toast.success(`Invoice ${invoice.invoiceNo} removed: it had nothing else on it`);
+        navigate({ to: "/supplier-invoices" });
+      } else {
+        toast.success(`Cleared ${name} from invoice ${invoice.invoiceNo}`);
+      }
+      return;
+    }
+    setError(describeExit(exit));
+  };
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Clear ${line.grnNo === null ? `charge ${line.description}` : `GRN ${line.grnNo}`} from the invoice`}
+        onClick={() => setOpen(true)}
+      >
+        <XIcon />
+        Clear
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Clear from the invoice?</DialogTitle>
+            <DialogDescription>
+              Takes {name} off invoice {invoice.invoiceNo}.{" "}
+              {line.grnNo === null
+                ? ""
+                : "The receipt goes back on the list waiting for an invoice."}
+            </DialogDescription>
+          </DialogHeader>
+          <ErrorNote message={error} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" disabled={busy} onClick={run}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              Clear
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Records that accounting has keyed the invoice, with its reference. */
+function MarkPostedAction({ invoice }: { readonly invoice: PurchaseInvoice }) {
+  const id = useId();
+  const mark = useAtomSet(markPurchaseInvoicesPostedAtom, { mode: "promiseExit" });
+  const [open, setOpen] = useState(false);
+  const [postingRef, setPostingRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    const exit = await mark({
+      payload: { ids: [invoice.id], postingRef: postingRef.trim() },
+      reactivityKeys: [purchasingKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Invoice ${invoice.invoiceNo} marked posted`);
+      setOpen(false);
+      return;
+    }
+    setError(describeExit(exit));
+  };
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <BookCheckIcon />
+        Mark posted
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Mark invoice {invoice.invoiceNo} posted?</DialogTitle>
+            <DialogDescription>
+              Once accounting has keyed it. Nothing is sent from here; a posted invoice no longer
+              changes.
+            </DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor={id}>Accounting reference</FieldLabel>
+            <Input
+              id={id}
+              autoComplete="off"
+              placeholder="Optional"
+              value={postingRef}
+              onChange={(e) => setPostingRef(e.target.value)}
+            />
+          </Field>
+          <ErrorNote message={error} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Not yet
+            </Button>
+            <Button disabled={busy} onClick={run}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              Mark posted
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function SupplierInvoicePage() {
+  const access = useAccess();
+  const canClear = access.canCall("removePurchaseInvoiceLine");
+  const canPost = access.canCall("markPurchaseInvoicesPosted");
+  const { id } = Route.useParams();
+  const number = Number(id);
+  if (!Number.isInteger(number) || number <= 0) {
+    return (
+      <Page title="Supplier invoice">
+        <ErrorMessage message={`"${id}" is not a supplier invoice.`} />
+      </Page>
+    );
+  }
+  return (
+    <QueryView
+      atom={purchaseInvoiceAtom(number)}
+      loading={<DetailPageSkeleton title="Supplier invoice" fields={6} />}
+    >
+      {(invoice) => {
+        const entered = invoice.status === "entered";
+        return (
+          <Page
+            title={`Supplier invoice ${invoice.invoiceNo}`}
+            description={
+              entered
+                ? "Matched to the receipts below. Mark it posted once accounting has keyed it."
+                : `Posted ${dateTime(invoice.postedAt)}${invoice.postedByName ? ` by ${invoice.postedByName}` : ""}${invoice.postingRef ? `, reference ${invoice.postingRef}` : ""}. It no longer changes.`
+            }
+            actions={entered && canPost ? <MarkPostedAction invoice={invoice} /> : null}
+          >
+            <Section title="Invoice">
+              <DetailList
+                items={[
+                  ["Supplier", <SupplierLink code={invoice.supplierCode} />],
+                  ["Supplier name", invoice.supplierName],
+                  ["Invoice date", date(invoice.invoiceDate)],
+                  ["Due date", date(invoice.dueDate)],
+                  ["Internal ref", text(invoice.internalRef)],
+                  ["Status", <StatusBadge status={invoice.status} />],
+                  ["Total", `${money(invoice.total)} ${invoice.currencyCode}`],
+                  ["Charges", money(invoice.charges)],
+                  ["Variance from PO prices", money(invoice.variance)],
+                  [
+                    "Entered",
+                    `${dateTime(invoice.createdAt)}${invoice.createdByName ? ` by ${invoice.createdByName}` : ""}`,
+                  ],
+                ]}
+              />
+            </Section>
+            <Section title="Lines">
+              <DataTable
+                rows={invoice.lines}
+                columns={
+                  entered && canClear
+                    ? [
+                        ...lineColumns,
+                        {
+                          header: <span className="sr-only">Actions</span>,
+                          cell: (l) => <ClearLineAction invoice={invoice} line={l} />,
+                        },
+                      ]
+                    : lineColumns
+                }
+                rowKey={(l) => l.id}
+                empty="No lines."
+              />
+            </Section>
+          </Page>
+        );
+      }}
+    </QueryView>
+  );
+}

@@ -21,6 +21,7 @@ import {
 } from "@/components/customers/customer-meta";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -125,14 +126,17 @@ function OrderForm({
   );
 }
 
-/** Why the account cannot order now, or null. The server refuses the same two. */
-const blockedReason = (customer: Customer | undefined) =>
+/**
+ * Why the account cannot order now, or null. The server refuses the same two; an account on
+ * stop with an unused credit override (PCKs017) may order once.
+ */
+const blockedReason = (customer: Customer | undefined, overridden = false) =>
   customer === undefined
     ? null
     : customer.accountType === "prospect"
       ? "Convert the prospect to a customer before saving its first order."
-      : customer.creditStatus === "on_stop"
-        ? "The account is on stop, so it can't take orders. Accounts can lift the stop on the customer's record."
+      : customer.creditStatus === "on_stop" && !overridden
+        ? "The account is on stop, so it can't take orders. Accounts can lift the stop on the customer's record, or add a credit override to let one order through."
         : null;
 
 const useCustomer = (code: string) => {
@@ -153,6 +157,7 @@ function AccountFacts({
 }) {
   const { customer, failed } = useCustomer(code);
   const canConvert = useAccess().canCall("convertProspect");
+  const override = useOpenCreditOverride(code, "order", customer?.creditStatus === "on_stop");
   if (failed) {
     return (
       <p role="alert" className="text-destructive text-sm">
@@ -183,6 +188,12 @@ function AccountFacts({
             <TriangleAlertIcon className="text-warning-ink mt-0.5 size-4 shrink-0" aria-hidden />
           )}
           {creditStatusMeta[customer.creditStatus].hint}
+        </p>
+      )}
+      {stopped && override !== null && (
+        <p className="text-warning-ink flex gap-1.5" data-testid="credit-override">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />A credit override lets
+          one order through ({override.createdBy || "accounts"}: {override.reason}).
         </p>
       )}
       {!prospect && customer.taxCode === null && (
@@ -223,6 +234,8 @@ function OrderDetails({
   const navigate = useNavigate();
   const enter = useAtomSet(enterSalesOrderAtom, { mode: "promiseExit" });
   const { customer } = useCustomer(code);
+  const overridden =
+    useOpenCreditOverride(code, "order", customer?.creditStatus === "on_stop") !== null;
   const addresses = useDeliveryAddresses(code);
   const [customerPo, setCustomerPo] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -250,7 +263,7 @@ function OrderDetails({
 
   const save = async () => {
     const collected = entry.collect();
-    if (!collected || !isDate(orderDate) || blockedReason(customer) !== null) return;
+    if (!collected || !isDate(orderDate) || blockedReason(customer, overridden) !== null) return;
     if (poMissing && !poWarned) {
       setPoWarned(true);
       poRef.current?.focus();
@@ -377,7 +390,7 @@ function OrderDetails({
         customerCode={code}
         deliveryAddressId={deliveryAddressId}
         orderDate={orderDate}
-        blocked={blockedReason(customer)}
+        blocked={blockedReason(customer, overridden)}
         pending={pending}
         saveLabel="Enter order"
         onCancel={() => void navigate({ to: "/orders" })}

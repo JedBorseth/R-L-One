@@ -51,3 +51,9 @@ export const customerPriceHistoryAtom = (input: {
 export const priceCurrenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });
 
 export const setCustomerPriceBandsAtom = RlOneClient.mutation("setCustomerPriceBands");
+
+/** A deliver-to list against cost: each band's price, today's cost and its approved cost. */
+export const deliverToPricingAtom = (customerPriceId: number) =>
+  RlOneClient.query("getDeliverToPricing", { customerPriceId }, keys);
+
+export const approveDeliverToPricesAtom = RlOneClient.mutation("approveDeliverToPrices");

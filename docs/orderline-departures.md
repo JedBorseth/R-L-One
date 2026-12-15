@@ -522,6 +522,14 @@ card dragged back to the drawer is unplanned. Each machine also has a **crew for
 operators (the `operator` codes) chosen per Monday-to-Sunday week, compared with the
 machine's crew size, and copied from the week before.
 
+**What if** (`PCKt020c`) works the other way round from OrderlineBOX, where the board is a
+scratch copy until Update saves it: on RL One's board What if keeps the moves on the screen
+and shows the hours and flags they would give (`planWhatIf` applies them in a transaction and
+rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
+drops them. **Arrears** lists the steps still to do planned before today and moves the ones
+ticked to one working day, at the end of its run order, pushing each job's later steps after,
+rather than re-planning the whole factory.
+
 Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
 ([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set
 automatically only hides which jobs nobody has planned yet. Saving one job at a time means two planners never overwrite each other's board, and the
@@ -633,6 +641,36 @@ Why: the owner wants signed proof of delivery stored in RL One (go-live question
 token cannot create an R2 bucket. If general attachments or a PDF archive (questions E8, E9)
 bring in object storage, `ProofOfDeliveryStore` moves there. Migration
 `20261220920000_despatch_blind_and_proofs.sql`.
+
+## Draft despatch notes can be cancelled, and hold their lines
+
+**OrderlineBOX** saves a draft despatch note from the Despatch By Customer layout (PCKt027) and
+confirms it by reopening that screen on the draft (PCKt028). No screen deletes a draft, and
+nothing stops the same line going on two drafts.
+
+**RL One** keeps drafts in their own table, numbered D1 on, apart from BOLs and invoices. A
+draft is cancelled with a reason when it is not wanted. An order line (or one call-off
+instalment of it) is on one open draft at a time, so the warehouse never picks it twice.
+Confirming runs `createDespatch` on the draft, so it gets every check a new despatch gets.
+
+Why: a draft that can't be removed would sit on the delivery requirements' "despatch not
+confirmed" report forever, and two drafts of one line would pick its goods twice. Migration
+`20270101010000_draft_despatches.sql`; [despatch-drafts.md](despatch-drafts.md).
+
+## Drop-ship despatches take no stock
+
+**OrderlineBOX** lists back-to-back despatches on their own screens (PCKt018b/bc/bd). Whether
+they issue stock or ship straight from the supplier is not recorded (docs/functional,
+"Back-to-back orders").
+
+**RL One** despatches a back-to-back line from the ordinary despatch screen. When its PO
+delivers to the customer, the line can be marked to ship direct from the supplier: it takes no
+stock off pallets, and the BOL and invoice are raised as for any despatch. A back-to-back PO
+delivered to us is received into stock and despatched from it like anything else.
+
+Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
+never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
+or completed on the PO, as before.
 
 ## Dies and plates are a register of their own
 
@@ -791,7 +829,12 @@ suggests the spec's supplier, the sheets for the order quantity (plus a company-
 0 at RL) and the supplier's price, and saving the order raises one 70xxx board PO for that
 order. Board Shortages (`PCKe009`) only lists what is short.
 
-**RL One** raises no board with the order. Board to order lists every open job on mill board
+**RL One** raises no board with the order unless the order entrant asks: each job line can
+tick "Order the board now" (with `purchasing.edit`), which takes that job's Board to order
+proposal as it stands (sheets the job needs, the spec's supplier, its band price) and raises
+the board PO in the same transaction as the order, due on the line's board required date
+when one is set. A line whose proposal has a problem (no supplier, no sheet size) refuses the
+order rather than raising a wrong PO. Otherwise Board to order lists every open job on mill board
 with no board ordered, issued or allocated, by when the board is wanted, each with a proposed
 board PO line: the spec's sheet size, exactly the sheets the job needs (quantity ÷ number up,
 no waste allowance), the spec's board supplier (else the cheapest that sells the grade) and
@@ -805,6 +848,8 @@ and it shows the supplier's shipping tolerance (default ±10%), which also goes 
 The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
 one board PO per supplier, each line for its job, adding the board part of that grade and size
 when there is none. Board POs raised by hand also take the supplier's band price by default.
+A job's board required date (`works_orders.board_required_on`, set at order entry) is the
+date Board to order asks for, ahead of the first planned operation and the due date.
 
 Why: the owner asked that RL One propose POs and a buyer confirm (go-live questionnaire U1,
 2026-12-14), and orders "the amount that is needed only", sometimes adding sheets near a price
@@ -812,7 +857,9 @@ break or up to the 5 MSF minimum, with stock sheets often working out better (U2
 where the answers left it open: the minimum is per order to a supplier and the premium a sum per
 order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out,
 since stock board re-ordering and reserving board for its job are still open (U3, U4).
-Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
+Ordering from order entry counts as the buyer's confirm: the person entering the order has the
+same purchasing right and sees the same proposal (PCKt030). Migrations
+`20261219211000_board_po_proposals.sql`, `20270101070000_board_required_on.sql`; `BoardPurchasing`,
 `packages/domain/src/BoardOrder.ts`; `apps/web/src/routes/_staff/board-to-order.tsx`.
 
 ## Booking rules
@@ -917,7 +964,12 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - The clock is set against the plan: minutes left of the setup, or how many should be made by
   now at the route's run speed. It is a guide only and nothing is booked from it.
 - A timer is a server record, so a reloaded or swapped tablet shows the one running. One timer
-  runs on a machine at a time, and the database enforces it.
+  runs on a machine at a time, and the database enforces it, unless the steps are multi-op
+  (`WIPm003`): a step whose operation code is multi-op starts beside the machine's other
+  multi-op timers, and the tablet lists the jobs timed together and shows the one picked. A
+  step that is not multi-op waits for them, and one step is never timed twice. Each timer
+  still stops into its own job's booking, with its own hours: the time is not shared out
+  between the jobs run together.
 - Each timer becomes one ordinary booking when it stops: its time is the booking's setup, run
   or down hours (to a hundredth of an hour), and every booking rule applies. If the booking is
   refused the timer keeps running. A timer under about 18 seconds with no quantity books nothing.
@@ -971,9 +1023,15 @@ customer `STOCK`.
   already in stock), or anything on a job with no route that has nothing booked or issued,
   needs a reason on the screen, which the receipt keeps. The server records it but does not
   refuse the stock, as OrderlineBOX does not.
-- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
-  it made, and is refused once any of them has been despatched, moved, split, allocated,
-  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+- A receipt is **amended** to the quantity it should have been, with a reason
+  (`amendJobReceipt`), and the stock moves with it as in OrderlineBOX: a decrease comes off the
+  job's undespatched pallets in stock, first pallet on, and is refused when they no longer hold
+  it; an increase goes onto the job's last pallet in stock, or a new one. The amendment is kept
+  as its own row beside the receipt, so the history shows both, and an amended receipt is put
+  right by amending it again (to 0 for all of it).
+- An unamended receipt can also be reversed whole: a reversal takes all of its stock back off
+  the pallets it made, and is refused once any of them has been despatched, moved, split,
+  allocated, adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
   keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
   on the stock screens. Reversing takes the permission to book production.
 - Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
@@ -988,7 +1046,9 @@ Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping ou
 with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
 split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
 untouched keeps the stock and its ledger in step without moving stock that has since gone
-elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
+elsewhere; amending, as OrderlineBOX does, covers a miscount without taking the whole receipt
+back. Migrations `20261228134650_stock_receipt_reversal.sql`,
+`20270101060000_job_receipt_amendments.sql`; `StockReceipts`,
 `WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
 `apps/web/src/components/floor/job-actions.tsx`.
 
@@ -1095,17 +1155,47 @@ drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
 
 **RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
 (along the chop), panel (a box's length and width panels) and chop (the sheet length it cuts or
-feeds), with its largest order quantity and least board per order, and works out the
-alternatives: active machines on the same planning resource or with the same operation code
-that the job fits. A job's sheet is its spec's stock sheet, else its blank times the number out
+feeds), with its largest order quantity and least board per order, and keeps up to five
+alternate machines in order, each with the sheet widths it takes, as `WIPm002a` does. Those
+that take the job's sheet width are offered first; after them come the alternatives worked
+out: active machines on the same planning resource or with the same operation code that the
+job fits. A step can be moved onto a kept alternate on the planning board. A job's sheet is its spec's stock sheet, else its blank times the number out
 plus trim. When it does not fit, the job's route warns and names the machines it fits, and
 adding a step or changing a step's machine says so and offers them; going ahead with the
 machine anyway is allowed. The planning board checks the sheet size. The sheet is not turned.
 
+A machine that is not a die cutter trims its deckle and chop trims off the sheet it feeds, so
+the sheet it needs is the job's blanks across times the blank plus the trims, when that is
+larger than the job's sheet; the check uses it. This changes only the check: the sheets
+ordered, their count (no overs) and the job's cost stay the spec's, costed on rl-erp's model.
+A job needs a tool for each cross score line and a knife between each pair of blanks across,
+plus two for the trims on a machine that trims the deckle; the machine's most tools and most
+knives are checked against those. Reverse tools are not checked: specs do not record reverse
+scores.
+
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
-change. Migrations `20261220170000_working_week.sql`,
-`20261230060000_machine_limits_and_day_classes.sql`; `jobMisfits`.
+change, and the kept list says which machine the planners turn to first. Counting tools from
+the spec's scores and blanks across, rather than a count typed on each spec, keeps them in step
+with the spec. Migrations `20261220170000_working_week.sql`,
+`20261230060000_machine_limits_and_day_classes.sql`, `20270101060010_machine_alternates.sql`;
+`jobMisfits`, `sheetOnMachine`, `toolingNeeds`, `keptAlternates`.
+
+## Spec documents are links
+
+**OrderlineBOX** attaches documents to a spec (`PCKt001g`): artwork, drawings and the
+customer's instructions, each with notes and flags to remind staff of it on the job sheet and
+the acknowledgement.
+
+**RL One** keeps each document as a reference, a link to where it is kept (a web address,
+`file:` or a `\\server\share` path) and notes, with the same two reminder flags. It stores
+no file. The job sheet lists the documents marked "remind on job sheet" on one line under the
+notes, so the sheet still fits its page; the acknowledgement reminder is kept but not printed
+yet.
+
+Why: a link points at the copy staff already keep and change, rather than a second copy in
+RL One that goes stale; storing files would need storage, size limits and virus checks. Migration
+`20270101060030_spec_documents.sql`; `SpecDocumentRepo`, `JobSheetRepo`.
 
 ## Customers get status links, not portal logons
 
@@ -1123,6 +1213,28 @@ Why: the owner wants only RL Packaging staff to sign in, and customers to see or
 ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
 `20261220180000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
 
+**Quote and order requests** (`PCKt022`, `PCKt023`) come through the same links. Staff tick
+"Let them send requests" when they create a customer's link (never an order's), and that page
+then lets the customer ask for a quote or for a repeat of an item they have ordered before.
+OrderlineBOX's request forms differ in three ways, on purpose:
+
+- **No prices.** OrderlineBOX's order request shows a price and its unit; the status page never
+  shows prices, so a request says only what and how many, and staff confirm the price when they
+  enter the order.
+- **Free text for style, board and closure.** OrderlineBOX offered pickers of styles and
+  materials flagged "Portal selectable"; customers don't know RL's style and grade codes, and
+  staff turn the words into a spec on the quote.
+- **Accepting starts a quote, not a spec.** OrderlineBOX's "Action" opened a new spec from the
+  request (`ValidateRequest`); RL One starts a quote of the type staff pick, with the request in
+  its internal notes, because quotes are where RL prices new work (docs/quoting.md). An order
+  request goes through order entry, so on-stop accounts, prospects, unapproved items and
+  minimum order values are refused as for any order.
+
+A request never becomes a quote or an order by itself, and RL One sends no email: staff see new
+requests on Customer requests and the dashboard, and the customer sees each request's outcome
+and the reply on their page. At most 25 requests wait per customer, and every field is capped.
+Migration `20270101120000_portal_requests.sql`; `packages/domain/src/PortalRequest.ts`.
+
 ## Deliver-to prices are customer price lists
 
 **OrderlineBOX** keeps deliver-to prices on the spec (`PCKt001dd`/`dda`): a price per quantity
@@ -1134,6 +1246,13 @@ break per delivery address, with its own margin, allowance and recost-and-approv
 as the customer's default list. An order delivered there takes the address's band before the
 default one; a quantity the spec is quoted for still takes the quoted break (go-live
 questionnaire Q2 and S6, 2026-12-14).
+
+Margins (`PCKt015a`) is a step on the list, not a separate price: it shows each band's cost
+from the item's costed quantity breaks (the costing engine's cost at that quantity), the
+allowance (markup) and margin, lets either set the price, recosts each price by the change in
+cost since it was approved, and Approve saves the prices with the costs and who approved
+them. Approval never gates an order: any later change to the bands clears it. Costs need
+`costs.view`; approving needs `prices.edit`. Migration `20270101070020_deliver_to_pricing.sql`.
 
 Why: repeat prices already live on the customer price list, so one place answers "what does
 this customer pay here", price increases and history cover both without a second copy, and a
@@ -1707,22 +1826,38 @@ crediting it leaves the stock and order wrong (docs/quote-to-invoice-gaps.md 5.1
 issued invoice has gone to the customer, so it is corrected the way any issued invoice is.
 `DespatchService.cancel`; `cancel-despatch-dialog.tsx`.
 
-## Invoices are corrected before they are issued
+## Invoices are corrected before they are issued, and amended with a reason until posted
 
 **OrderlineBOX** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
-customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm.
+customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm, and
+keeps no record of what changed.
 
-**RL One** corrects a pending invoice or manual invoice ("Edit" on the invoice,
+**RL One** corrects a pending invoice or manual invoice freely ("Edit" on the invoice,
 `updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
-customer PO and notes, and each line's price, tax code and PO. Goods, tax and the totals are
-worked out again as when the line was raised. The invoice date is set when it is issued
-(`issueInvoices`). An issued invoice is final and is corrected by a credit note, and a credit
-note is voided and raised again.
+customer PO and notes, and each line's price, tax code and PO. The invoice date is set when it
+is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
+`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025`, and
+a reason is required: every changed value is kept with the old and new value, who and when
+(`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
+voided and raised again, and a credited line keeps its price, per and tax code.
 
 Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
-and an issued invoice has reached the customer ("Invoices are issued, not printed"). Changing it
-in place would leave the customer's copy and ours different. Amending issued invoices
-(`PCKs025`) stays left for later.
+and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
+leaves the customer's copy and ours different, so RL One says who changed what and why, and
+stops once accounting has posted it ([finance.md](finance.md)).
+
+## A credit override lets one order or one despatch through
+
+**OrderlineBOX** keeps a password-protected list of customers whose credit check is overridden
+(`PCKs017`: customer, user, date), which stays until someone deletes it.
+
+**RL One** gives an override for one order (and the lines later added to it) or one despatch,
+with a reason, to staff with `credit.override`. The order or despatch it lets through uses it
+up and is recorded with it; an unused one can be cancelled. Nothing is deleted.
+
+Why: the task is letting one shipment or order through for an account on stop; an override
+that stays open lets every later order through unnoticed. Keeping the reason and what it let
+through is the record credit control needs ([finance.md](finance.md)).
 
 ## Each invoice line carries its own order and PO
 
@@ -1762,7 +1897,9 @@ method, window, freight terms or call-ahead.
 a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
 freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
 despatch copies them, and they can be changed on the despatch; the despatch note prints them.
-The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
+The haulier stays as the carrier's name. Collection trips are trips of kind collection
+("Collection trips are trips, planned, out or done", below); zones and post codes price
+freight ("Freight is off until the owner picks how", below).
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
@@ -1787,6 +1924,50 @@ owner has yet to say whether trips should raise the despatches of the order line
 them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
 day's despatches, then puts them on the trips.
 
+## Freight is off until the owner picks how
+
+**OrderlineBOX** adds a delivery charge for accounts that tick Apply Delivery Charge, priced by
+the delivery code, the zone or the delivery post code (each with a price per unit), and keeps
+default pallet transport costs (PCKm019) that feed costing. Its post codes map to delivery
+codes. At RL Packaging every one of those prices is 0, so no freight is ever charged.
+
+**RL One** builds the same three ways of working freight out, behind one setting on Setup >
+Freight that starts at *No automatic freight*: no invoice changes until the owner picks a
+method ([transport.md](transport.md), "Freight"). The tick is the account's (OrderlineBOX's
+order screen has no tick of its own). Post codes map to **zones**, not delivery codes, because
+the zone is what RL One's transport screens already group deliveries by and RL's delivery
+codes are themselves areas. The default delivery cost per pallet can be the freight method
+(pallets times the single or double wall cost), where OrderlineBOX uses it only for costing.
+The shipper sees the proposed freight in the despatch dialog and can change or remove it,
+and can change it on the despatch until the invoice is issued; OrderlineBOX gives no such
+step.
+
+Why: how RL Packaging charges freight is an open owner decision (go-live questionnaire A14,
+D3; [quote-to-invoice-gaps.md](quote-to-invoice-gaps.md), decision 2). Building the mechanism
+off by default lets the owner switch it on without another release, and showing the line
+before it is invoiced keeps a wrong price off a customer's invoice. Migration
+`20270101090000_freight.sql`.
+
+## Collection trips are trips, planned, out or done
+
+**OrderlineBOX** runs collection trips (PCKm031) beside delivery trips, with their own
+statuses: planning, en route, collections made, booking in and complete. The quantity on a
+trip's line opens goods-in, and the collection schedule (PCKe019) keeps each PO line's
+collection status.
+
+**RL One** makes a collection trip a trip of kind collection in the same table as delivery
+trips: the same trucks, drivers, RT- numbers and three statuses, planned, out and done
+([transport.md](transport.md), "Collection trips"). Done marks the trip's lines Collected.
+Booking in is not a trip status: the goods are received on goods-in as before, and the trip's
+page links to Receive by supplier for each of its suppliers. A PO line is on one collection
+trip at most and stays on it once the trip is done. A collection trip has no estimated times
+or Google Maps route: suppliers are not on the map. The collection statuses are OrderlineBOX's
+four, set by staff; Late is not worked out from the due date.
+
+Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
+already follows rl-erp's three trip statuses. Keeping booking in on goods-in means one way to
+receive goods. Migration `20270101080000_collection_trips.sql`.
+
 ## Delivery notes over several POs, and back-to-back orders
 
 **OrderlineBOX** books one supplier delivery note against lines of several POs on `PCKt029` as
@@ -1806,6 +1987,142 @@ changes to the sales line's quantity carried to the PO line.
 - **Foreign-currency costing uses the PO's rate.** Stock received on a foreign-currency PO is
   costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
   unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
+
+## CSV exports read as they open in Excel
+
+**OrderlineBOX**'s Special Routines exports (`PCKs011`, `SOPs016`, `PCKs023`, `PCKs027`) write
+the stored fields as they are: spec sizes as raw binary numbers that need decoding, and a
+marketing export that relies on staff to remove the contacts who asked not to be mailed.
+
+**RL One** writes every CSV through one encoder (`packages/domain/src/Csv.ts`): sizes in decimal
+inches, codes with leading zeros kept as text (`="007"`), UTF-8 with a byte-order mark so
+accents survive, and text that would start a formula made safe. The marketing export leaves out
+contacts marked exclude from mailshots and accounts marked no further contact, and "lapsed"
+means an account with a lapsed reason recorded. Every staff list (customers, suppliers, orders,
+quotes, stock) downloads the rows it shows the same way, so which lists staff export to Excel
+(go-live questionnaire R4) needs no answer before go-live.
+
+**Why**: an export is for a spreadsheet; a file that needs decoding or hand-cleaning before use
+is the reason staff kept their own copies.
+
+## Supplier invoice numbers come from matching
+
+**OrderlineBOX** has staff type a supplier invoice number (`InvNo`) on a PO order book row
+(`PCKt008`), apart from matching the supplier's invoice to receipts on Allocate PO Invoice
+(`PCKt017`).
+
+**RL One** records the number once, when the invoice is matched to receipts on Supplier
+invoices. The order book shows each line's invoices (linked), what they billed and "Inv comp",
+worked out from the matching. A receipt on an invoice cannot be cancelled, and goods on an
+invoice cannot be returned out of stock, until they are cleared from the invoice; goods kept in
+stock can still be returned for a credit. A return reopens the PO line only when the supplier is
+to send the goods again; otherwise the line keeps its state and a follow-up asks for credit.
+Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
+
+Why: a number typed in two places drifts apart, and a receipt that is billed or partly sent
+back can no longer be undone as if it never happened. OrderlineBOX's effect of a return on the
+outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
+the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
+`apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
+
+## Bulk price changes and recosts
+
+**OrderlineBOX** has a Special Routine per kind of bulk change: Supplier Prices - Global
+Change (`PCKs010`) moves bought-in product prices on specs by a %; Costing Material Prices -
+Global Change (`PCKs021`) sets each material's costing price to the dearest supplier's price
+per break; Spec Rate Change (`PCKs008`) writes a new exchange rate on the latest version of
+every spec; Material and Pallet Import Costs (`PCKm009`, `PCKm010`) hold transport cost
+adders; Stock Board Prices (`PCKm007`) and Machines (`WIPm002`) can recost every spec using
+a board or machine; Delete Specifications (`PCKs004`) deletes one spec. None keeps the old
+values.
+
+**RL One** works on what its pricing reads (docs/quoting.md):
+
+- *Supplier price changes* (`PCKs010`) move a supplier's purchase prices, its supplier
+  materials' area bands (what board purchase orders price from), by a % or an amount per MSF,
+  over the grades matching a text or a flute, rounded none, nearest, up or down, previewed
+  first and applied with a reason. RL One's specs carry no bought-in supplier price, so there
+  is nothing on a spec to move, and supplier material prices do not cost specs (the price
+  books do), so "Recalc Sell Price", "Raise Spec Version" and "Set as Unapproved" have no
+  counterpart. Every replacement of a supplier material's bands, by hand or by a change,
+  keeps its old and new bands with who, when and why (`PCKm001` keeps none).
+- *Costing prices* (`PCKs021`) are not built. RL One has no costing price apart from the
+  suppliers': quotes and specs cost from the chosen supplier's price book, or the cheapest
+  one that makes the board (Auto). A whole book is raised by a supplier increase (`PCKs005`).
+- *Spec rate change* (`PCKs008`). RL One has one quoting FX (Quoting rates), not a rate per
+  spec. Changing it, a price book or a quoting rate and then **recosting** does what Spec Rate
+  Change does: the latest version of each costed spec is costed again on the quote engine
+  with its saved inputs, at today's books, rates and FX, without a new version. A recost can
+  cover every costed spec, a customer's, those whose route runs on a machine (Recost specs on
+  the machine screen, `WIPm002`'s `recostspecs`) or those made from a stock board (Recost
+  specs on the board's page, `PCKm007`'s Recost). It previews each break's cost and price
+  before and after, and keeps them with who, when and why.
+- *What a recost touches.* Only a version that can still change: pending or unapproved, never
+  ordered, as `costSpec`. Approved and live versions keep their prices, which follow customer
+  price increases (go-live questionnaire Q1, "Spec versions are frozen" above). A pinned break
+  price stays.
+- *Stock board sheet prices and machine rates* are what RL One values stock at and plans
+  with; specs are costed from the price books and the quoting rates' machine rows, as rl-erp
+  does. So changing a sheet price or a machine's rates on Setup › Machines changes no spec's
+  cost by itself: the Recost action there recosts the specs that use the board or machine
+  from the books and quoting rates.
+- *Import costs* (`PCKm009`, `PCKm010`) are not built. The price books are the suppliers'
+  delivered prices (a book can carry its own freight adder or surcharge), freight to the
+  customer is quoted from pallets and trucks, and rl-erp has no import-cost adder to carry
+  across. A supplier material's transport cost stays on file for reference.
+- *Deleting specs* (`PCKs004`) takes many at once and refuses any spec still in use: an order,
+  job, purchase, stock or price list on any version, a quote converted to it, a kit using it
+  as a component, or a price increase that changed its prices. A deleted spec is kept in the
+  deletion log with every version's rows, who deleted it, when and why. Archiving
+  ("Spec clean-up" above) stays the usual way to retire a spec.
+
+Why: a second store of prices would drift from the price books the quotes use; the owner
+wants pricing to follow rl-erp's data (2026-12-15). Recosting a won price would undo the
+customer increases it carries. A record of every bulk change answers "what did this cost
+before". Migration `20270101050000_price_changes_and_recosts.sql`; `SpecRecostRepo`,
+`SupplierPriceChangeRepo`, `SpecDeletionRepo`.
+
+## Printed POs lock
+
+**OrderlineBOX** marks a board order printed when `PCKp005` prints it, and a printed PO is
+locked (`orderslocked`) until an administrator clears it on `PCKs016` Unlock Printed PO.
+
+**RL One** locks a PO when Print board orders marks it printed or when it is first recorded as
+sent (printed, emailed or phoned through), since either way the supplier holds a copy. A locked
+PO's header and lines cannot be edited and no line can be added; the PO page says when it was
+printed and offers Unlock. Receiving, completing and cancelling lines stay allowed on a locked
+PO, and outwork can still be called off against a locked blanket PO. Anyone who can edit
+purchase orders can unlock one, and the PO records who unlocked it and when; printing it again
+locks it again.
+
+Why: the lock is there so the supplier's copy and RL One's agree, which only edits break.
+Receiving and cancelling are what happens after the supplier has the order, and a blanket PO is
+sent once and called off many times. RL One has no separate administrator for purchasing, and
+the unlock is recorded. Migration `20270101020000_po_documents.sql`.
+
+## Delete board orders cancels them
+
+**OrderlineBOX** `PCKs003` deletes board orders in bulk by customer ledger and code range and
+order date.
+
+**RL One** cancels them instead, by the same rules as cancelling one line: only open board
+lines with nothing received, ordered before the date, whose job and sales order are finished,
+cancelled or gone. Staff see the list before they confirm. The range is by customer code.
+
+Why: a deleted line takes its history with it, and a line with goods received against it must
+be completed, not removed. RL One keeps one customer ledger, so a ledger range adds nothing.
+
+## Lead times
+
+**OrderlineBOX** keeps a sales and a purchase lead time on `PCKs014` (both 0 at RL).
+
+**RL One** keeps them with the system parameters (Setup › Document numbers), in calendar days.
+A new order line in order entry proposes today plus the sales lead time as its due date, and a
+PO line saved without a due date gets today plus the purchase lead time. 0 leaves the due date
+blank, as before.
+
+Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
+days would need the plant calendar, which a proposal staff can change does not justify.
 
 ## Looked at and kept
 
@@ -1875,6 +2192,10 @@ location code.
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
 - **Planning timestamps.** Operations are planned by day, as in OrderlineBOX. Planning by
   time of day belongs with the scheduler (left for later).
+- **Where supplier invoices are matched** (go-live questionnaire A5). RL One matches them to
+  receipts as OrderlineBOX does and records when accounting has keyed one
+  (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
+  supplier credit notes on them, until the owner decides where matching belongs.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
   region automatically needs the owner's tax table.
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own

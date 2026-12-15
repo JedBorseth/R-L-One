@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { formatInteger } from "@/lib/format";
 import {
   outsideProcessContractsAtom,
@@ -126,6 +128,19 @@ function RaiseOutworkForm({
   const contracts = AsyncResult.getOrElse(useAtomValue(outsideProcessContractsAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   const step = target.kind === "step";
+  /**
+   * The open PO a step is called off against (WIPm007): the blanket PO of the supplier's
+   * contract for the process, when it names an RL One PO number.
+   */
+  const blanketOf = (processCode: string, supplierCode: string): number | null => {
+    if (!step) return null;
+    const contract = contracts.find(
+      (c) => c.processCode === processCode && c.supplierCode === supplierCode,
+    );
+    const no = Number(contract?.blanketPo.trim() ?? "");
+    return contract && Number.isInteger(no) && no > 0 ? no : null;
+  };
+  const [useBlanket, setUseBlanket] = useState(true);
 
   const defaultValues: RaiseValues = {
     processCode: target.kind === "step" ? (target.processCode ?? "") : "",
@@ -152,12 +167,14 @@ function RaiseOutworkForm({
         ...(value.description.trim() ? { description: value.description.trim() } : {}),
         ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
       };
+      const blanketPoNo = useBlanket ? blanketOf(value.processCode, value.supplierCode) : null;
       const exit =
         target.kind === "step"
           ? await raiseStep({
               payload: {
                 operationId: target.operationId,
                 ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
+                ...(blanketPoNo === null ? {} : { blanketPoNo }),
                 ...order,
               },
               reactivityKeys: outworkKeys,
@@ -172,7 +189,7 @@ function RaiseOutworkForm({
             });
       if (Exit.isSuccess(exit)) {
         const { poNo } = exit.value;
-        toast.success(`PO ${poNo} raised`, {
+        toast.success(blanketPoNo === null ? `PO ${poNo} raised` : `Called off on PO ${poNo}`, {
           description: `With ${exit.value.supplierName}`,
           action: {
             label: "Open",
@@ -276,6 +293,29 @@ function RaiseOutworkForm({
             />
           )}
         </form.AppField>
+        {step && (
+          <form.Subscribe
+            selector={(st) => [st.values.processCode, st.values.supplierCode] as const}
+          >
+            {([processCode, supplierCode]) => {
+              const blanket = blanketOf(processCode, supplierCode);
+              return (
+                blanket !== null && (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="outwork-blanket"
+                      checked={useBlanket}
+                      onCheckedChange={(checked) => setUseBlanket(checked === true)}
+                    />
+                    <Label htmlFor="outwork-blanket" className="font-normal">
+                      Call off against blanket PO {blanket}
+                    </Label>
+                  </div>
+                )
+              );
+            }}
+          </form.Subscribe>
+        )}
         <form.AppField name="description">
           {(f) => (
             <f.TextField

@@ -1,5 +1,15 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, QuoteRpcs, SalesOrderRpcs, SpecRpcs } from "@rl-one/domain";
+import {
+  type IsoDate,
+  marginPctOf,
+  markupPctOf,
+  priceFromMarginPct,
+  priceFromMarkup,
+  QuoteRpcs,
+  recostedPrice,
+  SalesOrderRpcs,
+  SpecRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -9,7 +19,7 @@ import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handl
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { asRoles, fixtures, testLayer } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -156,6 +166,111 @@ layer(testLayer(Layer.mergeAll(SpecHandlers, SalesOrderHandlers, IncreaseHandler
           })
           .pipe(Effect.flip);
         expect(refused._tag).toBe("ValidationFailed");
+      }),
+    );
+
+    it.effect("prices a deliver-to list against cost: margin, allowance, recost, approve", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const prices = yield* RpcTest.makeClient(SpecRpcs);
+        const { customerCode, partId } = yield* repeatPart;
+        const depot = yield* deliveryAddress(customerCode, 4);
+        // The spec's costed breaks: 500 at 1.30 each, 1,000 at 1.00 each.
+        const list = yield* prices.setCustomerPriceBands({
+          customerCode,
+          partId,
+          deliveryAddressId: depot,
+          bands: [
+            { fromQty: 0, priceEach: 1.8 },
+            { fromQty: 5000, priceEach: 1.6 },
+          ],
+          reason: "ZZ depot list",
+        });
+
+        const before = yield* prices.getDeliverToPricing({ customerPriceId: list.id });
+        expect(before).toMatchObject({
+          customerCode,
+          deliveryAddressNumber: 4,
+          deliveryAddressName: "ZZ depot 4",
+          approvedAt: null,
+        });
+        // A band below the first break is costed at the first break.
+        expect(
+          before.bands.map((b) => [b.fromQty, b.priceEach, b.costEach, b.approvedCostEach]),
+        ).toEqual([
+          [0, 1.8, 1.3, null],
+          [5000, 1.6, 1, null],
+        ]);
+        expect(markupPctOf(1.6, 1)).toBe(60);
+        expect(marginPctOf(1.6, 1)).toBe(37.5);
+        expect(priceFromMarkup(1.3, 50)).toBe(1.95);
+        expect(priceFromMarginPct(1, 37.5)).toBe(1.6);
+
+        // Allowance 50% on the first band, then approve.
+        const approved = yield* prices.approveDeliverToPrices({
+          customerPriceId: list.id,
+          bands: [
+            { fromQty: 0, priceEach: priceFromMarkup(1.3, 50) },
+            { fromQty: 5000, priceEach: 1.6 },
+          ],
+        });
+        expect(approved.approvedAt).not.toBeNull();
+        expect(approved.bands.map((b) => [b.priceEach, b.approvedCostEach])).toEqual([
+          [1.95, 1.3],
+          [1.6, 1],
+        ]);
+        const history = yield* prices.listCustomerPriceHistory({ customerPriceId: list.id });
+        expect(history[0]).toMatchObject({
+          fromQty: 0,
+          oldPrice: 1.8,
+          newPrice: 1.95,
+          reason: "Deliver-to prices approved",
+        });
+
+        // The item is costed again: a recost keeps each band's markup over its cost.
+        yield* sql`
+          UPDATE spec_qty_breaks SET total_cost_per_1000 = 1100
+          WHERE quantity = 1000
+            AND spec_version_id = (SELECT spec_version_id FROM parts WHERE id = ${partId})
+        `;
+        const recost = yield* prices.getDeliverToPricing({ customerPriceId: list.id });
+        expect(recost.bands.map(recostedPrice)).toEqual([1.95, 1.76]);
+
+        // Changing a band by hand clears the approval and that band's cost; the other keeps it.
+        yield* prices.setCustomerPriceBands({
+          customerCode,
+          partId,
+          deliveryAddressId: depot,
+          bands: [
+            { fromQty: 0, priceEach: 2 },
+            { fromQty: 5000, priceEach: 1.6 },
+          ],
+          reason: "ZZ rounded",
+        });
+        const edited = yield* prices.getDeliverToPricing({ customerPriceId: list.id });
+        expect(edited.approvedAt).toBeNull();
+        expect(edited.bands.map((b) => b.approvedCostEach)).toEqual([null, 1]);
+
+        // Staff who see prices but not costs get no costs.
+        const blind = yield* prices
+          .getDeliverToPricing({ customerPriceId: list.id })
+          .pipe(asRoles(["sales"]));
+        expect(blind.bands.every((b) => b.costEach === null && b.approvedCostEach === null)).toBe(
+          true,
+        );
+        // Only a deliver-to list.
+        const [defaultList] = yield* prices.listCustomerPrices({ customerCode, partId });
+        const refused = yield* prices
+          .getDeliverToPricing({ customerPriceId: defaultList!.id })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("ValidationFailed");
+        const notAllowed = yield* prices
+          .approveDeliverToPrices({
+            customerPriceId: list.id,
+            bands: [{ fromQty: 0, priceEach: 2 }],
+          })
+          .pipe(asRoles(["sales"]), Effect.flip);
+        expect(notAllowed).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
       }),
     );
 

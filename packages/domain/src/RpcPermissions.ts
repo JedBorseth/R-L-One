@@ -1,15 +1,16 @@
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { Permission } from "./Permissions.ts";
+import type { PortalRequestRpcs } from "./PortalRequest.ts";
 import type { RlOneRpcs } from "./Rpcs.ts";
 import type { OrderStatusRpcs } from "./StatusLink.ts";
 
 /**
- * The name of every staff RPC in the contract. The customers' order-status group has no
- * `Authentication` middleware (a token opens it), so it needs no permission.
+ * The name of every staff RPC in the contract. The customers' order-status and request groups
+ * have no `Authentication` middleware (a token opens them), so they need no permission.
  */
 export type RpcName = Exclude<
   RpcGroup.Rpcs<typeof RlOneRpcs>["_tag"],
-  RpcGroup.Rpcs<typeof OrderStatusRpcs>["_tag"]
+  RpcGroup.Rpcs<typeof OrderStatusRpcs>["_tag"] | RpcGroup.Rpcs<typeof PortalRequestRpcs>["_tag"]
 >;
 
 /**
@@ -37,6 +38,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   upsertOutsideProcessContract: "setup.edit",
   deleteOutsideProcessContract: "setup.edit",
   listNumberSequences: "setup.view",
+  // Lead times propose due dates on order entry and purchase orders: anyone may read them.
+  getLeadTimes: "signedIn",
+  setLeadTimes: "setup.edit",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
@@ -47,6 +51,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // The ⌘K menu: the handler leaves out kinds of record the user can't open
   // (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",
+
+  // Special Routines exports, as the list each comes from. The customer contact exports
+  // also need `contacts.view` (the handler refuses with `Forbidden`); spec prices are blank
+  // without `prices.view`.
+  exportSpecifications: "estimating.view",
+  exportCustomerContacts: "sales.view",
+  exportSupplierContacts: "purchasing.view",
+  exportMarketingContacts: "sales.view",
 
   // Customers and CRM
   listCustomers: "sales.view",
@@ -144,11 +156,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   archiveOldSpecs: "estimating.edit",
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
+  // Documents attached to a spec: kept with it, like its samples.
+  listSpecDocuments: "estimating.view",
+  addSpecDocument: "estimating.edit",
+  updateSpecDocument: "estimating.edit",
+  removeSpecDocument: "estimating.edit",
   createSpecSample: "estimating.edit",
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
   setCustomerPriceBands: "prices.edit",
+  getDeliverToPricing: "prices.view",
+  approveDeliverToPrices: "prices.edit",
   listCustomerPriceHistory: "prices.view",
 
   // Sales orders
@@ -173,6 +192,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listStatusLinks: "orders.view",
   createStatusLink: "orders.edit",
   revokeStatusLink: "orders.edit",
+  // Customer quote and order requests sent through status links. Accepting one raises a
+  // quote or an order, so it needs what that does; declining needs the same, by kind,
+  // checked in the handler.
+  listCustomerRequests: "sales.view",
+  getCustomerRequest: "sales.view",
+  acceptQuoteRequest: "estimating.edit",
+  acceptOrderRequest: "orders.edit",
+  declineCustomerRequest: "sales.view",
   createOrderFromSpec: "orders.edit",
   listOrderItems: "orders.edit",
   previewOrderLine: "orders.edit",
@@ -191,6 +218,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   markOrderAcknowledgementsSent: "orders.edit",
   // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
   outstandingOrdersReport: "orders.view",
+  ordersDueAnalysis: "orders.view",
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
@@ -225,6 +253,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
   unplannedOperations: "production.view",
+  // What-if moves are thrown away; saving them is planning.
+  planWhatIf: "production.view",
+  applyPlanMoves: "production.edit",
+  planArrears: "production.view",
+  rescheduleArrears: "production.edit",
   // Suggested days and the working week: planning is production work.
   planSuggestions: "production.view",
   acceptPlanSuggestions: "production.edit",
@@ -237,11 +270,13 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setMachineCrew: "production.edit",
   copyWeekCrew: "production.edit",
   bookProduction: "production.book",
+  bookProductionBatch: "production.book",
   correctBooking: "production.book",
   listBookings: "production.view",
   bookToStock: "production.book",
   // Taking a receipt back out is booking to stock undone.
   reverseJobReceipt: "production.book",
+  amendJobReceipt: "production.book",
   // Kits: assembling books components out and kits into stock, like booking to stock.
   getKitProgress: "production.view",
   listOrderKits: "orders.view",
@@ -287,6 +322,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   cancelPurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrder: "purchasing.edit",
   recordPurchaseOrderSent: "purchasing.edit",
+  listPurchaseOrdersToPrint: "purchasing.view",
+  markPurchaseOrdersPrinted: "purchasing.edit",
+  unlockPurchaseOrder: "purchasing.edit",
+  listStaleBoardOrderLines: "purchasing.view",
+  cancelPurchaseOrderLines: "purchasing.edit",
+  listSupplierRequests: "purchasing.view",
+  getSupplierRequest: "purchasing.view",
+  createSupplierRequest: "purchasing.edit",
+  updateSupplierRequest: "purchasing.edit",
+  recordSupplierRequestSent: "purchasing.edit",
+  recordSupplierRequestReply: "purchasing.edit",
+  cancelSupplierRequest: "purchasing.edit",
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
@@ -302,6 +349,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
   cancelGoodsReceipt: "purchasing.edit",
+  // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
+  returnToSupplier: "purchasing.edit",
+  listSupplierReturns: "purchasing.view",
+  // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
+  // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
+  // for sales invoices.
+  listUnallocatedReceipts: "purchasing.view",
+  allocatePurchaseInvoice: "purchasing.edit",
+  removePurchaseInvoiceLine: "purchasing.edit",
+  listPurchaseInvoices: "purchasing.view",
+  getPurchaseInvoice: "purchasing.view",
+  markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",
@@ -356,6 +415,22 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
+  // Freight (docs/transport.md): the shipper sees and changes the freight line before the
+  // invoice is issued; amounts are blanked without `prices.view`.
+  setDespatchFreight: "despatch.edit",
+  proposeDespatchFreight: "despatch.edit",
+  // The freight method, default delivery costs and post codes are setup tables.
+  getFreightSettings: "setup.view",
+  updateFreightSettings: "setup.edit",
+  listDeliveryPostCodes: "setup.view",
+  saveDeliveryPostCode: "setup.edit",
+  deleteDeliveryPostCode: "setup.edit",
+  // Draft despatch notes: prepared and confirmed by whoever despatches.
+  createDraftDespatch: "despatch.edit",
+  listDraftDespatches: "despatch.view",
+  getDraftDespatch: "despatch.view",
+  confirmDraftDespatch: "despatch.edit",
+  cancelDraftDespatch: "despatch.edit",
   // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
   // the lists, so despatch staff can too.
   listDrivers: "signedIn",
@@ -379,6 +454,17 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listTrips: "despatch.view",
   planOrderLines: "despatch.edit",
   getTripSheet: "despatch.view",
+  // Collection trips share the trip engine: the same staff plan them. The collection status
+  // of a PO line is purchasing's (the collection schedule's UpdateStatus).
+  listCollectionTrips: "despatch.view",
+  getCollectionTrip: "despatch.view",
+  createCollectionTrip: "despatch.edit",
+  updateCollectionTrip: "despatch.edit",
+  setTripCollections: "despatch.edit",
+  setCollectionTripStatus: "despatch.edit",
+  deleteCollectionTrip: "despatch.edit",
+  planCollections: "despatch.edit",
+  setCollectionStatuses: "purchasing.edit",
   // The delivery schedule: open order lines due, for whoever plans despatches.
   deliverySchedule: "despatch.view",
   deliveryScheduleByDay: "despatch.view",
@@ -409,6 +495,21 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",
   voidInvoice: "invoices.credit",
+
+  // Finance routines (docs/finance.md)
+  getAccountingCalendar: "invoicing.view",
+  createAccountingYear: "periods.close",
+  updateAccountingYear: "periods.close",
+  createNextAccountingYear: "periods.close",
+  closeAccountingPeriod: "periods.close",
+  // The accounting feed: prices and costs are blanked as everywhere else.
+  exportInvoiceLines: "invoicing.view",
+  amendIssuedInvoice: "invoices.amend",
+  listInvoiceAmendments: "invoicing.view",
+  // Who let which account on stop through is a credit-control matter.
+  listCreditOverrides: "sales.view",
+  createCreditOverride: "credit.override",
+  cancelCreditOverride: "credit.override",
 
   // Quoting: setup, supplier price books, quotes, price increases.
   // The quote editor prices live in the browser from `getQuotingSetup` (rate tables and price
@@ -459,6 +560,21 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listBoughtInLinesToOrder: "purchasing.view",
   // As `createPurchaseOrder`.
   raiseBoughtInPurchaseOrders: "purchasing.edit",
+
+  // Bulk price changes and recosts (PriceChange.ts). Previews and history show costs;
+  // recosting changes selling prices; supplier prices are purchasing master data.
+  previewSpecRecost: "costs.view",
+  applySpecRecost: "prices.edit",
+  listSpecRecosts: "costs.view",
+  getSpecRecost: "costs.view",
+  previewSupplierPriceChange: "costs.view",
+  applySupplierPriceChange: "setup.edit",
+  listSupplierPriceChanges: "costs.view",
+  listSupplierPriceHistory: "costs.view",
+  // Deleting specs for good (PCKs004): the check is the first step of deleting.
+  previewSpecDeletion: "estimating.edit",
+  deleteSpecs: "estimating.edit",
+  listSpecDeletions: "estimating.view",
 
   // Users and roles
   listStaffMembers: "users.manage",

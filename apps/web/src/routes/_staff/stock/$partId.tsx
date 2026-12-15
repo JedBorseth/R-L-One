@@ -6,7 +6,13 @@ import {
   type StockPartDetail,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeftRightIcon, LinkIcon, PencilIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  LinkIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
@@ -258,6 +264,16 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
         <Button variant="outline" onClick={() => setOpen("edit")}>
           <PencilIcon />
           Edit part
+        </Button>
+      )}
+      {part.kind === "board" && canCall("previewSpecRecost") && (
+        // OrderlineBOX's Recost on Stock Board Prices: the items made from this board, costed
+        // again from the price books (docs/orderline-departures.md, "Bulk price changes").
+        <Button variant="outline" asChild>
+          <Link to="/specs/recost" search={{ board: part.id }}>
+            <RefreshCwIcon />
+            Recost items
+          </Link>
         </Button>
       )}
       <AdjustPalletsDialog part={open === "adjust" ? part : null} onOpenChange={close} />

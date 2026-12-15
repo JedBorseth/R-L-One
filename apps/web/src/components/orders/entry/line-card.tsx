@@ -36,6 +36,7 @@ import { itemSize } from "./item-picker";
 import {
   isDate,
   type LineDraft,
+  makesJob,
   optionAt,
   optionLabel,
   parsePrice,
@@ -113,7 +114,8 @@ export function LineCard({
   const shown = quantity === null ? null : (current ?? last);
   const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
   const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
-  const showMore = more || line.callOffs.length > 0;
+  const showMore =
+    more || line.callOffs.length > 0 || line.orderBoard || line.buy || line.boardRequiredOn !== "";
 
   return (
     <section
@@ -309,7 +311,7 @@ export function LineCard({
           onClick={() => setMore(!showMore)}
         >
           <ChevronDownIcon className={cn("transition-transform", showMore && "rotate-180")} />
-          Call-offs, line PO and job options
+          Call-offs, line PO, board and job options
         </Button>
         {showMore && <LineOptions line={line} quantity={quantity} onChange={change} />}
       </div>
@@ -374,7 +376,8 @@ function LineOptions({
 }) {
   const id = useId();
   const { item } = line;
-  const makes = !item.boughtIn && line.orderType !== "sales_only";
+  const makes = makesJob(line);
+  const canBuy = useAccess().can("purchasing.edit");
   const types: ReadonlyArray<SalesOrderEntryType> = ["sales_and_works", "works_only", "sales_only"];
   return (
     <div className="mt-3 grid gap-5 border-t pt-4">
@@ -451,6 +454,46 @@ function LineOptions({
           />
           <Label htmlFor={`${id}-kit`} className="font-normal">
             Use component stock on hand before making more
+          </Label>
+        </div>
+      )}
+      {makes && (
+        <div className="grid grid-cols-2 items-end gap-4 lg:grid-cols-4">
+          <Labelled
+            label="Board required"
+            id={`${id}-board-on`}
+            hint="Empty: the job's first planned step"
+          >
+            <Input
+              id={`${id}-board-on`}
+              type="date"
+              value={line.boardRequiredOn}
+              onChange={(e) => onChange({ boardRequiredOn: e.target.value })}
+            />
+          </Labelled>
+          {canBuy && (
+            <div className="col-span-2 flex items-center gap-2 pb-2">
+              <Checkbox
+                id={`${id}-order-board`}
+                checked={line.orderBoard}
+                onCheckedChange={(checked) => onChange({ orderBoard: checked === true })}
+              />
+              <Label htmlFor={`${id}-order-board`} className="font-normal">
+                Order the board now: the item's board supplier, the sheets the job needs, its price
+              </Label>
+            </div>
+          )}
+        </div>
+      )}
+      {item.boughtIn && canBuy && (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${id}-buy`}
+            checked={line.buy}
+            onCheckedChange={(checked) => onChange({ buy: checked === true })}
+          />
+          <Label htmlFor={`${id}-buy`} className="font-normal">
+            Raise the supplier PO now, from the cheapest supplier with a price on file
           </Label>
         </div>
       )}

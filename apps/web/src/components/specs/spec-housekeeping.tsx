@@ -3,6 +3,7 @@ import type {
   CustomerCode,
   IsoDate,
   SpecArchivePreview,
+  SpecDeletionCheck,
   SpecDetail,
   SpecEvent,
 } from "@rl-one/domain";
@@ -19,6 +20,7 @@ import {
   CopyIcon,
   HistoryIcon,
   type LucideIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -43,8 +45,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
+import {
+  deleteSpecsMutation,
+  previewSpecDeletionLookup,
+  specDeletionKeys,
+  specDeletionsAtom,
+} from "@/rpc/price-changes";
 import {
   archiveOldSpecsMutation,
   archiveSpecMutation,
@@ -691,5 +700,200 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
         )}
       </DialogFooter>
     </form>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Delete for good                                                                            */
+/* ------------------------------------------------------------------------------------------ */
+
+/** "Delete items": check item numbers, then delete the unused ones for good (PCKs004). */
+export function DeleteSpecsButton() {
+  const [open, setOpen] = useState(false);
+  if (!useAccess().canCall("deleteSpecs")) return null;
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Trash2Icon />
+        Delete items
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          {open && <DeleteSpecsForm onDone={() => setOpen(false)} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function DeleteSpecsForm({ onDone }: { readonly onDone: () => void }) {
+  const checkCall = useAtomSet(previewSpecDeletionLookup, { mode: "promiseExit" });
+  const deleteCall = useAtomSet(deleteSpecsMutation, { mode: "promiseExit" });
+  const [numbers, setNumbers] = useState("");
+  const [reason, setReason] = useState("");
+  const [checks, setChecks] = useState<ReadonlyArray<SpecDeletionCheck> | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const specNos = numbers
+    .split(/[\s,;]+/)
+    .map((n) => n.trim().toUpperCase())
+    .filter((n) => n !== "");
+  const deletable = checks?.filter((c) => c.deletable) ?? [];
+
+  const runCheck = async () => {
+    if (specNos.length === 0) {
+      setError("Enter the item numbers to delete.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const exit = await checkCall({ payload: { specNos } });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(failure(exit));
+      return;
+    }
+    setChecks(exit.value);
+  };
+
+  const runDelete = async () => {
+    if (reason.trim() === "") {
+      setError("Give the reason for deleting them.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const exit = await deleteCall({
+      payload: { specNos: deletable.map((c) => c.specNo), reason: reason.trim() },
+      reactivityKeys: specDeletionKeys,
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(failure(exit));
+      return;
+    }
+    const done = exit.value.length;
+    toast.success(`Deleted ${formatInteger(done)} item${done === 1 ? "" : "s"}`);
+    onDone();
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void (checks ? runDelete() : runCheck());
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Delete items</DialogTitle>
+        <DialogDescription>
+          Deletes items for good, with every version. An item that has been ordered, made, bought or
+          stocked, has a price list, came from a quote, is part of a kit or had a price increase is
+          refused: archive it instead. Each deleted item is kept in the deletion log below.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2">
+        <Label htmlFor="delete-spec-numbers">Item numbers</Label>
+        <Textarea
+          id="delete-spec-numbers"
+          rows={3}
+          value={numbers}
+          placeholder="One or more, separated by spaces, commas or new lines"
+          onChange={(e) => {
+            setNumbers(e.target.value);
+            setChecks(null);
+            setError(null);
+          }}
+        />
+      </div>
+      {checks && (
+        <div className="max-h-64 overflow-y-auto rounded-md border">
+          <Table aria-label="Items to delete">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead>Delete?</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {checks.map((c) => (
+                <TableRow key={c.specNo}>
+                  <TableCell>
+                    <Code>{c.specNo}</Code>
+                  </TableCell>
+                  <TableCell className="max-w-[160px] truncate">
+                    {c.customerCode ? `${c.customerName} (${c.customerCode})` : "—"}
+                  </TableCell>
+                  <TableCell className="max-w-[160px] truncate">{c.description || "—"}</TableCell>
+                  <TableCell className={c.deletable ? "" : "text-muted-foreground"}>
+                    {c.deletable
+                      ? `Yes, ${c.versions} version${c.versions === 1 ? "" : "s"}`
+                      : c.refusal}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {checks && deletable.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="delete-spec-reason">Reason</Label>
+          <Input
+            id="delete-spec-reason"
+            value={reason}
+            maxLength={500}
+            placeholder="Kept in the deletion log"
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
+      )}
+      <FormError message={error} />
+      <RecentDeletions />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        {checks ? (
+          <Button type="submit" variant="destructive" disabled={pending || deletable.length === 0}>
+            {pending
+              ? "Deleting…"
+              : `Delete ${formatInteger(deletable.length)} item${deletable.length === 1 ? "" : "s"}`}
+          </Button>
+        ) : (
+          <Button type="submit" disabled={pending}>
+            {pending ? "Checking…" : "Check"}
+          </Button>
+        )}
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** The deletion log: what was deleted, by whom, when and why. */
+function RecentDeletions() {
+  const result = useAtomValue(specDeletionsAtom);
+  const rows = AsyncResult.isSuccess(result) ? result.value.slice(0, 20) : [];
+  if (rows.length === 0) return null;
+  return (
+    <details className="text-sm">
+      <summary className="text-muted-foreground cursor-pointer">Deletion log</summary>
+      <ul className="mt-2 grid max-h-40 gap-1 overflow-y-auto" aria-label="Deletion log">
+        {rows.map((d) => (
+          <li key={d.id}>
+            <Code>{d.specNo}</Code> {d.customerCode} · {d.reason}
+            <span className="text-muted-foreground">
+              {" "}
+              · {dateTime(d.deletedAt)}
+              {d.deletedBy && ` · ${d.deletedBy}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

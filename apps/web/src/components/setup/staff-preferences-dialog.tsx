@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { StaffMember, StaffPreferences } from "@rl-one/domain";
+import {
+  LIST_PAGE_SIZES,
+  type ListPageSize,
+  type StaffMember,
+  type StaffPreferences,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon } from "lucide-react";
@@ -132,6 +137,7 @@ function PreferencesForm({
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
   const [coordinator, setCoordinator] = useState(preferences.salesCoordinatorCode ?? "");
   const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
+  const [pageSize, setPageSize] = useState<ListPageSize | null>(preferences.listPageSize);
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
   const [from, setFrom] = useState(preferences.accessHours?.from ?? "07:00");
   const [until, setUntil] = useState(preferences.accessHours?.until ?? "17:00");
@@ -152,6 +158,7 @@ function PreferencesForm({
         defaultLocationCode: location === "" ? null : location,
         salesCoordinatorCode: coordinator === "" ? null : coordinator,
         printImmediately,
+        listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
       },
       reactivityKeys: [staffKey],
@@ -188,6 +195,26 @@ function PreferencesForm({
           value={coordinator}
           onChange={setCoordinator}
         />
+        <div className="grid gap-2">
+          <Label htmlFor="pref-page-size">Rows per page</Label>
+          <Select
+            value={pageSize === null ? NONE : String(pageSize)}
+            onValueChange={(v) => setPageSize(v === NONE ? null : (Number(v) as ListPageSize))}
+          >
+            <SelectTrigger id="pref-page-size" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Each list's own</SelectItem>
+              {LIST_PAGE_SIZES.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-xs">Where every list's pager starts.</p>
+        </div>
       </div>
       <div className="flex items-start gap-3">
         <Checkbox

@@ -30,6 +30,12 @@ export interface LineDraft {
   readonly description: string;
   readonly useComponentStock: boolean;
   readonly callOffs: ReadonlyArray<CallOffRow>;
+  /** When the job's board is wanted; empty: its first planned step, else its due date. */
+  readonly boardRequiredOn: string;
+  /** Raise the job's board PO with the order. */
+  readonly orderBoard: boolean;
+  /** A bought-in line: raise its supplier PO with the order. */
+  readonly buy: boolean;
 }
 
 export const newLine = (key: number, item: OrderItem): LineDraft => ({
@@ -47,7 +53,13 @@ export const newLine = (key: number, item: OrderItem): LineDraft => ({
   description: item.description,
   useComponentStock: true,
   callOffs: [],
+  boardRequiredOn: "",
+  orderBoard: false,
+  buy: false,
 });
+
+/** Whether a line raises a job that needs board: made here, not sales only. */
+export const makesJob = (line: LineDraft) => !line.item.boughtIn && line.orderType !== "sales_only";
 
 /** A one-time or recurring charge as it is being typed. */
 export interface ChargeDraft {
@@ -140,6 +152,9 @@ export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): 
     return "The line is below its minimum order value: accept that, or change the line";
   }
   if (line.planOn !== "" && !isDate(line.planOn)) return "Pick a plan date, or clear it";
+  if (line.boardRequiredOn !== "" && !isDate(line.boardRequiredOn)) {
+    return "Pick a board required date, or clear it";
+  }
   return callOffProblem(line.callOffs, quantity);
 }
 
@@ -170,6 +185,11 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
   description: line.description.trim() || line.item.description,
   ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),
   ...(line.callOffs.length > 0 ? { callOffs: line.callOffs.map(callOffInput) } : {}),
+  ...(makesJob(line) && line.boardRequiredOn
+    ? { boardRequiredOn: line.boardRequiredOn as IsoDate }
+    : {}),
+  ...(makesJob(line) && line.orderBoard ? { orderBoard: true } : {}),
+  ...(line.item.boughtIn && line.buy ? { buy: {} } : {}),
 });
 
 export const chargeInput = (charge: ChargeDraft): SalesOrderChargeInput => ({

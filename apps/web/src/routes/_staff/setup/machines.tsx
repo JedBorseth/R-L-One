@@ -1,6 +1,6 @@
 import { type Machine, MachineCapability } from "@rl-one/domain";
 import { machineCapabilities } from "@rl-one/domain/literals";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -72,21 +72,40 @@ function MachinesPage() {
 
   const access = useAccess();
   const seeCosts = access.can("costs.view");
+  const canEdit = access.canCall("updateMachine");
+  // OrderlineBOX's "recost spec process cost": the items whose route runs on the machine,
+  // costed again from the quoting rates (docs/orderline-departures.md, "Bulk price changes").
+  const canRecost = access.canCall("previewSpecRecost");
   const columns: ReadonlyArray<Column<Machine>> = [
     ...baseColumns.filter((c) => seeCosts || !rateHeaders.has(String(c.header))),
-    ...(access.canCall("updateMachine")
+    ...(canEdit || canRecost
       ? [
           {
             header: "",
             cell: (m: Machine) => (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Edit ${m.code}`}
-                onClick={() => setDialog({ kind: "edit", code: m.code })}
-              >
-                Edit
-              </Button>
+              <div className="flex justify-end gap-2">
+                {canRecost && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link
+                      to="/specs/recost"
+                      search={{ machine: m.code }}
+                      aria-label={`Recost items on ${m.code}`}
+                    >
+                      Recost
+                    </Link>
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Edit ${m.code}`}
+                    onClick={() => setDialog({ kind: "edit", code: m.code })}
+                  >
+                    Edit
+                  </Button>
+                )}
+              </div>
             ),
           },
         ]

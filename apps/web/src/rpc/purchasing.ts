@@ -139,6 +139,43 @@ export const cancelPurchaseOrderAtom = RlOneClient.mutation("cancelPurchaseOrder
 export const recordPurchaseOrderSentAtom = RlOneClient.mutation("recordPurchaseOrderSent");
 export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt");
 
+/** Printing board orders in a run (PCKp005, PCKp045) and the lock it puts on them (PCKs016). */
+export const purchaseOrdersToPrintAtom = (filter: {
+  readonly poNos?: ReadonlyArray<number>;
+  readonly type?: "board" | "sundry" | "stocked_product" | "back_to_back";
+  readonly supplierCode?: string;
+  readonly orderedFrom?: IsoDate;
+  readonly orderedTo?: IsoDate;
+  readonly unprintedOnly?: boolean;
+}) => RlOneClient.query("listPurchaseOrdersToPrint", filter, { reactivityKeys: [purchasingKey] });
+export const markPurchaseOrdersPrintedAtom = RlOneClient.mutation("markPurchaseOrdersPrinted");
+export const unlockPurchaseOrderAtom = RlOneClient.mutation("unlockPurchaseOrder");
+
+/** Old board orders nothing needs (PCKs003), and cancelling several lines at once. */
+export const staleBoardOrderLinesAtom = (filter: {
+  readonly orderedBefore: IsoDate;
+  readonly customerFrom?: string;
+  readonly customerTo?: string;
+}) => RlOneClient.query("listStaleBoardOrderLines", filter, { reactivityKeys: [purchasingKey] });
+export const cancelPurchaseOrderLinesAtom = RlOneClient.mutation("cancelPurchaseOrderLines");
+
+/** Supplier quote requests (PCKp023). */
+export const supplierRequestsKey = "supplier-requests";
+export const supplierRequestsAtom = (filter: {
+  readonly supplierCode?: string;
+  readonly includeClosed?: boolean;
+}) =>
+  RlOneClient.query("listSupplierRequests", filter, {
+    reactivityKeys: [supplierRequestsKey],
+  });
+export const supplierRequestAtom = (requestNo: number) =>
+  RlOneClient.query("getSupplierRequest", { requestNo }, { reactivityKeys: [supplierRequestsKey] });
+export const createSupplierRequestAtom = RlOneClient.mutation("createSupplierRequest");
+export const updateSupplierRequestAtom = RlOneClient.mutation("updateSupplierRequest");
+export const recordSupplierRequestSentAtom = RlOneClient.mutation("recordSupplierRequestSent");
+export const recordSupplierRequestReplyAtom = RlOneClient.mutation("recordSupplierRequestReply");
+export const cancelSupplierRequestAtom = RlOneClient.mutation("cancelSupplierRequest");
+
 /** Open jobs whose spec names no board, which Board to order cannot propose. */
 export const jobsWithoutBoardAtom = RlOneClient.query(
   "listJobsWithoutBoard",

@@ -18,11 +18,13 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/quotes", "Quotes"],
   ["/specs", "Items"],
   ["/specs/by-size", "Search items by size"],
+  ["/specs/recost", "Recost items"],
   ["/samples", "Samples"],
   ["/prices", "Customer prices"],
   ["/price-increases", "Price increases"],
   ["/orders", "Sales orders"],
   ["/order-lines", "Order lines"],
+  ["/customer-requests", "Customer requests"],
   ["/production", "Production"],
   ["/planning", "Planning"],
   ["/floor", "Shop floor"],
@@ -34,7 +36,12 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/board-to-order", "Board to order"],
   ["/po-lines", "PO order book"],
   ["/collection-schedule", "Collection schedule"],
+  ["/purchasing/chase", "PO chase list"],
+  ["/purchasing/print", /^(Print board orders|\d+ orders? to print)$/],
+  ["/purchasing/supplier-requests", "Supplier quote requests"],
+  ["/purchasing/delete-board-orders", "Delete board orders"],
   ["/goods-in", "Goods received"],
+  ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Stock"],
   ["/stock/pallets", "Pallets"],
   ["/stock/movements", "Stock audit"],
@@ -49,6 +56,9 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/despatch", "Despatch"],
   ["/despatches", "BOLs"],
   ["/invoices", "Invoices"],
+  ["/finance/calendar", "Accounting periods"],
+  ["/finance/export", "Invoice export"],
+  ["/finance/credit-overrides", "Credit overrides"],
   ["/reports/production", "Production report"],
   ["/reports/production-efficiency", "Production efficiency"],
   ["/reports/production-valuation", "Production valuation"],
@@ -57,8 +67,12 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/reports/waste", "Waste"],
   ["/reports/outstanding-orders", "Outstanding orders"],
   ["/reports/outstanding-orders-by-customer", "Outstanding orders by customer"],
+  ["/reports/orders-due", "Orders due"],
   ["/reports/outstanding-purchase-orders", "Outstanding purchase orders"],
   ["/reports/purchase-orders-by-supplier", "Purchase orders by supplier"],
+  ["/reports/exports", "Exports"],
+  ["/reports/unallocated-purchase-receipts", "Unallocated purchase receipts"],
+  ["/reports/supplier-returns", "Supplier returns"],
   ["/setup/codes", "Code tables"],
   ["/setup/company", "Company"],
   ["/setup/sequences", "Document numbers"],
@@ -66,6 +80,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/setup/styles", "Styles"],
   ["/setup/materials", "Board grades"],
   ["/setup/board-prices", "Board prices"],
+  ["/setup/supplier-prices", "Supplier price changes"],
   ["/setup/quoting-rates", "Quoting rates"],
   ["/setup/machines", "Machines"],
   ["/setup/calendar", "Production calendar"],
@@ -101,7 +116,7 @@ test("the sidebar reaches a screen", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Bookings" })
+    .getByRole("link", { name: "Bookings", exact: true })
     .click();
   await expect(page).toHaveURL(/\/bookings$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production bookings");

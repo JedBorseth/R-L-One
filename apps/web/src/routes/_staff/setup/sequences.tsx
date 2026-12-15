@@ -11,6 +11,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { useAppForm } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { LeadTimesForm } from "@/components/setup/lead-times";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -95,6 +96,12 @@ function SequencesPage() {
             <DataTable rows={rows} columns={columns} rowKey={(s) => s.name} empty="No series." />
           )}
         </QueryView>
+      </Section>
+      <Section
+        title="Lead times"
+        description="Days added to today to propose the due date of a new sales order line, and of a purchase order line entered without one. 0 proposes nothing."
+      >
+        <LeadTimesForm />
       </Section>
     </Page>
   );

@@ -461,3 +461,61 @@ test("prices a per-1,000 item's line per 1,000, worth the same in dollars", asyn
     "/ 1,000",
   );
 });
+
+test("orders the job's board with the order, due on the board required date", async ({
+  page,
+  request,
+}) => {
+  const mill = testCode(10);
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode(8)} C`,
+    description: "ZZ e2e board",
+  });
+  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  const { code } = await newAccount(request);
+  // An 18 5/16" x 46" blank two out across the deckle: 700 boxes take 350 sheets.
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ board with order",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    blankWidth16ths: 293,
+    blankLength16ths: 736,
+    numberOutDeckle: 2,
+    trimDeckle16ths: 16,
+    supplierMaterialId: price.id,
+  });
+  // Priced at the quantity ordered: order entry never proposes the break below.
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 700, priceEach: 1.5 }] });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  const boardOn = businessDaysFromToday(5);
+
+  await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+  await fillLine(page, 1, 700, businessDaysFromToday(12));
+  await line(page, 1)
+    .getByRole("button", { name: /Call-offs, line PO, board and job options/ })
+    .click();
+  await line(page, 1).getByLabel("Board required", { exact: true }).fill(boardOn);
+  await line(page, 1)
+    .getByRole("checkbox", { name: /Order the board now/ })
+    .click();
+  await expect(line(page, 1).getByRole("checkbox", { name: /Order the board now/ })).toBeChecked();
+
+  const { orderNo } = await enterOrder(page, request);
+  const pos = await rpc<ReadonlyArray<{ poNo: number; type: string; supplierCode: string }>>(
+    request,
+    "listPurchaseOrders",
+    { salesOrderNo: orderNo },
+  );
+  expect(pos).toEqual([expect.objectContaining({ type: "board", supplierCode: mill })]);
+  const po = await rpc<{
+    lines: ReadonlyArray<{ quantity: number; dueOn: string; worksOrderNo: number | null }>;
+  }>(request, "getPurchaseOrder", { poNo: pos[0]!.poNo });
+  expect(po.lines).toEqual([expect.objectContaining({ quantity: 350, dueOn: boardOn })]);
+});

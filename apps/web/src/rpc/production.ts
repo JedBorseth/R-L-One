@@ -1,4 +1,4 @@
-import type { IsoDate, ListWorksOrdersInput } from "@rl-one/domain";
+import type { IsoDate, ListWorksOrdersInput, PlanMove } from "@rl-one/domain";
 import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { stockKey } from "@/rpc/stock";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -121,6 +121,23 @@ export const correctBookingAtom = RlOneClient.mutation("correctBooking");
 export const reverseMaterialIssueAtom = RlOneClient.mutation("reverseMaterialIssue");
 export const completeOperationAtom = RlOneClient.mutation("completeOperation");
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
+/** Batch bookings (PCKt033): many lines at once, each booked on its own. */
+export const bookProductionBatchAtom = RlOneClient.mutation("bookProductionBatch");
+/** Read on demand by the batch screen as rows are added (not kept as live queries). */
+export const fetchMachineJobsAtom = RlOneClient.lookup("machineJobs");
+export const fetchWorksOrderAtom = RlOneClient.lookup("getWorksOrder");
+export const amendJobReceiptAtom = RlOneClient.mutation("amendJobReceipt");
+/** The planning board's what-if: the plan after unsaved moves. */
+export const planWhatIfQuery = (payload: {
+  readonly from: IsoDate;
+  readonly to: IsoDate;
+  readonly moves: ReadonlyArray<PlanMove>;
+}) => RlOneClient.query("planWhatIf", payload, { reactivityKeys: [productionKey] });
+export const applyPlanMovesAtom = RlOneClient.mutation("applyPlanMoves");
+/** Operations still to do planned before `before` (PCKt020c). */
+export const planArrearsQuery = (before: IsoDate) =>
+  RlOneClient.query("planArrears", { before }, { reactivityKeys: [productionKey] });
+export const rescheduleArrearsAtom = RlOneClient.mutation("rescheduleArrears");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");
 export const addJobOperationAtom = RlOneClient.mutation("addJobOperation");

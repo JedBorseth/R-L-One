@@ -1,22 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Supplier, SupplierAddress } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, MailCheckIcon } from "lucide-react";
 import { useState } from "react";
 import {
+  DOCKET_PAGE,
   DocumentSkeleton,
   PrintButton,
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
 import { MarkSentDialog } from "@/components/purchasing/po-actions";
-import { PurchaseOrderDocument } from "@/components/purchasing/po-document";
+import { PurchaseOrderDocument, SupplierDetails } from "@/components/purchasing/po-document";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { purchaseOrderAtom } from "@/rpc/purchasing";
-import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 
 /**
  * A purchase order ready to print or save as PDF for the supplier, outside the PO page's
@@ -99,6 +98,8 @@ function PurchaseOrderPrint({ poNo }: { readonly poNo: number }) {
     <PrintShell
       title={title}
       back={back}
+      // A board order fits on one page, as OrderlineBOX's does.
+      page={order.type === "board" ? DOCKET_PAGE : undefined}
       actions={
         <>
           {canMarkSent && (
@@ -118,32 +119,11 @@ function PurchaseOrderPrint({ poNo }: { readonly poNo: number }) {
             supplier={supplier}
             addresses={addresses}
             company={company}
+            onePage={order.type === "board"}
           />
         )}
       </SupplierDetails>
       {canMarkSent && <MarkSentDialog order={order} open={marking} onOpenChange={setMarking} />}
     </PrintShell>
-  );
-}
-
-/** The supplier and its order addresses; the document prints without them if they fail. */
-function SupplierDetails({
-  supplierCode,
-  children,
-}: {
-  readonly supplierCode: string;
-  readonly children: (
-    supplier: Supplier | null,
-    addresses: ReadonlyArray<SupplierAddress>,
-  ) => React.ReactNode;
-}) {
-  const supplier = useAtomValue(supplierAtom(supplierCode));
-  const addresses = useAtomValue(supplierAddressesAtom(supplierCode));
-  if (AsyncResult.isInitial(supplier) || AsyncResult.isInitial(addresses)) {
-    return <DocumentSkeleton />;
-  }
-  return children(
-    AsyncResult.getOrElse(supplier, () => null),
-    AsyncResult.getOrElse(addresses, () => [] as ReadonlyArray<SupplierAddress>),
   );
 }

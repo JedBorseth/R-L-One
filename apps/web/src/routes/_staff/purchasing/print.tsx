@@ -1,0 +1,364 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { CompanySettings, IsoDate, PurchaseOrder } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon, LockIcon, SearchIcon } from "lucide-react";
+import { Fragment, useId, useState } from "react";
+import { toast } from "sonner";
+import {
+  DOCKET_PAGE,
+  DocumentSkeleton,
+  PrintButton,
+  PrintNotice,
+  PrintShell,
+} from "@/components/print/print-page";
+import { PurchaseOrderDocument, SupplierDetails } from "@/components/purchasing/po-document";
+import { SupplierSelect } from "@/components/purchasing/supplier-select";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
+import { companySettingsAtom } from "@/rpc/invoices";
+import {
+  markPurchaseOrdersPrintedAtom,
+  purchaseOrdersToPrintAtom,
+  purchasingKey,
+} from "@/rpc/purchasing";
+
+/**
+ * Board orders in one print run, one a page (OrderlineBOX Board Orders, Batch `PCKp005` and
+ * Select `PCKp045`). The batch is every board order not printed yet, narrowed by supplier and
+ * order dates (`?supplier=&from=&to=`, `all=1` takes printed ones too); unticking orders
+ * prints just the ones left (`?nos=`), which also takes POs of any type. "Mark printed" locks
+ * them against changes, as printing does in OrderlineBOX. Emailing stays outside RL One.
+ */
+interface PrintSearch {
+  readonly nos?: string;
+  readonly supplier?: string;
+  readonly from?: string;
+  readonly to?: string;
+  readonly all?: boolean;
+}
+
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** "70001,70002" (or 70001, or ["70001"]) → [70001, 70002]: positive whole numbers, no repeats. */
+const parseNos = (raw: unknown): ReadonlyArray<number> => {
+  if (raw === undefined || raw === null || raw === "") return [];
+  const parts = Array.isArray(raw) ? raw.map(String) : String(raw).split(/[\s,]+/);
+  const out: Array<number> = [];
+  for (const p of parts) {
+    const n = Number(p);
+    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+  }
+  return out.slice(0, 100);
+};
+
+export const Route = createFileRoute("/_staff/purchasing/print")({
+  validateSearch: (search: Record<string, unknown>): PrintSearch => {
+    const nos = parseNos(search.nos);
+    return {
+      ...(nos.length > 0 ? { nos: nos.join(",") } : {}),
+      ...(typeof search.supplier === "string" && search.supplier
+        ? { supplier: search.supplier }
+        : {}),
+      ...(isDate(search.from) ? { from: search.from } : {}),
+      ...(isDate(search.to) ? { to: search.to } : {}),
+      ...(search.all === true || search.all === "1" || search.all === 1 ? { all: true } : {}),
+    };
+  },
+  component: BoardOrdersPrintPage,
+});
+
+const TITLE = "Print board orders";
+
+function BackToPurchasing() {
+  return (
+    <Link
+      to="/purchasing"
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
+    >
+      <ArrowLeftIcon className="size-3.5" />
+      Purchase orders
+    </Link>
+  );
+}
+
+function BoardOrdersPrintPage() {
+  const search = Route.useSearch();
+  return (
+    <ClientOnly
+      fallback={
+        <PrintShell title={TITLE} back={<BackToPurchasing />} page={DOCKET_PAGE}>
+          <DocumentSkeleton />
+        </PrintShell>
+      }
+    >
+      <BatchPrint search={search} />
+    </ClientOnly>
+  );
+}
+
+function BatchPrint({ search }: { readonly search: PrintSearch }) {
+  const picked = parseNos(search.nos);
+  const result = useAtomValue(
+    purchaseOrdersToPrintAtom(
+      picked.length > 0
+        ? { poNos: picked }
+        : {
+            type: "board",
+            ...(search.supplier ? { supplierCode: search.supplier } : {}),
+            ...(search.from ? { orderedFrom: search.from as IsoDate } : {}),
+            ...(search.to ? { orderedTo: search.to as IsoDate } : {}),
+            ...(search.all ? {} : { unprintedOnly: true }),
+          },
+    ),
+  );
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
+  const back = <BackToPurchasing />;
+  const form = <BatchForm search={search} />;
+  if (AsyncResult.isFailure(result)) {
+    return (
+      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+        {form}
+        <PrintNotice title="Can't print" reasons={["The orders couldn't be loaded."]} />
+      </PrintShell>
+    );
+  }
+  if (!AsyncResult.isSuccess(result)) {
+    return (
+      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+        {form}
+        <DocumentSkeleton />
+      </PrintShell>
+    );
+  }
+  const orders = result.value;
+  if (orders.length === 0) {
+    return (
+      <PrintShell title={TITLE} back={back} page={DOCKET_PAGE}>
+        {form}
+        <PrintNotice
+          title="Nothing to print"
+          reasons={[
+            picked.length > 0
+              ? "None of the orders picked can be printed (cancelled or not found)."
+              : search.all
+                ? "No board orders match."
+                : "Every board order that matches has been printed.",
+          ]}
+        />
+      </PrintShell>
+    );
+  }
+  return (
+    <PrintShell
+      title={`${orders.length} ${orders.length === 1 ? "order" : "orders"} to print`}
+      back={back}
+      page={DOCKET_PAGE}
+      actions={
+        <>
+          <MarkPrintedButton orders={orders} />
+          <PrintButton />
+        </>
+      }
+    >
+      {form}
+      <OrderPicker orders={orders} picked={picked} />
+      {orders.map((order, i) => (
+        <Fragment key={order.poNo}>
+          <OrderDocument order={order} company={company} />
+          {i < orders.length - 1 && <div className="print-page-break" />}
+        </Fragment>
+      ))}
+    </PrintShell>
+  );
+}
+
+function OrderDocument({
+  order,
+  company,
+}: {
+  readonly order: PurchaseOrder;
+  readonly company: CompanySettings | null;
+}) {
+  return (
+    <SupplierDetails supplierCode={order.supplierCode}>
+      {(supplier, addresses) => (
+        <PurchaseOrderDocument
+          order={order}
+          supplier={supplier}
+          addresses={addresses}
+          company={company}
+          onePage
+        />
+      )}
+    </SupplierDetails>
+  );
+}
+
+/** The orders in the run, each with a tick: unticking one prints only those still ticked. */
+function OrderPicker({
+  orders,
+  picked,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrder>;
+  readonly picked: ReadonlyArray<number>;
+}) {
+  const navigate = Route.useNavigate();
+  const nos = orders.map((o) => o.poNo);
+  const keep = (next: ReadonlyArray<number>) =>
+    navigate({ search: (prev) => ({ ...prev, nos: next.join(",") }), replace: true });
+  return (
+    <section
+      aria-label="Orders in this run"
+      className="bg-card shadow-card flex flex-col gap-2 rounded-xl p-4 print:hidden"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-sm">
+          Untick an order to leave it out of this run.
+        </p>
+        {picked.length > 0 && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => navigate({ search: ({ nos: _nos, ...rest }) => rest, replace: true })}
+          >
+            Back to the whole batch
+          </Button>
+        )}
+      </div>
+      <ul className="grid gap-1.5 sm:grid-cols-2">
+        {orders.map((o) => (
+          <li key={o.poNo} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id={`print-po-${o.poNo}`}
+              checked
+              disabled={orders.length === 1}
+              aria-label={`Print PO ${o.poNo}`}
+              onCheckedChange={() => void keep(nos.filter((n) => n !== o.poNo))}
+            />
+            <Label htmlFor={`print-po-${o.poNo}`} className="font-normal">
+              <span className="font-mono">{o.poNo}</span> · {o.supplierName} ·{" "}
+              {formatDate(o.orderDate)}
+            </Label>
+            {o.printedAt && (
+              <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                <LockIcon className="size-3" />
+                printed {formatDate(o.printedAt)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MarkPrintedButton({ orders }: { readonly orders: ReadonlyArray<PurchaseOrder> }) {
+  const mark = useAtomSet(markPurchaseOrdersPrintedAtom, { mode: "promiseExit" });
+  const navigate = Route.useNavigate();
+  const [pending, setPending] = useState(false);
+  const { canCall } = useAccess();
+  const unprinted = orders.filter((o) => o.printedAt === null).map((o) => o.poNo);
+  if (unprinted.length === 0 || !canCall("markPurchaseOrdersPrinted")) return null;
+  return (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={async () => {
+        setPending(true);
+        const exit = await mark({
+          payload: { poNos: unprinted },
+          reactivityKeys: [purchasingKey],
+        });
+        setPending(false);
+        if (Exit.isSuccess(exit)) {
+          // Keep these orders on screen: printed, they leave the "not printed" batch.
+          void navigate({
+            search: (prev) => ({ ...prev, nos: orders.map((o) => o.poNo).join(",") }),
+            replace: true,
+          });
+          const n = exit.value.marked;
+          toast.success(`${n} ${n === 1 ? "order" : "orders"} marked printed and locked`);
+          return;
+        }
+        toast.error("Couldn't mark them printed", { description: describeExit(exit) });
+      }}
+    >
+      <LockIcon />
+      Mark {unprinted.length} printed
+    </Button>
+  );
+}
+
+/** Supplier and order dates for the batch, and whether to take orders already printed. */
+function BatchForm({ search }: { readonly search: PrintSearch }) {
+  const navigate = Route.useNavigate();
+  const id = useId();
+  const [supplier, setSupplier] = useState(search.supplier ?? "");
+  const [from, setFrom] = useState(search.from ?? "");
+  const [to, setTo] = useState(search.to ?? "");
+  const [all, setAll] = useState(search.all === true);
+  return (
+    <form
+      aria-label="Board orders to print"
+      className="bg-card grid gap-4 rounded-xl border p-4 sm:grid-cols-4 print:hidden"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void navigate({
+          search: {
+            ...(supplier ? { supplier } : {}),
+            ...(isDate(from) ? { from } : {}),
+            ...(isDate(to) ? { to } : {}),
+            ...(all ? { all: true } : {}),
+          },
+        });
+      }}
+    >
+      <div className="grid gap-1.5 sm:col-span-2">
+        <Label htmlFor={`${id}-supplier`}>Supplier</Label>
+        <SupplierSelect
+          id={`${id}-supplier`}
+          value={supplier}
+          onChange={setSupplier}
+          anyLabel="Every supplier"
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-from`}>Ordered from</Label>
+        <Input
+          id={`${id}-from`}
+          type="date"
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${id}-to`}>Ordered to</Label>
+        <Input id={`${id}-to`} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      <div className="flex items-center gap-2 sm:col-span-3">
+        <Checkbox
+          id={`${id}-all`}
+          checked={all}
+          onCheckedChange={(checked) => setAll(checked === true)}
+        />
+        <Label htmlFor={`${id}-all`} className="font-normal">
+          Include orders already printed
+        </Label>
+      </div>
+      <div className="flex justify-end">
+        <Button type="submit">
+          <SearchIcon />
+          Show orders
+        </Button>
+      </div>
+    </form>
+  );
+}

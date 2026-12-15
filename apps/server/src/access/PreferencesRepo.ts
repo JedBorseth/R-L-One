@@ -1,4 +1,5 @@
 import {
+  ListPageSize,
   NotFound,
   type SetStaffPreferencesInput,
   StaffPreferences,
@@ -15,6 +16,7 @@ const PreferenceRow = Schema.Struct({
   defaultLocationCode: Schema.NullOr(Schema.String),
   salesCoordinatorCode: Schema.NullOr(Schema.String),
   printImmediately: Schema.Boolean,
+  listPageSize: Schema.NullOr(ListPageSize),
   accessFrom: Schema.NullOr(Schema.String),
   accessUntil: Schema.NullOr(Schema.String),
 });
@@ -24,6 +26,7 @@ const DEFAULTS = new StaffPreferences({
   defaultLocationCode: null,
   salesCoordinatorCode: null,
   printImmediately: false,
+  listPageSize: null,
   accessHours: null,
 });
 
@@ -54,6 +57,7 @@ export class PreferencesRepo extends Context.Service<
           SELECT default_location_code AS "defaultLocationCode",
                  sales_coordinator_code AS "salesCoordinatorCode",
                  print_immediately AS "printImmediately",
+                 list_page_size AS "listPageSize",
                  to_char(access_from, 'HH24:MI') AS "accessFrom",
                  to_char(access_until, 'HH24:MI') AS "accessUntil"
           FROM staff_preferences WHERE user_id = ${userId}
@@ -66,6 +70,7 @@ export class PreferencesRepo extends Context.Service<
                   defaultLocationCode: row.defaultLocationCode,
                   salesCoordinatorCode: row.salesCoordinatorCode,
                   printImmediately: row.printImmediately,
+                  listPageSize: row.listPageSize,
                   accessHours:
                     row.accessFrom === null || row.accessUntil === null
                       ? null
@@ -122,15 +127,17 @@ export class PreferencesRepo extends Context.Service<
           }
           yield* sql`
             INSERT INTO staff_preferences (user_id, default_location_code, sales_coordinator_code,
-                                           print_immediately, access_from, access_until,
-                                           updated_by)
+                                           print_immediately, list_page_size, access_from,
+                                           access_until, updated_by)
             VALUES (${input.userId}, ${input.defaultLocationCode}, ${input.salesCoordinatorCode},
-                    ${input.printImmediately}, ${hours?.from ?? null}::time,
-                    ${hours?.until ?? null}::time, ${actorId})
+                    ${input.printImmediately},
+                    ${input.listPageSize === undefined ? before.listPageSize : input.listPageSize}::int,
+                    ${hours?.from ?? null}::time, ${hours?.until ?? null}::time, ${actorId})
             ON CONFLICT (user_id) DO UPDATE
               SET default_location_code = EXCLUDED.default_location_code,
                   sales_coordinator_code = EXCLUDED.sales_coordinator_code,
                   print_immediately = EXCLUDED.print_immediately,
+                  list_page_size = EXCLUDED.list_page_size,
                   access_from = EXCLUDED.access_from,
                   access_until = EXCLUDED.access_until,
                   updated_by = EXCLUDED.updated_by,

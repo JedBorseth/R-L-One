@@ -29,8 +29,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { tableSearch } from "@/components/data-table/url-state";
+import { stockCsvColumns } from "@/components/exports/list-columns";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { BelowMinimumList } from "@/components/stock/below-minimum";
@@ -380,7 +382,9 @@ function StockScreen() {
             .onFailure(() => <FailedMessage what="parts" />)
             .onSuccess(() => (
               <>
-                <DataTableToolbar table={table} searchPlaceholder="Search parts…" />
+                <DataTableToolbar table={table} searchPlaceholder="Search parts…">
+                  <ExportCsvButton table={table} columns={stockCsvColumns} filename="stock" />
+                </DataTableToolbar>
                 <DataTable
                   table={table}
                   onRowClick={(row) => setOpenPartId(row.original.id)}

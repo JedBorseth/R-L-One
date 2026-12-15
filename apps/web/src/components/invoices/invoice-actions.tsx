@@ -1,8 +1,9 @@
 import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
-import { CircleSlashIcon, FileMinusIcon, PencilIcon } from "lucide-react";
+import { CircleSlashIcon, FileMinusIcon, FilePenIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { AmendInvoiceDialog, canAmendInvoice } from "./amend-invoice-dialog";
 import { CreditNoteDialog } from "./credit-note-dialog";
 import { canEditInvoice, EditInvoiceDialog } from "./edit-invoice-dialog";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
@@ -19,7 +20,7 @@ export const canVoid = (invoice: InvoiceSummary) =>
   invoice.type !== "invoice" && invoice.status === "pending";
 
 /**
- * "Edit", "Raise credit note" and "Void" for one document, shown only where they apply.
+ * "Edit" (pending), "Amend" (issued, not posted), "Raise credit note" and "Void" for one document, shown only where they apply.
  * `onCredited` gets the new credit note's number.
  */
 export function InvoiceActions({
@@ -31,19 +32,27 @@ export function InvoiceActions({
   readonly size?: "default" | "sm";
   readonly onCredited: (creditNoteNo: number) => void;
 }) {
-  const [dialog, setDialog] = useState<"edit" | "credit" | "void" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "amend" | "credit" | "void" | null>(null);
   const { can, canCall } = useAccess();
   // Editing changes prices, so it needs `prices.view` as well.
   const editable = canEditInvoice(invoice) && canCall("updatePendingInvoice") && can("prices.view");
+  // Amending an issued invoice (PCKs025) changes prices too.
+  const amendable = canAmendInvoice(invoice) && canCall("amendIssuedInvoice") && can("prices.view");
   const credit = canCredit(invoice) && canCall("createCreditNote");
   const voidable = canVoid(invoice) && canCall("voidInvoice");
-  if (!editable && !credit && !voidable) return null;
+  if (!editable && !amendable && !credit && !voidable) return null;
   return (
     <>
       {editable && (
         <Button size={size} variant="outline" onClick={() => setDialog("edit")}>
           <PencilIcon />
           Edit
+        </Button>
+      )}
+      {amendable && (
+        <Button size={size} variant="outline" onClick={() => setDialog("amend")}>
+          <FilePenIcon />
+          Amend
         </Button>
       )}
       {credit && (
@@ -63,6 +72,13 @@ export function InvoiceActions({
           invoice={invoice}
           open={dialog === "edit"}
           onOpenChange={(open) => setDialog(open ? "edit" : null)}
+        />
+      )}
+      {amendable && (
+        <AmendInvoiceDialog
+          invoice={invoice}
+          open={dialog === "amend"}
+          onOpenChange={(open) => setDialog(open ? "amend" : null)}
         />
       )}
       {credit && (

@@ -162,7 +162,7 @@ and proof of delivery.
 | 5.6 | Hurts | Pallets can only split evenly: 1,000 at 300 a pallet becomes 4 of 250, so labels are wrong. | Enter each pallet's quantity. The server accepts it. |
 | 5.7 | Hurts | After shipping in full, the job can still show as in progress on Production and Planning (seen). | Offer to complete the job when its order ships in full. |
 | 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Being built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, trips with the load planner, and driver mode with signed proof of delivery are done. No pick list yet. Decision 4 answered. |
-| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. |
+| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Done: a line on a back-to-back PO delivered to the customer despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)). |
 | 5.10 | Hurts | Returned goods are only a tick on the credit note. Stock and the order do not change. | A return that restocks or scraps, and can reopen the line. |
 
 ## 6. Invoice to QuickBooks
@@ -176,7 +176,7 @@ batches, manual invoices, credit notes and marking as posted are built.
 | 6.2 | Hurts | An invoice cannot be changed before it is issued. A wrong price needs a credit and a manual invoice. | Edit price, PO, tax and notes while it is pending. |
 | 6.3 | Hurts | Customers on US dollars are billed the Canadian number as US dollars. Quotes price in Canadian only. | A currency and rate on the order. Urgent only if you bill in US dollars. |
 | 6.4 | Hurts | One despatch for several orders gives an invoice with no PO and no order number. | PO and order number on each line. |
-| 6.5 | Hurts | Freight is never added. The delivery charge tick and the zone and delivery code prices do nothing. | A freight line at despatch. See decision 2. |
+| 6.5 | Hurts | Freight is never added automatically. **Built, off:** Setup > Freight can work a freight line out from the delivery code, the zone of the delivery post code or a cost per pallet, for accounts that tick Apply Delivery Charge; the shipper sees it on the despatch and can change or remove it ([transport.md](transport.md), "Freight"). It stays off until decision 2. | Pick the method. See decision 2. |
 | 6.6 | Hurts | "Make only" order lines, described as made without invoicing, are invoiced when shipped. | Ship them without an invoice line. |
 | 6.7 | Hurts | No balance, statement or ageing. Only "on stop" blocks a shipment, and the shipper finds out after pressing the button. | Show credit status on the despatch list. Balances wait on decision 1. |
 | 6.8 | Hurts | The invoice has no due date or pay-to details. The despatch note has no RL Packaging address. | Add them from Setup > Company. |
@@ -215,7 +215,8 @@ buttons. It fails today, and each step gets it further.
 ## Decisions needed from the owner
 
 1. **QuickBooks** (A3, A4): what should RL One send, and should it read balances back?
-2. **Freight** (A14, D3): when is it charged, and how is it worked out?
+2. **Freight** (A14, D3): when is it charged, and how is it worked out? RL One can do each of
+   OrderlineBOX's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
 3. **US dollars**: do any customers get billed in US dollars?
 4. **Deliveries**: answered 2026-12-15: build trucks, trips and driver mode, following rl-erp ([transport.md](transport.md)).
 5. **Stock board** (U3, U4): when is it reordered, and is it reserved for a job?

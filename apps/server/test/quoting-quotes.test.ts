@@ -2142,6 +2142,43 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, followUpTaskType: "T1" })),
   );
 
+  it.effect("follows a quote up with the task type marked Initial default task (PCKm022)", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const customers = yield* customerClient;
+        const sql = yield* SqlClient.SqlClient;
+        const code = zz("T").slice(0, 6);
+        yield* sql`
+          UPDATE reference_codes SET attributes = attributes - 'defaultTask'
+          WHERE kind = 'crm_task_type'
+        `;
+        yield* sql`
+          INSERT INTO reference_codes (kind, code, description, attributes)
+          VALUES ('crm_task_type', ${code}, 'ZZ visit after quote', '{"defaultTask": true}')
+        `;
+        const customerCode = yield* fixtures.customer();
+        const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+        yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+        const [task] = yield* customers.listCrmTasks({
+          customerCode: customerCode as never,
+          status: "all",
+        });
+        expect(task?.taskTypeCode).toBe(code);
+
+        // With no task type marked, the quoting settings' one.
+        yield* sql`UPDATE reference_codes SET attributes = '{}' WHERE kind = 'crm_task_type'`;
+        const other = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+        yield* rpc.sendQuote({ quoteNo: other.quoteNo, recipients: [] });
+        const tasks = yield* customers.listCrmTasks({
+          customerCode: customerCode as never,
+          status: "all",
+        });
+        expect(tasks.find((t) => t.quoteNo === other.quoteNo)?.taskTypeCode).toBe("T1");
+      }),
+    ).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, followUpTaskType: "T1" })),
+  );
+
   it.effect("raises no follow-up when the setting is 0", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

@@ -61,6 +61,7 @@ export const resetSeeded = Effect.gen(function* () {
     `;
 
     // Customer order-status links.
+    yield* sql`DELETE FROM portal_requests WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM status_links WHERE customer_code IN ${c}`;
 
     // Quoting: the seed customers' quotes (before their specs), price-increase lines for them,
@@ -124,6 +125,17 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`
       DELETE FROM purchase_follow_ups WHERE po_line_id IN (
         SELECT id FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos))
+    `;
+    // Supplier returns and invoices made on the seeded receipts by hand since.
+    const seedGrnLines = sql`
+      SELECT gl.id FROM goods_receipt_lines gl JOIN goods_receipts g ON g.grn_no = gl.grn_no
+      WHERE g.po_no IN (SELECT po_no FROM seed_pos)`;
+    yield* sql`DELETE FROM supplier_returns WHERE grn_line_id IN (${seedGrnLines})`;
+    yield* sql`DELETE FROM purchase_invoice_lines WHERE grn_line_id IN (${seedGrnLines})`;
+    yield* sql`
+      DELETE FROM purchase_invoices pi WHERE supplier_code IN ${s}
+        AND NOT EXISTS (SELECT 1 FROM purchase_invoice_lines il WHERE il.invoice_id = pi.id
+                          AND il.grn_line_id IS NOT NULL)
     `;
     yield* sql`
       DELETE FROM goods_receipt_lines

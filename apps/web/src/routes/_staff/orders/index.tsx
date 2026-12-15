@@ -34,8 +34,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
+import { salesOrderCsvColumns } from "@/components/exports/list-columns";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -493,7 +495,9 @@ function OrderBook() {
           </SelectContent>
         </Select>
       </div>
-      <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…" />
+      <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
+        <ExportCsvButton table={table} columns={salesOrderCsvColumns} filename="sales-orders" />
+      </DataTableToolbar>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={7} />)
         .onFailure(() => (

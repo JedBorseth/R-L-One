@@ -152,7 +152,7 @@ function ToleranceCheck({
       <p className="flex items-start gap-2">
         <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
         <span>
-          Outside machine tolerances. {misfitSentence(machine.code, fit, misfits)}{" "}
+          Outside machine tolerances. {misfitSentence(machine.code, fit, misfits, machine)}{" "}
           {fitsOn.length > 0
             ? "Use another machine?"
             : "No other machine for this work takes it; you can still use it."}

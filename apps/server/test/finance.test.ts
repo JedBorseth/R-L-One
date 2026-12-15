@@ -1,0 +1,515 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  businessDate,
+  DespatchRpcs,
+  FinanceRpcs,
+  InvoiceRpcs,
+  type IsoDate,
+  OrderEntryRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { planPeriods } from "../src/finance/AccountingCalendarRepo.ts";
+import { FinanceHandlers } from "../src/finance/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { OrderEntryHandlers } from "../src/sales/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+
+/**
+ * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
+ * periods on invoices and posting (PCKe013), the export file (PCKs013), amending issued
+ * invoices (PCKs025) and credit-check overrides (PCKs017). The calendar is company-wide, so
+ * every test that makes one runs rolled back.
+ */
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const day = (s: string) => s as IsoDate;
+
+const plusDays = (iso: string, days: number) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/**
+ * Starts a rolled-back test with no accounting calendar, whatever the database holds (the
+ * browser tests make one): only this transaction sees it gone.
+ */
+const withoutCalendar = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  rolledBack(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DELETE FROM accounting_current_period`;
+      yield* sql`UPDATE invoices SET period_year_no = NULL, period_no = NULL WHERE period_no IS NOT NULL`;
+      yield* sql`DELETE FROM accounting_period_closes`;
+      yield* sql`DELETE FROM accounting_years`;
+      return yield* effect;
+    }),
+  );
+
+/** 4-4-5 four times: 52 weeks. */
+const FOUR_FOUR_FIVE = [4, 4, 5, 4, 4, 5, 4, 4, 5, 4, 4, 5];
+
+/** A weeks year 2627 that began 20 days ago, so today is in its first period (28 days). */
+const thisYear = () => {
+  const beginsOn = day(plusDays(businessDate(), -20));
+  return { yearNo: 2627, structure: "weeks" as const, beginsOn, periodWeeks: FOUR_FOUR_FIVE };
+};
+
+const customer = () =>
+  Effect.gen(function* () {
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+    return yield* fixtures.customer(zz("C"), { taxCode });
+  });
+
+/** An issued manual invoice: 100 at 2.00 (goods 200) and a 50.00 charge line. */
+const issuedInvoice = (customerCode: string) =>
+  Effect.gen(function* () {
+    const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+    const created = yield* invoices.createManualInvoice({
+      customerCode,
+      customerPo: "ZZ-PO-1",
+      lines: [
+        { description: "ZZ boxes", quantity: 100, price: 2, costPrice: 1 },
+        { description: "ZZ plates", quantity: 1, price: 50 },
+      ],
+    });
+    yield* invoices.issueInvoices({ invoiceNos: [created.invoiceNo] });
+    return yield* invoices.getInvoice({ invoiceNo: created.invoiceNo });
+  });
+
+/** An order line ready to ship: 100 boxes in stock. */
+const readyLine = (customerCode: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    yield* (yield* StockLedger).receive({
+      type: "production_receipt",
+      partId,
+      quantity: 100,
+      unitCost: 1,
+      reference: "test stock",
+    });
+    return line!.id;
+  }).pipe(Effect.orDie);
+
+layer(
+  testLayer(Layer.mergeAll(FinanceHandlers, InvoiceHandlers, DespatchHandlers, OrderEntryHandlers)),
+)("finance", (it) => {
+  it("plans weeks and calendar months", () => {
+    const weeks = planPeriods("weeks", "2026-04-06", [4, 4, 5]);
+    expect(weeks).toEqual([
+      { periodNo: 1, startsOn: "2026-04-06", endsOn: "2026-05-03", weeks: 4 },
+      { periodNo: 2, startsOn: "2026-05-04", endsOn: "2026-05-31", weeks: 4 },
+      { periodNo: 3, startsOn: "2026-06-01", endsOn: "2026-07-05", weeks: 5 },
+    ]);
+    const months = planPeriods("months", "2026-04-01", undefined);
+    expect(Array.isArray(months) && months.length).toBe(12);
+    expect(Array.isArray(months) && months[10]).toMatchObject({
+      startsOn: "2027-02-01",
+      endsOn: "2027-02-28",
+    });
+    expect(planPeriods("months", "2026-04-02", undefined)).toBeTypeOf("string");
+    expect(planPeriods("weeks", "2026-04-06", [27, 27])).toBeTypeOf("string");
+  });
+
+  it.effect("creates a year, the next one, and closes periods in order", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const year = thisYear();
+        const created = yield* finance.createAccountingYear(year);
+        expect(created.years).toHaveLength(1);
+        expect(created.years[0]!.periods).toHaveLength(12);
+        expect(created.years[0]!.endsOn).toBe(plusDays(year.beginsOn, 52 * 7 - 1));
+        // The first year makes the period today falls in the current one.
+        expect(created.current).toMatchObject({ yearNo: 2627, periodNo: 1, status: "current" });
+        expect(created.next).toMatchObject({ yearNo: 2627, periodNo: 2 });
+        expect(created.nextYearNo).toBe(2728);
+
+        // A second year overlapping it, or numbered out of date order, is refused.
+        const overlap = yield* finance
+          .createAccountingYear({
+            ...year,
+            yearNo: 2728,
+            beginsOn: day(plusDays(year.beginsOn, 7)),
+          })
+          .pipe(Effect.flip);
+        expect(overlap._tag).toBe("ValidationFailed");
+
+        // Update Accounting Calendar: the next year starts the day after, shaped the same.
+        const both = yield* finance.createNextAccountingYear({});
+        const next = both.years[1]!;
+        expect(next).toMatchObject({ yearNo: 2728, structure: "weeks" });
+        expect(next.beginsOn).toBe(plusDays(created.years[0]!.endsOn, 1));
+        expect(next.periods.map((p) => p.weeks)).toEqual(FOUR_FOUR_FIVE);
+
+        // Period end: only the current period, named, closes; the record says who.
+        const wrong = yield* finance
+          .closeAccountingPeriod({ yearNo: 2627, periodNo: 2 })
+          .pipe(Effect.flip);
+        expect(wrong._tag).toBe("InvalidState");
+        const closed = yield* finance.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
+        expect(closed.current).toMatchObject({ yearNo: 2627, periodNo: 2 });
+        const first = closed.years[0]!.periods[0]!;
+        expect(first).toMatchObject({ status: "closed", closedBy: "ZZ Test" });
+        // A year with a closed period can no longer change; the next one still can.
+        expect(closed.years[0]!.editable).toBe(false);
+        const locked = yield* finance.updateAccountingYear(year).pipe(Effect.flip);
+        expect(locked._tag).toBe("InvalidState");
+        const reshaped = yield* finance.updateAccountingYear({
+          yearNo: 2728,
+          structure: "weeks",
+          beginsOn: next.beginsOn,
+          periodWeeks: Array.from({ length: 13 }, () => 4),
+        });
+        expect(reshaped.years[1]!.periods).toHaveLength(13);
+
+        // Months start on the 1st.
+        const months = yield* finance
+          .createAccountingYear({ yearNo: 3031, structure: "months", beginsOn: day("2030-04-02") })
+          .pipe(Effect.flip);
+        expect(months._tag).toBe("ValidationFailed");
+      }),
+    ),
+  );
+
+  it.effect("closing the last period needs next year's calendar", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        // Two periods of four weeks; today is in the first.
+        yield* finance.createAccountingYear({ ...thisYear(), periodWeeks: [4, 4] });
+        yield* finance.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
+        const last = yield* finance
+          .closeAccountingPeriod({ yearNo: 2627, periodNo: 2 })
+          .pipe(Effect.flip);
+        expect(last).toMatchObject({ _tag: "InvalidState" });
+        expect(last.message).toContain("next year");
+      }),
+    ),
+  );
+
+  it.effect("issues invoices into the current period and posts only those that match", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const customerCode = yield* customer();
+
+        // Before any calendar, an invoice has no period and can't be matched.
+        const early = yield* issuedInvoice(customerCode);
+        expect(early).toMatchObject({ periodYearNo: null, periodNo: null });
+        const noCalendar = yield* invoices
+          .markInvoicesPosted({
+            invoiceNos: [early.invoiceNo],
+            postingRef: "ZZ",
+            currentPeriodOnly: true,
+          })
+          .pipe(Effect.flip);
+        expect(noCalendar._tag).toBe("InvalidState");
+
+        yield* finance.createAccountingYear(thisYear());
+        const inFirst = yield* issuedInvoice(customerCode);
+        expect(inFirst).toMatchObject({ periodYearNo: 2627, periodNo: 1 });
+        const calendar = yield* finance.getAccountingCalendar();
+        expect(calendar.current?.unposted).toBe(1);
+
+        // After period end, an invoice dated today is in the closed period 1, so it goes into
+        // the current period 2.
+        yield* finance.closeAccountingPeriod({ yearNo: 2627, periodNo: 1 });
+        const inSecond = yield* issuedInvoice(customerCode);
+        expect(inSecond).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
+        const closes = yield* (yield* SqlClient.SqlClient)<{ unposted: number }>`
+          SELECT unposted_count AS unposted FROM accounting_period_closes
+          WHERE year_no = 2627 AND period_no = 1
+        `;
+        expect(closes[0]?.unposted).toBe(1);
+
+        // 'Only update where period matches' refuses period 1's invoice in period 2.
+        const mismatch = yield* invoices
+          .markInvoicesPosted({
+            invoiceNos: [inFirst.invoiceNo, inSecond.invoiceNo],
+            postingRef: "ZZ-B1",
+            currentPeriodOnly: true,
+          })
+          .pipe(Effect.flip);
+        expect(mismatch).toMatchObject({ _tag: "InvalidState", key: String(inFirst.invoiceNo) });
+        expect(mismatch.message).toContain("01/2627");
+        const posted = yield* invoices.markInvoicesPosted({
+          invoiceNos: [inSecond.invoiceNo],
+          postingRef: "ZZ-B1",
+          currentPeriodOnly: true,
+        });
+        expect(posted[0]!.status).toBe("posted");
+        // Without matching, any issued invoice posts.
+        yield* invoices.markInvoicesPosted({ invoiceNos: [inFirst.invoiceNo], postingRef: "ZZ" });
+      }),
+    ),
+  );
+
+  it.effect("exports issued invoice lines with credit notes negative", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* customer();
+      const invoice = yield* issuedInvoice(customerCode);
+      const credit = yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ damaged",
+        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
+      });
+      // A pending credit note is not in the file until it is issued.
+      const before = yield* finance.exportInvoiceLines({
+        invoiceNos: [invoice.invoiceNo, credit.invoiceNo],
+      });
+      expect(before.map((r) => r.invoiceNo)).toEqual([invoice.invoiceNo, invoice.invoiceNo]);
+      yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+
+      const rows = yield* finance.exportInvoiceLines({
+        invoiceNos: [invoice.invoiceNo, credit.invoiceNo],
+      });
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({
+        invoiceNo: invoice.invoiceNo,
+        type: "manual_invoice",
+        customerCode,
+        customerPo: "ZZ-PO-1",
+        lineNo: 1,
+        quantity: 100,
+        price: 2,
+        goodsValue: 200,
+        taxValue: 10,
+        costPrice: 1,
+        invoiceGoods: 250,
+        invoiceTotal: 262.5,
+      });
+      expect(rows[2]).toMatchObject({
+        invoiceNo: credit.invoiceNo,
+        type: "credit_note",
+        creditedInvoiceNo: invoice.invoiceNo,
+        quantity: -10,
+        goodsValue: -20,
+        taxValue: -1,
+      });
+
+      // By date: the invoice date by default; the posting date only finds posted ones.
+      const today = businessDate();
+      const byDate = yield* finance.exportInvoiceLines({ from: today, to: today });
+      expect(byDate.some((r) => r.invoiceNo === invoice.invoiceNo)).toBe(true);
+      const byPosting = yield* finance.exportInvoiceLines({
+        from: today,
+        to: today,
+        dateUsed: "posting",
+      });
+      expect(byPosting.some((r) => r.invoiceNo === invoice.invoiceNo)).toBe(false);
+      expect((yield* finance.exportInvoiceLines({}).pipe(Effect.flip))._tag).toBe(
+        "ValidationFailed",
+      );
+
+      // Staff without prices see quantities but no money.
+      const blind = yield* finance
+        .exportInvoiceLines({ invoiceNos: [invoice.invoiceNo] })
+        .pipe(asRoles(["readonly"]));
+      expect(blind[0]).toMatchObject({
+        quantity: 100,
+        price: null,
+        goodsValue: null,
+        costPrice: null,
+      });
+    }),
+  );
+
+  it.effect("amends an issued invoice with a reason and keeps the history", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* customer();
+      const invoice = yield* issuedInvoice(customerCode);
+      const [boxes, plates] = invoice.lines;
+
+      const amended = yield* finance.amendIssuedInvoice({
+        invoiceNo: invoice.invoiceNo,
+        reason: "Customer's PO was mistyped; agreed price 2.10",
+        customerPo: "ZZ-PO-2",
+        lines: [
+          { invoiceLineId: boxes!.id, price: 2.1, costPrice: 1.2 },
+          { invoiceLineId: plates!.id, customerPo: "ZZ-PO-2" },
+        ],
+      });
+      expect(amended).toMatchObject({ status: "issued", customerPo: "ZZ-PO-2" });
+      expect(amended.lines[0]).toMatchObject({ price: 2.1, goodsValue: 210, taxValue: 10.5 });
+      expect(amended.lines[1]).toMatchObject({ customerPo: "ZZ-PO-2" });
+      expect(amended).toMatchObject({ goodsTotal: 260, taxTotal: 13, total: 273 });
+
+      const history = yield* finance.listInvoiceAmendments({ invoiceNo: invoice.invoiceNo });
+      expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual(
+        [
+          ["costPrice", 1, "1", "1.2"],
+          ["customerPo", 2, "", "ZZ-PO-2"],
+          ["customerPo", null, "ZZ-PO-1", "ZZ-PO-2"],
+          ["price", 1, "2", "2.1"],
+        ].sort(),
+      );
+      expect(history[0]).toMatchObject({
+        reason: "Customer's PO was mistyped; agreed price 2.10",
+        amendedBy: "ZZ Test",
+      });
+      // Read-only staff see the history without the money.
+      const blind = yield* finance
+        .listInvoiceAmendments({ invoiceNo: invoice.invoiceNo })
+        .pipe(asRoles(["readonly"]));
+      expect(blind.find((h) => h.field === "price")).toMatchObject({ oldValue: "", newValue: "" });
+
+      // Nothing changed, a credited line's price, a sales user, or a posted invoice: refused.
+      const same = yield* finance
+        .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", customerPo: "ZZ-PO-2" })
+        .pipe(Effect.flip);
+      expect(same._tag).toBe("ValidationFailed");
+      const forbidden = yield* finance
+        .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", narrative: "x" })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "invoices.amend" });
+      yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ",
+        lines: [{ invoiceLineId: boxes!.id, quantity: 1 }],
+      });
+      const credited = yield* finance
+        .amendIssuedInvoice({
+          invoiceNo: invoice.invoiceNo,
+          reason: "ZZ",
+          lines: [{ invoiceLineId: boxes!.id, price: 3 }],
+        })
+        .pipe(Effect.flip);
+      expect(credited._tag).toBe("InvalidState");
+      yield* invoices.markInvoicesPosted({ invoiceNos: [invoice.invoiceNo], postingRef: "ZZ" });
+      const posted = yield* finance
+        .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", narrative: "late" })
+        .pipe(Effect.flip);
+      expect(posted).toMatchObject({ _tag: "InvalidState" });
+      expect(posted.message).toContain("credit note");
+
+      // A pending invoice is edited, not amended.
+      const pending = yield* invoices.createManualInvoice({
+        customerCode,
+        lines: [{ description: "ZZ", quantity: 1, price: 1 }],
+      });
+      const notIssued = yield* finance
+        .amendIssuedInvoice({ invoiceNo: pending.invoiceNo, reason: "ZZ", narrative: "x" })
+        .pipe(Effect.flip);
+      expect(notIssued._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("an amended date moves the invoice into the period it now falls in", () =>
+    withoutCalendar(
+      Effect.gen(function* () {
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const year = thisYear();
+        yield* finance.createAccountingYear(year);
+        const invoice = yield* issuedInvoice(yield* customer());
+        expect(invoice.periodNo).toBe(1);
+        const amended = yield* finance.amendIssuedInvoice({
+          invoiceNo: invoice.invoiceNo,
+          reason: "Dated for the next period, as agreed",
+          invoiceDate: day(plusDays(year.beginsOn, 30)),
+        });
+        expect(amended).toMatchObject({ periodYearNo: 2627, periodNo: 2 });
+      }),
+    ),
+  );
+
+  it.effect("a credit override lets one despatch through for an account on stop", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const customerCode = yield* customer();
+      const first = yield* readyLine(customerCode);
+      const second = yield* readyLine(customerCode);
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+      const ship = (salesOrderLineId: number) =>
+        despatch.createDespatch({ customerCode, lines: [{ salesOrderLineId, quantity: 100 }] });
+
+      expect((yield* ship(first).pipe(Effect.flip))._tag).toBe("InvalidState");
+      // Only staff with the permission can add one.
+      const forbidden = yield* finance
+        .createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "credit.override" });
+      const override = yield* finance.createCreditOverride({
+        customerCode,
+        kind: "despatch",
+        reason: "Cheque received, clearing Monday",
+      });
+      expect(override).toMatchObject({ status: "open", createdBy: "ZZ Test" });
+      const again = yield* finance
+        .createCreditOverride({ customerCode, kind: "despatch", reason: "ZZ" })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      const shipped = yield* ship(first);
+      const [used] = yield* finance.listCreditOverrides({ customerCode });
+      expect(used).toMatchObject({
+        id: override.id,
+        status: "used",
+        usedRef: shipped.despatchNo,
+        reason: "Cheque received, clearing Monday",
+      });
+      // Used once: the next despatch is refused again, and a used override stays on record.
+      expect((yield* ship(second).pipe(Effect.flip))._tag).toBe("InvalidState");
+      const cancelUsed = yield* finance.cancelCreditOverride({ id: override.id }).pipe(Effect.flip);
+      expect(cancelUsed._tag).toBe("InvalidState");
+
+      // An open one can be cancelled, and then lets nothing through.
+      const spare = yield* finance.createCreditOverride({
+        customerCode,
+        kind: "despatch",
+        reason: "ZZ",
+      });
+      const cancelled = yield* finance.cancelCreditOverride({ id: spare.id });
+      expect(cancelled).toMatchObject({ status: "cancelled", cancelledBy: "ZZ Test" });
+      expect((yield* ship(second).pipe(Effect.flip))._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("a credit override lets one order, and the lines added to it, through", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const customerCode = yield* customer();
+      const machine = yield* fixtures.machine();
+      const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+      const enter = entry.enterSalesOrder({
+        customerCode,
+        lines: [
+          { specNo: spec.specNo, quantity: 500, dueOn: day("2034-07-15") },
+          { specNo: spec.specNo, quantity: 600, dueOn: day("2034-08-15") },
+        ],
+      });
+      expect((yield* enter.pipe(Effect.flip))._tag).toBe("InvalidState");
+      yield* finance.createCreditOverride({ customerCode, kind: "order", reason: "ZZ approved" });
+      const order = yield* enter;
+      expect(order.lines).toHaveLength(2);
+      const [used] = yield* finance.listCreditOverrides({ customerCode, status: "used" });
+      expect(used).toMatchObject({ kind: "order", usedRef: order.orderNo });
+      expect((yield* enter.pipe(Effect.flip))._tag).toBe("InvalidState");
+    }),
+  );
+});

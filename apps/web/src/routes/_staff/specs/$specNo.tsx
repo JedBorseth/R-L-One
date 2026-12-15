@@ -35,6 +35,7 @@ import {
   SpecSize,
   VersionList,
 } from "@/components/specs/spec-detail";
+import { SpecDocuments } from "@/components/specs/spec-documents";
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
@@ -285,6 +286,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
+          <SpecDocuments specNo={spec.specNo} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}

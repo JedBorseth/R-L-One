@@ -8,7 +8,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliverToLabel } from "@/components/despatch/model";
-import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
+import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderRef } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -29,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
@@ -42,7 +42,17 @@ const requirementsSearch = searchParams({
   to: string,
   /** Show what each row's outstanding quantity is worth. */
   value: boolean,
+  /**
+   * OrderlineBOX's report type: rows on no draft despatch note ("Despatch Note Not Printed"),
+   * or on one not yet confirmed ("Despatch Not Confirmed"); all when absent.
+   */
+  report: literal(["not_printed", "not_confirmed"]),
 });
+
+const reportOptions = [
+  ["not_printed", "Despatch note not printed"],
+  ["not_confirmed", "Despatch not confirmed"],
+] as const;
 
 export const Route = createFileRoute("/_staff/despatch/requirements")({
   validateSearch: requirementsSearch,
@@ -79,6 +89,7 @@ function DeliveryRequirementsPage() {
       ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
       ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
       ...(search.to ? { dueTo: search.to as IsoDate } : {}),
+      ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
       limit: LIMIT,
     },
     keys,
@@ -177,6 +188,21 @@ function DeliveryRequirementsPage() {
         </span>
       ),
     },
+    {
+      header: "Draft note",
+      cell: (l) =>
+        l.draftNo === null ? (
+          <span className="text-muted-foreground/60">—</span>
+        ) : (
+          <Link
+            to="/despatches/drafts/$draftNo"
+            params={{ draftNo: String(l.draftNo) }}
+            className="font-mono text-xs underline-offset-2 hover:underline"
+          >
+            D{l.draftNo}
+          </Link>
+        ),
+    },
     { header: "Quantity", cell: (l) => qty(l.outstanding), numeric: true },
     {
       header: "Pallets",
@@ -223,6 +249,13 @@ function DeliveryRequirementsPage() {
               onChange={(from) => setSearch({ from })}
             />
             <DateFilter label="Due to" value={search.to} onChange={(to) => setSearch({ to })} />
+            <SelectFilter
+              label="Report"
+              value={search.report}
+              options={reportOptions}
+              allLabel="All requirements"
+              onChange={(report) => setSearch({ report })}
+            />
             {prices && (
               <CheckboxFilter
                 label="Show order value"

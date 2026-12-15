@@ -1,0 +1,91 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  InvalidState,
+  IsoDate,
+  NotFound,
+  Paging,
+  Positive,
+  PositiveInt,
+  RowId,
+  ValidationFailed,
+} from "./Common.ts";
+
+/**
+ * Supplier returns (OrderlineBOX `PCKt001err` Return, report `PCKp062` Supplier Returns):
+ * goods sent back to the supplier from a goods receipt line. A whole receipt booked by
+ * mistake is reversed with `cancelGoodsReceipt` instead.
+ */
+
+/** A return of part of a receipt line. */
+export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn")({
+  /** The return number. */
+  id: RowId,
+  grnNo: PositiveInt,
+  grnLineId: RowId,
+  poNo: PositiveInt,
+  poLineId: RowId,
+  lineNo: PositiveInt,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  partId: Schema.NullOr(RowId),
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  unitCode: Schema.String,
+  quantity: Schema.Number,
+  /** The goods stayed in stock: the return only records what to claim credit for. */
+  retainStock: Schema.Boolean,
+  /** The PO line reopened for the supplier to send the goods again. */
+  expectReplacement: Schema.Boolean,
+  /** The returns note (OrderlineBOX `narrative`). */
+  reason: Schema.String,
+  returnedOn: IsoDate,
+  /** The quantity at the PO price, in the PO's currency; `null` without `costs.view`. */
+  value: Schema.NullOr(Schema.Number),
+  currencyCode: Schema.String,
+  createdAt: Schema.Date,
+  createdByName: Schema.NullOr(Schema.String),
+}) {}
+
+export class SupplierReturnRpcs extends RpcGroup.make(
+  Rpc.make("returnToSupplier", {
+    payload: {
+      grnLineId: RowId,
+      quantity: Positive,
+      /**
+       * Keep the goods in stock and record the return for a credit only (OrderlineBOX "Retain
+       * Stock"). Otherwise the quantity comes off the receipt's pallets and off the PO line.
+       */
+      retainStock: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Reopen the PO line for the supplier to send the goods again. Otherwise the line keeps
+       * its state and a follow-up asks the supplier for credit. Not with `retainStock`.
+       */
+      expectReplacement: Schema.optionalKey(Schema.Boolean),
+      reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+      /** Default today. */
+      returnedOn: Schema.optionalKey(IsoDate),
+    },
+    success: SupplierReturn,
+    /**
+     * InvalidState: the receipt is cancelled, its stock is no longer on its pallets, the
+     * quantity is more than is left of the receipt line or than is not yet on a supplier
+     * invoice, or the line pays for outwork or a back-to-back job (cancel the receipt instead).
+     */
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("listSupplierReturns", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      grnNo: Schema.optionalKey(PositiveInt),
+      poNo: Schema.optionalKey(PositiveInt),
+      returnedFrom: Schema.optionalKey(IsoDate),
+      returnedTo: Schema.optionalKey(IsoDate),
+      ...Paging,
+    },
+    success: Schema.Array(SupplierReturn),
+  }),
+).middleware(Authentication) {}

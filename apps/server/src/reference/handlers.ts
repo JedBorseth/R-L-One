@@ -2,6 +2,7 @@ import { CurrentUser, OutsideProcessContract, ReferenceRpcs } from "@rl-one/doma
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ContractRepo } from "./ContractRepo.ts";
+import { LeadTimesRepo } from "./LeadTimesRepo.ts";
 import { ReferenceRepo } from "./ReferenceRepo.ts";
 import { keepHiddenAttributes, redactReferenceCode } from "./redact.ts";
 
@@ -9,6 +10,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ReferenceRepo;
     const contracts = yield* ContractRepo;
+    const leadTimes = yield* LeadTimesRepo;
     /** Supplier costs are blanked for staff without `costs.view`. */
     const redactContract = Effect.fn("ReferenceHandlers.redactContract")(function* (
       contract: OutsideProcessContract,
@@ -57,8 +59,10 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         contracts.upsert(input).pipe(Effect.flatMap(redactContract)),
       deleteOutsideProcessContract: ({ processCode, supplierCode }) =>
         contracts.remove(processCode, supplierCode),
+      getLeadTimes: () => leadTimes.get,
+      setLeadTimes: (input) => leadTimes.set(input),
       listNumberSequences: () => repo.listSequences,
       setNumberSequence: ({ name, nextValue }) => repo.setSequence(name, nextValue),
     };
   }),
-).pipe(Layer.provide([ReferenceRepo.layer, ContractRepo.layer]));
+).pipe(Layer.provide([ReferenceRepo.layer, ContractRepo.layer, LeadTimesRepo.layer]));

@@ -33,6 +33,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
@@ -520,8 +521,14 @@ export class SalesOrderRepo extends Context.Service<
 
       // ---- write helpers -------------------------------------------------------------
 
+      /**
+       * Prospects never order; an account on stop only with a credit override (PCKs017) that
+       * lets this order through: `orderNo` for one already let through, else a new order
+       * claims one and `insertOrder` records its number.
+       */
       const customerCanOrder = Effect.fn("SalesOrderRepo.customerCanOrder")(function* (
         code: string,
+        orderNo?: number,
       ) {
         const rows = yield* sql`
           SELECT code, account_type AS "accountType", credit_status AS "creditStatus",
@@ -537,7 +544,10 @@ export class SalesOrderRepo extends Context.Service<
             message: "a prospect cannot order; convert it to a customer first",
           });
         }
-        if (customer.creditStatus === "on_stop") {
+        if (
+          customer.creditStatus === "on_stop" &&
+          !(yield* claimCreditOverride(sql, customer.code, "order", orderNo))
+        ) {
           return yield* new InvalidState({
             entity: "Customer",
             key: code,
@@ -702,6 +712,7 @@ export class SalesOrderRepo extends Context.Service<
             ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
           })}
         `.pipe(Effect.orDie);
+        yield* bindCreditOverrides(sql, input.customerCode, "order", orderNo);
         return orderNo;
       });
 
@@ -745,7 +756,7 @@ export class SalesOrderRepo extends Context.Service<
             : itemNumber(input.specNo, input.versionNo);
         if (!spec) return yield* new NotFound({ entity: "Spec", key: specKey });
         yield* requireOrderable(spec);
-        const customer = yield* customerCanOrder(spec.customerCode);
+        const customer = yield* customerCanOrder(spec.customerCode, input.orderNo);
         yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
 
         // The order: an existing open one of this customer, or a new one.
@@ -928,7 +939,7 @@ export class SalesOrderRepo extends Context.Service<
         const lineId = yield* Effect.gen(function* () {
           const order = yield* lockOrder(input.orderNo);
           yield* requireOpenOrder(order);
-          yield* customerCanOrder(order.customerCode);
+          yield* customerCanOrder(order.customerCode, order.orderNo);
           const parts = yield* sql`
             SELECT id, kind, customer_code AS "customerCode",
                    spec_version_id AS "specVersionId", description

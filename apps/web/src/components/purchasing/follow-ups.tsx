@@ -44,6 +44,7 @@ const reasonLabels: Record<PurchaseFollowUpReason, string> = {
   damaged: "Damaged",
   over_received: "Over-received",
   short: "Short",
+  returned: "Returned",
 };
 
 /** The quantity a follow-up is about, in the line's unit (tons for a roll line). */

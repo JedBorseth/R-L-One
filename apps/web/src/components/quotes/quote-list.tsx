@@ -20,7 +20,9 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
+import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -350,7 +352,9 @@ export function QuoteList({
       {tab === "lost" && (
         <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
       )}
-      <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…" />
+      <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…">
+        <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
+      </DataTableToolbar>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={8} />)
         .onFailure(() => (

@@ -15,6 +15,9 @@ It is built in four stages, each its own pull request:
    the load planner. Done.
 4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline. Done.
 
+Collection trips, which fetch goods from suppliers on the same trucks, followed
+([Collection trips](#collection-trips)).
+
 ## Delivery terms
 
 Each customer has delivery terms, set on its Edit sheet (Delivery):
@@ -211,6 +214,108 @@ phone (375 px wide) first.
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
 
+## Freight
+
+OrderlineBOX can add a delivery charge (freight) to a despatch's invoice for accounts that
+tick **Apply Delivery Charge**. RL One has the same mechanism, switched off until the owner
+decides how RL Packaging charges freight (go-live questionnaire A14, D3;
+[quote-to-invoice-gaps.md](quote-to-invoice-gaps.md) 6.5 and decision 2).
+
+**Setup > Freight** (`/setup/freight`, `setup.view` to see, `setup.edit` to change) holds one
+setting, **How freight is worked out**:
+
+| Method | The freight line |
+| --- | --- |
+| No automatic freight (the default) | None. Nothing changes on any invoice. |
+| Delivery code price | The price of the delivery code on the delivery address, else the account's (Setup > Codes, PCKm017). |
+| Zone of the delivery post code | The price of the zone the delivery post code is in (the post codes below), else the address's own zone. A post code with its own price uses that (PCKm020, PCKm027). |
+| Default delivery cost per pallet | The despatch's pallets times the default pallet cost: the double wall cost when any item is double or triple wall, else the single wall cost (PCKm019). |
+
+A delivery code, zone or post code price is per the unit it is priced in: per pallet uses the
+despatch's pallets, per weight its gross weight, per volume its volume, per quantity what
+ships, and a lot unit (or no unit) is charged once per despatch. When something it needs is
+missing (no pallets entered, no delivery code, a zone without a price) there is no freight,
+and the despatch dialog says why.
+
+The page also keeps the **default delivery costs** (single and double wall pallet cost,
+how many stack on a pallet, and the standard pallet size; the costs are blank without
+`prices.view`) and the **delivery post codes**: a Canadian postal code or US ZIP code, or the
+start of one ("V5A" with *every post code starting with it* covers V5A 1A1), mapped to a zone,
+with an optional price of its own and a colour for the schedules. Post codes are stored upper
+case without spaces; an exact code wins over a prefix, and a longer prefix over a shorter one.
+
+**On the despatch.** The despatch dialog shows the proposed freight line (description, amount
+and how it was worked out) before the shipper confirms; **Change freight** types another
+amount or description and **Remove freight** leaves it off (`proposeDespatchFreight`;
+`createDespatch` `freight`). The freight goes on the despatch's invoice as a charge line, taxed
+like the rest of the invoice. Until the invoice is issued, **Change freight** on the BOL page
+changes it, removes it, or works it out again from the current settings
+(`setDespatchFreight`); after that a credit note or manual invoice corrects it. Only accounts
+with Apply Delivery Charge get automatic freight; staff can type freight for any despatch.
+
+Code: `packages/domain/src/Freight.ts`, `apps/server/src/freight/FreightService.ts`,
+`apps/web/src/components/freight/`, migration `20270101090000_freight.sql`.
+
+### The owner's choice
+
+RL One adds no freight until someone picks a method. The owner needs to say:
+
+1. **Does RL Packaging charge freight on the invoice at all,** or is it in the box price, or
+   billed some other way? If not on the invoice, leave the method at *No automatic freight*.
+2. **If it does, how is it worked out:** a flat price per delivery area (*delivery code*),
+   a price for the zone a post code falls in (*zone*), or a cost per pallet (*default
+   delivery cost*)? Then fill in those prices (Setup > Codes for delivery codes and zones,
+   Setup > Freight for post codes and pallet costs) and tick Apply Delivery Charge on the
+   accounts that pay it.
+3. **Who pays for which deliveries:** should customer pickups or collect freight terms ever
+   be charged? RL One charges whatever the method gives for a ticked account, whatever the
+   delivery method; the shipper removes it where it does not apply.
+
+## Collection trips
+
+Despatch and invoicing > Collection trips (`/trips/collections`, `listCollectionTrips`) is
+OrderlineBOX's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
+lines from suppliers. A collection trip is a trip like a delivery trip, not a second
+transport system: the same trucks and drivers, numbered RT-… with the delivery trips, and
+planned, out or done. The delivery screens (day board, all trips, Plan the day, driver mode)
+show only delivery trips.
+
+- **A collection trip** has a day, a truck, a driver (the truck's usual one unless changed), a
+  departure time and notes. What it carries is PO lines in collection order, each from its
+  PO's supplier address (else the supplier's own). A line is on one collection trip at most,
+  and only a line still to come goes on one.
+- **The load.** A line takes the pallets set by hand on the trip, else its quantity still to
+  come over the bought item's pallet quantity, at least one. The trip shows its pallets
+  against the truck's (red when over), how many suppliers it calls at, and the area (ft²) of
+  board or blanks it fetches. Weight is not counted: PO lines carry none.
+- **Planning.** A line goes on a planned trip from its row on the collection schedule
+  (OrderlineBOX's PCKm031s), at the end; the trip's page reorders its lines, sets pallets and
+  takes lines off.
+- **Status.** Planned: it can change. Out: the truck has left and the trip is locked; back
+  to planned to change it. Done: the truck is back, and every line on it becomes
+  **Collected**. A trip with nothing to collect can't leave, and only a planned trip can be
+  deleted. A done trip keeps its lines: that is each line's trip and trip date on the
+  schedule.
+- **Booking in.** The goods come in on goods-in as before: once the trip has left, its page
+  links to Receive by supplier for each supplier on it.
+- **Collection sheet.** Each trip prints a collection sheet for the driver, on one letter page
+  (`/trips/collections/<trip>/print`, `?supplier=` for one supplier's): the suppliers in the
+  order the truck calls, what to collect at each, its pallets, and a column for who handed
+  it over.
+
+**The collection schedule** (Purchasing > Collection schedule, PCKe019) gives each PO line a
+**collection status**: On order (the default), Ready, Collected or Late. Staff change the
+statuses on the rows and save them with **Update statuses** (OrderlineBOX's "Update Amended
+Statuses?", `setCollectionStatuses`, `purchasing.edit`); the schedule shows lines with the
+statuses ticked and the collection trip and trip date of each, sorts by trip, and downloads
+them in its CSV. Late is a status staff set, as in OrderlineBOX, not worked out from the due
+date.
+
+Code: `packages/domain/src/CollectionTrip.ts` (contract),
+`apps/server/src/transport/CollectionTripService.ts`,
+`apps/web/src/routes/_staff/trips/collections/`, `apps/web/src/components/trips/collection-trip.tsx`,
+migration `20270101080000_collection_trips.sql`.
+
 ## Decisions still open
 
 These go to the owner. RL One uses the default shown until they answer.
@@ -225,6 +330,8 @@ These go to the owner. RL One uses the default shown until they answer.
   quantity.
 - **Emailing the signed bill of lading.** rl-erp planned to email it to the customer but never
   sent it. Default: RL One keeps it on the despatch only.
+- **Freight.** How freight is charged (above, "The owner's choice"). Default: no automatic
+  freight.
 - **A shared phone per truck.** Driver mode assumes each driver has their own account and
   phone. If a truck's phone is shared, the driver of the day would sign in to it; a shared
   account per truck is not supported.

@@ -29,6 +29,7 @@ import {
   cancelPurchaseOrderAtom,
   purchasingKey,
   recordPurchaseOrderSentAtom,
+  unlockPurchaseOrderAtom,
 } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 
@@ -212,6 +213,65 @@ export function CancelPoDialog({
           <Button type="button" variant="destructive" disabled={busy} onClick={run}>
             {busy && <Loader2Icon className="animate-spin" />}
             Cancel PO
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Unlock a printed PO so it can be changed (OrderlineBOX Unlock Printed PO, `PCKs016`). It
+ * counts as not printed again until it is reprinted or sent.
+ */
+export function UnlockPoDialog({
+  order,
+  open,
+  onOpenChange,
+}: {
+  readonly order: PurchaseOrder;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const unlock = useAtomSet(unlockPurchaseOrderAtom, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    const exit = await unlock({ payload: { poNo: order.poNo }, reactivityKeys: [purchasingKey] });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`PO ${order.poNo} unlocked`);
+      onOpenChange(false);
+      return;
+    }
+    setError(describeExit(exit));
+  };
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Unlock PO {order.poNo}?</DialogTitle>
+          <DialogDescription>
+            It was printed for {order.supplierName}, so it is locked against changes. Unlock it to
+            change it, then print it and send it again so the supplier has the new version.
+          </DialogDescription>
+        </DialogHeader>
+        <ErrorNote message={error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Keep locked
+          </Button>
+          <Button type="button" disabled={busy} onClick={run}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Unlock PO
           </Button>
         </DialogFooter>
       </DialogContent>
