@@ -1228,7 +1228,10 @@ Read-only. Admins give roles on Setup > Users and roles; a user can hold several
 permissions add up. Every RPC names the permission it needs, and the server refuses the call
 without it, so locking a menu entry is never the only protection. Prices and costs are
 blanked on the server for users without permission to see them, which replaces Spec Pricing
-Access. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+Access. So are customer contact details (addresses, phone numbers, emails, contact people,
+payment terms and credit standing) for the Shop floor role, which OrderlineBOX shows to
+anyone who can open the screen: the plant owner's rule is that operators see a customer's
+name, to label skids, and nothing else about it ([auth.md](auth.md)). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
