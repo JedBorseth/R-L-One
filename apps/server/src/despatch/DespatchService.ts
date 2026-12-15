@@ -11,9 +11,12 @@ import {
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   NotFound,
+  OverShipment,
   PrintedAddress,
+  ProofContentType,
   ValidationFailed,
 } from "@rl-one/domain";
+import { quotingSettings } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -33,12 +36,14 @@ const SUMMARY_COLUMNS = `
   d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
-  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt"`;
+  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
+  pr.uploaded_at AS "proofUploadedAt"`;
 
 const SUMMARY_FROM = `
   despatch_notes d
   JOIN customers c ON c.code = d.customer_code
   LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
+  LEFT JOIN despatch_proofs pr ON pr.despatch_no = d.despatch_no
   LEFT JOIN LATERAL (
     SELECT sum(quantity) AS qty, count(*) AS lines
     FROM despatch_lines WHERE despatch_no = d.despatch_no
@@ -71,7 +76,9 @@ const LINE_SELECT = `
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
   LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
 
-const decodeDespatchable = Schema.decodeUnknownEffect(Schema.Array(DespatchableLine));
+const decodeDespatchable = Schema.decodeUnknownEffect(
+  Schema.Array(DespatchableLine.mapFields(({ maxQuantity, overUnderPct, ...rest }) => rest)),
+);
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
 const decodeJsonLines = decodeJsonRows(DespatchLine);
 const decodePrinted = Schema.decodeUnknownEffect(
@@ -80,8 +87,15 @@ const decodePrinted = Schema.decodeUnknownEffect(
       deliveryAddress: Schema.NullOr(DespatchAddress),
       invoiceAddress: PrintedAddress,
       deliveryInstructions: Schema.String,
+      proofFileName: Schema.NullOr(Schema.String),
+      proofContentType: Schema.NullOr(ProofContentType),
+      proofSizeBytes: Schema.NullOr(Schema.Int),
+      proofUploadedBy: Schema.NullOr(Schema.String),
     }),
   ),
+);
+const decodeSettings = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ value: Schema.Unknown })),
 );
 const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
@@ -163,6 +177,16 @@ const decodeCancelPallets = Schema.decodeUnknownEffect(
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 const cents = (value: number) => Math.round(value * 100);
 
+/**
+ * The most an order line may ship in all, in hundredths: its quantity plus the over/under
+ * allowance (go-live questionnaire D4: "up to the over/under %"), rounded down.
+ */
+const shipLimitCents = (quantity: number, overUnderPct: number) =>
+  Math.floor((cents(quantity) * (100 + Math.max(0, overUnderPct))) / 100 + 1e-6);
+
+/** What may still ship against a line: its limit less what has shipped, never below 0. */
+const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
+  Math.max(0, shipLimitCents(quantity, overUnderPct) - cents(despatchedQty)) / 100;
 /** Despatch notes: stock off pallets, order lines closed, the invoice raised. */
 export class DespatchService extends Context.Service<
   DespatchService,
@@ -174,7 +198,7 @@ export class DespatchService extends Context.Service<
       input: CreateDespatchPayload,
     ) => Effect.Effect<
       DespatchDetail,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock,
+      NotFound | InvalidState | ValidationFailed | InsufficientStock | OverShipment,
       CurrentUser
     >;
     readonly cancel: (
@@ -183,6 +207,10 @@ export class DespatchService extends Context.Service<
     ) => Effect.Effect<DespatchDetail, NotFound | InvalidState, CurrentUser>;
     readonly list: (input: ListDespatchesPayload) => Effect.Effect<ReadonlyArray<DespatchSummary>>;
     readonly get: (despatchNo: number) => Effect.Effect<DespatchDetail, NotFound>;
+    readonly setBlind: (
+      despatchNo: number,
+      blind: boolean,
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
   }
 >()("rl-one/despatch/DespatchService") {
   static readonly layer = Layer.effect(
@@ -252,6 +280,16 @@ export class DespatchService extends Context.Service<
         `.pipe(
           Effect.flatMap(decodeDespatchable),
           Effect.orDie,
+          Effect.zip(overUnderPct, { concurrent: true }),
+          Effect.map(([lines, pct]) =>
+            lines.map(
+              (line): DespatchableLine => ({
+                ...line,
+                maxQuantity: maxQuantityFor(line.quantity, line.despatchedQty, pct),
+                overUnderPct: pct,
+              }),
+            ),
+          ),
           Effect.withSpan("DespatchService.listDespatchable"),
         );
       };
@@ -266,6 +304,9 @@ export class DespatchService extends Context.Service<
           ...(input.status === undefined ? [] : [sql`d.status = ${input.status}`]),
           ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
+          ...(input.missingProof === true
+            ? [sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`]
+            : []),
           ...(input.orderNo === undefined
             ? []
             : [
@@ -301,22 +342,39 @@ export class DespatchService extends Context.Service<
                                    'region', c.region, 'postcode', c.postcode,
                                    'country', c.country, 'phone', c.phone) AS "invoiceAddress",
                  c.delivery_instructions AS "deliveryInstructions",
+                 pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
+                 pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
                  ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
                    AS lines
           FROM ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
+          LEFT JOIN auth_user pu ON pu.id = pr.uploaded_by
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonLines(row.lines);
+        const proof = printed!;
         const detail: DespatchDetail = {
           ...summary!,
-          deliveryAddress: printed!.deliveryAddress,
-          invoiceAddress: printed!.invoiceAddress,
-          deliveryInstructions: printed!.deliveryInstructions,
+          deliveryAddress: proof.deliveryAddress,
+          invoiceAddress: proof.invoiceAddress,
+          deliveryInstructions: proof.deliveryInstructions,
           lines,
+          proofOfDelivery:
+            summary!.proofUploadedAt !== null &&
+            proof.proofFileName !== null &&
+            proof.proofContentType !== null &&
+            proof.proofSizeBytes !== null
+              ? {
+                  fileName: proof.proofFileName,
+                  contentType: proof.proofContentType,
+                  sizeBytes: proof.proofSizeBytes,
+                  uploadedBy: proof.proofUploadedBy,
+                  uploadedAt: summary!.proofUploadedAt,
+                }
+              : null,
         };
         return detail;
       });
@@ -406,6 +464,13 @@ export class DespatchService extends Context.Service<
           remaining -= cents(quantity);
         }
       });
+
+      /** The over/under % from the quoting settings (10 unless changed). */
+      const overUnderPct = sql`SELECT value FROM quoting_settings WHERE id = 1`.pipe(
+        Effect.flatMap(decodeSettings),
+        Effect.map(([row]) => quotingSettings(row?.value ?? {}).overUnderPct),
+        Effect.orDie,
+      );
 
       const create = Effect.fn("DespatchService.create")(
         function* (input: CreateDespatchPayload) {
@@ -510,6 +575,7 @@ export class DespatchService extends Context.Service<
                 }
               }
 
+              const pct = yield* overUnderPct;
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
@@ -517,10 +583,16 @@ export class DespatchService extends Context.Service<
                     message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
                   });
                 }
-                const outstanding = cents(line.quantity) - cents(line.despatchedQty);
-                if (cents(request.quantity) > outstanding) {
-                  return yield* new ValidationFailed({
-                    message: `Order line ${line.orderNo}/${line.lineNo}: ${request.quantity} is more than the ${outstanding / 100} outstanding`,
+                // A line may ship over its order quantity by the over/under %, no further.
+                const allowed = maxQuantityFor(line.quantity, line.despatchedQty, pct);
+                if (cents(request.quantity) > cents(allowed)) {
+                  return yield* new OverShipment({
+                    orderNo: line.orderNo,
+                    lineNo: line.lineNo,
+                    requested: request.quantity,
+                    allowed,
+                    orderedQty: line.quantity,
+                    overUnderPct: pct,
                   });
                 }
               }
@@ -530,11 +602,11 @@ export class DespatchService extends Context.Service<
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
                                             despatch_date, narrative, haulier, idempotency_key,
-                                            created_by)
+                                            created_by, blind)
                 VALUES (${despatchNo}, ${customer.code}, ${input.deliveryAddressId ?? null},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
-                        ${input.idempotencyKey ?? null}, ${createdBy})
+                        ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false})
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 
@@ -762,7 +834,34 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return DespatchService.of({ listDespatchable, create, cancel, list, get });
+      /** Print the note blind or not; only a confirmed despatch has a note to print. */
+      const setBlind = Effect.fn("DespatchService.setBlind")(function* (
+        despatchNo: number,
+        blind: boolean,
+      ) {
+        const [head] = yield* sql`
+          UPDATE despatch_notes SET blind = ${blind}
+          WHERE despatch_no = ${despatchNo} AND status = 'confirmed'
+          RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
+        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        if (!head) {
+          const exists = yield* sql`
+            SELECT despatch_no AS "despatchNo" FROM despatch_notes
+            WHERE despatch_no = ${despatchNo}
+          `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+          if (exists.length === 0) {
+            return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+          }
+          return yield* new InvalidState({
+            entity: "Despatch",
+            key: String(despatchNo),
+            message: "The despatch is cancelled: it has no note to print",
+          });
+        }
+        return yield* get(despatchNo).pipe(Effect.orDie);
+      });
+
+      return DespatchService.of({ listDespatchable, create, cancel, list, get, setBlind });
     }),
   );
 }

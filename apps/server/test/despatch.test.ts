@@ -339,10 +339,10 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const over = yield* client
         .createDespatch({
           customerCode,
-          lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 101 }],
+          lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 200 }],
         })
         .pipe(Effect.flip);
-      expect(over._tag).toBe("ValidationFailed");
+      expect(over._tag).toBe("OverShipment");
 
       // Stock allocated to another job is not available.
       const other = yield* salesOrder(customerCode, [
@@ -482,6 +482,166 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         ),
       );
       expect(stamp).toEqual({ despatchBy: testUser.id, invoiceBy: testUser.id });
+    }),
+  );
+
+  it.effect("ships over the order quantity up to the over/under %, no further", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 1000, price: 1 }]);
+      const lineId = order.lines[0]!.lineId;
+      yield* pallet(partId, 2000);
+
+      // The quoting settings' over/under % (10 unless changed) sets how far over it may go.
+      const [ready] = yield* client.listDespatchableLines({ customerCode });
+      const pct = ready!.overUnderPct;
+      expect(pct).toBeGreaterThanOrEqual(0);
+      expect(ready!.maxQuantity).toBe(Math.floor(1000 * (100 + pct)) / 100);
+
+      // A part shipment first, then the rest plus the allowance.
+      yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 400 }],
+      });
+      const tooMuch = yield* client
+        .createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity: 1000 }] })
+        .pipe(Effect.flip);
+      expect(tooMuch._tag).toBe("OverShipment");
+      if (tooMuch._tag !== "OverShipment") return;
+      expect(tooMuch).toMatchObject({
+        orderNo: order.orderNo,
+        lineNo: 1,
+        requested: 1000,
+        orderedQty: 1000,
+      });
+      expect(tooMuch.allowed).toBe(Math.floor(1000 * (100 + tooMuch.overUnderPct)) / 100 - 400);
+      expect(yield* lineState(lineId)).toEqual({ qty: 400, status: "open" });
+
+      // 5% over the order quantity is within any allowance the settings hold during tests
+      // (other test files change the setting for a moment, so this does not rely on 10%).
+      const rest = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 650 }],
+      });
+      expect(rest.lines[0]!.completeLine).toBe(true);
+      expect(yield* lineState(lineId)).toEqual({ qty: 1050, status: "complete" });
+      // The invoice charges what shipped, over the order quantity included.
+      expect(rest.invoiceTotal).toBeCloseTo(650 * 1.13, 2);
+    }),
+  );
+
+  it.effect("prints a despatch note blind when asked, and remembers it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1 },
+        { partId, quantity: 100, price: 1 },
+      ]);
+      yield* pallet(partId, 200);
+      const blind = yield* client.createDespatch({
+        customerCode,
+        blind: true,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
+      });
+      expect(blind.blind).toBe(true);
+      const plain = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: order.lines[1]!.lineId, quantity: 100 }],
+      });
+      expect(plain.blind).toBe(false);
+
+      const changed = yield* client.setDespatchBlind({ despatchNo: plain.despatchNo, blind: true });
+      expect(changed.blind).toBe(true);
+      const listed = yield* client.listDespatches({ customerCode });
+      expect(listed.map((d) => d.blind)).toEqual([true, true]);
+
+      yield* client.cancelDespatch({ despatchNo: blind.despatchNo, reason: "ZZ test" });
+      const cancelled = yield* client
+        .setDespatchBlind({ despatchNo: blind.despatchNo, blind: false })
+        .pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+      const missing = yield* client
+        .setDespatchBlind({ despatchNo: 1, blind: true })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("stores the signed proof of delivery and lists despatches still without one", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1 },
+        { partId, quantity: 100, price: 1 },
+      ]);
+      yield* pallet(partId, 200);
+      const ship = (lineId: number) =>
+        client.createDespatch({
+          customerCode,
+          lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+        });
+      const first = yield* ship(order.lines[0]!.lineId);
+      const second = yield* ship(order.lines[1]!.lineId);
+      expect(first.proofOfDelivery).toBeNull();
+      expect(first.proofUploadedAt).toBeNull();
+      const missingBefore = yield* client.listDespatches({ customerCode, missingProof: true });
+      expect(missingBefore.map((d) => d.despatchNo)).toEqual([second.despatchNo, first.despatchNo]);
+
+      const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+      const proof = yield* client.uploadProofOfDelivery({
+        despatchNo: first.despatchNo,
+        fileName: "signed-pod.png",
+        contentType: "image/png",
+        data: png,
+      });
+      expect(proof).toMatchObject({
+        fileName: "signed-pod.png",
+        contentType: "image/png",
+        sizeBytes: 12,
+        uploadedBy: testUser.name,
+      });
+      const file = yield* client.getProofOfDelivery({ despatchNo: first.despatchNo });
+      expect(Array.from(file.data)).toEqual(Array.from(png));
+      const detail = yield* client.getDespatch({ despatchNo: first.despatchNo });
+      expect(detail.proofOfDelivery).toMatchObject({ fileName: "signed-pod.png", sizeBytes: 12 });
+      expect(detail.proofUploadedAt).toBeInstanceOf(Date);
+      const missingAfter = yield* client.listDespatches({ customerCode, missingProof: true });
+      expect(missingAfter.map((d) => d.despatchNo)).toEqual([second.despatchNo]);
+
+      // A later upload replaces it.
+      const pdf = new TextEncoder().encode("%PDF-1.4 ZZ test");
+      yield* client.uploadProofOfDelivery({
+        despatchNo: first.despatchNo,
+        fileName: "rescan.pdf",
+        contentType: "application/pdf",
+        data: pdf,
+      });
+      const replaced = yield* client.getProofOfDelivery({ despatchNo: first.despatchNo });
+      expect(replaced).toMatchObject({ fileName: "rescan.pdf", contentType: "application/pdf" });
+      expect(replaced.data.byteLength).toBe(pdf.byteLength);
+
+      // Only real PDFs and images, up to 5 MB, against a despatch that shipped.
+      const upload = (despatchNo: number, data: Uint8Array, contentType = "image/png" as const) =>
+        client
+          .uploadProofOfDelivery({ despatchNo, fileName: "x.png", contentType, data })
+          .pipe(Effect.flip);
+      expect((yield* upload(second.despatchNo, pdf))._tag).toBe("ValidationFailed");
+      expect((yield* upload(second.despatchNo, new Uint8Array()))._tag).toBe("ValidationFailed");
+      const big = new Uint8Array(5 * 1024 * 1024 + 1);
+      big.set(png);
+      expect((yield* upload(second.despatchNo, big))._tag).toBe("ValidationFailed");
+      expect((yield* upload(1, png))._tag).toBe("NotFound");
+      yield* client.cancelDespatch({ despatchNo: second.despatchNo, reason: "ZZ test" });
+      expect((yield* upload(second.despatchNo, png))._tag).toBe("InvalidState");
+      // A cancelled despatch is not waiting for a proof of delivery.
+      expect(yield* client.listDespatches({ customerCode, missingProof: true })).toEqual([]);
+      const none = yield* client
+        .getProofOfDelivery({ despatchNo: second.despatchNo })
+        .pipe(Effect.flip);
+      expect(none._tag).toBe("NotFound");
     }),
   );
 });

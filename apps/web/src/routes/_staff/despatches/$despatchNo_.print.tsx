@@ -1,7 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { DespatchDetail } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { DespatchNoteDocument } from "@/components/despatch/despatch-note-document";
 import {
   DocumentSkeleton,
@@ -9,11 +13,17 @@ import {
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
-import { despatchAtom } from "@/rpc/despatch";
+import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 
 /**
  * A despatch note (bill of lading) ready to print, outside the despatch page's layout.
  * Printing records nothing: it can be printed and reprinted as often as needed.
+ *
+ * "Blind (no RL Packaging)" works like the tick on the pallet label page, but is saved on the
+ * despatch (`setDespatchBlind`), so every reprint of a blind shipment stays blind.
  */
 export const Route = createFileRoute("/_staff/despatches/$despatchNo_/print")({
   component: DespatchNotePrintPage,
@@ -95,8 +105,40 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
     );
   }
   return (
-    <PrintShell title={title} back={back} actions={<PrintButton />}>
+    <PrintShell
+      title={title}
+      back={back}
+      actions={
+        <>
+          <BlindToggle despatch={despatch} />
+          <PrintButton />
+        </>
+      }
+    >
       <DespatchNoteDocument despatch={despatch} />
     </PrintShell>
+  );
+}
+
+function BlindToggle({ despatch }: { readonly despatch: DespatchDetail }) {
+  const setBlind = useAtomSet(setDespatchBlindAtom, { mode: "promiseExit" });
+  const [saving, setSaving] = useState(false);
+  return (
+    <Label className="text-sm font-normal">
+      <Checkbox
+        checked={despatch.blind}
+        disabled={saving}
+        onCheckedChange={async (value) => {
+          setSaving(true);
+          const exit = await setBlind({
+            payload: { despatchNo: despatch.despatchNo, blind: value === true },
+            reactivityKeys: [despatchKey],
+          });
+          setSaving(false);
+          if (Exit.isFailure(exit)) toast.error(mutationErrorMessage(exit.cause));
+        }}
+      />
+      Blind (no RL Packaging)
+    </Label>
   );
 }

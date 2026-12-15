@@ -9,6 +9,7 @@ import { Code } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { createDespatchAtom, despatchKey } from "@/rpc/despatch";
@@ -35,6 +37,9 @@ const CreateDespatchForm = Schema.Struct({
 /**
  * Confirms and creates one despatch note for the selected lines of one customer. The
  * server raises the invoice in the same transaction, so this asks before it submits.
+ *
+ * A line may ship more than is outstanding, up to the over/under % of its order quantity
+ * (`maxQuantity`); the server refuses more with `OverShipment`.
  */
 export function CreateDespatchDialog({
   rows,
@@ -73,6 +78,7 @@ function CreateDespatchBody({
 }) {
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const [blind, setBlind] = useState(false);
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const first = rows[0];
@@ -97,6 +103,11 @@ function CreateDespatchBody({
     onSubmit: async ({ value }) => {
       setServerError(null);
       if (!first) return;
+      const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
+      if (overLimit) {
+        setServerError(overLimitMessage(overLimit));
+        return;
+      }
       const over = rows.find((r, i) => (value.quantities[i] ?? 0) > r.available);
       if (over) {
         setServerError(
@@ -109,6 +120,7 @@ function CreateDespatchBody({
           customerCode: first.customerCode,
           despatchDate: value.despatchDate as IsoDate,
           idempotencyKey,
+          ...(blind ? { blind: true } : {}),
           lines: rows.map((r, i) => ({
             salesOrderLineId: r.line.salesOrderLineId,
             quantity: value.quantities[i] ?? 0,
@@ -174,6 +186,9 @@ function CreateDespatchBody({
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(r.outstanding)}
+                    {r.line.maxQuantity > r.outstanding && (
+                      <p className="text-xs">up to {formatNumber(r.line.maxQuantity)}</p>
+                    )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(r.available)}
@@ -182,7 +197,10 @@ function CreateDespatchBody({
                     <form.Field name={`quantities[${i}]`}>
                       {(field) => {
                         const value = field.state.value;
-                        const invalid = value === undefined || value <= 0 || value > r.available;
+                        const invalid =
+                          value === undefined ||
+                          value <= 0 ||
+                          value > Math.min(r.available, r.line.maxQuantity);
                         return (
                           <Input
                             type="number"
@@ -221,6 +239,10 @@ function CreateDespatchBody({
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
+        <Label className="text-sm font-normal">
+          <Checkbox checked={blind} onCheckedChange={(v) => setBlind(v === true)} />
+          Blind despatch note (no RL Packaging name, logo or address)
+        </Label>
 
         <form.Subscribe selector={(s) => s.values.quantities}>
           {(quantities) => {
@@ -269,3 +291,7 @@ function CreateDespatchBody({
     </form>
   );
 }
+
+/** Why a line's quantity is refused: more than the order plus its over/under allowance. */
+const overLimitMessage = (r: ReadyRow) =>
+  `Line ${r.orderRef} can ship at most ${formatNumber(r.line.maxQuantity)}: what is left of the order quantity plus the ${formatNumber(r.line.overUnderPct)}% over/under allowance.`;

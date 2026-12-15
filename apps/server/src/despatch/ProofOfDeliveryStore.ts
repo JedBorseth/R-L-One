@@ -1,0 +1,139 @@
+import {
+  type CurrentUser,
+  InvalidState,
+  NotFound,
+  PROOF_MAX_BYTES,
+  type ProofContentType,
+  ProofOfDelivery,
+  type ProofOfDeliveryFile,
+  type UploadProofOfDeliveryPayload,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
+
+const decodeProofs = Schema.decodeUnknownEffect(Schema.Array(ProofOfDelivery));
+const decodeFiles = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ ...ProofOfDelivery.fields, data: Schema.Uint8Array })),
+);
+const decodeStatus = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ status: Schema.String })),
+);
+
+/** The first bytes each accepted file type starts with, so a mislabelled file is refused. */
+const looksLike = (contentType: ProofContentType, data: Uint8Array): boolean => {
+  const starts = (...bytes: ReadonlyArray<number>) => bytes.every((b, i) => data[i] === b);
+  switch (contentType) {
+    case "application/pdf":
+      return starts(0x25, 0x50, 0x44, 0x46); // %PDF
+    case "image/jpeg":
+      return starts(0xff, 0xd8, 0xff);
+    case "image/png":
+      return starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    case "image/webp":
+      // RIFF....WEBP
+      return (
+        starts(0x52, 0x49, 0x46, 0x46) &&
+        data[8] === 0x57 &&
+        data[9] === 0x45 &&
+        data[10] === 0x42 &&
+        data[11] === 0x50
+      );
+  }
+};
+
+const PROOF_COLUMNS = `
+  p.file_name AS "fileName", p.content_type AS "contentType", p.size_bytes AS "sizeBytes",
+  u.name AS "uploadedBy", p.uploaded_at AS "uploadedAt"`;
+
+/**
+ * Signed proof of delivery (go-live questionnaire D6): one scan or photo per despatch note,
+ * uploaded after delivery and replaced by a later upload. The file lives in Postgres, capped
+ * at `PROOF_MAX_BYTES`; only `get` reads its content.
+ */
+export class ProofOfDeliveryStore extends Context.Service<
+  ProofOfDeliveryStore,
+  {
+    readonly upload: (
+      input: UploadProofOfDeliveryPayload,
+    ) => Effect.Effect<ProofOfDelivery, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly get: (despatchNo: number) => Effect.Effect<ProofOfDeliveryFile, NotFound>;
+  }
+>()("rl-one/despatch/ProofOfDeliveryStore") {
+  static readonly layer = Layer.effect(
+    ProofOfDeliveryStore,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const read = (despatchNo: number) =>
+        sql`
+          SELECT ${sql.literal(PROOF_COLUMNS)}
+          FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
+          WHERE p.despatch_no = ${despatchNo}
+        `.pipe(Effect.flatMap(decodeProofs), Effect.orDie);
+
+      const upload = Effect.fn("ProofOfDeliveryStore.upload")(function* (
+        input: UploadProofOfDeliveryPayload,
+      ) {
+        const size = input.data.byteLength;
+        if (size === 0) {
+          return yield* new ValidationFailed({ message: "The file is empty" });
+        }
+        if (size > PROOF_MAX_BYTES) {
+          return yield* new ValidationFailed({
+            message: `The file is ${(size / 1024 / 1024).toFixed(1)} MB; a proof of delivery can be at most ${PROOF_MAX_BYTES / 1024 / 1024} MB`,
+          });
+        }
+        if (!looksLike(input.contentType, input.data)) {
+          return yield* new ValidationFailed({
+            message: "The file is not the PDF, JPEG, PNG or WebP it says it is",
+          });
+        }
+        const [despatch] = yield* sql`
+          SELECT status FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
+        `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);
+        if (!despatch) {
+          return yield* new NotFound({ entity: "Despatch", key: String(input.despatchNo) });
+        }
+        if (despatch.status !== "confirmed") {
+          return yield* new InvalidState({
+            entity: "Despatch",
+            key: String(input.despatchNo),
+            message: "The despatch is cancelled: nothing was delivered on it",
+          });
+        }
+        const uploadedBy = yield* actorId;
+        yield* sql`
+          INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes, content,
+                                       uploaded_by)
+          VALUES (${input.despatchNo}, ${input.fileName.trim() || "proof-of-delivery"},
+                  ${input.contentType}, ${size}, ${input.data}, ${uploadedBy})
+          ON CONFLICT (despatch_no) DO UPDATE
+          SET file_name = excluded.file_name, content_type = excluded.content_type,
+              size_bytes = excluded.size_bytes, content = excluded.content,
+              uploaded_by = excluded.uploaded_by, uploaded_at = now()
+        `.pipe(Effect.orDie);
+        const [proof] = yield* read(input.despatchNo);
+        return proof!;
+      });
+
+      const get = Effect.fn("ProofOfDeliveryStore.get")(function* (despatchNo: number) {
+        const [file] = yield* sql`
+          SELECT ${sql.literal(PROOF_COLUMNS)}, p.content AS data
+          FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
+          WHERE p.despatch_no = ${despatchNo}
+        `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
+        if (!file) {
+          return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });
+        }
+        return file;
+      });
+
+      return ProofOfDeliveryStore.of({ upload, get });
+    }),
+  );
+}

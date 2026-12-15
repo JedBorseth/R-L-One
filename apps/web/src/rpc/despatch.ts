@@ -30,3 +30,13 @@ export const despatchAtom = (despatchNo: number) =>
   RlOneClient.query("getDespatch", { despatchNo }, keys);
 
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
+
+/** Print a despatch note blind (without RL Packaging's details), or not. */
+export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");
+
+/** Upload (or replace) a despatch's signed proof of delivery. */
+export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
+
+/** A despatch's proof of delivery with its content; loaded only when someone opens it. */
+export const proofOfDeliveryAtom = (despatchNo: number) =>
+  RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });

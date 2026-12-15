@@ -4,7 +4,7 @@ import { BackToJob } from "@/components/production/job-sheet-print";
 import { PalletLabelsPrint } from "@/components/production/pallet-labels";
 
 /**
- * A job's pallet labels, one 4 x 6 label a page, outside the job page's layout; `?blind=1`
+ * A job's pallet labels, one to a letter page, outside the job page's layout; `?blind=1`
  * prints them without RL Packaging's name for goods shipped anonymously.
  */
 interface PalletLabelsSearch {

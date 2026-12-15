@@ -96,3 +96,67 @@ test("a cancelled despatch has no note to print", async ({ page, request }) => {
   await page.goto(`/despatches/${despatchNo}/print`);
   await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
 });
+
+test("prints a blind despatch note without RL Packaging's details, and keeps it blind", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo } = await newJob(request);
+  await rpc(request, "updateCustomer", {
+    code,
+    addressLines: ["1 ZZ Mill Road"],
+    city: "Testville",
+    region: "BC",
+    postcode: "V0V 0V0",
+  });
+  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ End Customer",
+    addressLines: ["9 ZZ Yard"],
+    city: "Othertown",
+    region: "AB",
+    postcode: "T0T 0T0",
+  });
+  await rpc(request, "bookToStock", { woNo, quantity: 300 });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number; orderNo: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const { despatchNo: no } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    deliveryAddressId: site.id,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 300 }],
+  });
+
+  await stubPrint(page);
+  await page.goto(`/despatches/${no}/print`);
+  const note = page.getByRole("article", { name: `Despatch note ${no}` });
+  await expect(note.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
+
+  await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
+  await expect(note.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
+  await expect(note).toContainText("Packing slip");
+  // No RL Packaging name, barcode, account address or RL's own numbers.
+  await expect(note).not.toContainText(/R&?L Packaging/);
+  await expect(note.getByRole("img", { name: /^Barcode/ })).toHaveCount(0);
+  await expect(note).not.toContainText("1 ZZ Mill Road");
+  await expect(note).not.toContainText("ZZ Print");
+  await expect(note).not.toContainText("Account");
+  await expect(note).not.toContainText(`${line.orderNo}/`);
+  // The goods, the customer's PO, where they go and the signatures stay.
+  await expect(note).toContainText("9 ZZ Yard");
+  await expect(note).toContainText(`PO-${code}`);
+  await expect(note.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("300");
+  await expect(note.getByText("Received by")).toBeVisible();
+
+  // Saved on the despatch: a reprint later is blind too.
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeChecked();
+  await expect(note).toContainText("Packing slip");
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  expect(await printCount(page)).toBe(1);
+  await page.goto(`/despatches/${no}`);
+  await expect(page.getByText("Blind (no RL Packaging details)")).toBeVisible();
+});
