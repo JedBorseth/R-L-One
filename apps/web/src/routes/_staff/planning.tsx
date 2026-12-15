@@ -5,8 +5,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
+import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
 import { isMonday, mondayOf } from "@/components/planning/model";
 import { PlanningWorkspace } from "@/components/planning/workspace";
+import { BoardStatusProvider } from "@/components/production/board-status";
 import { RunningTimers } from "@/components/production/running-timers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -51,7 +53,10 @@ function PlanningPage() {
       />
       <RunningTimers />
       <ClientOnly fallback={<PlanningSkeleton />}>
-        <PlanningView />
+        <BoardStatusProvider>
+          <PlanningView />
+        </BoardStatusProvider>
+        <JobsWithoutRoute />
         <OutworkPanel
           filter={{ openOnly: true }}
           description="Work with suppliers, or still to order: to order first, then by the day due back"

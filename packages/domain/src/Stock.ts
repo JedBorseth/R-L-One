@@ -235,6 +235,11 @@ export class StockRpcs extends RpcGroup.make(
       locationCode: Schema.optionalKey(Code),
       /** Only pallets not allocated to a job. */
       freeOnly: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Only board held for an open or in-progress job that has had no board issued: board in
+       * and waiting to go to its job.
+       */
+      boardToIssue: Schema.optionalKey(Schema.Boolean),
       /** Include emptied (closed) pallets. */
       includeClosed: Schema.optionalKey(Schema.Boolean),
       ...Paging,

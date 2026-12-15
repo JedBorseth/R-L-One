@@ -1388,6 +1388,32 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
 
+## Whose turn it is
+
+**OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
+specs, board shortages, overdue POs, the despatch list) that someone has to think to open. An
+order line's "Prt Ackn" flag says an acknowledgement printed, not whether the order changed
+after. Saving a sales order for a bought-in spec raises its 40xxx supplier PO with the order.
+
+**RL One** puts a "Waiting on you" panel on the dashboard (`workQueues`): quotes to approve,
+specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue
+PO lines, board in but not issued, jobs to book to stock, lines ready to ship and despatches
+missing proof of delivery. Each count links to the list behind it, and each shows only to the
+roles whose permission acts on it. An order is "to acknowledge" until it is marked sent, and
+again when its PO, delivery address, instructions, lines (part, quantity, price, due date,
+line PO) or charges change after that: the sent version is kept as a digest
+(`sales_orders.ack_sent_digest`) and compared on read. Each job shows where its board is (to
+order, ordered and due, late, in, issued, from stock) on its page, the planning board and the
+tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Bought-in order lines
+are not ordered with the sales order: they wait on Board to order with the cheapest supplier
+price on file for the item, and the buyer raises one back-to-back PO per supplier and order
+(`raiseBoughtInPurchaseOrders`).
+
+Why: each person should see when it is their turn without checking every list
+(docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
+owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
+`20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
