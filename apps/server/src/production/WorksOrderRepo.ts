@@ -1252,7 +1252,7 @@ export class WorksOrderRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "WorksOrder",
               key: String(woNo),
-              message: `the job is with a supplier on PO ${outwork.join(", ")}: cancel that first`,
+              message: `the job is with a supplier on PO ${outwork.join(", ")}: cancel its line on the PO first`,
             });
           }
           yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`;

@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { millBoard, newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import {
+  createTestMachine,
+  millBoard,
+  newJob,
+  printCount,
+  rpc,
+  stubPrint,
+} from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -76,9 +83,8 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
   page,
   request,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request, { innerSleeve: true });
-  const sleeveMachine = `ZY${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: sleeveMachine, description: "ZZ sleeve cutter" });
+  const { woNo, machineCode } = await newJob(request, { innerSleeve: true });
+  const sleeveMachine = await createTestMachine(request, { description: "ZZ sleeve cutter" });
   await rpc(request, "addJobOperation", {
     woNo,
     seq: 5,

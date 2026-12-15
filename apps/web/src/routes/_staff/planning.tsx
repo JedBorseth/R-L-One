@@ -177,6 +177,7 @@ function PlanningView() {
       crew={AsyncResult.isSuccess(crewResult) ? crewResult.value.assignments : noCrew}
       operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
       showAllMachines={showAll}
+      refreshing={scheduleResult.waiting || unplannedResult.waiting}
       toolbar={
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground hidden text-xs xl:inline">

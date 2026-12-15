@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -19,7 +20,7 @@ async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown)
 }
 
 test("runs the stock reports, prints and exports CSV", async ({ page, request }) => {
-  const partNo = `ZZE2E-${Date.now().toString(36).toUpperCase()}`;
+  const partNo = testCode("E2E-", 14);
   const part = await rpc<{ id: number }>(request, "createPart", {
     kind: "other",
     partNo,

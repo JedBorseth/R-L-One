@@ -342,13 +342,14 @@ layer(TestLive)("job board proposals", (it) => {
         .pipe(Effect.flip);
       expect(refused._tag).toBe("InvalidState");
 
-      // Board ordered by hand on a PO, or the job closed: no longer proposed.
+      // Board ordered by hand on a PO (within the supplier's tolerance of the 350 sheets the
+      // job needs), or the job closed: no longer proposed.
       const ordered = yield* job(supplierMaterialIds[supplier]!, 700);
       const { partId } = yield* fixtures.boardPart();
       yield* client.createPurchaseOrder({
         type: "board",
         supplierCode: supplier,
-        lines: [{ partId, quantity: 10, worksOrderNo: ordered.woNo }],
+        lines: [{ partId, quantity: 340, worksOrderNo: ordered.woNo }],
       });
       const closed = yield* job(supplierMaterialIds[supplier]!, 700);
       yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${closed.woNo}`.pipe(

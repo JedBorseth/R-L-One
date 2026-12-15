@@ -268,6 +268,8 @@ const purchaseOrderHeaderFields = {
   notes: Schema.String,
   status: PurchaseOrderStatus,
   createdAt: Schema.Date,
+  /** Who raised the order; null for orders imported or raised before this was kept. */
+  createdByName: Schema.NullOr(Schema.String),
   updatedAt: Schema.Date,
   /** Sum of the values of lines that are not cancelled; `null` without `costs.view`. */
   totalValue: Schema.NullOr(Schema.Number),
@@ -289,6 +291,13 @@ export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
   outstanding: Schema.Boolean,
 }) {}
 
+/** A receipt booked by mistake and cancelled: it counts for nothing, but is kept. */
+const receiptCancelFields = {
+  cancelledAt: Schema.NullOr(Schema.Date),
+  cancelledByName: Schema.NullOr(Schema.String),
+  cancelReason: Schema.String,
+};
+
 export class GoodsReceiptSummary extends Schema.Class<GoodsReceiptSummary>("GoodsReceiptSummary")({
   grnNo: PositiveInt,
   poNo: PositiveInt,
@@ -298,6 +307,7 @@ export class GoodsReceiptSummary extends Schema.Class<GoodsReceiptSummary>("Good
   createdAt: Schema.Date,
   lineCount: Schema.Int,
   totalQuantity: Schema.Number,
+  ...receiptCancelFields,
 }) {}
 
 export class GoodsReceiptLine extends Schema.Class<GoodsReceiptLine>("GoodsReceiptLine")({
@@ -323,7 +333,23 @@ export class GoodsReceipt extends Schema.Class<GoodsReceipt>("GoodsReceipt")({
   supplierAdviceNo: Schema.String,
   receivedOn: IsoDate,
   createdAt: Schema.Date,
+  ...receiptCancelFields,
   lines: Schema.Array(GoodsReceiptLine),
+}) {}
+
+/** How a purchase order went to the supplier. */
+export const PurchaseOrderSendMethod = Schema.Literals(["email", "phone", "post", "other"]);
+export type PurchaseOrderSendMethod = typeof PurchaseOrderSendMethod.Type;
+
+/** A send recorded on a purchase order: how, to whom, by whom and when. */
+export class PurchaseOrderSend extends Schema.Class<PurchaseOrderSend>("PurchaseOrderSend")({
+  id: PositiveInt,
+  method: PurchaseOrderSendMethod,
+  /** An email address, a name or a number as typed; may be empty. */
+  sentTo: Schema.String,
+  note: Schema.String,
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
 }) {}
 
 export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")({
@@ -332,6 +358,8 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
   receipts: Schema.Array(GoodsReceiptSummary),
   /** Every supplier follow-up on its lines, open first, then cleared. */
   followUps: Schema.Array(PurchaseFollowUp),
+  /** Each time it was sent to the supplier, oldest first; empty while it has not been. */
+  sends: Schema.Array(PurchaseOrderSend),
 }) {}
 
 /** A new PO line. Defaults come from the part (description, unit, sheet area). */
@@ -575,9 +603,12 @@ export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStock
 }) {}
 
 /**
- * A job that needs corrugated board sheets and has none ordered, issued or allocated, with the
- * board PO line RL One proposes: the spec's sheet size, exactly the sheets the job needs, the
- * spec's board supplier (else the cheapest that sells the grade) at its price for that area.
+ * A job that needs corrugated board sheets and is short of them, with the board PO line RL One
+ * proposes: the spec's sheet size, the sheets the job needs less those already covered (still
+ * on order, held for it or issued to it), the spec's board supplier (else the cheapest that
+ * sells the grade) at its price for that area. A job with nothing covered is proposed in full;
+ * one with some board is proposed as a top-up once it is short by more than the supplier's
+ * tolerance.
  */
 export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")({
   worksOrderNo: Schema.Int,
@@ -608,6 +639,15 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   boardPartId: Schema.NullOr(RowId),
   boardPartNo: Schema.NullOr(Schema.String),
   /** Exactly the sheets the job needs: quantity / number up, rounded up. No waste allowance. */
+  neededSheets: Schema.Int,
+  /**
+   * Sheets already covered, counted as sheets whatever their size: still to come on the job's
+   * board PO lines, on pallets held for the job, and issued to it (net of returns).
+   */
+  orderedSheets: Schema.Number,
+  heldSheets: Schema.Number,
+  issuedSheets: Schema.Number,
+  /** What to order: the needed sheets less those covered, rounded up. */
   sheets: Schema.Int,
   msf: Schema.Number,
   supplierCode: Schema.NullOr(Schema.String),
@@ -618,6 +658,24 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   hints: Schema.Array(BoardProposalHint),
   /** Why the job cannot be ordered from here yet; null when it can. */
   problem: Schema.NullOr(Schema.String),
+}) {}
+
+/**
+ * An open job that is made from corrugated board but whose spec names no board (no grade and
+ * supplier, no stock sheet), so Board to order cannot propose any: the spec needs its board.
+ */
+export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBoard")({
+  worksOrderNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  jobQuantity: Schema.Number,
+  jobDueOn: IsoDate,
 }) {}
 
 /** A proposed line the buyer confirmed, as reviewed. */
@@ -830,6 +888,29 @@ export class PurchasingRpcs extends RpcGroup.make(
     success: PurchaseOrderLine,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Cancels a whole purchase order: every open line is cancelled. Refused once anything has
+   * been received on it (complete or cancel those lines one by one instead).
+   */
+  Rpc.make("cancelPurchaseOrder", {
+    payload: { poNo: PositiveInt },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Records that the purchase order went to the supplier: how, to whom and with a note. A PO
+   * can be sent more than once (a reprint after a change); each send is kept.
+   */
+  Rpc.make("recordPurchaseOrderSent", {
+    payload: {
+      poNo: PositiveInt,
+      method: PurchaseOrderSendMethod,
+      sentTo: Schema.optionalKey(Schema.String),
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
   Rpc.make("receiveGoods", {
     payload: {
       poNo: PositiveInt,
@@ -921,6 +1002,17 @@ export class PurchasingRpcs extends RpcGroup.make(
     success: GoodsReceipt,
     error: NotFound,
   }),
+  /**
+   * Cancels a goods receipt booked by mistake: its quantities come off the PO lines (which
+   * reopen), the pallets it made are emptied and its supplier follow-ups cleared; on outwork
+   * the job step it booked is taken back and reopened. Refused when any of its stock has been
+   * issued, moved, allocated or adjusted, or when its job has been completed or closed.
+   */
+  Rpc.make("cancelGoodsReceipt", {
+    payload: { grnNo: PositiveInt, reason: Schema.optionalKey(Schema.String) },
+    success: GoodsReceipt,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
   /** The chipboard rolls a won partition quote, or its spec, needs. */
   Rpc.make("rollNeeds", {
     payload: RollSource,
@@ -945,18 +1037,22 @@ export class PurchasingRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
   }),
   /**
-   * Jobs that need corrugated board sheets and have none ordered, issued or allocated, each
-   * with a proposed board PO line and hints for the buyer (go-live questionnaire U1, U2).
+   * Jobs that need corrugated board sheets and are short of them, each with a proposed board
+   * PO line (in full, or a top-up) and hints for the buyer (go-live questionnaire U1, U2).
    */
   Rpc.make("listJobBoardProposals", {
     payload: {},
     success: Schema.Array(BoardProposal),
   }),
+  /** Open jobs whose spec names no board, which Board to order cannot propose (3.1). */
+  Rpc.make("listJobsWithoutBoard", {
+    payload: {},
+    success: Schema.Array(JobWithoutBoard),
+  }),
   /**
    * Raises the board POs for the lines a buyer confirmed: one PO per supplier from the board
    * series, each line for its job (adding the board part of that grade and size when there is
-   * none). Refuses a job that has had board ordered since, or a supplier that does not sell the
-   * grade.
+   * none). Refuses a job no longer short of board, or a supplier that does not sell the grade.
    */
   Rpc.make("raiseJobBoardPurchaseOrders", {
     payload: {
