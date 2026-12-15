@@ -14,3 +14,6 @@ CREATE TABLE machine_alternates (
   CHECK (alternate_code <> machine_code),
   CHECK (min_width_16ths IS NULL OR max_width_16ths IS NULL OR min_width_16ths <= max_width_16ths)
 );
+
+-- Put the new table in the live change feed (docs/live-updates.md).
+SELECT track_live_changes();

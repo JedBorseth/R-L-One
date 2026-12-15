@@ -13,3 +13,6 @@ CREATE TABLE spec_documents (
   created_at               timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX spec_documents_spec_idx ON spec_documents (spec_id);
+
+-- Put the new table in the live change feed (docs/live-updates.md).
+SELECT track_live_changes();
