@@ -34,8 +34,8 @@ export const operatorAccountKeys = [operatorAccountsKey];
 export const linkMyOperatorAtom = RlOneClient.mutation("linkMyOperator");
 export const setOperatorAccountAtom = RlOneClient.mutation("setOperatorAccount");
 
-/** Looks a scanned job up; a mutation because it runs when the scan arrives. */
-export const findFloorJobAtom = RlOneClient.mutation("floorJob");
+/** Looks a scanned job up when the scan arrives. */
+export const findFloorJobAtom = RlOneClient.lookup("floorJob");
 export const startTimerAtom = RlOneClient.mutation("startTimer");
 export const stopTimerAtom = RlOneClient.mutation("stopTimer");
 export const updateTimerAtom = RlOneClient.mutation("updateTimer");

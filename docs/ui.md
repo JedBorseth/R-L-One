@@ -120,7 +120,9 @@ in a `Dialog` or `Sheet` opened from the page header.
   (the server has no `/rpc` origin to call).
 - Render `AsyncResult` with `AsyncResult.builder(result).onInitial(…).onFailure(…).onSuccess(…)`.
 - Mutations: `useAtomSet(RlOneClient.mutation("createCustomer"), { mode: "promiseExit" })`, and
-  pass the list's `reactivityKeys` so it refetches.
+  pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
+  screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
+  `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
 
 ## Local data
 
