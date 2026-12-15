@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/sidebar";
 import { setPreviewRole } from "@/lib/access";
 import { initials } from "@/lib/format";
+import { prefetchOn } from "@/lib/prefetch-routes";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/session";
@@ -231,7 +232,7 @@ function NavGroup({
                   tooltip={item.title}
                   className="data-[active=true]:bg-background data-[active=true]:shadow-card h-8 font-[450] data-[active=true]:font-medium"
                 >
-                  <Link to={item.to}>
+                  <Link to={item.to} {...prefetchOn(item.to)}>
                     <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
                     <span>{item.title}</span>
                   </Link>

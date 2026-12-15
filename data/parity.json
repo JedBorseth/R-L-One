@@ -695,7 +695,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Specs can be listed and viewed on screen but not created, edited or versioned there (API only).",
+        "The spec editor does not set a spec's delivery address, contact, classification, trims, mill and cross scores or price unit (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
@@ -712,7 +712,8 @@
         "apps/e2e/tests/price-increases.spec.ts",
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/spec-editor.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1176,8 +1177,10 @@
         "apps/web/src/routes/_staff/specs/index.tsx",
         "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
+      "e2e": [
+        "apps/e2e/tests/spec-editor.spec.ts"
+      ],
       "gaps": [
-        "The unapproved specs queue is listed but prices cannot be approved on screen (setSpecQtyBreaks and setSpecStatus are API only).",
         "Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).",
         "Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows."
       ]

@@ -18,7 +18,9 @@ export interface PickablePart {
   readonly id: number;
   readonly partNo: string;
   readonly description: string;
-  readonly physical: number;
+  /** Stock on hand, shown at the right; or `note` there instead. */
+  readonly physical?: number;
+  readonly note?: string;
 }
 
 /** A searchable part chooser. */
@@ -28,12 +30,16 @@ export function PartPicker({
   value,
   onChange,
   placeholder = "Choose a part…",
+  searchPlaceholder = "Search part no. or description…",
+  emptyText = "No parts match.",
 }: {
   readonly id: string;
   readonly parts: ReadonlyArray<PickablePart>;
   readonly value: number;
   readonly onChange: (id: number) => void;
   readonly placeholder?: string;
+  readonly searchPlaceholder?: string;
+  readonly emptyText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = parts.find((r) => r.id === value);
@@ -61,9 +67,9 @@ export function PartPicker({
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search part no. or description…" />
+          <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
-            <CommandEmpty>No parts match.</CommandEmpty>
+            <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>
               {parts.map((r) => (
                 <CommandItem
@@ -80,7 +86,7 @@ export function PartPicker({
                   <span className="font-mono text-[12.5px] font-medium">{r.partNo}</span>
                   <span className="text-muted-foreground truncate">{r.description}</span>
                   <span className="text-muted-foreground ml-auto text-xs tabular">
-                    {formatNumber(r.physical)}
+                    {r.note ?? (r.physical === undefined ? "" : formatNumber(r.physical))}
                   </span>
                 </CommandItem>
               ))}

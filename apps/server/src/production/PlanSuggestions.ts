@@ -292,10 +292,12 @@ export class PlanSuggestions extends Context.Service<
         return yield* Effect.gen(function* () {
           const suggestions = yield* compute({ operationIds: input.operationIds }, true);
           const applied = suggestions.filter((s) => wanted.has(s.operationId));
-          for (const s of applied) {
+          if (applied.length > 0) {
             yield* sql`
-              UPDATE job_operations SET planned_on = ${s.suggestedOn}::date, sequence_on_day = NULL
-              WHERE id = ${s.operationId} AND planned_on IS NULL
+              UPDATE job_operations o SET planned_on = x.d, sequence_on_day = NULL
+              FROM unnest(${applied.map((s) => s.operationId)}::int[],
+                          ${applied.map((s) => s.suggestedOn)}::date[]) AS x(id, d)
+              WHERE o.id = x.id AND o.planned_on IS NULL
             `;
           }
           return applied;
