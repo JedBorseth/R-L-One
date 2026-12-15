@@ -12,6 +12,9 @@ import {
   lineInput,
   lineProblem,
   newLine,
+  parseNumber,
+  parseQuantity,
+  quotedChargeValue,
 } from "./line-draft";
 
 const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -38,18 +41,32 @@ export function useEntryLines() {
   const add = (item: OrderItem) => {
     const key = nextKey.current++;
     setLines((prev) => [...prev, newLine(key, item)]);
-    const quoted = item.quoteCharges.map((charge) => ({
-      key: nextKey.current++,
-      lineKey: key,
-      description: charge.description,
-      value: String(charge.value),
-      recurring: false,
-    }));
+    const quoted = item.quoteCharges.map(
+      (charge): ChargeDraft => ({
+        key: nextKey.current++,
+        lineKey: key,
+        description: charge.description,
+        value: String(charge.value),
+        recurring: false,
+        quoted: { price: charge.value, amounts: charge.amounts },
+      }),
+    );
     setCharges((prev) => [...prev, ...quoted]);
     return key;
   };
   const update = (key: number, patch: Partial<LineDraft>) => {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    // The line's quoted charges follow its quantity, until staff type over them.
+    if (patch.quantity !== undefined) {
+      const quantity = parseQuantity(patch.quantity);
+      setCharges((prev) =>
+        prev.map((c) =>
+          c.lineKey === key && c.quoted && !c.edited
+            ? { ...c, value: String(quotedChargeValue(c.quoted, quantity)) }
+            : c,
+        ),
+      );
+    }
     setRefused((prev) => (prev?.key === key ? null : prev));
   };
   const remove = (key: number) => {
@@ -74,7 +91,13 @@ export function useEntryLines() {
       { key: nextKey.current++, lineKey: null, description: "", value: "", recurring: false },
     ]);
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>
-    setCharges((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+    setCharges((prev) =>
+      prev.map((c) =>
+        c.key === key
+          ? { ...c, ...patch, ...(patch.value !== undefined ? { edited: true } : {}) }
+          : c,
+      ),
+    );
   const removeCharge = (key: number) => setCharges((prev) => prev.filter((c) => c.key !== key));
 
   const priceOf = (key: number) => prices[key] ?? null;
@@ -98,9 +121,13 @@ export function useEntryLines() {
     if (!first || rest.includes(null) || charges.some((c) => chargeProblem(c) !== null)) {
       return null;
     }
+    // A quoted charge whose break charges nothing at this quantity is left off.
+    const due = charges.filter(
+      (c) => !(c.quoted && !c.edited && (parseNumber(c.value) ?? 0) === 0),
+    );
     return {
       lines: [first, ...rest.filter((l) => l !== null)] as const,
-      charges: charges.map(chargeInput),
+      charges: due.map(chargeInput),
     };
   };
 

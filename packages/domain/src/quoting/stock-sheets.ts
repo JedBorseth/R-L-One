@@ -117,6 +117,24 @@ export const parseStockGrade = (
   return { grade: g.grade, flute: f, wall: f ? fluteWall(f) : null, liner: liner ?? "kraft" };
 };
 
+/**
+ * Which liner a board grade's text names, for the docket: white or coated when any word says
+ * so ("ECT 32 B White", "ECT40 C KW"), else kraft, as `parseStockGrade` reads a grade with no
+ * liner word. Unlike `parseStockGrade` it reads special board too ("ECT 32 C White WRA").
+ */
+export const gradeLiner = (grade: string): BoardLiner => {
+  let liner: BoardLiner = "kraft";
+  for (const word of grade
+    .trim()
+    .toUpperCase()
+    .split(/[^A-Z0-9#]+/)) {
+    const l = STOCK_LINER_WORDS[word];
+    if (l === "coated") return l;
+    if (l === "white") liner = l;
+  }
+  return liner;
+};
+
 /** The parts of a quote's board a stock sheet is matched on. */
 export type StockBoardQuery = Pick<BoardSpec, "wall" | "flute" | "grade" | "liner">;
 

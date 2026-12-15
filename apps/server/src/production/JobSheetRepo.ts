@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { PIECES_PER_BOX } from "./pieces.ts";
 import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 
 /**
@@ -51,14 +52,6 @@ export const docketTypeOf = (facts: DocketFacts): DocketType => {
   return "box";
 };
 
-/**
- * Pieces per box: 2 for a two-piece box (style 2201 in OrderlineBOX, "RSC 2-piece, 2 x
- * component"), which is two half-blanks glued at the corners, else 1. Read from the style and
- * descriptions until styles carry their components.
- */
-export const piecesPerBoxOf = (texts: ReadonlyArray<string>): number =>
-  /\b(two|2)[- ]?(piece|pce|pc)s?\b/i.test(texts.join(" ")) ? 2 : 1;
-
 const Facts = Schema.Struct({
   styleDescription: Schema.String,
   description: Schema.String,
@@ -72,6 +65,7 @@ const Facts = Schema.Struct({
   trimChop16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
   numberOutChop: Schema.Int,
+  piecesPerBox: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
   quantity: Schema.Number,
@@ -209,6 +203,7 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.trim_chop_16ths, 0) AS "trimChop16ths",
                  coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
                  coalesce(v.number_out_chop, 1) AS "numberOutChop",
+                 ${sql.literal(PIECES_PER_BOX)}::int AS "piecesPerBox",
                  coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
                  coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
                  w.quantity::float8 AS quantity,
@@ -313,11 +308,8 @@ export class JobSheetRepo extends Context.Service<
         `.pipe(Effect.orDie);
 
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
-        const piecesPerBox = piecesPerBoxOf([
-          facts.styleDescription,
-          facts.description,
-          facts.partDescription,
-        ]);
+        // Blanks a box takes: its style's first component quantity (2 for a two-piece box).
+        const piecesPerBox = Math.max(1, facts.piecesPerBox);
         const sheetsRequired = Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
         // The sheet ordered for the job (carried from the quote), else the stock board's,

@@ -626,9 +626,12 @@ layer(
       yield* sql`UPDATE specs SET archived = true WHERE id = ${archived.specId}`;
       yield* sql`UPDATE spec_versions SET customer_ref = 'ZZREF-7' WHERE id = ${b.specVersionId}`;
       // Spec a was quoted with a die; its rework is version 2, not approved yet.
+      // The die is 350, 300 from 1,000 off; the plate is charged only from 5,000 off.
       yield* sql`
-        INSERT INTO spec_charges (spec_version_id, description, price)
-        VALUES (${a.specVersionId}, 'ZZ die', 350)
+        INSERT INTO spec_charges (spec_version_id, description, price, amounts)
+        VALUES (${a.specVersionId}, 'ZZ die', 350, '[{"quantity": 1000, "amount": 300}]'),
+               (${a.specVersionId}, 'ZZ plate', 0, '[{"quantity": 5000, "amount": 80}]'),
+               (${a.specVersionId}, 'ZZ nothing', 0, '[]')
       `;
       yield* sql`
         INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id)
@@ -653,7 +656,10 @@ layer(
           { quantity: 500, price: 2, minOrderValue: null },
           { quantity: 1000, price: 1.5, minOrderValue: null },
         ],
-        quoteCharges: [{ description: "ZZ die", value: 350 }],
+        quoteCharges: [
+          { description: "ZZ die", value: 350, amounts: [{ quantity: 1000, amount: 300 }] },
+          { description: "ZZ plate", value: 0, amounts: [{ quantity: 5000, amount: 80 }] },
+        ],
       });
       expect((yield* list("zzref")).map((i) => i.specNo)).toEqual([b.specNo]);
       expect((yield* list(a.specNo)).length).toBeLessThanOrEqual(1);

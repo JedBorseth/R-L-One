@@ -465,8 +465,15 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   blank. Inside L × W × D, the glue flap, the number out and ordered sheet, the print colours and
   the die come from the spec; the board from its grade text (`parseStockGrade`: grade, liner,
   flute and wall), priced from its supplier's price book when it has one, else the cheapest; the
-  machines from the route steps whose machine a boxes rate row names; the columns from the
+  machines from the route steps whose machine a boxes rate row names (one row per machine,
+  only rows the quote type runs, and the Jumbo's printing row for a printed item, its plain row
+  otherwise; a route-less item gets a note); the columns from the
   spec's quantity breaks. What it cannot read comes back as notes for staff to set.
+- **Margin.** The costing starts from the gross profit a new quote of its type starts from,
+  by the same code (`boxDefaults`, which both a new box quote and the engine's `normalize`
+  use): the boxes rate table's `gpPct` ("Starting gross profit" on Quoting rates).
+  `pnpm import:rl-erp` sets it to rl-erp's (see below). The committed default is a made-up
+  30%, and the Gross profit field says it is a placeholder while it is still that.
 - **The form.** The dialog shows the quote type's own form (`QUOTE_TYPE_UI`): the board picker
   with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
   extras, die and margin, with the live price table, all running the engine in the browser.
@@ -479,7 +486,9 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   new version or a copy.
 - **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
   engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
-  route rows whose conditions its design meets.
+  route rows whose conditions its design meets: join, print colours, component, stock board, die
+  cut and hand holes (any kind). Specs record nothing a case-maker condition can test, so a row
+  that needs a case maker is left out.
 
 ### Stock sheets
 
@@ -656,7 +665,7 @@ pnpm import:rl-erp -- --from ../rl-erp --backup rl-erp-backup.json --supplier BO
 | Part | From rl-erp | Into |
 | --- | --- | --- |
 | `books` | `legacy/data/pricebooks.json` | `board_price_books` (history reason "Imported from rl-erp") |
-| `rates` | each quote template's rate table, read by running rl-erp's template JS in a Node `vm` (what `ERP.qt.rates(id)` returns) | `quoting_rates`: `boxes` (rl-erp `boxpad`), `partition`, `sheeter`, `lamination`, `kitting`, `custom` (app settings + work centres) |
+| `rates` | each quote template's rate table, read by running rl-erp's template JS in a Node `vm` (what `ERP.qt.rates(id)` returns), and the box quotes' starting gross profit (`gp` in boxpad.js `DEFAULTS`, through the template's `defaults()`) | `quoting_rates`: `boxes` (rl-erp `boxpad`, with `gpPct` from that `gp`), `partition`, `sheeter`, `lamination`, `kitting`, `custom` (app settings + work centres) |
 | `settings` | benefits, USD buy and sell rates, overhead %, near-break % (not overs: rl-erp's default is its own and RL orders none; the output says so) | `quoting_settings`, merged key by key |
 
 Without `--backup` rates and settings are rl-erp's built-in defaults (the owner's spreadsheet
@@ -666,8 +675,19 @@ work centres win, as in rl-erp. Custom work centres come only from a backup. The
 ids, partition bobst/assembler rows, rl-erp-only keys) are dropped and listed in the output;
 fields only RL One has (machine codes, partition calipers) keep their stored value. The
 partition table's `chipRoll` (round 22: lb per MSF, $ per ton, lb per ton) carries across
-as is. rl-erp's
-role-based approval is not imported. Re-running changes nothing that is already the same;
+as is.
+
+**Starting margins.** rl-erp has no single default margin; each quote type keeps its own,
+and the import carries each one where that type's new quotes read it:
+
+| Quote type | In rl-erp | In RL One |
+| --- | --- | --- |
+| Boxes (every style, and spec costing) | `gp` in boxpad.js's quote `DEFAULTS`: code, the same for every style, not changed by a backup | boxes rate table `gpPct` |
+| Partitions | partition rates `gpPct` | partition rate table `gpPct` |
+| Laminated, kits | lamination / kitting rates `marginPct` | those rate tables' `marginPct` |
+| Custom | app settings `defaultMarginPct` | custom rate table `defaultMarginPct` |
+
+rl-erp's role-based approval is not imported. Re-running changes nothing that is already the same;
 `--dry-run` reports and rolls back.
 
 `pnpm db:seed` loads only made-up quoting data (two `ZZSEED…` books, a dozen quotes for the ZZ

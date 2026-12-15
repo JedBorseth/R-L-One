@@ -434,7 +434,10 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   status: WorksOrderStatus,
   /** The layout suggested by the spec and route. */
   docketType: DocketType,
-  /** 2 for a two-piece box (two half-blanks make one box), else 1. */
+  /**
+   * Blanks one box takes: the quantity of the style's first component, so 2 for a two-piece
+   * box (two half-blanks make one box), else 1.
+   */
   piecesPerBox: PositiveInt,
   quantity: Schema.Number,
   dueOn: IsoDate,

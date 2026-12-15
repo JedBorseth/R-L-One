@@ -3,7 +3,7 @@ import { defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, num, numOr } from "../../common.ts";
 import type { ColumnsInput, QuotingContext } from "../../types.ts";
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
-import type { BoxesRates } from "./rates.ts";
+import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
 
 /**
  * The box quote types' inputs. One shape for every box type (they share rl-erp's boxpad
@@ -104,8 +104,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 const QTY_COLUMNS: ColumnsInput = { mode: "qty", values: [500, 1000, 2500, 5000] };
 
-/** A believable starting quote per style (rl-erp's per-style example inputs; made-up margin and freight). */
-export const boxDefaults = (style: BoxStyleId, _ctx?: QuotingContext): BoxesInputs => {
+/**
+ * A believable starting quote per style (rl-erp's per-style example inputs; made-up freight).
+ * The gross profit is the boxes rate table's `gpPct`, so a new quote and a spec's costing
+ * (both through here) start from the same margin.
+ */
+export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInputs => {
   const base: BoxesInputs = {
     columns: QTY_COLUMNS,
     style,
@@ -123,7 +127,7 @@ export const boxDefaults = (style: BoxStyleId, _ctx?: QuotingContext): BoxesInpu
     msfOverride: null,
     machines: { gluing: true, jumboprint: true },
     difficulty: 1,
-    gpPct: 30,
+    gpPct: boxesRates(ctx?.savedRates(BOXES_RATES_KEY)).gpPct,
     freight: {
       truck: 0,
       perPallet: 0,

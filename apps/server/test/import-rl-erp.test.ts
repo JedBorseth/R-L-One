@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { partitionEngine } from "@rl-one/domain/quoting";
+import { partitionEngine, slottedEngine } from "@rl-one/domain/quoting";
 import type { RlErpLegacy } from "../src/import-rl-erp/legacy.ts";
 import {
   canonical,
@@ -50,6 +50,7 @@ const legacy = (over: Partial<RlErpLegacy> = {}): RlErpLegacy => ({
     lamination: { setupMin: 10, crew: 1 },
     kitting: null,
   },
+  boxQuoteDefaults: null,
   settings: {
     defaultMarginPct: 20,
     defaultWastePct: 2,
@@ -255,6 +256,22 @@ describe("import-rl-erp rates", () => {
     });
     expect(canonical(mergeOverStored(merged, { machines: [{ key: "gluing", wages: 10 }] }))).toBe(
       canonical(merged),
+    );
+  });
+
+  it("carries the gross profit rl-erp starts a box quote from into the boxes table", () => {
+    const boxes = (boxQuoteDefaults: RlErpLegacy["boxQuoteDefaults"]) =>
+      rlErpRateTables(legacy({ boxQuoteDefaults }), [slottedEngine]).find(
+        (t) => t.ratesKey === "boxes",
+      )!;
+    const imported = boxes({ gp: 27.5, style: "slotted" });
+    expect(imported.value.gpPct).toBe(27.5);
+    expect(imported.notInRlErp).not.toContain("gpPct");
+    // Without a starting gross profit the table keeps RL One's.
+    const none = boxes(null);
+    expect(none.value).not.toHaveProperty("gpPct");
+    expect(none.notes).toContain(
+      "boxpad.js has no starting gross profit (DEFAULTS gp): gpPct left as it is",
     );
   });
 

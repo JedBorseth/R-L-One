@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { IsoDate, type KitPartProposal, type PurchaseOrder } from "@rl-one/domain";
+import {
+  IsoDate,
+  type KitPartProposal,
+  kitPartPriceEach,
+  type PurchaseOrder,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -45,8 +50,22 @@ interface Draft {
   readonly supplierCode: string;
   readonly quantity: string;
   readonly price: string;
+  /** The buyer typed the price; otherwise it follows the quantity (set-up spread over it). */
+  readonly priceEdited: boolean;
   readonly dueOn: string;
 }
+
+/** The price each for a quantity: the unit cost with the part's set-up spread over it. */
+const priceFor = (p: KitPartProposal, quantity: number) =>
+  p.unitCost === null ? "" : String(kitPartPriceEach(p.unitCost, p.setupCost, quantity));
+
+/** The part's buying terms, when it has any: "Min. order 1,500 · 5% overs · $50.00 set-up". */
+const termsOf = (p: KitPartProposal) =>
+  [
+    ...(p.moq > 0 ? [`Min. order ${qty(p.moq)}`] : []),
+    ...(p.oversPct > 0 ? [`${p.oversPct}% overs`] : []),
+    ...(p.setupCost > 0 ? [`${formatMoney(p.setupCost)} set-up in the price`] : []),
+  ].join(" · ");
 
 const keyOf = (p: KitPartProposal) => `${p.kitWoNo}/${p.partId}`;
 
@@ -54,7 +73,8 @@ const draftOf = (p: KitPartProposal): Draft => ({
   ticked: false,
   supplierCode: p.supplierCode ?? "",
   quantity: String(p.quantity),
-  price: p.unitCost === null ? "" : String(p.unitCost),
+  price: priceFor(p, p.quantity),
+  priceEdited: false,
   dueOn: p.requiredBy,
 });
 
@@ -204,6 +224,9 @@ export function KitPartsToOrder() {
                           Needs {qty(p.requiredQty)} for {qty(p.kitQuantity)} kits, wanted{" "}
                           {date(p.requiredBy)}
                         </div>
+                        {termsOf(p) && (
+                          <div className="text-muted-foreground text-xs tabular">{termsOf(p)}</div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Select
@@ -230,7 +253,15 @@ export function KitPartsToOrder() {
                           aria-label={`Quantity of ${what}`}
                           className="w-28 tabular"
                           value={d.quantity}
-                          onChange={(e) => setDraft(p, { quantity: e.target.value })}
+                          onChange={(e) => {
+                            const quantity = Number(e.target.value);
+                            setDraft(p, {
+                              quantity: e.target.value,
+                              ...(d.priceEdited || !(quantity > 0)
+                                ? {}
+                                : { price: priceFor(p, quantity) }),
+                            });
+                          }}
                         />
                       </TableCell>
                       <TableCell>
@@ -242,7 +273,9 @@ export function KitPartsToOrder() {
                           placeholder="No price"
                           className="w-28 tabular"
                           value={d.price}
-                          onChange={(e) => setDraft(p, { price: e.target.value })}
+                          onChange={(e) =>
+                            setDraft(p, { price: e.target.value, priceEdited: true })
+                          }
                         />
                       </TableCell>
                       <TableCell>

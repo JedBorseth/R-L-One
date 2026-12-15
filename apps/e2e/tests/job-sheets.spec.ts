@@ -4,6 +4,7 @@ import {
   createTestMachine,
   millBoard,
   newJob,
+  newStyle,
   printCount,
   rpc,
   stubPrint,
@@ -128,8 +129,11 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
 });
 
 test("a two-piece box draws one piece and makes two for each box", async ({ page, request }) => {
+  // Two-piece from its style's components (one half box, two a box), not from its words.
+  const style = await newStyle(request, [{ description: "Half box", quantity: 2 }]);
   const { woNo } = await newJob(request, {
-    description: "ZZ two-piece shipper",
+    description: "ZZ shipper",
+    styleId: style.id,
     blankWidth16ths: 360,
     blankLength16ths: 475,
     millScores16ths: [98, 164, 98],
@@ -146,8 +150,15 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   ).toBeVisible();
   // Two pieces a box, one up: 1,000 boxes take 2,000 sheets.
   await expect(sheet).toContainText("Sheets needed2,000");
+  // Kraft board says so beside the product and on the board.
+  await expect(sheet).toContainText("· Kraft");
+  await expect(sheet).toContainText("LinerKraft");
   // Room on the board box to write in the sheets as they come in.
   await expect(sheet.getByText("Sheets received")).toBeVisible();
+  // A short docket is stretched to the page's height and still prints on one page.
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ format: "Letter", preferCSSPageSize: true, printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
 test("an item with its glue tab on a length panel is flagged on the docket", async ({
@@ -186,6 +197,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
     printMethod: "flexo",
     printRef: `P-${code6()}`,
     colours: ["Black", "PMS 286"],
+    supplierMaterialId: await millBoard(request, { white: true }),
   });
   const spec = await rpc<{ dieRef: string; printRef: string }>(request, "getSpec", { specNo });
 
@@ -209,6 +221,10 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   const die = sheet.getByRole("region", { name: "Die cut" });
   await expect(die).toContainText(spec.dieRef);
   await expect(die).toContainText(`Die rack ${code.slice(-2)}`);
+  await expect(die).toContainText("½″ perimeter all round");
+  // White board says so beside the product and on the board.
+  await expect(sheet).toContainText("· White");
+  await expect(sheet).toContainText("LinerWhite");
   const printed = sheet.getByRole("region", { name: "Printed" });
   await expect(printed).toContainText(spec.printRef);
   await expect(printed).toContainText("Location not recorded");
@@ -218,7 +234,9 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(sheet.getByRole("img", { name: "Finished box · printed" })).not.toContainText(
     "PRINTED",
   );
-  await expect(sheet.getByRole("img", { name: "Die-cut blank" })).toContainText("PRINTED");
+  const blank = sheet.getByRole("img", { name: "Die-cut blank, ½″ perimeter all round" });
+  await expect(blank).toContainText("PRINTED");
+  await expect(blank).toContainText("½″ perimeter all round");
 
   // Before printing, the box drawing can give way to SEE CAD.
   await page.getByLabel("SEE CAD instead of the box drawing").check();

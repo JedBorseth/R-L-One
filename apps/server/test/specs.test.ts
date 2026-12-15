@@ -78,6 +78,74 @@ const createdOn = (specId: number, date: string) =>
   }).pipe(Effect.orDie);
 
 layer(testLayer(SpecHandlers))("item RPCs", (it) => {
+  it.effect("keeps each component's blank and scores, for a style that has the components", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const { styleId } = yield* styleWithRoute;
+      // A body, a lid and a pad.
+      yield* sql`
+        INSERT INTO style_components (style_id, component_no, description, quantity)
+        VALUES (${styleId}, 1, 'Body', 1), (${styleId}, 2, 'Lid', 1), (${styleId}, 3, 'Pad', 2)
+      `;
+      const spec = yield* rpc.createSpec({
+        customerCode,
+        styleId,
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+        blankWidth16ths: 294,
+        blankLength16ths: 736,
+        millScores16ths: [81, 132, 81],
+        crossScores16ths: [26, 162, 194, 162, 192],
+        blank2Width16ths: 224,
+        blank2Length16ths: 256,
+        numberOutDeckle2: 2,
+        numberOutChop2: 3,
+        component2MillScores16ths: [32, 160, 32],
+        component2CrossScores16ths: [32, 192, 32],
+      });
+      expect(spec).toMatchObject({
+        blank2Width16ths: 224,
+        blank2Length16ths: 256,
+        numberOutDeckle2: 2,
+        numberOutChop2: 3,
+        component2MillScores16ths: [32, 160, 32],
+        component2CrossScores16ths: [32, 192, 32],
+        component3MillScores16ths: [],
+        component3CrossScores16ths: [],
+      });
+      const scored = yield* rpc.updateSpecVersion({
+        specNo: spec.specNo,
+        component3MillScores16ths: [8, 176, 8],
+        component3CrossScores16ths: [192],
+      });
+      expect(scored.component3MillScores16ths).toEqual([8, 176, 8]);
+      expect(scored.component2MillScores16ths).toEqual([32, 160, 32]);
+
+      // A new version carries them.
+      const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Lid" });
+      expect(raised).toMatchObject({
+        versionNo: 2,
+        blank2Width16ths: 224,
+        numberOutChop2: 3,
+        component3CrossScores16ths: [192],
+      });
+
+      // A style of one component has none of them.
+      const plain = yield* rpc.createSpec({ customerCode, length16ths: 192 });
+      const refused = yield* rpc
+        .updateSpecVersion({ specNo: plain.specNo, blank2Width16ths: 224 })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      const third = yield* rpc
+        .updateSpecVersion({ specNo: plain.specNo, component3MillScores16ths: [100] })
+        .pipe(Effect.flip);
+      expect(third._tag).toBe("ValidationFailed");
+    }),
+  );
+
   it.effect("creates a pending item with the style's route", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

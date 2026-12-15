@@ -42,7 +42,8 @@ async function newItem(request: APIRequestContext) {
     forename: "Zed",
     surname: `ZZBuyer${code}`,
   });
-  const classification = `ZZC${code.slice(-5)}`;
+  // Nine characters, so it can never read as the eight-character customer code.
+  const classification = `ZZC${code.slice(-6)}`;
   await rpc(request, "upsertReferenceCode", {
     kind: "classification",
     code: classification,
@@ -131,6 +132,72 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
     maxPalletHeight16ths: 960,
     shrinkWrap: true,
     shroud: "both",
+  });
+});
+
+test("keeps a second component's blank and number out, and each component's scores", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Components ${code}` });
+  // A style of three pieces: a body, a lid and two pads.
+  const suffix = testCode(6).slice(2);
+  await rpc(request, "upsertFlute", { code: `ZZ${suffix}`, description: "ZZ e2e flute" });
+  const style = await rpc<{ id: number }>(request, "createStyle", {
+    styleNo: `ZZ${suffix}`,
+    fluteCode: `ZZ${suffix}`,
+    description: "ZZ box and lid",
+    components: [
+      { description: "Body", quantity: 1 },
+      { description: "Lid", quantity: 1 },
+      { description: "Pad", quantity: 2 },
+    ],
+  });
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ box and lid ${code}`,
+    styleId: style.id,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    blankWidth16ths: 377,
+    blankLength16ths: 1022,
+  });
+
+  await page.goto(`/specs/${specNo}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  // The fields for components 2 and 3 come with the style.
+  await expect(sheet.getByText("Component 2 · Lid")).toBeVisible();
+  await expect(sheet.getByText("Component 3 · Pad")).toBeVisible();
+  const field = (label: string) => sheet.getByLabel(label, { exact: true });
+  await field("Component 2 blank width (in)").fill("14");
+  await field("Component 2 blank length (in)").fill("20");
+  await field("Component 2 number out across").fill("2");
+  await field("Component 2 mill scores (in)").fill("2, 10, 2");
+  await field("Component 2 cross scores (in)").fill("2, 16, 3");
+  await field("Component 3 mill scores (in)").fill("1/2, 11, 1/2");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("Component 2's cross scores add up to 21");
+  await field("Component 2 cross scores (in)").fill("2, 16, 2");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  await expect(page.getByText("Component 2 blank 20″ × 14″ · 2 out")).toBeVisible();
+  await expect(page.getByText(/^Component 2 cross scores 2 – 16 – 2″/)).toBeVisible();
+  await expect(page.getByText(/^Component 3 mill scores 0\.5 – 11 – 0\.5″/)).toBeVisible();
+  const saved = await rpc<Record<string, unknown>>(request, "getSpec", { specNo });
+  expect(saved).toMatchObject({
+    blank2Width16ths: 224,
+    blank2Length16ths: 320,
+    numberOutDeckle2: 2,
+    numberOutChop2: 1,
+    component2MillScores16ths: [32, 160, 32],
+    component2CrossScores16ths: [32, 256, 32],
+    component3MillScores16ths: [8, 176, 8],
+    component3CrossScores16ths: [],
   });
 });
 

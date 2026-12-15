@@ -29,12 +29,15 @@ export async function rpc<A = unknown>(
   return exit.value as A;
 }
 
-/** A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board. */
-export async function millBoard(request: APIRequestContext) {
+/**
+ * A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board.
+ * Kraft, unless `white` puts White in the grade.
+ */
+export async function millBoard(request: APIRequestContext, { white = false } = {}) {
   const mill = testCode();
   await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
-    grade: `ZZ ${testCode()} C`,
+    grade: `ZZ ${testCode()} C${white ? " White" : ""}`,
     description: "ZZ e2e board",
   });
   const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
@@ -108,6 +111,25 @@ export async function newJob(request: APIRequestContext, design: Record<string, 
   const machineCode = await createTestMachine(request, { description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
+}
+
+/**
+ * A live style of a fresh flute with the given components (OrderlineBOX PCKm003a): a two-piece
+ * box is one component of quantity 2. Its name says nothing about pieces.
+ */
+export async function newStyle(
+  request: APIRequestContext,
+  components: ReadonlyArray<{ readonly description: string; readonly quantity: number }>,
+) {
+  const suffix = testCode("", 6).slice(2);
+  const flute = `ZZ${suffix}`;
+  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  return rpc<{ id: number; styleNo: string }>(request, "createStyle", {
+    styleNo: `ZZ${suffix}`,
+    fluteCode: flute,
+    description: "ZZ shipper",
+    components,
+  });
 }
 
 /** Replaces `window.print` so a test can press Print; `printCount` reads how often it ran. */

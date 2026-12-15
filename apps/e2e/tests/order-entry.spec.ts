@@ -287,6 +287,57 @@ test("converts a prospect on its first order and calls a line off", async ({ pag
   expect(schedule?.callOffs.map((c) => c.quantity)).toEqual([400, 600]);
 });
 
+test("offers a quoted charge at the amount for the line's quantity break", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const title = `ZZ tooled box ${code}`;
+  // A won quote's spec, with its tooling charged per quantity break.
+  const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
+    quoteType: "partition",
+    customerCode: code,
+    title,
+  });
+  const { specNo } = await rpc<{ specNo: string }>(request, "convertQuote", {
+    quoteNo: quote.quoteNo,
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "unapproved" });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2 },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+    ],
+  });
+  await rpc(request, "setSpecCharges", {
+    specNo,
+    charges: [
+      { description: "ZZ die", price: 350, amounts: [{ quantity: 1000, amount: 300 }] },
+      { description: "ZZ plate", price: 0, amounts: [{ quantity: 5000, amount: 80 }] },
+    ],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(page.getByTestId("account-facts")).toContainText("Clear");
+  await addLine(page, specNo);
+  const die = page.getByLabel("Charge 1 value", { exact: true });
+  const plate = page.getByLabel("Charge 2 value", { exact: true });
+  await fillLine(page, 1, 500, businessDaysFromToday(10));
+  // Below 1,000 the die is its price; the plate is charged only from 5,000 off.
+  await expect(die).toHaveValue("350");
+  await expect(plate).toHaveValue("0");
+  await expect(page.getByText("Quoted price below 1,000 off")).toBeVisible();
+  await line(page, 1).getByLabel("Quantity", { exact: true }).fill("1000");
+  await expect(die).toHaveValue("300");
+  await expect(page.getByText("Quoted amount from 1,000 off")).toBeVisible();
+
+  const { order } = await enterOrder(page, request);
+  // The plate charges nothing at 1,000, so it is left off.
+  expect(order.charges.map((c) => [c.description, c.value])).toEqual([["ZZ die", 300]]);
+});
+
 test("adds a line and a charge to an open order, and edits its details", async ({
   page,
   request,

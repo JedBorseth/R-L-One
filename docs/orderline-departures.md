@@ -381,13 +381,21 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
+DIE CUT band also says the blank has a ½″ perimeter all round, and the die-cut blank is drawn
+with that perimeter shaded and labelled and the size inside it. Every docket says whether
+the board is kraft or white, as text after the style and flute beside the product's name and
+on the board box ("Liner"), read from the board grade's words (White, KW, Coated; none means
+kraft), and draws white board white. The
 flat blank of a printed box or tray has PRINTED across it under the scores (only the blank:
 the finished box beside it says printed in its caption). Before printing, the print page can replace the
 drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
 work from.
 
-A job sheet is always one letter page. It is laid out at the printed width, and one too long
-for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
+A job sheet is always one letter page, printed with quarter-inch top and bottom margins (half
+an inch each side) so it gets the page's full height. It is laid out at the printed width, and
+one too long for the page (long notes, a long route) prints scaled down just enough to fit;
+one shorter than the page is stretched to fill it, the drawings growing into the room and the
+write-in boxes (sheets received, pallet counts) taking the rest. It prints in
 solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
 dithered grey and rasterised glyphs. It carries no logo (the docket stays in the plant): the
 docket's title and the job's barcode share the top line, and the customer and customer PO
@@ -395,11 +403,15 @@ print largest under it. The board box has a blank "Sheets received" area for wri
 board as it arrives.
 
 A two-piece box (OrderlineBOX style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
-each a glue flap and two panels, glued at the corners. RL One has no style components yet, so
-a job is two-piece when its style or description says two-piece (2-piece, 2pc). Its spec
-describes one piece; the docket prints a TWO PIECE band with the pieces per box and the pieces
-to make, draws one piece, and its sheets needed count two pieces for every box. Board ordering
-and the stock screen's board demand still count one blank per box.
+each a glue flap and two panels, glued at the corners. A box takes as many of its spec's blank
+as its style's first component says (a two-piece style is one component of quantity 2; words
+in its names no longer count). Its spec describes one piece; the docket prints a TWO PIECE band
+with the pieces per box and the pieces to make, draws one piece, and its sheets needed, the
+job's board, Board to order and the stock screen's board demand all count that many blanks for
+every box. A spec of a style with more components keeps the second component's blank and number
+out and manual scores for components 2 and 3 (OrderlineBOX `dimwidth2`, `nodecal2`,
+`PCKt001ds`) on the spec page; the docket and the board counts are the first component's
+only.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
@@ -1286,6 +1298,9 @@ of kind `other`) with their usual supplier and what one costs. Ordering the kit 
   parts and leaves the PO to the buyer. A bought-in spec goes on a stocked-product PO, so it
   must be bought in to receive to stock; the PO orders the version the kit job was raised with
   without asking about a later one, and proposes the supplier's price on file when there is one.
+  The proposal follows the part's buying terms on the kit's spec, as rl-erp's kit template
+  costs it: the shortfall plus its overs %, rounded up, and at least its minimum order, with its
+  one-time set-up spread over the price each (the PO's notes name it).
 
 Amending a kit line's quantity or due date ("Order line amendments") carries to its components
 with the kit job:

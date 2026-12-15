@@ -4,8 +4,9 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
-import { docketTypeOf, piecesPerBoxOf } from "../src/production/JobSheetRepo.ts";
+import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
 import { StockLedger } from "../src/shared/index.ts";
+import { partFigures } from "../src/stock/figures.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
@@ -675,6 +676,52 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
+  it.effect("counts a two-piece box's blanks from its style's components, not its words", () =>
+    Effect.gen(function* () {
+      const { client, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      const board = yield* fixtures.boardPart(zz("ECT"), 768, 1280);
+      yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+      // A style whose name says two-piece but has no components is one piece...
+      const [worded] = yield* sql<{ id: number }>`
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${zz("W")}, 'ZZF', 'ZZ RSC 2-piece') RETURNING id
+      `;
+      // ...and one whose first component is two of a half box is two-piece.
+      const [halves] = yield* sql<{ id: number }>`
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${zz("H")}, 'ZZF', 'ZZ shipper') RETURNING id
+      `;
+      yield* sql`
+        INSERT INTO style_components (style_id, component_no, description, quantity)
+        VALUES (${halves!.id}, 1, 'Half box', 2)
+      `;
+      const setStyle = (styleId: number) => sql`
+        UPDATE spec_versions v SET style_id = ${styleId}, stock_board_part_id = ${board.partId},
+               number_out_deckle = 2, number_out_chop = 1
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const demand = sql<{ required: number }>`
+        SELECT r.required::float8 AS required FROM parts p ${partFigures(sql)}
+        WHERE p.id = ${board.partId}
+      `;
+
+      yield* setStyle(worded!.id);
+      const one = yield* client.getJobSheet({ woNo: job.woNo });
+      expect([one.piecesPerBox, one.board?.sheetsRequired]).toEqual([1, 500]);
+      expect((yield* client.getWorksOrder({ woNo: job.woNo })).boardRequiredQty).toBe(500);
+      expect((yield* demand)[0]!.required).toBe(500);
+
+      // 1,000 boxes of two half-blanks, 2 up: 1,000 sheets on the sheet, the job and the stock.
+      yield* setStyle(halves!.id);
+      const two = yield* client.getJobSheet({ woNo: job.woNo });
+      expect([two.piecesPerBox, two.board?.sheetsRequired]).toEqual([2, 1000]);
+      const wo = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(wo.boardRequiredQty).toBe(1000);
+      expect((yield* demand)[0]!.required).toBe(1000);
+    }),
+  );
+
   it.effect("prints a laminated job's inner sleeve, cut to the outer's scores", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(ProductionRpcs);
@@ -753,13 +800,5 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     expect(docketTypeOf({ ...base, operationCapabilities: [["assembler"]] })).toBe("labour");
     expect(docketTypeOf({ ...base, dieCut: true })).toBe("pad_die_cut");
     expect(docketTypeOf({ ...base, depth16ths: 0 })).toBe("pad_die_cut");
-  });
-
-  it("makes two pieces for each two-piece box", () => {
-    expect(piecesPerBoxOf(["RSC 2-piece", ""])).toBe(2);
-    expect(piecesPerBoxOf(["Regular slotted container", "ZZ two piece shipper"])).toBe(2);
-    expect(piecesPerBoxOf(["ZZ 2pc bulk box"])).toBe(2);
-    expect(piecesPerBoxOf(["Regular slotted container", "ZZ 12 piece divider"])).toBe(1);
-    expect(piecesPerBoxOf(["Regular slotted container", "ZZ carton"])).toBe(1);
   });
 });

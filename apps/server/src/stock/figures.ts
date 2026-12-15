@@ -1,4 +1,5 @@
 import type * as SqlClient from "effect/sql/SqlClient";
+import { PIECES_PER_BOX } from "../production/pieces.ts";
 
 /**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
@@ -7,7 +8,8 @@ import type * as SqlClient from "effect/sql/SqlClient";
  * booking it to stock leaves the pallet unallocated), `o.on_order` from open PO lines, and
  * `r.required`: the open requirement, which for a finished part is the outstanding quantity of
  * its open order lines and for a board part the sheets open jobs still need (sheets for the
- * job quantity at the spec's number out, less sheets already issued to the job).
+ * job quantity, times the blanks a box takes (two for a two-piece box), at the spec's number
+ * out, less sheets already issued to the job).
  */
 export const partFigures = (sql: SqlClient.SqlClient) => sql`
   CROSS JOIN LATERAL (
@@ -28,7 +30,8 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
       ), 0)
       WHEN p.kind = 'board' THEN coalesce((
         SELECT sum(greatest(
-                 ceil(w.quantity / (v.number_out_deckle * v.number_out_chop))
+                 ceil(w.quantity * ${sql.literal(PIECES_PER_BOX)}
+                      / (v.number_out_deckle * v.number_out_chop))
                  - coalesce((SELECT sum(i.quantity) FROM material_issues i
                              WHERE i.wo_no = w.wo_no AND i.part_id = p.id), 0),
                  0))

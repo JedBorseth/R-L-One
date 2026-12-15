@@ -7,6 +7,7 @@ import {
   boxMachineCost,
   boxStockPieces,
   type CalcResult,
+  defaultBoxesRates,
   frac,
   gpOptions,
   intText,
@@ -520,6 +521,8 @@ export function MarginSection({
   if (!opts.some((o) => o.value === cur)) opts.push({ value: cur, label: `${cur}%` });
   const freightPc = result.columns[0]?.values.freightPc;
   const R = ratesFor(ctx);
+  // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
+  const placeholderGp = R.gpPct === defaultBoxesRates().gpPct && inputs.gpPct === R.gpPct;
   const st = BOX_STYLES[inputs.style];
   const pallet = result.pallet;
   const worked = pallet?.load.perPallet ?? 0;
@@ -534,6 +537,13 @@ export function MarginSection({
           value={cur}
           options={opts}
           onChange={(v) => set({ gpPct: Number(v) })}
+          hint={
+            placeholderGp ? (
+              <span className="text-warning-ink">
+                placeholder: set the starting gross profit on Quoting rates
+              </span>
+            ) : undefined
+          }
         />
         <NumberInput
           label="Truck freight"

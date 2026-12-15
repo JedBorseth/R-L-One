@@ -790,8 +790,11 @@ export type ConfirmedBoardLine = typeof ConfirmedBoardLine.Type;
 
 /**
  * A bought-in component an open kit job is short of, with the PO line RL One proposes: the
- * quantity neither used, held for the kit nor on order for it, from the supplier and at the
- * cost entered on the kit's spec. Like job board, nothing is ordered until a buyer confirms.
+ * quantity neither used, held for the kit nor on order for it, bought on the part's terms on
+ * the kit's spec (at least its minimum order, plus its overs %), from the supplier and at the
+ * cost entered on the kit's spec, its one-time set-up spread over the line
+ * (`kitPartPriceEach`), as rl-erp's kit template costs it. Like job board, nothing is ordered
+ * until a buyer confirms.
  */
 export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartProposal")({
   kitWoNo: Schema.Int,
@@ -820,7 +823,27 @@ export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartPropo
    */
   supplierCode: Schema.NullOr(Schema.String),
   unitCost: Schema.NullOr(Schema.Number),
+  /** The part's buying terms on the kit's spec: fewest sold (0 for none), overs %, set-up. */
+  moq: NonNegative,
+  oversPct: NonNegative,
+  setupCost: NonNegative,
 }) {}
+
+/**
+ * Units to buy for a kit part short by `short`: the shortfall plus the part's overs %, rounded
+ * up, and at least its minimum order (rl-erp `legacy/js/templates/kit.js`). 0 when not short.
+ */
+export const kitPartBuyQty = (
+  short: number,
+  terms: { readonly moq: number; readonly oversPct: number },
+): number =>
+  short <= 0
+    ? 0
+    : Math.max(Math.round(terms.moq), Math.ceil(short * (1 + terms.oversPct / 100) - 1e-9));
+
+/** The price each on a kit part's PO line: the unit cost plus its set-up spread over the line. */
+export const kitPartPriceEach = (unitCost: number, setupCost: number, quantity: number): number =>
+  Math.round((unitCost + (quantity > 0 ? setupCost / quantity : 0)) * 10_000) / 10_000;
 
 /** A proposed kit part line the buyer confirmed, as reviewed. */
 export const ConfirmedKitPartLine = Schema.Struct({
@@ -829,7 +852,10 @@ export const ConfirmedKitPartLine = Schema.Struct({
   supplierCode: AccountCode,
   /** May be rounded up to what the supplier sells; what the kits leave over becomes free stock. */
   quantity: Positive,
-  /** Each; defaults to the proposal's unit cost, and is needed when it has none. */
+  /**
+   * Each; defaults to the proposal's unit cost with its set-up spread over the quantity
+   * (`kitPartPriceEach`), and is needed when it has no unit cost.
+   */
   price: Schema.optionalKey(NonNegative),
   /** Defaults to the proposal's required-by date. */
   dueOn: Schema.optionalKey(IsoDate),

@@ -155,6 +155,14 @@ const designColumns = {
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
   crossScores16ths: "cross_scores_16ths",
+  blank2Width16ths: "blank2_width_16ths",
+  blank2Length16ths: "blank2_length_16ths",
+  numberOutDeckle2: "number_out_deckle2",
+  numberOutChop2: "number_out_chop2",
+  component2MillScores16ths: "component2_mill_scores_16ths",
+  component2CrossScores16ths: "component2_cross_scores_16ths",
+  component3MillScores16ths: "component3_mill_scores_16ths",
+  component3CrossScores16ths: "component3_cross_scores_16ths",
   printed: "printed",
   printMethod: "print_method",
   printRef: "print_ref",
@@ -724,6 +732,29 @@ export class SpecRepo extends Context.Service<
             message: "Only a laminated item with an inner sleeve has an inner board",
           });
         }
+        // Component 2's and 3's sizes and scores belong to a style with that many components.
+        const [pieces] = yield* sql<{ components: number; second: boolean; third: boolean }>`
+          SELECT (SELECT count(*) FROM style_components sc WHERE sc.style_id = v.style_id)::int
+                   AS components,
+                 (v.blank2_width_16ths > 0 OR v.blank2_length_16ths > 0
+                  OR v.number_out_deckle2 > 1 OR v.number_out_chop2 > 1
+                  OR cardinality(v.component2_mill_scores_16ths) > 0
+                  OR cardinality(v.component2_cross_scores_16ths) > 0) AS second,
+                 (cardinality(v.component3_mill_scores_16ths) > 0
+                  OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
+          FROM spec_versions v WHERE v.id = ${versionId}
+        `.pipe(Effect.orDie);
+        if (pieces?.third && pieces.components < 3) {
+          return yield* new ValidationFailed({
+            message: "Only an item whose style has three components has component 3 scores",
+          });
+        }
+        if (pieces?.second && pieces.components < 2) {
+          return yield* new ValidationFailed({
+            message:
+              "Only an item whose style has two or more components has a second component's blank, number out or scores",
+          });
+        }
       });
 
       const designRow = (input: SpecDesignPatch) => {
@@ -732,6 +763,15 @@ export class SpecRepo extends Context.Service<
         if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
         if (input.crossScores16ths !== undefined) {
           row.cross_scores_16ths = [...input.crossScores16ths];
+        }
+        for (const key of [
+          "component2MillScores16ths",
+          "component2CrossScores16ths",
+          "component3MillScores16ths",
+          "component3CrossScores16ths",
+        ] as const) {
+          const scores = input[key];
+          if (scores !== undefined) row[designColumns[key]] = [...scores];
         }
         return row;
       };

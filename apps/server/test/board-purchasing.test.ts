@@ -64,12 +64,32 @@ const grade = (
 const job = (
   supplierMaterialId: number,
   quantity: number,
-  options: { readonly blank?: boolean; readonly dieCut?: boolean } = {},
+  options: {
+    readonly blank?: boolean;
+    readonly dieCut?: boolean;
+    /** The style's first component quantity: 2 for a two-piece box. */
+    readonly piecesPerBox?: number;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
+    if (options.piecesPerBox !== undefined) {
+      yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+      // The style's name says nothing about pieces: only its component counts.
+      const styleId = yield* firstId(sql`
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${zz("ST").slice(0, 10)}, 'ZZF', 'ZZ shipper') RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO style_components (style_id, component_no, description, quantity)
+        VALUES (${styleId}, 1, 'Half box', ${options.piecesPerBox})
+      `.pipe(Effect.orDie);
+      yield* sql`UPDATE spec_versions SET style_id = ${styleId} WHERE id = ${specVersionId}`.pipe(
+        Effect.orDie,
+      );
+    }
     yield* sql`
       UPDATE spec_versions
       SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
@@ -206,6 +226,19 @@ layer(TestLive)("job board proposals", (it) => {
       const again = yield* proposalFor(woNo);
       expect(kinds(again)).not.toContain("below_minimum");
       expect(again!.hints.find((h) => h.kind === "tolerance")!.message).toContain("±5%");
+    }),
+  );
+
+  it.effect("orders two blanks a box for a two-piece style", () =>
+    Effect.gen(function* () {
+      const supplier = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700, { piecesPerBox: 2 });
+      const p = yield* proposalFor(woNo);
+      // 700 boxes of two half-blanks, 2 up: 700 sheets, no overs.
+      expect([p!.numberUp, p!.neededSheets, p!.sheets]).toEqual([2, 700, 700]);
     }),
   );
 

@@ -10,6 +10,7 @@ import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { dueBack, placeOf, WHOLE_ITEM_PO } from "./outworkSql.ts";
+import { PIECES_PER_BOX } from "./pieces.ts";
 
 /**
  * SQL select lists and row decoders shared by the production services. Each select list
@@ -168,13 +169,11 @@ export const BOARD_ISSUED = `coalesce((
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
  * per box over the number up, rounded up, with no overs (RL orders no extra board), plus one
  * inner-sleeve sheet a box on a laminated job, as the job sheet works them out
- * (`JobSheetRepo`, `piecesPerBoxOf`). Null when the job needs no board.
+ * (`JobSheetRepo`, `PIECES_PER_BOX`). Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
     ceil(w.quantity
-         * (CASE WHEN concat_ws(' ', (SELECT st.description FROM styles st WHERE st.id = v.style_id),
-                                v.description, p.description)
-                      ~* '\\y(two|2)[- ]?(piece|pce|pc)s?\\y' THEN 2 ELSE 1 END)
+         * ${PIECES_PER_BOX}
          / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
     + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
   END)::int`;
