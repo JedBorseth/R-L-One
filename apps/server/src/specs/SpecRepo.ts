@@ -662,9 +662,11 @@ export class SpecRepo extends Context.Service<
             FROM spec_charges WHERE spec_version_id = ${fromVersionId} ORDER BY id
           `,
           sql`
-            INSERT INTO spec_components (spec_version_id, seq, component_spec_id, qty_per_kit,
-                                         notes)
-            SELECT ${toVersionId}, seq, component_spec_id, qty_per_kit, notes
+            INSERT INTO spec_components (spec_version_id, seq, component_spec_id,
+                                         component_part_id, supplier_code, unit_cost,
+                                         qty_per_kit, notes)
+            SELECT ${toVersionId}, seq, component_spec_id, component_part_id, supplier_code,
+                   unit_cost, qty_per_kit, notes
             FROM spec_components WHERE spec_version_id = ${fromVersionId}
           `,
         ]).pipe(Effect.asVoid, Effect.orDie);

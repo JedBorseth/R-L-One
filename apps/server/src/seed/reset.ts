@@ -110,6 +110,11 @@ export const resetSeeded = Effect.gen(function* () {
         SELECT id FROM job_operations WHERE wo_no IN (SELECT wo_no FROM seed_jobs))
     `;
     yield* sql`DELETE FROM job_operations WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
+    yield* sql`
+      DELETE FROM sales_order_line_amendments WHERE sales_order_line_id IN (
+        SELECT l.id FROM sales_order_lines l JOIN sales_orders o ON o.order_no = l.order_no
+        WHERE o.customer_code IN ${c})
+    `;
     yield* sql`DELETE FROM works_orders WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
 
     // Sales.

@@ -129,6 +129,9 @@ export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
   /** Cost per unit the pallets carry (the order line's cost price); null without `costs.view`. */
   unitCost: Schema.NullOr(Schema.Number),
   receivedAt: Schema.Date,
+  /** Assembled kits: the crew lead and the people on the crew. Null for any other job. */
+  operatorCode: Schema.NullOr(Schema.String),
+  crewSize: Schema.NullOr(PositiveInt),
   notes: Schema.String,
   palletIds: Schema.Array(RowId),
   idempotencyKey: Schema.NullOr(Schema.String),

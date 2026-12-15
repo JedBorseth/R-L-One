@@ -24,6 +24,25 @@ export const formatDateTime = (d: Date) => dateTime.format(d);
 const hours = (v: number) => (v === 0 ? "—" : `${formatNumber(Math.round(v * 100) / 100)}h`);
 const qty = (v: number) => (v === 0 ? "—" : formatInteger(v));
 
+/** Who did it: the operator, or the crew lead with how many were on the crew. */
+function Operator({
+  operatorCode,
+  crewSize,
+}: {
+  readonly operatorCode: string | null;
+  readonly crewSize: number | null;
+}) {
+  if (operatorCode === null && crewSize === null) return "—";
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      {operatorCode !== null && <Code>{operatorCode}</Code>}
+      {crewSize !== null && (
+        <span className="text-muted-foreground text-xs">crew of {crewSize}</span>
+      )}
+    </span>
+  );
+}
+
 /* Bookings ----------------------------------------------------------------------------------- */
 
 const bookingHelper = createDataTableColumns<ProductionBooking>();
@@ -107,7 +126,7 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor((r) => r.operatorCode ?? "", {
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
-    cell: (info) => (info.getValue() ? <Code>{info.getValue()}</Code> : "—"),
+    cell: ({ row }) => <Operator {...row.original} />,
     meta: { label: "Operator" },
   }),
   bookingHelper.accessor((r) => r.crewSize ?? 0, {
@@ -321,6 +340,12 @@ const receiptColumnsFor = (showCost: boolean) =>
       header: "Pallets",
       cell: (info) => formatInteger(info.getValue()),
       meta: { label: "Pallets", align: "right" },
+    }),
+    receiptHelper.accessor((r) => r.operatorCode ?? "", {
+      id: "crew",
+      header: "Crew",
+      cell: ({ row }) => <Operator {...row.original} />,
+      meta: { label: "Crew" },
     }),
     receiptHelper.accessor("notes", {
       header: "Notes",

@@ -7,6 +7,7 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
+import { KitPartPurchasing } from "./KitPartPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
 import {
@@ -27,6 +28,7 @@ export const PurchasingServices = Layer.mergeAll(
   RollPurchasing.layer,
   BoardPurchasing.layer,
   SupplierPartPrices.layer,
+  KitPartPurchasing.layer,
 ).pipe(
   Layer.provideMerge(PurchasingRepo.layer),
   Layer.provide(StockRepo.layer),
@@ -39,6 +41,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     const rolls = yield* RollPurchasing;
     const board = yield* BoardPurchasing;
     const partPrices = yield* SupplierPartPrices;
+    const kitParts = yield* KitPartPurchasing;
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
@@ -82,6 +85,9 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       listJobBoardProposals: () => board.proposals(),
       raiseJobBoardPurchaseOrders: (input) =>
         board.raise(input).pipe(withCosts(eachOf(blankOrder))),
+      listKitPartProposals: () => kitParts.proposals(),
+      raiseKitPartPurchaseOrders: (input) =>
+        kitParts.raise(input).pipe(withCosts(eachOf(blankOrder))),
     };
   }),
 ).pipe(Layer.provide(PurchasingServices), Layer.provide(QuoteEngines.layer));

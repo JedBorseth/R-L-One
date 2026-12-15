@@ -1,0 +1,209 @@
+import {
+  type ConfirmedKitPartLine,
+  type CurrentUser,
+  InvalidState,
+  type IsoDate,
+  KitPartProposal,
+  type NewPurchaseOrderLine,
+  type NotFound,
+  type PurchaseOrder,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { componentsFor } from "../production/kitCosting.ts";
+import { HELD_QTY, ON_ORDER_QTY, USED_QTY } from "../production/kitRows.ts";
+import { PurchasingRepo } from "./PurchasingRepo.ts";
+
+export interface RaiseKitPartsInput {
+  readonly lines: ReadonlyArray<ConfirmedKitPartLine>;
+  readonly notes?: string;
+}
+
+const NeedRow = Schema.Struct({
+  ...KitPartProposal.fields,
+  requiredBy: Schema.String,
+  kind: Schema.String,
+  used: Schema.Number,
+  held: Schema.Number,
+  onOrder: Schema.Number,
+});
+const decodeNeeds = Schema.decodeUnknownEffect(Schema.Array(NeedRow));
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Purchasing for a kit's bought-in components (docs/orderline-departures.md, "Kits"). As with
+ * job board (`BoardPurchasing`), RL One proposes a PO line for what each open kit job is short
+ * of, and a buyer confirms the lines to raise. The lines name the kit job, so what arrives is
+ * held for the kit.
+ */
+export class KitPartPurchasing extends Context.Service<
+  KitPartPurchasing,
+  {
+    readonly proposals: () => Effect.Effect<ReadonlyArray<KitPartProposal>>;
+    readonly raise: (
+      input: RaiseKitPartsInput,
+    ) => Effect.Effect<
+      ReadonlyArray<PurchaseOrder>,
+      NotFound | UnknownReference | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
+  }
+>()("rl-one/purchasing/KitPartPurchasing") {
+  static readonly layer = Layer.effect(
+    KitPartPurchasing,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const purchasing = yield* PurchasingRepo;
+
+      /** What open kit jobs, or the given ones, are short of, with the kind of each part. */
+      const build = Effect.fn("KitPartPurchasing.build")(function* (
+        kitWoNos?: ReadonlyArray<number>,
+      ) {
+        const needs = yield* sql`
+          SELECT k.kit_wo_no AS "kitWoNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 c.code AS "customerCode", c.name AS "customerName", kp.part_no AS "kitPartNo",
+                 coalesce(nullif(l.description, ''), nullif(kp.description, ''), kv.description, '')
+                   AS "kitDescription",
+                 p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 coalesce(nullif(p.description, ''), v.description, '') AS description,
+                 w.quantity::float8 AS "kitQuantity", k.qty_per_kit::float8 AS "qtyPerKit",
+                 0::float8 AS "requiredQty", 0::float8 AS quantity,
+                 coalesce((SELECT min(o.planned_on) FROM job_operations o
+                           WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL), w.due_on)::text
+                   AS "requiredBy",
+                 k.supplier_code AS "supplierCode", k.unit_cost::float8 AS "unitCost",
+                 ${sql.literal(USED_QTY)} AS used, ${sql.literal(HELD_QTY)} AS held,
+                 ${sql.literal(ON_ORDER_QTY)} AS "onOrder"
+          FROM kit_job_components k
+          JOIN works_orders w ON w.wo_no = k.kit_wo_no
+          JOIN parts p ON p.id = k.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN parts kp ON kp.id = w.part_id
+          LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
+          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, kp.customer_code)
+          WHERE k.bought_in AND w.status IN ('open', 'in_progress')
+            ${kitWoNos === undefined ? sql`` : sql`AND k.kit_wo_no IN ${sql.in(kitWoNos)}`}
+          ORDER BY "requiredBy", k.kit_wo_no, k.seq
+        `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
+        return needs.flatMap(({ kind, used, held, onOrder, ...need }) => {
+          const requiredQty = componentsFor(need.kitQuantity, need.qtyPerKit);
+          const quantity = round2(requiredQty - used - held - onOrder);
+          if (quantity <= 0) return [];
+          const proposal = new KitPartProposal({
+            ...need,
+            requiredBy: need.requiredBy as IsoDate,
+            requiredQty,
+            quantity,
+          });
+          return [{ kind, proposal }];
+        });
+      });
+
+      const proposals = Effect.fn("KitPartPurchasing.proposals")(function* () {
+        return (yield* build()).map((need) => need.proposal);
+      });
+
+      const raise = Effect.fn("KitPartPurchasing.raise")(
+        function* (input: RaiseKitPartsInput) {
+          const keyOf = (line: { readonly kitWoNo: number; readonly partId: number }) =>
+            `${line.kitWoNo}/${line.partId}`;
+          if (new Set(input.lines.map(keyOf)).size !== input.lines.length) {
+            return yield* new ValidationFailed({ message: "a kit's part appears on two lines" });
+          }
+          const kitWoNos = [...new Set(input.lines.map((l) => l.kitWoNo))];
+          // Lock the kit jobs so two buyers confirming at once cannot order the same part twice.
+          yield* sql`
+            SELECT wo_no FROM works_orders WHERE wo_no IN ${sql.in(kitWoNos)}
+            ORDER BY wo_no FOR UPDATE
+          `.pipe(Effect.orDie);
+          const current = new Map(
+            (yield* build(kitWoNos)).map((need) => [keyOf(need.proposal), need]),
+          );
+
+          interface Group {
+            readonly supplierCode: string;
+            readonly type: "stocked_product" | "sundry";
+            readonly lines: Array<NewPurchaseOrderLine>;
+            readonly kits: Set<number>;
+            readonly orders: Set<number | null>;
+          }
+          const groups = new Map<string, Group>();
+          for (const line of input.lines) {
+            const need = current.get(keyOf(line));
+            if (!need) {
+              return yield* new InvalidState({
+                entity: "WorksOrder",
+                key: String(line.kitWoNo),
+                message:
+                  "the kit no longer needs this part: it is closed, or has the part on hand or on order",
+              });
+            }
+            const { kind, proposal } = need;
+            const price = line.price ?? proposal.unitCost;
+            if (price === null) {
+              return yield* new ValidationFailed({
+                message: `enter a price for ${proposal.partNo}`,
+              });
+            }
+            // A bought-in spec is a finished part; anything else bought in is an `other` part.
+            const type = kind === "finished" ? "stocked_product" : "sundry";
+            const key = `${line.supplierCode}/${type}`;
+            const group: Group = groups.get(key) ?? {
+              supplierCode: line.supplierCode,
+              type,
+              lines: [],
+              kits: new Set(),
+              orders: new Set(),
+            };
+            group.lines.push({
+              partId: proposal.partId,
+              description: proposal.description,
+              quantity: line.quantity,
+              unitCode: "EAC",
+              price,
+              worksOrderNo: line.kitWoNo,
+              dueOn: line.dueOn ?? proposal.requiredBy,
+            });
+            group.kits.add(line.kitWoNo);
+            group.orders.add(proposal.salesOrderNo);
+            groups.set(key, group);
+          }
+
+          const orders: Array<PurchaseOrder> = [];
+          for (const group of groups.values()) {
+            const [salesOrderNo] = group.orders;
+            const kits = [...group.kits];
+            orders.push(
+              yield* purchasing.createPurchaseOrder({
+                type: group.type,
+                category: "bought_in",
+                supplierCode: group.supplierCode,
+                notes: [
+                  `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
+                  ...(input.notes?.trim() ? [input.notes.trim()] : []),
+                ].join("\n"),
+                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                  ? { salesOrderNo }
+                  : {}),
+                lines: group.lines,
+              }),
+            );
+          }
+          return orders;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return KitPartPurchasing.of({ proposals, raise });
+    }),
+  );
+}

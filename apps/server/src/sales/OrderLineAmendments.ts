@@ -17,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
+import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { actorId } from "../shared/Actor.ts";
 import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
@@ -43,6 +44,7 @@ const LineRow = Schema.Struct({
 });
 type LineRow = typeof LineRow.Type;
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeNumbers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.Number) })),
 );
@@ -83,8 +85,9 @@ const sameDay = (a: string, b: string) => a === b;
  * Amending an order line's quantity, due date or price (go-live questionnaire S2): staff
  * choose whether the job's quantity and due date follow and whether the price is kept,
  * re-priced at the new quantity or typed in; the cost price always follows the quantity.
- * Each amendment is recorded with the values before and after. The customer's price list
- * is never changed (questionnaire Q3).
+ * Each amendment is recorded with the values before and after. A kit line's component jobs and
+ * the stock held for it go with its job (`KitJobs.follow`). The customer's price list is never
+ * changed (questionnaire Q3).
  */
 export class OrderLineAmendments extends Context.Service<
   OrderLineAmendments,
@@ -117,6 +120,7 @@ export class OrderLineAmendments extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* JobFactory;
       const prices = yield* OrderPricing;
+      const kits = yield* KitJobs;
 
       const readLine = (lineId: number, lock: boolean) =>
         sql`
@@ -216,10 +220,20 @@ export class OrderLineAmendments extends Context.Service<
             ? Option.some(line.costPrice)
             : yield* costAt(line.specVersionId, quantity);
         const job = yield* jobs.progressOfLine(line.id);
+        const dueOn = input.dueOn ?? (line.dueOn as IsoDate);
+        const kit =
+          job === undefined
+            ? undefined
+            : yield* kits.plan({
+                kitWoNo: job.woNo,
+                quantity:
+                  job.quantityCanChange && quantity !== line.quantity ? quantity : undefined,
+                dueOn: job.dueCanMove && dueOn !== line.dueOn ? dueOn : undefined,
+              });
         return new OrderLineAmendmentPreview({
           lineId: line.id,
           quantity,
-          dueOn: input.dueOn ?? (line.dueOn as IsoDate),
+          dueOn,
           price: line.price,
           priceUnitCode: line.priceUnitCode,
           repricedPrice: reprice.pricing?.price ?? null,
@@ -241,9 +255,14 @@ export class OrderLineAmendments extends Context.Service<
           jobStatus: job?.status ?? null,
           jobQuantity: job?.quantity ?? null,
           jobDueOn: job?.dueOn ?? null,
-          jobQuantityCanFollow: job?.quantityCanChange ?? false,
+          jobQuantityCanFollow: (job?.quantityCanChange ?? false) && !kit?.blocked,
           jobDueCanFollow: job?.dueCanMove ?? false,
-          jobNotes: job?.notes ?? [],
+          jobNotes: [
+            ...(job?.notes ?? []),
+            ...(kit?.blocked ? [kit.blocked] : []),
+            ...(kit?.notes ?? []),
+          ],
+          kitChanges: kit?.changes ?? [],
         });
       });
 
@@ -352,6 +371,20 @@ export class OrderLineAmendments extends Context.Service<
         if (job && dueChanged && (options.moveJobDue ?? true) && job.dueCanMove) {
           if (!sameDay(job.dueOn, dueOn)) jobDue = { from: job.dueOn, to: dueOn };
         }
+        // A kit's components go with its job: refused like a started job when one cannot.
+        if (job && jobQuantity) {
+          const kit = yield* kits.plan({ kitWoNo: job.woNo, quantity: jobQuantity.to });
+          if (kit?.blocked) {
+            if (!options.lenient) {
+              return yield* new InvalidState({
+                entity: "WorksOrder",
+                key: String(job.woNo),
+                message: `${kit.blocked} Leave the job quantity unchanged to amend the line alone.`,
+              });
+            }
+            jobQuantity = null;
+          }
+        }
 
         if (!quantityChanged && !dueChanged && price === line.price) return;
 
@@ -364,10 +397,13 @@ export class OrderLineAmendments extends Context.Service<
               ${Object.keys(priceColumns).length > 0 ? sql`, ${sql.update(priceColumns)}` : sql``}
           WHERE id = ${line.id}
         `.pipe(Effect.orDie);
+        let kitChanges: ReadonlyArray<KitChangeRecord> = [];
         if (job && (jobQuantity || jobDue)) {
-          yield* jobs.follow({ woNo: job.woNo, quantity: jobQuantity?.to, dueOn: jobDue?.to });
+          const follows = { quantity: jobQuantity?.to, dueOn: jobDue?.to };
+          kitChanges = yield* kits.follow({ kitWoNo: job.woNo, ...follows });
+          yield* jobs.follow({ woNo: job.woNo, ...follows });
         }
-        yield* sql`
+        const [amendment] = yield* sql`
           INSERT INTO sales_order_line_amendments ${sql.insert({
             sales_order_line_id: line.id,
             amended_by: yield* actorId,
@@ -387,7 +423,23 @@ export class OrderLineAmendments extends Context.Service<
             job_due_to: jobDue?.to ?? null,
             note: options.note ?? "",
           })}
-        `.pipe(Effect.orDie);
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        for (const [index, change] of kitChanges.entries()) {
+          yield* sql`
+            INSERT INTO sales_order_line_amendment_components ${sql.insert({
+              amendment_id: amendment!.id,
+              seq: index + 1,
+              kind: change.kind,
+              part_id: change.partId,
+              wo_no: change.woNo,
+              quantity_from: change.quantityFrom,
+              quantity_to: change.quantityTo,
+              due_from: change.dueFrom,
+              due_to: change.dueTo,
+            })}
+          `.pipe(Effect.orDie);
+        }
         // Down to the despatched quantity closes the line, and the order with its last line.
         yield* sql`
           UPDATE sales_orders so

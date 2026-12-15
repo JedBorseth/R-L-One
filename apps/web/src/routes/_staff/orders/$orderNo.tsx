@@ -37,7 +37,7 @@ import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
-import { AmendLineDialog, unitPrice } from "@/components/orders/amend-line-dialog";
+import { AmendLineDialog, kitChangeText, unitPrice } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
@@ -797,6 +797,16 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
           {changes.join(" · ")}
         </div>
         <div className="text-muted-foreground mt-0.5 text-xs">{details.join(" · ")}</div>
+        {a.kitChanges.length > 0 && (
+          <ul
+            className="text-muted-foreground mt-1 grid gap-0.5 text-xs"
+            aria-label="Kit components"
+          >
+            {a.kitChanges.map((c) => (
+              <li key={`${c.kind}/${c.partNo}/${c.worksOrderNo}`}>{kitChangeText(c)}</li>
+            ))}
+          </ul>
+        )}
         {a.note && <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>}
       </div>
     </li>

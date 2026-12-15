@@ -1,13 +1,15 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { KitComponentProgress, KitProgress } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, BoxesIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
+import { PurchaseOrderLink } from "@/components/links";
 import { splitPallets } from "@/components/production/book-to-stock-dialog";
 import {
   describeFailure,
@@ -32,13 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { useAccess } from "@/lib/access";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { assembleKitsAtom, kitsKey } from "@/rpc/kits";
-import { productionKey } from "@/rpc/production";
+import { operatorsAtom, productionKey } from "@/rpc/production";
 
 /**
- * A kit's progress: its components (each made on its own job or taken from stock), what is
- * on hand for it, and the kits assembled. Shown on the kit job, on each component job, and
+ * A kit's progress: its components (each made on its own job, bought in, or taken from
+ * stock), what is on hand for it, and the kits assembled. Shown on the kit job, on each component job, and
  * on the sales order. `currentWoNo` is the job being viewed, if any.
  */
 export function KitProgressPanel({
@@ -66,6 +69,7 @@ export function KitProgressPanel({
           {kit.assemblySteps > 0
             ? `assembly labour ${formatMoney(kit.labourEach)} a kit`
             : "packed together, no assembly step"}
+          {!kit.useComponentStock && " · every component made new, none from stock"}
         </>
       }
       action={
@@ -121,8 +125,8 @@ export function KitProgressPanel({
               <TableHead className="text-right">Needed</TableHead>
               <TableHead className="text-right">Used</TableHead>
               <TableHead className="text-right">On hand</TableHead>
-              <TableHead className="text-right">To make</TableHead>
-              <TableHead>Jobs</TableHead>
+              <TableHead className="text-right">To come</TableHead>
+              <TableHead>Jobs and POs</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -143,6 +147,7 @@ function ComponentRow({
   readonly component: KitComponentProgress;
   readonly currentWoNo: number | undefined;
 }) {
+  const canOrder = useAccess().canCall("listKitPartProposals");
   return (
     <TableRow>
       <TableCell>
@@ -159,7 +164,13 @@ function ComponentRow({
           ) : (
             <Code>{c.partNo}</Code>
           )}
-          <span className="text-muted-foreground text-xs">{c.description}</span>
+          <span className="text-muted-foreground text-xs">
+            {c.boughtIn
+              ? c.description
+                ? `Bought in · ${c.description}`
+                : "Bought in"
+              : c.description}
+          </span>
         </div>
       </TableCell>
       <TableCell className="text-right tabular">{formatNumber(c.qtyPerKit)}</TableCell>
@@ -167,14 +178,27 @@ function ComponentRow({
       <TableCell className="text-right tabular">{formatInteger(c.usedQty)}</TableCell>
       <TableCell className="text-right tabular">{formatInteger(c.onHandQty)}</TableCell>
       <TableCell className="text-right tabular">
-        {formatInteger(c.toMakeQty)}
+        {formatInteger(c.toMakeQty + c.onOrderQty)}
         {c.shortQty > 0 && (
-          <div className="text-critical-ink text-xs">{formatInteger(c.shortQty)} short</div>
+          <div className="text-critical-ink text-xs">
+            {formatInteger(c.shortQty)} {c.boughtIn ? "to order" : "short"}
+          </div>
         )}
       </TableCell>
       <TableCell>
-        {c.jobs.length === 0 ? (
-          <span className="text-muted-foreground text-xs">From stock</span>
+        {c.jobs.length === 0 && c.purchases.length === 0 ? (
+          c.boughtIn && c.shortQty > 0 && canOrder ? (
+            <Link
+              to="/board-to-order"
+              className="hover:text-brand text-xs underline underline-offset-4"
+            >
+              Order it
+            </Link>
+          ) : (
+            <span className="text-muted-foreground text-xs">
+              {c.boughtIn && c.shortQty > 0 ? "Not ordered yet" : "From stock"}
+            </span>
+          )
         ) : (
           <ul className="flex flex-col gap-1">
             {c.jobs.map((job) => (
@@ -196,6 +220,17 @@ function ComponentRow({
                 </span>
               </li>
             ))}
+            {c.purchases.map((po) => (
+              <li key={`${po.poNo}/${po.lineNo}`} className="flex items-center gap-2 text-xs">
+                <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink>
+                <span className="text-muted-foreground tabular">
+                  {formatInteger(po.receivedQty)}/{formatInteger(po.quantity)} in
+                  {po.dueOn !== null &&
+                    po.receivedQty < po.quantity &&
+                    ` · due ${formatDate(po.dueOn)}`}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </TableCell>
@@ -207,6 +242,7 @@ const AssembleForm = Schema.Struct({
   quantity: Schema.Number.annotate({ message: "Enter the kits assembled" }).check(
     Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
   ),
+  crewLeadCode: Schema.String.check(Schema.isMinLength(1, { message: "Choose the crew lead" })),
   crewSize: Schema.Number.annotate({ message: "Enter the people on the crew" }).check(
     Schema.isInt({ message: "Whole people only" }),
     Schema.isBetween({ minimum: 1, maximum: 100 }, { message: "Between 1 and 100 people" }),
@@ -220,6 +256,7 @@ const AssembleForm = Schema.Struct({
 
 interface AssembleValues {
   quantity: number | undefined;
+  crewLeadCode: string;
   crewSize: number | undefined;
   pallets: number | undefined;
   notes: string;
@@ -227,7 +264,7 @@ interface AssembleValues {
 
 /**
  * "Assemble kits": the crew's kits done. Issues the components held for the kit, books the
- * assembly steps as a crew (no hours per operator) and puts the kits into stock.
+ * assembly steps as a crew under its lead (no hours per operator) and puts the kits into stock.
  */
 export function AssembleKitsDialog({
   kit,
@@ -255,11 +292,13 @@ function AssembleFields({
   readonly onDone: () => void;
 }) {
   const assemble = useAtomSet(assembleKitsAtom, { mode: "promiseExit" });
+  const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   // One key per dialog: a double submit or a retry after a timeout assembles once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const defaultValues: AssembleValues = {
     quantity: kit.readyQty > 0 ? kit.readyQty : undefined,
+    crewLeadCode: "",
     crewSize: undefined,
     pallets: 1,
     notes: "",
@@ -275,6 +314,7 @@ function AssembleFields({
         payload: {
           woNo: kit.woNo,
           quantity,
+          crewLeadCode: value.crewLeadCode,
           crewSize: value.crewSize ?? 1,
           pallets,
           idempotencyKey,
@@ -327,14 +367,21 @@ function AssembleFields({
             {(f) => <f.NumberField label="Kits" min={1} step="1" autoFocus />}
           </form.AppField>
           <form.AppField name="crewSize">
-            {(f) => (
-              <f.NumberField label="Crew" min={1} step="1" description="People on the crew." />
-            )}
+            {(f) => <f.NumberField label="Crew" min={1} step="1" description="With the lead." />}
           </form.AppField>
           <form.AppField name="pallets">
             {(f) => <f.NumberField label="Pallets" min={1} step="1" />}
           </form.AppField>
         </div>
+        <form.AppField name="crewLeadCode">
+          {(f) => (
+            <f.SelectField
+              label="Crew lead"
+              placeholder="Who led the crew"
+              options={operators.map((o) => ({ value: o.code, label: o.description || o.code }))}
+            />
+          )}
+        </form.AppField>
         <form.AppField name="notes">
           {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
         </form.AppField>

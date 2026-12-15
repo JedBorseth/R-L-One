@@ -41,6 +41,7 @@ import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { completeJob } from "./jobCompletion.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
+import { HELD_PALLETS } from "./kitRows.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -210,6 +211,7 @@ const ScheduleOpRow = Schema.Struct({
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String })),
 );
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeCount = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ n: Schema.Number, outworkPoNos: Schema.Array(Schema.Int) })),
 );
@@ -1006,6 +1008,21 @@ export class WorksOrderRepo extends Context.Service<
                 AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
                                 WHERE l.order_no = so.order_no AND l.status = 'open')
             `;
+          }
+          // Components left over on a kit job (overs, or parts bought in round quantities) are
+          // free stock again.
+          const components = yield* sql`
+            SELECT id FROM pallets
+            WHERE id IN (SELECT held.id
+                         FROM kit_job_components k
+                         JOIN works_orders w ON w.wo_no = k.kit_wo_no
+                         CROSS JOIN LATERAL (SELECT pl.id FROM ${sql.literal(HELD_PALLETS)}) held
+                         WHERE k.kit_wo_no = ${woNo})
+            ORDER BY id
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds));
+          for (const pallet of components) {
+            yield* ledger.allocate(pallet.id, null, `Kit job ${woNo} leftover component`);
           }
           if (job.status === "complete") return;
           yield* sql`

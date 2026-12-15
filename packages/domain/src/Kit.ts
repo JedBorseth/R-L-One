@@ -3,9 +3,12 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
+  AccountCode,
+  Code,
   InsufficientStock,
   InvalidState,
   IsoDate,
+  NonNegative,
   NotFound,
   Positive,
   PositiveInt,
@@ -14,20 +17,24 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { BookingPalletInput, WorksOrderStatus } from "./Production.ts";
+import { PurchaseOrderLineStatus } from "./Purchasing.ts";
 import { SpecNo, SpecStatus } from "./Spec.ts";
 
 /**
  * Kits (go-live questionnaire S6): a product sold as one item and made of several
  * components, such as a box with its partitions and pads, or several boxes packed together.
  *
- * A kit is a spec whose version lists component specs, each with a quantity per kit. Ordering
- * the kit raises the order line's job, the **kit job** (gathering the components and any hand
- * assembly on the kit's route), and a **component job** for each component still to make,
- * each produced on its own. Free component stock can be used instead of making new: it is
- * allocated to the kit job when the kit is ordered. `assembleKits` issues the components to
- * the kit job, books the assembly as a crew step (kits done and crew size, not hours per
- * operator), and puts the kits into stock, so the kit line is despatched and invoiced as one
- * item. A kit costs its components plus the assembly labour on its route.
+ * A kit is a spec whose version lists its components, each with a quantity per kit: other
+ * specs, or bought-in parts. Ordering the kit raises the order line's job, the **kit job**
+ * (gathering the components and any hand assembly on the kit's route), and a **component job**
+ * for each component still to make, each produced on its own. A bought-in component gets no
+ * job: what stock does not cover is proposed to the buyer as a purchase order line for the kit
+ * job (`listKitPartProposals`). Free component stock can be used instead of making or buying
+ * new: it is allocated to the kit job when the kit is ordered. `assembleKits` issues the
+ * components to the kit job, books the assembly as a crew step (kits done, the crew lead and
+ * the crew size, not hours per operator), and puts the kits into stock, so the kit line is
+ * despatched and invoiced as one item. A kit costs its components plus the assembly labour on
+ * its route.
  * See docs/orderline-departures.md ("Kits").
  */
 
@@ -37,24 +44,39 @@ export const QtyPerKit = Positive;
 // ---------------------------------------------------------------------------------------
 // The kit on its spec
 
-/** One component of a kit spec version, as entered on the spec. */
+/**
+ * One component of a kit spec version, as entered on the spec: another spec (`specNo`), or a
+ * bought-in part (`partId`, with no spec).
+ */
 export class SpecComponent extends Schema.Class<SpecComponent>("SpecComponent")({
   seq: PositiveInt,
-  specNo: SpecNo,
+  /** Null for a bought-in part. */
+  specNo: Schema.NullOr(SpecNo),
   /** The component's latest version: what an order makes or takes from stock. */
-  versionNo: PositiveInt,
-  status: SpecStatus,
+  versionNo: Schema.NullOr(PositiveInt),
+  status: Schema.NullOr(SpecStatus),
+  /** The bought-in part; null for a spec. */
+  partId: Schema.NullOr(RowId),
+  /** The bought-in part's number, or the spec's part number (spec.version). */
+  partNo: Schema.String,
+  /** Bought from a supplier rather than made: a bought-in part, or a bought-in spec. */
+  boughtIn: Schema.Boolean,
+  /** The bought-in part's usual supplier; null when none is set. */
+  supplierCode: Schema.NullOr(AccountCode),
+  supplierName: Schema.NullOr(Schema.String),
+  /** What one bought-in part costs; null when not entered, and for a spec. */
+  unitCost: Schema.NullOr(Schema.Number),
   customerRef: Schema.String,
   description: Schema.String,
   qtyPerKit: QtyPerKit,
   notes: Schema.String,
-  /** Free stock of the latest version now. */
+  /** Free stock of the latest version, or of the part, now. */
   freeStockQty: Schema.Number,
 }) {}
 
 /**
  * What one kit costs at a kit quantity: its components (each at its own spec's costing for
- * the quantity the kits need) plus the assembly labour on the kit's route (set-up and run
+ * the quantity the kits need, or the bought-in part's unit cost) plus the assembly labour on the kit's route (set-up and run
  * time x crew x the work centre's labour rate, spread over the quantity).
  */
 export class KitCostBreak extends Schema.Class<KitCostBreak>("KitCostBreak")({
@@ -65,6 +87,8 @@ export class KitCostBreak extends Schema.Class<KitCostBreak>("KitCostBreak")({
   totalEach: Schema.Number,
   /** Components with no costing on file, counted as 0. */
   uncostedSpecNos: Schema.Array(SpecNo),
+  /** Bought-in parts with no unit cost, counted as 0. */
+  uncostedPartNos: Schema.Array(Schema.String),
 }) {}
 
 /** A kit that uses a spec as one of its components. */
@@ -86,11 +110,23 @@ export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
   usedIn: Schema.Array(KitUse),
 }) {}
 
-export const SpecComponentInput = Schema.Struct({
-  componentSpecNo: SpecNo,
-  qtyPerKit: QtyPerKit,
-  notes: Schema.optionalKey(Schema.String),
-});
+export const SpecComponentInput = Schema.Union([
+  Schema.Struct({
+    componentSpecNo: SpecNo,
+    qtyPerKit: QtyPerKit,
+    notes: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({
+    /** A bought-in part (a part of kind `other` on the Stock screen). */
+    componentPartId: RowId,
+    qtyPerKit: QtyPerKit,
+    notes: Schema.optionalKey(Schema.String),
+    /** Who it usually comes from; the buyer can choose another when ordering. */
+    supplierCode: Schema.optionalKey(AccountCode),
+    /** What one costs, for the kit's cost and as the PO line's price. */
+    unitCost: Schema.optionalKey(NonNegative),
+  }),
+]);
 export type SpecComponentInput = typeof SpecComponentInput.Type;
 
 // ---------------------------------------------------------------------------------------
@@ -103,6 +139,19 @@ export class KitComponentJob extends Schema.Class<KitComponentJob>("KitComponent
   quantity: Schema.Number,
   bookedToStockQty: Schema.Number,
   dueOn: IsoDate,
+}) {}
+
+/** A purchase order line for a kit's bought-in component. */
+export class KitComponentPurchase extends Schema.Class<KitComponentPurchase>(
+  "KitComponentPurchase",
+)({
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  supplierCode: AccountCode,
+  status: PurchaseOrderLineStatus,
+  quantity: Schema.Number,
+  receivedQty: Schema.Number,
+  dueOn: Schema.NullOr(IsoDate),
 }) {}
 
 export class KitComponentProgress extends Schema.Class<KitComponentProgress>(
@@ -122,9 +171,17 @@ export class KitComponentProgress extends Schema.Class<KitComponentProgress>(
   onHandQty: Schema.Number,
   /** Still to come off the component's open jobs. */
   toMakeQty: Schema.Number,
-  /** Required less used, on hand and to make; more stock or another job is needed. */
+  /** Bought from a supplier: what stock does not cover needs a purchase order, not a job. */
+  boughtIn: Schema.Boolean,
+  /** Still to come in on purchase orders for the kit job. */
+  onOrderQty: Schema.Number,
+  /**
+   * Required less used, on hand, to make and on order. For a bought-in component, the quantity
+   * to order; for others, more stock or another job is needed. 0 once the kit job is closed.
+   */
   shortQty: Schema.Number,
   jobs: Schema.Array(KitComponentJob),
+  purchases: Schema.Array(KitComponentPurchase),
 }) {}
 
 export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
@@ -147,6 +204,8 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   assemblySteps: Schema.Int,
   /** Standard assembly labour per kit, from the route. */
   labourEach: Schema.Number,
+  /** False when the order said to make (or buy) every component new. */
+  useComponentStock: Schema.Boolean,
   components: Schema.Array(KitComponentProgress),
 }) {}
 
@@ -155,9 +214,11 @@ export const AssembleKitsInput = Schema.Struct({
   woNo: PositiveInt,
   /** Kits assembled. */
   quantity: Positive,
+  /** The operator leading the crew: every booking names its operator (questionnaire P5). */
+  crewLeadCode: Code,
   /**
-   * People on the assembly crew. A crew booking names its crew size where other bookings name
-   * their operator. Labour is costed from the route, not timed.
+   * People on the assembly crew, the lead included. People join and leave it, so their time is
+   * not booked (P10): labour is costed from the route.
    */
   crewSize: PositiveInt,
   /** How the kits are palletised (sum = quantity). Default one pallet. */
@@ -188,7 +249,8 @@ export class KitRpcs extends RpcGroup.make(
   /**
    * Replaces a spec version's components, in order. Like every design change, only on the
    * latest version while it is pending or unapproved and never ordered. A component is
-   * another current spec, not the kit itself and not a kit (kits do not nest). An empty list
+   * another current spec, not the kit itself and not a kit (kits do not nest), or an active
+   * bought-in part. An empty list
    * makes the spec an ordinary product again.
    */
   Rpc.make("setSpecComponents", {
@@ -216,7 +278,7 @@ export class KitRpcs extends RpcGroup.make(
   /**
    * Books kits assembled: issues each component (quantity per kit x kits) to the kit job from
    * the pallets held for it, books the kits against each assembly step on its route as a
-   * crew, and puts the kits into stock on pallets allocated to the kit job, at the
+   * crew under its lead, and puts the kits into stock on pallets allocated to the kit job, at the
    * components' cost plus the standard assembly labour. Refused when a component is short.
    */
   Rpc.make("assembleKits", {

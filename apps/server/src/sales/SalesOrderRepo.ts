@@ -104,7 +104,17 @@ const AMENDMENTS = jsonRows(
           a.wo_no AS "worksOrderNo",
           a.job_quantity_from::float8 AS "jobQuantityFrom",
           a.job_quantity_to::float8 AS "jobQuantityTo",
-          a.job_due_from::text AS "jobDueFrom", a.job_due_to::text AS "jobDueTo", a.note
+          a.job_due_from::text AS "jobDueFrom", a.job_due_to::text AS "jobDueTo", a.note,
+          coalesce((SELECT json_agg(json_build_object(
+                      'kind', c.kind, 'partNo', cp.part_no,
+                      'description', coalesce(nullif(cp.description, ''), cpv.description, ''),
+                      'worksOrderNo', c.wo_no, 'quantityFrom', c.quantity_from::float8,
+                      'quantityTo', c.quantity_to::float8, 'dueFrom', c.due_from::text,
+                      'dueTo', c.due_to::text) ORDER BY c.seq)
+                    FROM sales_order_line_amendment_components c
+                    JOIN parts cp ON cp.id = c.part_id
+                    LEFT JOIN spec_versions cpv ON cpv.id = cp.spec_version_id
+                    WHERE c.amendment_id = a.id), '[]'::json) AS "kitChanges"
    FROM sales_order_line_amendments a
    JOIN sales_order_lines l ON l.id = a.sales_order_line_id
    LEFT JOIN auth_user u ON u.id = a.amended_by

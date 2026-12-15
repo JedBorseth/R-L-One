@@ -633,6 +633,49 @@ export const ConfirmedBoardLine = Schema.Struct({
 });
 export type ConfirmedBoardLine = typeof ConfirmedBoardLine.Type;
 
+/**
+ * A bought-in component an open kit job is short of, with the PO line RL One proposes: the
+ * quantity neither used, held for the kit nor on order for it, from the supplier and at the
+ * cost entered on the kit's spec. Like job board, nothing is ordered until a buyer confirms.
+ */
+export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartProposal")({
+  kitWoNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  kitPartNo: Schema.String,
+  kitDescription: Schema.String,
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Kits on the job, and how many of the part go in each. */
+  kitQuantity: Schema.Number,
+  qtyPerKit: Schema.Number,
+  requiredQty: Schema.Number,
+  /** What to order. */
+  quantity: Schema.Number,
+  /** When it is wanted: the kit job's first planned operation, else its due date. */
+  requiredBy: IsoDate,
+  /** The usual supplier and the cost of one; null when the kit's spec gives none. */
+  supplierCode: Schema.NullOr(Schema.String),
+  unitCost: Schema.NullOr(Schema.Number),
+}) {}
+
+/** A proposed kit part line the buyer confirmed, as reviewed. */
+export const ConfirmedKitPartLine = Schema.Struct({
+  kitWoNo: Schema.Int,
+  partId: RowId,
+  supplierCode: AccountCode,
+  /** May be rounded up to what the supplier sells; what the kits leave over becomes free stock. */
+  quantity: Positive,
+  /** Each; defaults to the proposal's unit cost, and is needed when it has none. */
+  price: Schema.optionalKey(NonNegative),
+  /** Defaults to the proposal's required-by date. */
+  dueOn: Schema.optionalKey(IsoDate),
+});
+export type ConfirmedKitPartLine = typeof ConfirmedKitPartLine.Type;
+
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrders", {
@@ -915,6 +958,25 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("raiseJobBoardPurchaseOrders", {
     payload: {
       lines: Schema.Array(ConfirmedBoardLine).pipe(Schema.check(Schema.isMinLength(1))),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: Schema.Array(PurchaseOrder),
+    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+  }),
+  /** Bought-in components open kit jobs are short of, each with a proposed PO line. */
+  Rpc.make("listKitPartProposals", {
+    payload: {},
+    success: Schema.Array(KitPartProposal),
+  }),
+  /**
+   * Raises the POs for the kit parts a buyer confirmed, in the bought-in category: one per
+   * supplier, with bought-in specs (stocked-product POs) apart from other parts (sundry POs).
+   * Each line is for its kit job, so goods-in holds what arrives for the kit. Refuses a part
+   * the kit is no longer short of.
+   */
+  Rpc.make("raiseKitPartPurchaseOrders", {
+    payload: {
+      lines: Schema.Array(ConfirmedKitPartLine).pipe(Schema.check(Schema.isMinLength(1))),
       notes: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(PurchaseOrder),

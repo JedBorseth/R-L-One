@@ -169,6 +169,31 @@ export const RepriceSource = Schema.Literals(["spec_break", "customer_price"]);
 export type RepriceSource = typeof RepriceSource.Type;
 
 /**
+ * What amending a kit line does to one of its components (docs/orderline-departures.md,
+ * "Kits"):
+ *
+ * - `job`: its component job is resized (to 0: cancelled), re-dated, or both;
+ * - `new_job`: another component job is raised for the extra, when none is left to enlarge;
+ * - `stock`: how much of it is held for the kit, from stock or made by its jobs;
+ * - `to_order`: how much of a bought-in part has still to be ordered.
+ */
+export const KitComponentChangeKind = Schema.Literals(["job", "new_job", "stock", "to_order"]);
+export type KitComponentChangeKind = typeof KitComponentChangeKind.Type;
+
+export class KitComponentChange extends Schema.Class<KitComponentChange>("KitComponentChange")({
+  kind: KitComponentChangeKind,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The component job; null for stock and parts to order, and for a job not raised yet. */
+  worksOrderNo: Schema.NullOr(Schema.Int),
+  quantityFrom: Schema.Number,
+  quantityTo: Schema.Number,
+  /** A job's due date before and after; both null when it does not move. */
+  dueFrom: Schema.NullOr(IsoDate),
+  dueTo: Schema.NullOr(IsoDate),
+}) {}
+
+/**
  * One change to an order line's quantity, due date or price: who made it, the values before
  * and after, the options chosen and what happened to the line's works order.
  */
@@ -200,6 +225,8 @@ export class SalesOrderLineAmendment extends Schema.Class<SalesOrderLineAmendmen
   /** The job's due date before and after; both null when it did not move. */
   jobDueFrom: Schema.NullOr(IsoDate),
   jobDueTo: Schema.NullOr(IsoDate),
+  /** A kit line: what happened to its components. */
+  kitChanges: Schema.Array(KitComponentChange),
   note: Schema.String,
 }) {}
 
@@ -237,12 +264,17 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   jobStatus: Schema.NullOr(Schema.String),
   jobQuantity: Schema.NullOr(Schema.Number),
   jobDueOn: Schema.NullOr(IsoDate),
-  /** The job's quantity can change: it is open with no bookings, receipts or material issued. */
+  /**
+   * The job's quantity can change: it is open with no bookings, receipts or material issued,
+   * and for a kit, no started component job would make more than the kits need.
+   */
   jobQuantityCanFollow: Schema.Boolean,
   /** The job's due date can move: it is open or in progress. */
   jobDueCanFollow: Schema.Boolean,
   /** Why the job cannot follow, or what to check if it does (a board PO raised for it). */
   jobNotes: Schema.Array(Schema.String),
+  /** A kit line: what its components would do if the job's quantity and due date followed. */
+  kitChanges: Schema.Array(KitComponentChange),
 }) {}
 
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
@@ -398,7 +430,8 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /**
    * A kit: allocate free stock of each component to the kit job before raising component
-   * jobs for the rest (default true). False makes every component new.
+   * jobs (or proposing purchase orders) for the rest (default true). False makes every
+   * component new, and later amendments of the line too.
    */
   useComponentStock: Schema.optionalKey(Schema.Boolean),
 });
@@ -422,7 +455,8 @@ export const AddOrderLineInput = Schema.Struct({
   createWorksOrder: Schema.optionalKey(Schema.Boolean),
   /**
    * A kit: allocate free stock of each component to the kit job before raising component
-   * jobs for the rest (default true). False makes every component new.
+   * jobs (or proposing purchase orders) for the rest (default true). False makes every
+   * component new, and later amendments of the line too.
    */
   useComponentStock: Schema.optionalKey(Schema.Boolean),
 });
@@ -487,9 +521,11 @@ export const AmendOrderLineInput = Schema.Struct({
   /**
    * Change the works order's quantity to the new line quantity (default true). Refused when
    * the job has bookings, receipts or material issued: untick it to leave the job as it is.
+   * A kit's component jobs and the stock held for it follow the kit job; also refused when a
+   * started component job would then make more than the kits need.
    */
   adjustJobQuantity: Schema.optionalKey(Schema.Boolean),
-  /** Move the works order's due date with the line's (default true). */
+  /** Move the works order's due date, and a kit's component jobs', with the line's (default true). */
   moveJobDue: Schema.optionalKey(Schema.Boolean),
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),

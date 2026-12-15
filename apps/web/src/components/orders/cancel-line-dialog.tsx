@@ -16,7 +16,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
+import { kitsKey } from "@/rpc/kits";
 import { cancelOrderLineAtom, salesOrdersKey } from "@/rpc/orders";
+import { purchasingKey } from "@/rpc/purchasing";
 import { specsKey } from "@/rpc/specs";
 
 /** Confirm, then cancel one order line (and its unstarted works order). */
@@ -36,7 +38,7 @@ export function CancelLineDialog({
     setPending(true);
     const exit = await cancel({
       payload: { lineId: line.id },
-      reactivityKeys: [salesOrdersKey, specsKey],
+      reactivityKeys: [salesOrdersKey, specsKey, kitsKey, purchasingKey],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {

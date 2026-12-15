@@ -5,6 +5,7 @@ import {
   InvalidState,
   KitComponentJob,
   KitComponentProgress,
+  KitComponentPurchase,
   KitCostBreak,
   KitProgress,
   KitUse,
@@ -21,7 +22,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
-import { costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
+import { componentsFor, costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
+import {
+  HELD_QTY,
+  ON_ORDER_QTY,
+  PURCHASE_LINES,
+  TO_MAKE_QTY,
+  USED_QTY,
+} from "../production/kitRows.ts";
 import { receiptReference } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -74,6 +82,16 @@ const CandidateRow = Schema.Struct({
   isKit: Schema.Boolean,
 });
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(CandidateRow));
+const PartCandidateRow = Schema.Struct({
+  id: Schema.Int,
+  partNo: Schema.String,
+  kind: Schema.String,
+  active: Schema.Boolean,
+});
+const decodePartCandidates = Schema.decodeUnknownEffect(Schema.Array(PartCandidateRow));
+const decodeSuppliers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, inactive: Schema.Boolean })),
+);
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
 const JobRef = Schema.Struct({
@@ -92,6 +110,7 @@ const decodeKitRows = Schema.decodeUnknownEffect(Schema.Array(KitRow));
 const ComponentProgressRow = Schema.Struct({
   ...KitComponentProgress.fields,
   jobs: Schema.Array(KitComponentJob),
+  purchases: Schema.Array(KitComponentPurchase),
 });
 const decodeJsonComponentProgress = decodeJsonRows(ComponentProgressRow);
 
@@ -129,28 +148,14 @@ const JOB_STEPS = `
             FROM job_operations o JOIN machines m ON m.code = o.machine_code
             WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL), '[]'::json)`;
 
-/** Pallets of component part `k.part_id` held for kit job `w`, still holding stock. */
-const HELD_PALLETS = `
-  pallets pl
-  WHERE pl.part_id = k.part_id AND pl.quantity > 0
-    AND (pl.works_order_no = w.wo_no
-         OR pl.works_order_no IN (SELECT cw.wo_no FROM works_orders cw
-                                  WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id))`;
-
 /** A kit job `w`'s components with their progress, as JSON. */
 const COMPONENT_PROGRESS = jsonRows(
   `SELECT k.seq, k.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
           coalesce(nullif(p.description, ''), v.description, '') AS description,
           k.qty_per_kit::float8 AS "qtyPerKit",
           (w.quantity * k.qty_per_kit)::float8 AS "requiredQty",
-          coalesce((SELECT sum(i.quantity) FROM material_issues i
-                    WHERE i.wo_no = w.wo_no AND i.part_id = k.part_id), 0)::float8 AS "usedQty",
-          coalesce((SELECT sum(pl.quantity) FROM ${HELD_PALLETS}), 0)::float8 AS "onHandQty",
-          coalesce((SELECT sum(greatest(cw.quantity - coalesce(
-                      (SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = cw.wo_no), 0), 0))
-                    FROM works_orders cw
-                    WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id
-                      AND cw.status IN ('open', 'in_progress')), 0)::float8 AS "toMakeQty",
+          ${USED_QTY} AS "usedQty", ${HELD_QTY} AS "onHandQty", ${TO_MAKE_QTY} AS "toMakeQty",
+          k.bought_in AS "boughtIn", ${ON_ORDER_QTY} AS "onOrderQty",
           0::float8 AS "shortQty",
           coalesce((SELECT json_agg(json_build_object(
                       'woNo', cw.wo_no, 'status', cw.status, 'quantity', cw.quantity::float8,
@@ -158,7 +163,14 @@ const COMPONENT_PROGRESS = jsonRows(
                                                     WHERE r.wo_no = cw.wo_no), 0)::float8,
                       'dueOn', cw.due_on::text) ORDER BY cw.wo_no)
                     FROM works_orders cw
-                    WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id), '[]'::json) AS jobs
+                    WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id), '[]'::json) AS jobs,
+          coalesce((SELECT json_agg(json_build_object(
+                      'poNo', pol.po_no, 'lineNo', pol.line_no, 'status', pol.status,
+                      'supplierCode', (SELECT po.supplier_code FROM purchase_orders po
+                                       WHERE po.po_no = pol.po_no),
+                      'quantity', pol.quantity::float8, 'receivedQty', pol.received_qty::float8,
+                      'dueOn', pol.due_on::text) ORDER BY pol.po_no, pol.line_no)
+                    FROM ${PURCHASE_LINES}), '[]'::json) AS purchases
    FROM kit_job_components k
    JOIN parts p ON p.id = k.part_id
    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
@@ -226,16 +238,26 @@ export class KitRepo extends Context.Service<
 
         const rows = yield* sql`
           SELECT c.seq, cs.spec_no AS "specNo", cv.version_no AS "versionNo", cv.status,
-                 cv.customer_ref AS "customerRef", cv.description,
+                 bp.id AS "partId",
+                 coalesce(bp.part_no, cs.spec_no || '.' || lpad(cv.version_no::text, 3, '0'))
+                   AS "partNo",
+                 (bp.id IS NOT NULL OR coalesce(cv.bought_in, false)) AS "boughtIn",
+                 c.supplier_code AS "supplierCode", su.name AS "supplierName",
+                 c.unit_cost::float8 AS "unitCost",
+                 coalesce(cv.customer_ref, '') AS "customerRef",
+                 coalesce(bp.description, cv.description, '') AS description,
                  c.qty_per_kit::float8 AS "qtyPerKit", c.notes,
                  coalesce((SELECT sum(pl.quantity) FROM parts pp
                            JOIN pallets pl ON pl.part_id = pp.id
-                           WHERE pp.spec_version_id = cv.id AND pl.works_order_no IS NULL
+                           WHERE (pp.spec_version_id = cv.id OR pp.id = bp.id)
+                             AND pl.works_order_no IS NULL
                              AND pl.quantity > 0), 0)::float8 AS "freeStockQty",
                  ${sql.literal(COSTED_BREAKS)} AS breaks
           FROM spec_components c
-          JOIN specs cs ON cs.id = c.component_spec_id
-          JOIN spec_versions cv ON cv.spec_id = cs.id AND cv.version_no = cs.latest_version
+          LEFT JOIN specs cs ON cs.id = c.component_spec_id
+          LEFT JOIN spec_versions cv ON cv.spec_id = cs.id AND cv.version_no = cs.latest_version
+          LEFT JOIN parts bp ON bp.id = c.component_part_id
+          LEFT JOIN suppliers su ON su.code = c.supplier_code
           WHERE c.spec_version_id = ${version.versionId}
           ORDER BY c.seq
         `.pipe(Effect.flatMap(decodeComponents), Effect.orDie);
@@ -258,10 +280,17 @@ export class KitRepo extends Context.Service<
               : DEFAULT_KIT_QUANTITIES;
         const costs = quantities.map((quantity) => {
           let componentsEach = 0;
-          const uncosted: Array<number> = [];
+          const uncostedSpecNos: Array<number> = [];
+          const uncostedPartNos: Array<string> = [];
           for (const row of rows) {
-            const each = costEachAt(row.breaks, Math.ceil(quantity * row.qtyPerKit));
-            if (each === null) uncosted.push(row.specNo);
+            const each =
+              row.specNo === null
+                ? row.unitCost
+                : costEachAt(row.breaks, componentsFor(quantity, row.qtyPerKit));
+            if (each === null) {
+              if (row.specNo === null) uncostedPartNos.push(row.partNo);
+              else uncostedSpecNos.push(row.specNo);
+            }
             componentsEach += (each ?? 0) * row.qtyPerKit;
           }
           const labour = labourEach(version.route, quantity);
@@ -270,7 +299,8 @@ export class KitRepo extends Context.Service<
             componentsEach: round4(componentsEach),
             labourEach: round4(labour),
             totalEach: round4(componentsEach + labour),
-            uncostedSpecNos: uncosted,
+            uncostedSpecNos,
+            uncostedPartNos,
           });
         });
 
@@ -289,8 +319,16 @@ export class KitRepo extends Context.Service<
       ) {
         const versionNo = yield* Effect.gen(function* () {
           const found = yield* specs.findEditable(ref);
-          const specNos = components.map((c) => c.componentSpecNo);
-          if (new Set(specNos).size !== specNos.length) {
+          const specNos = components.flatMap((c) =>
+            "componentSpecNo" in c ? [c.componentSpecNo] : [],
+          );
+          const partIds = components.flatMap((c) =>
+            "componentPartId" in c ? [c.componentPartId] : [],
+          );
+          if (
+            new Set(specNos).size !== specNos.length ||
+            new Set(partIds).size !== partIds.length
+          ) {
             return yield* new ValidationFailed({ message: "a component is listed twice" });
           }
           if (specNos.includes(ref.specNo)) {
@@ -321,31 +359,75 @@ export class KitRepo extends Context.Service<
                   WHERE s.spec_no IN ${sql.in(specNos)}
                 `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
           const bySpecNo = new Map(candidates.map((c) => [c.specNo, c]));
+          const parts =
+            partIds.length === 0
+              ? []
+              : yield* sql`
+                  SELECT id, part_no AS "partNo", kind, active FROM parts
+                  WHERE id IN ${sql.in(partIds)}
+                `.pipe(Effect.flatMap(decodePartCandidates), Effect.orDie);
+          const partById = new Map(parts.map((p) => [p.id, p]));
+          const supplierCodes = components.flatMap((c) =>
+            "componentPartId" in c && c.supplierCode !== undefined ? [c.supplierCode] : [],
+          );
+          const suppliers =
+            supplierCodes.length === 0
+              ? []
+              : yield* sql`
+                  SELECT code, inactive FROM suppliers WHERE code IN ${sql.in(supplierCodes)}
+                `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+          const refuse = (message: string) => Effect.fail(new ValidationFailed({ message }));
+
           const rows = [];
           for (const [index, component] of components.entries()) {
-            const candidate = bySpecNo.get(component.componentSpecNo);
-            if (!candidate) {
-              return yield* new ValidationFailed({
-                message: `spec ${component.componentSpecNo} does not exist`,
-              });
-            }
-            if (candidate.archived || candidate.status === "dead") {
-              return yield* new ValidationFailed({
-                message: `spec ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
-              });
-            }
-            if (candidate.isKit) {
-              return yield* new ValidationFailed({
-                message: `spec ${candidate.specNo} is itself a kit; kits do not nest`,
-              });
-            }
-            rows.push({
+            const row = {
               spec_version_id: found.versionId,
               seq: index + 1,
-              component_spec_id: candidate.specId,
+              component_spec_id: null as number | null,
+              component_part_id: null as number | null,
+              supplier_code: null as string | null,
+              unit_cost: null as number | null,
               qty_per_kit: component.qtyPerKit,
               notes: component.notes ?? "",
-            });
+            };
+            rows.push(row);
+            if ("componentPartId" in component) {
+              const part = partById.get(component.componentPartId);
+              if (!part) return yield* refuse(`part ${component.componentPartId} does not exist`);
+              if (part.kind !== "other") {
+                return yield* refuse(
+                  part.kind === "finished"
+                    ? `part ${part.partNo} is a spec: list the spec instead`
+                    : `part ${part.partNo} is board, not a bought-in part`,
+                );
+              }
+              if (!part.active) return yield* refuse(`part ${part.partNo} is inactive`);
+              if (component.supplierCode !== undefined) {
+                const supplier = suppliers.find((s) => s.code === component.supplierCode);
+                if (!supplier || supplier.inactive) {
+                  return yield* refuse(
+                    `supplier ${component.supplierCode} ${supplier ? "is inactive" : "does not exist"}`,
+                  );
+                }
+                row.supplier_code = supplier.code;
+              }
+              row.component_part_id = part.id;
+              row.unit_cost = component.unitCost ?? null;
+              continue;
+            }
+            const candidate = bySpecNo.get(component.componentSpecNo);
+            if (!candidate) {
+              return yield* refuse(`spec ${component.componentSpecNo} does not exist`);
+            }
+            if (candidate.archived || candidate.status === "dead") {
+              return yield* refuse(
+                `spec ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
+              );
+            }
+            if (candidate.isKit) {
+              return yield* refuse(`spec ${candidate.specNo} is itself a kit; kits do not nest`);
+            }
+            row.component_spec_id = candidate.specId;
           }
           yield* sql`DELETE FROM spec_components WHERE spec_version_id = ${found.versionId}`;
           if (rows.length > 0) {
@@ -385,6 +467,8 @@ export class KitRepo extends Context.Service<
                   WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL)::int
                    AS "assemblySteps",
                  0::float8 AS "labourEach",
+                 coalesce((SELECT bool_and(k.use_stock) FROM kit_job_components k
+                           WHERE k.kit_wo_no = w.wo_no), true) AS "useComponentStock",
                  ${sql.literal(JOB_STEPS)} AS steps,
                  ${sql.literal(COMPONENT_PROGRESS)} AS components
           FROM works_orders w
@@ -395,11 +479,23 @@ export class KitRepo extends Context.Service<
           WHERE w.wo_no = ${kitWoNo}
         `.pipe(Effect.flatMap(decodeKitRows), Effect.orDie);
         const kit = row!;
+        const open = kit.status === "open" || kit.status === "in_progress";
         const components = (yield* decodeJsonComponentProgress(kit.components)).map(
           (c) =>
             new KitComponentProgress({
               ...c,
-              shortQty: round2(Math.max(c.requiredQty - c.usedQty - c.onHandQty - c.toMakeQty, 0)),
+              shortQty: open
+                ? round2(
+                    Math.max(
+                      componentsFor(kit.quantity, c.qtyPerKit) -
+                        c.usedQty -
+                        c.onHandQty -
+                        c.toMakeQty -
+                        c.onOrderQty,
+                      0,
+                    ),
+                  )
+                : 0,
             }),
         );
         const outstanding = Math.max(kit.quantity - kit.assembledQty, 0);
@@ -463,6 +559,8 @@ export class KitRepo extends Context.Service<
           if (kit.status === "complete" || kit.status === "cancelled") {
             return yield* kitState(`works order is ${kit.status}`);
           }
+          // Every booking names its operator (P5): for a crew, the one leading it.
+          yield* references.check("crewLeadCode", "operator", input.crewLeadCode);
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
           for (const [index, pallet] of pallets.entries()) {
             yield* references.check(
@@ -534,7 +632,8 @@ export class KitRepo extends Context.Service<
             }
           }
 
-          // The assembly steps, booked as a crew: kits done, not hours per operator (P10).
+          // The assembly steps, booked as a crew under its lead: kits done, not hours per
+          // operator (P10).
           const operations = yield* sql`
             SELECT o.id, o.completed_at IS NOT NULL AS complete,
                    o.setup_minutes::float8 AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
@@ -550,6 +649,7 @@ export class KitRepo extends Context.Service<
               INSERT INTO production_bookings ${sql.insert({
                 job_operation_id: operation.id,
                 good_qty: input.quantity,
+                operator_code: input.crewLeadCode,
                 crew_size: input.crewSize,
                 booked_at: assembledAt,
                 notes: input.notes ?? "",
@@ -572,6 +672,8 @@ export class KitRepo extends Context.Service<
               quantity: input.quantity,
               unit_cost: unitCost,
               received_at: assembledAt,
+              operator_code: input.crewLeadCode,
+              crew_size: input.crewSize,
               notes: input.notes ?? "",
               idempotency_key: input.idempotencyKey ?? null,
               created_by: createdBy,
