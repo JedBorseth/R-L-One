@@ -174,6 +174,61 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
     }),
   );
 
+  it.effect("posts against stock now, and waits for moved lines to be confirmed", () =>
+    Effect.gen(function* () {
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const client = yield* RpcTest.makeClient(StocktakeRpcs);
+      const where = yield* location();
+      const part = yield* stock.createPart({ kind: "other", partNo: zz("M"), sheetCost: 1 });
+      const still = yield* stock.createPart({ kind: "other", partNo: zz("S"), sheetCost: 1 });
+      const pallets = [];
+      for (const p of [part, still]) {
+        pallets.push(
+          yield* stock.adjustStock({
+            partId: p.id,
+            quantityDelta: 100,
+            reasonText: "opening",
+            locationCode: where,
+          }),
+        );
+      }
+      const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+      const line = take.lines.find((l) => l.partId === part.id)!;
+
+      // Book 100; 40 goes out during the count, and the recount finds the 60 left.
+      yield* stock.adjustStock({
+        partId: part.id,
+        palletId: pallets[0]!.id,
+        quantityDelta: -40,
+        reasonText: "despatched",
+      });
+      const counted = yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        lineId: line.id,
+        quantity: 60,
+      });
+      expect(counted.line).toMatchObject({ bookQty: 100, currentQty: 60, variance: 0 });
+      yield* client.recordStocktakeCount({
+        stocktakeId: take.id,
+        code: still.partNo,
+        quantity: 98,
+      });
+
+      // The moved line has to be confirmed before anything posts.
+      const refused = yield* client.postStocktake({ id: take.id }).pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      expect(refused.message).toContain(`${part.partNo} at ${where}`);
+      expect((yield* client.getStocktake({ id: take.id })).status).toBe("counting");
+
+      const posted = yield* client.postStocktake({ id: take.id, confirmMoved: true });
+      expect(posted.lines.find((l) => l.partId === part.id)?.postedDelta).toBe(0);
+      expect(posted.lines.find((l) => l.partId === still.id)?.postedDelta).toBe(-2);
+      // 60 counted is 60 in stock, not another 40 off.
+      expect((yield* stock.getPart({ id: part.id })).physical).toBe(60);
+      expect((yield* stock.getPart({ id: still.id })).physical).toBe(98);
+    }),
+  );
+
   it.effect("imports counts, asks for a location, zeroes uncounted lines and cancels", () =>
     Effect.gen(function* () {
       const stock = yield* RpcTest.makeClient(StockRpcs);

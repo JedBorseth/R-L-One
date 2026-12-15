@@ -39,7 +39,12 @@ export const DespatchableLine = Schema.Struct({
   customerName: Schema.String,
   /** The line's customer PO, or the order's when the line has none. */
   customerPo: Schema.String,
+  /** Where the order delivers; null for the account's own address. */
   deliveryAddressId: Schema.NullOr(RowId),
+  /** The delivery address's name ("" when it has none); null for the account's own address. */
+  deliveryAddressName: Schema.NullOr(Schema.String),
+  deliveryAddressNumber: Schema.NullOr(Schema.Int),
+  deliveryAddressCity: Schema.NullOr(Schema.String),
   partId: RowId,
   partNo: Schema.String,
   description: Schema.String,
@@ -105,6 +110,11 @@ export type DespatchLineInput = typeof DespatchLineInput.Type;
 
 export const CreateDespatchPayload = Schema.Struct({
   customerCode: AccountCode,
+  /**
+   * Where the goods go. Defaults to the lines' delivery address: every line's order must
+   * deliver to the same address (or all to the account's own), and when they deliver to one
+   * this must be it.
+   */
   deliveryAddressId: Schema.optionalKey(RowId),
   /** Defaults to today. Also the invoice date. */
   despatchDate: Schema.optionalKey(IsoDate),
@@ -113,6 +123,7 @@ export const CreateDespatchPayload = Schema.Struct({
   /**
    * Print the despatch note blind: without RL Packaging's name, logo or address, for goods
    * shipped on the customer's behalf. Default false; `setDespatchBlind` changes it later.
+   * Needs a delivery address with a name: a blind note never names the customer.
    */
   blind: Schema.optionalKey(Schema.Boolean),
   /** The consignment's gross and net weight (lb) and volume (ft³), printed on the invoice. */

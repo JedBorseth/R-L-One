@@ -28,6 +28,8 @@ export interface ReadyRow {
   readonly partNo: string;
   readonly description: string;
   readonly customerPo: string;
+  /** Where the order delivers: the delivery address, or "Account address". */
+  readonly deliverTo: string;
   readonly dueOn: string;
   readonly dueBucket: DueBucket;
   readonly outstanding: number;
@@ -75,6 +77,7 @@ export function buildReadyRows(
       partNo: line.partNo,
       description: line.description,
       customerPo: line.customerPo,
+      deliverTo: deliverToLabel(line),
       dueOn: line.dueOn,
       dueBucket: days < 0 ? "late" : days <= 7 ? "week" : "later",
       outstanding: line.outstanding,
@@ -85,6 +88,17 @@ export function buildReadyRows(
     };
   });
 }
+
+/** A line's delivery address as one short label: "ZZ Yard · Othertown", "Address 2". */
+export const deliverToLabel = (line: DespatchableLine): string => {
+  if (line.deliveryAddressId === null) return "Account address";
+  const name = line.deliveryAddressName?.trim() || `Address ${line.deliveryAddressNumber ?? ""}`;
+  return [name.trim(), line.deliveryAddressCity?.trim()].filter(Boolean).join(" · ");
+};
+
+/** Whether lines going to this line's address can be despatched blind: a named delivery address. */
+export const canShipBlind = (line: DespatchableLine): boolean =>
+  line.deliveryAddressId !== null && (line.deliveryAddressName?.trim() ?? "") !== "";
 
 export const despatchStatusTones: Record<DespatchStatus, Tone> = {
   confirmed: "success",

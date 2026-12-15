@@ -100,14 +100,25 @@ function DespatchSkeleton() {
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* Selection: one customer per despatch note                                                    */
+/* Selection: one customer and one delivery address per despatch note                           */
 /* -------------------------------------------------------------------------------------------- */
 
 interface Selection {
   readonly selected: ReadonlySet<string>;
-  readonly customerCode: string | null;
+  /** The first selected row: the others must share its customer and delivery address. */
+  readonly anchor: ReadyRow | null;
   readonly toggle: (row: ReadyRow) => void;
 }
+
+/** Why `row` cannot join the selection anchored on `anchor`, if it cannot. */
+const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null => {
+  if (!anchor) return null;
+  if (anchor.customerCode !== row.customerCode) return "One customer per despatch note";
+  if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
+    return `One delivery address per despatch note: these lines go to ${anchor.deliverTo}`;
+  }
+  return null;
+};
 
 const SelectionContext = createContext<Selection | null>(null);
 
@@ -115,7 +126,8 @@ function SelectCell({ row }: { readonly row: ReadyRow }) {
   const selection = useContext(SelectionContext);
   if (!selection) return null;
   const checked = selection.selected.has(row.id);
-  const blocked = selection.customerCode !== null && selection.customerCode !== row.customerCode;
+  const reason = blockedReason(selection.anchor, row);
+  const blocked = reason !== null;
   const box = (
     <Checkbox
       checked={checked}
@@ -131,7 +143,7 @@ function SelectCell({ row }: { readonly row: ReadyRow }) {
       <TooltipTrigger asChild>
         <span className="inline-flex">{box}</span>
       </TooltipTrigger>
-      <TooltipContent>One customer per despatch note</TooltipContent>
+      <TooltipContent>{reason}</TooltipContent>
     </Tooltip>
   );
 }
@@ -201,6 +213,22 @@ const readyColumns = readyHelper.columns([
         <span className="text-muted-foreground/60">—</span>
       ),
     meta: { label: "Customer PO" },
+  }),
+  readyHelper.accessor("deliverTo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
+    cell: (info) => (
+      <span
+        className={cn(
+          "block max-w-[14rem] truncate",
+          info.row.original.line.deliveryAddressId === null && "text-muted-foreground",
+        )}
+        title={info.getValue()}
+      >
+        {info.getValue()}
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Deliver to", facet: {} },
   }),
   readyHelper.accessor("dueBucket", {
     id: "due",
@@ -395,12 +423,12 @@ function DespatchScreen() {
 
   // Drop selections for lines that are no longer ready (shipped, or the stock went).
   const selectedRows = readyRows?.filter((r) => selected.has(r.id)) ?? [];
-  const selectedCustomer = selectedRows[0]?.customerCode ?? null;
+  const anchor = selectedRows[0] ?? null;
 
   const selection = useMemo<Selection>(
     () => ({
       selected,
-      customerCode: selectedCustomer,
+      anchor,
       toggle: (row) =>
         setSelected((prev) => {
           const next = new Set(prev);
@@ -415,7 +443,7 @@ function DespatchScreen() {
           return next;
         }),
     }),
-    [selected, selectedCustomer, readyRows],
+    [selected, anchor, readyRows],
   );
 
   const showBar = canDespatch && selectedRows.length > 0 && tab === "ready";
@@ -449,8 +477,7 @@ function DespatchScreen() {
                     table={readyTable}
                     onRowClick={(row) => {
                       if (!canDespatch || row.original.shipQty <= 0) return;
-                      if (selectedCustomer && selectedCustomer !== row.original.customerCode)
-                        return;
+                      if (blockedReason(anchor, row.original) !== null) return;
                       selection.toggle(row.original);
                     }}
                     emptyState={
@@ -554,6 +581,7 @@ function SelectionBar({
         </span>
         <span className="text-muted-foreground hidden sm:inline">
           {first?.customerName}
+          {first && <> · {first.deliverTo}</>}
           {prices && <> · {formatMoney(value)}</>}
         </span>
         <Button variant="ghost" size="sm" onClick={onClear} aria-label="Clear selection">

@@ -24,7 +24,7 @@ import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { createDespatchAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
-import type { ReadyRow } from "./model";
+import { canShipBlind, type ReadyRow } from "./model";
 
 const CreateDespatchForm = Schema.Struct({
   despatchDate: Schema.String.check(
@@ -35,8 +35,10 @@ const CreateDespatchForm = Schema.Struct({
 });
 
 /**
- * Confirms and creates one despatch note for the selected lines of one customer. The
- * server raises the invoice in the same transaction, so this asks before it submits.
+ * Confirms and creates one despatch note for the selected lines of one customer going to one
+ * delivery address (the despatch screen only lets staff pick such lines; the server refuses
+ * a mix). The server raises the invoice in the same transaction, so this asks before it
+ * submits.
  *
  * A line may ship more than is outstanding, up to the over/under % of its order quantity
  * (`maxQuantity`); the server refuses more with `OverShipment`.
@@ -82,8 +84,10 @@ function CreateDespatchBody({
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const first = rows[0];
-  const addresses = new Set(rows.map((r) => r.line.deliveryAddressId));
-  const sharedAddress = addresses.size === 1 ? first?.line.deliveryAddressId : null;
+  const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
+  const deliveryAddressId = first?.line.deliveryAddressId ?? null;
+  // A blind note names only the consignee, so it needs a delivery address with a name.
+  const blindAllowed = first !== undefined && canShipBlind(first.line);
 
   const form = useAppForm({
     defaultValues: {
@@ -110,6 +114,10 @@ function CreateDespatchBody({
     onSubmit: async ({ value }) => {
       setServerError(null);
       if (!first) return;
+      if (mixedAddresses) {
+        setServerError("These lines go to different delivery addresses: despatch them separately.");
+        return;
+      }
       const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
       if (overLimit) {
         setServerError(overLimitMessage(overLimit));
@@ -127,13 +135,13 @@ function CreateDespatchBody({
           customerCode: first.customerCode,
           despatchDate: value.despatchDate as IsoDate,
           idempotencyKey,
-          ...(blind ? { blind: true } : {}),
+          ...(blind && blindAllowed ? { blind: true } : {}),
           lines: rows.map((r, i) => ({
             salesOrderLineId: r.line.salesOrderLineId,
             quantity: value.quantities[i] ?? 0,
             ...(r.line.callOffId === null ? {} : { callOffId: r.line.callOffId }),
           })),
-          ...(sharedAddress ? { deliveryAddressId: sharedAddress } : {}),
+          ...(deliveryAddressId !== null ? { deliveryAddressId } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
           ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
           ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
@@ -167,7 +175,8 @@ function CreateDespatchBody({
         <DialogDescription>
           {rows.length} {rows.length === 1 ? "line" : "lines"} for{" "}
           <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
-          <span className="font-mono text-xs">{first?.customerCode}</span>
+          <span className="font-mono text-xs">{first?.customerCode}</span>, to{" "}
+          <span className="text-foreground">{first?.deliverTo}</span>
         </DialogDescription>
       </DialogHeader>
 
@@ -260,10 +269,22 @@ function CreateDespatchBody({
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
-        <Label className="text-sm font-normal">
-          <Checkbox checked={blind} onCheckedChange={(v) => setBlind(v === true)} />
-          Blind despatch note (no RL Packaging name, logo or address)
-        </Label>
+        <div className="grid gap-1">
+          <Label className="text-sm font-normal">
+            <Checkbox
+              checked={blind && blindAllowed}
+              disabled={!blindAllowed}
+              onCheckedChange={(v) => setBlind(v === true)}
+            />
+            Blind despatch note (no RL Packaging name, logo or address)
+          </Label>
+          {!blindAllowed && (
+            <p className="text-muted-foreground text-xs">
+              Only for an order delivered to a named delivery address: a blind note never shows the
+              customer's own name or address.
+            </p>
+          )}
+        </div>
 
         <form.Subscribe selector={(s) => s.values.quantities}>
           {(quantities) => {

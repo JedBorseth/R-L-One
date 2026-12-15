@@ -763,7 +763,10 @@ export type ReverseMaterialIssueInput = typeof ReverseMaterialIssueInput.Type;
 
 export const CompleteOperationInput = Schema.Struct({
   operationId: RowId,
-  /** `false` reopens the operation. Default true. */
+  /**
+   * `false` reopens the operation. Default true. Ticking the job's last operation complete
+   * completes the job and ticks every operation, as booking it complete does.
+   */
   complete: Schema.optionalKey(Schema.Boolean),
 });
 export type CompleteOperationInput = typeof CompleteOperationInput.Type;

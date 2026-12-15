@@ -314,8 +314,9 @@ function StocktakeView({
           {counting && moved > 0 && (
             <p className="text-sm text-amber-700 dark:text-amber-300">
               Stock moved on {qty(moved)} {moved === 1 ? "line" : "lines"} since the list was
-              frozen. Posting changes stock by counted − book, so recount those lines or leave the
-              stock alone until the count is posted.
+              frozen. Posting sets stock to the count from the stock there now, so a count taken
+              before the movement would undo it: recount those lines, and confirm them when you
+              post.
             </p>
           )}
         </div>
@@ -383,15 +384,25 @@ function PostDialog({
   const post = useAtomSet(postStocktakeAtom, { mode: "promiseExit" });
   const showCosts = useAccess().can("costs.view");
   const [zeroUncounted, setZeroUncounted] = useState(false);
+  const [confirmMoved, setConfirmMoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const uncounted = stocktake.lineCount - stocktake.countedLines;
+  // Lines that will post and whose stock moved since the freeze.
+  const moved = stocktake.lines.filter(
+    (l) => (l.countedQty !== null || zeroUncounted) && lineFilters.moved(l),
+  );
+  const zeroed = stocktake.lines.filter((l) => l.countedQty === null && l.currentQty !== 0);
 
   const submit = async () => {
     setError(null);
     setSaving(true);
     const exit = await post({
-      payload: { id: stocktake.id, ...(zeroUncounted ? { zeroUncounted: true } : {}) },
+      payload: {
+        id: stocktake.id,
+        ...(zeroUncounted ? { zeroUncounted: true } : {}),
+        ...(moved.length > 0 && confirmMoved ? { confirmMoved: true } : {}),
+      },
       reactivityKeys: stocktakeAndStockKeys,
     });
     setSaving(false);
@@ -412,15 +423,16 @@ function PostDialog({
         <DialogHeader>
           <DialogTitle>Post adjustments</DialogTitle>
           <DialogDescription>
-            Changes stock on every counted line by counted − book, as stocktake movements in the
-            stock audit. This cannot be undone; a later stocktake or adjustment corrects it.
+            Sets stock on every counted line to its count, from the stock there now, as stocktake
+            movements in the stock audit. This cannot be undone; a later stocktake or adjustment
+            corrects it.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <p>
             {qty(stocktake.varianceLines)}{" "}
-            {stocktake.varianceLines === 1 ? "line differs" : "lines differ"} from the book
-            {showCosts ? `, worth ${money(stocktake.varianceValue)}` : ""}.
+            {stocktake.varianceLines === 1 ? "line differs" : "lines differ"} from the stock there
+            now{showCosts ? `, worth ${money(stocktake.varianceValue)}` : ""}.
           </p>
           {uncounted > 0 && (
             <div className="flex items-start gap-2">
@@ -435,15 +447,43 @@ function PostDialog({
               </Label>
             </div>
           )}
+          {moved.length > 0 && (
+            <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5">
+              <p>
+                Stock moved since the list was frozen on {qty(moved.length)}{" "}
+                {moved.length === 1 ? "line" : "lines"}:{" "}
+                {moved
+                  .slice(0, 5)
+                  .map((l) => `${l.partNo} at ${l.locationCode}`)
+                  .join(", ")}
+                {moved.length > 5 ? ", …" : ""}.
+              </p>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="confirm-moved"
+                  checked={confirmMoved}
+                  onCheckedChange={(next) => setConfirmMoved(next === true)}
+                />
+                <Label htmlFor="confirm-moved" className="leading-snug font-normal">
+                  {moved.length === 1 ? "This line was" : "These lines were"} counted after the
+                  stock moved (recounted), so{" "}
+                  {moved.length === 1 ? "its count is" : "their counts are"} the stock there now
+                </Label>
+              </div>
+            </div>
+          )}
           <FormAlert message={error} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Keep counting
           </Button>
-          <Button onClick={() => void submit()} disabled={saving}>
+          <Button
+            onClick={() => void submit()}
+            disabled={saving || (moved.length > 0 && !confirmMoved)}
+          >
             <CheckCheckIcon />
-            Post {qty(stocktake.varianceLines + (zeroUncounted ? uncounted : 0))} adjustments
+            Post {qty(stocktake.varianceLines + (zeroUncounted ? zeroed.length : 0))} adjustments
           </Button>
         </DialogFooter>
       </DialogContent>

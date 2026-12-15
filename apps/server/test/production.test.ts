@@ -224,14 +224,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         idempotencyKey: receiptKey,
       });
       expect(again.id).toBe(receipt.id);
-      const pallets = yield* sql<{ quantity: number; partId: number; woNo: number }>`
+      const pallets = yield* sql<{ quantity: number; partId: number; woNo: number | null }>`
         SELECT quantity::float8 AS quantity, part_id AS "partId", works_order_no AS "woNo"
         FROM pallets WHERE id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!})
         ORDER BY id
       `;
+      // A stock job's stock is free stock: its pallets are not allocated to the job.
       expect(pallets).toEqual([
-        { quantity: 300, partId, woNo: job.woNo },
-        { quantity: 200, partId, woNo: job.woNo },
+        { quantity: 300, partId, woNo: null },
+        { quantity: 200, partId, woNo: null },
       ]);
       current = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(current.bookedToStockQty).toBe(500);

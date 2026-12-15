@@ -103,3 +103,68 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(18);
 });
+
+test("posts against stock now, once the lines that moved during the count are confirmed", async ({
+  page,
+  request,
+}) => {
+  const location = testCode("M");
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e moved bay",
+  });
+  const partNo = `ZZMV-${Date.now().toString(36).toUpperCase()}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: "ZZ e2e moved widget",
+  });
+  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    partId: part.id,
+    quantityDelta: 100,
+    reasonText: "ZZ e2e opening stock",
+    locationCode: location,
+  });
+  const take = await rpc<{ id: number; lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "createStocktake",
+    { scope: "material", locationCode: location },
+  );
+  // 40 go out during the count; the recount finds the 60 left.
+  await rpc(request, "adjustStock", {
+    partId: part.id,
+    palletId: pallet.id,
+    quantityDelta: -40,
+    reasonText: "ZZ e2e despatched",
+  });
+  await rpc(request, "recordStocktakeCount", {
+    stocktakeId: take.id,
+    lineId: take.lines[0]?.id,
+    quantity: 60,
+  });
+
+  await page.goto(`/stock/stocktakes/${take.id}`);
+  await expect(page.getByText(/Stock moved on 1 line since the list was frozen/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("radio", { name: "Moved" }).click();
+  // The count list's row (the latest counts below name the part too, but not its description).
+  const row = page.getByRole("row").filter({ hasText: "ZZ e2e moved widget" });
+  // Book 100, now 60, counted 60: nothing to post.
+  await expect(row).toContainText("100");
+  await expect(row).toContainText("60");
+
+  await page.getByRole("button", { name: "Post adjustments" }).click();
+  const post = page.getByRole("dialog", { name: "Post adjustments" });
+  await expect(post).toContainText(`${partNo} at ${location}`);
+  const postButton = post.getByRole("button", { name: /^Post \d+ adjustments/ });
+  await expect(postButton).toBeDisabled();
+  await post.getByRole("checkbox", { name: /counted after the stock moved/ }).check();
+  await postButton.click();
+  await expect(post).toBeHidden();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
+
+  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
+  expect(after.physical).toBe(60);
+});

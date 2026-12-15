@@ -160,3 +160,23 @@ test("prints a blind despatch note without RL Packaging's details, and keeps it 
   await page.goto(`/despatches/${no}`);
   await expect(page.getByText("Blind (no RL Packaging details)")).toBeVisible();
 });
+
+test("never prints blind to the customer's own address", async ({ page, request }) => {
+  const { code, woNo } = await newJob(request);
+  await rpc(request, "bookToStock", { woNo, quantity: 100 });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const { despatchNo: no } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
+  });
+
+  await page.goto(`/despatches/${no}/print`);
+  await expect(page.getByRole("article", { name: `Despatch note ${no}` })).toBeVisible();
+  // A blind note names only the consignee; this one went to the account address.
+  await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeDisabled();
+});

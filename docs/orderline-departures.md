@@ -117,15 +117,18 @@ finished stock reaches a pallet by booking quantity against BTS.
 
 **RL One** keeps only real machine operations on a route. Material issued is a
 `material_issues` row (as it already was); finished stock received from a job is a
-`job_receipts` row made by the `bookToStock` RPC, which puts the stock on pallets allocated to
-the job and links each pallet to its receipt (`pallets.source_job_receipt_id`). A job shows
-`issuedQty` and `bookedToStockQty` from those records.
+`job_receipts` row made by the `bookToStock` RPC, which puts the stock on pallets and links each
+pallet to its receipt (`pallets.source_job_receipt_id`). The pallets are allocated to the job
+when it was made for an order line or a kit; a stock job's pallets are free stock, so the stock
+lists, the minimum stock list, customer stock status and despatch count them as available. A
+job shows `issuedQty` and `bookedToStockQty` from those records.
 
 Why: pseudo machines leaked into everything that lists machines or operations (schedules,
 capacity, "next machine", planning pushes), and every one of those had to remember to skip
 them. A receipt is its own kind of record with its own rules (pallets, cost, idempotency).
 Existing BTS bookings were converted into receipts, and the ISM/BTS operations, machines and
-operation codes removed. Migration `20261213000200_job_receipts.sql`.
+operation codes removed. Migration `20261213000200_job_receipts.sql`;
+`20261222010000_stock_job_pallets_free.sql` released stock-job pallets booked allocated before.
 
 ## Addresses and tax
 
@@ -135,7 +138,10 @@ customer.
 **RL One** adds `city`, `region` (province or state, two letters) and `country` (ISO 3166,
 default `CA`) to customer, delivery, supplier and supplier order addresses. A delivery address
 can carry its own tax code. A despatch invoice and a manual invoice with a delivery address use
-that address's tax code, else the customer's; a manual invoice line can still name its own.
+that address's tax code, else the customer's; a manual invoice line can still name its own. A
+despatch goes to one place: its lines' orders must all deliver to the same delivery address (or
+all to the account address), and the despatch and its invoice take that address unless told
+otherwise, so a mix can no longer ship to, and be taxed at, the account address by mistake.
 
 Why: Canadian sales tax follows the province the goods are delivered to, which free text cannot
 tell, and reports by region need a field to group on. Migration
@@ -523,7 +529,10 @@ with "Blind (no RL Packaging)" on its print page, the same words as on the palle
 A blind note is titled "Packing slip" and leaves off R&L Packaging's logo and name, the
 customer's account address, our invoice, account, order and part numbers, pallet ids and the
 barcode; it keeps the note number and date, the ship-to address, the customer's PO and
-references, quantities, carrier and the signature boxes.
+references, quantities, carrier and the signature boxes. Only a despatch to a delivery address
+with a name can be blind: the server refuses one to the account address or to an unnamed
+delivery address, and the note never falls back to the customer's name or account address for
+the consignee.
 
 Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
 blind pallet label is chosen at print time because a job's labels are printed before anyone
@@ -689,8 +698,11 @@ a separate, unused screen.
   order (the screen's default), or released to free stock. The call must say which. A stock
   job keeps its stock.
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
-  quantity issued) and can be a substitute board, which the job is then costed with. A board
-  pallet that does not hold the spec's board is refused unless issued as a substitute.
+  quantity issued) and can be a substitute board. A board pallet that does not hold the spec's
+  board is refused unless issued as a substitute. The issue records the substitute at its own
+  pallet cost, but it does not yet change the job's cost: finished stock booked from the job is
+  valued at the order line's cost price (a component job's unit cost) whatever board went in,
+  so costing the job from what was issued is still to build.
 
 Why: the owner's answers to the go-live questionnaire (2026-12-14): reasons to pick from, "not
 always needed" (P4); every booking names the operator (P5); record damaged or short sheets and
@@ -712,12 +724,16 @@ material or both; one location; one customer), then takes counts on phones and t
 counter scans or types a part number or pallet number and the quantity, and each entry adds
 to its line, so several people count at once without overwriting each other and a part spread
 over several pallets is counted pallet by pallet. Stock found off the list gets a line with a
-book of 0. The supervisor sees every line's variance against the frozen book as counts come in
-and posts all the adjustments in one step, as `stocktake` movements in the stock audit with the
-stocktake as their reference; until then nothing changes stock. A part and location is on one
-open stocktake at a time. Posting moves stock by counted − book, so stock moved during the count
-is flagged on its line ("Now" differs from "Book") for a recount. Counts from a scanner that
-stores them, or a spreadsheet, are imported as rows of code, quantity and location.
+book of 0. The supervisor sees every line's variance as counts come in and posts all the
+adjustments in one step, as `stocktake` movements in the stock audit with the stocktake as their
+reference; until then nothing changes stock. A part and location is on one open stocktake at a
+time. Posting sets each line's stock to its count from the stock there now (counted − now, not
+counted − the frozen book), so stock despatched or received during the count is not moved
+twice. A count taken before such a movement would undo it, though, so a line whose stock moved
+since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
+refuses until the supervisor confirms the moved lines were counted, or recounted, after the
+movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
+quantity and location.
 
 Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
@@ -844,19 +860,22 @@ outstanding quantity, with no warning. Damage is not recorded at goods in, and n
 line closed short or over-delivered as something to take up with the supplier; the only
 related tool is a return against a receipt (`PCKt001err`).
 
-**RL One** holds every receipt to `RECEIPT_TOLERANCE_PCT` (10%) of the ordered quantity. Above
-the outstanding quantity the receipt screen warns and the request must confirm it
-(`acceptOverReceipt`); beyond 10% over the order, `receiveGoods` refuses with
-`OverReceiptRefused`. A receipt line can record a damaged quantity and a note. Goods-in raises
-a supplier follow-up on the PO line for damage and for an over-receipt ("ask supplier for
-credit"), and when a line is closed more than 10% short ("ask supplier to send the rest"). The
+**RL One** holds every receipt to the PO supplier's shipping tolerance (`board_tolerance_pct` on
+the supplier, default `RECEIPT_TOLERANCE_PCT`, 10%) of the ordered quantity, the same figure
+the board PO proposals print. Above the outstanding quantity the receipt screen warns and the
+request must confirm it (`acceptOverReceipt`); beyond the tolerance over the order,
+`receiveGoods` refuses with `OverReceiptRefused`. A receipt line can record a damaged quantity
+and a note. Goods-in raises a supplier follow-up on the PO line for damage and for an
+over-receipt ("ask supplier for credit"), and when a line is closed more than the tolerance
+short ("ask supplier to send the rest"). The
 PO, the PO lists, goods received and each GRN show the open follow-ups; staff clear each one
 once it is resolved (`clearPurchaseFollowUp`), which records who and when, and keeps it as
 history.
 
 Why: the owner allows up to 10% over "with a warning so we can request credit" and asks the
 supplier to send the rest of a delivery more than the approved 10% short (go-live
-questionnaire U14 and U9, 2026-12-14). Damaged quantity stays in the received quantity and in
+questionnaire U14 and U9, 2026-12-14). A supplier that agrees a different tolerance has it on
+its record, and goods-in holds to what the buyer was shown when ordering. Damaged quantity stays in the received quantity and in
 stock; writing it off is a stock adjustment. Migration
 `20261220200000_receipt_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
 
@@ -865,15 +884,15 @@ stock; writing it off is a stock adjustment. Migration
 **OrderlineBOX** books any receive quantity against an open PO line, so a roll delivery
 heavier than the order is simply booked.
 
-**RL One** holds most goods to the 10% tolerance above ("Goods in holds to a tolerance and
+**RL One** holds most goods to the supplier's tolerance above ("Goods in holds to a tolerance and
 flags supplier follow-ups"), but not chipboard rolls, which are bought by weight (`per_ton`)
 and arrive whole. A roll PO raised from a quote orders the exact pounds the job needs, so a
-whole roll often lands more than 10% over. Beyond 10%, a roll line gets the same warning and
+whole roll often lands more than the tolerance over. Beyond it, a roll line gets the same warning and
 confirmation as any receipt above the outstanding quantity (`acceptOverReceipt`) and is never
 refused with `OverReceiptRefused`. The over-receipt raises the usual "ask supplier for credit"
 follow-up, whose quantity is the weight over the order and whose note says it was beyond the
 tolerance, so the extra shows on the PO line, the PO and the GRN. Sheet board and every other
-line keep the hard 10% refusal.
+line keep the hard refusal beyond the tolerance.
 
 Why: refusing a roll that is already on the dock blocks goods in, and the buyer cannot order a
 fraction of a roll. The owner has not been asked yet; until they answer, rolls have no upper

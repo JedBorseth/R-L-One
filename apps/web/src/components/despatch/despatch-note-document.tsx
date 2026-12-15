@@ -37,6 +37,28 @@ export const shipTo = (d: DespatchDetail): AddressLike => {
   };
 };
 
+/**
+ * Where a blind note's goods went: only the delivery address and its own name, never the
+ * customer's name or account address (the server refuses blind without a named delivery
+ * address; an older note without one prints no consignee rather than the customer).
+ */
+export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
+  const a = d.deliveryAddress;
+  if (!a || a.name.trim() === "") return null;
+  return {
+    name: a.name,
+    lines: a.addressLines,
+    city: a.city,
+    region: a.region,
+    postcode: a.postcode,
+    country: a.country,
+    phone: a.phone,
+  };
+};
+
+/** Whether this despatch can print blind: it went to a delivery address with a name. */
+export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
+
 export const palletCount = (d: DespatchDetail) =>
   new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
 
@@ -148,6 +170,7 @@ function StandardDespatchNote({ despatch: d }: { readonly despatch: DespatchDeta
 /** The blind note: no RL Packaging name, logo, address or internal references. */
 function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const pallets = palletCount(d);
+  const blindTo = blindShipTo(d);
   return (
     <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
       <header className="flex flex-row items-start justify-between gap-4 border-b-2 border-foreground pb-3">
@@ -166,7 +189,7 @@ function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail 
 
       <div>
         <SectionHeading>Ship to</SectionHeading>
-        <AddressBlock address={shipTo(d)} />
+        {blindTo ? <AddressBlock address={blindTo} /> : <div>—</div>}
       </div>
 
       <ShippingFacts despatch={d} pallets={pallets} />
