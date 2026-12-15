@@ -133,7 +133,8 @@ on the new commit, only when one of these is true:
 
 - it conflicts with `main`;
 - it adds a database migration and `main` has moved;
-- `main` has since changed a file the PR also changes.
+- `main` has since changed a file the PR also changes, other than `docs/` and
+  `data/parity.json`.
 
 ```sh
 git fetch origin
@@ -141,12 +142,28 @@ base=$(git merge-base origin/main HEAD)
 git rev-list --count HEAD..origin/main      # commits behind; 0 means current
 git diff --name-only "$base" HEAD -- apps/server/migrations   # migrations it adds
 comm -12 <(git diff --name-only "$base" HEAD | sort) \
-  <(git diff --name-only "$base" origin/main | sort)          # files both changed
+  <(git diff --name-only "$base" origin/main | sort) |
+  grep -vE '^(docs/|data/parity\.json$)'                      # files both changed
 ```
+
+If both changed `data/parity.json` or `docs/parity.md`, check that the merged tracker is still
+valid, because CI on `main` fails when the report is stale:
+
+```sh
+git switch --detach && git merge --no-edit origin/main && pnpm parity check; git switch -
+```
+
+If that fails, the PR needs updating: merge `main`, run `pnpm parity report`, and push.
 
 If it needs updating, go back to step 3. PRs that add migrations merge one at a time, in the
 order of their file names. If someone else pushed to your branch, run `git pull --ff-only`
 first and look at what they changed.
+
+When several finished PRs are waiting and would each need updating after the one before, put
+them in one PR: branch from `main`, merge each branch, renumber their migrations to sort last,
+run `pnpm parity report`, and list the originals in the body. One CI run then covers them all.
+After it merges, close the originals with a link to it. Leave out a PR that is on hold or still
+changing, and tell the owners first so they stop pushing.
 
 Two PRs can each pass and still break together. CI tests every commit on `main` and staging
 deploys only if it passes, so after a merge check that run (step 8). If it fails, fixing `main`
