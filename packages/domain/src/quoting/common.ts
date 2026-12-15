@@ -113,6 +113,8 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   overUnderPct: 10,
   minBreakValue: 0,
   approval: { required: "all", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
+  followUpDays: 5,
+  followUpTaskType: "T1",
 };
 
 /** A deep copy of plain JSON data. */

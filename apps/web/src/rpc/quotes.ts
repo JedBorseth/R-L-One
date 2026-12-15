@@ -1,4 +1,5 @@
 import type { QuoteFilter } from "@rl-one/domain";
+import { crmTasksKey } from "@/rpc/customers";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -13,12 +14,19 @@ export const quotesKey = "quotes";
 /** One quote's record. */
 export const quoteKey = (quoteNo: number) => `quote:${quoteNo}`;
 
-/** The keys to pass when a quote changes: the lists and its record. */
-export const quoteKeys = (quoteNo: number) => [quotesKey, quoteKey(quoteNo)];
+/**
+ * The keys to pass when a quote changes: the lists, its record, and the CRM task list (a
+ * send raises a follow-up; won or lost closes it).
+ */
+export const quoteKeys = (quoteNo: number) => [quotesKey, quoteKey(quoteNo), crmTasksKey];
 
 /** Quotes matching a filter. Identical filters share one atom. */
 export const quotesQuery = (filter: QuoteFilter) =>
   RlOneClient.query("listQuotes", filter, { reactivityKeys: [quotesKey] });
+
+/** Pipeline and lost-by-reason totals for a filter (no list limit). */
+export const quoteSummaryQuery = (filter: QuoteFilter) =>
+  RlOneClient.query("summarizeQuotes", filter, { reactivityKeys: [quotesKey] });
 
 export const quoteQuery = (quoteNo: number) =>
   RlOneClient.query("getQuote", { quoteNo }, { reactivityKeys: [quoteKey(quoteNo)] });
@@ -30,3 +38,4 @@ export const deleteQuoteMutation = RlOneClient.mutation("deleteQuote");
 export const setQuoteStatusMutation = RlOneClient.mutation("setQuoteStatus");
 export const sendQuoteMutation = RlOneClient.mutation("sendQuote");
 export const requoteQuoteMutation = RlOneClient.mutation("requoteQuote");
+export const rateQuoteMutation = RlOneClient.mutation("rateQuote");

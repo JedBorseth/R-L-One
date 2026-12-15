@@ -2,7 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
 import type { Row } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CalculatorIcon, FilePenLineIcon, HourglassIcon, SendIcon, TrophyIcon } from "lucide-react";
+import {
+  CalculatorIcon,
+  FilePenLineIcon,
+  GaugeIcon,
+  HourglassIcon,
+  SendIcon,
+  TrophyIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
@@ -25,7 +32,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { quotesQuery } from "@/rpc/quotes";
+import { quoteSummaryQuery, quotesQuery } from "@/rpc/quotes";
 import {
   ApprovalBadge,
   approvalKey,
@@ -165,6 +172,16 @@ const columns = columnHelper.columns([
     cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : muted),
     meta: { label: "Total", align: "right" },
   }),
+  columnHelper.accessor((q) => q.winRatingPct ?? -1, {
+    id: "winRating",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Win" />,
+    cell: (info) => {
+      const q = info.row.original;
+      if (q.status !== "draft" && q.status !== "sent") return muted;
+      return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
+    },
+    meta: { label: "Win chance", align: "right" },
+  }),
   columnHelper.accessor("minMarginPct", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
     cell: (info) => <MarginCell value={info.getValue()} />,
@@ -172,7 +189,17 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => <QuoteStatusBadge status={info.getValue()} />,
+    cell: (info) => {
+      const q = info.row.original;
+      return (
+        <div className="grid justify-items-start gap-0.5">
+          <QuoteStatusBadge status={info.getValue()} />
+          {q.status === "lost" && q.lostReason && (
+            <span className="text-muted-foreground text-[11px]">{q.lostReason}</span>
+          )}
+        </div>
+      );
+    },
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: quoteStatusOptions } },
   }),
@@ -250,16 +277,25 @@ function MarginCell({ value }: { readonly value: number | null }) {
 export function QuoteList({
   tab,
   onTabChange,
+  lostReason,
+  onLostReasonChange,
   onOpen,
   newQuoteAction,
 }: {
   readonly tab: QuoteTab;
   readonly onTabChange: (tab: QuoteTab) => void;
+  /** On the Lost tab: only quotes lost for this reason code. */
+  readonly lostReason?: string | undefined;
+  readonly onLostReasonChange?: (code: string | undefined) => void;
   readonly onOpen: (quoteNo: number) => void;
   /** Offered in the empty state. */
   readonly newQuoteAction?: ReactNode;
 }) {
-  const result = useAtomValue(quotesQuery(tabFilter[tab]));
+  const filter =
+    tab === "lost" && lostReason
+      ? { ...tabFilter.lost, lostReasonCode: lostReason }
+      : tabFilter[tab];
+  const result = useAtomValue(quotesQuery(filter));
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -295,6 +331,9 @@ export function QuoteList({
           </TabsList>
         </div>
       </Tabs>
+      {tab === "lost" && (
+        <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
+      )}
       <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…" />
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={8} />)
@@ -329,6 +368,57 @@ export function QuoteList({
   );
 }
 
+const LOST: QuoteFilter = { status: "lost" };
+
+/** Lost quotes counted by reason; picking one filters the list to it. */
+function LostReasons({
+  selected,
+  onSelect,
+}: {
+  readonly selected: string | undefined;
+  readonly onSelect: (code: string | undefined) => void;
+}) {
+  const summary = useAtomValue(quoteSummaryQuery(LOST));
+  if (!AsyncResult.isSuccess(summary) || summary.value.lostCount === 0) return null;
+  const { lostByReason, lostCount } = summary.value;
+  const chip = (key: string, label: string, count: number, active: boolean, code?: string) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={active}
+      onClick={() => onSelect(code)}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+        active
+          ? "border-primary bg-primary text-primary-foreground"
+          : "hover:bg-muted text-foreground",
+      )}
+    >
+      {label}
+      <span className={cn("tabular", active ? "opacity-80" : "text-muted-foreground")}>
+        {count}
+      </span>
+    </button>
+  );
+  return (
+    <nav aria-label="Lost by reason" className="flex flex-wrap items-center gap-1.5">
+      <span className="text-muted-foreground mr-1 text-xs font-medium">Lost by reason</span>
+      {chip("all", "All reasons", lostCount, selected === undefined)}
+      {lostByReason.map((r) =>
+        r.lostReasonCode === null
+          ? null
+          : chip(
+              r.lostReasonCode,
+              r.description,
+              r.count,
+              selected === r.lostReasonCode,
+              r.lostReasonCode,
+            ),
+      )}
+    </nav>
+  );
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Stat tiles                                                                                 */
 /* ------------------------------------------------------------------------------------------ */
@@ -337,6 +427,8 @@ export function QuoteList({
 export function QuoteStats() {
   const all = useAtomValue(quotesQuery(ALL));
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
+  const summaryResult = useAtomValue(quoteSummaryQuery(ALL));
+  const summary = AsyncResult.isSuccess(summaryResult) ? summaryResult.value : undefined;
   const rows = AsyncResult.isSuccess(all) ? all.value : undefined;
   const awaitingRows = AsyncResult.isSuccess(awaiting) ? awaiting.value : undefined;
 
@@ -354,7 +446,7 @@ export function QuoteStats() {
   const lost = count("lost");
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <StatCard
         label="Drafts in progress"
         icon={FilePenLineIcon}
@@ -370,6 +462,27 @@ export function QuoteStats() {
             <span>
               {formatMoneyCompact(sentValue)} at top quantity
               {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
+            </span>
+          )
+        }
+      />
+      <StatCard
+        label="Weighted pipeline"
+        icon={GaugeIcon}
+        value={
+          summary ? (
+            <span data-testid="weighted-pipeline">{formatMoneyCompact(summary.weightedValue)}</span>
+          ) : (
+            pending(AsyncResult.isFailure(summaryResult))
+          )
+        }
+        footer={
+          summary && (
+            <span>
+              of {formatMoneyCompact(summary.openValue)} open × win chance
+              {summary.unratedCount > 0 && (
+                <span className="text-warning-ink"> · {summary.unratedCount} unrated</span>
+              )}
             </span>
           )
         }
@@ -411,12 +524,12 @@ function ValueSkeleton() {
 export function QuoteStatsSkeleton() {
   return (
     <div
-      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       role="status"
       aria-busy="true"
       aria-label="Loading"
     >
-      {["a", "b", "c", "d"].map((k) => (
+      {["a", "b", "c", "d", "e"].map((k) => (
         <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
           <Skeleton className="h-3.5 w-24" />
           <Skeleton className="mt-4 h-7 w-20" />

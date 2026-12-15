@@ -277,6 +277,13 @@ export const QuotingSettingsValue = Schema.Struct({
   /** Each quantity break is billed at least this, CAD (0 = no minimum). */
   minBreakValue: NonNegative,
   approval: ApprovalSettings,
+  /**
+   * Working days (Monday to Friday) after a quote is sent that its follow-up CRM task falls
+   * due; 0 raises none (go-live questionnaire S4).
+   */
+  followUpDays: NonNegativeInt,
+  /** The CRM task type of that follow-up (OrderlineBOX's default is T1). */
+  followUpTaskType: Code,
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
 
@@ -358,6 +365,21 @@ export const SentPrice = Schema.Struct({
   total: Schema.Number,
 });
 export type SentPrice = typeof SentPrice.Type;
+
+/**
+ * Chance of winning a quote, in OrderlineBOX's CRM rating steps (go-live questionnaire S4).
+ */
+export const WIN_RATINGS = [0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100] as const;
+export const WinRatingPct = Schema.Literals(WIN_RATINGS);
+export type WinRatingPct = typeof WinRatingPct.Type;
+
+/** The open follow-up CRM task chasing a sent quote. */
+export class QuoteFollowUp extends Schema.Class<QuoteFollowUp>("QuoteFollowUp")({
+  taskId: RowId,
+  /** Staff email; null = nobody. */
+  assignedTo: Schema.NullOr(StaffEmail),
+  dueOn: IsoDate,
+}) {}
 
 /**
  * One version of a quote family: the first quote and every requote of it, in number order.
@@ -462,6 +484,11 @@ const QuoteSummaryFields = {
   versionCount: PositiveInt,
   /** The requote that replaced it, if any. */
   replacedBy: Schema.NullOr(Schema.String),
+  /** Chance of winning, set by staff while the quote is a draft or sent. */
+  winRatingPct: Schema.NullOr(WinRatingPct),
+  /** Why it was lost (a `lost_reason` code) and that code's description. */
+  lostReasonCode: Schema.NullOr(Code),
+  lostReason: Schema.NullOr(Schema.String),
 };
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
@@ -470,7 +497,6 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
   contactId: Schema.NullOr(RowId),
   validDays: PositiveInt,
-  lostReasonCode: Schema.NullOr(Code),
   lostNote: Schema.String,
   sentAt: Schema.NullOr(Schema.Date),
   inputs: Json,
@@ -487,6 +513,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   versions: Schema.Array(QuoteVersion),
   /** Each time it was sent, newest last. */
   sends: Schema.Array(QuoteSend),
+  /** The open follow-up task raised when it was sent, if any. */
+  followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
   updatedBy: Schema.NullOr(Schema.String),
@@ -508,8 +536,33 @@ export const QuoteFilter = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
+  /** Only lost quotes with this lost reason. */
+  lostReasonCode: Schema.optionalKey(Code),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
+
+/** Lost quotes for one reason (`lostReasonCode` null: recorded without one). */
+export class LostReasonCount extends Schema.Class<LostReasonCount>("LostReasonCount")({
+  lostReasonCode: Schema.NullOr(Code),
+  description: Schema.String,
+  count: NonNegativeInt,
+  /** Sum of each quote's largest break total. */
+  value: Schema.Number,
+}) {}
+
+/**
+ * Totals for the quotes a filter matches (no list limit). The pipeline is the sent quotes not
+ * replaced by a requote: their value is each one's largest break total, weighted by its win
+ * rating (an unrated quote adds its value but nothing weighted).
+ */
+export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListSummary")({
+  openCount: NonNegativeInt,
+  openValue: Schema.Number,
+  weightedValue: Schema.Number,
+  unratedCount: NonNegativeInt,
+  lostCount: NonNegativeInt,
+  lostByReason: Schema.Array(LostReasonCount),
+}) {}
 
 export const CreateQuoteInput = Schema.Struct({
   quoteType: QuoteTypeId,
@@ -750,6 +803,10 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: QuoteFilter,
     success: Schema.Array(QuoteSummary),
   }),
+  Rpc.make("summarizeQuotes", {
+    payload: QuoteFilter,
+    success: QuoteListSummary,
+  }),
   Rpc.make("getQuote", {
     payload: QuoteRef,
     success: Quote,
@@ -788,6 +845,12 @@ export class QuoteRpcs extends RpcGroup.make(
     },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+  }),
+  /** Sets or clears the chance of winning on a draft or sent quote. */
+  Rpc.make("rateQuote", {
+    payload: { ...QuoteRef, winRatingPct: Schema.NullOr(WinRatingPct) },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("submitQuote", {
     payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },

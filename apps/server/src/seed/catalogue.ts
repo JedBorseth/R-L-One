@@ -177,10 +177,15 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
     ["CLOSED", "Business closed"],
     ["MOVED", "Moved production"],
   ]),
+  // The pick list migration 20261220910000_quote_crm.sql starts every database with, plus one.
   ...codes("lost_reason", [
-    ["PRICE", "Price too high"],
-    ["LEADTIME", "Lead time too long"],
+    ["PRICE", "Price"],
+    ["LEADTIME", "Lead time"],
+    ["QUALITY", "Quality"],
+    ["COMPETITOR", "Lost to competitor"],
+    ["NONEED", "No longer needed"],
     ["DESIGN", "Customer changed the design"],
+    ["OTHER", "Other"],
   ]),
   ...codes("outcome", [
     ["QUOTED", "Quote sent"],

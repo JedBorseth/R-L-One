@@ -275,6 +275,32 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps a potential value on the spec, across versions", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { status: "approved" });
+      expect((yield* rpc.getSpec({ specNo: spec.specNo })).potentialValue).toBeNull();
+
+      const set = yield* rpc.setSpecPotentialValue({ specNo: spec.specNo, potentialValue: 48000 });
+      expect(set.potentialValue).toBe(48000);
+      const raised = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
+      expect(raised.potentialValue).toBe(48000);
+      const [listed] = yield* rpc.listSpecs({ customerCode });
+      expect(listed?.potentialValue).toBe(48000);
+
+      const cleared = yield* rpc.setSpecPotentialValue({
+        specNo: spec.specNo,
+        potentialValue: null,
+      });
+      expect(cleared.potentialValue).toBeNull();
+      const missing = yield* rpc
+        .setSpecPotentialValue({ specNo: 999_999_999, potentialValue: 1 })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
   it.effect("raises a version with its breaks, route and charges", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

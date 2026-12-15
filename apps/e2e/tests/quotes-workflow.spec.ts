@@ -66,8 +66,8 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await dialog.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ went elsewhere");
   await dialog.getByRole("button", { name: "Mark lost" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("This quote is lost (ZZ went elsewhere)")).toBeVisible();
-  await expect(page.getByText("ZZ Price: ZZ went elsewhere")).toBeVisible();
+  await expect(page.getByText(/This quote is lost \(ZZ Price: ZZ went elsewhere\)/)).toBeVisible();
+  await expect(page.getByText("ZZ Price: ZZ went elsewhere", { exact: true })).toBeVisible();
 
   // Requoting makes the next version as a new draft; the lost one stays as it was.
   await page.getByRole("button", { name: "Requote" }).click();

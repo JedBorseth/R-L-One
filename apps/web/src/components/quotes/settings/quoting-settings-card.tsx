@@ -1,4 +1,4 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Benefits,
   type QuotingSettingsValue,
@@ -7,6 +7,7 @@ import {
 } from "@rl-one/domain";
 import { BENEFIT_LABELS, benefitsTotal, round } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -23,9 +24,17 @@ import {
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
 import { quotingSetupKey, updateQuotingSettingsMutation } from "@/rpc/quoting-setup";
 
@@ -199,6 +208,31 @@ export function QuotingSettingsCard({ value }: { readonly value: QuotingSettings
         </LabelledField>
       </QuoteSection>
 
+      <QuoteSection title="Follow-up">
+        <FieldGrid cols={2}>
+          <NumberInput
+            label="Follow up after"
+            hint={
+              draft.followUpDays > 0
+                ? "Working days (Mon-Fri) after a quote is sent"
+                : "0 = no follow-up task"
+            }
+            value={draft.followUpDays}
+            onChange={(v) => set("followUpDays", Math.max(0, Math.round(v ?? 0)))}
+            suffix="days"
+            min={0}
+          />
+          <FollowUpTaskType
+            value={draft.followUpTaskType}
+            onChange={(v) => set("followUpTaskType", v)}
+          />
+        </FieldGrid>
+        <QuoteHint>
+          Sending a quote raises a CRM task for its author to chase it. A resend or a requote keeps
+          the one task; winning or losing the quote completes it.
+        </QuoteHint>
+      </QuoteSection>
+
       <QuoteSection title="Approval">
         <Segmented
           label="Approval required"
@@ -241,6 +275,37 @@ export function QuotingSettingsCard({ value }: { readonly value: QuotingSettings
         </QuoteHint>
       </QuoteSection>
     </Panel>
+  );
+}
+
+/** The CRM task type of the follow-up raised when a quote is sent. */
+function FollowUpTaskType({
+  value,
+  onChange,
+}: {
+  readonly value: string;
+  readonly onChange: (code: string) => void;
+}) {
+  const types = useAtomValue(crmTaskTypesAtom);
+  const codes = AsyncResult.isSuccess(types) ? types.value : [];
+  const known = codes.some((c) => c.code === value);
+  return (
+    <QField label="Task type">
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-9 w-full" aria-label="Follow-up task type">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {!known && <SelectItem value={value}>{value} (not set up)</SelectItem>}
+          {codes.map((c) => (
+            <SelectItem key={c.code} value={c.code}>
+              {c.code}
+              {c.description ? ` · ${c.description}` : ""}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </QField>
   );
 }
 

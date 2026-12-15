@@ -3,12 +3,27 @@ import { PurchasingRpcs, QuoteRpcs, rollFigures, StockRpcs } from "@rl-one/domai
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers, QuoteHandlers));
+
+/**
+ * Marks a quote won. It is approved first: the quote tests switch approval on in the shared
+ * quoting settings while they run, and these tests run alongside them.
+ */
+const win = (quoteNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE quotes SET approval_status = 'approved' WHERE quote_no = ${quoteNo}`.pipe(
+      Effect.orDie,
+    );
+    const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+    return yield* quotes.setQuoteStatus({ quoteNo, status: "won" });
+  });
 
 /** A won chipboard partition quote (the partition engine's defaults: chipboard off the roll). */
 const wonPartitionQuote = Effect.gen(function* () {
@@ -19,7 +34,7 @@ const wonPartitionQuote = Effect.gen(function* () {
     customerCode,
     title: `ZZ partition ${zz()}`,
   });
-  yield* quotes.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
+  yield* win(quote.quoteNo);
   return quote;
 });
 
@@ -285,7 +300,7 @@ layer(TestLive)("chipboard rolls", (it) => {
       expect(notWon._tag).toBe("InvalidState");
 
       const box = yield* quotes.createQuote({ quoteType: "slotted", customerCode });
-      yield* quotes.setQuoteStatus({ quoteNo: box.quoteNo, status: "won" });
+      yield* win(box.quoteNo);
       const noRolls = yield* client.rollNeeds({ quoteNo: box.quoteNo }).pipe(Effect.flip);
       expect(noRolls._tag).toBe("InvalidState");
 

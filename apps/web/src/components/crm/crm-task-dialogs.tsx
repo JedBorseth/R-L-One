@@ -297,7 +297,9 @@ function EditCrmTaskDialog({
           <DialogTitle>Edit task</DialogTitle>
           <DialogDescription>
             {task.customerName}
-            {task.specNo ? ` · spec ${task.specNo}` : ""} · raised {formatDate(task.createdAt)}
+            {task.specNo ? ` · spec ${task.specNo}` : ""}
+            {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
+            {formatDate(task.createdAt)}
           </DialogDescription>
         </DialogHeader>
         {open && <TaskFields task={task} onDone={() => setOpen(false)} />}

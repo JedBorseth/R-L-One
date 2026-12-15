@@ -501,6 +501,9 @@ function SalesPanel({ customer: c }: { readonly customer: Customer }) {
         </Fact>
         <Fact label="Last quote">{sales.lastQuoteOn ? formatDate(sales.lastQuoteOn) : null}</Fact>
         <Fact label="Last order">{sales.lastOrderOn ? formatDate(sales.lastOrderOn) : null}</Fact>
+        <Fact label="Potential / yr">
+          {sales.potentialValue > 0 ? formatMoney(sales.potentialValue) : null}
+        </Fact>
         {sales.lapsedReasonCode && !sales.noFurtherContact && (
           <Fact label="Lapsed" mono>
             {sales.lapsedReasonCode}

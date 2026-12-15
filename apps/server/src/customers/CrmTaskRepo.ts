@@ -57,13 +57,16 @@ export class CrmTaskRepo extends Context.Service<
 
       const select = sql`
         SELECT t.id, t.customer_code AS "customerCode", c.name AS "customerName",
-               s.spec_no AS "specNo", t.task_type_code AS "taskTypeCode",
+               s.spec_no AS "specNo", s.potential_value::float8 AS "potentialValue",
+               q.quote_no AS "quoteNo", q.reference AS "quoteReference",
+               t.task_type_code AS "taskTypeCode",
                t.assigned_to AS "assignedTo", t.due_on::text AS "dueOn", t.notes,
                t.rating_pct AS "ratingPct", t.created_at AS "createdAt",
                t.completed_at AS "completedAt", t.completion_note AS "completionNote"
         FROM crm_tasks t
         JOIN customers c ON c.code = t.customer_code
         LEFT JOIN specs s ON s.id = t.spec_id
+        LEFT JOIN quotes q ON q.id = t.quote_id
       `;
 
       const find = (id: number) =>

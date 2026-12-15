@@ -4,11 +4,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CrmTaskActions, NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, SpecLink } from "@/components/links";
+import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
-import { date, text } from "@/lib/format";
+import { date, money, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
 import { RlOneClient } from "@/rpc-client";
@@ -37,11 +37,22 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
       </span>
     ),
   },
-  { header: "Spec", cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—") },
+  {
+    header: "Spec or quote",
+    cell: (t) =>
+      t.specNo ? (
+        <SpecLink specNo={t.specNo} />
+      ) : t.quoteNo ? (
+        <QuoteLink quoteNo={t.quoteNo}>{t.quoteReference ?? t.quoteNo}</QuoteLink>
+      ) : (
+        "—"
+      ),
+  },
   { header: "Type", cell: (t) => t.taskTypeCode },
   { header: "Assigned to", cell: (t) => text(t.assignedTo) },
   { header: "Notes", cell: (t) => text(t.notes), className: "max-w-sm whitespace-normal" },
   { header: "Rating", cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`), numeric: true },
+  { header: "Potential / yr", cell: (t) => money(t.potentialValue), numeric: true },
   {
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,

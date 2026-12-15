@@ -98,6 +98,8 @@ export const CustomerSalesStatus = Schema.Struct({
   lastOrderOn: Schema.NullOr(IsoDate),
   noFurtherContact: Schema.Boolean,
   lapsedReasonCode: Schema.NullOr(Code),
+  /** Sum of the potential value a year of the account's current (not archived) specs. */
+  potentialValue: Schema.Number,
 });
 
 /** A row of `listCustomers`. */
@@ -384,12 +386,17 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   customerCode: CustomerCode,
   customerName: Schema.String,
   specNo: Schema.NullOr(PositiveInt),
+  /** The spec's potential value a year (spec tasks; read-only here, set on the spec). */
+  potentialValue: Schema.NullOr(Schema.Number),
+  /** The quote a follow-up chases (raised when the quote was sent), as number and reference. */
+  quoteNo: Schema.NullOr(PositiveInt),
+  quoteReference: Schema.NullOr(Schema.String),
   taskTypeCode: Code,
   /** Staff email; null = nobody. */
   assignedTo: Schema.NullOr(StaffEmail),
   dueOn: IsoDate,
   notes: Schema.String,
-  /** Chance of winning (spec tasks), 0-100. */
+  /** Chance of winning (spec tasks, and quote follow-ups: the quote's win rating), 0-100. */
   ratingPct: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
   completedAt: Schema.NullOr(Schema.Date),

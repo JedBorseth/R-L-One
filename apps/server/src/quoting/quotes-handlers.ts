@@ -33,7 +33,9 @@ export const quotesHandlers = Effect.gen(function* () {
     | "updateQuotingSettings"
     | "setQuotingRates"
     | "listQuotes"
+    | "summarizeQuotes"
     | "getQuote"
+    | "rateQuote"
     | "createQuote"
     | "saveQuote"
     | "duplicateQuote"
@@ -50,7 +52,9 @@ export const quotesHandlers = Effect.gen(function* () {
     updateQuotingSettings: ({ settings }) => setup.updateSettings(settings),
     setQuotingRates: ({ ratesKey, value }) => setup.setRates(ratesKey, value),
     listQuotes: (filter) => quotes.list(filter),
+    summarizeQuotes: (filter) => quotes.summarize(filter),
     getQuote: ({ quoteNo }) => quotes.get(quoteNo),
+    rateQuote: ({ quoteNo, winRatingPct }) => quotes.rate(quoteNo, winRatingPct),
     createQuote: (input) => quotes.create(input),
     saveQuote: (input) => quotes.save(input),
     duplicateQuote: ({ quoteNo, customerCode }) => quotes.duplicate(quoteNo, customerCode),

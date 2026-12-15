@@ -6,6 +6,7 @@ import {
   NotFound,
   Quote,
   type QuoteFilter,
+  QuoteListSummary,
   type QuoteNoteBlock,
   type QuoteStatus,
   QuoteSummary,
@@ -14,6 +15,7 @@ import {
   type RequotePrices,
   type RequoteReason,
   type SaveQuoteInput,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -141,6 +143,9 @@ const QuoteSummaryRowFields = {
   versionNo: Schema.Int,
   versionCount: Schema.Int,
   replacedBy: Schema.NullOr(Schema.String),
+  winRatingPct: Schema.NullOr(Schema.Int),
+  lostReasonCode: Schema.NullOr(Schema.String),
+  lostReason: Schema.NullOr(Schema.String),
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
@@ -152,7 +157,6 @@ const QuoteRowSchema = Schema.Struct({
   ...QuoteSummaryRowFields,
   contactId: Schema.NullOr(Schema.Int),
   validDays: Schema.Int,
-  lostReasonCode: Schema.NullOr(Schema.String),
   lostNote: Schema.String,
   sentAt: Schema.NullOr(Schema.Date),
   inputs: Schema.Unknown,
@@ -222,6 +226,27 @@ const decodeOwners = Schema.decodeUnknownEffect(Schema.Array(OwnerRow));
 const decodeDescriptions = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ description: Schema.String })),
 );
+const decodeFollowUps = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      taskId: Schema.Int,
+      quoteId: Schema.Int,
+      assignedTo: Schema.NullOr(Schema.String),
+      dueOn: Schema.String,
+    }),
+  ),
+);
+const SummaryRow = Schema.Struct({
+  kind: Schema.Literals(["open", "lost"]),
+  code: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  count: Schema.Int,
+  value: Schema.Number,
+  weighted: Schema.Number,
+  unrated: Schema.Int,
+});
+const decodeSummaryRows = Schema.decodeUnknownEffect(Schema.Array(SummaryRow));
+const isStaffEmail = Schema.is(StaffEmail);
 
 const QUOTE_SUMMARY_SELECT = `
   q.id, q.quote_no AS "quoteNo", q.quote_code AS "quoteCode", q.reference,
@@ -239,12 +264,13 @@ const QUOTE_SUMMARY_SELECT = `
     WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)
       AND f.quote_no <= q.quote_no) AS "versionNo",
   (SELECT f.reference FROM quotes f WHERE f.requote_of_id = q.id
-    ORDER BY f.quote_no LIMIT 1) AS "replacedBy"`;
+    ORDER BY f.quote_no LIMIT 1) AS "replacedBy",
+  q.win_rating_pct AS "winRatingPct", q.lost_reason_code AS "lostReasonCode",
+  coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason"`;
 
 const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},
-  q.contact_id AS "contactId", q.valid_days AS "validDays",
-  q.lost_reason_code AS "lostReasonCode", q.lost_note AS "lostNote",
+  q.contact_id AS "contactId", q.valid_days AS "validDays", q.lost_note AS "lostNote",
   q.sent_at AS "sentAt", q.inputs, q.results,
   q.price_overrides AS "priceOverrides", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
@@ -255,7 +281,8 @@ const QUOTE_FROM = `
   quotes q
   LEFT JOIN customers c ON c.code = q.customer_code
   LEFT JOIN specs s ON s.id = q.spec_id
-  LEFT JOIN auth_user cu ON cu.id = q.created_by`;
+  LEFT JOIN auth_user cu ON cu.id = q.created_by
+  LEFT JOIN reference_codes lr ON lr.kind = 'lost_reason' AND lr.code = q.lost_reason_code`;
 
 /** The most quotes a list returns (the filter has no paging). */
 const LIST_LIMIT = 1000;
@@ -355,7 +382,16 @@ export class QuoteRepo extends Context.Service<
     readonly list: (
       filter: QuoteFilter,
     ) => Effect.Effect<ReadonlyArray<QuoteSummary>, never, CurrentUser>;
+    /** Pipeline and lost-by-reason totals for every quote the filter matches. */
+    readonly summarize: (
+      filter: QuoteFilter,
+    ) => Effect.Effect<QuoteListSummary, never, CurrentUser>;
     readonly get: (quoteNo: number) => Effect.Effect<Quote, NotFound, CurrentUser>;
+    /** Sets or clears the win rating of a draft or sent quote (and its open follow-up). */
+    readonly rate: (
+      quoteNo: number,
+      winRatingPct: number | null,
+    ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
     readonly create: (
       input: CreateQuoteInput,
     ) => Effect.Effect<Quote, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
@@ -482,6 +518,9 @@ export class QuoteRepo extends Context.Service<
           versionNo: Math.max(1, row.versionNo),
           versionCount: Math.max(1, row.versionCount),
           replacedBy: row.replacedBy,
+          winRatingPct: row.winRatingPct,
+          lostReasonCode: row.lostReasonCode,
+          lostReason: row.lostReason,
         };
       };
 
@@ -534,12 +573,16 @@ export class QuoteRepo extends Context.Service<
           WHERE qs.quote_id = ${row!.id}
           ORDER BY qs.id
         `.pipe(Effect.flatMap(decodeSends), Effect.orDie);
+        const [followUp] = yield* sql`
+          SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
+                 t.due_on::text AS "dueOn"
+          FROM crm_tasks t WHERE t.quote_id = ${row!.id} AND t.completed_at IS NULL
+        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
         const summary = summaryFields(row!, breaks, rules);
         return yield* decodeQuote({
           ...summary,
           contactId: row!.contactId,
           validDays: row!.validDays,
-          lostReasonCode: row!.lostReasonCode,
           lostNote: row!.lostNote,
           sentAt: row!.sentAt,
           inputs: row!.inputs,
@@ -555,14 +598,20 @@ export class QuoteRepo extends Context.Service<
             prices: (versionBreaks[String(id)] ?? []).map(sentPrice),
           })),
           sends,
+          followUp: followUp
+            ? {
+                taskId: followUp.taskId,
+                assignedTo: followUp.assignedTo,
+                dueOn: followUp.dueOn,
+              }
+            : null,
           canApprove: summary.needsApproval && isApprover(rules, user.email),
           updatedBy: row!.updatedBy,
         }).pipe(Effect.orDie);
       });
 
-      /** Quotes with their breaks and today's approval rules, in one statement. */
-      const list = Effect.fn("QuoteRepo.list")(function* (filter: QuoteFilter) {
-        const user = yield* CurrentUser;
+      /** The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. */
+      const filterWhere = (filter: QuoteFilter, userId: string) => {
         const search = filter.search?.trim();
         // A quote number as typed: CPP0001, 0001 or 1 (the letters are optional).
         const number = search ? /^([A-Za-z]{3})?(\d{1,9})$/.exec(search) : null;
@@ -581,12 +630,15 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`q.customer_code = ${filter.customerCode}`,
           filter.quoteType === undefined ? sql`true` : sql`q.quote_type = ${filter.quoteType}`,
-          filter.mine ? sql`q.created_by = ${user.id}` : sql`true`,
+          filter.mine ? sql`q.created_by = ${userId}` : sql`true`,
           filter.awaitingMyApproval
             ? sql`q.approval_status = 'submitted' AND q.status IN ('draft', 'sent')`
             : sql`true`,
           filter.from === undefined ? sql`true` : sql`q.quote_date >= ${filter.from}::date`,
           filter.to === undefined ? sql`true` : sql`q.quote_date <= ${filter.to}::date`,
+          filter.lostReasonCode === undefined
+            ? sql`true`
+            : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
           !search
             ? sql`true`
             : sql`(${exact}
@@ -596,6 +648,13 @@ export class QuoteRepo extends Context.Service<
                    OR q.customer_code ILIKE ${containsPattern(search)}
                    OR c.name ILIKE ${containsPattern(search)})`,
         ]);
+        return { where, number, exact };
+      };
+
+      /** Quotes with their breaks and today's approval rules, in one statement. */
+      const list = Effect.fn("QuoteRepo.list")(function* (filter: QuoteFilter) {
+        const user = yield* CurrentUser;
+        const { where, number, exact } = filterWhere(filter, user.id);
         const order = sql`${number ? sql`${exact} DESC,` : sql``} q.id DESC`;
         const [found] = yield* sql`
           SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
@@ -619,6 +678,49 @@ export class QuoteRepo extends Context.Service<
         return out;
       });
 
+      const summarize = Effect.fn("QuoteRepo.summarize")(function* (filter: QuoteFilter) {
+        const user = yield* CurrentUser;
+        const { where } = filterWhere(filter, user.id);
+        // The pipeline: sent quotes not replaced by a requote, each worth its largest break.
+        const rows = yield* sql`
+          WITH m AS (
+            SELECT q.status, q.win_rating_pct AS rating, q.lost_reason_code AS code,
+                   lr.description AS "codeDescription",
+                   coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
+                            0)::float8 AS top,
+                   EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced
+            FROM ${from} WHERE ${where}
+          )
+          SELECT 'open' AS kind, NULL::text AS code, '' AS description, count(*)::int AS count,
+                 coalesce(sum(top), 0)::float8 AS value,
+                 coalesce(sum(top * rating / 100.0), 0)::float8 AS weighted,
+                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated
+          FROM m WHERE status = 'sent' AND NOT replaced
+          UNION ALL
+          SELECT 'lost', code, coalesce(nullif(max("codeDescription"), ''), code, 'No reason given'),
+                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0
+          FROM m WHERE status = 'lost'
+          GROUP BY code
+        `.pipe(Effect.flatMap(decodeSummaryRows), Effect.orDie);
+        const open = rows.find((r) => r.kind === "open");
+        const lost = rows
+          .filter((r) => r.kind === "lost")
+          .sort((a, b) => b.count - a.count || a.description.localeCompare(b.description));
+        return new QuoteListSummary({
+          openCount: open?.count ?? 0,
+          openValue: open?.value ?? 0,
+          weightedValue: open?.weighted ?? 0,
+          unratedCount: open?.unrated ?? 0,
+          lostCount: lost.reduce((n, r) => n + r.count, 0),
+          lostByReason: lost.map((r) => ({
+            lostReasonCode: r.code,
+            description: r.description,
+            count: r.count,
+            value: r.value,
+          })),
+        });
+      });
+
       // -- Writing helpers --------------------------------------------------------------
 
       const event = (quoteId: number, action: QuoteEventAction, note = "") =>
@@ -638,6 +740,107 @@ export class QuoteRepo extends Context.Service<
             WHERE id = ${quoteId}
           `.pipe(Effect.orDie);
         });
+
+      // -- Follow-ups (go-live questionnaire S4; docs/quoting.md, "CRM") -------------------
+
+      /**
+       * Raises the follow-up CRM task for a quote just sent, assigned to its author (else the
+       * sender) and due `followUpDays` working days on. An open follow-up on any version of
+       * the quote moves to this one instead, so a resend or a requote never adds a second.
+       */
+      const raiseFollowUp = Effect.fn("QuoteRepo.raiseFollowUp")(function* (row: QuoteRow) {
+        const settings = yield* setup.settings();
+        if (settings.followUpDays <= 0 || row.customerCode === null) return;
+        const [open] = yield* sql`
+          SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
+                 t.due_on::text AS "dueOn"
+          FROM crm_tasks t JOIN quotes f ON f.id = t.quote_id
+          WHERE t.completed_at IS NULL
+            AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
+          ORDER BY (t.quote_id = ${row.id}) DESC, t.id DESC
+          LIMIT 1
+        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+        if (open) {
+          if (open.quoteId !== row.id) {
+            yield* sql`UPDATE crm_tasks SET quote_id = ${row.id} WHERE id = ${open.taskId}`.pipe(
+              Effect.orDie,
+            );
+          }
+          return;
+        }
+        const typeOk = yield* references
+          .check("followUpTaskType", "crm_task_type", settings.followUpTaskType)
+          .pipe(
+            Effect.as(true),
+            Effect.catchTag("UnknownReference", () =>
+              Effect.logWarning(
+                `No follow-up raised for quote ${row.reference}: CRM task type ${settings.followUpTaskType} is not set up`,
+              ).pipe(Effect.as(false)),
+            ),
+          );
+        if (!typeOk) return;
+        const user = yield* CurrentUser;
+        const author = row.createdByEmail?.trim().toLowerCase() ?? "";
+        const sender = user.email.trim().toLowerCase();
+        const assignedTo = isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null;
+        const notes = `Follow up quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
+        yield* sql`
+          INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
+                                 rating_pct, created_by, quote_id)
+          VALUES (
+            ${row.customerCode}, ${settings.followUpTaskType}, ${assignedTo},
+            (SELECT d::date
+             FROM generate_series(current_date + 1, current_date + ${settings.followUpDays * 2 + 7},
+                                  interval '1 day') AS d
+             WHERE extract(isodow FROM d) < 6
+             ORDER BY d OFFSET ${settings.followUpDays - 1} LIMIT 1),
+            ${notes}, ${row.winRatingPct}, ${user.id}, ${row.id}
+          )
+        `.pipe(Effect.orDie);
+      });
+
+      /** Completes the open follow-ups of the given quotes, with a note saying why. */
+      const closeFollowUps = (quoteIds: ReadonlyArray<number>, note: string) =>
+        sql`
+          UPDATE crm_tasks SET completed_at = now(), completion_note = ${note}
+          WHERE completed_at IS NULL AND ${sql.in("quote_id", quoteIds)}
+        `.pipe(Effect.orDie);
+
+      /** Every version of a quote's family. */
+      const familyIds = (row: QuoteRow) =>
+        sql`SELECT id FROM quotes WHERE coalesce(family_id, id) = ${row.familyId ?? row.id}`.pipe(
+          Effect.flatMap(decodeIds),
+          Effect.map((rows) => rows.map((r) => r.id)),
+          Effect.orDie,
+        );
+
+      /** Winning any version ends the chase for the whole family. */
+      const closeOnWin = (row: QuoteRow) =>
+        Effect.flatMap(familyIds(row), (ids) => closeFollowUps(ids, `Quote ${row.reference} won`));
+
+      const rate = Effect.fn("QuoteRepo.rate")(function* (
+        quoteNo: number,
+        winRatingPct: number | null,
+      ) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const row = yield* findRow(quoteNo, true);
+            if (row.status !== "draft" && row.status !== "sent") {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: row.reference,
+                message: `The quote is ${row.status}; only a draft or sent quote is rated`,
+              });
+            }
+            yield* touch(row.id, { win_rating_pct: winRatingPct });
+            yield* sql`
+              UPDATE crm_tasks SET rating_pct = ${winRatingPct}
+              WHERE quote_id = ${row.id} AND completed_at IS NULL
+            `.pipe(Effect.orDie);
+          }),
+        );
+        return yield* get(quoteNo);
+      });
 
       /** Customer exists (UnknownReference), contact exists and is the customer's. */
       const checkParty = Effect.fn("QuoteRepo.checkParty")(function* (
@@ -1021,6 +1224,7 @@ export class QuoteRepo extends Context.Service<
               yield* refuseWhileSubmitted(locked, user.email, "send");
               yield* touch(row.id);
               yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
+              yield* raiseFollowUp(row);
             }
             yield* sql`
               INSERT INTO quote_sends ${sql.insert({
@@ -1086,7 +1290,7 @@ export class QuoteRepo extends Context.Service<
             yield* sql`
               UPDATE quotes
               SET requote_of_id = ${source.id}, family_id = ${source.familyId ?? source.id},
-                  requote_reason = ${reason}
+                  requote_reason = ${reason}, win_rating_pct = ${source.winRatingPct}
               WHERE id = ${created.id}
             `.pipe(Effect.orDie);
             const [made] = yield* sql`SELECT reference FROM quotes WHERE id = ${created.id}`.pipe(
@@ -1163,13 +1367,27 @@ export class QuoteRepo extends Context.Service<
               yield* touch(row.id, { status: "sent" });
               yield* sql`UPDATE quotes SET sent_at = now() WHERE id = ${row.id}`.pipe(Effect.orDie);
               yield* event(row.id, "sent", note);
+              yield* raiseFollowUp(row);
             } else if (to === "won") {
               yield* touch(row.id, { status: "won" });
               yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(
                 Effect.orDie,
               );
               yield* event(row.id, "won", note);
+              yield* closeOnWin(row);
             } else if (to === "lost") {
+              if (input.lostReasonCode === undefined) {
+                const reasons = yield* sql`
+                  SELECT 1 AS ok FROM reference_codes WHERE kind = 'lost_reason' AND active LIMIT 1
+                `.pipe(Effect.orDie);
+                if (reasons.length > 0) {
+                  return yield* new InvalidState({
+                    entity: "Quote",
+                    key,
+                    message: "Pick why the quote was lost",
+                  });
+                }
+              }
               yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
               yield* touch(row.id, {
                 status: "lost",
@@ -1189,6 +1407,10 @@ export class QuoteRepo extends Context.Service<
                 reason = found?.description || input.lostReasonCode;
               }
               yield* event(row.id, "lost", [reason, note].filter(Boolean).join(": "));
+              yield* closeFollowUps(
+                [row.id],
+                [`Quote ${row.reference} lost`, reason].filter(Boolean).join(": "),
+              );
             } else {
               yield* touch(row.id, {
                 status: "draft",
@@ -1331,6 +1553,7 @@ export class QuoteRepo extends Context.Service<
           yield* sql`UPDATE quotes SET decided_at = now() WHERE id = ${row.id}`.pipe(Effect.orDie);
           yield* event(row.id, "won");
         }
+        yield* closeOnWin(row);
         yield* event(
           row.id,
           "converted",
@@ -1342,7 +1565,9 @@ export class QuoteRepo extends Context.Service<
 
       return QuoteRepo.of({
         list,
+        summarize,
         get,
+        rate,
         create,
         save,
         duplicate,

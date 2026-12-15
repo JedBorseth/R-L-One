@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger, formatMoneyWhole } from "@/lib/format";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
 interface SpecsSearch {
@@ -181,6 +181,20 @@ const columns = columnHelper.columns([
     cell: (info) => <SpecStatusBadge status={info.getValue()} />,
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: specStatusOptions } },
+  }),
+  columnHelper.accessor((row) => row.potentialValue ?? -1, {
+    id: "potentialValue",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Potential / yr" />,
+    cell: (info) => {
+      const v = info.row.original.potentialValue;
+      return v === null ? (
+        <span className="text-muted-foreground/50">—</span>
+      ) : (
+        <span className="tabular">{formatMoneyWhole(v)}</span>
+      );
+    },
+    enableGlobalFilter: false,
+    meta: { label: "Potential value", align: "right" },
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",
