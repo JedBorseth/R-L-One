@@ -251,6 +251,23 @@ docs/orderline-departures.md, "Outwork".
 | `raiseLineOrder` | The back-to-back PO (40xxx) for an order line's whole item; its job, if any, comes off the plan. |
 | `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 
+### Shop floor: `FloorRpcs`
+
+Old program: `PCKt037` (its run screen, `PCKt037a`). Tablets at the machines with live setup,
+run and downtime timers (go-live questionnaire P2, P3, X3, 2026-12-14). A stopped timer is an
+ordinary booking through `bookProduction`'s service, so the booking rules apply.
+
+| RPC | What |
+| --- | --- |
+| `floorMachine` | One machine's tablet: the timer running on it and its operations planned for today or earlier and still to do, in the planning board's run order. |
+| `floorJob` | A job by its number (scanned from the job sheet) on that machine, planned or not. |
+| `startTimer` | Start setup, run or downtime (with an optional reason) on a job operation. One timer per machine; refused when the job could not be booked (board not issued, closed, with a supplier) and for kits and hand work, which are booked by crew. |
+| `stopTimer` | Stop it and book its hours; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |
+| `runningTimers` | Every timer running now, for the job and planning screens. |
+| `updateTimer`, `discardTimer` | The office puts a running timer right (start, operator, what it times, reason) or throws it away without booking. |
+| `floorOperator`, `linkMyOperator` | The operator code the signed-in account is linked to, and linking it the first time. |
+| `listOperatorAccounts`, `setOperatorAccount` | The office's list of operators and the Microsoft 365 account each signs in with. |
+
 ### Stock: `StockRpcs`
 
 Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
@@ -468,11 +485,9 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Production**
 
-- **Machine run timers and live machine state** (`PCKt037` start/stop, downtime timers): Phase 1
-  takes hours on the booking.
 - **Automatic scheduler** (finite capacity, backward scheduling, what-if, arrears). The planning
   board (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop.
-- **Quality / NCR reports** (`PCKt035`), quality checkpoints, shop-floor tablets, label printing.
+- **Quality / NCR reports** (`PCKt035`), quality checkpoints, label printing.
 - **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
 
 **Purchasing and stock**

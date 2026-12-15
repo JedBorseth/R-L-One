@@ -27,6 +27,14 @@ sessions in our own Postgres (`auth_*` tables).
    (`packages/domain/src/Auth.ts`). The middleware (`apps/server/src/Authentication.ts`)
    decodes the header into `CurrentUser`, or fails the call with `Unauthorized`.
 
+## Operators on the shop floor
+
+Operators sign in to a machine's tablet (`/floor`) with their own Microsoft 365 account
+(go-live questionnaire X3). `operator_accounts` links an account's email to one operator code,
+one to one, so their timers are booked to them without asking. An operator can link their own
+account once, on the tablet; changing or removing a link is done on Setup > Code tables >
+Operators. An account with no link still works: it picks the operator on the tablet.
+
 ## Customer pages
 
 Customers never sign in. The pages meant for them go under `/s/` outside the `_staff`

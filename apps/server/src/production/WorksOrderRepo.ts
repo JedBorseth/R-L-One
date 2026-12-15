@@ -32,7 +32,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -43,8 +42,8 @@ import { JobFactory } from "./JobFactory.ts";
 import { completeJob } from "./jobCompletion.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import {
+  BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
-  BOARD_KINDS,
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
@@ -52,6 +51,7 @@ import {
   ISSUE_COLUMNS,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  NEEDS_BOARD,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
   PREVIOUS_OPERATION_JOIN,
@@ -62,6 +62,7 @@ import {
   WORKS_ORDER_FROM,
   WORKS_ORDER_JOINS,
 } from "./rows.ts";
+import { requireNoTimer } from "./runningTimers.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 const decodeJsonOperations = decodeJsonRows(JobOperation);
@@ -126,13 +127,9 @@ const DETAIL_LISTS = `
      WHERE jl.wo_no = w.wo_no`,
     `x.id`,
   )} AS leftovers,
-  (v.id IS NOT NULL AND NOT v.bought_in
-   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
-   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-   AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}') AS "needsBoard",
+  ${NEEDS_BOARD} AS "needsBoard",
   v.stock_board_part_id AS "boardPartId",
-  coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
-            WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8
+  ${BOARD_ISSUED}
     AS "boardIssuedQty",
   ${ON_HAND_QTY}::float8 AS "onHandQty",
   l.status AS "orderLineStatus",
@@ -580,6 +577,7 @@ export class WorksOrderRepo extends Context.Service<
             if (op.bookingCount > 0) {
               return yield* opState(op.id, "an operation with bookings cannot change machine");
             }
+            yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
             // A move takes the new machine's standards unless the request says otherwise.
             Object.assign(patch, standardsOf(yield* machineDefaults(input.machineCode)));
           }
@@ -602,6 +600,7 @@ export class WorksOrderRepo extends Context.Service<
               if (op.bookingCount > 0) {
                 return yield* opState(op.id, "an operation with bookings cannot be sent outside");
               }
+              yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
               Object.assign(patch, { planned_on: null, sequence_on_day: null, date_locked: false });
             }
             patch.outside_process_code = input.outsideProcessCode;
@@ -622,6 +621,7 @@ export class WorksOrderRepo extends Context.Service<
           }
           if (op.complete) return yield* opState(id, "operation is complete");
           yield* requireNotOrdered(op);
+          yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
           yield* sql`DELETE FROM job_operations WHERE id = ${id}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
@@ -693,6 +693,7 @@ export class WorksOrderRepo extends Context.Service<
             if (op.bookingCount > 0) {
               return yield* opState(op.id, "an operation with bookings cannot change machine");
             }
+            yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
             const target = yield* findMachine(input.machineCode);
             if (!target) {
               return yield* new ValidationFailed({
@@ -886,6 +887,7 @@ export class WorksOrderRepo extends Context.Service<
             yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           }
           if (input.complete ?? true) {
+            yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
             yield* sql`
               UPDATE job_operations SET completed_at = coalesce(completed_at, now())
               WHERE id = ${op.id}
@@ -923,6 +925,7 @@ export class WorksOrderRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeOrderLineLocks));
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") yield* requireOpen(job);
+          yield* requireNoTimer(sql, { woNo });
           // A stock job's stock is what it was for: it stays.
           const onHand =
             job.salesOrderLineId === null
@@ -1026,6 +1029,7 @@ export class WorksOrderRepo extends Context.Service<
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") return;
           yield* requireOpen(job);
+          yield* requireNoTimer(sql, { woNo });
           const counts = yield* sql`
             SELECT ((SELECT count(*) FROM production_bookings b
                      JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = ${woNo})

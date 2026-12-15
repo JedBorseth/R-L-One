@@ -16,6 +16,7 @@ import { Route as StaffIndexRouteImport } from './routes/_staff/index'
 import { Route as StaffBoardToOrderRouteImport } from './routes/_staff/board-to-order'
 import { Route as StaffBookingsRouteImport } from './routes/_staff/bookings'
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
+import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
 import { Route as StaffOrderLinesRouteImport } from './routes/_staff/order-lines'
 import { Route as StaffPlanningRouteImport } from './routes/_staff/planning'
 import { Route as StaffPoLinesRouteImport } from './routes/_staff/po-lines'
@@ -135,6 +136,11 @@ const StaffBookingsRoute = StaffBookingsRouteImport.update({
 const StaffCrmRoute = StaffCrmRouteImport.update({
   id: '/crm',
   path: '/crm',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffFloorRoute = StaffFloorRouteImport.update({
+  id: '/floor',
+  path: '/floor',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffOrderLinesRoute = StaffOrderLinesRouteImport.update({
@@ -600,6 +606,7 @@ export interface FileRoutesByFullPath {
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/crm': typeof StaffCrmRoute
+  '/floor': typeof StaffFloorRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
@@ -693,6 +700,7 @@ export interface FileRoutesByTo {
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/crm': typeof StaffCrmRoute
+  '/floor': typeof StaffFloorRoute
   '/order-lines': typeof StaffOrderLinesRoute
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
@@ -789,6 +797,7 @@ export interface FileRoutesById {
   '/_staff/board-to-order': typeof StaffBoardToOrderRoute
   '/_staff/bookings': typeof StaffBookingsRoute
   '/_staff/crm': typeof StaffCrmRoute
+  '/_staff/floor': typeof StaffFloorRoute
   '/_staff/order-lines': typeof StaffOrderLinesRoute
   '/_staff/planning': typeof StaffPlanningRoute
   '/_staff/po-lines': typeof StaffPoLinesRoute
@@ -886,6 +895,7 @@ export interface FileRouteTypes {
     | '/board-to-order'
     | '/bookings'
     | '/crm'
+    | '/floor'
     | '/order-lines'
     | '/planning'
     | '/po-lines'
@@ -979,6 +989,7 @@ export interface FileRouteTypes {
     | '/board-to-order'
     | '/bookings'
     | '/crm'
+    | '/floor'
     | '/order-lines'
     | '/planning'
     | '/po-lines'
@@ -1074,6 +1085,7 @@ export interface FileRouteTypes {
     | '/_staff/board-to-order'
     | '/_staff/bookings'
     | '/_staff/crm'
+    | '/_staff/floor'
     | '/_staff/order-lines'
     | '/_staff/planning'
     | '/_staff/po-lines'
@@ -1221,6 +1233,13 @@ declare module '@tanstack/react-router' {
       path: '/crm'
       fullPath: '/crm'
       preLoaderRoute: typeof StaffCrmRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/floor': {
+      id: '/_staff/floor'
+      path: '/floor'
+      fullPath: '/floor'
+      preLoaderRoute: typeof StaffFloorRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/order-lines': {
@@ -1832,6 +1851,7 @@ interface StaffRouteChildren {
   StaffBoardToOrderRoute: typeof StaffBoardToOrderRoute
   StaffBookingsRoute: typeof StaffBookingsRoute
   StaffCrmRoute: typeof StaffCrmRoute
+  StaffFloorRoute: typeof StaffFloorRoute
   StaffOrderLinesRoute: typeof StaffOrderLinesRoute
   StaffPlanningRoute: typeof StaffPlanningRoute
   StaffPoLinesRoute: typeof StaffPoLinesRoute
@@ -1922,6 +1942,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffBoardToOrderRoute: StaffBoardToOrderRoute,
   StaffBookingsRoute: StaffBookingsRoute,
   StaffCrmRoute: StaffCrmRoute,
+  StaffFloorRoute: StaffFloorRoute,
   StaffOrderLinesRoute: StaffOrderLinesRoute,
   StaffPlanningRoute: StaffPlanningRoute,
   StaffPoLinesRoute: StaffPoLinesRoute,

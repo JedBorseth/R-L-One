@@ -1,0 +1,42 @@
+import { productionKey } from "@/rpc/production";
+import { keys, RlOneClient } from "@/rpc-client";
+
+/**
+ * The shop-floor tablets and the timers they keep. A timer changes the job it times when it
+ * stops (it books), so timer mutations also pass `productionKey`.
+ */
+export const floorKey = "floor";
+const operatorAccountsKey = "operatorAccounts";
+
+/** Reactivity keys of every timer mutation. */
+export const timerKeys = [floorKey, productionKey];
+
+/** Other tablets and the office change these, so they go stale fast; screens also poll them. */
+const live = { reactivityKeys: [floorKey, productionKey], staleTime: "5 seconds" } as const;
+
+/** What one machine's tablet shows: its running timer and its jobs for today. */
+export const floorMachineQuery = (machineCode: string) =>
+  RlOneClient.query("floorMachine", { machineCode }, live);
+
+/** Every timer running now. */
+export const runningTimersAtom = RlOneClient.query("runningTimers", undefined, live);
+
+/** The operator the signed-in account is linked to. */
+export const floorOperatorAtom = RlOneClient.query("floorOperator", undefined, {
+  reactivityKeys: [operatorAccountsKey, keys.referenceCodes],
+});
+
+export const operatorAccountsAtom = RlOneClient.query("listOperatorAccounts", undefined, {
+  reactivityKeys: [operatorAccountsKey, keys.referenceCodes],
+});
+
+export const operatorAccountKeys = [operatorAccountsKey];
+export const linkMyOperatorAtom = RlOneClient.mutation("linkMyOperator");
+export const setOperatorAccountAtom = RlOneClient.mutation("setOperatorAccount");
+
+/** Looks a scanned job up; a mutation because it runs when the scan arrives. */
+export const findFloorJobAtom = RlOneClient.mutation("floorJob");
+export const startTimerAtom = RlOneClient.mutation("startTimer");
+export const stopTimerAtom = RlOneClient.mutation("stopTimer");
+export const updateTimerAtom = RlOneClient.mutation("updateTimer");
+export const discardTimerAtom = RlOneClient.mutation("discardTimer");

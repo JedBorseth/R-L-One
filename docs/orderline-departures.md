@@ -750,6 +750,52 @@ pallets for months. So the line closes when nothing is left to ship. A line that
 is closed by amending its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
+## Shop-floor timers
+
+**OrderlineBOX** has a run screen (`PCKt037a`) opened from the machine's work-to list on a PC.
+Start and Stop buttons time setup, production and downtime for the browser that has it open;
+Stop books the hours, the operator is picked each time and downtime must have a reason.
+
+**RL One** has a full-screen page for a tablet at the machine (`/floor`):
+
+- The tablet remembers its machine and shows the machine's jobs planned for today, with
+  earlier days' unfinished ones first, in the planning board's run order. A job is picked by
+  touch, by number, or by scanning the bar code on its job sheet with a scanner that types.
+- A timer is a server record, so a reloaded or swapped tablet shows the one running. One timer
+  runs on a machine at a time, and the database enforces it.
+- Each timer becomes one ordinary booking when it stops: its time is the booking's setup, run
+  or down hours (to a hundredth of an hour), and every booking rule applies. If the booking is
+  refused the timer keeps running. A timer under about 18 seconds with no quantity books nothing.
+- Setup, run and downtime follow each other with one press, with no gap in the clock. Stopping
+  a run asks for good and scrap (and a waste reason, optional); going from a run to downtime
+  can take the count so far. The clock stops when the button is pressed, not when the
+  quantities have been typed.
+- The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
+  booked to one.
+- A timer cannot start on a job that could not be booked: board not issued, job or operation
+  closed, a step or whole item a supplier does, or a kit or hand work (booked by crew on the
+  job's page, not timed). While one runs, its operation cannot be moved, removed, sent to a
+  supplier or completed, nor its job bought whole, completed or cancelled; receiving the
+  supplier's work that would complete the job waits for the timer too.
+- The office sees running timers on the planning page and on the job, and can stop one (at an
+  earlier time, if somebody forgot), correct its start, operator, kind or reason, or discard it.
+- Starting, stopping and discarding a timer takes the permission to book production (the Shop
+  floor role has it); correcting one takes the permission to edit production.
+- Each Microsoft 365 account can be linked to one operator code, and each operator to one
+  account. A linked account's timers are always its operator's. The operator links the account
+  on the tablet the first time, or the office does it on Setup > Code tables > Operators, where
+  it is also changed. An account with no link (a tablet several people share) picks the
+  operator, kept until the browser tab closes or another is picked.
+
+Booking by hand in the office stays as it was.
+
+Why: the owner wants office booking now and tablets with setup and production timers later
+(go-live questionnaire P2, P3, 2026-12-14), a short list of optional reasons (P4), an operator
+on every booking (P5) and operators on their own Microsoft 365 account (X3). Linking by account
+rather than by name keeps operator codes as they are in OrderlineBOX's history. Migration
+`20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
+`apps/server/src/floor`; `apps/web/src/components/floor`.
+
 ## Stocktakes are counted live and posted in one step
 
 **OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`

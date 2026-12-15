@@ -1,0 +1,256 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  PositiveInt,
+  RowId,
+  StaffEmail,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { ProductionBooking, WorksOrderStatus } from "./Production.ts";
+
+/**
+ * The shop floor: a tablet at each machine shows the machine's jobs for the day and keeps
+ * setup, run and downtime timers (go-live questionnaire P2, P3, X3).
+ *
+ * A timer is a server record, so any tablet opened on the machine shows the one running. One
+ * runs on a machine at a time. Stopping it makes an ordinary production booking: its hours
+ * go to setup, run or down hours, and stopping a run also takes the good and scrap
+ * quantities. Every booking rule applies (docs/orderline-departures.md, "Booking rules" and
+ * "Shop-floor timers").
+ *
+ * The operator on a timer is the signed-in account's: each Microsoft 365 account can be
+ * linked to one `operator` code, by the office or by the operator the first time. An
+ * account with no link says who is running the machine each time.
+ */
+
+const FloorMachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
+
+export const TimerKind = Schema.Literals(["setup", "run", "down"]);
+export type TimerKind = typeof TimerKind.Type;
+
+/** A timer on a machine: running while `stoppedAt` is null. */
+export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTimer")({
+  id: RowId,
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  partNo: Schema.String,
+  customerName: Schema.NullOr(Schema.String),
+  plannedQty: Schema.Number,
+  bookedQty: Schema.Number,
+  kind: TimerKind,
+  operatorCode: Schema.String,
+  operatorName: Schema.String,
+  downtimeReasonCode: Schema.NullOr(Schema.String),
+  /** The reason in words. */
+  downtimeReason: Schema.NullOr(Schema.String),
+  startedAt: Schema.Date,
+  stoppedAt: Schema.NullOr(Schema.Date),
+  /**
+   * Seconds on the clock when this was read, by the server's time. Screens count on from it,
+   * so a tablet whose own clock is wrong still shows the right time.
+   */
+  elapsedSeconds: Schema.Number,
+  /** The booking it became when it stopped; null if it was discarded or too short to book. */
+  bookingId: Schema.NullOr(RowId),
+  discarded: Schema.Boolean,
+}) {}
+
+/** A job operation as the machine's tablet shows it. */
+export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  operationCode: Schema.NullOr(Schema.String),
+  /** Null when nobody planned it (a job picked by its number). */
+  plannedOn: Schema.NullOr(IsoDate),
+  sequenceOnDay: Schema.NullOr(Schema.Int),
+  plannedQty: Schema.Number,
+  bookedQty: Schema.Number,
+  scrappedQty: Schema.Number,
+  remainingQty: Schema.Number,
+  setupHours: Schema.Number,
+  runHours: Schema.Number,
+  downHours: Schema.Number,
+  setupMinutes: Schema.Int,
+  /** Blanks per hour. */
+  runSpeed: Schema.Number,
+  jobStatus: WorksOrderStatus,
+  jobDueOn: IsoDate,
+  customerName: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The job's earlier operation still to do, if any. */
+  previousMachineCode: Schema.NullOr(Schema.String),
+  sheetWidth16ths: Schema.NullOr(Schema.Int),
+  sheetLength16ths: Schema.NullOr(Schema.Int),
+  jobNotes: Schema.String,
+  specialRequirements: Schema.String,
+  /** Finishing it completes the job. */
+  lastOperation: Schema.Boolean,
+  /** The job's board has not been issued, so nothing can be timed or booked yet. */
+  boardMissing: Schema.Boolean,
+  /** A kit's assembly: booked as a crew from the job, never timed. */
+  kitJob: Schema.Boolean,
+  /** The work centre does only hand work: booked by crew from the job, never timed. */
+  handWork: Schema.Boolean,
+}) {}
+
+/** What a machine's tablet shows. */
+export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  today: IsoDate,
+  /** The timer running on the machine. */
+  timer: Schema.NullOr(ProductionTimer),
+  /** The job it is timing, planned today or not. */
+  timedJob: Schema.NullOr(FloorJob),
+  /**
+   * Operations still to do that are planned for today or an earlier day, in the planning
+   * board's order: day, then run order.
+   */
+  jobs: Schema.Array(FloorJob),
+}) {}
+
+/** The operator the signed-in account is linked to; nulls when it is linked to none. */
+export class FloorOperator extends Schema.Class<FloorOperator>("FloorOperator")({
+  operatorCode: Schema.NullOr(Schema.String),
+  operatorName: Schema.NullOr(Schema.String),
+}) {}
+
+/** An operator code linked to a Microsoft 365 account. */
+export class OperatorAccount extends Schema.Class<OperatorAccount>("OperatorAccount")({
+  operatorCode: Schema.String,
+  operatorName: Schema.String,
+  email: Schema.String,
+  linkedAt: Schema.Date,
+}) {}
+
+/** A timer that was stopped, what it booked, and the one started in its place. */
+export class StoppedTimer extends Schema.Class<StoppedTimer>("StoppedTimer")({
+  timer: ProductionTimer,
+  /** Null when it was too short to book anything. */
+  booking: Schema.NullOr(ProductionBooking),
+  next: Schema.NullOr(ProductionTimer),
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Inputs
+
+export const StartTimerInput = Schema.Struct({
+  machineCode: FloorMachineCode,
+  /** An operation of an open job on this machine. */
+  operationId: RowId,
+  kind: TimerKind,
+  /** Who is running it. Needed only when the signed-in account is linked to no operator. */
+  operatorCode: Schema.optionalKey(Code),
+  /** Why the machine stands (`downtime_reason`); downtime only. Optional. */
+  downtimeReasonCode: Schema.optionalKey(Code),
+});
+export type StartTimerInput = typeof StartTimerInput.Type;
+
+export const StopTimerInput = Schema.Struct({
+  timerId: RowId,
+  /** Required to stop a run (0 when none); refused on setup and downtime. */
+  goodQty: Schema.optionalKey(NonNegative),
+  scrapQty: Schema.optionalKey(NonNegative),
+  /** Only with a scrap quantity. Optional. */
+  wasteReasonCode: Schema.optionalKey(Code),
+  /** As on `bookProduction`: omitted, the last operation completes once its quantity is made. */
+  completeOperation: Schema.optionalKey(Schema.Boolean),
+  /** When it really stopped, if earlier than now. */
+  stoppedAt: Schema.optionalKey(Schema.Date),
+  notes: Schema.optionalKey(Schema.String),
+  /**
+   * Start another timer on the same operation, for the same operator, the moment this one
+   * stops: setup to run, run to downtime and back. Keeps the operation open.
+   */
+  next: Schema.optionalKey(
+    Schema.Struct({
+      kind: TimerKind,
+      downtimeReasonCode: Schema.optionalKey(Code),
+    }),
+  ),
+  /** A retried request with the same key returns what the first one did. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type StopTimerInput = typeof StopTimerInput.Type;
+
+/** Put a running timer right; omitted fields keep their value. */
+export const UpdateTimerInput = Schema.Struct({
+  timerId: RowId,
+  kind: Schema.optionalKey(TimerKind),
+  operatorCode: Schema.optionalKey(Code),
+  /** Cleared by itself when the timer is no longer downtime. */
+  downtimeReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
+  startedAt: Schema.optionalKey(Schema.Date),
+});
+export type UpdateTimerInput = typeof UpdateTimerInput.Type;
+
+// ---------------------------------------------------------------------------------------
+// The group
+
+export class FloorRpcs extends RpcGroup.make(
+  /** The operator the signed-in account is linked to. */
+  Rpc.make("floorOperator", { success: FloorOperator }),
+  /** Link the signed-in account to an operator; the office changes it afterwards. */
+  Rpc.make("linkMyOperator", {
+    payload: { operatorCode: Code },
+    success: FloorOperator,
+    error: Schema.Union([InvalidState, UnknownReference]),
+  }),
+  Rpc.make("listOperatorAccounts", { success: Schema.Array(OperatorAccount) }),
+  /** Link an operator to a staff account, or unlink it (`email: null`). */
+  Rpc.make("setOperatorAccount", {
+    payload: { operatorCode: Code, email: Schema.NullOr(StaffEmail) },
+    success: Schema.Array(OperatorAccount),
+    error: Schema.Union([InvalidState, UnknownReference]),
+  }),
+  Rpc.make("floorMachine", {
+    payload: { machineCode: FloorMachineCode },
+    success: FloorMachine,
+    error: NotFound,
+  }),
+  /** A job by its number (scanned from the job sheet), on this machine. */
+  Rpc.make("floorJob", {
+    payload: { machineCode: FloorMachineCode, woNo: PositiveInt },
+    success: FloorJob,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Every timer running now, for the office screens. */
+  Rpc.make("runningTimers", { success: Schema.Array(ProductionTimer) }),
+  /** Refused when the machine has a timer running or the job could not be booked. */
+  Rpc.make("startTimer", {
+    payload: StartTimerInput,
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /** Stop a timer and book it. When the booking is refused the timer keeps running. */
+  Rpc.make("stopTimer", {
+    payload: StopTimerInput,
+    success: StoppedTimer,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  Rpc.make("updateTimer", {
+    payload: UpdateTimerInput,
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /** Stop a timer without booking anything. */
+  Rpc.make("discardTimer", {
+    payload: { timerId: RowId },
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+).middleware(Authentication) {}

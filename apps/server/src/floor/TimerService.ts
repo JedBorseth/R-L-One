@@ -1,0 +1,400 @@
+import {
+  type CurrentUser,
+  InvalidState,
+  NotFound,
+  type ProductionBooking,
+  type ProductionTimer,
+  type StartTimerInput,
+  StoppedTimer,
+  type StopTimerInput,
+  TimerKind,
+  type UnknownReference,
+  type UpdateTimerInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { BookingService } from "../production/BookingService.ts";
+import { HAND_WORK } from "../production/rows.ts";
+import { actorId } from "../shared/Actor.ts";
+import { References } from "../shared/References.ts";
+import { FloorRepo } from "./FloorRepo.ts";
+import { OperatorAccounts } from "./OperatorAccounts.ts";
+
+const TimerRow = Schema.Struct({
+  id: Schema.Int,
+  machineCode: Schema.String,
+  operationId: Schema.Int,
+  kind: TimerKind,
+  operatorCode: Schema.String,
+  downtimeReasonCode: Schema.NullOr(Schema.String),
+  startedAt: Schema.Date,
+  stoppedAt: Schema.NullOr(Schema.Date),
+  bookingId: Schema.NullOr(Schema.Int),
+  stopKey: Schema.NullOr(Schema.String),
+  /** The database's clock, which started the timer. */
+  now: Schema.Date,
+});
+const decodeTimerRows = Schema.decodeUnknownEffect(Schema.Array(TimerRow));
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeSteps = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      woNo: Schema.Int,
+      machineCode: Schema.String,
+      kitJob: Schema.Boolean,
+      handWork: Schema.Boolean,
+    }),
+  ),
+);
+
+/** Booked hours carry two decimals, so a timer under 18 seconds has no time to book. */
+const hoursBetween = (from: Date, to: Date) =>
+  Math.round((to.getTime() - from.getTime()) / 36_000) / 100;
+
+/**
+ * The timers on the shop floor. Starting one writes a record; stopping it books its hours
+ * (and a run's quantities) through `BookingService`, in one transaction, so a refused booking
+ * leaves the timer running and nothing is lost.
+ */
+export class TimerService extends Context.Service<
+  TimerService,
+  {
+    readonly start: (
+      input: StartTimerInput,
+    ) => Effect.Effect<
+      ProductionTimer,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
+    readonly stop: (
+      input: StopTimerInput,
+    ) => Effect.Effect<
+      StoppedTimer,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
+    readonly update: (
+      input: UpdateTimerInput,
+    ) => Effect.Effect<
+      ProductionTimer,
+      NotFound | InvalidState | ValidationFailed | UnknownReference
+    >;
+    readonly discard: (
+      id: number,
+    ) => Effect.Effect<ProductionTimer, NotFound | InvalidState, CurrentUser>;
+  }
+>()("rl-one/floor/TimerService") {
+  static readonly layer = Layer.effect(
+    TimerService,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+      const bookings = yield* BookingService;
+      const accounts = yield* OperatorAccounts;
+      const floor = yield* FloorRepo;
+
+      const timerState = (id: number, message: string) =>
+        new InvalidState({ entity: "ProductionTimer", key: String(id), message });
+
+      const lockTimer = Effect.fn("TimerService.lockTimer")(function* (id: number) {
+        const [row] = yield* sql`
+          SELECT id, machine_code AS "machineCode", job_operation_id AS "operationId", kind,
+                 operator_code AS "operatorCode", downtime_reason_code AS "downtimeReasonCode",
+                 started_at AS "startedAt", stopped_at AS "stoppedAt", booking_id AS "bookingId",
+                 stop_key AS "stopKey", clock_timestamp() AS now
+          FROM production_timers WHERE id = ${id} FOR UPDATE
+        `.pipe(Effect.flatMap(decodeTimerRows), Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "ProductionTimer", key: String(id) });
+        return row;
+      });
+
+      const lockRunning = Effect.fn("TimerService.lockRunning")(function* (id: number) {
+        const row = yield* lockTimer(id);
+        if (row.stoppedAt !== null) {
+          return yield* timerState(id, "the timer has already been stopped");
+        }
+        return row;
+      });
+
+      const requireDowntime = (kind: TimerKind, reason: string | null | undefined) =>
+        reason != null && kind !== "down"
+          ? Effect.fail(
+              new ValidationFailed({ message: "only a downtime timer has a downtime reason" }),
+            )
+          : Effect.void;
+
+      /** The signed-in account's operator, or the one named when it is linked to none. */
+      const resolveOperator = Effect.fn("TimerService.resolveOperator")(function* (
+        given: string | undefined,
+      ) {
+        const mine = yield* accounts.mine;
+        if (mine.operatorCode !== null) {
+          if (given !== undefined && given !== mine.operatorCode) {
+            return yield* new ValidationFailed({
+              message: `you are signed in as ${mine.operatorName}; sign in with the operator's own account`,
+            });
+          }
+          return mine.operatorCode;
+        }
+        if (given === undefined) {
+          return yield* new ValidationFailed({
+            message: "say who is running the machine: this account is not linked to an operator",
+          });
+        }
+        yield* references.check("operatorCode", "operator", given);
+        return given;
+      });
+
+      const insertTimer = Effect.fn("TimerService.insertTimer")(function* (timer: {
+        readonly machineCode: string;
+        readonly operationId: number;
+        readonly kind: TimerKind;
+        readonly operatorCode: string;
+        readonly downtimeReasonCode: string | undefined;
+        /** Now, unless it takes over from a timer that stopped earlier. */
+        readonly startedAt?: Date;
+      }) {
+        const rows = yield* sql`
+          INSERT INTO production_timers ${sql.insert({
+            machine_code: timer.machineCode,
+            job_operation_id: timer.operationId,
+            kind: timer.kind,
+            operator_code: timer.operatorCode,
+            downtime_reason_code: timer.downtimeReasonCode ?? null,
+            started_by: yield* actorId,
+            ...(timer.startedAt ? { started_at: timer.startedAt } : {}),
+          })}
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        return rows[0]!.id;
+      });
+
+      const start = Effect.fn("TimerService.start")(function* (input: StartTimerInput) {
+        yield* requireDowntime(input.kind, input.downtimeReasonCode);
+        const operatorCode = yield* resolveOperator(input.operatorCode);
+        yield* references.check("downtimeReasonCode", "downtime_reason", input.downtimeReasonCode);
+        const id = yield* Effect.gen(function* () {
+          // Starts on a machine queue up here, so two tablets cannot both start one.
+          const machines = yield* sql`
+            SELECT code FROM machines WHERE code = ${input.machineCode} FOR NO KEY UPDATE
+          `;
+          if (machines.length === 0) {
+            return yield* new NotFound({ entity: "Machine", key: input.machineCode });
+          }
+          const running = yield* floor.runningOn(input.machineCode);
+          if (running !== null) {
+            return yield* timerState(
+              running.id,
+              `a timer is already running on ${input.machineCode} for job ${running.woNo} (${running.operatorName})`,
+            );
+          }
+          yield* bookings.requireBookable(input.operationId);
+          const [step] = yield* sql`
+            SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
+                   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = o.wo_no)
+                     AS "kitJob",
+                   ${sql.literal(HAND_WORK)} AS "handWork"
+            FROM job_operations o WHERE o.id = ${input.operationId}
+          `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
+          if (step!.machineCode !== input.machineCode) {
+            return yield* new InvalidState({
+              entity: "JobOperation",
+              key: String(input.operationId),
+              message: `that step runs on ${step!.machineCode}, not ${input.machineCode}`,
+            });
+          }
+          if (step!.kitJob) {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(step!.woNo),
+              message: "kits are assembled by a crew and booked on the job's page, not timed",
+            });
+          }
+          if (step!.handWork) {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(step!.woNo),
+              message: "hand work is booked by crew on the job's page, not timed",
+            });
+          }
+          return yield* insertTimer({
+            machineCode: input.machineCode,
+            operationId: input.operationId,
+            kind: input.kind,
+            operatorCode,
+            downtimeReasonCode: input.downtimeReasonCode,
+          });
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(id));
+      });
+
+      /** A booking by id, for a retried stop. */
+      const bookingOf = (operationId: number, id: number | null) =>
+        id === null
+          ? Effect.succeed(null)
+          : bookings
+              .list({ operationId, limit: 500 })
+              .pipe(Effect.map((rows) => rows.find((b) => b.id === id) ?? null));
+
+      const stop = Effect.fn("TimerService.stop")(function* (input: StopTimerInput) {
+        const done = yield* Effect.gen(function* () {
+          const timer = yield* lockTimer(input.timerId);
+          if (timer.stoppedAt !== null) {
+            if (input.idempotencyKey === undefined || timer.stopKey !== input.idempotencyKey) {
+              return yield* timerState(timer.id, "the timer has already been stopped");
+            }
+            const booking: ProductionBooking | null = yield* bookingOf(
+              timer.operationId,
+              timer.bookingId,
+            );
+            const running = yield* floor.runningOn(timer.machineCode);
+            return {
+              booking,
+              nextId: running?.operationId === timer.operationId ? running.id : null,
+            };
+          }
+
+          const scrapQty = input.scrapQty ?? 0;
+          if (timer.kind === "run") {
+            if (input.goodQty === undefined) {
+              return yield* new ValidationFailed({
+                message: "enter the good quantity (0 if there is none)",
+              });
+            }
+          } else if ((input.goodQty ?? 0) > 0 || scrapQty > 0) {
+            return yield* new ValidationFailed({
+              message: "only a run has a good and scrap quantity",
+            });
+          }
+          if (input.next) {
+            yield* requireDowntime(input.next.kind, input.next.downtimeReasonCode);
+            yield* references.check(
+              "downtimeReasonCode",
+              "downtime_reason",
+              input.next.downtimeReasonCode,
+            );
+            if (input.completeOperation) {
+              return yield* new ValidationFailed({
+                message: "finish the job or start another timer on it, not both",
+              });
+            }
+          }
+          // A tablet a few seconds ahead of the server has not stopped in the future.
+          const stoppedAt =
+            input.stoppedAt === undefined || input.stoppedAt > timer.now
+              ? timer.now
+              : input.stoppedAt;
+          if (stoppedAt < timer.startedAt) {
+            return yield* new ValidationFailed({ message: "the timer stopped before it started" });
+          }
+
+          const hours = hoursBetween(timer.startedAt, stoppedAt);
+          const goodQty = input.goodQty ?? 0;
+          // Stopped first: completing the job below must not find this timer still running.
+          yield* sql`
+            UPDATE production_timers
+            SET stopped_at = greatest(${stoppedAt}, started_at), stopped_by = ${yield* actorId},
+                stop_key = ${input.idempotencyKey ?? null}
+            WHERE id = ${timer.id}
+          `;
+          const nothing =
+            hours <= 0 && goodQty <= 0 && scrapQty <= 0 && input.completeOperation !== true;
+          const booking = nothing
+            ? null
+            : yield* bookings.book({
+                operationId: timer.operationId,
+                operatorCode: timer.operatorCode,
+                goodQty,
+                bookedAt: stoppedAt,
+                idempotencyKey: `timer:${timer.id}`,
+                ...(scrapQty > 0 ? { scrapQty } : {}),
+                ...(input.wasteReasonCode !== undefined
+                  ? { wasteReasonCode: input.wasteReasonCode }
+                  : {}),
+                ...(timer.kind === "setup" ? { setupHours: hours } : {}),
+                ...(timer.kind === "run" ? { runHours: hours } : {}),
+                ...(timer.kind === "down" ? { downHours: hours } : {}),
+                ...(timer.kind === "down" && hours > 0 && timer.downtimeReasonCode !== null
+                  ? { downtimeReasonCode: timer.downtimeReasonCode }
+                  : {}),
+                // Carrying on keeps the operation open even if its quantity is made.
+                ...(input.next
+                  ? { completeOperation: false }
+                  : input.completeOperation !== undefined
+                    ? { completeOperation: input.completeOperation }
+                    : {}),
+                ...(input.notes !== undefined ? { notes: input.notes } : {}),
+              });
+          if (booking !== null) {
+            yield* sql`
+              UPDATE production_timers SET booking_id = ${booking.id} WHERE id = ${timer.id}
+            `;
+          }
+          if (!input.next) return { booking, nextId: null };
+          yield* bookings.requireBookable(timer.operationId);
+          const nextId = yield* insertTimer({
+            machineCode: timer.machineCode,
+            operationId: timer.operationId,
+            kind: input.next.kind,
+            operatorCode: timer.operatorCode,
+            downtimeReasonCode: input.next.downtimeReasonCode,
+            startedAt: stoppedAt,
+          });
+          return { booking, nextId };
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return new StoppedTimer({
+          timer: yield* Effect.orDie(floor.timer(input.timerId)),
+          booking: done.booking,
+          next: done.nextId === null ? null : yield* Effect.orDie(floor.timer(done.nextId)),
+        });
+      });
+
+      const update = Effect.fn("TimerService.update")(function* (input: UpdateTimerInput) {
+        yield* references.checkAll([
+          ["operatorCode", "operator", input.operatorCode],
+          ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
+        ]);
+        yield* Effect.gen(function* () {
+          const timer = yield* lockRunning(input.timerId);
+          const kind = input.kind ?? timer.kind;
+          yield* requireDowntime(kind, input.downtimeReasonCode);
+          if (input.startedAt !== undefined && input.startedAt > timer.now) {
+            return yield* new ValidationFailed({ message: "a timer cannot start in the future" });
+          }
+          const reason =
+            kind !== "down"
+              ? null
+              : input.downtimeReasonCode === undefined
+                ? timer.downtimeReasonCode
+                : input.downtimeReasonCode;
+          yield* sql`
+            UPDATE production_timers
+            SET kind = ${kind}, operator_code = ${input.operatorCode ?? timer.operatorCode},
+                downtime_reason_code = ${reason},
+                started_at = ${input.startedAt ?? timer.startedAt}
+            WHERE id = ${timer.id}
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(input.timerId));
+      });
+
+      const discard = Effect.fn("TimerService.discard")(function* (id: number) {
+        yield* Effect.gen(function* () {
+          const timer = yield* lockRunning(id);
+          yield* sql`
+            UPDATE production_timers
+            SET stopped_at = greatest(${timer.now}, started_at), stopped_by = ${yield* actorId}, discarded = true
+            WHERE id = ${timer.id}
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(id));
+      });
+
+      return TimerService.of({ start, stop, update, discard });
+    }),
+  );
+}

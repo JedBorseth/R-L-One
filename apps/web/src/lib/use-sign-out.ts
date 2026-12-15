@@ -1,0 +1,17 @@
+import { RegistryContext } from "@effect/atom-react";
+import { useRouter } from "@tanstack/react-router";
+import { useContext } from "react";
+import { authClient } from "@/lib/auth-client";
+import { clearCachedSessionUser } from "@/lib/session-cache";
+
+/** Signs the user out and opens the sign-in page, which returns to `redirect` afterwards. */
+export function useSignOut(redirect?: string) {
+  const router = useRouter();
+  const registry = useContext(RegistryContext);
+  return async () => {
+    clearCachedSessionUser();
+    registry.reset();
+    await authClient.signOut();
+    await router.navigate({ to: "/sign-in", search: { redirect, error: undefined } });
+  };
+}

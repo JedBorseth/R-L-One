@@ -16,6 +16,7 @@ import {
   describeAttributes,
   emptyAttributes,
 } from "@/components/setup/code-attributes";
+import { OperatorAccounts } from "@/components/setup/operator-accounts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -199,6 +200,7 @@ function CodesPage() {
           )}
         </QueryView>
       </Section>
+      {kind === "operator" && <OperatorAccounts />}
     </Page>
   );
 }

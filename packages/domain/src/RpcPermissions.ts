@@ -216,6 +216,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   completeOperation: "production.book",
   completeWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
+  // Shop-floor timers: a stopped timer is a booking. Putting one right is the office's.
+  floorOperator: "production.view",
+  linkMyOperator: "production.book",
+  listOperatorAccounts: "setup.view",
+  setOperatorAccount: "setup.edit",
+  floorMachine: "production.view",
+  floorJob: "production.view",
+  runningTimers: "production.view",
+  startTimer: "production.book",
+  stopTimer: "production.book",
+  updateTimer: "production.edit",
+  discardTimer: "production.book",
 
   // Purchasing and goods in
   // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
