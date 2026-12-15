@@ -8,6 +8,7 @@ import {
   InvoiceRpcs,
   type IsoDate,
   innerSleeveOf,
+  ProductionRpcs,
   type Quote,
   QuoteRpcs,
   type Role,
@@ -35,6 +36,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { placeOnSheet } from "../src/quoting/ConvertQuote.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
@@ -289,6 +292,7 @@ const TestLayer = Layer.mergeAll(
   SalesOrderHandlers,
   DespatchHandlers,
   InvoiceHandlers,
+  ProductionHandlers,
   ActingAuthentication,
   Users,
 ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
@@ -1299,6 +1303,152 @@ layer(TestLayer)("quote RPCs", (it) => {
       ).toEqual([1, 11]);
     }).pipe(withSettings(APPROVAL_OFF)),
   );
+
+  it.effect("carries the quote's sheet layout, ordered sheet and glue flap to the job", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const customerCode = yield* fixtures.customer();
+      // A stock board part of another size: the ordered sheet still sets the docket's sheet.
+      const board = yield* fixtures.boardPart(zz("QSL"), 800, 1600);
+      const priced = { msfOverride: 500, columns: { mode: "qty", values: [1000] } };
+
+      /** Converts a quote with an order for its first break; its spec and job sheet. */
+      const convert = (quoteType: "pad" | "diecut" | "slotted", inputs: object) =>
+        Effect.gen(function* () {
+          const quote = yield* rpc.createQuote({
+            quoteType,
+            customerCode,
+            inputs: { ...priced, ...inputs },
+          });
+          const { specNo, salesOrderNo } = yield* rpc.convertQuote({
+            quoteNo: quote.quoteNo,
+            stockBoardPartId: board.partId,
+            order: { breakSeq: 1, customerOrderRef: "PO-ZZ-SHEET" },
+          });
+          const spec = yield* specs.getSpec({ specNo });
+          const line = (yield* orders.getSalesOrder({ orderNo: salesOrderNo! })).lines[0]!;
+          const sheet = yield* production.getJobSheet({ woNo: line.worksOrderNo! });
+          return { spec, sheet };
+        });
+      const layoutOf = (s: {
+        readonly blankWidth16ths: number;
+        readonly blankLength16ths: number;
+        readonly numberOutDeckle: number;
+        readonly numberOutChop: number;
+        readonly sheetDeckle16ths: number;
+        readonly sheetChop16ths: number;
+        readonly sheetCustom: boolean;
+      }) => ({
+        blank: [s.blankWidth16ths, s.blankLength16ths],
+        out: [s.numberOutDeckle, s.numberOutChop],
+        sheet: [s.sheetDeckle16ths, s.sheetChop16ths],
+        custom: s.sheetCustom,
+      });
+
+      // Pads 11 × 11, 28 up (4 × 7) on the 48 × 80 stock sheet (rl-erp boxpad padLayout):
+      // 1,000 ÷ 28 = 36 sheets, no overs. Before: 28 × 1, a 308" × 11" sheet.
+      const pad = yield* convert("pad", {
+        L: 11,
+        W: 11,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      });
+      expect(layoutOf(pad.spec)).toEqual({
+        blank: [176, 176],
+        out: [4, 7],
+        sheet: [768, 1280],
+        custom: false,
+      });
+      expect(pad.sheet.board).toMatchObject({
+        sheetDeckle16ths: 768,
+        sheetChop16ths: 1280,
+        numberUp: 28,
+        sheetsRequired: 36,
+      });
+
+      // The same pads on the custom no-trim sheet, 44 × 77.
+      const custom = yield* convert("pad", {
+        L: 11,
+        W: 11,
+        padSheet: { mode: "custom", stockW: 48, stockL: 80 },
+      });
+      expect(layoutOf(custom.spec)).toMatchObject({
+        out: [4, 7],
+        sheet: [704, 1232],
+        custom: true,
+      });
+      expect(custom.sheet.board).toMatchObject({ sheetDeckle16ths: 704, sheetsRequired: 36 });
+
+      // 12 long × 25 wide fits better turned: 4 across (the 12") × 3 along (the 25") is 12 up.
+      // The spec keeps the blank as it sits on the sheet: 12" across the deckle.
+      const turned = yield* convert("pad", {
+        L: 12,
+        W: 25,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      });
+      expect(layoutOf(turned.spec)).toMatchObject({
+        blank: [192, 400],
+        out: [4, 3],
+        sheet: [768, 1280],
+      });
+      // 1,000 ÷ 12 = 84 sheets.
+      expect(turned.sheet.board).toMatchObject({ numberUp: 12, sheetsRequired: 84 });
+
+      // Die cut 12 × 20, common-line: 4 × 4 = 16 up on 48 × 80; 63 sheets + 3% = 65.
+      const diecut = yield* convert("diecut", {
+        L: 20,
+        W: 12,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      });
+      expect(layoutOf(diecut.spec)).toMatchObject({
+        blank: [192, 320],
+        out: [4, 4],
+        sheet: [768, 1280],
+        custom: false,
+      });
+      expect(diecut.sheet.board).toMatchObject({ numberUp: 16, sheetsRequired: 63 });
+
+      // A plain glued RSC: one blank, ordered to size, joined on its 1 5/8" glue tab.
+      const rsc = yield* convert("slotted", {});
+      expect(layoutOf(rsc.spec)).toEqual({
+        blank: [rsc.spec.blankWidth16ths, rsc.spec.blankLength16ths],
+        out: [1, 1],
+        sheet: [rsc.spec.blankWidth16ths, rsc.spec.blankLength16ths],
+        custom: true,
+      });
+      expect([rsc.spec.glueFlap16ths, rsc.spec.closure]).toEqual([26, "glue"]);
+      expect([rsc.sheet.glueFlap16ths, rsc.sheet.closure]).toEqual([26, "glue"]);
+      expect(rsc.sheet.board).toMatchObject({ numberUp: 1, sheetsRequired: 1000 });
+
+      // Two up on a sheet set by hand: side by side across a wide sheet, or end to end.
+      const w = rsc.spec.blankWidth16ths / 16;
+      const l = rsc.spec.blankLength16ths / 16;
+      const sideBySide = yield* convert("slotted", {
+        orderSheets: [{ auto: false, sheetW: 2 * w + 0.5, sheetL: l + 0.5, up: 2, oversPct: null }],
+      });
+      expect(layoutOf(sideBySide.spec)).toMatchObject({ out: [2, 1], custom: true });
+      expect(sideBySide.sheet.board).toMatchObject({ numberUp: 2, sheetsRequired: 500 });
+      const endToEnd = yield* convert("slotted", {
+        orderSheets: [{ auto: false, sheetW: w, sheetL: 2 * l, up: 2, oversPct: null }],
+      });
+      expect(layoutOf(endToEnd.spec)).toMatchObject({ out: [1, 2] });
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it("places blanks on an ordered sheet: a full grid, else the fewest rows; turned only if allowed", () => {
+    expect(placeOnSheet(28, 11, 11, 48, 80, true)).toEqual({ across: 4, along: 7, turned: false });
+    expect(placeOnSheet(12, 25, 12, 48, 80, true)).toEqual({ across: 4, along: 3, turned: true });
+    // A scored blank keeps its width across, so it fills the sheet as best it can unturned.
+    expect(placeOnSheet(2, 25, 12, 48, 80, false)).toEqual({ across: 1, along: 2, turned: false });
+    // Fewer than a full grid: as many across as fit, in whole rows.
+    expect(placeOnSheet(6, 10, 10, 48, 80, false)).toEqual({ across: 3, along: 2, turned: false });
+    // Nothing known, or nothing fits: all across the deckle, as before.
+    expect(placeOnSheet(3, 0, 0, 0, 0, true)).toEqual({ across: 3, along: 1, turned: false });
+    expect(placeOnSheet(3, 50, 50, 48, 80, true)).toEqual({ across: 3, along: 1, turned: false });
+    expect(placeOnSheet(1, 50, 50, 48, 80, true)).toEqual({ across: 1, along: 1, turned: false });
+  });
 
   it.effect("converts a laminated quote: the sleeve is cut to the outer's scores", () =>
     Effect.gen(function* () {

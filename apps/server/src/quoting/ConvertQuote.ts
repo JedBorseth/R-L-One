@@ -68,6 +68,48 @@ const scoreParts = (inches: ReadonlyArray<number>) => {
   return out.slice(0, 12);
 };
 
+/** How many blanks sit across the ordered sheet (its deckle) and along it (its chop). */
+export interface SheetPlacement {
+  readonly across: number;
+  readonly along: number;
+  /** The blank's length runs across the sheet. */
+  readonly turned: boolean;
+}
+
+/**
+ * `up` blanks `blankW` × `blankL` on a `sheetW` × `sheetL` sheet, inches: a full grid of
+ * them first, then the fewest rows that hold them; turned only when `mayTurn` (a blank with
+ * corrugator scores keeps its width across). Every blank across the deckle when nothing fits
+ * (what RL One did before it read the layout).
+ */
+export const placeOnSheet = (
+  up: number,
+  blankW: number,
+  blankL: number,
+  sheetW: number,
+  sheetL: number,
+  mayTurn: boolean,
+): SheetPlacement => {
+  const flat: SheetPlacement = { across: Math.max(1, up), along: 1, turned: false };
+  if (up <= 1 || !(blankW > 0 && blankL > 0 && sheetW > 0 && sheetL > 0)) return flat;
+  const fit = (span: number, piece: number) => Math.floor(span / piece + 1e-9);
+  const ways = [
+    { turned: false, across: fit(sheetW, blankW), along: fit(sheetL, blankL) },
+    ...(mayTurn ? [{ turned: true, across: fit(sheetW, blankL), along: fit(sheetL, blankW) }] : []),
+  ];
+  for (const w of ways) {
+    if (w.across * w.along === up) return w;
+  }
+  for (const w of ways) {
+    for (let across = Math.min(w.across, up); across >= 1; across--) {
+      if (up % across === 0 && up / across <= w.along) {
+        return { across, along: up / across, turned: w.turned };
+      }
+    }
+  }
+  return flat;
+};
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -210,7 +252,8 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * (docs/quoting.md, "Convert").
  *
  * Mapping: description from the engine's `toSpec()` (else `describe()`), box and blank sizes
- * in sixteenths, number out across the deckle, die cut and print flags; the board (the
+ * in sixteenths, number out across the deckle by along the chop (the engine's sheet layout),
+ * the ordered sheet (stock or custom) and the glue flap, die cut and print flags; the board (the
  * supplier grade or stock board picked in the convert dialog, else the one that matches the
  * quote's board), the RL One style that matches the quote's, joint, closure, pallet quantity,
  * die and print colours where the quote holds them; the chosen breaks as the spec's quantity
@@ -596,6 +639,43 @@ export class ConvertQuote extends Context.Service<
           const mill = draft?.scores ? scoreParts(draft.scores.mill) : [];
           const cross = draft?.scores ? scoreParts(draft.scores.cross) : [];
           const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
+
+          // The ordered sheet (rl-erp `toJob` materials): the engine's, else its first sheet
+          // to order when that is the one the spec's blanks are cut from.
+          const firstSheet = draft?.sheets[0];
+          const ordered =
+            draft?.orderedSheet ??
+            (firstSheet && Math.round(firstSheet.up) === numberUp
+              ? {
+                  widthIn: firstSheet.sheetW,
+                  lengthIn: firstSheet.sheetL,
+                  custom: true,
+                }
+              : undefined);
+          const blankW = draft?.blankWidthIn ?? 0;
+          const blankL = draft?.blankLengthIn ?? 0;
+          // Number out across the deckle and along the chop: the engine's layout, else worked
+          // out from the blank and the ordered sheet.
+          const placed: SheetPlacement =
+            draft?.layout && draft.layout.across * draft.layout.along === numberUp
+              ? draft.layout
+              : placeOnSheet(
+                  numberUp,
+                  blankW,
+                  blankL,
+                  ordered?.widthIn ?? 0,
+                  ordered?.lengthIn ?? 0,
+                  !draft?.scores,
+                );
+          // A turned blank is kept as it sits on the sheet: the spec's blank width is the one
+          // across the deckle, as the job sheet multiplies it by the number out deckle.
+          const turned = placed.turned && !draft?.scores;
+          const blankWidth16ths = mill.length ? sum(mill) : sixteenths(turned ? blankL : blankW);
+          const blankLength16ths = cross.length ? sum(cross) : sixteenths(turned ? blankW : blankL);
+          const sheetDeckle16ths = ordered ? sixteenths(ordered.widthIn) : 0;
+          const sheetChop16ths = ordered ? sixteenths(ordered.lengthIn) : 0;
+          const hasSheet = sheetDeckle16ths > 0 && sheetChop16ths > 0;
+          const glueFlap16ths = sixteenths(draft?.glueFlapIn ?? 0);
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             ...(row.itemNo === null
@@ -615,11 +695,15 @@ export class ConvertQuote extends Context.Service<
             length16ths: sixteenths(draft?.lengthIn ?? run.description.dims?.length ?? 0),
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
-            blankWidth16ths: mill.length ? sum(mill) : sixteenths(draft?.blankWidthIn ?? 0),
-            blankLength16ths: cross.length ? sum(cross) : sixteenths(draft?.blankLengthIn ?? 0),
+            blankWidth16ths,
+            blankLength16ths,
             ...(draft?.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
-            numberOutDeckle: numberUp,
-            numberOutChop: 1,
+            numberOutDeckle: placed.across,
+            numberOutChop: placed.along,
+            ...(hasSheet
+              ? { sheetDeckle16ths, sheetChop16ths, sheetCustom: ordered?.custom ?? true }
+              : {}),
+            ...(glueFlap16ths > 0 ? { glueFlap16ths } : {}),
             dieCut: draft?.dieCut ?? false,
             dieRef: (input.dieRef ?? draft?.dieRef ?? "").trim(),
             ...(draft?.joint ? { joint: draft.joint } : {}),

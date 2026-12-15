@@ -90,6 +90,15 @@ const SpecDesignFields = {
   dieRef: Schema.String,
   trimDeckle16ths: Sixteenths,
   trimChop16ths: Sixteenths,
+  /**
+   * The sheet ordered for the job, sixteenths: its deckle (across, the way the blank's width
+   * runs) and chop. 0 when none is recorded: the job sheet then takes the stock board's size,
+   * else the blank times the number out plus trim. Carried from the quote (rl-erp `toJob`).
+   */
+  sheetDeckle16ths: Sixteenths,
+  sheetChop16ths: Sixteenths,
+  /** The ordered sheet is a custom size (cut to fit, no trim, or set by hand), not a stock size. */
+  sheetCustom: Schema.Boolean,
   /** Board from a mill: a grade from one supplier. */
   supplierMaterialId: Schema.NullOr(RowId),
   /** Or board from stock: a `parts` row of kind board. */

@@ -345,6 +345,24 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 "Also raise a sales order" starts ticked for staff who may enter orders. Converting without
 one leaves a pending spec: the quote says it waits for approval and links to it.
 
+The sheet the job is cut from goes across as data, as rl-erp's `toJob` materials do (CONTRACT-10
+rounds 11 and 22):
+
+- **Number out** is deckle × chop: the engine's sheet layout (`toSpec().layout`: rl-erp
+  `padLayout`'s columns × rows, e.g. pads "28 up (4 × 7)"). An engine without one (a sheet set
+  by hand, two-up slotted, partitions, custom) gets a full grid of blanks on the ordered sheet,
+  else the fewest rows that hold them. Pads and die cut may sit turned on the sheet; the spec
+  then keeps the blank as it sits (its width is the side across the deckle). A blank with
+  corrugator scores never turns.
+- **The ordered sheet** (`toSpec().orderedSheet`) is stored on the spec: its size
+  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (no-trim, or set by
+  hand) or a stock size. The job sheet, the works order and board to order take the sheet size
+  from it before the stock board's size or the blank times the number out.
+- **No overs.** The job sheet's sheets needed, and board to order, stay ⌈quantity ÷ number
+  out⌉: RL does not normally order extra board, so the quote's overs % (rl-erp adds it to the
+  sheets it orders) is not carried to the job.
+- **Glue flap.** A slotted box or sleeve's glue tab becomes the spec's glue flap.
+
 The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
 
 - **Plates and dies invoiced.** When Convert raises an order, the quote's one-time charges
