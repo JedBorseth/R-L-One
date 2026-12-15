@@ -9,6 +9,7 @@ import {
   NonNegative,
   NotFound,
   Paging,
+  PositiveInt,
   RowId,
   UnknownReference,
   ValidationFailed,
@@ -59,6 +60,13 @@ const stocktakeFields = {
   bookValue: Schema.Number,
   /** People who have entered counts. */
   counters: Schema.Int,
+  /**
+   * Count sheets the list is split into (`PCKp020`/`PCKp021` sheet numbers): each location
+   * starts a new sheet, and a sheet holds at most `linesPerSheet` lines.
+   */
+  sheets: Schema.Int,
+  /** Lines on a full count sheet; `null` = the list is one sheet per location. */
+  linesPerSheet: Schema.NullOr(Schema.Int),
 };
 
 /** A stocktake with its progress. */
@@ -74,6 +82,8 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   unitCode: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   locationCode: Schema.String,
+  /** The count sheet the line is on; `null` for stock found off the frozen list. */
+  sheetNo: Schema.NullOr(Schema.Int),
   /** Frozen book quantity: the stock on the part's open pallets at this location. */
   bookQty: Schema.Number,
   /** Stock there now; differs from the book when stock moved during the count. */
@@ -165,6 +175,14 @@ export class StocktakeRpcs extends RpcGroup.make(
       locationCode: Schema.optionalKey(Code),
       /** Finished or all scopes only. */
       customerCode: Schema.optionalKey(AccountCode),
+      /**
+       * Split the count list into numbered count sheets of at most this many lines (each
+       * location starts a new sheet), to hand a sheet to each counter. Omit for one sheet per
+       * location.
+       */
+      linesPerSheet: Schema.optionalKey(
+        PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(500))),
+      ),
     },
     success: StocktakeDetail,
     /** InvalidState: a part and location is already on another open stocktake. */

@@ -966,15 +966,18 @@ twice. A count taken before such a movement would undo it, though, so a line who
 since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
 refuses until the supervisor confirms the moved lines were counted, or recounted, after the
 movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
-quantity and location.
+quantity and location. The count list is split into numbered count sheets, as OrderlineBOX's
+are (each location starts a sheet, optionally of at most so many lines), so a supervisor can
+print a sheet for each counter or area; the counts still come in by scan or import, not sheet
+by sheet.
 
 Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
 barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
-the pallet and carry no barcode"). Count sheet numbers, per-row posting and stocktake reason
-codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
+the pallet and carry no barcode"). Entering counts by sheet, per-row posting and stocktake
+reason codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
 still open, so posting needs no approval; it needs the stock adjustment permission. Migration
-`20261220160000_stocktakes.sql`; `StocktakeRepo` in `apps/server/src/stock`.
+`20261220160000_stocktakes.sql` (count sheets: `20261230020000_stock_parity.sql`); `StocktakeRepo` in `apps/server/src/stock`.
 
 ## Stock reports value stock at pallet cost
 

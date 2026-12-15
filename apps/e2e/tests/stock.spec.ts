@@ -56,6 +56,10 @@ test("adjusts stock and explains a shortfall", async ({ page, request }) => {
   const form = page.getByRole("dialog", { name: "Adjust stock" });
   await form.getByLabel("Quantity").fill("12");
   await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e stock count");
+  // An "other" part is shared stock: saving without the confirmation is refused.
+  await form.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
+  await form.getByLabel("Confirm shared stock adjustment").check();
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByText(`Added 12 × ${partNo}`)).toBeVisible();
@@ -66,6 +70,7 @@ test("adjusts stock and explains a shortfall", async ({ page, request }) => {
   await form.getByRole("radio", { name: "Remove stock" }).click();
   await form.getByLabel("Quantity").fill("50");
   await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e damaged");
+  await form.getByLabel("Confirm shared stock adjustment").check();
   await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form.getByRole("alert")).toContainText("Not enough stock");
   await expect(form.getByRole("alert")).toContainText("50 asked for, 12 available");

@@ -54,6 +54,7 @@ async function boardJob(request: APIRequestContext) {
     sheetCost: 1.25,
   });
   const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: sheet.id,
     quantityDelta: 300,
     reasonText: "ZZ e2e board",

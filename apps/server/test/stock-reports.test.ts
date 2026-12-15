@@ -95,7 +95,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const reports = yield* RpcTest.makeClient(StockReportRpcs);
         const { partId: boardId } = yield* fixtures.boardPart();
         const board = yield* stock.updatePart({ id: boardId, minStock: 600 });
-        yield* stock.adjustStock({ partId: boardId, quantityDelta: 100, reasonText: "opening" });
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: boardId,
+          quantityDelta: 100,
+          reasonText: "opening",
+        });
 
         // A job for 1000 boxes at 2 out needs 500 sheets of the board.
         const customer = yield* fixtures.customer();
@@ -129,7 +134,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         expect(find(yield* stock.minimumStockList({}))?.shortfall).toBe(500);
         const lessOrders = find(yield* stock.minimumStockList({ mode: "availableLessOrders" }));
         expect(lessOrders).toMatchObject({ shortfall: 1000, required: 500 });
-        yield* stock.adjustStock({ partId: boardId, quantityDelta: 600, reasonText: "delivery" });
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: boardId,
+          quantityDelta: 600,
+          reasonText: "delivery",
+        });
         expect(find(yield* stock.minimumStockList({ mode: "physical" }))).toBeUndefined();
         expect(find(yield* stock.minimumStockList({ mode: "all" }))?.shortfall).toBe(-100);
         expect(
@@ -143,8 +153,14 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const stock = yield* RpcTest.makeClient(StockRpcs);
         const reports = yield* RpcTest.makeClient(StockReportRpcs);
         const { partId: boardId } = yield* fixtures.boardPart();
-        yield* stock.adjustStock({ partId: boardId, quantityDelta: 100, reasonText: "opening" });
         yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId: boardId,
+          quantityDelta: 100,
+          reasonText: "opening",
+        });
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
           partId: boardId,
           quantityDelta: 50,
           unitCost: 4,
@@ -173,6 +189,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const finished = yield* fixtures.finishedPart(specVersionId, customer);
         const where = yield* fixtures.referenceCode("location", zz("L"));
         yield* stock.adjustStock({
+          confirmSharedStock: true,
           partId: finished,
           quantityDelta: 200,
           unitCost: 0.75,
@@ -208,6 +225,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         const { specVersionId } = yield* fixtures.spec(customer);
         const partId = yield* fixtures.finishedPart(specVersionId, customer);
         const old = yield* stock.adjustStock({
+          confirmSharedStock: true,
           partId,
           quantityDelta: 200,
           unitCost: 1,
@@ -244,7 +262,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, ProductionHan
         yield* sql`
         UPDATE pallets SET created_at = now() - interval '200 days' WHERE id = ${old.id}
       `.pipe(Effect.orDie);
-        yield* stock.adjustStock({ partId, quantityDelta: 10, reasonText: "found" });
+        yield* stock.adjustStock({
+          confirmSharedStock: true,
+          partId,
+          quantityDelta: 10,
+          reasonText: "found",
+        });
         const retained = yield* reports.customerStockRetention({ customerCode: customer });
         expect(retained).toHaveLength(1);
         expect(retained[0]).toMatchObject({ palletId: old.id, quantity: 200, value: 200 });

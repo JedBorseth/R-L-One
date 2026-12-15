@@ -53,6 +53,7 @@ async function newPart(request: APIRequestContext, onHand = 0) {
   let palletId: number | null = null;
   if (onHand > 0) {
     const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+      confirmSharedStock: true,
       partId: part.id,
       quantityDelta: onHand,
       reasonText: "ZZ e2e opening stock",
@@ -276,14 +277,21 @@ test("adjusts stock on the part's own page, reached from its sheet", async ({ pa
     timeout: 30_000,
   });
 
+  // Adjust Pallet Stock: a new quantity for the pallet and two new pallets, with one reason.
   await page.getByRole("button", { name: "Adjust stock" }).click();
-  const form = page.getByRole("dialog", { name: "Adjust stock" });
-  await expect(form.getByRole("combobox", { name: "Part" })).toContainText(part.partNo);
-  await form.getByLabel("Quantity").fill("7");
+  const form = page.getByRole("dialog", { name: "Adjust pallet stock" });
+  await form.getByLabel(`New quantity for pallet ${part.palletId}`).fill("3");
+  await form.getByLabel("Pallets", { exact: true }).fill("2");
+  await form.getByLabel("Quantity on each", { exact: true }).fill("4");
+  await form.getByLabel("Reference", { exact: true }).fill("ZZ E2E BAY");
   await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e found more");
   await form.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(form.getByRole("alert")).toContainText("confirm adjusting shared stock");
+  await form.getByLabel("Confirm shared stock adjustment").check();
+  await form.getByRole("button", { name: "Save adjustment" }).click();
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added 7 × ${part.partNo}`)).toBeVisible();
+  await expect(page.getByText(`Adjusted ${part.partNo}`)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "ZZ E2E BAY" })).toHaveCount(2);
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
-  expect(after.physical).toBe(12);
+  expect(after.physical).toBe(11);
 });

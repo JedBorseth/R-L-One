@@ -183,6 +183,7 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   });
   // Ten off the second receipt's pallet: it is no longer as the receipt left it.
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId,
     palletId: moved.palletIds[0],
     quantityDelta: -10,
@@ -271,6 +272,7 @@ test.describe("at the tablet", () => {
       sheetCost: 1.25,
     });
     const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+      confirmSharedStock: true,
       partId: sheet.id,
       quantityDelta: 300,
       reasonText: "ZZ e2e board",

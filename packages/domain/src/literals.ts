@@ -104,6 +104,9 @@ export const stockMovementTypes = [
  */
 export const stockPartKinds = ["finished", "board", "other", "roll"] as const;
 
+/** Finished spec parts, or material (board, rolls and other bought-in parts). */
+export const stockClasses = ["finished", "material"] as const;
+
 /** A tool still in use is good, worn or damaged; a retired one is kept for the record only. */
 export const toolingConditions = ["good", "worn", "damaged", "retired"] as const;
 

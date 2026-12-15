@@ -29,6 +29,7 @@ import {
   ListOrderedIcon,
   ListTodoIcon,
   type LucideIcon,
+  MapPinnedIcon,
   PackageCheckIcon,
   PackageOpenIcon,
   PackageSearchIcon,
@@ -270,6 +271,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["inventory", "parts"],
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
+      {
+        title: "Location stock",
+        to: "/stock/locations",
+        requires: "stock.view",
+        icon: MapPinnedIcon,
+        keywords: ["stock by location", "bins", "located stock"],
+      },
       {
         title: "Stock audit",
         to: "/stock/movements",

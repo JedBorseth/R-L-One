@@ -86,26 +86,43 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const { partId } = yield* fixtures.boardPart();
 
       const noReason = yield* client
-        .adjustStock({ partId, quantityDelta: 10, reasonText: "  " })
+        .adjustStock({ confirmSharedStock: true, partId, quantityDelta: 10, reasonText: "  " })
         .pipe(Effect.flip);
       expect(noReason._tag).toBe("ValidationFailed");
 
-      const pallet = yield* client.adjustStock({ partId, quantityDelta: 400, reasonText: "found" });
+      const pallet = yield* client.adjustStock({
+        confirmSharedStock: true,
+        partId,
+        quantityDelta: 400,
+        reasonText: "found",
+      });
       expect(pallet.quantity).toBe(400);
       expect(pallet.unitCost).toBe(3.22); // the part's sheet cost
       expect(pallet.worksOrderNo).toBeNull();
 
       const noPallet = yield* client
-        .adjustStock({ partId, quantityDelta: -10, reasonText: "damaged" })
+        .adjustStock({
+          confirmSharedStock: true,
+          partId,
+          quantityDelta: -10,
+          reasonText: "damaged",
+        })
         .pipe(Effect.flip);
       expect(noPallet._tag).toBe("ValidationFailed");
 
       const tooMuch = yield* client
-        .adjustStock({ partId, quantityDelta: -401, palletId: pallet.id, reasonText: "damaged" })
+        .adjustStock({
+          confirmSharedStock: true,
+          partId,
+          quantityDelta: -401,
+          palletId: pallet.id,
+          reasonText: "damaged",
+        })
         .pipe(Effect.flip);
       expect(tooMuch._tag).toBe("InsufficientStock");
 
       const after = yield* client.adjustStock({
+        confirmSharedStock: true,
         partId,
         quantityDelta: -150,
         palletId: pallet.id,
@@ -113,6 +130,7 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       });
       expect(after.quantity).toBe(250);
       const added = yield* client.adjustStock({
+        confirmSharedStock: true,
         partId,
         quantityDelta: 50,
         palletId: pallet.id,
@@ -121,6 +139,7 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       expect(added.quantity).toBe(300);
 
       const second = yield* client.adjustStock({
+        confirmSharedStock: true,
         partId,
         quantityDelta: 100,
         unitCost: 4,
@@ -161,7 +180,12 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const { partId } = yield* fixtures.boardPart();
       const { partId: toPartId } = yield* fixtures.boardPart();
       const woNo = yield* worksOrder(partId);
-      const pallet = yield* client.adjustStock({ partId, quantityDelta: 200, reasonText: "count" });
+      const pallet = yield* client.adjustStock({
+        confirmSharedStock: true,
+        partId,
+        quantityDelta: 200,
+        reasonText: "count",
+      });
 
       const allocated = yield* client.allocatePallet({ palletId: pallet.id, worksOrderNo: woNo });
       expect(allocated.worksOrderNo).toBe(woNo);
@@ -210,7 +234,12 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const line = below.find((l) => l.partId === part.id);
       expect(line?.shortfall).toBe(100);
 
-      yield* client.adjustStock({ partId: part.id, quantityDelta: 150, reasonText: "count" });
+      yield* client.adjustStock({
+        confirmSharedStock: true,
+        partId: part.id,
+        quantityDelta: 150,
+        reasonText: "count",
+      });
       const after = yield* client.minimumStockList({});
       expect(after.find((l) => l.partId === part.id)).toBeUndefined();
     }),
@@ -221,6 +250,7 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       const partNo = zz("C");
       const part = yield* client.createPart({ kind: "other", partNo, sheetCost: 1.25 });
       const pallet = yield* client.adjustStock({
+        confirmSharedStock: true,
         partId: part.id,
         quantityDelta: 100,
         reasonText: "count",
@@ -272,12 +302,22 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       expect(create).toMatchObject({ _tag: "Forbidden", permission: "stock.edit" });
 
       const adjust = yield* client
-        .adjustStock({ partId: part.id, quantityDelta: 5, reasonText: "count" })
+        .adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: 5,
+          reasonText: "count",
+        })
         .pipe(asRoles(["production"]), Effect.flip);
       expect(adjust).toMatchObject({ _tag: "Forbidden", permission: "stock.adjust" });
 
       const added = yield* client
-        .adjustStock({ partId: part.id, quantityDelta: 5, reasonText: "count" })
+        .adjustStock({
+          confirmSharedStock: true,
+          partId: part.id,
+          quantityDelta: 5,
+          reasonText: "count",
+        })
         .pipe(asRoles(["purchasing"]));
       expect(added.quantity).toBe(5);
     }),

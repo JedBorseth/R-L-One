@@ -14,8 +14,8 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | In scope (not `wont-build`) | 161 of 192 | |
 | Has an API | 117 | 73% |
 | Has a screen | 116 | 72% |
-| Browser-tested | 113 | 70% |
-| Done | 39 | 24% |
+| Browser-tested | 114 | 71% |
+| Done | 48 | 30% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -128,22 +128,22 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).; listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board. |
+| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`). |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
 | `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
-| `PCKp046` | Location Stock | `phase-1` | `e2e` | 4 | Stock is not summed per part per location (physical and allocated by location); only part-wide totals or single pallets are returned.; Pallet rows carry no part description or kind, and listPallets cannot filter finished stock from material stock. |
+| `PCKp046` | Location Stock | `phase-1` | `done` | 5 |  |
 | `PCKp048` | Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKp078` | Located Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKp020` | Finished Parts Stocktake | `phase-1` | `e2e` | 3 | A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted. |
+| `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
-| `PCKp021` | Material Stocktake | `phase-1` | `e2e` | 3 | A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted. |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 6 | Adjusting shared stock (board and bought-in parts) needs no explicit confirmation or approval.; Several pallets (number of pallets x quantity) cannot be added, or several pallet rows adjusted, in one atomic call with one reason.; A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`) in the same step; it is allocated to a job afterwards. |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `e2e` | 1 | The new pallet takes the source pallet's location; another location or warehouse cannot be chosen for it (`location`, `warehousecode`). |
+| `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 7 | Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval; whether it should waits on go-live questionnaire K6. |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 1 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
-| `PCKs028` | Import Stock Take | `phase-1` | `ui` | 1 |  |
+| `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
 | `PCKt019` | Transfer Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
 
 ## despatch
@@ -220,14 +220,14 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKp018` | P/O Supplier Performance | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp058` | Board Order Receipts By Grade | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp014` | Finished Parts Stock List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp042` | Minimum Stock List | `phase-1` | `e2e` | 1 | The list cannot be filtered by part range or style.; The re-order level is returned but not used to flag parts to re-order. |
-| `PCKp043` | Customer Stock Retention | `phase-1` | `e2e` | 1 | The list cannot be filtered by part range or style. |
+| `PCKp042` | Minimum Stock List | `phase-1` | `done` | 1 |  |
+| `PCKp043` | Customer Stock Retention | `phase-1` | `done` | 1 |  |
 | `PCKp047` | Customer Pick List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp052` | Customer Stock Status | `phase-1` | `done` | 1 |  |
 | `PCKp044` | Material Conversion Efficiency | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp015` | Material Stock List | `phase-1` | `e2e` | 1 | The list cannot be limited to a part range (from and to part number); a part number or description search stands in. |
-| `PCKp016` | Finished Parts Stock Valuation | `phase-1` | `e2e` | 2 | Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17).; The valuation cannot be filtered by style or part range. |
-| `PCKp017` | Material Stock Valuation | `phase-1` | `e2e` | 2 | The valuation cannot be filtered by a part range. |
+| `PCKp015` | Material Stock List | `phase-1` | `done` | 1 |  |
+| `PCKp016` | Finished Parts Stock Valuation | `phase-1` | `e2e` | 2 | Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17). |
+| `PCKp017` | Material Stock Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp022` | Material WIP Stock Valuation | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp024` | Sales/Cost Valuation | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp028` | Sales Valuation By Product | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |

@@ -1,4 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { isSharedStock } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -42,6 +43,9 @@ const AdjustStockForm = Schema.Struct({
   ),
   palletId: Schema.String,
   locationCode: Schema.String,
+  reference: Schema.String,
+  job: Schema.String.check(Schema.isPattern(/^\d*$/, { message: "Enter a job number" })),
+  confirmShared: Schema.Boolean,
   reasonCode: Schema.String,
   reasonText: Schema.String.check(
     Schema.isTrimmed({ message: "Remove the leading or trailing spaces" }),
@@ -55,6 +59,9 @@ interface AdjustStockValues {
   quantity: number | undefined;
   palletId: string;
   locationCode: string;
+  reference: string;
+  job: string;
+  confirmShared: boolean;
   reasonCode: string;
   reasonText: string;
 }
@@ -101,6 +108,9 @@ function AdjustStockFormBody({
     quantity: undefined,
     palletId: NEW_PALLET,
     locationCode: "",
+    reference: "",
+    job: "",
+    confirmShared: false,
     reasonCode: "",
     reasonText: "",
   };
@@ -114,6 +124,12 @@ function AdjustStockFormBody({
       setServerError("Choose the pallet to take the stock from.");
       return;
     }
+    const shared = target ? isSharedStock(target.kind) : false;
+    if (shared && !value.confirmShared) {
+      setServerError("Tick the box to confirm adjusting shared stock.");
+      return;
+    }
+    const reference = value.reference.trim();
     const exit = await adjust({
       payload: {
         partId: value.partId,
@@ -121,6 +137,9 @@ function AdjustStockFormBody({
         reasonText: value.reasonText,
         ...(newPallet ? {} : { palletId: Number(value.palletId) }),
         ...(newPallet && value.locationCode ? { locationCode: value.locationCode } : {}),
+        ...(newPallet && reference ? { reference } : {}),
+        ...(newPallet && value.job ? { worksOrderNo: Number(value.job) } : {}),
+        ...(shared ? { confirmSharedStock: true } : {}),
         ...(value.reasonCode ? { reasonCode: value.reasonCode } : {}),
       },
       reactivityKeys: [stockKey],
@@ -213,7 +232,27 @@ function AdjustStockFormBody({
         </form.Subscribe>
 
         <form.Subscribe selector={(s) => s.values.palletId === NEW_PALLET}>
-          {(newPallet) => (newPallet ? <LocationField form={form} /> : null)}
+          {(newPallet) =>
+            newPallet ? (
+              <>
+                <LocationField form={form} />
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <form.AppField name="reference">
+                    {(f) => <f.TextField label="Pallet reference" placeholder="Adjustment" />}
+                  </form.AppField>
+                  <form.AppField name="job">
+                    {(f) => (
+                      <f.TextField
+                        label="Allocate to job"
+                        placeholder="Free stock"
+                        inputMode="numeric"
+                      />
+                    )}
+                  </form.AppField>
+                </div>
+              </>
+            ) : null
+          }
         </form.Subscribe>
 
         <ReasonCodeField form={form} />
@@ -227,6 +266,22 @@ function AdjustStockFormBody({
             />
           )}
         </form.AppField>
+
+        <form.Subscribe selector={(s) => s.values.partId}>
+          {(partId) => {
+            const target = rows.find((r) => r.id === partId);
+            return target && isSharedStock(target.kind) ? (
+              <form.AppField name="confirmShared">
+                {(f) => (
+                  <f.CheckboxField
+                    label="Confirm shared stock adjustment"
+                    description="Board and bought-in parts are shared stock: any job may be counting on it."
+                  />
+                )}
+              </form.AppField>
+            ) : null;
+          }}
+        </form.Subscribe>
 
         <FormAlert message={serverError} />
       </div>

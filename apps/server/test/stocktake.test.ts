@@ -18,12 +18,14 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       const board = yield* fixtures.boardPart();
       const a = board.partId;
       const big = yield* stock.adjustStock({
+        confirmSharedStock: true,
         partId: a,
         quantityDelta: 100,
         reasonText: "opening",
         locationCode: where,
       });
       const small = yield* stock.adjustStock({
+        confirmSharedStock: true,
         partId: a,
         quantityDelta: 50,
         reasonText: "opening",
@@ -31,6 +33,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       });
       const b = yield* stock.createPart({ kind: "other", partNo: zz("B"), sheetCost: 2 });
       yield* stock.adjustStock({
+        confirmSharedStock: true,
         partId: b.id,
         quantityDelta: 30,
         reasonText: "opening",
@@ -38,7 +41,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       });
       // Stock elsewhere is not on the list.
       const elsewhere = yield* stock.createPart({ kind: "other", partNo: zz("E") });
-      yield* stock.adjustStock({ partId: elsewhere.id, quantityDelta: 9, reasonText: "opening" });
+      yield* stock.adjustStock({
+        confirmSharedStock: true,
+        partId: elsewhere.id,
+        quantityDelta: 9,
+        reasonText: "opening",
+      });
 
       const take = yield* client.createStocktake({ scope: "material", locationCode: where });
       expect(take).toMatchObject({
@@ -185,6 +193,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       for (const p of [part, still]) {
         pallets.push(
           yield* stock.adjustStock({
+            confirmSharedStock: true,
             partId: p.id,
             quantityDelta: 100,
             reasonText: "opening",
@@ -197,6 +206,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
 
       // Book 100; 40 goes out during the count, and the recount finds the 60 left.
       yield* stock.adjustStock({
+        confirmSharedStock: true,
         partId: part.id,
         palletId: pallets[0]!.id,
         quantityDelta: -40,
@@ -238,6 +248,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       const part = yield* stock.createPart({ kind: "other", partNo: zz("I") });
       for (const where of [here, there]) {
         yield* stock.adjustStock({
+          confirmSharedStock: true,
           partId: part.id,
           quantityDelta: 20,
           reasonText: "opening",
@@ -246,6 +257,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       }
       const other = yield* stock.createPart({ kind: "other", partNo: zz("U") });
       yield* stock.adjustStock({
+        confirmSharedStock: true,
         partId: other.id,
         quantityDelta: 7,
         reasonText: "opening",
@@ -308,6 +320,7 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
         const where = yield* location();
         const part = yield* stock.createPart({ kind: "other", partNo: zz("V"), sheetCost: 2 });
         yield* stock.adjustStock({
+          confirmSharedStock: true,
           partId: part.id,
           quantityDelta: 10,
           reasonText: "opening",

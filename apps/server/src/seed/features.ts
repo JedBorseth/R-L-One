@@ -275,6 +275,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     yield* stamped(
       at(weekdayOnOrBefore(addDays(today, -40)), 10),
       client.adjustStock({
+        confirmSharedStock: true,
         partId: insert.id,
         quantityDelta: 400,
         reasonCode: "COUNT",

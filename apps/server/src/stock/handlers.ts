@@ -28,6 +28,7 @@ export const StockHandlers = StockRpcs.toLayer(
       updatePart: (input) => repo.updatePart(input).pipe(withCosts(blankPart)),
       listPallets: (input) => repo.listPallets(input).pipe(withCosts(eachOf(blankPallet))),
       adjustStock: (input) => repo.adjustStock(input).pipe(withCosts(blankPallet)),
+      adjustPalletStock: (input) => repo.adjustPalletStock(input).pipe(withCosts(blankPartDetail)),
       transferStock: (input) => repo.transferStock(input).pipe(withCosts(blankTransfer)),
       allocatePallet: ({ palletId, worksOrderNo }) =>
         repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),
@@ -36,6 +37,7 @@ export const StockHandlers = StockRpcs.toLayer(
       // The RPC itself needs `costs.view`.
       stockValuation: (input) => repo.valuation(input),
       minimumStockList: (input) => repo.minimumStockList(input),
+      locationStock: (input) => repo.locationStock(input),
     };
   }),
 ).pipe(Layer.provide(StockRepo.layer));

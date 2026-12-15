@@ -47,7 +47,12 @@ async function setUp(request: APIRequestContext) {
     description: "ZZ access widget",
     sheetCost: 7.89,
   });
-  await rpc(request, "adjustStock", { partId: part.id, quantityDelta: 5, reasonText: "ZZ count" });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: part.id,
+    quantityDelta: 5,
+    reasonText: "ZZ count",
+  });
   return { code, poNo: order.poNo, partNo, partId: part.id };
 }
 

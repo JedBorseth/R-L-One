@@ -18,26 +18,31 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn } from "../sales/deliveries.ts";
-import { partFigures } from "./figures.ts";
+import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
-export interface MaterialStockListInput {
+export interface MaterialStockListInput extends PartRangeInput {
   readonly show?: MaterialStockShow;
   readonly kind?: MaterialKind;
   readonly stockBoardOnly?: boolean;
   readonly search?: string;
 }
 
-export interface MaterialValuationInput {
+export interface MaterialValuationInput extends PartRangeInput {
   readonly asAt?: IsoDate;
   readonly kind?: MaterialKind;
   readonly include?: MaterialValuationInclude;
   readonly detailed?: boolean;
 }
 
-export interface FinishedValuationInput {
+export interface FinishedValuationInput extends PartRangeInput {
   readonly asAt?: IsoDate;
   readonly customerCode?: string;
   readonly locationCode?: string;
+}
+
+export interface RetentionInput extends PartRangeInput {
+  readonly bookedBefore?: IsoDate;
+  readonly customerCode?: string;
 }
 
 /** Reports return every matching row; this caps a runaway query. */
@@ -70,10 +75,9 @@ export class StockReportRepo extends Context.Service<
       readonly customerCode?: string;
       readonly orderedOnly?: boolean;
     }) => Effect.Effect<ReadonlyArray<CustomerStockStatusLine>>;
-    readonly customerStockRetention: (input: {
-      readonly bookedBefore?: IsoDate;
-      readonly customerCode?: string;
-    }) => Effect.Effect<ReadonlyArray<RetainedPallet>>;
+    readonly customerStockRetention: (
+      input: RetentionInput,
+    ) => Effect.Effect<ReadonlyArray<RetainedPallet>>;
   }
 >()("rl-one/stock/StockReportRepo") {
   static readonly layer = Layer.effect(
@@ -108,6 +112,7 @@ export class StockReportRepo extends Context.Service<
           sql`p.kind <> 'finished'`,
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(input.stockBoardOnly ? [sql`p.is_stock_board`] : []),
+          ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
           ...(input.search
             ? [
                 sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`})`,
@@ -146,6 +151,7 @@ export class StockReportRepo extends Context.Service<
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(include === "stock" ? [sql`p.is_stock_board`] : []),
           ...(include === "bespoke" ? [sql`NOT p.is_stock_board`] : []),
+          ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
         ];
         const pallets = input.detailed
           ? sql`json_agg(json_build_object(
@@ -188,6 +194,7 @@ export class StockReportRepo extends Context.Service<
           sql`p.kind = 'finished'`,
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...partRangeWhere(sql, input),
         ];
         const lines = yield* sql`
             WITH pa AS (${palletsAsAt(asAt)})
@@ -273,9 +280,18 @@ export class StockReportRepo extends Context.Service<
         },
       );
 
-      const customerStockRetention = Effect.fn("StockReportRepo.customerStockRetention")(
-        function* (input: { readonly bookedBefore?: IsoDate; readonly customerCode?: string }) {
-          return yield* sql`
+      const customerStockRetention = Effect.fn("StockReportRepo.customerStockRetention")(function* (
+        input: RetentionInput,
+      ) {
+        const where = [
+          sql`p.kind = 'finished'`,
+          sql`pl.quantity > 0`,
+          sql`pl.created_at::date <= coalesce(${input.bookedBefore ?? null}::date,
+                                                current_date - 90)`,
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          ...partRangeWhere(sql, input),
+        ];
+        return yield* sql`
             SELECT pl.id AS "palletId", p.id AS "partId", p.part_no AS "partNo",
                    coalesce(nullif(p.description, ''), v.description, '') AS description,
                    p.customer_code AS "customerCode", c.name AS "customerName",
@@ -291,15 +307,11 @@ export class StockReportRepo extends Context.Service<
             JOIN parts p ON p.id = pl.part_id
             JOIN customers c ON c.code = p.customer_code
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-            WHERE p.kind = 'finished' AND pl.quantity > 0
-              AND pl.created_at::date <= coalesce(${input.bookedBefore ?? null}::date,
-                                                  current_date - 90)
-              ${input.customerCode ? sql`AND p.customer_code = ${input.customerCode}` : sql``}
+            WHERE ${sql.and(where)}
             ORDER BY pl.created_at, pl.id
             LIMIT ${REPORT_LIMIT}
           `.pipe(Effect.flatMap(decodeRetained), Effect.orDie);
-        },
-      );
+      });
 
       return StockReportRepo.of({
         materialStockList,

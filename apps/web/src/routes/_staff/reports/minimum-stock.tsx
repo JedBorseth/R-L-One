@@ -4,12 +4,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FilterBar, SelectFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import {
+  accountCode,
+  CustomerCodeFilter,
+  PartRangeFilter,
+  partRangeCriteria,
+  partRangePayload,
+  StyleFilter,
+} from "@/components/report/stock-filters";
 import {
   type StockReportColumn,
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { Badge } from "@/components/ui/badge";
 import { label } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
@@ -19,6 +27,9 @@ const reportSearch = searchParams({
   mode: literal(minimumStockModes),
   kind: literal(stockPartKinds),
   customer: string,
+  from: string,
+  to: string,
+  style: string,
 });
 
 export const Route = createFileRoute("/_staff/reports/minimum-stock")({
@@ -48,12 +59,17 @@ const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
   },
   { header: "Unit", value: (l) => l.unitCode },
   { header: "Minimum", value: (l) => l.minStock, format: "qty" },
-  { header: "Re-order", value: (l) => l.reorderLevel, format: "qty" },
+  { header: "Re-order level", value: (l) => l.reorderLevel, format: "qty" },
   { header: "Physical", value: (l) => l.physical, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },
   { header: "On order", value: (l) => l.onOrder, format: "qty" },
   { header: "Required", value: (l) => l.required, format: "qty" },
   { header: "Shortfall", value: (l) => l.shortfall, format: "qty" },
+  {
+    header: "Re-order",
+    value: (l) => (l.toReorder ? "Re-order" : ""),
+    cell: (l) => (l.toReorder ? <Badge variant="destructive">Re-order</Badge> : null),
+  },
 ];
 
 function MinimumStockPage() {
@@ -70,6 +86,7 @@ function MinimumStockPage() {
       mode,
       ...(search.kind ? { kind: search.kind } : {}),
       ...(customerCode ? { customerCode } : {}),
+      ...partRangePayload(search),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -77,7 +94,7 @@ function MinimumStockPage() {
   return (
     <StockReportPage
       title="Minimum stock list"
-      description="Stocked parts against their minimum level: the re-order list. Required is open order lines for finished parts and open jobs' sheets for board."
+      description="Stocked parts against their minimum and re-order levels: the re-order list. A part is flagged to re-order when it is below its minimum, or at or below its re-order level. Required is open order lines for finished parts and open jobs' sheets for board."
       filters={
         <FilterBar>
           <SelectFilter
@@ -101,6 +118,8 @@ function MinimumStockPage() {
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />
+          <PartRangeFilter value={search} onChange={setSearch} />
+          <StyleFilter value={search.style} onChange={(style) => setSearch({ style })} />
         </FilterBar>
       }
     >
@@ -115,8 +134,9 @@ function MinimumStockPage() {
               modeLabels[mode],
               ...(search.kind ? [label(search.kind)] : []),
               ...(customerCode ? [`Customer ${customerCode}`] : []),
+              ...partRangeCriteria(search),
             ]}
-            empty="No parts are below their minimum."
+            empty="No parts are due to re-order."
           />
         )}
       </QueryView>
