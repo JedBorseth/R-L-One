@@ -722,6 +722,7 @@ export class BookingService extends Context.Service<
               unit_cost: job.costPrice,
               received_at: input.receivedAt ?? new Date(),
               notes: input.notes ?? "",
+              reason: input.reason?.trim() ?? "",
               idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}

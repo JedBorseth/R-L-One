@@ -1,12 +1,33 @@
 import { ClientOnly, createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { CalendarRangeIcon } from "lucide-react";
+import { CalendarRangeIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { Page, PageHeader } from "@/components/app/page";
-import { JobsSkeleton, JobsView } from "@/components/production/jobs-view";
+import { type JobListView, JobsSkeleton, JobsView } from "@/components/production/jobs-view";
+import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
 import { Button } from "@/components/ui/button";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { useAccess } from "@/lib/access";
+import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
 
-/** `late` lists only outstanding jobs past their due date (the dashboard links here). */
-const productionSearch = searchParams({ late: boolean, view: string });
+/**
+ * `list` picks which jobs show (outstanding by default), `q` searches them and `page` pages
+ * them, all on the server. `late` is the dashboard's older link to the late jobs.
+ */
+const productionSearch = searchParams({
+  list: literal([
+    "outstanding",
+    "to-stock",
+    "late",
+    "open",
+    "in_progress",
+    "complete",
+    "cancelled",
+    "all",
+  ] satisfies ReadonlyArray<JobListView>),
+  q: string,
+  page: number,
+  late: boolean,
+  view: string,
+});
 
 export const Route = createFileRoute("/_staff/production/")({
   validateSearch: productionSearch,
@@ -20,24 +41,53 @@ export const Route = createFileRoute("/_staff/production/")({
 });
 
 function ProductionPage() {
-  const { late } = Route.useSearch();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { canCall } = useAccess();
+  const [newOpen, setNewOpen] = useState(false);
+  const state = {
+    view: search.list ?? (search.late ? "late" : "outstanding"),
+    search: search.q ?? "",
+    page: Math.max(0, Math.floor(search.page ?? 0)),
+  } as const;
   return (
     <Page>
       <PageHeader
         title="Production"
         description="Jobs on the shop floor: what to print, what is running and what is done."
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/planning">
-              <CalendarRangeIcon />
-              Planning board
-            </Link>
-          </Button>
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/planning">
+                <CalendarRangeIcon />
+                Planning board
+              </Link>
+            </Button>
+            {canCall("createStockWorksOrder") && (
+              <Button size="sm" onClick={() => setNewOpen(true)}>
+                <PlusIcon />
+                New stock job
+              </Button>
+            )}
+          </>
         }
       />
       <ClientOnly fallback={<JobsSkeleton />}>
-        <JobsView late={late ?? false} />
+        <JobsView
+          state={state}
+          onChange={(next) =>
+            navigate({
+              search: {
+                ...(next.view === "outstanding" ? {} : { list: next.view }),
+                ...(next.search ? { q: next.search } : {}),
+                ...(next.page > 0 ? { page: next.page } : {}),
+              },
+              replace: true,
+            })
+          }
+        />
       </ClientOnly>
+      <NewStockJobDialog open={newOpen} onOpenChange={setNewOpen} />
     </Page>
   );
 }

@@ -130,11 +130,14 @@ export function JobDetail({
   today,
   disabled,
   onStart,
+  actions,
 }: {
   readonly job: FloorJob;
   readonly today: string;
   readonly disabled: boolean;
   readonly onStart: (kind: TimerKind) => void;
+  /** Board and stock for the job (`FloorJobActions`). */
+  readonly actions?: ReactNode;
 }) {
   const tone = dueTone(job.jobDueOn, job.jobStatus, today);
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
@@ -142,7 +145,9 @@ export function JobDetail({
   const blocked = !canCall("startTimer")
     ? "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role."
     : job.boardMissing
-      ? "The board for this job has not been issued, so it can't be started. Ask the office to issue it."
+      ? canCall("issueMaterial")
+        ? "The board for this job has not been issued, so it can't be started. Issue it first."
+        : "The board for this job has not been issued, so it can't be started. Ask the office to issue it."
       : job.kitJob
         ? "Kits are put together by a crew. The office books them on the job's page."
         : job.handWork
@@ -236,6 +241,7 @@ export function JobDetail({
           </Button>
         </div>
       )}
+      {actions}
     </section>
   );
 }

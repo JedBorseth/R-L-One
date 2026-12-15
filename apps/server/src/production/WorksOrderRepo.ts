@@ -24,6 +24,7 @@ import {
   type UpdateWorksOrderInput,
   ValidationFailed,
   WorksOrder,
+  WorksOrderCounts,
   WorksOrderPallet,
   type WorksOrderSummary,
 } from "@rl-one/domain";
@@ -42,7 +43,7 @@ import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
-import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
+import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -54,6 +55,7 @@ import {
   ISSUE_COLUMNS,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  MADE_QTY,
   NEEDS_BOARD,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
@@ -152,6 +154,7 @@ const DETAIL_LISTS = `
   )} AS leftovers,
   ${NEEDS_BOARD} AS "needsBoard",
   v.stock_board_part_id AS "boardPartId",
+  coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
   ${BOARD_ISSUED}
     AS "boardIssuedQty",
   ${ON_HAND_QTY}::float8 AS "onHandQty",
@@ -273,6 +276,28 @@ const MAX_SCHEDULE_DAYS = 92;
 
 export const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
+/** Finished goods of job `w` in stock, net of reversals. */
+const BOOKED_TO_STOCK = `coalesce((SELECT sum(r.quantity) FROM job_receipts r
+                                   WHERE r.wo_no = w.wo_no), 0)`;
+
+/**
+ * Job `w` (with its order line `l`) has finished goods still to book to stock: made beyond
+ * what is in stock, or complete with nothing in stock. Not once its order line is closed, nor a
+ * kit's assembly (`assembleKits`), a whole item bought in (goods in receives it) or a job
+ * brought over from OrderlineBOX (its stock came over as pallets).
+ */
+export const TO_BOOK_TO_STOCK = `(w.status <> 'cancelled'
+  AND (l.id IS NULL OR l.status = 'open')
+  AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
+  AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+  AND ${WHOLE_ITEM_PO} IS NULL
+  AND (${MADE_QTY} > ${BOOKED_TO_STOCK} OR (w.status = 'complete' AND ${BOOKED_TO_STOCK} <= 0)))`;
+
+/** `%text%` for ILIKE, with the wildcards in `text` taken literally. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(WorksOrderCounts));
+
 /**
  * Works orders: reading jobs, editing their routing, manual planning and closing them out.
  * Bookings and material issues live in `BookingService`.
@@ -281,6 +306,7 @@ export class WorksOrderRepo extends Context.Service<
   WorksOrderRepo,
   {
     readonly list: (input: ListWorksOrdersInput) => Effect.Effect<ReadonlyArray<WorksOrderSummary>>;
+    readonly counts: (asOf: IsoDate) => Effect.Effect<WorksOrderCounts>;
     readonly get: (woNo: number) => Effect.Effect<WorksOrder, NotFound>;
     readonly operation: (id: number) => Effect.Effect<JobOperation, NotFound>;
     readonly createStock: (
@@ -393,12 +419,40 @@ export class WorksOrderRepo extends Context.Service<
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);
         if (input.jobSheetPrinted === true) where.push(sql`w.job_sheet_printed_at IS NOT NULL`);
         if (input.jobSheetPrinted === false) where.push(sql`w.job_sheet_printed_at IS NULL`);
+        if (input.toBookToStock === true) where.push(sql.literal(TO_BOOK_TO_STOCK));
+        const search = input.search?.trim();
+        if (search) {
+          const like = containing(search);
+          where.push(sql`(w.wo_no::text LIKE ${like} OR l.order_no::text LIKE ${like}
+                          OR c.code ILIKE ${like} OR c.name ILIKE ${like}
+                          OR p.part_no ILIKE ${like} OR p.description ILIKE ${like}
+                          OR l.description ILIKE ${like} OR v.description ILIKE ${like})`);
+        }
+        const order = input.newestFirst ? sql`w.due_on DESC, w.wo_no DESC` : sql`w.due_on, w.wo_no`;
         return yield* sql`
           SELECT ${sql.literal(WORKS_ORDER_COLUMNS)} FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE ${sql.and(where)}
-          ORDER BY w.due_on, w.wo_no
+          ORDER BY ${order}
           LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+      });
+
+      const counts = Effect.fn("WorksOrderRepo.counts")(function* (asOf: IsoDate) {
+        const outstanding = "w.status IN ('open', 'in_progress')";
+        const rows = yield* sql`
+          SELECT count(*) FILTER (WHERE w.status = 'open')::int AS open,
+                 count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
+                 count(*) FILTER (WHERE ${sql.literal(outstanding)} AND w.due_on >= ${asOf}::date
+                                    AND w.due_on <= ${asOf}::date + 7)::int AS "dueThisWeek",
+                 count(*) FILTER (WHERE ${sql.literal(outstanding)}
+                                    AND w.due_on < ${asOf}::date)::int AS late,
+                 count(*) FILTER (WHERE ${sql.literal(outstanding)}
+                                    AND w.job_sheet_printed_at IS NULL)::int AS "sheetsToPrint",
+                 count(*) FILTER (WHERE ${sql.literal(TO_BOOK_TO_STOCK)})::int AS "toBookToStock"
+          FROM works_orders w LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          WHERE w.status <> 'cancelled'
+        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        return rows[0]!;
       });
 
       /** Lock a job for a write; fails if it does not exist. */
@@ -512,6 +566,20 @@ export class WorksOrderRepo extends Context.Service<
             jobNotes: input.jobNotes,
             specialRequirements: input.specialRequirements,
           });
+          // With no order line to take a cost price from, its stock goes in at the spec's cost
+          // for the quantity: its break at or below it, else its smallest break.
+          yield* sql`
+            UPDATE works_orders w
+            SET unit_cost = coalesce(
+              (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
+               WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
+                 AND b.quantity <= w.quantity
+               ORDER BY b.quantity DESC LIMIT 1),
+              (SELECT b.total_cost_per_1000 / 1000 FROM spec_qty_breaks b
+               WHERE b.spec_version_id = p.spec_version_id AND b.total_cost_per_1000 IS NOT NULL
+               ORDER BY b.quantity LIMIT 1))
+            FROM parts p WHERE p.id = w.part_id AND w.wo_no = ${woNo}
+          `;
           return woNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
@@ -1197,6 +1265,7 @@ export class WorksOrderRepo extends Context.Service<
 
       return WorksOrderRepo.of({
         list,
+        counts,
         get,
         operation,
         createStock,

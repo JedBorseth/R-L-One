@@ -826,6 +826,44 @@ rather than by name keeps operator codes as they are in OrderlineBOX's history. 
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
 
+## Booking finished goods to stock
+
+**OrderlineBOX** books finished stock with the BTS pseudo-operation: booking the last machine
+operation books BTS too, set to that operation's total, and a separate BTS booking adds more
+on top (doubling the stock), with nothing to stop or question it. Pallets are filled from the
+standard pallet quantity and can be adjusted one by one. A wrong BTS booking is put right by
+amending its quantity, which moves the stock from the first pallet on. Stock jobs carry the
+customer `STOCK`.
+
+**RL One** books to stock as its own step (see "Routing holds machine steps only"), and:
+
+- Each pallet's quantity is entered, starting from full pallets of the spec's pallet quantity
+  and a part pallet for the rest (1,000 at 300 a pallet is 300, 300, 300 and 100).
+- Booking more than the job has made (its last operation's good quantity, less what is
+  already in stock), or anything on a job with no route that has nothing booked or issued,
+  needs a reason on the screen, which the receipt keeps. The server records it but does not
+  refuse the stock, as OrderlineBOX does not.
+- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
+  it made, and is refused once any of them has been despatched, moved, split, allocated,
+  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+  keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
+  on the stock screens. Reversing takes the permission to book production.
+- Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
+  on Production ("To book to stock") until their order line closes. The job screen says how
+  many are waiting, and a booking that finishes the last step opens Book to stock.
+- A job for stock (New stock job on Production) values its stock at the spec's cost for the
+  job's quantity: its quantity break at or below it, else the smallest break.
+- The shop-floor tablet issues board, books to stock and prints pallet labels, with the
+  office's dialogs, and shows a job with nothing left to run on the machine for that.
+
+Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping out of sight
+with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
+split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
+untouched keeps the stock and its ledger in step without moving stock that has since gone
+elsewhere. Migration `20261224134650_stock_receipt_reversal.sql`; `StockReceipts`,
+`WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
+`apps/web/src/components/floor/job-actions.tsx`.
+
 ## Stocktakes are counted live and posted in one step
 
 **OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
