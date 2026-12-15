@@ -10,6 +10,7 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryRestriction } from "./Customer.ts";
 import { DeliveryWindow, StopDelivery } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
@@ -68,8 +69,65 @@ export const TripStop = Schema.Struct({
   calledAt: Schema.NullOr(Schema.Date),
   /** The driver's record of the delivery; null until it is delivered. */
   delivery: Schema.NullOr(StopDelivery),
+  /** The ship-to's delivery restrictions (the delivery address's, else the account's). */
+  restrictions: Schema.Array(DeliveryRestriction),
+  /** A planned trip one of its order lines was planned onto; null when none was. */
+  plannedTripNo: Schema.NullOr(Schema.Int),
 });
 export type TripStop = typeof TripStop.Type;
+
+/**
+ * An open order line planned onto a trip before it ships (OrderlineBOX's PCKm028s): the whole
+ * of what it still owes. It leaves the trip when it is despatched in full, when the trip is
+ * deleted, or when the trip is done.
+ */
+export const TripLine = Schema.Struct({
+  salesOrderLineId: RowId,
+  orderNo: RowId,
+  lineNo: RowId,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The line's customer PO, else the order's. */
+  customerPo: Schema.String,
+  deliverTo: PrintedAddress,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** When its next delivery is due. */
+  dueOn: IsoDate,
+  /** Still to ship. */
+  quantity: Schema.Number,
+  /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
+  pallets: Schema.Int,
+  worksOrderNo: Schema.NullOr(RowId),
+  restrictions: Schema.Array(DeliveryRestriction),
+});
+export type TripLine = typeof TripLine.Type;
+
+/**
+ * The delivery restrictions a truck is checked against: a site that needs a tail lift, or a
+ * short vehicle. The others (40 ft trailer, pallet truck, 24-hour booking) are for the office
+ * to arrange, so they show on the stop but are not checked.
+ */
+export const CHECKED_RESTRICTIONS = ["tail_lift", "short_vehicle"] as const;
+
+/** The restrictions in `restrictions` that `truck` does not meet. */
+export const unmetRestrictions = (
+  truck: { readonly tailLift: boolean; readonly shortVehicle: boolean },
+  restrictions: ReadonlyArray<DeliveryRestriction>,
+): ReadonlyArray<DeliveryRestriction> =>
+  restrictions.filter(
+    (r) => (r === "tail_lift" && !truck.tailLift) || (r === "short_vehicle" && !truck.shortVehicle),
+  );
+
+/** A stop or planned line the trip's truck can't deliver as its site asks. */
+export const RestrictionProblem = Schema.Struct({
+  despatchNo: Schema.NullOr(RowId),
+  salesOrderLineId: Schema.NullOr(RowId),
+  /** Who it is for, for the warning. */
+  customerName: Schema.String,
+  restriction: DeliveryRestriction,
+});
+export type RestrictionProblem = typeof RestrictionProblem.Type;
 
 /** A stop on a trip with its estimated times. */
 export const TripStopOnTrip = Schema.Struct({
@@ -91,6 +149,8 @@ export const Trip = Schema.Struct({
   truckCode: Schema.String,
   truckName: Schema.String,
   floorSpots: Schema.Int,
+  /** How many high the truck stacks; it takes `floorSpots` × `stackHigh` pallets. */
+  stackHigh: Schema.Int,
   maxWeightLb: Schema.Number,
   driverCode: Schema.NullOr(Schema.String),
   driverName: Schema.NullOr(Schema.String),
@@ -98,10 +158,15 @@ export const Trip = Schema.Struct({
   departAt: Schema.NullOr(TimeOfDay),
   notes: Schema.String,
   stops: Schema.Array(TripStopOnTrip),
+  /** Order lines planned onto it that have not shipped yet. */
+  lines: Schema.Array(TripLine),
+  /** Pallet spaces the stops and planned lines take. */
   spotsUsed: Schema.Int,
   weightLb: Schema.Number,
   /** Stops with no weight recorded, so `weightLb` may be short. */
   stopsWithoutWeight: Schema.Int,
+  /** Stops and planned lines whose site restrictions the truck does not meet. */
+  restrictionProblems: Schema.Array(RestrictionProblem),
   /** Estimates from the trip settings; null until the plant is on the map. */
   estimate: Schema.NullOr(
     Schema.Struct({
@@ -204,6 +269,62 @@ export const TripPlanResult = Schema.Struct({
 });
 export type TripPlanResult = typeof TripPlanResult.Type;
 
+/** OrderlineBOX's trips summary filter: outstanding is planned or out. */
+export const TripListStatus = Schema.Literals(["outstanding", "planned", "dispatched", "done"]);
+export type TripListStatus = typeof TripListStatus.Type;
+
+export const ListTripsPayload = Schema.Struct({
+  /** Trip dates, inclusive. */
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+  /** Omitted: every status. */
+  status: Schema.optionalKey(TripListStatus),
+  truckCode: Schema.optionalKey(TransportCode),
+  driverCode: Schema.optionalKey(TransportCode),
+});
+export type ListTripsPayload = typeof ListTripsPayload.Type;
+
+/** At most this many trips come back from `listTrips`, the latest first. */
+export const TRIP_LIST_LIMIT = 300;
+
+export const PlanOrderLinesPayload = Schema.Struct({
+  /** The planned trip to put them on; null takes them off whatever trip they are on. */
+  tripNo: Schema.NullOr(TripNo),
+  salesOrderLineIds: Schema.Array(RowId).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type PlanOrderLinesPayload = typeof PlanOrderLinesPayload.Type;
+
+/** A pallet to pick for a trip, and where it is. */
+export const TripSheetPallet = Schema.Struct({
+  palletId: RowId,
+  locationCode: Schema.String,
+  quantity: Schema.Number,
+});
+
+/**
+ * What goes on the truck for one BOL line or planned order line: for a BOL the pallets it
+ * was despatched from, for a planned line the open pallets of its job, then free pallets of
+ * its part, oldest first.
+ */
+export const TripSheetItem = Schema.Struct({
+  despatchNo: Schema.NullOr(RowId),
+  salesOrderLineId: RowId,
+  orderNo: RowId,
+  lineNo: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  pallets: Schema.Array(TripSheetPallet),
+});
+export type TripSheetItem = typeof TripSheetItem.Type;
+
+/** A trip with what is on it, for its pick list and drop list. */
+export const TripSheet = Schema.Struct({
+  trip: Trip,
+  items: Schema.Array(TripSheetItem),
+});
+export type TripSheet = typeof TripSheet.Type;
+
 export class TripRpcs extends RpcGroup.make(
   Rpc.make("getTripBoard", {
     payload: { date: IsoDate },
@@ -254,5 +375,24 @@ export class TripRpcs extends RpcGroup.make(
     payload: PlanTripsPayload,
     success: TripPlanResult,
     error: ValidationFailed,
+  }),
+  /** Trips across days (OrderlineBOX's trips summary), by status, truck and driver. */
+  Rpc.make("listTrips", {
+    payload: ListTripsPayload,
+    success: Schema.Array(Trip),
+  }),
+  /**
+   * Plan open order lines onto a planned trip before they ship, or take them off (null). A
+   * line moves from another planned trip; one on a trip that has left stays there.
+   */
+  Rpc.make("planOrderLines", {
+    payload: PlanOrderLinesPayload,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The trip with its goods and pallets, for the pick list and drop list. */
+  Rpc.make("getTripSheet", {
+    payload: { tripNo: TripNo },
+    success: TripSheet,
+    error: NotFound,
   }),
 ).middleware(Authentication) {}

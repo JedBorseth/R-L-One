@@ -1,4 +1,4 @@
-import type { IsoDate } from "@rl-one/domain";
+import type { DeliverySchedulePayload, IsoDate, ListTripsPayload } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /** Trips and the day's board (docs/transport.md, "Trips"). */
@@ -14,3 +14,22 @@ export const setTripStatusMutation = RlOneClient.mutation("setTripStatus");
 export const setStopCalledMutation = RlOneClient.mutation("setStopCalled");
 export const deleteTripMutation = RlOneClient.mutation("deleteTrip");
 export const planTripsMutation = RlOneClient.mutation("planTrips");
+export const planOrderLinesMutation = RlOneClient.mutation("planOrderLines");
+
+export const tripListAtom = (input: ListTripsPayload) =>
+  RlOneClient.query("listTrips", input, { reactivityKeys: [tripsKey] });
+
+export const tripSheetAtom = (tripNo: number) =>
+  RlOneClient.query("getTripSheet", { tripNo }, { reactivityKeys: [tripsKey] });
+
+export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
+  RlOneClient.query("deliverySchedule", input, { reactivityKeys: [tripsKey] });
+
+export const deliveryScheduleByDayAtom = (from: string) =>
+  RlOneClient.query(
+    "deliveryScheduleByDay",
+    { from: from as IsoDate },
+    {
+      reactivityKeys: [tripsKey],
+    },
+  );

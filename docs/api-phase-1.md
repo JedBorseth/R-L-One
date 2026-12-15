@@ -393,6 +393,17 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
 | `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+| `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
+| `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
+| `getTripSheet` | A trip with its goods and the pallets to pick, for its pick list and drop list. |
+
+**Delivery schedule** (`DeliveryScheduleRpcs`, [transport.md](transport.md), "Delivery
+schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or post code.
+
+| RPC | What it does |
+| --- | --- |
+| `deliverySchedule` | Open order lines due between two dates with stock, job, zone and trip; planned/unplanned and stock filters. |
+| `deliveryScheduleByDay` | The same over ten of the plant's working days, a list a day. |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`

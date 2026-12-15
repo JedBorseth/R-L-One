@@ -1746,8 +1746,8 @@ despatch copies them, and they can be changed on the despatch; the despatch note
 The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
-goods are loaded, not order lines planned before they ship; a trip does not raise its own
-despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
+goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
+schedule), but a trip does not raise its own despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
 picking, loading, ready, en route, drops made, drops confirmed and complete. The load is
 checked against the truck's floor spots (a pallet takes one unless set by hand) and maximum
 weight, and Plan the day packs the day into the fewest trips, morning deliveries first, each
@@ -1764,9 +1764,9 @@ decisions made in rl-erp: most deliveries go on RL's own truck, some customers n
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
 Despatches made before this read their method from the haulier text ("pickup" means pickup,
 another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010330_driver_mode.sql`. The
-owner has yet to say whether trips should be planned from order lines before the despatch is
-made ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
-day's despatches, then builds the trips.
+owner has yet to say whether trips should raise the despatches of the order lines planned on
+them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
+day's despatches, then puts them on the trips.
 
 ## Looked at and kept
 

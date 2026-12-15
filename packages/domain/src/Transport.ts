@@ -42,6 +42,12 @@ export const SaveDriverPayload = Schema.Struct({
 });
 export type SaveDriverPayload = typeof SaveDriverPayload.Type;
 
+const PalletInches = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }));
+
+/** The pallets a truck takes: its floor spots times how many high they stack. */
+export const truckPallets = (truck: { floorSpots: number; stackHigh: number }) =>
+  truck.floorSpots * truck.stackHigh;
+
 export const Truck = Schema.Struct({
   code: Schema.String,
   name: Schema.String,
@@ -54,6 +60,23 @@ export const Truck = Schema.Struct({
   usualDriverName: Schema.NullOr(Schema.String),
   notes: Schema.String,
   active: Schema.Boolean,
+  /** The vehicle as OrderlineBOX's Maintain Vehicles (PCKm026) keeps it. */
+  registration: Schema.String,
+  vehicleType: Schema.String,
+  /** Vehicle height in feet; null when not recorded. */
+  heightFt: Schema.NullOr(Schema.Number),
+  /** Maximum gross weight in lb; null when not recorded. */
+  grossWeightLb: Schema.NullOr(Schema.Number),
+  tailLift: Schema.Boolean,
+  rearLoading: Schema.Boolean,
+  /** Short enough for a site that asks for a short vehicle. */
+  shortVehicle: Schema.Boolean,
+  /** The standard pallet, in inches; null when not recorded. */
+  palletLengthIn: Schema.NullOr(Schema.Int),
+  palletWidthIn: Schema.NullOr(Schema.Int),
+  palletHeightIn: Schema.NullOr(Schema.Int),
+  /** How many pallets high it stacks: it takes `floorSpots` × `stackHigh` pallets. */
+  stackHigh: Schema.Int,
 });
 export type Truck = typeof Truck.Type;
 
@@ -65,6 +88,20 @@ export const SaveTruckPayload = Schema.Struct({
   /** An active driver, or null for none. */
   usualDriverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
   notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  /** Left out, each of these stays as it is (a new truck takes none, false or 1). */
+  registration: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20))),
+  vehicleType: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(40))),
+  heightFt: Schema.optionalKey(
+    Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 20 }))),
+  ),
+  grossWeightLb: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+  tailLift: Schema.optionalKey(Schema.Boolean),
+  rearLoading: Schema.optionalKey(Schema.Boolean),
+  shortVehicle: Schema.optionalKey(Schema.Boolean),
+  palletLengthIn: Schema.optionalKey(Schema.NullOr(PalletInches)),
+  palletWidthIn: Schema.optionalKey(Schema.NullOr(PalletInches)),
+  palletHeightIn: Schema.optionalKey(Schema.NullOr(PalletInches)),
+  stackHigh: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 4 }))),
 });
 export type SaveTruckPayload = typeof SaveTruckPayload.Type;
 

@@ -368,6 +368,12 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
   planTrips: "despatch.edit",
+  listTrips: "despatch.view",
+  planOrderLines: "despatch.edit",
+  getTripSheet: "despatch.view",
+  // The delivery schedule: open order lines due, for whoever plans despatches.
+  deliverySchedule: "despatch.view",
+  deliveryScheduleByDay: "despatch.view",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
   // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",

@@ -1,0 +1,157 @@
+import { useAtomSet } from "@effect/atom-react";
+import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import { toast } from "sonner";
+import { OrderLink } from "@/components/links";
+import type { ReportColumn } from "@/components/report/report";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { describeExit } from "@/lib/errors";
+import { formatDate, qty } from "@/lib/format";
+import { planOrderLinesMutation, tripsKey } from "@/rpc/trips";
+
+/**
+ * The delivery schedule's rows (OrderlineBOX's PCKe014 and PCKe016): an order line's delivery
+ * still owed, with its stock, job, board and trip.
+ */
+
+/** "Board to order", "Board on order", "Board late": the job's board isn't in yet. */
+export const materialFlag = (row: ScheduleRow): string | null => {
+  switch (row.board) {
+    case "to_order":
+      return "Board to order";
+    case "ordered":
+      return "Board on order";
+    case "late":
+      return "Board late";
+    default:
+      return null;
+  }
+};
+
+/** Where the job is: its last machine, "Done" when complete, "Not started" before. */
+export const whereText = (row: ScheduleRow): string => {
+  if (row.worksOrderNo === null) return row.covered ? "Stock" : "No job";
+  if (row.jobStatus === "complete") return "Done";
+  return row.lastMachine ?? "Not started";
+};
+
+export const orderText = (row: ScheduleRow) =>
+  `${row.orderNo}/${row.lineNo}${row.callOffSeq === null ? "" : ` #${row.callOffSeq}`}`;
+
+export const tripText = (row: ScheduleRow) =>
+  row.tripNo === null
+    ? ""
+    : `${tripLabel(row.tripNo)}${row.tripDate ? ` ${formatDate(row.tripDate)}` : ""}`;
+
+const NOT_PLANNED = "none";
+
+/** Plans the row's order line onto a planned trip, or off it. */
+export function TripPicker({
+  row,
+  trips,
+}: {
+  readonly row: ScheduleRow;
+  /** Planned trips it can go on. */
+  readonly trips: ReadonlyArray<Trip>;
+}) {
+  const plan = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
+  const locked = row.tripNo !== null && row.tripStatus !== "planned";
+  if (locked) {
+    return (
+      <span>
+        {tripText(row)} · {TRIP_STATUS_LABELS[row.tripStatus!]}
+      </span>
+    );
+  }
+  return (
+    <Select
+      value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
+      onValueChange={async (value) => {
+        const tripNo = value === NOT_PLANNED ? null : Number(value);
+        const exit = await plan({
+          payload: { tripNo, salesOrderLineIds: [row.salesOrderLineId] },
+          reactivityKeys: [tripsKey],
+        });
+        if (Exit.isSuccess(exit))
+          toast.success(
+            tripNo === null
+              ? `Order ${orderText(row)} taken off its trip`
+              : `Order ${orderText(row)} on ${tripLabel(tripNo)}`,
+          );
+        else toast.error(describeExit(exit) ?? "Could not plan it");
+      }}
+    >
+      <SelectTrigger size="sm" className="h-8 w-40" aria-label={`Trip for order ${orderText(row)}`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NOT_PLANNED}>Not planned</SelectItem>
+        {row.tripNo !== null && !trips.some((t) => t.tripNo === row.tripNo) && (
+          <SelectItem value={String(row.tripNo)}>{tripText(row)}</SelectItem>
+        )}
+        {trips.map((t) => (
+          <SelectItem key={t.tripNo} value={String(t.tripNo)}>
+            {tripLabel(t.tripNo)} · {formatDate(t.tripDate)} · {t.truckName}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** The schedule's columns; the trip column picks a trip when `trips` is given. */
+export const scheduleColumns = (
+  trips: ReadonlyArray<Trip> | null,
+): ReadonlyArray<ReportColumn<ScheduleRow>> => [
+  { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
+  {
+    header: "Order",
+    value: orderText,
+    cell: (r) => <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>,
+  },
+  { header: "Customer", value: (r) => r.customerName },
+  { header: "Deliver to", value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", ") },
+  { header: "Post code", value: (r) => r.postcode },
+  { header: "Zone", value: (r) => r.zoneCode ?? "" },
+  { header: "Customer PO", value: (r) => r.customerPo },
+  { header: "Item", value: (r) => r.partNo },
+  { header: "Quantity", value: (r) => r.quantity, numeric: true, format: qty, total: "sum" },
+  { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
+  {
+    header: "Stock",
+    value: (r) => r.allocatedStock + r.freeStock,
+    numeric: true,
+    cell: (r) => (
+      <span className={r.covered ? "" : "text-destructive"}>
+        {qty(r.allocatedStock + r.freeStock)}
+      </span>
+    ),
+  },
+  { header: "Where", value: whereText },
+  {
+    header: "Flags",
+    value: (r) => [r.late ? "Late" : "", materialFlag(r) ?? ""].filter(Boolean).join(", "),
+  },
+  {
+    header: "Trip",
+    value: tripText,
+    ...(trips
+      ? {
+          cell: (r: ScheduleRow) => (
+            <>
+              <span className="hidden print:inline">{tripText(r) || "—"}</span>
+              <span className="print:hidden">
+                <TripPicker row={r} trips={trips} />
+              </span>
+            </>
+          ),
+        }
+      : {}),
+  },
+];
