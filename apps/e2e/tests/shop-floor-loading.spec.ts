@@ -163,7 +163,7 @@ test("prints pallet labels ahead of production, with the customer's or the compa
     region: "BC",
     postcode: "V2T 1A1",
   });
-  const company = await rpc<{ name: string }>(request, "getCompanySettings", undefined);
+  const company = await rpc<{ name: string }>(request, "getCompanySettings", null);
   await stubPrint(page);
   await openJob(page, woNo);
   await page.getByRole("link", { name: "Print labels ahead" }).click();

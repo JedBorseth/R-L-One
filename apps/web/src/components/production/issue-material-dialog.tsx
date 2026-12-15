@@ -62,29 +62,52 @@ interface IssueValues {
  */
 export function boardRequirement(job: WorksOrder) {
   if (job.boardRequiredQty === null) return null;
-  const toIssue = Math.max(0, job.boardRequiredQty - job.boardIssuedQty);
-  return { required: job.boardRequiredQty, issued: job.boardIssuedQty, toIssue };
+  const left = job.boardRequiredQty - job.boardIssuedQty;
+  return {
+    required: job.boardRequiredQty,
+    issued: job.boardIssuedQty,
+    toIssue: Math.max(0, left),
+    /** Issued beyond what the job needs. */
+    over: Math.max(0, -left),
+  };
 }
 
-/** "500 sheets needed · 300 issued · 200 to issue", or null when the job needs no board. */
+/**
+ * "500 sheets needed · 300 issued · 200 to issue"; "· all issued" once it is, "· 20 over" when
+ * more went out than the job needs. Null when the job needs no board.
+ */
 export function BoardRequirement({
   job,
   className,
+  inline = false,
 }: {
   readonly job: WorksOrder;
   readonly className?: string;
+  /** Inside a line of other text (a span, not a paragraph). */
+  readonly inline?: boolean;
 }) {
   const need = boardRequirement(job);
   if (need === null) return null;
+  const Tag = inline ? "span" : "p";
   return (
-    <p className={className}>
+    <Tag className={className}>
       <span className="text-foreground font-medium tabular">{formatInteger(need.required)}</span>{" "}
       sheets needed ·{" "}
       <span className="text-foreground font-medium tabular">{formatInteger(need.issued)}</span>{" "}
       issued ·{" "}
-      <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span> to
-      issue
-    </p>
+      {need.over > 0 ? (
+        <span className="text-warning-ink font-medium tabular">
+          {formatInteger(need.over)} over
+        </span>
+      ) : need.toIssue > 0 ? (
+        <>
+          <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span>{" "}
+          to issue
+        </>
+      ) : (
+        "all issued"
+      )}
+    </Tag>
   );
 }
 
