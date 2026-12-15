@@ -139,7 +139,12 @@ let pending: ReturnType<typeof setTimeout> | undefined;
 export function prefetchOn(to: string, params?: Params) {
   const start = () => {
     clearTimeout(pending);
-    pending = setTimeout(() => prefetchRoute(to, params), HOVER_DELAY_MS);
+    const hoveredOn = window.location.pathname;
+    pending = setTimeout(() => {
+      // Clicked within the delay: the page is open and loads its own data. Prefetching now
+      // would mark its calls as background ones, so a signed-out user would not be redirected.
+      if (window.location.pathname === hoveredOn) prefetchRoute(to, params);
+    }, HOVER_DELAY_MS);
   };
   return {
     onMouseEnter: start,
