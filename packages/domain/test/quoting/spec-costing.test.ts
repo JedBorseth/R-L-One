@@ -115,3 +115,26 @@ describe("seedSpecCosting machines", () => {
     );
   });
 });
+
+describe("seedSpecCosting margin", () => {
+  it("starts from the gross profit a new quote of the same type starts from", () => {
+    // A made-up starting gross profit on the boxes rate table, as `pnpm import:rl-erp` stores it.
+    const withGp: QuotingContext = {
+      ...ctx,
+      savedRates: (key) => (key === "boxes" ? { ...rates, gpPct: 22.5 } : undefined),
+    };
+    const gp = (patch: Partial<SpecCostingFacts>, c: QuotingContext) => {
+      const seed = seedSpecCosting(facts(patch), QUOTE_ENGINES, c);
+      const engine = QUOTE_ENGINES[seed.quoteType];
+      return {
+        spec: (seed.inputs as unknown as { readonly gpPct: number }).gpPct,
+        quote: (engine.defaults(c) as unknown as { readonly gpPct: number }).gpPct,
+      };
+    };
+    expect(gp({}, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
+    expect(gp({ blankLayout: "pad" }, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
+    // Nothing set: both start from the placeholder.
+    const placeholder = defaultBoxesRates().gpPct;
+    expect(gp({}, ctx)).toEqual({ spec: placeholder, quote: placeholder });
+  });
+});

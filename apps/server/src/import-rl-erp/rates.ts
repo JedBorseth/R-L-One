@@ -5,7 +5,9 @@
  * RL One's engines kept rl-erp's field names and nesting (docs/quoting.md), so most of a table
  * carries across as is. What differs:
  *
- * - `boxes` is rl-erp's `boxpad` table. Its `nearBreakPct` is a shared setting in RL One.
+ * - `boxes` is rl-erp's `boxpad` table. Its `nearBreakPct` is a shared setting in RL One. Its
+ *   `gpPct` (a new box quote's gross profit) is the `gp` of boxpad.js's quote defaults: rl-erp
+ *   starts every box style there, in code rather than in its rate table.
  * - Machine rows lose rl-erp's `workcenterId`; RL One rows name an RL One machine
  *   (`machineCode`) instead, which the import leaves as it is (set on the Quoting rates screen).
  * - `partition` drops the bobst and assembler rows, `nearBreakPct`, `manualWorkcenterId` and
@@ -139,14 +141,19 @@ const rlErpSource = (
   const t = legacy.tables;
   const notes: Array<string> = [];
   switch (ratesKey) {
-    case "boxes":
+    case "boxes": {
       if (t.boxpad && "nearBreakPct" in t.boxpad)
         notes.push("nearBreakPct goes to the shared settings");
       if (!t.boxpad) return { source: "boxpad.js", raw: null, notes };
+      const gp = legacy.boxQuoteDefaults?.gp;
+      if (finite(gp))
+        notes.push("gpPct is the gross profit a new box quote starts from (boxpad.js DEFAULTS gp)");
+      else notes.push("boxpad.js has no starting gross profit (DEFAULTS gp): gpPct left as it is");
       return {
         source: "settings.quoting.boxpad (boxpad.js RATES)",
         raw: {
           ...omit(t.boxpad, ["nearBreakPct"]),
+          ...(finite(gp) ? { gpPct: gp } : {}),
           // rl-erp leaves these out of a row when they take the usual value; RL One spells them.
           machines: (Array.isArray(t.boxpad.machines) ? t.boxpad.machines : [])
             .filter(isRecord)
@@ -159,6 +166,7 @@ const rlErpSource = (
         },
         notes,
       };
+    }
     case "partition":
       return { source: "settings.quoting.partition (partition.js DEF)", raw: t.partition, notes };
     case "sheeter":

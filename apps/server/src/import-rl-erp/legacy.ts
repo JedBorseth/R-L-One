@@ -39,6 +39,12 @@ export interface RlErpLegacy {
     readonly lamination: Raw | null;
     readonly kitting: Raw | null;
   };
+  /**
+   * A new box quote's starting inputs (boxpad.js `DEFAULTS`, through the template's
+   * `defaults()`): where rl-erp keeps the gross profit (`gp`) every box style starts from. It
+   * is code, not a setting, so a backup does not change it. Null when the template is missing.
+   */
+  readonly boxQuoteDefaults: Raw | null;
   /** The app settings (rl-erp's defaults, with the backup's settings over them). */
   readonly settings: Raw;
   /**
@@ -157,6 +163,7 @@ export const loadRlErpLegacy = (cloneDir: string, backup: unknown): RlErpLegacy 
     lamination: table("lamination", () => withDefaults("lamination")),
     kitting: table("kitting", () => withDefaults("kitting")),
   };
+  const boxQuoteDefaults = table("boxpad defaults", () => qt.get("boxpad")?.defaults?.());
   const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
   const shared = {
     benefits: isRecord(qt.benefits(s)) ? clone(qt.benefits(s) as Raw) : {},
@@ -167,5 +174,13 @@ export const loadRlErpLegacy = (cloneDir: string, backup: unknown): RlErpLegacy 
     id: String(t.id),
     hidden: t.hidden === true,
   }));
-  return { tables, settings, shared, workcenters: list("workcenters"), templates, errors };
+  return {
+    tables,
+    boxQuoteDefaults,
+    settings,
+    shared,
+    workcenters: list("workcenters"),
+    templates,
+    errors,
+  };
 };
