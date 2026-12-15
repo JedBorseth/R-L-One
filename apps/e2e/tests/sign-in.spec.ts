@@ -37,7 +37,7 @@ test("shows who is signed in, and signs out", async ({ page }) => {
   await signIn(page.request);
   await page.goto("/customers");
   // The customer list renders in the browser only: once it shows, React has hydrated.
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
+  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
     timeout: 15_000,
   });
 
@@ -53,7 +53,7 @@ test("shows who is signed in, and signs out", async ({ page }) => {
 test("redirects to sign-in when a cached session expires on an RPC", async ({ page }) => {
   await signIn(page.request);
   await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
+  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
     timeout: 15_000,
   });
 

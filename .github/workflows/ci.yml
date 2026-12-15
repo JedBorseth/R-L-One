@@ -17,8 +17,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  # A new push to a pull request replaces its old run. Runs on main finish.
+  # Every push to main gets its own group, so each commit is tested and no run waits for (or
+  # is cancelled behind) another; only the deploy job is serialised, by its own group below.
+  # A new push to a pull request replaces its old run.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -45,6 +47,12 @@ jobs:
           --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          # On a pull request HEAD is the merge commit and HEAD^1 the base branch's tip.
+          fetch-depth: 2
+      - name: Migration file names
+        if: ${{ github.event_name == 'pull_request' }}
+        run: .github/scripts/check-migrations.sh HEAD^1
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -63,9 +71,15 @@ jobs:
         run: pnpm test
 
   e2e:
-    name: Browser tests (alchemy dev)
+    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
+    # Checkout, install, Chromium and boot take 3-4 minutes; Playwright then stops itself at
+    # E2E_GLOBAL_TIMEOUT_MINUTES, so it reports what it finished before the job is killed.
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:17
@@ -89,18 +103,53 @@ jobs:
       - name: Migrate
         run: pnpm db:migrate
       - name: Boot the stack and run Playwright
-        run: pnpm e2e
+        env:
+          E2E_GLOBAL_TIMEOUT_MINUTES: 10
+        run: pnpm e2e --shard=${{ matrix.shard }}/3
+      - name: Flaky and slowest tests
+        if: ${{ always() }}
+        run: node .github/scripts/e2e-summary.mjs apps/e2e/test-results/results.json >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ !success() }}
         with:
-          name: playwright-report-dev
-          path: apps/e2e/playwright-report
+          name: playwright-report-dev-${{ matrix.shard }}
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results/results.json
           retention-days: 14
+
+  seed:
+    name: Demo-data seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rlone
+          POSTGRES_PASSWORD: rlone
+          POSTGRES_DB: rlone
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rlone"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate
+        run: pnpm db:migrate
+      - name: Seed
+        run: pnpm db:seed
 
   ci-passed:
     name: CI passed
     if: ${{ !cancelled() }}
-    needs: [check, e2e]
+    needs: [check, e2e, seed]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -122,9 +171,13 @@ jobs:
     environment:
       name: staging
       url: ${{ steps.deploy.outputs.url }}
+    # Shared with seed-staging.yml: a deploy never migrates staging under a running seed.
     concurrency:
       group: deploy-staging
       cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: read
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -140,12 +193,22 @@ jobs:
       TEST_SIGN_IN_SECRET: ${{ secrets.TEST_SIGN_IN_SECRET }}
     steps:
       - uses: actions/checkout@v7
+      # Runs for main commits finish out of order: never deploy over a newer commit.
+      - name: Skip if a newer commit is already on staging
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/deploy-guard.sh
       - uses: pnpm/action-setup@v6
+        if: ${{ steps.guard.outputs.deploy == 'true' }}
       - uses: actions/setup-node@v7
+        if: ${{ steps.guard.outputs.deploy == 'true' }}
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: ${{ steps.guard.outputs.deploy == 'true' }}
       - name: Deploy
         id: deploy
+        if: ${{ steps.guard.outputs.deploy == 'true' }}
         run: .github/scripts/deploy.sh staging

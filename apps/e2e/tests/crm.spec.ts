@@ -32,7 +32,9 @@ test("adds, edits and completes a task on the CRM screen", async ({ page, reques
 
   // Only this user's tasks, so the new one is on screen whatever else is open.
   await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
-  await expect(page.getByRole("table").or(page.getByText("No CRM tasks match."))).toBeVisible({
+  await expect(
+    page.getByRole("table").or(page.getByText("No CRM tasks match.")).first(),
+  ).toBeVisible({
     timeout: 15_000,
   });
 
