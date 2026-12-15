@@ -33,10 +33,13 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet).toContainText("18.3125″");
   await expect(sheet).toContainText("465 × 318 × 267 mm");
   // Blank and scores.
-  await expect(sheet).toContainText("23.5″ × 62.875″");
+  await expect(sheet).toContainText("23.5″ × 63.875″");
   // Mill scores read top to bottom as drawn: the blank is turned, glue flap on the right.
   await expect(sheet).toContainText("6.5 – 10.5 – 6.5″");
   await expect(sheet).toContainText("Cross scores (panels, glue flap)");
+  await expect(sheet).toContainText("18.3125 – 12.625 – 18.4375 – 12.625 – 1.875″");
+  // The glue tab is on the width panel, so nothing asks for the spec to be checked.
+  await expect(sheet).not.toContainText("its glue tab is on a length panel");
   await expect(sheet).toContainText("165 – 267 – 165 mm");
   await expect(sheet.getByRole("row").filter({ hasText: machineCode })).toContainText(
     "ZZ test press",
@@ -103,17 +106,19 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
       name: "Outer blank, printed side up, inner sleeve glued to the back",
     }),
   ).toBeVisible();
-  await expect(sleeve.getByRole("img", { name: "Inner sleeve, flat" })).toContainText(
-    "INNER SLEEVE",
-  );
+  // The sleeve is drawn mirrored, as it lies on the back of the outer: glue tab on the left.
+  await expect(
+    sleeve.getByRole("img", {
+      name: "Inner sleeve, flat, mirrored: as it lies on the outer's back",
+    }),
+  ).toContainText("INNER SLEEVE · MIRRORED");
 
-  // Exactly the outer's cross scores, read the same way on both pages, and the outer's
-  // blank length; as tall as the outer's depth score (10.5").
-  const scores = "11.5 – 18.4375 – 12.625 – 18.4375 – 1.875″";
-  await expect(outer).toContainText(scores);
-  await expect(sleeve).toContainText(scores);
-  await expect(sleeve).toContainText("10.5″ × 62.875″");
-  await expect(sleeve).toContainText("Blank length and every cross score, part for part");
+  // Exactly the outer's cross scores, mirrored on the sleeve's page, and the outer's blank
+  // length; as tall as the outer's depth score (10.5").
+  await expect(outer).toContainText("18.3125 – 12.625 – 18.4375 – 12.625 – 1.875″");
+  await expect(sleeve).toContainText("1.875 – 12.625 – 18.4375 – 12.625 – 18.3125″");
+  await expect(sleeve).toContainText("10.5″ × 63.875″");
+  await expect(sleeve).toContainText("Blank length and every cross score, glue tab on the left");
 
   // Each page lists the steps for its own piece.
   await expect(sleeve.getByRole("row").filter({ hasText: sleeveMachine })).toBeVisible();
@@ -128,7 +133,7 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
     blankWidth16ths: 360,
     blankLength16ths: 475,
     millScores16ths: [98, 164, 98],
-    crossScores16ths: [23, 258, 194],
+    crossScores16ths: [23, 194, 258],
     supplierMaterialId: await millBoard(request),
   });
   await page.goto(`/production/${woNo}/print`);
@@ -143,6 +148,19 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   await expect(sheet).toContainText("Sheets needed2,000");
   // Room on the board box to write in the sheets as they come in.
   await expect(sheet.getByText("Sheets received")).toBeVisible();
+});
+
+test("a spec with its glue tab on a length panel is flagged on the docket", async ({
+  page,
+  request,
+}) => {
+  const { woNo } = await newJob(request, {
+    blankLength16ths: 1006,
+    crossScores16ths: [30, 295, 202, 295, 184],
+  });
+  await page.goto(`/production/${woNo}/print`);
+  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
+  await expect(sheet).toContainText("Check the spec: its glue tab is on a length panel.");
 });
 
 test("prints several job sheets in one run", async ({ page, request }) => {

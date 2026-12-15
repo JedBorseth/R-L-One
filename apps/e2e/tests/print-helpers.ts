@@ -81,9 +81,10 @@ export async function newJob(request: APIRequestContext, design: Record<string, 
     width16ths: 200,
     depth16ths: 168,
     blankWidth16ths: 376,
-    blankLength16ths: 1006,
+    blankLength16ths: 1022,
     millScores16ths: [104, 168, 104],
-    crossScores16ths: [30, 295, 202, 295, 184],
+    // Glue tab on the width panel; the closing length panel a caliper short.
+    crossScores16ths: [30, 202, 295, 202, 293],
     palletQty: 250,
     ...design,
   });

@@ -99,6 +99,18 @@ const jobNotes = (sheet: JobSheet) =>
 const pageSubtitle = (sheet: JobSheet, page?: string) =>
   [page, sheet.jobSheetPrintedAt ? "Reprint" : ""].filter(Boolean).join(" · ") || undefined;
 
+/**
+ * A slotted box whose glue tab joins a length panel: RL Packaging puts it on the smaller
+ * width panel (glue tab | W | L | W | L, or glue tab | W | L on one piece of a two-piece box),
+ * so an older spec scored the other way is flagged rather than redrawn.
+ */
+export const glueTabOnLength = (sheet: JobSheet) => {
+  const cross = sheet.crossScores16ths;
+  if (sheet.dieCut || cross.length !== (sheet.piecesPerBox === 2 ? 3 : 5)) return false;
+  const [tab = 0, first = 0, second = 0] = cross;
+  return tab < Math.min(...cross.slice(1)) && first > second;
+};
+
 /** One docket page; a laminated box's outer when `inner` is given. */
 function DocketPage({
   sheet,
@@ -139,6 +151,12 @@ function DocketPage({
         <div className="mt-1.5">
           <DocketDrawings sheet={sheet} docket={docket} seeCad={seeCad} inner={inner ?? null} />
         </div>
+        {glueTabOnLength(sheet) && (
+          <p className="mt-1 rounded-sm border-2 border-black px-2 py-0.5 text-[12px] font-bold">
+            Check the spec: its glue tab is on a length panel. RL Packaging puts the glue tab on the
+            smaller width panel.
+          </p>
+        )}
         <SpecFacts sheet={sheet} docket={docket} inner={inner} />
       </Box>
 
@@ -182,8 +200,9 @@ function InnerSleevePage({
 }) {
   const sleeve = inner.sleeve;
   const blank = sleeve ? [sleeve.blankWidth16ths, sleeve.blankLength16ths] : [];
-  // Drawn turned like the outer, so the scores read the same way as page 1's.
-  const cross = sleeve ? [...sleeve.crossScores16ths].reverse() : [];
+  // Drawn mirrored, as it lies on the back of the outer: glue tab on the left, so the scores
+  // read in the order they are stored (glue tab first), the mirror of page 1's.
+  const cross = sleeve ? sleeve.crossScores16ths : [];
   const glueTab = sleeve?.crossScores16ths[0] ?? 0;
   return (
     <PrintSheet
@@ -218,15 +237,15 @@ function InnerSleevePage({
           <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
             <Size label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
             <Size
-              label="Cross scores (panels, glue tab)"
+              label="Cross scores (glue tab, panels)"
               wide
               inches={scoresInches(cross)}
               mm={scoresMm(cross)}
             />
             <Size label="Glue tab" inches={glueTab > 0 ? `${inchText(glueTab)}″` : "None"} />
             <Size
-              label="Same as the outer"
-              inches="Blank length and every cross score, part for part"
+              label="Same as the outer, mirrored"
+              inches="Blank length and every cross score, glue tab on the left"
               wide
             />
             <Size label="No flaps" inches="Body only, as tall as the outer's depth" wide />
@@ -247,7 +266,8 @@ function InnerSleevePage({
         <Box title="Next: the laminator">
           <div className="space-y-1.5">
             <p className="font-medium">
-              Laminate onto the back of the outer (page 1), scores lined up with its cross scores.
+              Laminate onto the back of the outer (page 1), glue tab over its glue tab and scores
+              lined up with its cross scores.
             </p>
             <div className="border-border h-8 rounded-sm border" />
             <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -364,7 +384,7 @@ function LaminatedBand({
   readonly inner: LaminatedInner;
 }) {
   const note =
-    "Line the sleeve's scores up with the outer's cross scores, so the laminated blank still folds as a box.";
+    "The sleeve is drawn mirrored, as it lies on the back of the outer: glue tab over glue tab, scores lined up, so the laminated blank still folds as a box.";
   const board = !inner.board
     ? "Not on the spec"
     : inner.board.source === "stock"

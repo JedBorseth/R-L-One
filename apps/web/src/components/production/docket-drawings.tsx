@@ -733,7 +733,8 @@ function SleeveKey() {
 /**
  * A laminated box's inner sleeve, flat: the outer's glue tab and panels, scored exactly where
  * the outer's cross scores are so the laminated blank folds as a box, as tall as the outer's
- * depth and with no flaps. Drawn turned like the outer's blank, glue tab on the right.
+ * depth and with no flaps. Drawn mirrored, as it lies on the back of the outer (the outer
+ * printed side down): its glue tab on the left, under the outer's.
  */
 export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }) {
   const flute = useFluteFill("vertical");
@@ -742,7 +743,8 @@ export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }
   if (bl <= 0 || bw <= 0) return null;
   const cross = usableParts(sleeve.crossScores16ths, bl);
   const p = plan(bl, bw, { left: 32, right: 12, top: 24, bottom: 28 }, 460, 120);
-  const X = (v: number) => p.x0 + (bl - v) * p.k;
+  // Mirrored from the outer's drawing: the glue tab on the left.
+  const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
   const g = glue ? (cross[0] ?? 0) : 0;
@@ -763,7 +765,13 @@ export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }
         [0, bw],
       ];
   return (
-    <Figure caption="Inner sleeve, flat" width={p.width} height={p.height} flute={flute.direction}>
+    <Figure
+      caption="Inner sleeve, flat, mirrored: as it lies on the outer's back"
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+      legend={<span className="font-semibold whitespace-nowrap text-[#2b2621]">Mirrored</span>}
+    >
       {flute.defs}
       <polygon
         points={outline.map(([x = 0, y = 0]) => `${X(x)},${Y(y)}`).join(" ")}
@@ -784,9 +792,9 @@ export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }
         fill={INK}
         {...halo}
       >
-        INNER SLEEVE
+        INNER SLEEVE · MIRRORED
       </text>
-      {cross.length > 0 && <PartLabels p={p} parts={[...cross].reverse()} side="top" along={bl} />}
+      {cross.length > 0 && <PartLabels p={p} parts={cross} side="top" along={bl} />}
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );

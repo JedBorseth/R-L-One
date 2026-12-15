@@ -517,7 +517,9 @@ operations). The sleeve has no size of its own: it is always the outer's blank l
 the outer's cross scores, part for part, and as tall as the outer's depth score
 (`innerSleeveOf`). The docket prints two pages, each one page: the outer with the sleeve
 hatched on the back of its body, then the sleeve flat with its board and the steps that make
-it. A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
+it. The sleeve is drawn mirrored, as it lies on the back of the outer (the outer printed side
+down): its glue tab on the left, under the outer's, and its cross scores listed glue tab first.
+A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
 instead. The laminated quote prices both pieces at the same size, the inner always a sleeve
 with the outer's glue tab, and a won quote's spec keeps only the outer's scores (placed on the
 running total, so they add up to the blank) and orders the sleeve's sheets at the outer's
@@ -1500,7 +1502,8 @@ spec's stored scores.
 Why: the general manager asked for the glue tab on the smaller width panel and for the last
 panel to be reduced by about the board's thickness (December 2026 docket review). Specs
 already on file keep the scores they were made with; the drawing follows the spec, so the
-CAD always matches what the slotter is set to. `blankOf`, `scoreLayout` (quoting geometry).
+CAD always matches what the slotter is set to, and a docket whose glue tab joins a length panel
+says to check the spec. `blankOf`, `scoreLayout` (quoting geometry).
 
 ## Die and plate locations come from the tooling register
 
