@@ -71,6 +71,8 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await expect(page.getByText("Job sheets to print")).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
+  // The search reaches the server (and the URL) after a pause.
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${code}`));
   const row = page.getByRole("row").filter({ hasText: String(woNo) });
   await expect(row).toBeVisible();
   await expect(row).toContainText(`ZZ Production ${code}`);
@@ -116,11 +118,15 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByText("No pallets yet")).toBeVisible();
 
   // What came off the machine goes to stock, split over two pallets.
+  await expect(page.getByText("250 made and not booked to stock yet.")).toBeVisible();
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
-  await stock.getByRole("spinbutton", { name: "Pallets" }).fill("2");
+  await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
+  await stock.getByRole("spinbutton", { name: "Pallet 1" }).fill("150");
+  await stock.getByRole("button", { name: "Add pallet" }).click();
+  await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("100");
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(stock).toBeHidden();
