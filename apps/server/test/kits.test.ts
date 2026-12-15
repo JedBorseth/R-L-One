@@ -3,7 +3,9 @@ import {
   DespatchRpcs,
   type IsoDate,
   KitRpcs,
+  OutworkRpcs,
   ProductionRpcs,
+  PurchasingRpcs,
   SalesOrderRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
@@ -13,10 +15,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { KitHandlers } from "../src/kits/handlers.ts";
+import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 const decodePallets = Schema.decodeUnknownEffect(
@@ -39,8 +43,9 @@ const kitSpecs = Effect.gen(function* () {
     INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
     VALUES (${kit.specVersionId}, 10, ${machine}, 30, 250, 4)
   `;
+  const crewLead = yield* fixtures.referenceCode("operator", zz("O"));
   const kits = yield* RpcTest.makeClient(KitRpcs);
-  return { sql, customerCode, box, partition, kit, machine, kits };
+  return { sql, customerCode, box, partition, kit, machine, crewLead, kits };
 }).pipe(Effect.orDie);
 
 /** Kit K entered and approved. */
@@ -57,8 +62,48 @@ const approvedKit = Effect.gen(function* () {
   return setup;
 }).pipe(Effect.orDie);
 
+/** Free and held stock of a part, smallest first. */
+const stockOf = (partId: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* sql`
+      SELECT works_order_no AS "worksOrderNo", sum(quantity)::float8 AS quantity FROM pallets
+      WHERE part_id = ${partId} AND quantity > 0 GROUP BY works_order_no ORDER BY quantity
+    `.pipe(Effect.flatMap(decodePallets));
+  }).pipe(Effect.orDie);
+
+const receiveStock = (partId: number, quantity: number) =>
+  Effect.gen(function* () {
+    const ledger = yield* StockLedger;
+    yield* ledger.receive({
+      type: "production_receipt",
+      partId,
+      quantity,
+      unitCost: 1.2,
+      reference: "test stock",
+    });
+  });
+
+/** A bought-in part, such as a foam insert. */
+const boughtInPart = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const partNo = zz("P");
+  const [part] = yield* sql<{ id: number }>`
+    INSERT INTO parts (part_no, kind, description) VALUES (${partNo}, 'other', 'ZZ foam insert')
+    RETURNING id
+  `;
+  return { partId: part!.id, partNo };
+}).pipe(Effect.orDie);
+
 const TestLive = testLayer(
-  Layer.mergeAll(KitHandlers, SalesOrderHandlers, ProductionHandlers, DespatchHandlers),
+  Layer.mergeAll(
+    KitHandlers,
+    OutworkHandlers,
+    SalesOrderHandlers,
+    ProductionHandlers,
+    PurchasingHandlers,
+    DespatchHandlers,
+  ),
 );
 
 layer(TestLive)("kit RPCs", (it) => {
@@ -116,7 +161,7 @@ layer(TestLive)("kit RPCs", (it) => {
 
   it.effect("orders a kit, makes its components, assembles and despatches it as one item", () =>
     Effect.gen(function* () {
-      const { sql, customerCode, box, kit, kits } = yield* approvedKit;
+      const { sql, customerCode, box, kit, crewLead, kits } = yield* approvedKit;
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const ledger = yield* StockLedger;
@@ -171,8 +216,18 @@ layer(TestLive)("kit RPCs", (it) => {
         .bookToStock({ woNo: kitWoNo, quantity: 10 })
         .pipe(Effect.flip);
       expect(direct._tag).toBe("InvalidState");
+      // Nor are its steps booked on their own: the last would complete the job with no kits.
+      const step = (yield* production.getWorksOrder({ woNo: kitWoNo })).operations[0]!;
+      const booked = yield* production
+        .bookProduction({ operationId: step.id, goodQty: 500, operatorCode: crewLead })
+        .pipe(Effect.flip);
+      expect(booked._tag).toBe("InvalidState");
+      const ticked = yield* production
+        .completeOperation({ operationId: step.id })
+        .pipe(Effect.flip);
+      expect(ticked._tag).toBe("InvalidState");
       const early = yield* kits
-        .assembleKits({ woNo: kitWoNo, quantity: 10, crewSize: 2 })
+        .assembleKits({ woNo: kitWoNo, quantity: 10, crewLeadCode: crewLead, crewSize: 2 })
         .pipe(Effect.flip);
       expect(early._tag).toBe("InsufficientStock");
 
@@ -183,20 +238,36 @@ layer(TestLive)("kit RPCs", (it) => {
       const ready = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
       expect(ready.readyQty).toBe(500);
 
+      // Every booking names its operator: a crew's is its lead.
+      const nobody = yield* kits
+        .assembleKits({ woNo: kitWoNo, quantity: 500, crewLeadCode: zz("X"), crewSize: 3 })
+        .pipe(Effect.flip);
+      expect(nobody._tag).toBe("UnknownReference");
+
+      const some = yield* kits.assembleKits({
+        woNo: kitWoNo,
+        quantity: 200,
+        crewLeadCode: crewLead,
+        crewSize: 4,
+      });
+      expect(some.status).toBe("in_progress");
       const assembled = yield* kits.assembleKits({
         woNo: kitWoNo,
-        quantity: 500,
+        quantity: 300,
+        crewLeadCode: crewLead,
         crewSize: 3,
         idempotencyKey: `kit-${kitWoNo}`,
       });
       expect(assembled.assembledQty).toBe(500);
+      expect(assembled.status).toBe("complete");
       expect(assembled.components.map((c) => [c.usedQty, c.onHandQty])).toEqual([
         [500, 0],
         [1000, 0],
       ]);
       const again = yield* kits.assembleKits({
         woNo: kitWoNo,
-        quantity: 500,
+        quantity: 300,
+        crewLeadCode: crewLead,
         crewSize: 3,
         idempotencyKey: `kit-${kitWoNo}`,
       });
@@ -205,10 +276,16 @@ layer(TestLive)("kit RPCs", (it) => {
       // A kit job is made from its components, so it needs no board issued.
       expect(kitJob.needsBoard).toBe(false);
       expect(kitJob.bookings.map((b) => [b.goodQty, b.crewSize, b.operatorCode])).toEqual([
-        [500, 3, null],
+        [200, 4, crewLead],
+        [300, 3, crewLead],
       ]);
-      // Components (300 x 1.20 + 200 x 1.30 + 1000 x 1.00 = 1620, or 3.24 a kit) + 1.60 labour.
-      expect(kitJob.receipts.map((r) => r.unitCost)).toEqual([4.84]);
+      // Components at what each pallet cost (the 1.20 boxes held for the kit first, then the
+      // 1.30 ones; two partitions at 1.00) + 1.60 labour.
+      expect(kitJob.receipts.map((r) => r.unitCost)).toEqual([4.8, 4.8667]);
+      // The last kits complete the steps and the job; its order line waits for despatch.
+      expect(kitJob.status).toBe("complete");
+      expect(kitJob.operations.every((o) => o.completedAt !== null)).toBe(true);
+      expect(kitJob.orderLineStatus).toBe("open");
 
       // The kit line ships and invoices as one item.
       const despatches = yield* RpcTest.makeClient(DespatchRpcs);
@@ -251,6 +328,7 @@ layer(TestLive)("kit RPCs", (it) => {
       });
       const freshKit = (yield* kits.getKitProgress({ woNo: fresh.line.worksOrderNo! }))!;
       expect(freshKit.components[0]).toMatchObject({ onHandQty: 0, toMakeQty: 100 });
+      expect(freshKit.useComponentStock).toBe(false);
 
       // Using stock splits the 800 pallet: 100 held for the kit, 700 stay free.
       const held = yield* orders.createOrderFromSpec({
@@ -280,6 +358,580 @@ layer(TestLive)("kit RPCs", (it) => {
         "cancelled",
         "cancelled",
       ]);
+    }),
+  );
+
+  it.effect("amending a kit line resizes and re-dates its component jobs and held stock", () =>
+    Effect.gen(function* () {
+      const { customerCode, box, kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
+      yield* receiveStock(boxPart, 300);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 500,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      const before = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      const boxJob = before.components[0]!.jobs[0]!.woNo;
+      const partitionJob = before.components[1]!.jobs[0]!.woNo;
+
+      // More kits: the 100 boxes free since are held first, then the unstarted jobs grow.
+      yield* receiveStock(boxPart, 100);
+      const preview = yield* orders.previewOrderLineAmendment({
+        lineId: line.id,
+        quantity: 800,
+        dueOn: day("2033-04-08"),
+      });
+      expect(preview.jobQuantityCanFollow).toBe(true);
+      expect(
+        preview.kitChanges.map((c) => [c.kind, c.worksOrderNo, c.quantityFrom, c.quantityTo]),
+      ).toEqual([
+        ["stock", null, 300, 400],
+        ["job", boxJob, 200, 400],
+        ["job", partitionJob, 1000, 1600],
+      ]);
+      const raised = yield* orders.amendOrderLine({
+        lineId: line.id,
+        quantity: 800,
+        dueOn: day("2033-04-08"),
+      });
+      expect(raised.amendments[0]!.kitChanges).toEqual(preview.kitChanges);
+      expect(raised.amendments[0]!.kitChanges[1]).toMatchObject({
+        dueFrom: "2033-04-01",
+        dueTo: "2033-04-08",
+      });
+      const more = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      expect(more.quantity).toBe(800);
+      expect(
+        more.components.map((c) => [c.requiredQty, c.onHandQty, c.toMakeQty, c.shortQty]),
+      ).toEqual([
+        [800, 400, 400, 0],
+        [1600, 0, 1600, 0],
+      ]);
+      expect(more.components.flatMap((c) => c.jobs.map((j) => j.dueOn))).toEqual([
+        "2033-04-08",
+        "2033-04-08",
+      ]);
+
+      // Fewer: the box job goes (nothing left to make on it), then stock back to free.
+      const cut = yield* orders.amendOrderLine({ lineId: line.id, quantity: 350 });
+      expect(
+        cut.amendments[0]!.kitChanges.map((c) => [
+          c.kind,
+          c.worksOrderNo,
+          c.quantityFrom,
+          c.quantityTo,
+        ]),
+      ).toEqual([
+        ["stock", null, 400, 350],
+        ["job", boxJob, 400, 0],
+        ["job", partitionJob, 1600, 700],
+      ]);
+      const fewer = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      expect(fewer.components[0]!.jobs.map((j) => j.status)).toEqual(["cancelled"]);
+      expect(fewer.components.map((c) => [c.onHandQty, c.toMakeQty, c.shortQty])).toEqual([
+        [350, 0, 0],
+        [0, 700, 0],
+      ]);
+      expect(yield* stockOf(boxPart)).toEqual([
+        { worksOrderNo: null, quantity: 50 },
+        { worksOrderNo: kitWoNo, quantity: 350 },
+      ]);
+    }),
+  );
+
+  it.effect("protects a started component job when a kit line is amended", () =>
+    Effect.gen(function* () {
+      const { kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 500,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      const before = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      const boxJob = before.components[0]!.jobs[0]!.woNo;
+      yield* production.bookToStock({ woNo: boxJob, quantity: 100 });
+
+      // 400 boxes are still to come off a started job: 300 kits would leave 200 too many.
+      const preview = yield* orders.previewOrderLineAmendment({ lineId: line.id, quantity: 300 });
+      expect(preview.jobQuantityCanFollow).toBe(false);
+      expect(preview.jobNotes.join(" ")).toContain(`job ${boxJob}, which has started`);
+      expect(preview.kitChanges).toEqual([]);
+      const refused = yield* orders
+        .amendOrderLine({ lineId: line.id, quantity: 300 })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+
+      // The line alone can still change, and so can the plain edit, which leaves the jobs.
+      const alone = yield* orders.amendOrderLine({
+        lineId: line.id,
+        quantity: 300,
+        adjustJobQuantity: false,
+      });
+      expect(alone.amendments[0]).toMatchObject({ jobQuantityTo: null, kitChanges: [] });
+      yield* orders.updateOrderLine({ lineId: line.id, quantity: 250 });
+      expect((yield* kits.getKitProgress({ woNo: kitWoNo }))!.quantity).toBe(500);
+
+      // More kits than the job was for: the started job keeps its quantity, another is raised.
+      const more = yield* orders.amendOrderLine({ lineId: line.id, quantity: 600 });
+      const added = more.amendments[0]!.kitChanges.find((c) => c.kind === "new_job")!;
+      expect(added).toMatchObject({ quantityFrom: 0, quantityTo: 100 });
+      const after = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      expect(after.components[0]!.jobs.map((j) => [j.woNo, j.quantity])).toEqual([
+        [boxJob, 500],
+        [added.worksOrderNo, 100],
+      ]);
+      expect(after.components[0]!.shortQty).toBe(0);
+    }),
+  );
+
+  it.effect("keeps making every component new when the line is amended", () =>
+    Effect.gen(function* () {
+      const { customerCode, box, kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
+      yield* receiveStock(boxPart, 800);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+        useComponentStock: false,
+      });
+      yield* orders.amendOrderLine({ lineId: line.id, quantity: 150 });
+      const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+      expect(progress.components[0]).toMatchObject({ onHandQty: 0, toMakeQty: 150 });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 800 }]);
+    }),
+  );
+
+  it.effect("buys a bought-in component in, and frees what the kits leave over", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, box, kit, crewLead, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const foam = yield* boughtInPart;
+      const entered = yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [
+          { componentSpecNo: box.specNo, qtyPerKit: 1 },
+          { componentPartId: foam.partId, qtyPerKit: 2, supplierCode, unitCost: 0.25 },
+        ],
+      });
+      expect(entered.components[1]).toMatchObject({
+        specNo: null,
+        partNo: foam.partNo,
+        boughtIn: true,
+        supplierCode,
+        unitCost: 0.25,
+      });
+      // One box at the 500 break (1.30) and two foam inserts at 0.25.
+      expect(entered.costs.find((c) => c.quantity === 500)).toMatchObject({
+        componentsEach: 1.8,
+        uncostedPartNos: [],
+      });
+      // Only a bought-in part: a spec's own finished part is made, so it goes in as the spec.
+      const finished = yield* fixtures.finishedPart(box.specVersionId, customerCode);
+      const wrong = yield* kits
+        .setSpecComponents({
+          specNo: kit.specNo,
+          components: [{ componentPartId: finished, qtyPerKit: 1 }],
+        })
+        .pipe(Effect.flip);
+      expect(wrong._tag).toBe("ValidationFailed");
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+
+      yield* receiveStock(foam.partId, 60);
+      const { order, line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      const ordered = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      // 60 held, 140 to order, and no job for it.
+      expect(ordered.components[1]).toMatchObject({
+        boughtIn: true,
+        onHandQty: 60,
+        onOrderQty: 0,
+        shortQty: 140,
+        jobs: [],
+      });
+      const proposalsFor = (woNo: number) =>
+        purchasing
+          .listKitPartProposals({})
+          .pipe(Effect.map((all) => all.filter((p) => p.kitWoNo === woNo)));
+      expect(yield* proposalsFor(kitWoNo)).toMatchObject([
+        {
+          salesOrderNo: order.orderNo,
+          partId: foam.partId,
+          requiredQty: 200,
+          quantity: 140,
+          requiredBy: "2033-04-01",
+          supplierCode,
+          unitCost: 0.25,
+        },
+      ]);
+      // It is not board to order.
+      expect(
+        (yield* purchasing.listJobBoardProposals({})).filter((p) => p.worksOrderNo === kitWoNo),
+      ).toEqual([]);
+
+      // The buyer rounds up to what the supplier sells; a second confirmation is refused.
+      const confirm = { kitWoNo, partId: foam.partId, supplierCode, quantity: 150 };
+      const [po] = yield* purchasing.raiseKitPartPurchaseOrders({ lines: [confirm] });
+      expect(po).toMatchObject({ type: "sundry", category: "bought_in", supplierCode });
+      expect(po!.lines.map((l) => [l.quantity, l.price, l.worksOrderNo, l.dueOn])).toEqual([
+        [150, 0.25, kitWoNo, "2033-04-01"],
+      ]);
+      const twice = yield* purchasing
+        .raiseKitPartPurchaseOrders({ lines: [confirm] })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+      expect((yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[1]).toMatchObject({
+        onOrderQty: 150,
+        shortQty: 0,
+        purchases: [{ poNo: po!.poNo, quantity: 150, receivedQty: 0 }],
+      });
+
+      // Amending up leaves the rest to order; nothing is ordered or changed on its own.
+      const amended = yield* orders.amendOrderLine({ lineId: line.id, quantity: 110 });
+      expect(amended.amendments[0]!.kitChanges.at(-1)).toMatchObject({
+        kind: "to_order",
+        quantityFrom: 0,
+        quantityTo: 10,
+      });
+      expect((yield* proposalsFor(kitWoNo)).map((p) => p.quantity)).toEqual([10]);
+      yield* orders.amendOrderLine({ lineId: line.id, quantity: 100 });
+      expect(yield* proposalsFor(kitWoNo)).toEqual([]);
+
+      // Goods-in holds the parts for the kit, so the kits can be assembled.
+      yield* purchasing.receiveGoods({
+        poNo: po!.poNo,
+        lines: [{ poLineId: po!.lines[0]!.id, quantity: 150 }],
+      });
+      const boxJob = ordered.components[0]!.jobs[0]!.woNo;
+      yield* production.bookToStock({ woNo: boxJob, quantity: 100 });
+      const ready = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      expect(ready.components[1]).toMatchObject({ onHandQty: 210, onOrderQty: 0 });
+      expect(ready.readyQty).toBe(100);
+      yield* kits.assembleKits({
+        woNo: kitWoNo,
+        quantity: 100,
+        crewLeadCode: crewLead,
+        crewSize: 2,
+      });
+
+      // The kits are all assembled, so the job is complete and the 10 left over are free.
+      expect((yield* production.getWorksOrder({ woNo: kitWoNo })).status).toBe("complete");
+      expect(yield* stockOf(foam.partId)).toEqual([{ worksOrderNo: null, quantity: 10 }]);
+    }),
+  );
+
+  it.effect("keeps a kit job open when a supplier's step comes back, until it is assembled", () =>
+    Effect.gen(function* () {
+      const { box, partition, kit, crewLead, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const woNo = line.worksOrderNo!;
+      const operationId = (yield* production.getWorksOrder({ woNo })).operations[0]!.id;
+      const po = yield* outwork.raiseOutworkOrder({
+        operationId,
+        outsideProcessCode: "ASSY",
+        supplierCode: yield* fixtures.supplier(),
+        quantity: 100,
+        price: 0.5,
+        dueOn: day("2033-03-20"),
+      });
+      yield* purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 100 }],
+      });
+      // The kit's only step is done, but no kits are in stock yet.
+      const back = yield* production.getWorksOrder({ woNo });
+      expect(back.operations[0]!.completedAt).not.toBeNull();
+      expect(back.status).toBe("in_progress");
+
+      const progress = (yield* kits.getKitProgress({ woNo }))!;
+      for (const [index, spec] of [box, partition].entries()) {
+        const component = progress.components[index]!;
+        expect(component.specNo).toBe(spec.specNo);
+        yield* production.bookToStock({
+          woNo: component.jobs[0]!.woNo,
+          quantity: component.requiredQty,
+        });
+      }
+      yield* kits.assembleKits({ woNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
+      expect((yield* production.getWorksOrder({ woNo })).status).toBe("complete");
+    }),
+  );
+
+  it.effect("leaves a component job that is with a supplier as it was ordered", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const sleeve = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+      const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
+      const job = production.getWorksOrder({ woNo: sleeveJob });
+      const po = yield* outwork.raiseOutworkOrder({
+        operationId: (yield* job).operations[0]!.id,
+        outsideProcessCode: "PRINT",
+        supplierCode: yield* fixtures.supplier(),
+        quantity: 100,
+        price: 0.2,
+        dueOn: day("2033-03-20"),
+      });
+
+      const refused = yield* orders
+        .amendOrderLine({ lineId: line.id, quantity: 80 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain(
+        `job ${sleeveJob}, which is with a supplier on PO ${po.poNo}`,
+      );
+      // More kits go on another job, and the one out with the supplier keeps its quantity.
+      const amended = yield* orders.amendOrderLine({ lineId: line.id, quantity: 120 });
+      expect(amended.amendments[0]!.kitChanges).toMatchObject([
+        { kind: "new_job", quantityFrom: 0, quantityTo: 20 },
+      ]);
+      expect((yield* job).quantity).toBe(100);
+
+      // Cancelling the kit line leaves it to carry on as a stock job.
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect((yield* job).status).toBe("open");
+    }),
+  );
+
+  it.effect("leaves a component job alone while the shop floor is timing it", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, crewLead, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const machine = yield* fixtures.machine();
+      const sleeve = yield* fixtures.spec(customerCode, { machines: [machine] });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+      const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
+      const job = production.getWorksOrder({ woNo: sleeveJob });
+      // Nothing is booked until the timer stops.
+      yield* sql`
+        INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
+        VALUES (${machine}, ${(yield* job).operations[0]!.id}, 'run', ${crewLead})
+      `;
+      const refused = yield* orders
+        .amendOrderLine({ lineId: line.id, quantity: 80 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain(`job ${sleeveJob}, which has started`);
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect((yield* job).status).toBe("open");
+    }),
+  );
+
+  it.effect("buys a bought-in spec at the version the kit was ordered with", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const tray = yield* fixtures.spec(customerCode, { boughtIn: true });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: tray.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      yield* sql`
+        UPDATE kit_job_components SET supplier_code = ${supplierCode} WHERE kit_wo_no = ${kitWoNo}
+      `;
+      const proposal = purchasing
+        .listKitPartProposals({})
+        .pipe(Effect.map((all) => all.find((p) => p.kitWoNo === kitWoNo)!));
+      const { partId } = yield* proposal;
+
+      // The supplier's price on file is proposed, and a later version does not stop the order.
+      yield* purchasing.upsertSupplierPartPrice({ supplierCode, partId, price: 0.85 });
+      yield* sql`
+        INSERT INTO spec_versions (spec_id, version_no, status, description, bought_in, bought_in_type)
+        VALUES (${tray.specId}, 2, 'approved', 'ZZ tray v2', true, 'receive_to_stock')
+      `;
+      yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${tray.specId}`;
+      expect(yield* proposal).toMatchObject({ supplierCode, unitCost: 0.85, quantity: 100 });
+      const [po] = yield* purchasing.raiseKitPartPurchaseOrders({
+        lines: [{ kitWoNo, partId, supplierCode, quantity: 100 }],
+      });
+      expect(po).toMatchObject({ type: "stocked_product", category: "bought_in" });
+      expect(po!.lines.map((l) => [l.partId, l.price, l.worksOrderNo])).toEqual([
+        [partId, 0.85, kitWoNo],
+      ]);
+    }),
+  );
+
+  it.effect("leaves the buyer's PO alone when a kit with bought-in parts is cancelled", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, crewLead, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const foam = yield* boughtInPart;
+      // A kit with no assembly step, whose part has neither a supplier nor a cost yet.
+      const pack = yield* fixtures.spec(customerCode, { status: "pending" });
+      const entered = yield* kits.setSpecComponents({
+        specNo: pack.specNo,
+        components: [{ componentPartId: foam.partId, qtyPerKit: 1 }],
+      });
+      expect(entered.costs[0]!.uncostedPartNos).toEqual([foam.partNo]);
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${pack.specVersionId}`;
+      const order = () =>
+        orders.createOrderFromSpec({
+          specNo: pack.specNo,
+          quantity: 50,
+          price: 9,
+          dueOn: day("2033-04-01"),
+        });
+      const first = yield* order();
+      const kitWoNo = first.line.worksOrderNo!;
+      const lineOf = (woNo: number) => ({
+        kitWoNo: woNo,
+        partId: foam.partId,
+        supplierCode,
+        quantity: 50,
+      });
+      const unpriced = yield* purchasing
+        .raiseKitPartPurchaseOrders({ lines: [lineOf(kitWoNo)] })
+        .pipe(Effect.flip);
+      expect(unpriced._tag).toBe("ValidationFailed");
+      const [po] = yield* purchasing.raiseKitPartPurchaseOrders({
+        lines: [{ ...lineOf(kitWoNo), price: 0.4 }],
+      });
+      yield* orders.cancelOrderLine({ lineId: first.line.id });
+      const kept = yield* purchasing.getPurchaseOrder({ poNo: po!.poNo });
+      expect(kept.lines.map((l) => [l.status, l.worksOrderNo])).toEqual([["open", null]]);
+      yield* purchasing.receiveGoods({
+        poNo: po!.poNo,
+        lines: [{ poLineId: po!.lines[0]!.id, quantity: 50 }],
+      });
+      expect(yield* stockOf(foam.partId)).toEqual([{ worksOrderNo: null, quantity: 50 }]);
+
+      // The next kit takes them from stock. Packed together with no step to book, its crew is
+      // kept on the stock receipt.
+      const second = yield* order();
+      const secondWoNo = second.line.worksOrderNo!;
+      yield* kits.assembleKits({
+        woNo: secondWoNo,
+        quantity: 50,
+        crewLeadCode: crewLead,
+        crewSize: 2,
+      });
+      const job = yield* production.getWorksOrder({ woNo: secondWoNo });
+      expect(job.bookings).toEqual([]);
+      expect(job.receipts.map((r) => [r.operatorCode, r.crewSize])).toEqual([[crewLead, 2]]);
+    }),
+  );
+
+  it.effect("orders a kit only of approved and live components, and makes them live", () =>
+    Effect.gen(function* () {
+      const { sql, box, kit, partition } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const order = orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const statuses = sql<{ status: string }>`
+        SELECT status FROM spec_versions
+        WHERE id IN ${sql.in([box.specVersionId, partition.specVersionId])} ORDER BY id
+      `.pipe(Effect.map((found) => found.map((v) => v.status)));
+      for (const status of ["pending", "unapproved", "dead"]) {
+        yield* sql`
+          UPDATE spec_versions SET status = ${status} WHERE id = ${partition.specVersionId}
+        `;
+        const refused = yield* order.pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+      }
+      // A refused order leaves nothing behind: the approved box has not gone live.
+      expect(yield* statuses).toEqual(["approved", "dead"]);
+
+      yield* sql`
+        UPDATE spec_versions SET status = 'approved' WHERE id = ${partition.specVersionId}
+      `;
+      yield* order;
+      expect(yield* statuses).toEqual(["live", "live"]);
+    }),
+  );
+
+  it.effect("frees what a started component job made when its kit is cancelled", () =>
+    Effect.gen(function* () {
+      const { customerCode, box, kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      const boxJob = (yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[0]!.jobs[0]!.woNo;
+      yield* production.bookToStock({ woNo: boxJob, quantity: 40 });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: boxJob, quantity: 40 }]);
+
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 40 }]);
+      // The started job carries on as a stock job: the rest is free stock too.
+      yield* production.bookToStock({ woNo: boxJob, quantity: 60 });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 100 }]);
     }),
   );
 });

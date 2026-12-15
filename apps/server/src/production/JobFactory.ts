@@ -166,7 +166,11 @@ export class JobFactory extends Context.Service<
                              FROM purchase_order_lines pl
                              WHERE pl.works_order_no = w.wo_no
                                AND pl.status IN ('open', 'part_received')
-                               AND ${sql.literal(isMaterialLine("pl"))}), '{}') AS "boardPoNos",
+                               AND ${sql.literal(isMaterialLine("pl"))}
+                               -- A kit job's other POs are for its bought-in parts (KitJobs).
+                               AND NOT EXISTS (SELECT 1 FROM kit_job_components k
+                                               WHERE k.kit_wo_no = w.wo_no)), '{}')
+                     AS "boardPoNos",
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
             WHERE w.sales_order_line_id = ${lineId}

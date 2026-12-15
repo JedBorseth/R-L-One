@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   AmendPriceOption,
   IsoDate,
+  KitComponentChange,
   OrderLineAmendmentPreview,
   SalesOrderLine,
 } from "@rl-one/domain";
@@ -32,13 +33,76 @@ import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
+import { kitsKey } from "@/rpc/kits";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
+import { stockKey } from "@/rpc/stock";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const unitPrice = (value: number, unitCode: string) =>
   `$${formatPrice(value)}${unitCode === "THO" ? " / 1,000" : unitCode === "LOT" ? " lot" : " ea"}`;
+
+/** One thing an amendment does, or did, to a kit's component. */
+export function kitChangeText(c: KitComponentChange): string {
+  const qty = `${formatInteger(c.quantityFrom)} → ${formatInteger(c.quantityTo)}`;
+  switch (c.kind) {
+    case "job": {
+      if (c.quantityTo === 0) return `${c.partNo}: job ${c.worksOrderNo} cancelled`;
+      const changes = [
+        c.quantityFrom !== c.quantityTo ? `qty ${qty}` : null,
+        c.dueFrom !== null && c.dueTo !== null
+          ? `due ${formatDate(c.dueFrom)} → ${formatDate(c.dueTo)}`
+          : null,
+      ].filter((text) => text !== null);
+      return `${c.partNo}: job ${c.worksOrderNo} ${changes.join(", ")}`;
+    }
+    case "new_job":
+      return `${c.partNo}: new job${c.worksOrderNo === null ? "" : ` ${c.worksOrderNo}`} for ${formatInteger(c.quantityTo)}`;
+    case "stock":
+      return `${c.partNo}: held from stock ${qty}`;
+    case "to_order":
+      return `${c.partNo}: to order ${qty}`;
+  }
+}
+
+/** The part of a change that applies with the job's quantity or date left alone. */
+function appliedChange(
+  c: KitComponentChange,
+  resized: boolean,
+  moved: boolean,
+): KitComponentChange | null {
+  if (c.kind !== "job") return resized ? c : null;
+  const quantityTo = resized ? c.quantityTo : c.quantityFrom;
+  const dates = moved ? { dueFrom: c.dueFrom, dueTo: c.dueTo } : { dueFrom: null, dueTo: null };
+  if (quantityTo === c.quantityFrom && dates.dueTo === null) return null;
+  return { ...c, quantityTo, ...dates };
+}
+
+/** What a kit line's amendment does to its components, with the options as ticked. */
+function KitChanges({
+  changes,
+  resized,
+  moved,
+}: {
+  readonly changes: ReadonlyArray<KitComponentChange>;
+  readonly resized: boolean;
+  readonly moved: boolean;
+}) {
+  const applied = changes.flatMap((c) => appliedChange(c, resized, moved) ?? []);
+  if (applied.length === 0) return null;
+  return (
+    <div className="text-xs">
+      <div className="font-medium">Kit components</div>
+      <ul className="text-muted-foreground mt-1 grid gap-0.5 tabular" aria-label="Kit components">
+        {applied.map((c) => (
+          <li key={`${c.kind}/${c.partNo}/${c.worksOrderNo}`}>{kitChangeText(c)}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * Amend an open line's quantity or due date (go-live questionnaire S2). Staff choose whether
@@ -153,7 +217,14 @@ function AmendForm({
         ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
-      reactivityKeys: [salesOrdersKey, productionKey, despatchKey],
+      reactivityKeys: [
+        salesOrdersKey,
+        productionKey,
+        despatchKey,
+        kitsKey,
+        purchasingKey,
+        stockKey,
+      ],
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
@@ -403,6 +474,11 @@ function JobOptions({
           </Label>
         </div>
       )}
+      <KitChanges
+        changes={preview.kitChanges}
+        resized={quantity !== null && adjustJob && preview.jobQuantityCanFollow}
+        moved={dueOn !== null && moveJobDue && preview.jobDueCanFollow}
+      />
       {preview.jobNotes.map((text) => (
         <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
           <InfoIcon className="mt-px size-3.5 shrink-0" />

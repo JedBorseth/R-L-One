@@ -59,6 +59,15 @@ export const jobBoardProposalsAtom = RlOneClient.query(
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
 
+/** Bought-in components open kit jobs are short of, each with a proposed PO line. */
+export const kitPartProposalsAtom = RlOneClient.query(
+  "listKitPartProposals",
+  {},
+  { reactivityKeys: [purchasingKey] },
+);
+
+export const raiseKitPartPurchaseOrdersAtom = RlOneClient.mutation("raiseKitPartPurchaseOrders");
+
 /** Supplier follow-ups raised at goods in: on one PO, or every open one. */
 export const purchaseFollowUpsAtom = (filter: {
   readonly poNo?: number;

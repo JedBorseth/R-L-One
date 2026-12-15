@@ -266,6 +266,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // Job board proposals price each line from the supplier's board price bands, a cost.
   listJobBoardProposals: "costs.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
+  // Kit part proposals carry what each part costs.
+  listKitPartProposals: "costs.view",
+  raiseKitPartPurchaseOrders: "purchasing.edit",
 
   // Stock
   listParts: "stock.view",

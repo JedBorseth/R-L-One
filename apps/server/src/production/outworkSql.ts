@@ -35,16 +35,17 @@ export const placeOf = (alias: string) =>
          ELSE 'outwork' END)`;
 
 /**
- * Purchase orders that tie up job `w` with a supplier: open ones, and ones with work already
+ * Purchase orders that tie up job `<job>` with a supplier: open ones, and ones with work already
  * sent or received. A job they touch is not cancelled from under them.
  */
-export const OUTWORK_PO_NOS = `ARRAY(
+export const outworkPoNos = (job: string) => `ARRAY(
   SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
   JOIN purchase_orders oo ON oo.po_no = ol.po_no
-  WHERE ol.works_order_no = w.wo_no AND ol.status <> 'cancelled'
+  WHERE ol.works_order_no = ${job}.wo_no AND ol.status <> 'cancelled'
     AND (ol.job_operation_id IS NOT NULL OR oo.type = 'back_to_back')
     AND (ol.status <> 'complete' OR ol.received_qty > 0)
   ORDER BY ol.po_no)`;
+export const OUTWORK_PO_NOS = outworkPoNos("w");
 
 /** A PO line `<alias>` that buys the job's material: not outwork, not its whole item. */
 export const isMaterialLine = (alias: string) => `(${alias}.job_operation_id IS NULL

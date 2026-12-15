@@ -95,7 +95,8 @@ export const BOOKING_COLUMNS = `
 
 export const RECEIPT_COLUMNS = `
   r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity, r.unit_cost::float8 AS "unitCost",
-  r.received_at AS "receivedAt", r.notes,
+  r.received_at AS "receivedAt", r.operator_code AS "operatorCode",
+  r.crew_size AS "crewSize", r.notes,
   ARRAY(SELECT pl.id FROM pallets pl WHERE pl.source_job_receipt_id = r.id ORDER BY pl.id)
     AS "palletIds",
   r.idempotency_key AS "idempotencyKey", r.created_at AS "createdAt"`;

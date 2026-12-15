@@ -10,6 +10,8 @@ const StepRow = Schema.Struct({
   bookedQty: Schema.Number,
   /** No operation of the job comes after this one. */
   last: Schema.Boolean,
+  /** The job assembles a kit from its components. */
+  isKit: Schema.Boolean,
   /** Another purchase order line for the step is still open. */
   moreToCome: Schema.Boolean,
 });
@@ -21,7 +23,8 @@ const decodeJobs = Schema.decodeUnknownEffect(
 /**
  * Books work back from a supplier onto its job step, in the step's own quantity. With its
  * purchase order line complete and no other one open, the step is done; like booking the last
- * operation complete, the last step done completes the job (go-live questionnaire P8, P9).
+ * operation complete, the last step done completes the job (go-live questionnaire P8, P9), unless
+ * it is a kit job.
  *
  * A supplier's return is not an operator's booking, so it adds to the step's totals without a
  * `production_bookings` row: the goods receipt is its record. Joins the caller's transaction.
@@ -43,6 +46,7 @@ export const returnWork = Effect.fn("Outwork.returnWork")(
            o.booked_qty::float8 AS "bookedQty",
            NOT EXISTS (SELECT 1 FROM job_operations n
                        WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last,
+           EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "isKit",
            EXISTS (SELECT 1 FROM purchase_order_lines pl
                    WHERE pl.job_operation_id = o.id AND pl.status IN ('open', 'part_received'))
              AS "moreToCome"
@@ -64,7 +68,8 @@ export const returnWork = Effect.fn("Outwork.returnWork")(
     UPDATE job_operations SET completed_at = coalesce(completed_at, now())
     WHERE id = ${input.operationId}
   `;
-    if (!step.last) return;
+    // A kit job is complete once its kits are in stock, which assembling them does.
+    if (!step.last || step.isKit) return;
     yield* requireNoTimer(sql, { woNo: step.woNo });
     yield* completeJob(sql, step.woNo);
   },

@@ -80,6 +80,9 @@ export function OperationRoute({
   onBook,
   onIssue,
   onBookToStock,
+  canBook,
+  canBookToStock,
+  stockLabel,
   onChangeMachine,
   onRemove,
   onSendOutside,
@@ -92,6 +95,10 @@ export function OperationRoute({
   readonly onBook: (op: JobOperation) => void;
   readonly onIssue: () => void;
   readonly onBookToStock: () => void;
+  readonly canBook: boolean;
+  readonly canBookToStock: boolean;
+  /** How the job's stock is booked: "Book to stock", or "Assemble kits" on a kit job. */
+  readonly stockLabel: string;
   readonly onChangeMachine: (op: JobOperation) => void;
   readonly onRemove: (op: JobOperation) => void;
   readonly onSendOutside: (op: JobOperation) => void;
@@ -101,9 +108,7 @@ export function OperationRoute({
   const today = todayIso();
   const { canCall } = useAccess();
   const open = job.status === "open" || job.status === "in_progress";
-  const canBook = open && canCall("bookProduction");
   const canIssue = open && canCall("issueMaterial");
-  const canBookToStock = job.status !== "cancelled" && canCall("bookToStock");
   const canChangeMachine = canCall("updateJobOperation");
   const canRemove = canCall("deleteJobOperation");
   const canRaisePo = canCall("raiseOutworkOrder");
@@ -305,7 +310,12 @@ export function OperationRoute({
           </li>
         );
       })}
-      <StockStep job={job} canBook={canBookToStock} onBookToStock={onBookToStock} />
+      <StockStep
+        job={job}
+        canBook={canBookToStock}
+        label={stockLabel}
+        onBookToStock={onBookToStock}
+      />
     </ol>
   );
 }
@@ -450,10 +460,12 @@ function MaterialStep({
 function StockStep({
   job,
   canBook,
+  label,
   onBookToStock,
 }: {
   readonly job: WorksOrder;
   readonly canBook: boolean;
+  readonly label: string;
   readonly onBookToStock: () => void;
 }) {
   const received = job.bookedToStockQty;
@@ -470,7 +482,7 @@ function StockStep({
           </StatusBadge>
           {canBook && (
             <Button variant="ghost" size="sm" className="ml-auto h-7" onClick={onBookToStock}>
-              Book to stock
+              {label}
             </Button>
           )}
         </div>

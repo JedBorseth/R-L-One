@@ -110,6 +110,7 @@ line was before.
   after, the price choice, what the job did, and a reason). The plain line edit
   (`updateOrderLine`) records its quantity, date and price changes the same way and moves the
   job only when it has not started.
+- A kit line's component jobs and the stock held for it follow its job ("Kits").
 
 Why: the owner asked that a quantity or due date change carries to the job quantity and the
 cost price, with "options to adjust the job quantity and decide if price changes or not"
@@ -718,7 +719,7 @@ a separate, unused screen.
   without one (bookings made before the rule keep theirs empty).
 - A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
   from its own code table seeded with the owner's lists. Both are optional.
-- No booking (good, scrap or time) until board is issued to a job whose spec names a board: a
+- No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
   mill board or a stock sheet, net of returns. Bought-in and labour-only specs name none, so
   their jobs book freely; jobs brought over from OrderlineBOX are exempt, as their board was
   issued there.
@@ -1072,33 +1073,73 @@ item, quantity off, supplier, cost per break) and folds their cost into the spec
 1000. Create Order offers "Create Component Orders" for a multi-component spec. The
 assembled product is one works order.
 
-**RL One** makes a kit a spec whose version lists component **specs** with a quantity per kit
-(`spec_components`, entered on the spec page). Ordering the kit raises:
+**RL One** makes a kit a spec whose version lists its components with a quantity per kit
+(`spec_components`, entered on the spec page): other **specs**, or **bought-in parts** (parts
+of kind `other`) with their usual supplier and what one costs. Ordering the kit raises:
 
 - the order line's job as the **kit job**: its route is the kit's hand assembly (none when the
   components are only packed together);
 - for each component, free stock of the component's latest version held for the kit job
   (allocated, or split off a pallet), and a **component job** for the rest, numbered from the
   stock job series and tied to the kit job (`works_orders.kit_wo_no`). Each component is made
-  on its own job, as the owner asked (S1). The order can say to make every component new.
+  on its own job, as the owner asked (S1). The order can say to make every component new
+  (`useComponentStock: false`); the kit job remembers it, so later amendments of the line hold
+  no free stock either;
+- for a bought-in component (a bought-in part or a bought-in spec), no job: what free stock
+  does not cover is **proposed to the buyer** on Board to order, less anything already on order
+  for the kit. As with job board, nothing is ordered until the buyer confirms the supplier,
+  quantity, price and date. The PO line names the kit job, so goods-in holds the parts for it,
+  and the kit shows the PO and what has come in. The buyer may round up; what the kits leave
+  over becomes free stock when the kit job is completed. Cancelling the kit line frees the
+  parts and leaves the PO to the buyer. A bought-in spec goes on a stocked-product PO, so it
+  must be bought in to receive to stock; the PO orders the version the kit job was raised with
+  without asking about a later one, and proposes the supplier's price on file when there is one.
+
+Amending a kit line's quantity or due date ("Order line amendments") carries to its components
+with the kit job:
+
+- More kits: free stock is held first, then a component job nobody has started is enlarged,
+  else another component job is raised. Fewer kits: unstarted component jobs are cut, newest
+  first (down to nothing is cancelled), then stock held for the kit goes back to free stock.
+- A started component job (one being timed on the shop floor counts), or one with a step out with a supplier ([Outwork](#outwork)), is
+  never resized. The amendment is refused when one would still make
+  more than the kits need, until staff leave the job quantity alone; the plain line edit then
+  changes the line only.
+- Component jobs due with the kit move with it. One given a date of its own moves only when it
+  would now be late.
+- POs already raised, for board or bought-in parts, are flagged and never changed.
+- The amend dialog lists what each component will do, and the line's history keeps what it did
+  (`sales_order_line_amendment_components`).
 
 `assembleKits` is the only way kits reach stock: it issues each component (quantity per kit x
 kits) to the kit job from the pallets held for it, refuses when one is short, books the kits
-against each assembly step as a **crew** (kits done and the crew size, which a crew booking
-names in place of the operator every other booking names; no hours per operator), and puts the kits on pallets allocated to the kit job. The kit line is then
-despatched and invoiced as one item like any other line. A kit costs its components (actual
-pallet costs when assembled; each component spec's costed break when estimated) plus the
-standard assembly labour from its route: set-up and run time x crew x the work centre's
+against each assembly step as a **crew** (kits done, the crew lead and the crew size; no hours
+per operator), and puts the kits on pallets allocated to the kit job. The crew lead is an
+operator code and is required: every booking names its operator (P5), and for a crew that is
+whoever led it. The lead and crew size are also on the kits' stock receipt, so a kit with no
+assembly step keeps them. Crew bookings made before this rule keep their empty operator. A
+kit job's steps cannot be booked or ticked complete any other way, and once the kits assembled
+reach the job's quantity the steps and the job are complete, as booking any job's last
+operation completes it. A kit's step can be sent out to a supplier ([Outwork](#outwork)): its
+work coming back completes the step, never the job, which still waits for its kits to be
+assembled into stock. The kit line is then despatched and invoiced as one item like any
+other line. A kit costs its components (actual pallet costs when assembled; each component
+spec's costed break when estimated) plus the standard assembly labour from its route: set-up and run time x crew x the work centre's
 labour rate. Kits do not nest, and a kit names specs, not versions: an order makes or takes
-each component's latest version.
+each component's latest version. Components follow the rule for any order (Q5): only approved
+or live specs are ordered, so a kit with a component still to approve is refused, and an
+approved component goes live with the order. A component can be listed on the kit's spec before
+it is approved, so a new kit can be costed and quoted with new components.
 
 Why: the owner needs kits (go-live questionnaire S6), each item produced separately (S1),
 and said the assembly crew's time "would be hard to track" as labour is added to or taken off
-it (P10), so labour is costed from the route rather than timed. Components that are specs
+it (P10), so labour is costed from the route rather than timed. Naming one lead does not ask
+for anyone's time, so it meets P5 without going against P10. Components that are specs
 carry their own design, route and stock, so making and stocking them works like any other
-job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought items
-that are not specs, and a supplier PO for a bought-in component, are left for later.
-Migration `20261221010000_kits.sql`; `KitJobs`, `KitRepo`, `kitCosting.ts`.
+job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought-in
+components follow the owner's "RL One proposes POs and a buyer confirms" (U1), and amendments
+follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
+`20261223300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
 ## Outwork
 

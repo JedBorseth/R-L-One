@@ -7,6 +7,11 @@ const decodeTimers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ machineCode: Schema.String, operatorName: Schema.String })),
 );
 
+/** A shop-floor timer is running on job `<job>` (works_orders). */
+export const timerRunsOn = (job: string) => `EXISTS (
+  SELECT 1 FROM production_timers rt JOIN job_operations rto ON rto.id = rt.job_operation_id
+  WHERE rto.wo_no = ${job}.wo_no AND rt.stopped_at IS NULL)`;
+
 /**
  * Fails while a shop-floor timer runs on the job (or on just one of its operations):
  * completing, cancelling or re-routing it would leave the timer with nothing to book

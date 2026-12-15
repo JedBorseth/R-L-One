@@ -27,6 +27,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CustomerLink, JobLink, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -75,10 +76,11 @@ function BoardToOrderPage() {
     <Page>
       <PageHeader
         title="Board to order"
-        description="Jobs that need corrugated sheets and have none ordered. Each line is the board RL One proposes: exactly the sheets the job needs. Check the hints, change what you need, tick the lines and raise the POs."
+        description="Jobs that need corrugated sheets and have none ordered. Each line is the board RL One proposes: exactly the sheets the job needs. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
       <ClientOnly fallback={<LoadingState />}>
         <BoardToOrderContent />
+        <KitPartsToOrder />
       </ClientOnly>
     </Page>
   );

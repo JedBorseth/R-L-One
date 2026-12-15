@@ -129,6 +129,9 @@ export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
   /** Cost per unit the pallets carry (the order line's cost price); null without `costs.view`. */
   unitCost: Schema.NullOr(Schema.Number),
   receivedAt: Schema.Date,
+  /** Assembled kits: the crew lead and the people on the crew. Null for any other job. */
+  operatorCode: Schema.NullOr(Schema.String),
+  crewSize: Schema.NullOr(PositiveInt),
   notes: Schema.String,
   palletIds: Schema.Array(RowId),
   idempotencyKey: Schema.NullOr(Schema.String),
@@ -820,7 +823,8 @@ export const CompleteOperationInput = Schema.Struct({
   operationId: RowId,
   /**
    * `false` reopens the operation. Default true. Ticking the job's last operation complete
-   * completes the job and ticks every operation, as booking it complete does.
+   * completes the job and ticks every operation, as booking it complete does. Refused on a kit
+   * job, whose steps are done with `assembleKits`.
    */
   complete: Schema.optionalKey(Schema.Boolean),
 });
@@ -984,7 +988,8 @@ export class ProductionRpcs extends RpcGroup.make(
   /**
    * Book good, scrap and time against an operation. Refused until board is issued to a job
    * whose spec names one, and on a step done outside; booking the last operation complete
-   * completes the job. Hand work is booked by crew (`crewSize`), without hours.
+   * completes the job. Hand work is booked by crew (`crewSize`), without hours. A kit job's
+   * steps are booked with `assembleKits` instead.
    */
   Rpc.make("bookProduction", {
     payload: BookProductionInput,
@@ -1002,7 +1007,8 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /**
    * Put finished goods from a job into stock, on pallets allocated to the job. Allowed on a
-   * complete job: booking its last operation completes it before the stock comes off.
+   * complete job: booking its last operation completes it before the stock comes off. Refused
+   * until board is issued to a job whose spec names one, and on a kit job (`assembleKits`).
    */
   Rpc.make("bookToStock", {
     payload: BookToStockInput,

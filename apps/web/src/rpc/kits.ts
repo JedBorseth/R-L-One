@@ -1,6 +1,7 @@
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 import { productionKey } from "./production";
+import { purchasingKey } from "./purchasing";
 import { specsKey } from "./specs";
 
 /**
@@ -16,14 +17,18 @@ export const specKitQuery = (specNo: number, versionNo?: number) =>
 
 /** The kit a job belongs to (as the kit job or one of its component jobs), or null. */
 export const kitProgressQuery = (woNo: number) =>
-  RlOneClient.query("getKitProgress", { woNo }, { reactivityKeys: [productionKey, kitsKey] });
+  RlOneClient.query(
+    "getKitProgress",
+    { woNo },
+    { reactivityKeys: [productionKey, purchasingKey, kitsKey] },
+  );
 
 /** The kits on a sales order. */
 export const orderKitsQuery = (orderNo: number) =>
   RlOneClient.query(
     "listOrderKits",
     { orderNo },
-    { reactivityKeys: [productionKey, salesOrdersKey, kitsKey] },
+    { reactivityKeys: [productionKey, salesOrdersKey, purchasingKey, kitsKey] },
   );
 
 export const setSpecComponentsAtom = RlOneClient.mutation("setSpecComponents");

@@ -1,14 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpecDetail, SpecKit } from "@rl-one/domain";
+import type { SpecComponentInput, SpecDetail, SpecKit } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, BoxesIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Code, EmptyMessage, Panel } from "@/components/app/page";
+import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import { describeFailure } from "@/components/production/status";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
+import { PartPicker } from "@/components/stock/part-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -31,6 +39,8 @@ import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { kitsKey, setSpecComponentsAtom, specKitQuery } from "@/rpc/kits";
 import { specsKey } from "@/rpc/specs";
+import { partsOfKindAtom } from "@/rpc/stock";
+import { suppliersAtom } from "@/rpc/suppliers";
 
 /** Components can be changed on the latest version while it is pending or unapproved. */
 const canEditComponents = (spec: SpecDetail) =>
@@ -39,7 +49,7 @@ const canEditComponents = (spec: SpecDetail) =>
   (spec.status === "pending" || spec.status === "unapproved");
 
 /**
- * The spec's kit: the component specs it is made of (quantity per kit), what a kit costs
+ * The spec's kit: the specs and bought-in parts it is made of (quantity per kit), what a kit costs
  * (components plus assembly labour), and the kits this spec goes into. Hidden for a spec
  * that is neither a kit nor a component and cannot be edited.
  */
@@ -58,8 +68,8 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
       title="Kit components"
       description={
         isKit
-          ? "Sold as one item: each component is made on its own job, then assembled"
-          : "Make this spec a kit by listing the specs that go into it"
+          ? "Sold as one item: each component is made on its own job or bought in, then assembled"
+          : "Make this spec a kit by listing the specs and bought-in parts that go into it"
       }
       action={
         editable && (
@@ -82,7 +92,7 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
           <EmptyMessage
             icon={BoxesIcon}
             title="Not a kit"
-            description="A kit is sold as one item and made of other specs: a box with its partitions and pads, or boxes packed together."
+            description="A kit is sold as one item and made of other specs and bought-in parts: a box with its partitions and pads, or boxes packed together."
           />
         )
       )}
@@ -130,19 +140,34 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
             <TableRow key={c.seq}>
               <TableCell>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to="/specs/$specNo"
-                    params={{ specNo: String(c.specNo) }}
-                    search={{}}
-                    className="hover:text-brand underline-offset-4 hover:underline"
-                  >
-                    <Code>{c.specNo}</Code>
-                  </Link>
-                  <span className="text-muted-foreground font-mono text-xs">v{c.versionNo}</span>
-                  <SpecStatusBadge status={c.status} />
+                  {c.specNo === null ? (
+                    <Code>{c.partNo}</Code>
+                  ) : (
+                    <>
+                      <Link
+                        to="/specs/$specNo"
+                        params={{ specNo: String(c.specNo) }}
+                        search={{}}
+                        className="hover:text-brand underline-offset-4 hover:underline"
+                      >
+                        <Code>{c.specNo}</Code>
+                      </Link>
+                      <span className="text-muted-foreground font-mono text-xs">
+                        v{c.versionNo}
+                      </span>
+                    </>
+                  )}
+                  {c.status !== null && <SpecStatusBadge status={c.status} />}
+                  {c.boughtIn && <StatusBadge tone="info">Bought in</StatusBadge>}
                 </div>
                 <div className="text-muted-foreground text-xs">
-                  {c.description || c.customerRef || "No description"}
+                  {[
+                    c.description || c.customerRef || "No description",
+                    c.supplierName,
+                    c.unitCost !== null && `${formatMoney(c.unitCost)} each`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </div>
               </TableCell>
               <TableCell className="text-right tabular">{formatNumber(c.qtyPerKit)}</TableCell>
@@ -157,7 +182,9 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
 }
 
 function KitCosting({ kit }: { readonly kit: SpecKit }) {
-  const uncosted = [...new Set(kit.costs.flatMap((c) => c.uncostedSpecNos))];
+  const uncosted = [
+    ...new Set(kit.costs.flatMap((c) => [...c.uncostedSpecNos, ...c.uncostedPartNos])),
+  ];
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium">Kit cost</h3>
@@ -188,8 +215,9 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
         </Table>
       </div>
       <p className="text-muted-foreground text-xs">
-        Each component at its own spec's costing for the quantity the kits need, plus the assembly
-        steps on this spec's route (set-up and run time, crew and labour rate).
+        Each component at its own spec's costing for the quantity the kits need, or the bought-in
+        part's cost, plus the assembly steps on this spec's route (set-up and run time, crew and
+        labour rate).
         {uncosted.length > 0 && ` Not costed yet, counted as nothing: ${uncosted.join(", ")}.`}
       </p>
     </div>
@@ -198,12 +226,30 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
 
 interface Row {
   readonly key: string;
+  /** A spec made here (or bought in as a spec), or a bought-in part. */
+  readonly kind: "spec" | "part";
   specNo: string;
+  /** The bought-in part's id; 0 until one is chosen. */
+  partId: number;
+  supplierCode: string;
+  unitCost: string;
   qtyPerKit: string;
   notes: string;
 }
 
-const newRow = (): Row => ({ key: crypto.randomUUID(), specNo: "", qtyPerKit: "1", notes: "" });
+const newRow = (kind: Row["kind"] = "spec"): Row => ({
+  key: crypto.randomUUID(),
+  kind,
+  specNo: "",
+  partId: 0,
+  supplierCode: NO_SUPPLIER,
+  unitCost: "",
+  qtyPerKit: "1",
+  notes: "",
+});
+
+/** The select's value for "no usual supplier" (a select item cannot have an empty value). */
+const NO_SUPPLIER = "none";
 
 function EditComponentsDialog({
   spec,
@@ -238,8 +284,11 @@ function EditComponents({
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() =>
     kit.components.length > 0
       ? kit.components.map((c) => ({
-          key: crypto.randomUUID(),
-          specNo: String(c.specNo),
+          ...newRow(c.partId === null ? "spec" : "part"),
+          specNo: c.specNo === null ? "" : String(c.specNo),
+          partId: c.partId ?? 0,
+          supplierCode: c.supplierCode ?? NO_SUPPLIER,
+          unitCost: c.unitCost === null ? "" : String(c.unitCost),
           qtyPerKit: String(c.qtyPerKit),
           notes: c.notes,
         }))
@@ -247,26 +296,41 @@ function EditComponents({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const seesCosts = useAccess().can("costs.view");
+  const parts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom("other")), () => []);
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => []).filter(
+    (s) => !s.inactive,
+  );
   const update = (key: string, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const onSave = async () => {
     setError(null);
-    const filled = rows.filter((r) => r.specNo.trim() !== "");
-    const components = [];
-    for (const [index, row] of filled.entries()) {
-      const specNo = Number(row.specNo);
+    const components: Array<SpecComponentInput> = [];
+    for (const [index, row] of rows.entries()) {
+      if (row.kind === "spec" ? row.specNo.trim() === "" : row.partId === 0) continue;
       const qtyPerKit = Number(row.qtyPerKit);
-      if (!Number.isInteger(specNo) || specNo <= 0) {
-        return setError(`Row ${index + 1}: enter a spec number.`);
-      }
       if (!Number.isFinite(qtyPerKit) || qtyPerKit <= 0) {
         return setError(`Row ${index + 1}: enter how many go in one kit.`);
       }
+      const common = { qtyPerKit, ...(row.notes.trim() ? { notes: row.notes.trim() } : {}) };
+      if (row.kind === "spec") {
+        const specNo = Number(row.specNo);
+        if (!Number.isInteger(specNo) || specNo <= 0) {
+          return setError(`Row ${index + 1}: enter a spec number.`);
+        }
+        components.push({ componentSpecNo: specNo, ...common });
+        continue;
+      }
+      const unitCost = Number(row.unitCost);
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        return setError(`Row ${index + 1}: enter what one costs, or leave it empty.`);
+      }
       components.push({
-        componentSpecNo: specNo,
-        qtyPerKit,
-        ...(row.notes.trim() ? { notes: row.notes.trim() } : {}),
+        componentPartId: row.partId,
+        ...common,
+        ...(row.supplierCode === NO_SUPPLIER ? {} : { supplierCode: row.supplierCode }),
+        ...(row.unitCost.trim() === "" ? {} : { unitCost }),
       });
     }
     setSaving(true);
@@ -292,63 +356,120 @@ function EditComponents({
       <DialogHeader>
         <DialogTitle>Kit components</DialogTitle>
         <DialogDescription>
-          The specs that go into one {spec.description || `spec ${spec.specNo}`}, and how many of
-          each. Ordering the kit makes each on its own job or takes it from stock.
+          The specs and bought-in parts that go into one {spec.description || `spec ${spec.specNo}`}
+          , and how many of each. Ordering the kit makes each spec on its own job, proposes a
+          purchase order for bought-in parts, or takes them from stock.
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-2">
         <div className="text-muted-foreground grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2 text-xs font-medium">
-          <span>Spec</span>
+          <span>Component</span>
           <span>Per kit</span>
           <span>Notes</span>
           <span />
         </div>
-        {rows.map((row, index) => (
-          <div key={row.key} className="grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2">
-            <Input
-              aria-label={`Component ${index + 1} spec`}
-              inputMode="numeric"
-              value={row.specNo}
-              onChange={(e) => update(row.key, { specNo: e.target.value })}
-              className="font-mono"
-            />
-            <Input
-              aria-label={`Component ${index + 1} per kit`}
-              type="number"
-              min={0}
-              step="any"
-              value={row.qtyPerKit}
-              onChange={(e) => update(row.key, { qtyPerKit: e.target.value })}
-              className="tabular"
-            />
-            <Input
-              aria-label={`Component ${index + 1} notes`}
-              value={row.notes}
-              onChange={(e) => update(row.key, { notes: e.target.value })}
-              placeholder="Optional"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove component ${index + 1}`}
-              onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => setRows((current) => [...current, newRow()])}
-        >
-          <PlusIcon />
-          Add component
-        </Button>
+        {rows.map((row, index) => {
+          const n = index + 1;
+          return (
+            <div key={row.key} className="grid gap-2">
+              {row.kind === "part" && (
+                <PartPicker
+                  id={`component-${row.key}-part`}
+                  parts={parts}
+                  value={row.partId}
+                  onChange={(partId) => update(row.key, { partId })}
+                  placeholder={`Choose bought-in part ${n}…`}
+                />
+              )}
+              <div className="grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2">
+                {row.kind === "spec" ? (
+                  <Input
+                    aria-label={`Component ${n} spec`}
+                    inputMode="numeric"
+                    value={row.specNo}
+                    onChange={(e) => update(row.key, { specNo: e.target.value })}
+                    className="font-mono"
+                  />
+                ) : (
+                  <Input
+                    aria-label={`Component ${n} cost each`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={row.unitCost}
+                    onChange={(e) => update(row.key, { unitCost: e.target.value })}
+                    placeholder="$ each"
+                    disabled={!seesCosts}
+                    className="tabular"
+                  />
+                )}
+                <Input
+                  aria-label={`Component ${n} per kit`}
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={row.qtyPerKit}
+                  onChange={(e) => update(row.key, { qtyPerKit: e.target.value })}
+                  className="tabular"
+                />
+                <Input
+                  aria-label={`Component ${n} notes`}
+                  value={row.notes}
+                  onChange={(e) => update(row.key, { notes: e.target.value })}
+                  placeholder="Optional"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove component ${n}`}
+                  onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
+                >
+                  <Trash2Icon />
+                </Button>
+              </div>
+              {row.kind === "part" && (
+                <Select
+                  value={row.supplierCode}
+                  onValueChange={(supplierCode) => update(row.key, { supplierCode })}
+                >
+                  <SelectTrigger aria-label={`Component ${n} supplier`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_SUPPLIER}>No usual supplier</SelectItem>
+                    {suppliers.map((s) => (
+                      <SelectItem key={s.code} value={s.code}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRows((current) => [...current, newRow()])}
+          >
+            <PlusIcon />
+            Add component
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRows((current) => [...current, newRow("part")])}
+          >
+            <PlusIcon />
+            Add bought-in part
+          </Button>
+        </div>
       </div>
 
       {error && (

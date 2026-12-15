@@ -236,6 +236,8 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
 | `listJobBoardProposals` | Jobs on mill board with no board ordered, issued or allocated, each with a proposed board PO line (the spec's sheet size, exactly the sheets needed, the spec's supplier at its band price) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
 | `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
+| `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
+| `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
 ### Outwork: `OutworkRpcs`
 
@@ -377,15 +379,18 @@ current version names it in `dieRef` or `printRef`.
 
 A product sold as one item and made of several components: a box with its partitions and
 pads, or several boxes packed together (go-live questionnaire S6). A kit spec lists component
-specs with a quantity per kit. Ordering it (`createOrderFromSpec`, `addOrderLine`) raises the
-line's kit job and a job per component still to make, after holding free component stock
-for it (`useComponentStock`, default true). docs/orderline-departures.md, "Kits".
+specs and bought-in parts with a quantity per kit. Ordering it (`createOrderFromSpec`,
+`addOrderLine`) raises the line's kit job and a job per component still to make, after holding
+free component stock for it (`useComponentStock`, default true; false makes every component
+new). What a bought-in component is short of is proposed to the buyer instead
+(`listKitPartProposals`). Amending the line (`amendOrderLine`) carries the new quantity and due
+date to the component jobs and the stock held. docs/orderline-departures.md, "Kits".
 
 | RPC | Purpose |
 | --- | --- |
 | `getSpecKit`, `setSpecComponents` | A spec's components, its kit cost (components plus assembly labour) and the kits it goes into; replace the components of an editable version. |
-| `getKitProgress`, `listOrderKits` | A kit job's components: needed, used, on hand, to make, short, and their jobs; for one job or every kit on an order. |
-| `assembleKits` | Kits done by the assembly crew: issues the components, books the assembly steps as a crew, puts the kits into stock for the line. |
+| `getKitProgress`, `listOrderKits` | A kit job's components: needed, used, on hand, to make, on order, short, and their jobs and purchase orders; for one job or every kit on an order. |
+| `assembleKits` | Kits done by the assembly crew: issues the components, books the assembly steps as a crew under a named lead, puts the kits into stock for the line. |
 
 ### Overview figures: `SummaryRpcs`
 

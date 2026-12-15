@@ -172,6 +172,8 @@ export class BoardPurchasing extends Context.Service<
           WHERE w.status IN ('open', 'in_progress')
             AND NOT v.bought_in
             AND v.stock_board_part_id IS NULL
+            -- A kit job is made from its components and needs no board.
+            AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
             AND NOT EXISTS (
               SELECT 1 FROM purchase_order_lines pol
