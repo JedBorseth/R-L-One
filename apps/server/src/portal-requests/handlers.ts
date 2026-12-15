@@ -11,8 +11,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
-import { SalesOrderLive } from "../sales/handlers.ts";
-import { OrderEntry } from "../sales/OrderEntry.ts";
+import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { PortalRequestRepo } from "./PortalRequestRepo.ts";
 import { RequestDecisions } from "./RequestDecisions.ts";
@@ -76,7 +75,7 @@ export const CustomerRequestHandlers = CustomerRequestRpcs.toLayer(
     RequestDecisions.layer.pipe(
       Layer.provideMerge(PortalRequestRepo.layer),
       Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
-      Layer.provide(OrderEntry.layer),
+      Layer.provide(OrderEntryLive),
       Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
       Layer.provide(QuoteEngines.layer),
     ),
