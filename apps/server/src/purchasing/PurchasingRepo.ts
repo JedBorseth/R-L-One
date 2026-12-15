@@ -23,6 +23,7 @@ import {
   PurchaseOrderBookLine,
   type PurchaseOrderCategory,
   PurchaseOrderLine,
+  type PurchaseOrderLineSort,
   type PurchaseOrderLineStatus,
   type PurchaseOrderStatus,
   PurchaseOrderSummary,
@@ -73,6 +74,13 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly dueTo?: IsoDate;
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;
+  readonly unacknowledgedOnly?: boolean;
+  /** Default `due`. */
+  readonly sortBy?: PurchaseOrderLineSort;
+  /** One line (the order book's write RPCs return the line they changed). */
+  readonly id?: number;
+  /** Every matching line up to `limit` (reports), past the usual page cap of 500. */
+  readonly unpaged?: boolean;
 }
 
 /** A line as the server raises it: a subcontract line also names the job step it pays for. */
@@ -305,6 +313,16 @@ export class PurchasingRepo extends Context.Service<
     readonly listPurchaseOrderLines: (
       input: ListPurchaseOrderLinesInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>>;
+    /** One order-book line, by id. */
+    readonly getBookLine: (id: number) => Effect.Effect<PurchaseOrderBookLine, NotFound>;
+    readonly setLineAcknowledged: (input: {
+      readonly id: number;
+      readonly acknowledged: boolean;
+    }) => Effect.Effect<PurchaseOrderBookLine, NotFound, CurrentUser>;
+    readonly setLineExpectedValue: (input: {
+      readonly id: number;
+      readonly expectedValue: number | null;
+    }) => Effect.Effect<PurchaseOrderBookLine, NotFound>;
     readonly getPurchaseOrder: (poNo: number) => Effect.Effect<PurchaseOrder, NotFound>;
     readonly createPurchaseOrder: (
       input: CreatePurchaseOrderInput,
@@ -551,8 +569,11 @@ export class PurchasingRepo extends Context.Service<
       const listPurchaseOrderLines = Effect.fn("PurchasingRepo.listPurchaseOrderLines")(function* (
         input: ListPurchaseOrderLinesInput,
       ) {
-        const { limit, offset } = pageOf(input);
+        const { limit, offset } = input.unpaged
+          ? { limit: input.limit ?? 100, offset: input.offset ?? 0 }
+          : pageOf(input);
         const where = [
+          ...(input.id !== undefined ? [sql`l.id = ${input.id}`] : []),
           ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
           ...(input.buyerCode ? [sql`s.buyer_code = ${input.buyerCode}`] : []),
           ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
@@ -568,18 +589,87 @@ export class PurchasingRepo extends Context.Service<
           ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
           ...(input.orderedFrom ? [sql`po.order_date >= ${input.orderedFrom}::date`] : []),
           ...(input.orderedTo ? [sql`po.order_date <= ${input.orderedTo}::date`] : []),
+          ...(input.unacknowledgedOnly
+            ? [sql`l.acknowledged_at IS NULL AND l.status IN ('open', 'part_received')`]
+            : []),
         ];
+        const order =
+          input.sortBy === "ordered"
+            ? sql`po.order_date, l.po_no, l.line_no`
+            : sql`l.due_on NULLS LAST, l.po_no, l.line_no`;
+        // The customer and spec a line is for: its sales order line, else its job, else the
+        // finished part it buys; the customer is that order's, else the PO's sales order's,
+        // else the part's.
         return yield* sql`
             SELECT ${lineColumns}, po.type AS "poType", po.category,
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
-                   s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate"
+                   s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate",
+                   l.acknowledged_at AS "acknowledgedAt",
+                   coalesce(nullif(au.name, ''), au.email) AS "acknowledgedBy",
+                   l.expected_value::float8 AS "expectedValue",
+                   (CASE WHEN l.quantity > 0
+                         THEN round(${lineValue} * l.received_qty / l.quantity, 2)
+                         ELSE 0 END)::float8 AS "receivedValue",
+                   lc.code AS "customerCode", lc.name AS "customerName",
+                   ls.spec_no AS "specNo", lv.version_no AS "specVersionNo"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
+            LEFT JOIN auth_user au ON au.id = l.acknowledged_by
+            LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
+            LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
+            LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
+            LEFT JOIN parts lp ON lp.id = coalesce(
+              sol.part_id, lw.part_id, CASE WHEN pt.kind = 'finished' THEN pt.id END)
+            LEFT JOIN sales_orders lso
+              ON lso.order_no = coalesce(sol.order_no, wsol.order_no, po.sales_order_no)
+            LEFT JOIN customers lc ON lc.code = coalesce(lso.customer_code, lp.customer_code)
+            LEFT JOIN spec_versions lv ON lv.id = lp.spec_version_id
+            LEFT JOIN specs ls ON ls.id = lv.spec_id
             WHERE ${sql.and(where)}
-            ORDER BY l.due_on NULLS LAST, l.po_no, l.line_no LIMIT ${limit} OFFSET ${offset}
+            ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
           `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
       });
+
+      const getBookLine = Effect.fn("PurchasingRepo.getBookLine")(function* (id: number) {
+        const [line] = yield* listPurchaseOrderLines({ id, limit: 1 });
+        if (!line) return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
+        return line;
+      });
+
+      const setLineAcknowledged = Effect.fn("PurchasingRepo.setLineAcknowledged")(
+        function* (input: { readonly id: number; readonly acknowledged: boolean }) {
+          const by = yield* actorId;
+          // Acknowledging again keeps the first acknowledgement's time and who recorded it.
+          const rows = yield* sql`
+          UPDATE purchase_order_lines SET
+            acknowledged_at = CASE WHEN ${input.acknowledged}
+                                   THEN coalesce(acknowledged_at, now()) END,
+            acknowledged_by = CASE WHEN ${input.acknowledged}
+                                   THEN coalesce(acknowledged_by, ${by}) END
+          WHERE id = ${input.id}
+          RETURNING id
+        `.pipe(Effect.orDie);
+          if (rows.length === 0) {
+            return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(input.id) });
+          }
+          return yield* getBookLine(input.id);
+        },
+      );
+
+      const setLineExpectedValue = Effect.fn("PurchasingRepo.setLineExpectedValue")(
+        function* (input: { readonly id: number; readonly expectedValue: number | null }) {
+          const rows = yield* sql`
+          UPDATE purchase_order_lines SET expected_value = ${input.expectedValue}
+          WHERE id = ${input.id}
+          RETURNING id
+        `.pipe(Effect.orDie);
+          if (rows.length === 0) {
+            return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(input.id) });
+          }
+          return yield* getBookLine(input.id);
+        },
+      );
 
       /** Recompute a PO's status from its lines. */
       const refreshStatus = (poNo: number) =>
@@ -1598,6 +1688,9 @@ export class PurchasingRepo extends Context.Service<
       return PurchasingRepo.of({
         listPurchaseOrders,
         listPurchaseOrderLines,
+        getBookLine,
+        setLineAcknowledged,
+        setLineExpectedValue,
         getPurchaseOrder,
         createPurchaseOrder,
         updatePurchaseOrder,

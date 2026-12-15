@@ -38,6 +38,13 @@ export const orderProgresses = ["in_production", "ready", "part_shipped", "shipp
 
 export const purchaseOrderTypes = ["sundry", "board", "stocked_product", "back_to_back"] as const;
 
+export const purchaseOrderCategories = [
+  "raw_material",
+  "out_work",
+  "bought_in",
+  "sundries",
+] as const;
+
 /** The `reference_codes.kind` values. Keep in step with the migration's CHECK list. */
 export const referenceCodeKinds = [
   "rep",

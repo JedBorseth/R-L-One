@@ -1794,19 +1794,20 @@
       "area": "purchasing",
       "plan": "phase-1",
       "rpcs": [
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "setPurchaseOrderLineAcknowledged",
+        "setPurchaseOrderLineExpectedValue"
       ],
       "screens": [
         "apps/web/src/routes/_staff/po-lines.tsx"
       ],
       "gaps": [
-        "The supplier acknowledgement flag (`OrderAckn`) and the unacknowledged-only filter are not supported.",
-        "The expected value per line (`Value`, `poexpvalue`) is not stored.",
         "The supplier invoice number (`InvNo`), invoiced value and \"Inv Comp\" flag per line are not supported (left for later).",
-        "Order-book lines do not return the received value or the linked customer and spec."
+        "The order book itself has no CSV export (`Export`); the Outstanding P/Orders and P/Orders by Supplier reports export PO lines."
       ],
       "e2e": [
-        "apps/e2e/tests/suppliers.spec.ts"
+        "apps/e2e/tests/suppliers.spec.ts",
+        "apps/e2e/tests/order-reports.spec.ts"
       ]
     },
     "PCKt017": {
@@ -2029,16 +2030,16 @@
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "listOrderLines"
+        "listOrderLines",
+        "outstandingOrdersReport"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/order-lines.tsx"
+        "apps/web/src/routes/_staff/order-lines.tsx",
+        "apps/web/src/routes/_staff/reports/outstanding-orders.tsx"
       ],
-      "gaps": [
-        "`listOrderLines` has no part-despatched-only filter (`part_despatched_only`).",
-        "Outstanding lines cannot include each job's routing (`print_routing`).",
-        "Rows have no customer name and the sort is fixed to due date (`order_by_due_date` choice).",
-        "The report cannot be produced as CSV or PDF; there is no report runner (left for later)."
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/order-reports.spec.ts"
       ]
     },
     "SOPp022": {
@@ -2046,15 +2047,16 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
-        "listDespatchableLines"
+        "listDespatchableLines",
+        "outstandingOrdersReport"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/order-lines.tsx"
+        "apps/web/src/routes/_staff/order-lines.tsx",
+        "apps/web/src/routes/_staff/reports/outstanding-orders-by-customer.tsx"
       ],
-      "gaps": [
-        "`listOrderLines` cannot filter a customer code range (`customer` to `customer_to`), only one customer.",
-        "Outstanding lines lack the part's free finished stock, so the 'show free stock' option is not served by the mapped RPC.",
-        "Outstanding orders are not grouped or totalled by customer, and the report cannot be produced as CSV or PDF (left for later)."
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/order-reports.spec.ts"
       ]
     },
     "PCKp036": {
@@ -2072,34 +2074,37 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
-        "listPurchaseOrders"
+        "listPurchaseOrders",
+        "purchaseOrderReport"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
         "apps/web/src/routes/_staff/suppliers/index.tsx",
-        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+        "apps/web/src/routes/_staff/suppliers/$code.tsx",
+        "apps/web/src/routes/_staff/reports/purchase-orders-by-supplier.tsx"
       ],
-      "gaps": [
-        "CSV/PDF report output is not built (left for later)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/order-reports.spec.ts"
       ]
     },
     "PCKp025": {
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "purchaseOrderReport"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/po-lines.tsx"
+        "apps/web/src/routes/_staff/po-lines.tsx",
+        "apps/web/src/routes/_staff/reports/outstanding-purchase-orders.tsx"
       ],
-      "gaps": [
-        "Lines cannot be sorted by order date (the report's sequence option); listPurchaseOrderLines always sorts by due date.",
-        "CSV/PDF report output is not built (left for later)."
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/order-reports.spec.ts"
       ]
     },
     "PCKp018": {

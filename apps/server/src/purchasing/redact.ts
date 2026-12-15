@@ -14,7 +14,12 @@ export const blankLine = (line: PurchaseOrderLine) =>
   new PurchaseOrderLine({ ...line, ...noLinePrices });
 
 export const blankBookLine = (line: PurchaseOrderBookLine) =>
-  new PurchaseOrderBookLine({ ...line, ...noLinePrices });
+  new PurchaseOrderBookLine({
+    ...line,
+    ...noLinePrices,
+    expectedValue: null,
+    receivedValue: null,
+  });
 
 export const blankSummary = (summary: PurchaseOrderSummary) =>
   new PurchaseOrderSummary({ ...summary, totalValue: null });

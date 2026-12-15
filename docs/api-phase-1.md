@@ -221,7 +221,8 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | RPC | What |
 | --- | --- |
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
-| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, due date, outstanding (PO order book, chase list, collection schedule). |
+| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule). Each line carries its acknowledgement, expected and received values, and the customer and spec it is for. |
+| `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header, lines with values and received quantities, receipts. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton), stocked-product and back-to-back POs, numbered by type. |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). |
@@ -394,6 +395,15 @@ it corrects. The screens print and export CSV.
 | `productionReport` | Production Report (`PCKp073`): quantities and setup, run and down hours per day, operator, machine and job operation, with board area. |
 | `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
 | `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
+
+### Order book reports: `OrderReportRpcs`
+
+Every row a report covers, unpaged (up to 5,000). The screens print and export CSV.
+
+| RPC | Report |
+| --- | --- |
+| `outstandingOrdersReport` | Outstanding Orders (`PCKp050`) and Outstanding Orders by Customer (`SOPp022`): open lines with quantity left to despatch, by due and order date range, customer code range and part despatched only, sorted by due or order date, with the customer's name, the part's free finished stock and optionally each job's routing. Values need `prices.view`. |
+| `purchaseOrderReport` | Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`): PO lines over an order or due date range (up to 366 days unless outstanding only), by supplier, type and category, sorted by that date. Values need `costs.view`. |
 
 ### Users and roles: `AccessRpcs`
 
