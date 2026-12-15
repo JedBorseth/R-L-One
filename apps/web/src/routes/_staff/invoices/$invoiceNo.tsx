@@ -4,7 +4,7 @@ import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
-import { lineAdjustments, shipmentFacts } from "@/components/invoices/invoice-meta";
+import { lineAdjustments, linePallets, shipmentFacts } from "@/components/invoices/invoice-meta";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -30,6 +30,9 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
         {l.isCharge && <span className="text-muted-foreground ml-1 text-xs">(charge)</span>}
         {lineAdjustments(l) && (
           <span className="text-muted-foreground ml-1 text-xs">({lineAdjustments(l)})</span>
+        )}
+        {linePallets(l) && (
+          <span className="text-muted-foreground ml-1 text-xs">({linePallets(l)})</span>
         )}
       </span>
     ),
@@ -173,6 +176,11 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ...shipmentFacts(inv),
                 ...(inv.type === "credit_note"
                   ? ([["Goods returned", inv.returnGoods ? "Yes" : "No"]] as const)
+                  : []),
+                ...(inv.type === "manual_invoice"
+                  ? ([
+                      ["Invoice only", inv.invoiceOnly ? "Yes" : "No: stock issued from pallets"],
+                    ] as const)
                   : []),
                 ["Created", dateTime(inv.createdAt)],
               ]}

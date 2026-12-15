@@ -316,4 +316,23 @@ test("cancelling or amending an order line offers to change its board PO", async
     poNo: cancelPo!.poNo,
   });
   expect(afterCancel.status).toBe("cancelled");
+
+  // Untick it: the line is cancelled and its board stays on order, to come in as free stock.
+  const kept = await newJob(request, supplierMaterialId);
+  const [keptPo] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+    lines: [{ worksOrderNo: kept.woNo, supplierCode: supplier.code, quantity: 350 }],
+  });
+  await page.goto(`/orders/${kept.orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Cancel line…" }).click();
+  dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
+  await dialog
+    .getByRole("checkbox", { name: new RegExp(`Also cancel board PO ${keptPo!.poNo} line 1`) })
+    .uncheck();
+  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
+  const afterKeep = await rpc<{ status: string }>(request, "getPurchaseOrder", {
+    poNo: keptPo!.poNo,
+  });
+  expect(afterKeep.status).not.toBe("cancelled");
 });

@@ -88,10 +88,13 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   BackToBackLineRefused: (e) => `Line ${e.line}: ${sentence(e.message)}`,
   BelowMinimumOrderValue: () =>
     "The line is below the minimum order value. Accept that to enter it anyway.",
+  BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
   InsufficientStock: (e) =>
     `Not enough stock of ${e.partNo}: ${formatNumber(e.requested)} asked for, ${formatNumber(e.available)} available.`,
   OverShipment: (e) =>
-    `Line ${e.orderNo}/${e.lineNo} can ship at most ${formatNumber(e.allowed)} more: the order quantity plus the ${formatNumber(e.overUnderPct)}% over/under allowance. ${formatNumber(e.requested)} is too many.`,
+    e.overUnderPct === 0
+      ? `Line ${e.orderNo}/${e.lineNo} can ship at most ${formatNumber(e.allowed)} more: the customer takes exactly the quantity ordered. ${formatNumber(e.requested)} is too many.`
+      : `Line ${e.orderNo}/${e.lineNo} can ship at most ${formatNumber(e.allowed)} more: the order quantity plus the ${formatNumber(e.overUnderPct)}% over/under allowance. ${formatNumber(e.requested)} is too many.`,
   OverReceiptRefused: (e) =>
     `Line ${e.lineNo} can take at most ${formatNumber(Math.max(0, e.maxQuantity - e.alreadyReceived))} more: the ${formatNumber(e.ordered)} ordered plus the supplier's ${formatNumber(e.tolerancePct)}% tolerance. Receive less, or change the order first.`,
   NotLatestSpecVersion: (e) =>

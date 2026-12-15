@@ -61,6 +61,8 @@ export interface SpecListQuery {
   readonly search?: string;
   readonly archived?: boolean;
   readonly stockedOnly?: boolean;
+  /** Staff email of whoever created the spec. */
+  readonly createdBy?: string;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -558,6 +560,10 @@ export class SpecRepo extends Context.Service<
             : sql`s.customer_code = ${query.customerCode}`,
           query.status === undefined ? sql`true` : sql`v.status = ${query.status}`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
+          query.createdBy === undefined
+            ? sql`true`
+            : sql`s.created_by IN (SELECT u.id FROM auth_user u
+                                   WHERE lower(u.email) = ${query.createdBy.toLowerCase()})`,
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}

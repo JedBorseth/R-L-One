@@ -126,3 +126,38 @@ test("an order from a quote names our quote on the acknowledgement", async ({ pa
   await expect(doc).toContainText(quote.reference);
   await expect(doc).toContainText(`PO-${code}`);
 });
+
+test("prints acknowledgements for a range of orders and marks them all sent", async ({
+  page,
+  request,
+}) => {
+  const first = await newOrder(request);
+  const second = await newOrder(request);
+  const [low, high] = [first.orderNo, second.orderNo].sort((a, b) => a - b) as [number, number];
+  await stubPrint(page);
+
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "Print acknowledgements" }).click();
+  await expect(page).toHaveURL(/\/orders\/acknowledgements$/);
+  await page.getByLabel("From order no.").fill(String(low));
+  await page.getByLabel("To order no.").fill(String(high));
+  await page.getByRole("button", { name: "Show acknowledgements" }).click();
+  await expect(page).toHaveURL(new RegExp(`fromNo=${low}.*toNo=${high}`));
+
+  // Other agents' orders may fall between the two; ours are both there.
+  await expect(page.getByRole("article", { name: `Order acknowledgement ${low}` })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole("article", { name: `Order acknowledgement ${high}` })).toBeVisible();
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  expect(await printCount(page)).toBe(1);
+  await page.getByRole("button", { name: "Mark all sent" }).click();
+  await expect(page.getByText(/^\d+ acknowledgements marked sent$/)).toBeVisible();
+
+  // Only those awaiting: none of ours is left.
+  await page.getByLabel("Only those not sent yet, or changed since").check();
+  await page.getByRole("button", { name: "Show acknowledgements" }).click();
+  await expect(page).toHaveURL(/awaiting=true/);
+  await expect(page.getByRole("article", { name: `Order acknowledgement ${low}` })).toHaveCount(0);
+  await expect(page.getByRole("article", { name: `Order acknowledgement ${high}` })).toHaveCount(0);
+});

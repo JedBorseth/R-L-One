@@ -12,6 +12,7 @@ import {
   CalendarPlusIcon,
   CircleDollarSignIcon,
   PlusIcon,
+  PrinterIcon,
   ShoppingCartIcon,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -141,14 +142,24 @@ function OrdersPage() {
         title="Sales orders"
         description="The order book: every customer order, what it is worth and what is left to ship."
         actions={
-          canCall("enterSalesOrder") && (
-            <Button size="sm" asChild>
-              <Link to="/orders/new">
-                <PlusIcon />
-                New order
-              </Link>
-            </Button>
-          )
+          <>
+            {canCall("listOrderAcknowledgements") && (
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/orders/acknowledgements">
+                  <PrinterIcon />
+                  Print acknowledgements
+                </Link>
+              </Button>
+            )}
+            {canCall("enterSalesOrder") && (
+              <Button size="sm" asChild>
+                <Link to="/orders/new">
+                  <PlusIcon />
+                  New order
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <ClientOnly fallback={<StatsSkeleton />}>

@@ -391,6 +391,207 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
       }),
     );
 
+    it.effect(
+      "a manual invoice that is not invoice-only issues stock, and a void puts it back",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const client = yield* RpcTest.makeClient(InvoiceRpcs);
+          const ledger = yield* StockLedger;
+          const { customerCode } = yield* customer();
+          const { partId } = yield* order(customerCode);
+          const stockOf = (palletId: number) =>
+            sql<{ quantity: number }>`
+            SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${palletId}
+          `.pipe(Effect.map((rows) => rows[0]!.quantity));
+          const receive = (quantity: number) =>
+            ledger
+              .receive({
+                type: "production_receipt",
+                partId,
+                quantity,
+                unitCost: 1,
+                reference: "ZZ",
+              })
+              .pipe(Effect.orDie);
+          const older = yield* receive(300);
+          const newer = yield* receive(300);
+
+          // Invoice-only (the default) leaves stock alone.
+          const billOnly = yield* client.createManualInvoice({
+            customerCode,
+            lines: [{ description: "", partId, quantity: 500 }],
+          });
+          expect(billOnly.invoiceOnly).toBe(true);
+          expect(billOnly.lines[0]!.pallets).toEqual([]);
+          expect(yield* stockOf(older)).toBe(300);
+
+          // Not invoice-only: 500 comes off the oldest pallets first.
+          const shipped = yield* client.createManualInvoice({
+            customerCode,
+            invoiceOnly: false,
+            lines: [{ description: "", partId, quantity: 500 }],
+          });
+          expect(shipped.invoiceOnly).toBe(false);
+          expect(shipped.lines[0]!.pallets).toEqual([
+            { palletId: older, quantity: 300 },
+            { palletId: newer, quantity: 200 },
+          ]);
+          expect(yield* stockOf(older)).toBe(0);
+          expect(yield* stockOf(newer)).toBe(100);
+          const [movement] = yield* sql<{ type: string; reference: string }>`
+          SELECT type, reference FROM stock_movements
+          WHERE pallet_id = ${newer} ORDER BY id DESC LIMIT 1
+        `;
+          expect(movement).toEqual({
+            type: "despatch_issue",
+            reference: `Manual invoice ${shipped.invoiceNo}`,
+          });
+
+          // More than the free stock is refused, and so is a pallet given for a job.
+          const short = yield* client
+            .createManualInvoice({
+              customerCode,
+              invoiceOnly: false,
+              lines: [{ description: "", partId, quantity: 500, price: 1 }],
+            })
+            .pipe(Effect.flip);
+          expect(short).toMatchObject({
+            _tag: "InsufficientStock",
+            requested: 500,
+            available: 100,
+          });
+          const wrongSum = yield* client
+            .createManualInvoice({
+              customerCode,
+              invoiceOnly: false,
+              lines: [
+                {
+                  description: "",
+                  partId,
+                  quantity: 50,
+                  price: 1,
+                  costPrice: 1,
+                  pallets: [{ palletId: newer, quantity: 40 }],
+                },
+              ],
+            })
+            .pipe(Effect.flip);
+          expect(wrongSum._tag).toBe("ValidationFailed");
+
+          // Named pallets: 40 off the newer one.
+          const named = yield* client.createManualInvoice({
+            customerCode,
+            invoiceOnly: false,
+            lines: [
+              {
+                description: "",
+                partId,
+                quantity: 40,
+                price: 1,
+                costPrice: 1,
+                pallets: [{ palletId: newer, quantity: 40 }],
+              },
+            ],
+          });
+          expect(named.lines[0]!.pallets).toEqual([{ palletId: newer, quantity: 40 }]);
+          expect(yield* stockOf(newer)).toBe(60);
+
+          // Voiding the pending invoice puts the stock back on its pallets.
+          yield* client.voidInvoice({ invoiceNo: shipped.invoiceNo, reason: "ZZ test" });
+          expect(yield* stockOf(older)).toBe(300);
+          expect(yield* stockOf(newer)).toBe(260);
+        }),
+    );
+
+    it.effect("a credit note that returns goods puts them on a new pallet", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* RpcTest.makeClient(InvoiceRpcs);
+        const { customerCode } = yield* customer();
+        const { partId } = yield* order(customerCode);
+        const invoice = yield* client.createManualInvoice({
+          customerCode,
+          lines: [
+            { description: "", partId, quantity: 500 },
+            { description: "ZZ setup", quantity: 1, price: 50 },
+          ],
+        });
+        yield* client.issueInvoices({ invoiceNos: [invoice.invoiceNo] });
+        const [partLine, setupLine] = invoice.lines;
+
+        // Without 'Return Goods' nothing comes back, and a location needs it.
+        const kept = yield* client.createCreditNote({
+          invoiceNo: invoice.invoiceNo,
+          narrative: "ZZ damaged, scrapped",
+          lines: [{ invoiceLineId: partLine!.id, quantity: 10 }],
+        });
+        expect(kept.lines[0]!.pallets).toEqual([]);
+        const noReturn = yield* client
+          .createCreditNote({
+            invoiceNo: invoice.invoiceNo,
+            narrative: "ZZ",
+            returnLocationCode: "WHSE",
+            lines: [{ invoiceLineId: partLine!.id, quantity: 10 }],
+          })
+          .pipe(Effect.flip);
+        expect(noReturn._tag).toBe("ValidationFailed");
+
+        // Returned: 100 back on a new pallet at the line's cost; the setup line returns nothing.
+        const credit = yield* client.createCreditNote({
+          invoiceNo: invoice.invoiceNo,
+          narrative: "ZZ returned",
+          returnGoods: true,
+          lines: [
+            { invoiceLineId: partLine!.id, quantity: 100 },
+            { invoiceLineId: setupLine!.id, quantity: 1 },
+          ],
+        });
+        expect(credit.returnGoods).toBe(true);
+        const [returned] = credit.lines[0]!.pallets;
+        expect(returned).toMatchObject({ quantity: 100 });
+        expect(credit.lines[1]!.pallets).toEqual([]);
+        const [pallet] = yield* sql<{
+          partId: number;
+          quantity: number;
+          unitCost: number;
+          locationCode: string;
+        }>`
+          SELECT part_id AS "partId", quantity::float8 AS quantity,
+                 unit_cost::float8 AS "unitCost", location_code AS "locationCode"
+          FROM pallets WHERE id = ${returned!.palletId}
+        `;
+        expect(pallet).toEqual({ partId, quantity: 100, unitCost: 1.3, locationCode: "WHSE" });
+
+        // Some of it has gone again: the credit note cannot be voided until it is back.
+        yield* (yield* StockLedger)
+          .take({
+            type: "adjustment",
+            palletId: returned!.palletId,
+            quantity: 30,
+            reference: "ZZ",
+          })
+          .pipe(Effect.orDie);
+        const gone = yield* client
+          .voidInvoice({ invoiceNo: credit.invoiceNo, reason: "ZZ" })
+          .pipe(Effect.flip);
+        expect(gone._tag).toBe("InvalidState");
+        yield* (yield* StockLedger)
+          .addToPallet({
+            type: "adjustment",
+            palletId: returned!.palletId,
+            quantity: 30,
+            reference: "ZZ",
+          })
+          .pipe(Effect.orDie);
+        yield* client.voidInvoice({ invoiceNo: credit.invoiceNo, reason: "ZZ" });
+        const [after] = yield* sql<{ quantity: number }>`
+          SELECT quantity::float8 AS quantity FROM pallets WHERE id = ${returned!.palletId}
+        `;
+        expect(after!.quantity).toBe(0);
+      }),
+    );
+
     it.effect("keeps the company details printed on invoices", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(CompanyRpcs);

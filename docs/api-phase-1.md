@@ -83,7 +83,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee. |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction. |
 
 ### Suppliers: `SupplierRpcs`
 
@@ -119,7 +119,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 
 | RPC | What |
 | --- | --- |
-| `listSpecs` | Catalogue by customer, status, text; the approval queue is `status: unapproved`. |
+| `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
 | `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
@@ -148,7 +148,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | RPC | What |
 | --- | --- |
 | `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
-| `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
+| `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. |
@@ -160,11 +160,12 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. Refused below the minimum order value unless accepted. |
 | `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, and whether its works order can follow. |
 | `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. Refused below the minimum order value unless accepted. |
-| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
+| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. Board on order for the job fails with `BoardOnOrder` unless `boardPo` says to cancel the PO lines not yet received (`purchasing.edit`) or keep them as free stock. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
 | `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
+| `listOrderAcknowledgements`, `markOrderAcknowledgementsSent` | The batch run: acknowledgements of up to 100 orders by order number or date range (optionally only those not sent or changed since), and mark them all sent. |
 
 ### Order-status links: `StatusLinkRpcs`, `OrderStatusRpcs`
 
@@ -361,8 +362,8 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `listOrderNotes`, `addOrderNote` | An order's notes, and adding one from the delivery requirements. |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms and the due date they give, each line's order and PO, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
 | `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
-| `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
-| `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
+| `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
+| `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
 | `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |

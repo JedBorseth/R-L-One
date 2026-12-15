@@ -8,7 +8,7 @@ import {
   STAFF_EMAIL_DOMAIN,
   UpdateCrmTaskInput,
 } from "@rl-one/domain";
-import { useRouteContext } from "@tanstack/react-router";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -57,6 +57,8 @@ import {
   customerSpecsAtom,
   updateCrmTaskMutation,
 } from "@/rpc/customers";
+import { lostReasonsAtom } from "@/rpc/quote-workflow";
+import { specsKey } from "@/rpc/specs";
 
 /* -------------------------------------------------------------------------------------------- */
 /* Shared                                                                                       */
@@ -582,8 +584,33 @@ function CompleteCrmTaskDialog({
   );
 }
 
+/**
+ * What else completing a task on an item does (OrderlineBOX's completion actions): set the
+ * item live or dead, or go on to enter an order for it.
+ */
+type ThenAction = "none" | "live" | "dead" | "order";
+
+const thenLabels: Record<ThenAction, string> = {
+  none: "Nothing else",
+  live: "Set the item live",
+  dead: "Set the item dead (lost)",
+  order: "Start an order for the item",
+};
+
 function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onDone: () => void }) {
   const completeTask = useAtomSet(completeCrmTaskMutation, { mode: "promiseExit" });
+  const navigate = useNavigate();
+  const { canCall } = useAccess();
+  const reasons = AsyncResult.getOrElse(useAtomValue(lostReasonsAtom), () => []);
+  const thenOptions: ReadonlyArray<ThenAction> = task.specNo
+    ? [
+        "none",
+        ...(canCall("setSpecStatus") ? (["live", "dead"] as const) : []),
+        ...(canCall("enterSalesOrder") ? (["order"] as const) : []),
+      ]
+    : ["none"];
+  const [then, setThen] = useState<ThenAction>("none");
+  const [lostReason, setLostReason] = useState("");
   const [note, setNote] = useState("");
   const [followUp, setFollowUp] = useState(() =>
     emptyFollowUp({ taskTypeCode: task.taskTypeCode, assignedTo: task.assignedTo ?? "" }),
@@ -598,20 +625,42 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
       setFormError(problem);
       return;
     }
+    if (then === "dead" && !lostReason) {
+      setFormError("Choose why the item was lost");
+      return;
+    }
     setFormError(null);
     setSaving(true);
+    const specStatus = then === "live" || then === "dead" ? then : undefined;
     const exit = await completeTask({
       payload: decodeComplete({
         id: task.id,
         completionNote: note.trim(),
         ...followUpPayload(followUp),
+        ...(specStatus ? { specStatus } : {}),
+        ...(then === "dead" ? { lostReasonCode: lostReason } : {}),
       }),
-      reactivityKeys: refreshKeys(task.customerCode),
+      reactivityKeys: [...refreshKeys(task.customerCode), ...(specStatus ? [specsKey] : [])],
     });
     setSaving(false);
     if (exit._tag === "Success") {
-      toast.success(exit.value.followUp ? "Task completed and follow-up raised" : "Task completed");
+      const done = exit.value;
+      toast.success(
+        [
+          "Task completed",
+          done.followUp ? "follow-up raised" : null,
+          done.specStatus ? `item ${task.specNo} is now ${done.specStatus}` : null,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      );
       onDone();
+      if (then === "order" && task.specNo) {
+        void navigate({
+          to: "/orders/new",
+          search: { customer: task.customerCode, spec: task.specNo },
+        });
+      }
       return;
     }
     setFormError(describeCustomerError(failureOf(exit)));
@@ -637,6 +686,40 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
           onChange={(e) => setNote(e.target.value)}
         />
       </Field>
+      {thenOptions.length > 1 && (
+        <Field>
+          <FieldLabel htmlFor={`${id}-then`}>Then</FieldLabel>
+          <Select value={then} onValueChange={(v) => setThen(v as ThenAction)}>
+            <SelectTrigger id={`${id}-then`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {thenOptions.map((o) => (
+                <SelectItem key={o} value={o}>
+                  {thenLabels[o]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {then === "dead" && (
+        <Field>
+          <FieldLabel htmlFor={`${id}-lost`}>Lost reason</FieldLabel>
+          <Select value={lostReason} onValueChange={setLostReason}>
+            <SelectTrigger id={`${id}-lost`} className="w-full">
+              <SelectValue placeholder="Choose a reason" />
+            </SelectTrigger>
+            <SelectContent>
+              {reasons.map((r) => (
+                <SelectItem key={r.code} value={r.code}>
+                  {r.description || r.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       <FollowUpFields value={followUp} onChange={setFollowUp} />
       {formError && (
         <p role="alert" className="text-destructive text-sm">

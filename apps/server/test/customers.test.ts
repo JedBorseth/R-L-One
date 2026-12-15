@@ -590,6 +590,69 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("completing an item's task can set the item live or dead", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
+      const lost = yield* fixtures.referenceCode("lost_reason", zz("L"));
+      const winning = yield* fixtures.spec(code, { status: "approved" });
+      const losing = yield* fixtures.spec(code, { status: "unapproved" });
+      const task = (specNo?: string) =>
+        client.createCrmTask({
+          customerCode: code,
+          taskTypeCode: taskType,
+          dueOn: date("2027-01-10"),
+          ...(specNo === undefined ? {} : { specNo: specNo as never }),
+        });
+      const statusOf = (specId: number) =>
+        sql<{ status: string; lost: string | null }>`
+          SELECT status, lost_reason_code AS lost FROM spec_versions WHERE spec_id = ${specId}
+        `.pipe(
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      // Live (action E): an approved item goes live with the task.
+      const won = yield* task(winning.specNo);
+      const live = yield* client.completeCrmTask({ id: won.id, specStatus: "live" });
+      expect(live.specStatus).toBe("live");
+      expect(live.completed.completedAt).toBeInstanceOf(Date);
+      expect((yield* statusOf(winning.specId)).status).toBe("live");
+
+      // Dead (action B), with its lost reason.
+      const gone = yield* task(losing.specNo);
+      const dead = yield* client.completeCrmTask({
+        id: gone.id,
+        specStatus: "dead",
+        lostReasonCode: lost,
+      });
+      expect(dead.specStatus).toBe("dead");
+      expect(yield* statusOf(losing.specId)).toEqual({ status: "dead", lost });
+
+      // A refused status change leaves the task open: a dead item cannot go live.
+      const again = yield* task(losing.specNo);
+      const refused = yield* client
+        .completeCrmTask({ id: again.id, specStatus: "live" })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      const [stillOpen] = yield* client.listCrmTasks({ specNo: losing.specNo as never });
+      expect(stillOpen?.id).toBe(again.id);
+
+      // An account task has no item to change; nor does a lost reason fit without dead.
+      const account = yield* task();
+      const noSpec = yield* client
+        .completeCrmTask({ id: account.id, specStatus: "dead" })
+        .pipe(Effect.flip);
+      expect(noSpec._tag).toBe("ValidationFailed");
+      const stray = yield* client
+        .completeCrmTask({ id: account.id, lostReasonCode: lost })
+        .pipe(Effect.flip);
+      expect(stray._tag).toBe("ValidationFailed");
+    }),
+  );
+
   it.effect("logs contacts and derives the last contact, quote and order dates", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

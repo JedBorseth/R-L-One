@@ -76,6 +76,51 @@ export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrder
   },
 ) {}
 
+/**
+ * Order line flags (OrderlineBOX's Exact Qty?, Disposable Pallets? and V on Flats?).
+ * `exactQty`: the customer takes exactly the quantity ordered, so a despatch may not ship
+ * over it by the over/under %. `disposablePallets`: the goods go on one-way pallets.
+ * `vOnFlats`: the print is V on flats. The last two are carried to the job and the BOL.
+ */
+export const OrderLineFlags = {
+  exactQty: Schema.Boolean,
+  disposablePallets: Schema.Boolean,
+  vOnFlats: Schema.Boolean,
+};
+
+/** The flags as optional inputs; each defaults to false on a new line. */
+export const OrderLineFlagsInput = {
+  exactQty: Schema.optionalKey(Schema.Boolean),
+  disposablePallets: Schema.optionalKey(Schema.Boolean),
+  vOnFlats: Schema.optionalKey(Schema.Boolean),
+};
+
+/**
+ * Cancelling an order line whose job has board still to come on a board PO
+ * (`cancelOrderLine` without `boardPo`): say whether to cancel that board or keep it.
+ */
+export class BoardOnOrder extends Schema.TaggedError<BoardOnOrder>()("BoardOnOrder", {
+  worksOrderNo: Schema.Int,
+  lines: Schema.Array(
+    Schema.Struct({
+      poNo: Schema.Int,
+      lineNo: Schema.Int,
+      quantity: Schema.Number,
+      receivedQty: Schema.Number,
+    }),
+  ),
+  message: Schema.String,
+}) {}
+
+/**
+ * What cancelling an order line does to board on order for its job: `cancel` cancels the
+ * board PO lines nothing has been received on (needs `purchasing.edit`), `keep` leaves them
+ * to come in as free stock. Either way a line part received is unlinked from the job, and
+ * board already received for the job is freed.
+ */
+export const CancelLineBoardPo = Schema.Literals(["cancel", "keep"]);
+export type CancelLineBoardPo = typeof CancelLineBoardPo.Type;
+
 // ---------------------------------------------------------------------------------------
 // Outputs
 
@@ -134,6 +179,7 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   /** The break's minimum order value when the line is below it and someone accepted that. */
   belowMinOrderValue: Schema.NullOr(Schema.Number),
   belowMinAcceptedBy: Schema.NullOr(Schema.String),
+  ...OrderLineFlags,
   createdAt: Schema.Date,
 }) {}
 
@@ -409,6 +455,11 @@ export const ListOrderLinesInput = Schema.Struct({
   orderedTo: Schema.optionalKey(IsoDate),
   /** Lines priced at this customer increase, or rolled back from it. */
   priceIncreaseId: Schema.optionalKey(RowId),
+  /**
+   * Converted quotes only (orders by date): lines of an order raised by converting a quote,
+   * and the first order line of an item made from a quote converted without an order.
+   */
+  convertedQuotesOnly: Schema.optionalKey(Schema.Boolean),
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
@@ -440,6 +491,7 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   deliveryRef: Schema.optionalKey(Schema.String),
   /** New orders only; defaults to the spec's delivery address. */
   deliveryAddressId: Schema.optionalKey(RowId),
+  ...OrderLineFlagsInput,
   specialInstructions: Schema.optionalKey(Schema.String),
   /** Defaults to the spec version's description. */
   description: Schema.optionalKey(Schema.String),
@@ -468,6 +520,7 @@ export const AddOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Raise a works order with the spec version's route (default false: sell from stock). */
   createWorksOrder: Schema.optionalKey(Schema.Boolean),
+  ...OrderLineFlagsInput,
   /**
    * A kit: allocate free stock of each component to the kit job before raising component
    * jobs (or proposing purchase orders) for the rest (default true). False makes every
@@ -500,6 +553,7 @@ export const UpdateOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
+  ...OrderLineFlagsInput,
 });
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
 
@@ -565,6 +619,25 @@ export const SetOrderChargesInput = Schema.Struct({
 });
 export type SetOrderChargesInput = typeof SetOrderChargesInput.Type;
 
+/** At most this many acknowledgements in one batch run. */
+export const MAX_ACKNOWLEDGEMENT_BATCH = 100;
+
+/**
+ * A batch of acknowledgements (OrderlineBOX's Order Acknowledgements, `PCKp033`): orders in a
+ * number range and an order date range, lowest number first, cancelled orders left out. Any
+ * bound may be left out but not all. `awaitingOnly` keeps the open orders whose acknowledgement
+ * was never sent or changed since it was. More than `MAX_ACKNOWLEDGEMENT_BATCH` orders is
+ * refused (`ValidationFailed`): narrow it down.
+ */
+export const ListOrderAcknowledgementsInput = Schema.Struct({
+  fromOrderNo: Schema.optionalKey(PositiveInt),
+  toOrderNo: Schema.optionalKey(PositiveInt),
+  fromDate: Schema.optionalKey(IsoDate),
+  toDate: Schema.optionalKey(IsoDate),
+  awaitingOnly: Schema.optionalKey(Schema.Boolean),
+});
+export type ListOrderAcknowledgementsInput = typeof ListOrderAcknowledgementsInput.Type;
+
 // ---------------------------------------------------------------------------------------
 // The group
 
@@ -627,10 +700,15 @@ export class SalesOrderRpcs extends RpcGroup.make(
       BelowMinimumOrderValue,
     ]),
   }),
+  /**
+   * Cancels an open line and its unstarted job. Board still to come for the job is refused
+   * with `BoardOnOrder` unless `boardPo` says what to do with it; `cancel` needs
+   * `purchasing.edit` (`Forbidden`).
+   */
   Rpc.make("cancelOrderLine", {
-    payload: { lineId: RowId },
+    payload: { lineId: RowId, boardPo: Schema.optionalKey(CancelLineBoardPo) },
     success: SalesOrderLine,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([Forbidden, NotFound, InvalidState, BoardOnOrder]),
   }),
   Rpc.make("rollBackOrderLinePrices", {
     payload: RollBackOrderLinePricesInput,
@@ -651,6 +729,22 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("markOrderAcknowledgementSent", {
     payload: { orderNo: PositiveInt },
     success: OrderAcknowledgement,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The acknowledgements of a range of orders, to print in one run. */
+  Rpc.make("listOrderAcknowledgements", {
+    payload: ListOrderAcknowledgementsInput,
+    success: Schema.Array(OrderAcknowledgement),
+    error: ValidationFailed,
+  }),
+  /** Marks a batch of acknowledgements sent at once; all or none. */
+  Rpc.make("markOrderAcknowledgementsSent", {
+    payload: {
+      orderNos: Schema.NonEmptyArray(PositiveInt).pipe(
+        Schema.check(Schema.isMaxLength(MAX_ACKNOWLEDGEMENT_BATCH)),
+      ),
+    },
+    success: Schema.Array(OrderAcknowledgement),
     error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}

@@ -100,7 +100,8 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
           const orderNo = yield* amendments.amend(input);
           return yield* Effect.orDie(orders.get(orderNo));
         }).pipe(visible(redactOrder)),
-      cancelOrderLine: ({ lineId }) => orders.cancelLine(lineId).pipe(visible(redactOrderLine)),
+      cancelOrderLine: ({ lineId, boardPo }) =>
+        orders.cancelLine(lineId, boardPo).pipe(visible(redactOrderLine)),
       rollBackOrderLinePrices: (input) =>
         orders.rollBackPrices(input).pipe(visible(each(redactOrderLine))),
       setOrderCharges: (input) => orders.setCharges(input).pipe(visible(each(redactCharge))),
@@ -108,6 +109,10 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
         acknowledgements.get(orderNo).pipe(visible(redactAcknowledgement)),
       markOrderAcknowledgementSent: ({ orderNo }) =>
         acknowledgements.markSent(orderNo).pipe(visible(redactAcknowledgement)),
+      listOrderAcknowledgements: (input) =>
+        acknowledgements.list(input).pipe(visible(each(redactAcknowledgement))),
+      markOrderAcknowledgementsSent: ({ orderNos }) =>
+        acknowledgements.markAllSent(orderNos).pipe(visible(each(redactAcknowledgement))),
     };
   }),
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));

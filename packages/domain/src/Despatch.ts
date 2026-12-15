@@ -82,7 +82,7 @@ export const DespatchableLine = Schema.Struct({
    * its quantity plus the over/under allowance (`overUnderPct`, from the quoting settings).
    */
   maxQuantity: Schema.Number,
-  /** How far over the order quantity a line may ship, in percent. */
+  /** How far over the order quantity a line may ship, in percent: 0 for an exact-quantity line. */
   overUnderPct: Schema.Number,
   /** The delivery address's post code, else the account's ("" for staff without `contacts.view`). */
   postcode: Schema.String,
@@ -97,6 +97,8 @@ export const DespatchableLine = Schema.Struct({
   outstandingValue: Schema.NullOr(Schema.Number),
   /** How many notes the line's order has (`addOrderNote`). */
   orderNoteCount: Schema.Int,
+  /** The customer takes exactly the quantity ordered (the order line's Exact Qty?). */
+  exactQty: Schema.Boolean,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -222,6 +224,8 @@ export const DespatchLine = Schema.Struct({
   callOff: Schema.NullOr(
     Schema.Struct({ id: RowId, seq: Schema.Int, dueOn: IsoDate, reference: Schema.String }),
   ),
+  /** The order line's Disposable Pallets?: the goods go on one-way pallets. */
+  disposablePallets: Schema.Boolean,
   pallets: Schema.Array(DespatchPallet),
   /** How many pallets the line went on; null when not recorded. */
   palletCount: Schema.NullOr(Schema.Int),

@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  InsufficientStock,
   InvalidState,
   IsoDate,
   NonNegative,
@@ -32,6 +33,13 @@ export type InvoiceType = typeof InvoiceType.Type;
 
 export const InvoiceStatus = Schema.Literals(["pending", "issued", "posted", "void"]);
 export type InvoiceStatus = typeof InvoiceStatus.Type;
+
+/** Stock a manual invoice line issued from a pallet, or a credit note line put back on one. */
+export const InvoiceLinePallet = Schema.Struct({
+  palletId: RowId,
+  quantity: Schema.Number,
+});
+export type InvoiceLinePallet = typeof InvoiceLinePallet.Type;
 
 /**
  * One line of an invoice or credit note. Money on credit notes is positive; the type gives
@@ -75,6 +83,11 @@ export const InvoiceLine = Schema.Struct({
    * rather than returning quantity, so it leaves the quantity left to credit alone.
    */
   priceCredit: Schema.Boolean,
+  /**
+   * The pallets the line moved stock on: a manual invoice that is not invoice-only issues
+   * from them, a credit note that returns goods puts them on a new pallet. Empty otherwise.
+   */
+  pallets: Schema.Array(InvoiceLinePallet),
 });
 export type InvoiceLine = typeof InvoiceLine.Type;
 
@@ -156,8 +169,16 @@ export const InvoiceDetail = Schema.Struct({
   priceUnits: Schema.Array(InvoicePriceUnit),
   deliveryAddressId: Schema.NullOr(RowId),
   narrative: Schema.String,
-  /** Credit notes: whether the goods come back (recorded only in Phase 1). */
+  /**
+   * Credit notes: whether the goods come back. They go back on a new pallet per part line
+   * (PCKt013 'Return Goods'); the lines' `pallets` name them.
+   */
   returnGoods: Schema.Boolean,
+  /**
+   * Manual invoices: true when the invoice only bills (PCKt007 'Invoice Only?'); false when it
+   * also issued its parts' stock from pallets. True on every other kind of invoice.
+   */
+  invoiceOnly: Schema.Boolean,
   /** The despatch's haulier, or the one typed on a manual invoice. */
   haulier: Schema.String,
   /** Manual invoices: the delivery note number typed with it (PCKt007 'Note No'). */
@@ -222,6 +243,15 @@ export const ManualInvoiceLineInput = Schema.Struct({
   costPrice: Schema.optionalKey(NonNegative),
   plussagePct: Schema.optionalKey(NonNegative),
   discountPct: Schema.optionalKey(Percent),
+  /**
+   * Not invoice-only: the free pallets of the line's part to issue from, adding up to the
+   * quantity. Omit to issue from the part's free pallets, oldest first.
+   */
+  pallets: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ palletId: RowId, quantity: Positive })).check(
+      Schema.isMinLength(1),
+    ),
+  ),
 });
 export type ManualInvoiceLineInput = typeof ManualInvoiceLineInput.Type;
 
@@ -237,6 +267,11 @@ export const CreateManualInvoicePayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String),
   /** The delivery note number the goods went on ('Note No'). */
   noteNo: Schema.optionalKey(Schema.String),
+  /**
+   * PCKt007 'Invoice Only?', true by default. False also despatches: every line with a part
+   * issues its quantity from the part's free pallets (stock not allocated to a job).
+   */
+  invoiceOnly: Schema.optionalKey(Schema.Boolean),
   lines: Schema.Array(ManualInvoiceLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateManualInvoicePayload = typeof CreateManualInvoicePayload.Type;
@@ -259,7 +294,13 @@ export const CreateCreditNotePayload = Schema.Struct({
   narrative: Schema.String,
   /** Defaults to today. */
   creditDate: Schema.optionalKey(IsoDate),
+  /**
+   * 'Return Goods': each line returning a part's quantity (not a price credit or a charge)
+   * puts it back on a new pallet, at the line's cost.
+   */
   returnGoods: Schema.optionalKey(Schema.Boolean),
+  /** Where returned goods go; defaults to the warehouse (WHSE). */
+  returnLocationCode: Schema.optionalKey(Code),
   /** The credit note's own reference ('creditref'). */
   creditRef: Schema.optionalKey(Schema.String),
   /** Defaults to the credited invoice's PO. */
@@ -350,12 +391,12 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("createManualInvoice", {
     payload: CreateManualInvoicePayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed, InsufficientStock]),
   }),
   Rpc.make("createCreditNote", {
     payload: CreateCreditNotePayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   /** Issue pending invoices: they become final (sent to the customer). */
   Rpc.make("issueInvoices", {

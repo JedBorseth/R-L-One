@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { createCreditNoteMutation, creditedQuantitiesAtom, invoicesKey } from "@/rpc/invoices";
+import { stockKey } from "@/rpc/stock";
 import { typeMeta } from "./invoice-meta";
 
 /** Quantities and money are kept to two decimals, as the server does. */
@@ -171,7 +172,7 @@ function CreditNoteBody({
               : [];
           }),
         },
-        reactivityKeys: [invoicesKey],
+        reactivityKeys: value.returnGoods ? [invoicesKey, stockKey] : [invoicesKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Credit note ${exit.value.invoiceNo} raised`, {
@@ -381,7 +382,8 @@ function CreditNoteBody({
               <div className="grid gap-0.5">
                 <Label htmlFor="credit-return-goods">Goods are coming back</Label>
                 <p className="text-muted-foreground text-xs">
-                  Shown on the credit note as goods returned.
+                  Each item credited goes back in stock on a new pallet in the warehouse, at its
+                  cost. Price credits and charges return nothing.
                 </p>
               </div>
             </div>
