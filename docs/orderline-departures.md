@@ -612,6 +612,40 @@ As in rl-erp, setup and idle time on a staffed day are not counted against avail
 performance. `productionDowntime`, `productionWaste`, `productionOee` in
 `packages/domain/src/ProductionReport.ts`; `machineOee` in `ProductionReportRepo`.
 
+## Morning numbers on the dashboard
+
+**OrderlineBOX** has no home screen of figures.
+
+**RL One**'s dashboard shows the owner's morning numbers under the work queues, as rl-erp's
+home screen does, each linking to the list or report behind it:
+
+- **On-time shipping**, this week and this month: deliveries whose latest despatch fell in the
+  period, on or before their due date. A delivery is an order line, or an instalment of a line
+  called off in instalments (rl-erp counts jobs against the job's due date; RL One's due dates
+  are on the order line and its call-offs). Cancelled despatch notes are left out.
+- **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
+  the machine with the most down hours, from the Downtime report.
+- **Quotes won** this week and this month: quotes marked won (the customer accepted) on those
+  days, valued at each quote's largest break as the quote pipeline values it (rl-erp takes the
+  first break).
+- **Efficiency**, last seven days: standard hours over hours booked on the job steps finished
+  in that time (a step counts on the day of its last booking). A step's standard is its setup
+  plus its planned quantity at its run speed, where rl-erp uses the step's estimated hours.
+- **Revenue per labour hour**, month to date: issued and posted invoices less credit notes, over
+  the setup, run and down hours booked, against a target an admin sets on Setup > Company
+  (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour
+  time, so a crew's hours count once.
+
+Everyone who sees production gets downtime and efficiency (operators included, as in rl-erp);
+on-time shipping needs `despatch.view`; quotes won, revenue per labour hour and its target need
+`prices.view`, so the shop floor, production, purchasing and read-only roles never get them.
+
+Why: the owner named these morning numbers in rl-erp (sales, on-time %, downtime, approved
+quotes, efficiency, and a revenue-per-labour-hour target); RL One follows rl-erp's decisions.
+Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summary.ts`),
+`MorningNumbersRepo`, `components/dashboard/morning-numbers.tsx`; migration
+`*_revenue_target.sql`.
+
 ## Job board is proposed, then confirmed
 
 **OrderlineBOX** raises job board with the sales order: the Create Order screen's board section

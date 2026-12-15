@@ -338,7 +338,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
-| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
 
@@ -409,6 +409,7 @@ the counts stay.
 | RPC | What |
 | --- | --- |
 | `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
+| `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |

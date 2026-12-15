@@ -141,6 +141,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   orderBookSummary: "orders.view",
   // Its job and order figures are left out for staff without production.view / orders.view.
   dashboardSummary: "orders.view",
+  // On-time shipping is null without `despatch.view`, quotes won and revenue without
+  // `prices.view`.
+  morningNumbers: "production.view",
   listOrderLines: "orders.view",
   getSalesOrder: "orders.view",
   // Amending a line: quantity and due date are order entry; re-pricing or typing a price

@@ -1,7 +1,9 @@
 import type { IsoDate } from "@rl-one/domain";
 import { despatchKey } from "@/rpc/despatch";
+import { companyKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { quotesKey } from "@/rpc/quotes";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
@@ -33,3 +35,11 @@ export const dashboardMinimumStockAtom = RlOneClient.query(
   {},
   { reactivityKeys: [stockKey] },
 );
+
+/** The owner's morning numbers: despatches, bookings, quotes and invoices move them. */
+export const morningNumbersQuery = (today: string) =>
+  RlOneClient.query(
+    "morningNumbers",
+    { asOf: today as IsoDate },
+    { reactivityKeys: [productionKey, despatchKey, invoicesKey, quotesKey, companyKey] },
+  );

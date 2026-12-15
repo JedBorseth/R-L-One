@@ -863,7 +863,8 @@
         "orderBookSummary",
         "dashboardSummary",
         "workQueues",
-        "globalSearch"
+        "globalSearch",
+        "morningNumbers"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -877,7 +878,8 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/global-search.spec.ts"
+        "apps/e2e/tests/global-search.spec.ts",
+        "apps/e2e/tests/morning-numbers.spec.ts"
       ]
     },
     "PCKe005": {

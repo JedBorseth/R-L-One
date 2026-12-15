@@ -40,6 +40,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { ColumnChart, RankChart, Sparkline, TrendChart } from "@/components/charts/charts";
+import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
 import { WorkQueuesPanel } from "@/components/dashboard/work-queues";
 import {
   DataTable,
@@ -239,6 +240,7 @@ function DashboardBody() {
         </Panel>
       )}
       <WorkQueuesPanel today={today} />
+      <MorningNumbersSection today={today} allowed={canCall("morningNumbers")} />
       {daily !== null && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel title="Late" description="Open jobs and order lines past their due date">

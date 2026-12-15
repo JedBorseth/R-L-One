@@ -35,7 +35,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 5 | Delivery addresses have no Short Name (`shortname`, 12) field. |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 8 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
 | `PCKe008d` | My CRM | `phase-1` | `e2e` | 9 | Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
