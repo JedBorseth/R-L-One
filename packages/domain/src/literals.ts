@@ -26,6 +26,9 @@ export const machineCapabilities = [
   "assembler",
   "stripper",
   "hand_work",
+  "slit_scorer",
+  /** Feeds a sheet with the flutes either way (turned), not only one way. */
+  "flute_feed_either",
 ] as const;
 
 /** Work done by hand, by a crew: an operation on such a work centre is booked by crew. */

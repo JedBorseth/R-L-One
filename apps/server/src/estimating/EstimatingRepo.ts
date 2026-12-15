@@ -1,6 +1,10 @@
 import {
   AlreadyExists,
+  ApplyMachineStandardsResult,
   CalendarDay,
+  type CalendarDayClass,
+  CalendarRangeResult,
+  CopyMachineCalendarResult,
   type CreateMachineInput,
   type CreateMaterialInput,
   type CreateStyleInput,
@@ -11,6 +15,7 @@ import {
   type MachineCapability,
   Material,
   NotFound,
+  type SetCalendarDaysInput,
   Style,
   StyleComponent,
   type StyleComponentInput,
@@ -53,6 +58,7 @@ export interface CalendarDayInput {
   readonly day: IsoDate;
   readonly hours: number;
   readonly catchUp?: boolean;
+  readonly dayClass?: CalendarDayClass;
   readonly note?: string;
 }
 
@@ -139,7 +145,51 @@ const machineColumns = {
   maxSheetWidth16ths: "max_sheet_width_16ths",
   minSheetLength16ths: "min_sheet_length_16ths",
   maxSheetLength16ths: "max_sheet_length_16ths",
+  minPanel16ths: "min_panel_16ths",
+  maxPanel16ths: "max_panel_16ths",
+  minChop16ths: "min_chop_16ths",
+  maxChop16ths: "max_chop_16ths",
+  deckleTrim16ths: "deckle_trim_16ths",
+  chopTrim16ths: "chop_trim_16ths",
+  extraOperators: "extra_operators",
+  extraOperatorsWidth16ths: "extra_operators_width_16ths",
+  extraOperatorsLength16ths: "extra_operators_length_16ths",
+  dayStart: "day_start",
+  maxTools: "max_tools",
+  maxKnives: "max_knives",
+  maxReverseTools: "max_reverse_tools",
+  minBoardFt2: "min_board_ft2",
+  maxOrderQty: "max_order_qty",
 };
+
+/**
+ * A job's board sheet from its spec version `v`, sixteenths, as production works it out
+ * (`SHEET_COLUMNS` in production/rows.ts): the sheet ordered, else the stock sheet, else the
+ * blank times the number out plus trim.
+ */
+const JOB_SHEET_COLUMNS = `
+  CASE WHEN v.sheet_deckle_16ths > 0 AND v.sheet_chop_16ths > 0 THEN v.sheet_deckle_16ths
+       ELSE coalesce((SELECT sbp.deckle_16ths FROM parts sbp WHERE sbp.id = v.stock_board_part_id),
+                     CASE WHEN v.blank_width_16ths > 0
+                          THEN v.blank_width_16ths * v.number_out_deckle + v.trim_deckle_16ths END)
+  END AS "sheetWidth16ths",
+  CASE WHEN v.sheet_deckle_16ths > 0 AND v.sheet_chop_16ths > 0 THEN v.sheet_chop_16ths
+       ELSE coalesce((SELECT sbp.chop_16ths FROM parts sbp WHERE sbp.id = v.stock_board_part_id),
+                     CASE WHEN v.blank_length_16ths > 0
+                          THEN v.blank_length_16ths * v.number_out_chop + v.trim_chop_16ths END)
+  END AS "sheetLength16ths"`;
+
+/** The most days `setCalendarDays` and `clearCalendarDays` cover at once. */
+const MAX_RANGE_DAYS = 366;
+
+const isoAddDays = (day: string, days: number): string => {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+const rangeDays = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 type Errors = NotFound | UnknownReference | ValidationFailed;
 
@@ -214,6 +264,22 @@ export class EstimatingRepo extends Context.Service<
       input: CalendarDayInput,
     ) => Effect.Effect<CalendarDay, NotFound | ValidationFailed>;
     readonly deleteCalendarDay: (id: number) => Effect.Effect<void, NotFound>;
+    readonly setCalendarDays: (
+      input: SetCalendarDaysInput,
+    ) => Effect.Effect<CalendarRangeResult, NotFound | ValidationFailed>;
+    readonly clearCalendarDays: (input: {
+      readonly machineCode?: string;
+      readonly from: IsoDate;
+      readonly to: IsoDate;
+    }) => Effect.Effect<CalendarRangeResult, NotFound | ValidationFailed>;
+    readonly copyMachineCalendar: (input: {
+      readonly machineCode: string;
+      readonly from?: IsoDate;
+      readonly includeWorkingWeek?: boolean;
+    }) => Effect.Effect<CopyMachineCalendarResult, NotFound>;
+    readonly applyMachineStandards: (
+      code: string,
+    ) => Effect.Effect<ApplyMachineStandardsResult, NotFound>;
   }
 >()("rl-one/estimating/EstimatingRepo") {
   static readonly layer = Layer.effect(
@@ -730,7 +796,16 @@ export class EstimatingRepo extends Context.Service<
                min_sheet_width_16ths AS "minSheetWidth16ths",
                max_sheet_width_16ths AS "maxSheetWidth16ths",
                min_sheet_length_16ths AS "minSheetLength16ths",
-               max_sheet_length_16ths AS "maxSheetLength16ths"
+               max_sheet_length_16ths AS "maxSheetLength16ths",
+               min_panel_16ths AS "minPanel16ths", max_panel_16ths AS "maxPanel16ths",
+               min_chop_16ths AS "minChop16ths", max_chop_16ths AS "maxChop16ths",
+               deckle_trim_16ths AS "deckleTrim16ths", chop_trim_16ths AS "chopTrim16ths",
+               extra_operators AS "extraOperators",
+               extra_operators_width_16ths AS "extraOperatorsWidth16ths",
+               extra_operators_length_16ths AS "extraOperatorsLength16ths",
+               day_start AS "dayStart", max_tools AS "maxTools", max_knives AS "maxKnives",
+               max_reverse_tools AS "maxReverseTools", min_board_ft2::float8 AS "minBoardFt2",
+               max_order_qty AS "maxOrderQty"
         FROM machines
       `;
 
@@ -773,13 +848,15 @@ export class EstimatingRepo extends Context.Service<
         const limits: ReadonlyArray<
           readonly [string, number | null | undefined, number | null | undefined]
         > = [
-          ["width", input.minSheetWidth16ths, input.maxSheetWidth16ths],
-          ["length", input.minSheetLength16ths, input.maxSheetLength16ths],
+          ["sheet width", input.minSheetWidth16ths, input.maxSheetWidth16ths],
+          ["sheet length", input.minSheetLength16ths, input.maxSheetLength16ths],
+          ["panel", input.minPanel16ths, input.maxPanel16ths],
+          ["chop", input.minChop16ths, input.maxChop16ths],
         ];
         for (const [name, min, max] of limits) {
           if (min != null && max != null && min > max) {
             return yield* new ValidationFailed({
-              message: `The smallest sheet ${name} is larger than the largest`,
+              message: `The smallest ${name} is larger than the largest`,
             });
           }
         }
@@ -817,7 +894,7 @@ export class EstimatingRepo extends Context.Service<
 
       const calendarSelect = sql`
         SELECT id, machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
-               catch_up AS "catchUp", note
+               catch_up AS "catchUp", day_class AS "dayClass", note
         FROM calendar_days
       `;
 
@@ -841,21 +918,219 @@ export class EstimatingRepo extends Context.Service<
         );
       });
 
-      const setCalendarDay = Effect.fn("EstimatingRepo.setCalendarDay")(function* (
-        input: CalendarDayInput,
-      ) {
-        if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+      /** A day's class from the request, checked against its hours. */
+      const classOf = Effect.fn("EstimatingRepo.classOf")(function* (input: {
+        readonly hours: number;
+        readonly catchUp?: boolean;
+        readonly dayClass?: CalendarDayClass;
+      }) {
         const catchUp = input.catchUp ?? false;
         if (catchUp && input.hours <= 0) {
           return yield* new ValidationFailed({ message: "A catch-up day needs hours" });
         }
+        if (input.dayClass !== undefined && catchUp && input.dayClass !== "catch_up") {
+          return yield* new ValidationFailed({
+            message: `A ${input.dayClass} day cannot also be a catch-up day`,
+          });
+        }
+        const dayClass: CalendarDayClass =
+          input.dayClass ?? (input.hours <= 0 ? "closed" : catchUp ? "catch_up" : "normal");
+        const closed = dayClass === "closed" || dayClass === "holiday";
+        if (closed && input.hours > 0) {
+          return yield* new ValidationFailed({
+            message: `A ${dayClass === "holiday" ? "holiday" : "closed day"} has no hours`,
+          });
+        }
+        if (!closed && input.hours <= 0) {
+          return yield* new ValidationFailed({
+            message: `A ${dayClass === "catch_up" ? "catch-up" : dayClass} day needs hours`,
+          });
+        }
+        return dayClass;
+      });
+
+      /** Checks a date range: in order and at most a year long. */
+      const checkRange = (from: string, to: string) => {
+        const days = rangeDays(from, to);
+        if (days < 0)
+          return Effect.fail(new ValidationFailed({ message: "The range ends before it starts" }));
+        if (days >= MAX_RANGE_DAYS) {
+          return Effect.fail(
+            new ValidationFailed({ message: "Set at most a year (366 days) at once" }),
+          );
+        }
+        return Effect.succeed(days);
+      };
+
+      const setCalendarDays = Effect.fn("EstimatingRepo.setCalendarDays")(function* (
+        input: SetCalendarDaysInput,
+      ) {
+        if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+        const span = yield* checkRange(input.from, input.to);
+        const dayClass = yield* classOf(input);
+        const weekdays = new Set(input.weekdays ?? [1, 2, 3, 4, 5, 6, 7]);
+        const days: Array<string> = [];
+        for (let i = 0; i <= span; i++) {
+          const day = isoAddDays(input.from, i);
+          const dow = new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
+          if (weekdays.has(dow)) days.push(day);
+        }
+        if (days.length === 0) return new CalendarRangeResult({ days: 0 });
         const keepNote = input.note === undefined;
-        const [row] = yield* decodeIds(sql`
-          INSERT INTO calendar_days (machine_code, day, hours, catch_up, note)
-          VALUES (${input.machineCode ?? null}, ${input.day}::date, ${input.hours}, ${catchUp},
-                  ${input.note ?? ""})
+        yield* sql`
+          INSERT INTO calendar_days (machine_code, day, hours, catch_up, day_class, note)
+          SELECT ${input.machineCode ?? null}, d::date, ${input.hours}, ${dayClass === "catch_up"},
+                 ${dayClass}, ${input.note ?? ""}
+          FROM unnest(${days}::text[]) AS d
           ON CONFLICT ((coalesce(machine_code, '')), day) DO UPDATE
             SET hours = EXCLUDED.hours, catch_up = EXCLUDED.catch_up,
+                day_class = EXCLUDED.day_class,
+                note = CASE WHEN ${keepNote} THEN calendar_days.note ELSE EXCLUDED.note END
+        `.pipe(Effect.orDie);
+        return new CalendarRangeResult({ days: days.length });
+      });
+
+      const clearCalendarDays = Effect.fn("EstimatingRepo.clearCalendarDays")(function* (input: {
+        readonly machineCode?: string;
+        readonly from: IsoDate;
+        readonly to: IsoDate;
+      }) {
+        if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+        yield* checkRange(input.from, input.to);
+        const owner =
+          input.machineCode === undefined
+            ? sql`machine_code IS NULL`
+            : sql`machine_code = ${input.machineCode}`;
+        const deleted = yield* decodeIds(sql`
+          DELETE FROM calendar_days
+          WHERE ${owner} AND day BETWEEN ${input.from}::date AND ${input.to}::date
+          RETURNING id
+        `);
+        return new CalendarRangeResult({ days: deleted.length });
+      });
+
+      const copyMachineCalendar = Effect.fn("EstimatingRepo.copyMachineCalendar")(
+        function* (input: {
+          readonly machineCode: string;
+          readonly from?: IsoDate;
+          readonly includeWorkingWeek?: boolean;
+        }) {
+          yield* getMachine(input.machineCode);
+          const from = input.from ?? new Date().toISOString().slice(0, 10);
+          const withWeek = input.includeWorkingWeek ?? true;
+          return yield* transaction(
+            Effect.gen(function* () {
+              const targets = yield* sql<{ code: string }>`
+              SELECT code FROM machines WHERE active AND code <> ${input.machineCode}
+              ORDER BY code
+            `;
+              const codes = targets.map((t) => t.code);
+              const [counts] = yield* sql<{ days: number; weekdays: number }>`
+              SELECT (SELECT count(*) FROM calendar_days
+                      WHERE machine_code = ${input.machineCode} AND day >= ${from}::date)::int AS days,
+                     (SELECT count(*) FROM working_week_days
+                      WHERE machine_code = ${input.machineCode})::int AS weekdays
+            `;
+              if (codes.length > 0) {
+                yield* sql`
+                DELETE FROM calendar_days
+                WHERE machine_code IN ${sql.in(codes)} AND day >= ${from}::date
+              `;
+                yield* sql`
+                INSERT INTO calendar_days (machine_code, day, hours, catch_up, day_class, note)
+                SELECT t.code, c.day, c.hours, c.catch_up, c.day_class, c.note
+                FROM calendar_days c CROSS JOIN unnest(${codes}::text[]) AS t(code)
+                WHERE c.machine_code = ${input.machineCode} AND c.day >= ${from}::date
+              `;
+                if (withWeek) {
+                  yield* sql`DELETE FROM working_week_days WHERE machine_code IN ${sql.in(codes)}`;
+                  yield* sql`
+                  INSERT INTO working_week_days (machine_code, weekday, hours, catch_up)
+                  SELECT t.code, w.weekday, w.hours, w.catch_up
+                  FROM working_week_days w CROSS JOIN unnest(${codes}::text[]) AS t(code)
+                  WHERE w.machine_code = ${input.machineCode}
+                `;
+                }
+              }
+              return new CopyMachineCalendarResult({
+                machines: codes.length,
+                days: counts?.days ?? 0,
+                weekdays: withWeek ? (counts?.weekdays ?? 0) : 0,
+              });
+            }),
+          );
+        },
+      );
+
+      const applyMachineStandards = Effect.fn("EstimatingRepo.applyMachineStandards")(function* (
+        code: string,
+      ) {
+        const machine = yield* getMachine(code);
+        return yield* transaction(
+          Effect.gen(function* () {
+            // Spec routes that can still change: the latest version of a current spec,
+            // pending or unapproved, never ordered (docs/orderline-departures.md, "Spec
+            // versions are frozen").
+            const specOps = yield* sql<{ seq: number }>`
+              UPDATE spec_route_ops r
+              SET setup_minutes = ${machine.setupMinutes}, run_speed = ${machine.runSpeed},
+                  operators = ${machine.operators}
+              FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+              WHERE r.spec_version_id = v.id AND r.machine_code = ${code}
+                AND v.version_no = s.latest_version AND NOT s.archived
+                AND v.status IN ('pending', 'unapproved')
+                AND NOT EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id)
+                AND (r.setup_minutes, r.run_speed, r.operators)
+                    IS DISTINCT FROM (${machine.setupMinutes}, ${machine.runSpeed}::numeric,
+                                      ${machine.operators})
+              RETURNING r.seq
+            `;
+            // Steps of open jobs not yet started, in-house. The crew takes the extra
+            // operators when the job's sheet calls for them.
+            const jobOps = yield* sql<{ id: number }>`
+              UPDATE job_operations o
+              SET setup_minutes = ${machine.setupMinutes}, run_speed = ${machine.runSpeed},
+                  operators = ${machine.operators} + CASE
+                    WHEN ${machine.extraOperators} > 0 AND (
+                      (${machine.extraOperatorsWidth16ths}::int IS NOT NULL
+                        AND j."sheetWidth16ths" > ${machine.extraOperatorsWidth16ths}::int)
+                      OR (${machine.extraOperatorsLength16ths}::int IS NOT NULL
+                        AND j."sheetLength16ths" > ${machine.extraOperatorsLength16ths}::int))
+                    THEN ${machine.extraOperators} ELSE 0 END
+              FROM (
+                SELECT w.wo_no,
+                       ${sql.literal(JOB_SHEET_COLUMNS)}
+                FROM works_orders w
+                JOIN parts p ON p.id = w.part_id
+                LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+                WHERE w.status IN ('open', 'in_progress')
+              ) j
+              WHERE o.wo_no = j.wo_no AND o.machine_code = ${code}
+                AND o.completed_at IS NULL AND o.outside_process_code IS NULL
+                AND NOT EXISTS (SELECT 1 FROM production_bookings b WHERE b.job_operation_id = o.id)
+              RETURNING o.id
+            `;
+            return new ApplyMachineStandardsResult({
+              specRouteOps: specOps.length,
+              jobOperations: jobOps.length,
+            });
+          }),
+        );
+      });
+
+      const setCalendarDay = Effect.fn("EstimatingRepo.setCalendarDay")(function* (
+        input: CalendarDayInput,
+      ) {
+        if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+        const dayClass = yield* classOf(input);
+        const keepNote = input.note === undefined;
+        const [row] = yield* decodeIds(sql`
+          INSERT INTO calendar_days (machine_code, day, hours, catch_up, day_class, note)
+          VALUES (${input.machineCode ?? null}, ${input.day}::date, ${input.hours},
+                  ${dayClass === "catch_up"}, ${dayClass}, ${input.note ?? ""})
+          ON CONFLICT ((coalesce(machine_code, '')), day) DO UPDATE
+            SET hours = EXCLUDED.hours, catch_up = EXCLUDED.catch_up,
+                day_class = EXCLUDED.day_class,
                 note = CASE WHEN ${keepNote} THEN calendar_days.note ELSE EXCLUDED.note END
           RETURNING id
         `);
@@ -875,6 +1150,10 @@ export class EstimatingRepo extends Context.Service<
       });
 
       return EstimatingRepo.of({
+        setCalendarDays,
+        clearCalendarDays,
+        copyMachineCalendar,
+        applyMachineStandards,
         listFlutes,
         upsertFlute,
         listStyles,

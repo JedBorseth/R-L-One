@@ -2,7 +2,7 @@ import { useAtomSet } from "@effect/atom-react";
 import type { CalendarDay, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { PlusIcon } from "lucide-react";
+import { CalendarRangeIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmButton } from "@/components/confirm";
@@ -10,13 +10,14 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
+import { CalendarDayDialog, dayClassLabel } from "@/components/setup/calendar-day-dialog";
+import { CalendarRangeDialog } from "@/components/setup/calendar-range-dialog";
 import { PlanningBufferSection, WorkingWeekSection } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
-import { calendarKey, deleteCalendarDayMutation } from "@/rpc/setup";
+import { calendarKey, copyMachineCalendarMutation, deleteCalendarDayMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 const calendarSearch = searchParams({
@@ -37,7 +38,7 @@ const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
     cell: (d) => (d.machineCode ? <span className="font-mono">{d.machineCode}</span> : "Plant"),
   },
   { header: "Hours", cell: (d) => (d.hours === 0 ? "Closed" : qty(d.hours)), numeric: true },
-  { header: "Kind", cell: (d) => (d.hours === 0 ? "Closed" : d.catchUp ? "Catch-up" : "Normal") },
+  { header: "Kind", cell: (d) => dayClassLabel(d.dayClass) },
   { header: "Note", cell: (d) => text(d.note) },
 ];
 
@@ -63,11 +64,14 @@ function CalendarPage() {
   );
 
   const [dialog, setDialog] = useState<{ day: CalendarDay | null } | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
 
   // Changing the calendar is planning work: it needs production.edit, not setup.edit.
   const access = useAccess();
   const canSet = access.canCall("setCalendarDay");
   const canDelete = access.canCall("deleteCalendarDay");
+  const canSetRange = access.canCall("setCalendarDays");
+  const canCopy = access.canCall("copyMachineCalendar");
   const columns: ReadonlyArray<Column<CalendarDay>> = [
     ...baseColumns,
     ...(canSet || canDelete
@@ -94,14 +98,24 @@ function CalendarPage() {
       title="Production calendar"
       description="The working week, and the days that differ from it: holidays, closed days and overtime, for the plant or one machine."
       actions={
-        canSet && (
-          <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
-            <PlusIcon />
-            Set a day
-          </Button>
-        )
+        <>
+          {canCopy && machineCode && <CopyToAllButton machineCode={machineCode} from={from} />}
+          {canSetRange && (
+            <Button size="sm" variant="outline" className="h-8" onClick={() => setRangeOpen(true)}>
+              <CalendarRangeIcon />
+              Set a range
+            </Button>
+          )}
+          {canSet && (
+            <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
+              <PlusIcon />
+              Set a day
+            </Button>
+          )}
+        </>
       }
     >
+      <CalendarRangeDialog open={rangeOpen} machineCode={machineCode} onOpenChange={setRangeOpen} />
       <CalendarDayDialog
         open={dialog !== null}
         day={dialog?.day ?? null}
@@ -140,6 +154,45 @@ function CalendarPage() {
       </Section>
       <PlanningBufferSection />
     </Page>
+  );
+}
+
+/**
+ * Gives every other active machine this machine's calendar from `from` on: its dated days
+ * and its weekday hours (OrderlineBOX's "Apply To All Machines").
+ */
+function CopyToAllButton({
+  machineCode,
+  from,
+}: {
+  readonly machineCode: string;
+  readonly from: string;
+}) {
+  const copy = useAtomSet(copyMachineCalendarMutation, { mode: "promiseExit" });
+  return (
+    <ConfirmButton
+      variant="outline"
+      size="sm"
+      className="h-8"
+      title={`Copy ${machineCode}'s calendar to every machine?`}
+      description={`Every other active machine gets ${machineCode}'s weekday hours and its days from ${date(from)} on, in place of its own.`}
+      confirmLabel="Copy to every machine"
+      onConfirm={async () => {
+        const exit = await copy({
+          payload: { machineCode, from: from as IsoDate },
+          reactivityKeys: [calendarKey],
+        });
+        if (Exit.isSuccess(exit)) {
+          toast.success(`${machineCode}'s calendar copied to ${exit.value.machines} machines`, {
+            description: `${exit.value.days} day${exit.value.days === 1 ? "" : "s"} and ${exit.value.weekdays} weekday${exit.value.weekdays === 1 ? "" : "s"} each`,
+          });
+        }
+        return exit;
+      }}
+    >
+      <CopyIcon />
+      Copy to every machine
+    </ConfirmButton>
   );
 }
 

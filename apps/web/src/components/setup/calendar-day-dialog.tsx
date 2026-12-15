@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CalendarDay, IsoDate } from "@rl-one/domain";
+import { type CalendarDay, CalendarDayClass, type IsoDate } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -22,13 +22,30 @@ import { allMachinesAtom, calendarKey, setCalendarDayMutation } from "@/rpc/setu
 
 const PLANT = "__plant";
 
+/** The classes a day can be set to, as the calendar names them. */
+export const dayClassOptions: ReadonlyArray<{ value: CalendarDayClass; label: string }> = [
+  { value: "closed", label: "Closed" },
+  { value: "holiday", label: "Holiday" },
+  { value: "short", label: "Short day" },
+  { value: "normal", label: "Normal working day" },
+  { value: "catch_up", label: "Catch-up or overtime" },
+];
+
+export const dayClassLabel = (dayClass: CalendarDayClass) =>
+  dayClass === "normal"
+    ? "Normal"
+    : (dayClassOptions.find((o) => o.value === dayClass)?.label ?? dayClass);
+
+/** A closed day or a holiday has no hours. */
+export const isClosedClass = (dayClass: string) => dayClass === "closed" || dayClass === "holiday";
+
 const CalendarDayForm = Schema.Struct({
   machine: Schema.String,
   day: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Choose a day" })),
   hours: Schema.Number.annotate({ message: "Enter the hours (0 for closed)" }).check(
     Schema.isBetween({ minimum: 0, maximum: 24 }, { message: "Use 0 to 24 hours" }),
   ),
-  catchUp: Schema.Boolean,
+  dayClass: CalendarDayClass,
   note: Schema.String,
 });
 
@@ -36,7 +53,7 @@ interface CalendarDayValues {
   machine: string;
   day: string;
   hours: number | undefined;
-  catchUp: boolean;
+  dayClass: CalendarDayClass;
   note: string;
 }
 
@@ -90,10 +107,10 @@ function CalendarDayFormBody({
         machine: day.machineCode ?? PLANT,
         day: day.day,
         hours: day.hours,
-        catchUp: day.catchUp,
+        dayClass: day.dayClass,
         note: day.note,
       }
-    : { machine: machineCode ?? PLANT, day: todayIso(), hours: 0, catchUp: false, note: "" };
+    : { machine: machineCode ?? PLANT, day: todayIso(), hours: 0, dayClass: "closed", note: "" };
 
   const form = useAppForm({
     defaultValues,
@@ -104,8 +121,8 @@ function CalendarDayFormBody({
         payload: {
           ...(value.machine === PLANT ? {} : { machineCode: value.machine }),
           day: value.day as IsoDate,
-          hours: value.hours ?? 0,
-          catchUp: (value.hours ?? 0) > 0 && value.catchUp,
+          hours: isClosedClass(value.dayClass) ? 0 : (value.hours ?? 0),
+          dayClass: value.dayClass,
           note: value.note.trim(),
         },
         reactivityKeys: [calendarKey],
@@ -156,7 +173,20 @@ function CalendarDayFormBody({
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-          <form.AppField name="hours">
+          <form.AppField
+            name="hours"
+            listeners={{
+              // Hours set the kind of day unless staff choose it: 0 is closed, hours on a
+              // closed day make it a short day.
+              onChange: ({ value }) => {
+                const kind = form.getFieldValue("dayClass");
+                if ((value ?? 0) > 0 && isClosedClass(kind))
+                  form.setFieldValue("dayClass", "short");
+                if ((value ?? 0) <= 0 && !isClosedClass(kind))
+                  form.setFieldValue("dayClass", "closed");
+              },
+            }}
+          >
             {(f) => (
               <f.NumberField
                 label="Hours"
@@ -173,11 +203,12 @@ function CalendarDayFormBody({
             )}
           </form.AppField>
         </div>
-        <form.AppField name="catchUp">
+        <form.AppField name="dayClass">
           {(f) => (
-            <f.CheckboxField
-              label="Catch-up or overtime"
-              description="Plannable by hand, but not counted when RL One suggests dates."
+            <f.SelectField
+              label="Kind of day"
+              options={dayClassOptions}
+              description="Closed days and holidays have no hours. A catch-up day is plannable by hand, but not counted when RL One suggests dates."
             />
           )}
         </form.AppField>

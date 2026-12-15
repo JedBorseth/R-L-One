@@ -399,22 +399,23 @@
         "listMachines",
         "getMachine",
         "createMachine",
-        "updateMachine"
+        "updateMachine",
+        "applyMachineStandards"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/machines.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/machines.spec.ts"
+        "apps/e2e/tests/machines.spec.ts",
+        "apps/e2e/tests/machine-limits.spec.ts"
       ],
       "gaps": [
-        "Panel and chop limits (`min/maxpanel`, `min/maxchop`) and the non-die-cut trims `deckletrim`/`choptrim` are not stored; only the sheet width and length limits are checked.",
-        "Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the sheet fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).",
-        "Extra crew above a board size (`extraoperators` with `extraoperatorslength/width`) and the start of day (`startdayhrs/mins`) are not stored.",
-        "Tooling and order limits `maxtools`, `maxknives`, `maxrevtools`, `minsqm` and `maxordqty` are not stored, and capabilities lack slit-scorer (`slitscorer`) and feed in either flute direction (`flutefeed`).",
-        "Saving a machine cannot carry its new standards to spec routes and open works orders, or recost specs (`updatefiles`, `recostspecs`)."
+        "Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).",
+        "The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.",
+        "Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs.",
+        "Saving a machine cannot recost the specs that use it (`recostspecs`)."
       ],
-      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14) drive the planning board's and job route's warning when a job's sheet does not fit, with the machines it fits. Working hours come from the working week and calendar (WIPm016), not the machine's hours per day."
+      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14), panel and chop limits, the largest order quantity and the least board per order drive the job route's tolerance warning and the add and change-machine check, with the machines the job fits; the planning board still checks the sheet only. Extra crew above a sheet size is added when a step takes the machine's standards (adding or moving a step, applyMachineStandards). Working hours come from the working week and calendar (WIPm016), not the machine's hours per day or start of day."
     },
     "WIPm003": {
       "area": "production",
@@ -495,7 +496,10 @@
         "setWorkingWeekDay",
         "clearWorkingWeekDay",
         "planningSettings",
-        "updatePlanningSettings"
+        "updatePlanningSettings",
+        "setCalendarDays",
+        "clearCalendarDays",
+        "copyMachineCalendar"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/calendar.tsx"
@@ -503,10 +507,7 @@
       "e2e": [
         "apps/e2e/tests/calendar.spec.ts"
       ],
-      "gaps": [
-        "Calendar days can only be set one at a time: no setting a whole year or date range, and no copying one machine's calendar to every machine (`New`, `UpdateAll`).",
-        "A day's class is only closed, normal or catch-up: holidays and short days are told apart by the free-text note alone."
-      ],
+      "gaps": [],
       "notes": "The working week (company Tuesday to Friday 9.5 h, Monday an 8-hour catch-up day, weekends closed; per-machine weekday overrides) replaces the Monday-to-Friday default, from go-live questionnaire P1, 2026-12-14. Catch-up days can be planned onto by hand but suggestions skip them; see docs/orderline-departures.md (Working week and catch-up Mondays). The planning buffer for suggested dates is set on the same screen."
     },
     "STKm003": {
@@ -1211,7 +1212,8 @@
         "assembleKits",
         "listOutwork",
         "raiseOutworkOrder",
-        "jobBoardStatus"
+        "jobBoardStatus",
+        "replanWorksOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1220,10 +1222,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job screen cannot re-plan the job's dates or cancel the job (it can edit, complete, reopen and close out the job, change the routing and tick a step complete).",
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
-        "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
-        "Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.",
         "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it.",
         "A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box."
       ],
@@ -1236,7 +1235,8 @@
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/machine-limits.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },

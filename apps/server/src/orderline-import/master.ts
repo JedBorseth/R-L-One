@@ -452,10 +452,11 @@ export const importCalendars = Effect.fn("OrderlineImport.calendars")(function* 
           }
           const note = text(d.marker) === "holiday" ? "Holiday" : "";
           const [r] = yield* run.sql`
-            INSERT INTO calendar_days (machine_code, day, hours, note)
-            VALUES (${machine}, ${d.date}::date, ${hours}, ${note})
+            INSERT INTO calendar_days (machine_code, day, hours, day_class, note)
+            VALUES (${machine}, ${d.date}::date, ${hours},
+                    ${note !== "" && hours === 0 ? "holiday" : null}, ${note})
             ON CONFLICT ((coalesce(machine_code, '')), day) DO UPDATE
-              SET hours = EXCLUDED.hours, note = EXCLUDED.note
+              SET hours = EXCLUDED.hours, day_class = EXCLUDED.day_class, note = EXCLUDED.note
             RETURNING id, (xmax = 0) AS inserted
           `.pipe(Effect.flatMap(decodeIdRows));
           count(run, "calendar_days", r!.inserted ? "inserted" : "updated");
