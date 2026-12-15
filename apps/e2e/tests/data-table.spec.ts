@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -16,12 +17,16 @@ async function openCustomers(page: Page) {
   });
 }
 
+/** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
+  const tax = await newTaxCode(page.request);
   await page.getByRole("button", { name: "New customer" }).click();
   const dialog = page.getByRole("dialog", { name: "New customer" });
   await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await expect(dialog.getByLabel("Code", { exact: true })).toHaveValue(code);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("combobox", { name: "Tax code" }).click();
+  await page.getByRole("option", { name: tax.label, exact: true }).click();
   await dialog.getByRole("button", { name: "Add customer" }).click();
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 }
