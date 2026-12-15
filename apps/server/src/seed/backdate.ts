@@ -1,6 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { customerCodes, materialGrades, sundryPartNos, supplierCodes } from "./catalogue.ts";
+import {
+  customerCodes,
+  kitPartNos,
+  materialGrades,
+  sundryPartNos,
+  supplierCodes,
+} from "./catalogue.ts";
 
 /**
  * Services stamp `created_at`, `completed_at`, `issued_at` and the like with `now()`. Move
@@ -47,6 +53,16 @@ export const backdateSeeded = Effect.gen(function* () {
       UPDATE works_orders w SET created_at = l.created_at
       FROM sales_order_lines l
       WHERE l.id = w.sales_order_line_id AND w.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+    `;
+    // A kit's component jobs are raised with its kit job.
+    yield* sql`
+      UPDATE works_orders c SET created_at = k.created_at
+      FROM works_orders k
+      WHERE c.kit_wo_no = k.wo_no AND k.wo_no IN (SELECT wo_no FROM seed_jobs_bd)
+    `;
+    yield* sql`
+      INSERT INTO seed_jobs_bd
+      SELECT wo_no FROM works_orders WHERE kit_wo_no IN (SELECT wo_no FROM seed_jobs_bd)
     `;
     yield* sql`
       UPDATE works_orders SET job_sheet_printed_at = least(created_at + interval '22 hours', now())
@@ -95,6 +111,7 @@ export const backdateSeeded = Effect.gen(function* () {
                         WHERE l.part_id = cp.part_id AND o.customer_code = cp.customer_code)
       FROM customer_prices cp
       WHERE cp.id = h.customer_price_id AND cp.customer_code IN ${c}
+        AND h.reason NOT ILIKE '%price increase%'
     `;
 
     // Specs went live with their first order.
@@ -141,7 +158,7 @@ export const backdateSeeded = Effect.gen(function* () {
             FROM stock_movements GROUP BY pallet_id) m
       WHERE m.pallet_id = p.id
         AND p.part_id IN (SELECT id FROM parts WHERE customer_code IN ${c}
-                          OR part_no IN ${sql.in(sundryPartNos)}
+                          OR part_no IN ${sql.in([...sundryPartNos, ...kitPartNos])}
                           OR (kind = 'board' AND material_id IN (
                                 SELECT id FROM materials WHERE grade IN ${sql.in(materialGrades)})))
     `;

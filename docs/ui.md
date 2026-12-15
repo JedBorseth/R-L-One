@@ -125,4 +125,9 @@ in a `Dialog` or `Sheet` opened from the page header.
 ## Local data
 
 `pnpm db:seed` fills this checkout's database with made-up `ZZ` records (customers, orders over
-the past year, jobs, invoices…) so screens have something to show.
+the past year, jobs, invoices…) so screens have something to show. Besides the year's trading it
+loads a kit (component jobs, a bought-in insert, crew assembly, an amendment), call-off
+schedules, outwork and crew bookings, sundry and stocked-product POs, order-status
+links, a price increase (rolled back on one order), blind despatch notes, proofs of delivery,
+quote CRM, stocktakes and running shop-floor timers (`apps/server/src/seed/features.ts`). Staging
+gets the same data from the **Seed staging** workflow ([ci.md](ci.md)).

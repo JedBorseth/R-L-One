@@ -40,7 +40,7 @@ import { OrderReportHandlers } from "./reports/handlers.ts";
 import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
-import { customerCodes, supplierCodes } from "./seed/catalogue.ts";
+import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
 import { loadSeed } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
@@ -55,7 +55,7 @@ const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
 const seedUser = staffUserWithRoles(
   {
-    id: "dev-seed",
+    id: seedUserId,
     email: "dev-seed@rlpackaging.ca",
     name: "Development seed",
   },
@@ -130,8 +130,18 @@ const TABLES = [
   "material_issues",
   "job_leftovers",
   "despatch_notes",
+  "despatch_proofs",
   "invoices",
   "invoice_lines",
+  "sales_order_call_offs",
+  "status_links",
+  "price_increases",
+  "supplier_contacts",
+  "supplier_addresses",
+  "supplier_part_prices",
+  "stocktakes",
+  "stocktake_counts",
+  "production_timers",
 ];
 
 const decodeCounts = Schema.decodeUnknownEffect(

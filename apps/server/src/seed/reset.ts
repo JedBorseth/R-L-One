@@ -1,7 +1,14 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { customerCodes, materialGrades, sundryPartNos, supplierCodes } from "./catalogue.ts";
+import {
+  customerCodes,
+  kitPartNos,
+  materialGrades,
+  seedUserId,
+  sundryPartNos,
+  supplierCodes,
+} from "./catalogue.ts";
 import { seedPriceBookCodes } from "./quoting.ts";
 
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
@@ -32,7 +39,7 @@ export const resetSeeded = Effect.gen(function* () {
       CREATE TEMP TABLE seed_parts ON COMMIT DROP AS
       SELECT id FROM parts
       WHERE customer_code IN ${c}
-         OR part_no IN ${sql.in(sundryPartNos)}
+         OR part_no IN ${sql.in([...sundryPartNos, ...kitPartNos])}
          OR (kind = 'board' AND material_id IN (SELECT id FROM materials
                                                WHERE grade IN ${sql.in(materialGrades)}))
     `;
@@ -48,6 +55,13 @@ export const resetSeeded = Effect.gen(function* () {
       CREATE TEMP TABLE seed_pos ON COMMIT DROP AS
       SELECT po_no FROM purchase_orders WHERE supplier_code IN ${s}
     `;
+    yield* sql`
+      CREATE TEMP TABLE seed_stocktakes ON COMMIT DROP AS
+      SELECT id FROM stocktakes WHERE created_by = ${seedUserId} OR customer_code IN ${c}
+    `;
+
+    // Customer order-status links.
+    yield* sql`DELETE FROM status_links WHERE customer_code IN ${c}`;
 
     // Quoting: the seed customers' quotes (before their specs), price-increase lines for them,
     // and the seed's price books with anything raised on them.
@@ -72,9 +86,25 @@ export const resetSeeded = Effect.gen(function* () {
       DELETE FROM despatch_lines
       WHERE despatch_no IN (SELECT despatch_no FROM despatch_notes WHERE customer_code IN ${c})
     `;
+    yield* sql`
+      DELETE FROM despatch_proofs
+      WHERE despatch_no IN (SELECT despatch_no FROM despatch_notes WHERE customer_code IN ${c})
+    `;
     yield* sql`DELETE FROM despatch_notes WHERE customer_code IN ${c}`;
 
-    // Stock.
+    // Stock: the seed's stocktakes (with every line on them) and any lines for its parts.
+    yield* sql`
+      DELETE FROM stocktake_counts WHERE line_id IN (
+        SELECT id FROM stocktake_lines
+        WHERE stocktake_id IN (SELECT id FROM seed_stocktakes)
+           OR part_id IN (SELECT id FROM seed_parts))
+    `;
+    yield* sql`
+      DELETE FROM stocktake_lines
+      WHERE stocktake_id IN (SELECT id FROM seed_stocktakes)
+         OR part_id IN (SELECT id FROM seed_parts)
+    `;
+    yield* sql`DELETE FROM stocktakes WHERE id IN (SELECT id FROM seed_stocktakes)`;
     yield* sql`
       DELETE FROM material_issues
       WHERE wo_no IN (SELECT wo_no FROM seed_jobs) OR pallet_id IN (SELECT id FROM seed_pallets)
@@ -92,12 +122,20 @@ export const resetSeeded = Effect.gen(function* () {
 
     // Purchasing.
     yield* sql`
+      DELETE FROM purchase_follow_ups WHERE po_line_id IN (
+        SELECT id FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos))
+    `;
+    yield* sql`
       DELETE FROM goods_receipt_lines
       WHERE grn_no IN (SELECT grn_no FROM goods_receipts WHERE po_no IN (SELECT po_no FROM seed_pos))
     `;
     yield* sql`DELETE FROM goods_receipts WHERE po_no IN (SELECT po_no FROM seed_pos)`;
     yield* sql`DELETE FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos)`;
     yield* sql`DELETE FROM purchase_orders WHERE po_no IN (SELECT po_no FROM seed_pos)`;
+    yield* sql`
+      DELETE FROM supplier_part_prices
+      WHERE supplier_code IN ${s} OR part_id IN (SELECT id FROM seed_parts)
+    `;
 
     // Production (kit jobs list their components; component jobs point at their kit job).
     yield* sql`
@@ -132,6 +170,12 @@ export const resetSeeded = Effect.gen(function* () {
       WHERE order_no IN (SELECT order_no FROM sales_orders WHERE customer_code IN ${c})
     `;
     yield* sql`DELETE FROM sales_orders WHERE customer_code IN ${c}`;
+    // The seed's customer price increases, now covering no one.
+    yield* sql`
+      DELETE FROM price_increases pi
+      WHERE pi.kind = 'customer' AND pi.created_by = ${seedUserId}
+        AND NOT EXISTS (SELECT 1 FROM price_increase_customers pc WHERE pc.increase_id = pi.id)
+    `;
     yield* sql`DELETE FROM customer_prices WHERE customer_code IN ${c}`;
 
     // Specs and parts (finished parts point at spec versions, specs at board parts).
