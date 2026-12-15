@@ -1,5 +1,6 @@
 import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
-import { type ReactNode, useId } from "react";
+import { type BoardLiner, gradeLiner } from "@rl-one/domain/quoting";
+import { createContext, type ReactNode, useContext, useId } from "react";
 import type { LaminatedInner } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { inchText, toMm } from "@/lib/units";
@@ -66,6 +67,61 @@ const PAPER = "#ffffff";
 const INK = "#2b2621";
 const MUTED = "#6f665c";
 
+/**
+ * The board's colours in the drawings: kraft brown, or white (white or coated top liner) so a
+ * white job looks white on the docket. A white-top box is kraft inside.
+ */
+interface BoardTint {
+  readonly top: string;
+  readonly left: string;
+  readonly right: string;
+  readonly inside: string;
+  readonly blank: string;
+  readonly fluteLine: string;
+}
+const KRAFT_TINT: BoardTint = {
+  top: FACE_TOP,
+  left: FACE_LEFT,
+  right: FACE_RIGHT,
+  inside: FACE_INSIDE,
+  blank: BLANK_FILL,
+  fluteLine: FLUTE_LINE,
+};
+const WHITE_TINT: BoardTint = {
+  top: "#ffffff",
+  left: "#ececec",
+  right: "#d6d6d6",
+  inside: FACE_INSIDE,
+  blank: "#ffffff",
+  fluteLine: "#d4d4d4",
+};
+const TintContext = createContext<BoardTint>(KRAFT_TINT);
+
+/** Kraft or white, from the board's grade; null when the job has no board on its item. */
+export const boardLiner = (board: { readonly grade: string } | null): BoardLiner | null =>
+  board ? gradeLiner(board.grade) : null;
+
+function BoardTinted({
+  board,
+  children,
+}: {
+  readonly board: { readonly grade: string } | null;
+  readonly children: ReactNode;
+}) {
+  const liner = boardLiner(board);
+  return (
+    <TintContext.Provider value={liner === null || liner === "kraft" ? KRAFT_TINT : WHITE_TINT}>
+      {children}
+    </TintContext.Provider>
+  );
+}
+
+/**
+ * How tall a drawing may be: 170 units, plus half the room a one-page docket has to spare
+ * (`--page-spare`, from `PrintSheet`), up to 260.
+ */
+const FIGURE_MAX_HEIGHT = "min(calc(170px + var(--page-spare, 0px) * 0.5), 260px)";
+
 /** A figure that takes width in proportion to its drawing's aspect ratio. */
 function Figure({
   caption,
@@ -96,7 +152,8 @@ function Figure({
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={caption}
-        className="h-auto max-h-[170px] w-full"
+        className="h-auto w-full"
+        style={{ maxHeight: FIGURE_MAX_HEIGHT }}
         preserveAspectRatio="xMidYMid meet"
       >
         {children}
@@ -132,6 +189,7 @@ type FluteDirection = "vertical" | "horizontal";
  * figure's svg and `fill` on the shapes.
  */
 function useFluteFill(direction: FluteDirection) {
+  const tint = useContext(TintContext);
   const id = `flute-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const vertical = direction === "vertical";
   const gap = 4.5;
@@ -143,13 +201,13 @@ function useFluteFill(direction: FluteDirection) {
         width={vertical ? gap : 10}
         height={vertical ? 10 : gap}
       >
-        <rect width={vertical ? gap : 10} height={vertical ? 10 : gap} fill={BLANK_FILL} />
+        <rect width={vertical ? gap : 10} height={vertical ? 10 : gap} fill={tint.blank} />
         <line
           x1={vertical ? gap / 2 : 0}
           x2={vertical ? gap / 2 : 10}
           y1={vertical ? 0 : gap / 2}
           y2={vertical ? 10 : gap / 2}
-          stroke={FLUTE_LINE}
+          stroke={tint.fluteLine}
           strokeWidth={0.6}
         />
       </pattern>
@@ -222,6 +280,7 @@ export function ProductSketch({
   /** An open-topped tray rather than a closed box. */
   readonly open: boolean;
 }) {
+  const tint = useContext(TintContext);
   const max = Math.max(sheet.length16ths, sheet.width16ths, sheet.depth16ths, 1);
   const L = Math.max(sheet.length16ths, max * 0.2);
   const W = Math.max(sheet.width16ths, max * 0.2);
@@ -288,7 +347,7 @@ export function ProductSketch({
               [0, W, D],
               [0, 0, D],
             ],
-            FACE_INSIDE,
+            tint.inside,
             "back-left",
           )}
           {face(
@@ -298,7 +357,7 @@ export function ProductSketch({
               [L, 0, D],
               [0, 0, D],
             ],
-            FACE_LEFT,
+            tint.left,
             "back-right",
           )}
           {face(
@@ -308,7 +367,7 @@ export function ProductSketch({
               [L, W, 0],
               [0, W, 0],
             ],
-            FACE_TOP,
+            tint.top,
             "floor",
           )}
         </>
@@ -321,7 +380,7 @@ export function ProductSketch({
               [L, W, D],
               [0, W, D],
             ],
-            FACE_TOP,
+            tint.top,
             "top",
           )}
           {/* The outer flaps meet along the middle of the top. */}
@@ -342,7 +401,7 @@ export function ProductSketch({
           [L, W, D],
           [0, W, D],
         ],
-        FACE_LEFT,
+        tint.left,
         "front-left",
       )}
       {face(
@@ -352,7 +411,7 @@ export function ProductSketch({
           [L, W, D],
           [L, 0, D],
         ],
-        FACE_RIGHT,
+        tint.right,
         "front-right",
       )}
       {/* Length along the front-left bottom edge, width along the front-right, depth up the left. */}
@@ -848,40 +907,122 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** Any other die-cut blank: its outline, size and die. */
+/** The board a die-cut blank keeps all round, outside the die: half an inch, in sixteenths. */
+const DIE_PERIMETER_16THS = 8;
+
+/**
+ * A die-cut blank's ½″ perimeter: the band shaded between the blank's edge and the dashed
+ * line where the die's area starts, to scale but never thinner than 5 units so it shows on a
+ * small drawing, and (with `callout`) "½″ perimeter all round" above the blank, pointing at
+ * it. Nothing when the blank is too small to have one.
+ */
+function DiePerimeter({
+  p,
+  l,
+  w,
+  callout = true,
+}: {
+  readonly p: Plan;
+  /** The blank's length (drawn across) and width (drawn down), sixteenths. */
+  readonly l: number;
+  readonly w: number;
+  readonly callout?: boolean;
+}) {
+  if (l <= 4 * DIE_PERIMETER_16THS || w <= 4 * DIE_PERIMETER_16THS) return null;
+  const m = Math.max(DIE_PERIMETER_16THS, 5 / p.k);
+  const X = (v: number) => p.x0 + v * p.k;
+  const Y = (v: number) => p.y0 + v * p.k;
+  const band = `M${X(0)},${Y(0)} H${X(l)} V${Y(w)} H${X(0)} Z M${X(m)},${Y(m)} V${Y(w - m)} H${X(l - m)} V${Y(m)} Z`;
+  return (
+    <g data-die-perimeter="">
+      <path d={band} fill={INK} fillOpacity={0.28} fillRule="evenodd" />
+      <rect
+        x={X(m)}
+        y={Y(m)}
+        width={(l - 2 * m) * p.k}
+        height={(w - 2 * m) * p.k}
+        fill="none"
+        stroke={INK}
+        strokeWidth={1}
+        strokeDasharray="5 3"
+      />
+      {callout && (
+        <>
+          <line
+            x1={X(l / 2)}
+            x2={X(l / 2)}
+            y1={Y(0) - 7}
+            y2={Y(m / 2)}
+            stroke={INK}
+            strokeWidth={1.2}
+          />
+          <circle cx={X(l / 2)} cy={Y(m / 2)} r={1.8} fill={INK} />
+          <text
+            x={X(l / 2)}
+            y={Y(0) - 12}
+            textAnchor="middle"
+            fontSize={DIM_TEXT}
+            fontWeight={700}
+            fill={INK}
+          >
+            ½″ perimeter all round
+          </text>
+        </>
+      )}
+    </g>
+  );
+}
+
+/**
+ * Any other die-cut blank: its outline and size, the ½″ perimeter all round it, and the die
+ * and the size inside the perimeter in the middle.
+ */
 export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
-  const inset = Math.min(bl, bw) * 0.12 * p.k;
+  const p = plan(bl, bw, { left: 32, right: 12, top: 30, bottom: 28 }, 360, 170);
+  const m = DIE_PERIMETER_16THS;
+  const inside = bl > 4 * m && bw > 4 * m;
+  const cx = p.x0 + (bl * p.k) / 2;
+  const cy = p.y0 + (bw * p.k) / 2;
   return (
-    <Figure caption="Die-cut blank" width={p.width} height={p.height} flute={flute.direction}>
+    <Figure
+      caption="Die-cut blank, ½″ perimeter all round"
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+    >
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <DiePerimeter p={p} l={bl} w={bw} />
       <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
-      <rect
-        x={p.x0 + inset}
-        y={p.y0 + inset}
-        width={bl * p.k - 2 * inset}
-        height={bw * p.k - 2 * inset}
-        rx={6}
-        {...scoreStyle}
-        fill="none"
-      />
       <text
-        x={p.x0 + (bl * p.k) / 2}
-        y={p.y0 + (bw * p.k) / 2}
+        x={cx}
+        y={inside ? cy - 9 : cy}
         textAnchor="middle"
         dominantBaseline="middle"
-        fontSize={11}
+        fontSize={DIM_TEXT}
         fontWeight={600}
         fill={INK}
         {...halo}
       >
         {sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut"}
       </text>
+      {inside && (
+        <text
+          x={cx}
+          y={cy + 9}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          fontSize={DIM_SMALL}
+          fill={INK}
+          {...halo}
+        >
+          inside the perimeter {inchText(bw - 2 * m)} × {inchText(bl - 2 * m)}
+        </text>
+      )}
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -913,27 +1054,45 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** A pad or layer sheet: its size, and any scores across it. */
+/**
+ * A pad or layer sheet: its size, and any scores across it. A die-cut one is drawn as its
+ * blank, with the ½″ perimeter all round.
+ */
 export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
-  const l = sheet.length16ths || sheet.blankLength16ths;
-  const w = sheet.width16ths || sheet.blankWidth16ths;
+  const l = sheet.dieCut
+    ? sheet.blankLength16ths || sheet.length16ths
+    : sheet.length16ths || sheet.blankLength16ths;
+  const w = sheet.dieCut
+    ? sheet.blankWidth16ths || sheet.width16ths
+    : sheet.width16ths || sheet.blankWidth16ths;
   if (l <= 0 || w <= 0) return null;
   const cross = usableParts(sheet.crossScores16ths, l);
   const mill = usableParts(sheet.millScores16ths, w);
   const p = plan(
     l,
     w,
-    { left: 32, right: mill.length ? 84 : 12, top: cross.length ? 24 : 10, bottom: 28 },
+    {
+      left: 32,
+      right: mill.length ? 84 : 12,
+      top: cross.length ? 24 : sheet.dieCut ? 30 : 10,
+      bottom: 28,
+    },
     300,
     160,
   );
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   return (
-    <Figure caption="One pad" width={p.width} height={p.height} flute={flute.direction}>
+    <Figure
+      caption={sheet.dieCut ? "Die-cut blank, ½″ perimeter all round" : "One pad"}
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+    >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
+      {sheet.dieCut && <DiePerimeter p={p} l={l} w={w} callout={cross.length === 0} />}
       <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={l * p.k} h={w * p.k} />
       {scoreLines(cross, l).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
@@ -1232,17 +1391,20 @@ export function InnerSleeveDrawings({
   readonly inner: LaminatedInner;
 }) {
   return (
-    <div className="flex items-end gap-5 rounded-md bg-white p-1">
-      <LaminateLayers sheet={sheet} inner={inner} />
-      {inner.sleeve ? (
-        <SleeveBlank sleeve={inner.sleeve} />
-      ) : (
-        <div className="flex h-[150px] max-w-[420px] items-center rounded-md border-2 border-dashed border-black p-3 text-[13px] font-semibold">
-          No sleeve drawing: the outer box has no flap, depth and flap mill scores, or its cross
-          scores do not add up to its blank length. Fix the item's scores before making the sleeve.
-        </div>
-      )}
-    </div>
+    <BoardTinted board={inner.board}>
+      <div className="flex items-end gap-5 rounded-md bg-white p-1">
+        <LaminateLayers sheet={sheet} inner={inner} />
+        {inner.sleeve ? (
+          <SleeveBlank sleeve={inner.sleeve} />
+        ) : (
+          <div className="flex h-[150px] max-w-[420px] items-center rounded-md border-2 border-dashed border-black p-3 text-[13px] font-semibold">
+            No sleeve drawing: the outer box has no flap, depth and flap mill scores, or its cross
+            scores do not add up to its blank length. Fix the item's scores before making the
+            sleeve.
+          </div>
+        )}
+      </div>
+    </BoardTinted>
   );
 }
 
@@ -1314,5 +1476,9 @@ export function DocketDrawings({
       if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
     }
   }
-  return <div className="flex items-end gap-5 rounded-md bg-white p-1">{figures}</div>;
+  return (
+    <BoardTinted board={sheet.board}>
+      <div className="flex items-end gap-5 rounded-md bg-white p-1">{figures}</div>
+    </BoardTinted>
+  );
 }

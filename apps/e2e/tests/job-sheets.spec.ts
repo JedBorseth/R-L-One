@@ -146,6 +146,9 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   ).toBeVisible();
   // Two pieces a box, one up: 1,000 boxes take 2,000 sheets.
   await expect(sheet).toContainText("Sheets needed2,000");
+  // Kraft board says so beside the product and on the board.
+  await expect(sheet).toContainText("· Kraft");
+  await expect(sheet).toContainText("LinerKraft");
   // Room on the board box to write in the sheets as they come in.
   await expect(sheet.getByText("Sheets received")).toBeVisible();
 });
@@ -186,6 +189,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
     printMethod: "flexo",
     printRef: `P-${code6()}`,
     colours: ["Black", "PMS 286"],
+    supplierMaterialId: await millBoard(request, { white: true }),
   });
   const spec = await rpc<{ dieRef: string; printRef: string }>(request, "getSpec", { specNo });
 
@@ -209,6 +213,10 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   const die = sheet.getByRole("region", { name: "Die cut" });
   await expect(die).toContainText(spec.dieRef);
   await expect(die).toContainText(`Die rack ${code.slice(-2)}`);
+  await expect(die).toContainText("½″ perimeter all round");
+  // White board says so beside the product and on the board.
+  await expect(sheet).toContainText("· White");
+  await expect(sheet).toContainText("LinerWhite");
   const printed = sheet.getByRole("region", { name: "Printed" });
   await expect(printed).toContainText(spec.printRef);
   await expect(printed).toContainText("Location not recorded");
@@ -218,7 +226,9 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(sheet.getByRole("img", { name: "Finished box · printed" })).not.toContainText(
     "PRINTED",
   );
-  await expect(sheet.getByRole("img", { name: "Die-cut blank" })).toContainText("PRINTED");
+  const blank = sheet.getByRole("img", { name: "Die-cut blank, ½″ perimeter all round" });
+  await expect(blank).toContainText("PRINTED");
+  await expect(blank).toContainText("½″ perimeter all round");
 
   // Before printing, the box drawing can give way to SEE CAD.
   await page.getByLabel("SEE CAD instead of the box drawing").check();

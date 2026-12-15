@@ -1,8 +1,13 @@
 import type { DocketType, JobSheet } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
+import {
+  boardLiner,
+  DocketDrawings,
+  InnerSleeveDrawings,
+} from "@/components/production/docket-drawings";
 import {
   type LaminatedInner,
   laminatedInner,
@@ -31,7 +36,12 @@ import { cn } from "@/lib/utils";
  *
  * A die-cut or printed job cannot be missed: the title says die cut, and a bold band under
  * the heading names the die or plate and where it is kept. A printed job is told to take the
- * print from the CAD and to check the scores against it, or the print will not line up.
+ * print from the CAD and to check the scores against it, or the print will not line up. A
+ * die-cut blank's ½″ perimeter all round is in its band and drawn on the blank. Every docket
+ * says whether the board is kraft or white, beside the product and on the board.
+ *
+ * The page is filled top to bottom: the drawings grow into room to spare, and the write-in
+ * boxes (sheets received, pallet counts) take the rest.
  */
 
 export const docketLabel: Record<DocketType, string> = {
@@ -143,6 +153,8 @@ function DocketPage({
           <h2 className="text-base font-semibold">{sheet.description || sheet.partNo}</h2>
           <span className="text-muted-foreground shrink-0">
             {[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
+            {" · "}
+            <LinerTag board={sheet.board} />
           </span>
         </div>
         <div className="mt-1.5">
@@ -163,9 +175,9 @@ function DocketPage({
         <RouteTable operations={outerOperations(sheet)} />
       </Box>
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid flex-1 grid-cols-2 gap-2.5">
         {docket === "labour" && !sheet.board ? null : (
-          <Box title={inner ? "Outer board" : "Board"}>
+          <Box title={inner ? "Outer board" : "Board"} grow>
             <BoardBlock
               board={sheet.board}
               issuedQty={sheet.issuedQty}
@@ -173,7 +185,7 @@ function DocketPage({
             />
           </Box>
         )}
-        <Box title="Packing">
+        <Box title="Packing" grow>
           <PackingBlock sheet={sheet} />
         </Box>
       </div>
@@ -225,6 +237,8 @@ function InnerSleevePage({
             {["Sleeve", inner.board?.fluteCode && `${inner.board.fluteCode} flute`]
               .filter(Boolean)
               .join(" · ")}
+            {" · "}
+            <LinerTag board={inner.board} />
           </span>
         </div>
         <div className="mt-1.5">
@@ -256,17 +270,17 @@ function InnerSleevePage({
         <RouteTable operations={inner.operations} />
       </Box>
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <Box title="Inner board">
+      <div className="grid flex-1 grid-cols-2 gap-2.5">
+        <Box title="Inner board" grow>
           <BoardBlock board={inner.board} />
         </Box>
-        <Box title="Next: the laminator">
-          <div className="space-y-1.5">
+        <Box title="Next: the laminator" grow>
+          <div className="flex flex-1 flex-col gap-1.5">
             <p className="font-medium">
               Laminate onto the back of the outer (page 1), glue tab over its glue tab and scores
               lined up with its cross scores.
             </p>
-            <div className="border-border h-8 rounded-sm border" />
+            <div className="border-border min-h-14 flex-1 rounded-sm border" />
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <WriteIn label="Sleeves made" />
               <WriteIn label="Checked" />
@@ -401,16 +415,20 @@ function LaminatedBand({
 function Box({
   title,
   tone,
+  grow,
   children,
 }: {
   readonly title?: string;
   readonly tone?: "warning";
+  /** Stretch to its row's height, the content's write-in box taking the room. */
+  readonly grow?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <section
       className={cn(
         "break-inside-avoid rounded-md border px-3 py-1.5",
+        grow && "flex flex-col",
         tone === "warning" && "border-warning bg-warning-soft text-warning-ink",
       )}
     >
@@ -516,6 +534,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
           <BandFact label="Kept at">
             {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
           </BandFact>
+          <BandFact label="Blank">½″ perimeter all round</BandFact>
         </Band>
       )}
       {sheet.printed && (
@@ -616,11 +635,16 @@ function BoardBlock({
   if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-1 flex-col gap-1.5">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         <Row label="Grade">
           {board.grade}
           {board.fluteCode ? ` · ${board.fluteCode} flute` : ""}
+        </Row>
+        <Row label="Liner">
+          <span className="font-extrabold tracking-[0.06em] uppercase">
+            {linerText[boardLiner(board) ?? "kraft"]}
+          </span>
         </Row>
         <Row label={board.source === "stock" ? "Stock sheet" : "From"}>
           {board.source === "stock"
@@ -639,7 +663,7 @@ function BoardBlock({
         {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}
       </dl>
       {/* Room to write in the sheets that came in, delivery by delivery. */}
-      <div className="border-border text-muted-foreground h-12 rounded-sm border px-1.5 pt-0.5 text-[10.5px]">
+      <div className="border-border text-muted-foreground min-h-16 flex-1 rounded-sm border px-1.5 pt-0.5 text-[10.5px]">
         Sheets received
       </div>
       {orders.map((o) => (
@@ -656,7 +680,7 @@ function BoardBlock({
 function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
   const pallets = sheet.palletQty > 0 ? Math.ceil(sheet.quantity / sheet.palletQty) : null;
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-1 flex-col gap-1.5">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         <Row label="Pallet">
           {sheet.palletTypeDescription || sheet.palletTypeCode || "—"}
@@ -678,12 +702,31 @@ function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
         )}
       </dl>
       {/* Room for the floor to write pallet counts in by hand. */}
-      <div className="border-border h-11 rounded-sm border" />
+      <div className="border-border min-h-16 flex-1 rounded-sm border" />
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <WriteIn label="Total" />
         <WriteIn label="Checked" />
       </div>
     </div>
+  );
+}
+
+const linerText: Record<BoardLiner, string> = {
+  kraft: "Kraft",
+  white: "White",
+  coated: "Coated white",
+};
+
+/**
+ * "Kraft" or "White" as text after the style and flute beside the product's name, so nobody
+ * runs the wrong board; a job with no board on its item says the item doesn't say.
+ */
+function LinerTag({ board }: { readonly board: JobSheet["board"] }) {
+  const liner = boardLiner(board);
+  return (
+    <span className="text-foreground font-semibold">
+      {liner === null ? "Kraft or white not on the item" : linerText[liner]}
+    </span>
   );
 }
 

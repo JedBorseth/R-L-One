@@ -45,8 +45,13 @@ const printCss = (page: string) => `
 }
 `;
 
-/** Letter portrait with half-inch margins: quotes, job sheets, despatch notes, invoices. */
+/** Letter portrait with half-inch margins: quotes, despatch notes, invoices. */
 export const LETTER_PAGE = "size: letter; margin: 0.5in;";
+/**
+ * Job sheets: letter portrait, a quarter inch top and bottom (as near the edge as an office
+ * laser prints) so the docket gets every bit of the page's height, half an inch each side.
+ */
+export const DOCKET_PAGE = "size: letter; margin: 0.25in 0.5in;";
 /**
  * Labels print on US Letter from an office printer, one to a page (go-live questionnaire E6:
  * "Regular office printers"); there is no label printer.
@@ -186,9 +191,10 @@ export function PrintSheet({
   readonly label: string;
   readonly className?: string;
   /**
-   * Never print on more than one page: the sheet is laid out at the printed width
-   * (letter with half-inch margins) and, when it is taller than the page, printed scaled
-   * down just enough to fit.
+   * Never print on more than one page, and fill it: the sheet is laid out at the printed
+   * width of `DOCKET_PAGE` and, when it is taller than the page, printed scaled down just
+   * enough to fit. When it is shorter it is stretched to the page's height: parts marked
+   * `grow` (write-in boxes) take the room left, and `--page-spare` says how much there was.
    */
   readonly onePage?: boolean;
   readonly children: ReactNode;
@@ -209,10 +215,10 @@ export function PrintSheet({
   );
 }
 
-/** The printable area of a letter page with half-inch margins, in CSS pixels (96 per inch). */
-const LETTER_CONTENT = { width: 7.5 * 96, height: 10 * 96 };
+/** The printable area of a `DOCKET_PAGE`, in CSS pixels (96 per inch). */
+const DOCKET_CONTENT = { width: 7.5 * 96, height: 10.5 * 96 };
 /** Room left for rounding between the screen layout and the printed one. */
-const FIT_SLACK = 0.97;
+const FIT_SLACK = 0.985;
 
 function OnePage({
   className,
@@ -228,8 +234,15 @@ function OnePage({
     const fit = () => {
       // Measure the screen layout only: in print the sheet is already scaled.
       if (window.matchMedia("print").matches) return;
-      const scale = Math.min(1, (LETTER_CONTENT.height * FIT_SLACK) / el.scrollHeight);
-      el.style.setProperty("--page-fit", String(scale));
+      const page = DOCKET_CONTENT.height * FIT_SLACK;
+      // The sheet's own height, before it is stretched; setting the same values again leaves
+      // its size unchanged, so the observer does not fire again.
+      el.style.setProperty("--page-spare", "0px");
+      el.style.minHeight = "0";
+      const height = el.scrollHeight;
+      el.style.setProperty("--page-fit", String(Math.min(1, page / height)));
+      el.style.setProperty("--page-spare", `${Math.max(0, Math.floor(page - height))}px`);
+      el.style.minHeight = `${Math.floor(page)}px`;
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -239,8 +252,8 @@ function OnePage({
   return (
     <div
       ref={ref}
-      className={cn("one-page mx-auto", className)}
-      style={{ width: LETTER_CONTENT.width }}
+      className={cn("one-page mx-auto flex flex-col", className)}
+      style={{ width: DOCKET_CONTENT.width }}
     >
       {children}
     </div>

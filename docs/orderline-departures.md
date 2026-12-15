@@ -381,13 +381,21 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
+DIE CUT band also says the blank has a ½″ perimeter all round, and the die-cut blank is drawn
+with that perimeter shaded and labelled and the size inside it. Every docket says whether
+the board is kraft or white, as text after the style and flute beside the product's name and
+on the board box ("Liner"), read from the board grade's words (White, KW, Coated; none means
+kraft), and draws white board white. The
 flat blank of a printed box or tray has PRINTED across it under the scores (only the blank:
 the finished box beside it says printed in its caption). Before printing, the print page can replace the
 drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
 work from.
 
-A job sheet is always one letter page. It is laid out at the printed width, and one too long
-for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
+A job sheet is always one letter page, printed with quarter-inch top and bottom margins (half
+an inch each side) so it gets the page's full height. It is laid out at the printed width, and
+one too long for the page (long notes, a long route) prints scaled down just enough to fit;
+one shorter than the page is stretched to fill it, the drawings growing into the room and the
+write-in boxes (sheets received, pallet counts) taking the rest. It prints in
 solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
 dithered grey and rasterised glyphs. It carries no logo (the docket stays in the plant): the
 docket's title and the job's barcode share the top line, and the customer and customer PO

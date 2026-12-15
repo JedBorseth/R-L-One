@@ -4,6 +4,7 @@ import { defaultBoardSpec } from "../../src/quoting/board.ts";
 import {
   boardHasUpgrades,
   boxStockPieces,
+  gradeLiner,
   parseStockGrade,
   partitionStockPieces,
   rankStockSheets,
@@ -24,6 +25,19 @@ import type { QuotingContext } from "../../src/quoting/types.ts";
  */
 
 const kraftC: BoardSpec = defaultBoardSpec("SW"); // ECT32, C flute, kraft
+
+describe("gradeLiner", () => {
+  it("reads white and coated from any word of the grade, else kraft", () => {
+    expect(gradeLiner("ECT 32 C")).toBe("kraft");
+    expect(gradeLiner("ECT32 C KRAFT")).toBe("kraft");
+    expect(gradeLiner("ECT 32 B White")).toBe("white");
+    expect(gradeLiner("ECT40 C KW")).toBe("white");
+    expect(gradeLiner("ECT 32 C White WRA")).toBe("white");
+    expect(gradeLiner("200# C/W")).toBe("white");
+    expect(gradeLiner("ECT 44 C Coated")).toBe("coated");
+    expect(gradeLiner("200# BC WRA")).toBe("kraft");
+  });
+});
 
 describe("parseStockGrade", () => {
   it("reads grade, flute, wall and liner from RL One's grade text", () => {
