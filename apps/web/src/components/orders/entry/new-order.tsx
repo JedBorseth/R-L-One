@@ -50,7 +50,7 @@ export function NewOrder({
   specNo,
 }: {
   readonly customer: string | undefined;
-  readonly specNo: number | undefined;
+  readonly specNo: string | undefined;
 }) {
   const [code, setCode] = useState<string | null>(initialCustomer ?? null);
   const [entered, setEntered] = useState<SalesOrder | null>(null);
@@ -83,7 +83,7 @@ function OrderForm({
 }: {
   readonly code: string | null;
   readonly onCode: (code: string | null) => void;
-  readonly specNo: number | undefined;
+  readonly specNo: string | undefined;
   readonly onEntered: (order: SalesOrder) => void;
 }) {
   const id = useId();
@@ -213,7 +213,7 @@ function OrderDetails({
   onEntered,
 }: {
   readonly code: string;
-  readonly specNo: number | undefined;
+  readonly specNo: string | undefined;
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
   readonly onOrderDate: (date: string) => void;
@@ -397,7 +397,7 @@ function FirstSpec({
   onItem,
 }: {
   readonly code: string;
-  readonly specNo: number;
+  readonly specNo: string;
   readonly onItem: (item: OrderItem) => void;
 }) {
   const result = useAtomValue(orderItemsQuery({ customerCode: code, specNo }));

@@ -118,3 +118,14 @@ export const stocktakeScopes = ["all", "finished", "material"] as const;
 export const materialKinds = ["board", "roll", "other"] as const;
 export const materialStockShows = ["held", "required", "all"] as const;
 export const materialValuationIncludes = ["all", "stock", "bespoke"] as const;
+
+/**
+ * An item's number without its version: capitals, digits, dots and hyphens (CPP1001, or an
+ * older one like CPP252B or MSL5.3A). See ItemNumber.ts.
+ */
+export const itemNoPattern = /^[A-Z0-9][A-Z0-9.-]{0,23}$/;
+export const isItemNo = (text: string): boolean => itemNoPattern.test(text);
+
+/** One version of an item as staff and customers see it: CPP1001, CPP1001.1 for version 2. */
+export const itemNumber = (itemNo: string, versionNo: number | null = 1): string =>
+  versionNo !== null && versionNo > 1 ? `${itemNo}.${versionNo - 1}` : itemNo;

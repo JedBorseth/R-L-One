@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecChargeInput, SpecDetail, SpecQtyBreakInput } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -283,9 +284,7 @@ export function SpecRouteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>
-            Route of spec {spec.specNo} v{spec.versionNo}
-          </DialogTitle>
+          <DialogTitle>Route of spec {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
           <DialogDescription>
             The machines its jobs go through. New jobs copy this route; jobs already raised keep
             theirs.
@@ -301,8 +300,15 @@ export function SpecRouteDialog({
               styleId !== null && <StyleRouteButton styleId={styleId} replace={replace} />
             }
             onSave={async (route) => {
+              // The editor knows nothing of a laminated box's inner sleeve: keep each step's
+              // piece by its sequence (the Laminated panel says which steps make the sleeve).
+              const pieces = new Map(spec.route.map((op) => [op.seq, op.piece]));
               const exit = await save({
-                payload: { specNo: spec.specNo, versionNo: spec.versionNo, route },
+                payload: {
+                  specNo: spec.specNo,
+                  versionNo: spec.versionNo,
+                  route: route.map((op) => ({ ...op, piece: pieces.get(op.seq) ?? "outer" })),
+                },
                 reactivityKeys: [specsKey],
               });
               if (Exit.isFailure(exit)) return describeExit(exit);

@@ -100,7 +100,8 @@ export function SentLog({ quote }: { readonly quote: Quote }) {
         <li key={s.id} className="grid gap-1 rounded-lg border px-3 py-2 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <MailIcon className="text-muted-foreground size-3.5" />
-            <span className="font-medium break-all">{s.recipients.join(", ") || "—"}</span>
+            {/* Recipients are customer emails: empty for staff without contacts.view. */}
+            <span className="font-medium break-all">{s.recipients.join(", ") || "Sent"}</span>
             <span className="text-muted-foreground ml-auto text-xs">
               {formatDate(s.sentAt)}
               {s.sentByName ? ` · ${s.sentByName}` : ""}

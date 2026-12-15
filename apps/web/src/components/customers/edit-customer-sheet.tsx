@@ -26,7 +26,7 @@ import { queryIf } from "@/rpc/allowed";
 import {
   customerKeys,
   customersListKey,
-  quoteCodeSuggestionAtom,
+  itemPrefixSuggestionAtom,
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
@@ -74,8 +74,10 @@ const EditCustomerForm = Schema.Struct({
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
-  quoteCode: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^([A-Za-z]{3})?$/, { message: "Three letters, like CPP" })),
+  itemPrefix: Schema.String.pipe(
+    Schema.check(
+      Schema.isPattern(/^([A-Za-z]{2,5})?$/, { message: "Two to five letters, like CPP" }),
+    ),
     Schema.check(
       Schema.makeFilter((s: string) => s.toUpperCase() !== "XXX", {
         message: "XXX is kept for quotes with no customer",
@@ -135,7 +137,7 @@ function EditCustomerFields({
   const { canCall } = useAccess();
   const suggestion = AsyncResult.getOrElse(
     useAtomValue(
-      queryIf(canCall("suggestQuoteCode"), () => quoteCodeSuggestionAtom(customer.code)),
+      queryIf(canCall("suggestItemPrefix"), () => itemPrefixSuggestionAtom(customer.code)),
     ),
     () => null,
   );
@@ -165,7 +167,7 @@ function EditCustomerFields({
       homeOrExport: customer.homeOrExport as HomeOrExport,
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
-      quoteCode: customer.quoteCode ?? "",
+      itemPrefix: customer.itemPrefix ?? "",
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
     },
@@ -198,7 +200,7 @@ function EditCustomerFields({
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
-        quoteCode: value.quoteCode.trim() === "" ? null : value.quoteCode.trim().toUpperCase(),
+        itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
       });
@@ -376,20 +378,20 @@ function EditCustomerFields({
           </form.AppField>
         </Section>
 
-        <Section title="Quotes">
-          <form.AppField name="quoteCode">
+        <Section title="Item numbers">
+          <form.AppField name="itemPrefix">
             {(f) => (
               <f.TextField
-                label="Quote code (3 letters)"
+                label="Item letters (2 to 5)"
                 className="sm:max-w-56"
-                maxLength={3}
+                maxLength={5}
                 autoCapitalize="characters"
                 placeholder={suggestion ? `e.g. ${suggestion}` : "e.g. CPP"}
                 transform={(v) => v.toUpperCase()}
                 description={
-                  customer.quoteCode === null && suggestion
-                    ? `The start of this customer's quote numbers. Left empty, their next quote takes ${suggestion}.`
-                    : "The start of this customer's quote numbers, like CPP0001. Draft quotes take new letters; sent quotes keep theirs."
+                  customer.itemPrefix === null && suggestion
+                    ? `The start of this customer's item and quote numbers. Left empty, their first one takes ${suggestion}.`
+                    : "The start of this customer's item and quote numbers, like CPP1000. Draft quotes take new letters; items and sent quotes keep theirs."
                 }
               />
             )}

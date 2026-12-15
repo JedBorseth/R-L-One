@@ -192,7 +192,8 @@ it also shows what the database would refuse. Read the report:
   records each holds.
 - **Table** counts: new, updated and skipped rows per table.
 - **Number series**: each series moves past the highest number it now holds, so the next
-  order, PO, despatch or invoice RL One raises never repeats an OrderlineBOX number. A series
+  order, PO, despatch or invoice RL One raises never repeats an OrderlineBOX number. Items are
+  numbered per customer instead ("Item numbers" below). A series
   that is full is reported (its range ceiling is in [the departures](orderline-departures.md#number-ranges)).
 - **Totals** to compare with OrderlineBOX's own screens: open order lines and value, open jobs
   and POs, pallets and stock value, invoice counts and total. They count the whole database,
@@ -260,11 +261,28 @@ route), sales orders, jobs, purchase orders and goods-in, stock pallets, despatc
 invoices, CRM tasks, then the number series. Each record has its own savepoint: one the
 database refuses is rolled back, reported, and skipped.
 
-It keeps OrderlineBOX's numbers (specs, orders, jobs, POs, GRNs, despatches, invoices),
-dates, statuses and prices. Rows it creates are `created_by` a user with no sign-in,
-`orderline-import`. Part numbers are already RL One's (`200247.001`, `ZZ 32 B W-0768x1280`).
+It keeps OrderlineBOX's numbers (orders, jobs, POs, GRNs, despatches, invoices), dates,
+statuses and prices. Rows it creates are `created_by` a user with no sign-in,
+`orderline-import`.
 An order line's job keeps its OrderlineBOX number, even where RL One would number it
 differently ([job numbers](orderline-departures.md#job-numbers)).
+
+**Item numbers.** OrderlineBOX has no field for RL Packaging's own item number, so the import
+reads it from each spec's customer reference, then its alternative reference: two to five
+letters, digits, and any decimal, letters or suffix ("12-3456 - ZZP238", "ZZL5.3A Wrap"). The
+letters must be the customer's: those its account code starts with, or ones on two or more of its
+specs (`oldItemNumbers` in `mapping.ts`). They become the customer's letters for new items. The
+report's warnings list, with their OrderlineBOX numbers:
+
+- specs with no clear old number, each given the customer's next new one (from 1000). A number at
+  the very end of a 25-character reference counts as unclear, because OrderlineBOX cuts references
+  there and the end may be missing;
+- specs that shared one number, usually the parts of a set, told apart as `-001`, `-002`;
+- specs whose old number RL One had already used.
+
+Loading again changes no item's number, except one that is still the bare OrderlineBOX number from
+an import before items had their own. `specs.spec_no` keeps the OrderlineBOX number, which the
+screens search by.
 
 Stock arrives as each pallet's current quantity, with one opening-balance movement per
 pallet; on a later load a changed pallet gets an adjustment and a pallet OrderlineBOX no
@@ -320,7 +338,7 @@ version (the archive has their prices and notes, not their full design) and repo
 
 - Importer: `apps/server/test/orderline-import.test.ts` loads a made-up snapshot (all codes
   `ZZ…`), reads it back through the RPC handlers, loads it again unchanged, checks the number
-  series, a dry run, that RL One's own records are left alone, unit values, closed-short
+  series, item numbers, a dry run, that RL One's own records are left alone, unit values, closed-short
   lines, account codes, the archive stages and the reconciliation. `pnpm test` runs it.
 - Extractor and archive: `tools/orderline-export/test_extract.py`, against a fake
   connector, checks the allowlist against the real registry (and that nothing prints),

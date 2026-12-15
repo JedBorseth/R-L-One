@@ -3,18 +3,10 @@ import { parseInches } from "@rl-one/domain/quoting";
 import * as Schema from "effect/Schema";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { inchText } from "@/lib/units";
 
-const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-
-/** Sixteenths of an inch as inches with a reduced fraction: 293 → 18 5/16″, 296 → 18 1/2″. */
-export const formatSixteenths = (value: number) => {
-  const whole = Math.floor(value / 16);
-  const rest = value % 16;
-  if (rest === 0) return `${whole}″`;
-  const d = gcd(rest, 16);
-  const fraction = `${rest / d}/${16 / d}`;
-  return whole === 0 ? `${fraction}″` : `${whole} ${fraction}″`;
-};
+/** Sixteenths of an inch as decimal inches, as on the job sheet: 293 → 18.3125″, 296 → 18.5″. */
+export const formatSixteenths = (value: number) => `${inchText(value)}″`;
 
 /** Inches as typed ("18 5/16", "18.3125") to the nearest sixteenth; blank is 0, nonsense undefined. */
 export const parseSixteenths = (text: string): number | undefined => {

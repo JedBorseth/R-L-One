@@ -45,7 +45,7 @@ async function jobNeedingBoard(request: APIRequestContext) {
   });
   const customer = testCode();
   await rpc(request, "createCustomer", { code: customer, name: `ZZ Board ${customer}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: customer,
     description: "ZZ board carton",
     length16ths: 293,

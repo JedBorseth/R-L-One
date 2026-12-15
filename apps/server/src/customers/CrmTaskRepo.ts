@@ -57,7 +57,7 @@ export class CrmTaskRepo extends Context.Service<
 
       const select = sql`
         SELECT t.id, t.customer_code AS "customerCode", c.name AS "customerName",
-               s.spec_no AS "specNo", s.potential_value::float8 AS "potentialValue",
+               s.item_no AS "specNo", s.potential_value::float8 AS "potentialValue",
                q.quote_no AS "quoteNo", q.reference AS "quoteReference",
                t.task_type_code AS "taskTypeCode",
                t.assigned_to AS "assignedTo", t.due_on::text AS "dueOn", t.notes,
@@ -98,7 +98,7 @@ export class CrmTaskRepo extends Context.Service<
         if (status === "open") where.push(sql`t.completed_at IS NULL`);
         if (status === "completed") where.push(sql`t.completed_at IS NOT NULL`);
         if (input.customerCode) where.push(sql`t.customer_code = ${input.customerCode}`);
-        if (input.specNo !== undefined) where.push(sql`s.spec_no = ${input.specNo}`);
+        if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.assignedTo !== undefined) where.push(sql`t.assigned_to = ${input.assignedTo}`);
         if (input.dueOnOrBefore) where.push(sql`t.due_on <= ${input.dueOnOrBefore}::date`);
         return yield* sql`
@@ -119,7 +119,7 @@ export class CrmTaskRepo extends Context.Service<
         let specId: number | null = null;
         if (input.specNo !== undefined) {
           const [spec] = yield* sql`
-            SELECT id, customer_code AS "customerCode" FROM specs WHERE spec_no = ${input.specNo}
+            SELECT id, customer_code AS "customerCode" FROM specs WHERE item_no = ${input.specNo}
           `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
           if (!spec) return yield* new NotFound({ entity: "Spec", key: String(input.specNo) });
           if (spec.customerCode !== input.customerCode) {

@@ -10,7 +10,7 @@ import { specsKey } from "./specs";
  */
 export const kitsKey = "kits";
 
-export const specKitQuery = (specNo: number, versionNo?: number) =>
+export const specKitQuery = (specNo: string, versionNo?: number) =>
   RlOneClient.query("getSpecKit", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
     reactivityKeys: [specsKey, kitsKey],
   });

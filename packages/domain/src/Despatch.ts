@@ -40,9 +40,10 @@ export const DespatchableLine = Schema.Struct({
   customerName: Schema.String,
   /**
    * The customer's credit status, so the shipper sees an account on stop (despatch refuses it)
-   * or over its limit before choosing its lines (docs/quote-to-invoice-gaps.md 6.7).
+   * or over its limit before choosing its lines (docs/quote-to-invoice-gaps.md 6.7). Null for
+   * staff without `contacts.view`, who also get `deliveryAddressCity` as "".
    */
-  creditStatus: CreditStatus,
+  creditStatus: Schema.NullOr(CreditStatus),
   /** The line's customer PO, or the order's when the line has none. */
   customerPo: Schema.String,
   /** Where the order delivers; null for the account's own address. */
@@ -269,6 +270,10 @@ export const DespatchAddress = Schema.Struct({
   phone: Schema.String,
 });
 
+/**
+ * Staff without `contacts.view` get both addresses with only their names, and the delivery
+ * instructions without phone numbers or emails.
+ */
 export const DespatchDetail = Schema.Struct({
   ...DespatchSummary.fields,
   deliveryAddress: Schema.NullOr(DespatchAddress),

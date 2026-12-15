@@ -1,10 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, ProductionRpcs } from "@rl-one/domain";
+import { type IsoDate, innerSleeveOf, ProductionRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
-import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
+import { docketTypeOf, piecesPerBoxOf } from "../src/production/JobSheetRepo.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -534,8 +534,16 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       yield* sql`
         UPDATE spec_versions v SET stock_board_part_id = ${board.partId}, number_out_deckle = 2,
                mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}',
-               job_notes = 'Spec note'
+               job_notes = 'Spec note', die_ref = ${zz("D")}, printed = true,
+               print_ref = ${zz("P")}
         FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const [tools] = yield* sql<{ dieRef: string; printRef: string }>`
+        SELECT v.die_ref AS "dieRef", v.print_ref AS "printRef"
+        FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id WHERE p.id = ${job.partId}
+      `;
+      yield* sql`
+        INSERT INTO tooling (kind, number, location) VALUES ('die', ${tools!.dieRef}, 'B-12')
       `;
 
       const sheet = yield* client.getJobSheet({ woNo: job.woNo });
@@ -548,6 +556,13 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect([sheet.blankWidth16ths, sheet.blankLength16ths]).toEqual([293, 736]);
       expect(sheet.millScores16ths).toEqual([34, 225, 34]);
       expect(sheet.crossScores16ths).toEqual([20, 194, 162, 194, 166]);
+      // Where the die is kept, from the tool locations; the plate's place is not recorded.
+      expect([sheet.dieRef, sheet.dieLocation]).toEqual([tools!.dieRef, "B-12"]);
+      expect([sheet.printed, sheet.printRef, sheet.plateLocation]).toEqual([
+        true,
+        tools!.printRef,
+        null,
+      ]);
       expect(sheet.jobNotes).toBe("Test job");
       expect(sheet.board).toMatchObject({
         source: "stock",
@@ -567,6 +582,84 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
 
       const missing = yield* client.getJobSheet({ woNo: 999_999_998 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+
+      // The shop floor gets the customer's name, not its address or phone (docs/auth.md).
+      yield* sql`
+        UPDATE customers SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton',
+               phone = '604-555-0100'
+        WHERE code = ${customerCode}
+      `;
+      const floor = yield* client.getJobSheet({ woNo: job.woNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor.customerCode).toBe(customerCode);
+      expect(floor.invoiceAddress).toMatchObject({
+        name: floor.customerName,
+        lines: [],
+        city: "",
+        phone: "",
+      });
+      const office = yield* client.getJobSheet({ woNo: job.woNo }).pipe(asRoles(["production"]));
+      expect(office.invoiceAddress).toMatchObject({
+        lines: ["9 ZZ Account St"],
+        city: "Zedton",
+        phone: "604-555-0100",
+      });
+    }),
+  );
+
+  it.effect("prints a laminated job's inner sleeve, cut to the outer's scores", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
+      const sleeveGrade = zz("SL");
+      const sleeveBoard = yield* fixtures.boardPart(sleeveGrade, 240, 740);
+      // The blank is 293 × 736: flap, depth, flap across; glue tab and four panels around.
+      yield* sql`
+        UPDATE spec_versions SET inner_sleeve = true,
+               inner_stock_board_part_id = ${sleeveBoard.partId},
+               mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}'
+        WHERE id = ${spec.specVersionId}
+      `;
+      // The first step makes the sleeve; the job copies which piece each step makes.
+      yield* sql`
+        UPDATE spec_route_ops SET piece = 'inner'
+        WHERE spec_version_id = ${spec.specVersionId} AND machine_code = ${m1}
+      `;
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const job = yield* client.createStockWorksOrder({
+        partId,
+        quantity: 1000,
+        dueOn: day("2033-03-03"),
+      });
+      const sheet = yield* client.getJobSheet({ woNo: job.woNo });
+      expect(sheet.docketType).toBe("laminated");
+      expect(sheet.operations.map((o) => [o.machineCode, o.piece])).toEqual([
+        [m1, "inner"],
+        [m2, "outer"],
+      ]);
+      expect(sheet.innerSleeve?.board).toMatchObject({
+        source: "stock",
+        partNo: `${sleeveGrade}-0240x0740`,
+        sheetDeckle16ths: 240,
+        sheetChop16ths: 740,
+        numberUp: 1,
+        sheetsRequired: 1000,
+      });
+      // The docket cuts the sleeve to the outer's own scores: nothing of its own to differ.
+      expect(innerSleeveOf(sheet)).toEqual({
+        blankWidth16ths: 225,
+        blankLength16ths: 736,
+        crossScores16ths: [20, 194, 162, 194, 166],
+      });
+
+      // A plain box has no sleeve.
+      const plain = yield* stockJob;
+      const plainSheet = yield* plain.client.getJobSheet({ woNo: plain.job.woNo });
+      expect(plainSheet.innerSleeve).toBeNull();
+      expect(plainSheet.operations.every((o) => o.piece === "outer")).toBe(true);
     }),
   );
 
@@ -587,8 +680,17 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       "pad_die_cut",
     );
     expect(docketTypeOf({ ...base, operationTexts: ["Litho laminator"] })).toBe("laminated");
+    expect(docketTypeOf({ ...base, innerSleeve: true })).toBe("laminated");
     expect(docketTypeOf({ ...base, operationCapabilities: [["assembler"]] })).toBe("labour");
     expect(docketTypeOf({ ...base, dieCut: true })).toBe("pad_die_cut");
     expect(docketTypeOf({ ...base, depth16ths: 0 })).toBe("pad_die_cut");
+  });
+
+  it("makes two pieces for each two-piece box", () => {
+    expect(piecesPerBoxOf(["RSC 2-piece", ""])).toBe(2);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ two piece shipper"])).toBe(2);
+    expect(piecesPerBoxOf(["ZZ 2pc bulk box"])).toBe(2);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ 12 piece divider"])).toBe(1);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ carton"])).toBe(1);
   });
 });

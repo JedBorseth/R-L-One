@@ -15,6 +15,7 @@ import type { Path } from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
+import { ItemNumbers } from "../shared/ItemNumbers.ts";
 import { importCustomers, loadDeliveryAddresses } from "./accounts.ts";
 import {
   importCrmTasks,
@@ -38,7 +39,7 @@ import {
   loadReferenceCodes,
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
-import { IMPORT_USER, loadKeys, newRun, type Run } from "./Run.ts";
+import { IMPORT_USER, ITEM_NUMBER_WARNINGS, loadKeys, newRun, type Run } from "./Run.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
 import { readSnapshot, type Snapshot, type SnapshotError } from "./Snapshot.ts";
 import {
@@ -119,6 +120,8 @@ export const NOT_IMPORTED: ReadonlyArray<string> = [
   "CRM task assignees (kept as a note; assign them to RL One users)",
 ];
 
+const LISTED_IN_FULL = new Set<string>(Object.values(ITEM_NUMBER_WARNINGS));
+
 /** Rolls a dry run back with its report. */
 class DryRun extends Schema.TaggedError<DryRun>()("DryRun", {}) {}
 
@@ -155,6 +158,7 @@ export class OrderlineImport extends Context.Service<
     OrderlineImport,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const itemNumbers = yield* ItemNumbers.make;
 
       const run = Effect.fn("OrderlineImport.run")(function* (options: ImportOptions) {
         const snapshot = yield* readSnapshot(options.input);
@@ -165,7 +169,7 @@ export class OrderlineImport extends Context.Service<
               "Run the extractor again to finish it, or pass --allow-incomplete to load it anyway.",
           });
         }
-        const state = newRun(sql, snapshot);
+        const state = newRun(sql, snapshot, itemNumbers);
 
         const load = Effect.gen(function* () {
           yield* sql`
@@ -257,7 +261,7 @@ const report = (options: ImportOptions, run: Run, result: LoadResult): ImportRep
   warnings: [...run.warnings.entries()].map(([category, list]) => ({
     category,
     count: list.length,
-    examples: list.slice(0, 5),
+    examples: LISTED_IN_FULL.has(category) ? list : list.slice(0, 5),
   })),
   sequences: result.sequences,
   totals: result.totals,

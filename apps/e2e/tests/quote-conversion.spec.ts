@@ -127,9 +127,9 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await dialog.getByRole("button", { name: "Create spec and order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const banner = page.getByText(/^Converted to spec \d+ with order \d+\.$/);
+  const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
-  const match = /spec (\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
   const specNo = match?.[1] ?? "";
   const orderNo = Number(match?.[2]);
   expect(specNo).not.toBe("");
@@ -185,10 +185,10 @@ test("estimating converts without an order: the spec is marked as waiting for ap
     await dialog.getByRole("button", { name: "Create spec", exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
-    const banner = page.getByText(/^Converted to spec \d+\./);
+    const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+\./);
     await expect(banner).toContainText("The spec is waiting for approval");
     await banner.getByRole("link", { name: "spec page" }).click();
-    await expect(page).toHaveURL(/\/specs\/\d+$/);
+    await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
     await expect(page.getByText("Pending").first()).toBeVisible();
   } finally {
     await page.context().close();

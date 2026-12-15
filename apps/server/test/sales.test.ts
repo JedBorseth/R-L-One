@@ -41,7 +41,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(line.price).toBe(1.5);
       expect(line.costPrice).toBe(1);
       expect(line.lineValue).toBe(1500);
-      expect(line.partNo).toBe(`${specNo}.001`);
+      expect(line.partNo).toBe(specNo);
       expect(line.orderType).toBe("sales_and_works");
       expect(line.planOn).toBe("2033-03-04");
       // Every job is order x 100 + line, line 1 included.
@@ -145,7 +145,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(e3).toMatchObject({ _tag: "InvalidState", entity: "Customer" });
 
       const e4 = yield* client
-        .createOrderFromSpec({ specNo: 1, quantity: 500, dueOn })
+        .createOrderFromSpec({ specNo: "ZZNONE1", quantity: 500, dueOn })
         .pipe(Effect.flip);
       expect(e4._tag).toBe("NotFound");
 
@@ -486,6 +486,64 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       ).toBe(1620);
       const buyer = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["purchasing"]));
       expect(buyer.lines[0]).toMatchObject({ price: null, costPrice: 1 });
+    }),
+  );
+
+  it.effect("keeps customer contact details, terms and credit from the shop floor", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo } = yield* setup();
+      yield* sql`
+        UPDATE customers
+        SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
+            phone = '604-555-0100', payment_terms = 'ZZ net 30', cash_account = true
+        WHERE code = ${customerCode}
+      `;
+      const { order } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      const { orderNo } = order;
+      yield* client.updateSalesOrder({
+        orderNo,
+        specialInstructions: "Tape the top. Questions to (604) 555-0142.",
+      });
+
+      const floorOrder = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(floorOrder).toMatchObject({
+        customerName: "Test Customer",
+        customerCashAccount: false,
+        specialInstructions: "Tape the top. Questions to [contact hidden].",
+      });
+      const ack = yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(ack).toMatchObject({
+        customerName: "Test Customer",
+        paymentTerms: "",
+        specialInstructions: "Tape the top. Questions to [contact hidden].",
+      });
+      expect(ack.invoiceAddress).toMatchObject({
+        name: "Test Customer",
+        lines: [],
+        city: "",
+        postcode: "",
+        phone: "",
+      });
+
+      // Read-only staff and sales still see them.
+      for (const role of ["readonly", "sales"] as const) {
+        const office = yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles([role]));
+        expect(office).toMatchObject({ paymentTerms: "ZZ net 30" });
+        expect(office.invoiceAddress).toMatchObject({
+          lines: ["9 ZZ Account St"],
+          city: "Zedton",
+          phone: "604-555-0100",
+        });
+        const officeOrder = yield* client.getSalesOrder({ orderNo }).pipe(asRoles([role]));
+        expect(officeOrder.customerCashAccount).toBe(true);
+        expect(officeOrder.specialInstructions).toContain("555-0142");
+      }
     }),
   );
 

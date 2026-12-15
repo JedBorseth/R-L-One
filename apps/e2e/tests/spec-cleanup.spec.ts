@@ -36,7 +36,7 @@ async function newCustomer(request: APIRequestContext) {
 }
 
 async function newSpec(request: APIRequestContext, customerCode: string) {
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode,
     description: `ZZ clean-up ${customerCode}`,
     length16ths: 192,
@@ -63,14 +63,14 @@ test("copies a spec to another customer and opens the copy", async ({ page, requ
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Copy" }).click();
-  const dialog = page.getByRole("dialog", { name: `Copy spec ${specNo} v1` });
+  const dialog = page.getByRole("dialog", { name: `Copy spec ${specNo}` });
   await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(owner.code);
   await pickCustomer(page, dialog, "Customer", other.code);
   await expect(dialog.getByText("the delivery address and contact are left blank")).toBeVisible();
   await dialog.getByRole("button", { name: "Copy spec" }).click();
 
   await expect(page).not.toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page).toHaveURL(/\/specs\/\d+$/);
+  await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(other.name);
   await expect(header).toContainText("Pending");

@@ -36,7 +36,7 @@ async function choose(
 }
 
 async function approvedSpec(request: APIRequestContext, customerCode: string, description: string) {
-  const { specNo } = await rpc<{ specNo: number }>(request, "createSpec", {
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode,
     description,
     length16ths: 293,

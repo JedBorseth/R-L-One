@@ -475,8 +475,8 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, SpecHandlers, IncreaseHandler
         });
         expect(only!.status).toBe("applied");
         expect(only!.items.map((i) => [i.partNo, i.oldPrice, i.newPrice])).toEqual([
-          [`${b.specNo}.001`, 2, 2.1],
-          [`${b.specNo}.001`, 1.5, 1.575],
+          [b.specNo, 2, 2.1],
+          [b.specNo, 1.5, 1.575],
         ]);
       }),
     );

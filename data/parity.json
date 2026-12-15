@@ -170,7 +170,7 @@
         "renameCustomer",
         "listCustomerActivities",
         "logCustomerActivity",
-        "suggestQuoteCode",
+        "suggestItemPrefix",
         "recordOnboardingCheck",
         "globalSearch"
       ],
@@ -180,7 +180,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
@@ -676,6 +676,7 @@
         "listSpecEvents",
         "archiveOldSpecs",
         "previewSpecArchive",
+        "setToolLocation",
         "listCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
@@ -718,7 +719,8 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
-        "apps/e2e/tests/spec-editor.spec.ts"
+        "apps/e2e/tests/spec-editor.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1250,7 +1252,8 @@
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
         "Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.",
-        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it."
+        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it.",
+        "A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1975,7 +1978,7 @@
         "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
-        "suggestQuoteCode"
+        "suggestItemPrefix"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -1989,7 +1992,7 @@
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts"
@@ -1998,7 +2001,7 @@
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
         "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Quote numbers are the customer's three letters + one shared sequence (CPP0001), as rl-erp numbers them (docs/orderline-departures.md, \"Quote numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too."
     },
     "PCKp031": {
       "area": "estimating",
@@ -2880,7 +2883,8 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts",
+        "apps/e2e/tests/contact-details-access.spec.ts"
       ],
       "gaps": [
         "Programs have no attached help document."

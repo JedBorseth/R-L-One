@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Code, Panel } from "@/components/app/page";
 import { CustomerLink, JobLink, SpecLink } from "@/components/links";
@@ -75,8 +76,7 @@ function JobsWithoutRouteList() {
                   <span className="text-muted-foreground">—</span>
                 ) : (
                   <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-                    Spec {job.specNo}
-                    {job.versionNo !== null && job.versionNo > 1 ? ` v${job.versionNo}` : ""}
+                    Spec {itemNumber(job.specNo, job.versionNo)}
                   </SpecLink>
                 )}
               </TableCell>

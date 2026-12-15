@@ -104,7 +104,8 @@ export class AcknowledgementRepo extends Context.Service<
                  CASE WHEN l.customer_po <> so.customer_po THEN l.customer_po ELSE '' END
                    AS "customerPo",
                  coalesce((SELECT q.description FROM quotes q
-                           WHERE q.spec_id = s.id ORDER BY q.quote_no DESC LIMIT 1), '')
+                           WHERE q.spec_id = s.id AND q.item_version <= v.version_no
+                           ORDER BY q.item_version DESC, q.quote_no DESC LIMIT 1), '')
                    AS "quoteDescription",
                  l.quantity::float8 AS quantity, l.price::float8 AS price,
                  l.price_unit_code AS "priceUnitCode",
@@ -131,15 +132,18 @@ export class AcknowledgementRepo extends Context.Service<
           FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
         `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
 
-        // The quote that raised the order, and the quotes its parts' specs came from.
+        // The quote that raised the order, and the one each item version was last quoted on.
         const quotes = yield* sql`
           SELECT q.reference AS "quoteNo"
           FROM quotes q
           WHERE q.sales_order_no = ${orderNo}
-             OR q.spec_id IN (SELECT v.spec_id FROM sales_order_lines l
-                              JOIN parts p ON p.id = l.part_id
-                              JOIN spec_versions v ON v.id = p.spec_version_id
-                              WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled')
+             OR q.id IN (SELECT (SELECT i.id FROM quotes i
+                                 WHERE i.spec_id = v.spec_id AND i.item_version <= v.version_no
+                                 ORDER BY i.item_version DESC, i.quote_no DESC LIMIT 1)
+                         FROM sales_order_lines l
+                         JOIN parts p ON p.id = l.part_id
+                         JOIN spec_versions v ON v.id = p.spec_version_id
+                         WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled')
           ORDER BY q.quote_no
         `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
 

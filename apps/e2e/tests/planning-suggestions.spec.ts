@@ -27,7 +27,7 @@ async function newMachine(request: APIRequestContext, fields: Record<string, unk
 async function newJob(request: APIRequestContext, machineCode: string) {
   const code = testCode(8);
   await rpc(request, "createCustomer", { code, name: `ZZ Suggest ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ suggested carton",
     length16ths: 293,

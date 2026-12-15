@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   "prices.view",
   "prices.edit",
   "costs.view",
+  "contacts.view",
   "quotes.approve",
   "users.manage",
 ] as const;
@@ -68,6 +69,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "prices.view": "See selling prices",
   "prices.edit": "Change customer prices and price increases",
   "costs.view": "See costs, margins and supplier prices",
+  "contacts.view": "See customer addresses, phone numbers, emails, contacts, terms and credit",
   "quotes.approve": "Approve or reject quotes",
   "users.manage": "Manage users and roles",
 };
@@ -92,6 +94,12 @@ export const ROLES = [
 export const Role = Schema.Literals(ROLES);
 export type Role = typeof Role.Type;
 
+/**
+ * Every area's `view`, and `contacts.view`. That one is the plant owner's rule that machine
+ * operators never see a customer's contact details: they see its name and code (they label
+ * skids) but not its addresses, phone numbers, emails, contact people, payment terms or
+ * credit standing. Every role but Shop floor holds it.
+ */
 const views: ReadonlyArray<Permission> = PERMISSIONS.filter((p) => p.endsWith(".view")).filter(
   (p) => p !== "prices.view" && p !== "costs.view",
 );
@@ -140,7 +148,8 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   shopfloor: {
     label: "Shop floor",
-    description: "Sees jobs, specs and stock, and books production. No prices.",
+    description:
+      "Sees jobs, specs and stock, and books production. No prices or customer contact details.",
     permissions: [
       "estimating.view",
       "orders.view",

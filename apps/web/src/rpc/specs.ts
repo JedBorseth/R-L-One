@@ -14,13 +14,13 @@ export const specsQuery = (archived: boolean) =>
     { reactivityKeys: [specsKey] },
   );
 
-export const specQuery = (specNo: number, versionNo?: number) =>
+export const specQuery = (specNo: string, versionNo?: number) =>
   RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
     reactivityKeys: [specsKey],
   });
 
 /** Every order line of a spec, all versions: its order history. */
-export const specOrderLinesQuery = (specNo: number) =>
+export const specOrderLinesQuery = (specNo: string) =>
   RlOneClient.query(
     "listOrderLines",
     { specNo, limit: 100 },
@@ -28,7 +28,7 @@ export const specOrderLinesQuery = (specNo: number) =>
   );
 
 /** The catalogue row of one spec, for the names the detail only has ids for. */
-export const specSummaryQuery = (specNo: number, archived: boolean) =>
+export const specSummaryQuery = (specNo: string, archived: boolean) =>
   RlOneClient.query(
     "listSpecs",
     { search: String(specNo), archived, limit: 20 },
@@ -39,7 +39,7 @@ export const specSummaryQuery = (specNo: number, archived: boolean) =>
 export const specSamplesKey = "spec-samples";
 
 export interface SpecSamplesFilter {
-  readonly specNo?: number;
+  readonly specNo?: string;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
   readonly limit?: number;
@@ -58,7 +58,7 @@ export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample")
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 
 /** A spec's history: copies, moves, archiving and restoring. */
-export const specEventsQuery = (specNo: number) =>
+export const specEventsQuery = (specNo: string) =>
   RlOneClient.query("listSpecEvents", { specNo }, { reactivityKeys: [specsKey] });
 
 export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
@@ -71,6 +71,9 @@ export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");
 export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrderValues");
 
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
+
+/** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
+export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");
 
 /* The spec editor: design, status, versions, route, price breaks and charges. */
 export const createSpecMutation = RlOneClient.mutation("createSpec");
