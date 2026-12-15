@@ -68,3 +68,5 @@ CREATE TABLE purchase_invoice_lines (
 CREATE INDEX purchase_invoice_lines_invoice_idx ON purchase_invoice_lines (invoice_id);
 CREATE INDEX purchase_invoice_lines_grn_line_idx ON purchase_invoice_lines (grn_line_id)
   WHERE grn_line_id IS NOT NULL;
+
+SELECT track_live_changes();
