@@ -87,6 +87,19 @@ test("switches theme and folds the sidebar", async ({ page }) => {
   await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 });
 
+for (const [typed, title] of [
+  ["confetti", "Throw confetti"],
+  ["box rain", "Rain boxes"],
+] as const) {
+  test(`plays "${title}", then clears it away`, async ({ page }) => {
+    await page.goto("/");
+    await runFromMenu(page, typed, title);
+    const canvas = page.locator("body > canvas");
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveCount(0, { timeout: 15_000 });
+  });
+}
+
 test("offers nothing new to someone who can only look", async ({ browser }) => {
   const page = await pageAs(browser, ["readonly"]);
   try {

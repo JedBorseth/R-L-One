@@ -19,6 +19,7 @@ import {
 import { useSidebar } from "@/components/ui/sidebar";
 import { useSettled } from "@/hooks/use-settled";
 import { setPreviewRole } from "@/lib/access";
+import { celebrate } from "@/lib/confetti";
 import { formatDate } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { globalSearchAtom } from "@/rpc/search";
@@ -140,6 +141,8 @@ function useAppAction(onSignOut: () => void) {
         return toggleSidebar();
       case "copy-link":
         return void copyLink();
+      case "celebrate":
+        return void celebrate(run.celebration);
       case "preview":
         return setPreviewRole(run.role);
       case "sign-out":
@@ -263,8 +266,9 @@ function CommandMenuBody({
       onSelect={() =>
         run(() => {
           // These never become favourites: opening the menu and pressing Enter must not sign
-          // anyone out, or reload the page as another role.
-          if (action.run.do !== "sign-out" && action.run.do !== "preview") {
+          // anyone out, or reload the page as another role. Confetti and the like would only take
+          // the place of something useful.
+          if (!["sign-out", "preview", "celebrate"].includes(action.run.do)) {
             recordUse(user.id, appActionId(action));
           }
           runAppAction(action);
