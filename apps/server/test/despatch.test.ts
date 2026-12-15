@@ -847,6 +847,19 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         deliveryWindow: "07:00-11:30",
         callAhead: true,
       });
+      // The shop floor sees that a call is needed, not the number.
+      yield* client.setDespatchDelivery({
+        despatchNo: copied.despatchNo,
+        callAheadNote: "Call 604-555-0199 first",
+      });
+      const floor = yield* client
+        .getDespatch({ despatchNo: copied.despatchNo })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor.callAheadNote).toBe("Call [contact hidden] first");
+      const [floorRow] = yield* client
+        .listDespatches({ customerCode, deliveryMethod: "pickup" })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floorRow?.callAheadNote).toBe("Call [contact hidden] first");
       const refused = yield* client
         .setDespatchDelivery({ despatchNo: copied.despatchNo, deliveryMethod: "carrier" })
         .pipe(asRoles(["shopfloor"]), Effect.flip);
