@@ -40,6 +40,7 @@ import {
   ShapesIcon,
   ShieldCheckIcon,
   ShoppingCartIcon,
+  SmartphoneIcon,
   StoreIcon,
   TabletIcon,
   TagsIcon,
@@ -312,6 +313,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "despatch.view",
         icon: RouteIcon,
         keywords: ["delivery", "routes", "loads", "trucks", "drivers", "load planner"],
+      },
+      {
+        title: "Driver mode",
+        to: "/driver",
+        requires: "deliveries.drive",
+        icon: SmartphoneIcon,
+        keywords: ["driver", "proof of delivery", "signature", "pod"],
       },
       {
         title: "Invoices",

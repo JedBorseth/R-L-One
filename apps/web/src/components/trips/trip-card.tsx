@@ -9,6 +9,7 @@ import {
   type TripStop,
   tripLabel,
 } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import {
   ArrowDownIcon,
@@ -16,6 +17,7 @@ import {
   MapIcon,
   PencilIcon,
   PhoneIcon,
+  SmartphoneIcon,
   Trash2Icon,
   TriangleAlertIcon,
   XIcon,
@@ -335,6 +337,14 @@ export function TripCard({
       )}
 
       <footer className="flex flex-wrap items-center gap-2">
+        {canEdit && trip.driverCode && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/driver" search={{ driver: trip.driverCode, date: trip.tripDate }}>
+              <SmartphoneIcon />
+              Driver view
+            </Link>
+          </Button>
+        )}
         {route.map((url, i) => (
           <Button key={url} variant="outline" size="sm" asChild>
             <a href={url} target="_blank" rel="noreferrer">

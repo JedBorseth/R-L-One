@@ -13,6 +13,7 @@ import {
   createFileRoute,
   Link,
   type LinkProps,
+  redirect,
   useNavigate,
 } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -75,7 +76,14 @@ import {
 import { invoiceSummaryAtom } from "@/rpc/invoices";
 import { orderBookSummaryQuery } from "@/rpc/orders";
 
-export const Route = createFileRoute("/_staff/")({ component: DashboardPage });
+export const Route = createFileRoute("/_staff/")({
+  // A driver's home is driver mode.
+  beforeLoad: ({ context }) => {
+    const can = (p: string) => context.user.permissions.some((q) => q === p);
+    if (can("deliveries.drive") && !can("despatch.view")) throw redirect({ to: "/driver" });
+  },
+  component: DashboardPage,
+});
 
 function DashboardPage() {
   const { user } = Route.useRouteContext();

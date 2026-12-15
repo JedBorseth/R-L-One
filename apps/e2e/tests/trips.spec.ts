@@ -1,44 +1,10 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { rpc, testCode } from "./print-helpers.ts";
+import { delivery, testDate } from "./transport-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 180_000 });
-
-/** A day of its own, far from any real one, so no other test's despatches land on it. */
-const testDate = () => {
-  const year = 2040 + Math.floor(Math.random() * 50);
-  const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
-  const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-/** A made-up ZZ customer on the map, with one pallet shipped on our truck that day. */
-async function delivery(
-  request: APIRequestContext,
-  date: string,
-  location: { lat: number; lng: number },
-  deliveryWindow = "any",
-) {
-  const { code, woNo } = await newJob(request);
-  await rpc(request, "updateCustomer", { code, location, city: "Testville", region: "BC" });
-  await rpc(request, "bookToStock", { woNo, quantity: 250, pallets: [{ quantity: 250 }] });
-  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
-    request,
-    "listDespatchableLines",
-    { customerCode: code },
-  );
-  if (!line) throw new Error("the job's order line is not ready to ship");
-  const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
-    customerCode: code,
-    despatchDate: date,
-    deliveryMethod: "own_truck",
-    deliveryWindow,
-    grossWeight: 400,
-    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 250 }],
-  });
-  return { code, despatchNo: despatch.despatchNo };
-}
 
 test("plans the day's deliveries into a trip, morning stop first, and sends it out", async ({
   page,
@@ -56,7 +22,12 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
     usualDriverCode: driverCode,
   });
   const anyTime = await delivery(request, date, { lat: 49.1, lng: -122.3 });
-  const morning = await delivery(request, date, { lat: 49.2, lng: -122.6 }, "am");
+  const morning = await delivery(
+    request,
+    date,
+    { lat: 49.2, lng: -122.6 },
+    { deliveryWindow: "am" },
+  );
   // Trips start from the plant: put it on the map if nobody has yet.
   const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
   if (!settings.plantLocation) {

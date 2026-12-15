@@ -13,7 +13,7 @@ It is built in four stages, each its own pull request:
 2. **Trucks and drivers** as setup records. Done.
 3. **Trips** with ordered stops built from despatches, a load check, Google Maps links, then
    the load planner. Done.
-4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline.
+4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline. Done.
 
 ## Delivery terms
 
@@ -120,13 +120,46 @@ out). Using it replaces the day's planned trips; trips already out or done stay.
 Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and planner),
 `apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`.
 
+## Driver mode
+
+A driver's phone opens RL One at Driver mode (`/driver`), on the whole screen, sized for a
+phone (375 px wide) first.
+
+- **Signing in.** Each driver signs in on their own phone with their own @rlpackaging.ca
+  Microsoft account, the way operators do on the shop floor ([auth.md](auth.md)). An admin
+  gives the account the **Driver** role, and Setup > Transport puts the same email on the
+  driver, which is how RL One knows whose trips to show. A driver's home page is Driver mode.
+  Despatch staff (`despatch.edit`) can open it too, pick any driver and record a delivery on
+  their behalf, for a driver whose phone is flat; the trip card's "Driver view" opens it for
+  that trip's driver and day.
+- **What a driver sees.** The Driver role holds `deliveries.drive` and `contacts.view`, and
+  nothing else: their own trips for the day, in stop order, with each stop's address, phone,
+  delivery window, call-ahead note and delivery instructions, pallets and weight. No prices,
+  no other screens. "Navigate" opens Google Maps to the stop, "Call" rings its phone, and the
+  call-ahead tick is the same one the office sees on the trip.
+- **At the door.** The driver records who received it, whether it was all good, short,
+  damaged or refused (anything but all good needs a note), a finger signature, a photo if
+  they want one, and the phone's location if it gives one. The phone draws these onto one
+  JPEG receipt.
+- **Proof of delivery.** The receipt becomes the despatch note's proof of delivery
+  (`delivery-<despatch>.jpg`), unless someone has already uploaded a signed scan by hand,
+  which is kept. The despatch note shows who received it, the outcome and the note. The trip
+  goes out with its first delivery, and is done when every stop has one; a trip with
+  deliveries can't go back to planned.
+- **No signal.** A delivery made offline, or whose send gets no answer within 20 seconds, is
+  kept on the phone and shows as "waiting to send". It goes by itself when the phone is back
+  online (and every 30 seconds), or with "Send now". Each delivery carries a key, so one that
+  arrives twice is recorded once. One the server refuses (the stop came off the trip, say)
+  stays on the phone with the reason, for the office to sort out. The day's stops are kept on
+  the phone too, so the list still opens without signal.
+
+Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
+`apps/web/src/components/driver/`, migration `20261229010130_driver_mode.sql`.
+
 ## Decisions still open
 
 These go to the owner. RL One uses the default shown until they answer.
 
-- **Driver sign-in.** Does each driver have their own @rlpackaging.ca Microsoft account and
-  phone, or is there one shared phone per truck? Default: each driver signs in themselves, the
-  way operators do on the shop floor ([auth.md](auth.md)).
 - **When trips are built.** RL One makes the despatch (stock off, invoice raised) when goods
   are loaded, so a trip is built from despatches already made. rl-erp plans packing slips
   before they ship.
@@ -134,3 +167,6 @@ These go to the owner. RL One uses the default shown until they answer.
   and a stop's count can be changed by hand (a 48×96 sheet pallet takes two).
 - **Emailing the signed bill of lading.** rl-erp planned to email it to the customer but never
   sent it. Default: RL One keeps it on the despatch only.
+- **A shared phone per truck.** Driver mode assumes each driver has their own account and
+  phone. If a truck's phone is shared, the driver of the day would sign in to it; a shared
+  account per truck is not supported.

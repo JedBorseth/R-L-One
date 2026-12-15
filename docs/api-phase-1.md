@@ -372,6 +372,16 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
 | `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
 
+**Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
+the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`
+reaches any driver's.
+
+| RPC | What it does |
+| --- | --- |
+| `getDriverDay` | A driver's trips for a day with their stops; the signed-in driver's own unless despatch staff name another. |
+| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
+| `markStopCalled` | The call-ahead tick, from the driver's phone. |
+
 ### Quoting: `QuoteRpcs`
 
 Costing worksheets per quote type, priced by the engine in `packages/domain/src/quoting`

@@ -1,0 +1,239 @@
+import {
+  businessDate,
+  CurrentUser,
+  type Driver,
+  type DriverDay,
+  Forbidden,
+  type GetDriverDayPayload,
+  type InvalidState,
+  NotFound,
+  type RecordDeliveryPayload,
+  type Trip,
+  tripLabel,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { TransportSetupRepo } from "./TransportSetupRepo.ts";
+import { TripService } from "./TripService.ts";
+
+const decodeTripHeads = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      tripNo: Schema.Int,
+      status: Schema.String,
+      driverCode: Schema.NullOr(Schema.String),
+    }),
+  ),
+);
+const decodeNos = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
+);
+const decodeCounts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ stops: Schema.Int, delivered: Schema.Int })),
+);
+const decodeProofNames = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ fileName: Schema.String })),
+);
+
+/** The file name a receipt from driver mode is stored under; a later receipt replaces it. */
+const receiptName = (despatchNo: number) => `delivery-${despatchNo}.jpg`;
+
+const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+
+/**
+ * Driver mode (docs/transport.md, "Driver mode"). A driver (`deliveries.drive`) reaches the
+ * trips they drive, found by their work email; despatch staff (`despatch.edit`) reach any.
+ */
+export class DriverService extends Context.Service<
+  DriverService,
+  {
+    readonly day: (
+      input: GetDriverDayPayload,
+    ) => Effect.Effect<DriverDay, NotFound | Forbidden, CurrentUser>;
+    readonly record: (
+      input: RecordDeliveryPayload,
+    ) => Effect.Effect<Trip, NotFound | InvalidState | ValidationFailed | Forbidden, CurrentUser>;
+    readonly markCalled: (
+      tripNo: number,
+      despatchNo: number,
+      called: boolean,
+    ) => Effect.Effect<Trip, NotFound | Forbidden, CurrentUser>;
+  }
+>()("rl-one/transport/DriverService") {
+  static readonly layer = Layer.effect(
+    DriverService,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const trips = yield* TripService;
+      const setup = yield* TransportSetupRepo;
+
+      /** The driver who signs in with the user's email, if any. */
+      const ownDriver = Effect.fn("DriverService.ownDriver")(function* () {
+        const user = yield* CurrentUser;
+        const email = user.email.trim().toLowerCase();
+        const drivers = yield* setup.listDrivers(true);
+        return drivers.find((d) => d.email === email && d.active) ?? null;
+      });
+
+      /** Despatch staff may act for any driver; a driver only on their own trips. */
+      const mayDrive = Effect.fn("DriverService.mayDrive")(function* (driverCode: string | null) {
+        const user = yield* CurrentUser;
+        if (user.can("despatch.edit")) return;
+        if (user.can("deliveries.drive")) {
+          const own = yield* ownDriver();
+          if (own && own.code === driverCode) return;
+        }
+        return yield* new Forbidden({ permission: "deliveries.drive" });
+      });
+
+      const day = Effect.fn("DriverService.day")(function* (input: GetDriverDayPayload) {
+        const user = yield* CurrentUser;
+        if (!user.can("deliveries.drive") && !user.can("despatch.edit"))
+          return yield* new Forbidden({ permission: "deliveries.drive" });
+        const date = input.date ?? businessDate();
+        let driver: Driver | null;
+        if (input.driverCode !== undefined) {
+          const found = (yield* setup.listDrivers(true)).find((d) => d.code === input.driverCode);
+          if (!found) return yield* new NotFound({ entity: "Driver", key: input.driverCode });
+          yield* mayDrive(found.code);
+          driver = found;
+        } else {
+          driver = yield* ownDriver();
+        }
+        if (!driver) return { date, driver: null, trips: [] };
+        const board = yield* trips.board(date);
+        return {
+          date,
+          driver,
+          trips: board.trips.filter((t) => t.driverCode === driver.code),
+        };
+      });
+
+      const head = (tripNo: number, lock: boolean) =>
+        sql`
+          SELECT trip_no AS "tripNo", status, driver_code AS "driverCode"
+          FROM trips WHERE trip_no = ${tripNo}
+          ${lock ? sql`FOR UPDATE` : sql``}
+        `.pipe(
+          Effect.flatMap(decodeTripHeads),
+          Effect.orDie,
+          Effect.map((rows) => rows[0]),
+        );
+
+      const onTrip = (tripNo: number, despatchNo: number) =>
+        sql`
+          SELECT despatch_no AS "despatchNo" FROM trip_stops
+          WHERE trip_no = ${tripNo} AND despatch_no = ${despatchNo}
+        `.pipe(
+          Effect.flatMap(decodeNos),
+          Effect.orDie,
+          Effect.map((rows) => rows.length > 0),
+        );
+
+      const stopNotFound = (tripNo: number, despatchNo: number) =>
+        new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} despatch ${despatchNo}` });
+
+      const record = Effect.fn("DriverService.record")(function* (input: RecordDeliveryPayload) {
+        const user = yield* CurrentUser;
+        const receiverName = input.receiverName.trim();
+        const note = input.note.trim();
+        if (receiverName === "")
+          return yield* new ValidationFailed({ message: "Enter who received the load" });
+        if (input.outcome !== "delivered" && note === "")
+          return yield* new ValidationFailed({ message: "Say what was wrong with the load" });
+        if (!isJpeg(input.receipt))
+          return yield* new ValidationFailed({ message: "The receipt is not a JPEG image" });
+
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const trip = yield* head(input.tripNo, true);
+              if (!trip)
+                return yield* new NotFound({ entity: "Trip", key: tripLabel(input.tripNo) });
+              yield* mayDrive(trip.driverCode);
+              // A retry of a delivery already recorded changes nothing.
+              const seen = yield* sql`
+                SELECT despatch_no AS "despatchNo" FROM stop_deliveries
+                WHERE idempotency_key = ${input.idempotencyKey}
+              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              if (seen.length > 0) return;
+              if (!(yield* onTrip(input.tripNo, input.despatchNo)))
+                return yield* stopNotFound(input.tripNo, input.despatchNo);
+
+              yield* sql`
+                INSERT INTO stop_deliveries (despatch_no, trip_no, outcome, receiver_name, note,
+                                             latitude, longitude, captured_at, recorded_by,
+                                             idempotency_key)
+                VALUES (${input.despatchNo}, ${input.tripNo}, ${input.outcome}, ${receiverName},
+                        ${note}, ${input.location?.lat ?? null}, ${input.location?.lng ?? null},
+                        ${input.capturedAt}, ${user.id}, ${input.idempotencyKey})
+                ON CONFLICT (despatch_no) DO UPDATE SET
+                  trip_no = excluded.trip_no, outcome = excluded.outcome,
+                  receiver_name = excluded.receiver_name, note = excluded.note,
+                  latitude = excluded.latitude, longitude = excluded.longitude,
+                  captured_at = excluded.captured_at, recorded_by = excluded.recorded_by,
+                  recorded_at = now(), idempotency_key = excluded.idempotency_key
+              `.pipe(Effect.orDie);
+
+              // The receipt becomes the proof of delivery, unless one was uploaded by hand
+              // (a signed BOL scan beats the phone's picture).
+              const [proof] = yield* sql`
+                SELECT file_name AS "fileName" FROM despatch_proofs
+                WHERE despatch_no = ${input.despatchNo}
+              `.pipe(Effect.flatMap(decodeProofNames), Effect.orDie);
+              if (!proof || proof.fileName === receiptName(input.despatchNo)) {
+                yield* sql`
+                  INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes,
+                                               content, uploaded_by)
+                  VALUES (${input.despatchNo}, ${receiptName(input.despatchNo)}, 'image/jpeg',
+                          ${input.receipt.length}, ${input.receipt}, ${user.id})
+                  ON CONFLICT (despatch_no) DO UPDATE SET
+                    file_name = excluded.file_name, content_type = excluded.content_type,
+                    size_bytes = excluded.size_bytes, content = excluded.content,
+                    uploaded_by = excluded.uploaded_by, uploaded_at = now()
+                `.pipe(Effect.orDie);
+              }
+
+              // The first delivery puts a trip on the road; the last brings it home.
+              const [count] = yield* sql`
+                SELECT count(*)::int AS stops, count(sd.despatch_no)::int AS delivered
+                FROM trip_stops ts
+                LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
+                WHERE ts.trip_no = ${input.tripNo}
+              `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+              const allDone = count !== undefined && count.delivered >= count.stops;
+              yield* sql`
+                UPDATE trips
+                SET status = CASE WHEN ${allDone} THEN 'done'
+                                  WHEN status = 'planned' THEN 'dispatched'
+                                  ELSE status END,
+                    dispatched_at = coalesce(dispatched_at, now()),
+                    done_at = CASE WHEN ${allDone} THEN coalesce(done_at, now()) ELSE done_at END,
+                    updated_at = now()
+                WHERE trip_no = ${input.tripNo}
+              `.pipe(Effect.orDie);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        return yield* trips.get(input.tripNo).pipe(Effect.orDie);
+      });
+
+      const markCalled = Effect.fn("DriverService.markCalled")(function* (
+        tripNo: number,
+        despatchNo: number,
+        called: boolean,
+      ) {
+        const trip = yield* head(tripNo, false);
+        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
+        yield* mayDrive(trip.driverCode);
+        return yield* trips.setCalled(tripNo, despatchNo, called);
+      });
+
+      return DriverService.of({ day, record, markCalled });
+    }),
+  );
+}

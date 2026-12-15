@@ -3,6 +3,7 @@ import { CallOffRpcs } from "./CallOff.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DespatchRpcs } from "./Despatch.ts";
+import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
 import { FloorRpcs } from "./Floor.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
@@ -68,4 +69,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SearchRpcs,
   TransportSetupRpcs,
   TripRpcs,
+  DriverRpcs,
 );

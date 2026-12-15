@@ -1282,9 +1282,9 @@ with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and som
 
 **RL One** has a fixed list of permissions (each area's view and edit, plus actions such as
 seeing prices, seeing costs, approving quotes, booking production, adjusting stock, issuing
-invoices and managing users) and nine fixed roles built from them: Admin, Manager,
-Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts and
-Read-only. Admins give roles on Setup > Users and roles; a user can hold several and their
+invoices and managing users) and ten fixed roles built from them: Admin, Manager,
+Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts,
+Read-only and Driver (driver mode only, added with transport). Admins give roles on Setup > Users and roles; a user can hold several and their
 permissions add up. Every RPC names the permission it needs, and the server refuses the call
 without it, so locking a menu entry is never the only protection. Prices and costs are
 blanked on the server for users without permission to see them, which replaces Spec Pricing
@@ -1572,11 +1572,16 @@ weight, and Plan the day packs the day into the fewest trips, morning deliveries
 in driving order. Distances are straight lines times a road factor; RL One calls no map
 service, and links to Google Maps for directions.
 
+Deliveries are confirmed by the driver at the door, on their phone, where OrderlineBOX's
+office confirms drops after the trip. Driver mode records who received the goods, whether any
+were short, damaged or refused, a signature, a photo and where it was signed, and the signed
+receipt becomes the despatch's proof of delivery. It works without signal and sends later.
+
 Why: the owner decided on 2026-12-15 to build transport, and wants RL One to follow the
 decisions made in rl-erp: most deliveries go on RL's own truck, some customers need a call
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
 Despatches made before this read their method from the haulier text ("pickup" means pickup,
-another name a carrier, none our truck). Migration `20261229010100_delivery_terms.sql`. The
+another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010130_driver_mode.sql`. The
 owner has yet to say whether trips should be planned from order lines before the despatch is
 made ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
 day's despatches, then builds the trips.

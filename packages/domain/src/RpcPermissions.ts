@@ -341,6 +341,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
   planTrips: "despatch.edit",
+  // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
+  // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
+  getDriverDay: "signedIn",
+  recordDelivery: "signedIn",
+  markStopCalled: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

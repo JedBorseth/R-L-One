@@ -10,7 +10,7 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
-import { DeliveryWindow } from "./Delivery.ts";
+import { DeliveryWindow, StopDelivery } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { TimeOfDay, TransportCode } from "./Transport.ts";
 
@@ -64,6 +64,8 @@ export const TripStop = Schema.Struct({
   weightLb: Schema.NullOr(Schema.Number),
   /** When the customer was called ahead; null until then. */
   calledAt: Schema.NullOr(Schema.Date),
+  /** The driver's record of the delivery; null until it is delivered. */
+  delivery: Schema.NullOr(StopDelivery),
 });
 export type TripStop = typeof TripStop.Type;
 

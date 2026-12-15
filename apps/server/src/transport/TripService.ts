@@ -31,6 +31,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { DELIVERY_COLUMNS, DELIVERY_JOIN, DeliveryFields, deliveryOf } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
 const TripRow = Schema.Struct({
@@ -51,8 +52,10 @@ const TripRow = Schema.Struct({
 type TripRow = typeof TripRow.Type;
 const decodeTrips = Schema.decodeUnknownEffect(Schema.Array(TripRow));
 
+const { delivery: _delivery, ...stopFields } = TripStop.fields;
 const StopRow = Schema.Struct({
-  ...TripStop.fields,
+  ...stopFields,
+  ...DeliveryFields,
   tripNo: Schema.NullOr(Schema.Int),
   seq: Schema.NullOr(Schema.Int),
   status: Schema.String,
@@ -101,11 +104,13 @@ const STOP_SELECT = `
          coalesce(ts.spots, greatest(coalesce(p.pallets, 0), 1))::int AS spots,
          ts.spots IS NOT NULL AS "spotsSet",
          d.gross_weight::float8 AS "weightLb", ts.called_at AS "calledAt",
-         ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod"
+         ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod",
+         ${DELIVERY_COLUMNS}
   FROM despatch_notes d
   JOIN customers c ON c.code = d.customer_code
   LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
   LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
+  ${DELIVERY_JOIN}
   LEFT JOIN LATERAL (
     SELECT count(DISTINCT dp.pallet_id) AS pallets
     FROM despatch_lines dl JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
@@ -128,6 +133,7 @@ const toStop = (row: StopRow): TripStop => ({
   spotsSet: row.spotsSet,
   weightLb: row.weightLb,
   calledAt: row.calledAt,
+  delivery: deliveryOf(row),
 });
 
 const planStop = (s: TripStop): PlanStop => ({
@@ -476,6 +482,15 @@ export class TripService extends Context.Service<
               if (row.status === status) return;
               if (!MOVES[row.status].includes(status))
                 return yield* tripState(tripNo, `A ${row.status} trip can't be marked ${status}`);
+              if (status === "planned") {
+                const [delivered] = yield* sql`
+                  SELECT count(*)::int AS n FROM trip_stops ts
+                  JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
+                  WHERE ts.trip_no = ${tripNo}
+                `.pipe(Effect.orDie);
+                if (Number(delivered?.n ?? 0) > 0)
+                  return yield* tripState(tripNo, "Deliveries are recorded on it, so it stays out");
+              }
               if (status === "dispatched" && row.status === "planned") {
                 const [stops] = yield* sql`
                   SELECT count(*)::int AS n FROM trip_stops WHERE trip_no = ${tripNo}
