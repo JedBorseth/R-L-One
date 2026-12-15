@@ -693,6 +693,21 @@ export class StockRepo extends Context.Service<
               message: `Cannot transfer ${from.kind} stock to a ${to.kind} part`,
             });
           }
+          // A customer location holds only that customer's finished stock.
+          const toLocation = input.locationCode ?? pallet.locationCode;
+          const [owner] = yield* sql<{ customerCode: string | null }>`
+            SELECT attributes ->> 'customerCode' AS "customerCode" FROM reference_codes
+            WHERE kind = 'location' AND code = ${toLocation}
+          `.pipe(Effect.orDie);
+          const locationCustomer = owner?.customerCode ?? null;
+          if (
+            locationCustomer !== null &&
+            (to.kind !== "finished" || to.customerCode !== locationCustomer)
+          ) {
+            return yield* new ValidationFailed({
+              message: `${toLocation} is a location of customer ${locationCustomer}: it holds only that customer's finished stock`,
+            });
+          }
           yield* ledger.take({
             type: "transfer_out",
             palletId: pallet.id,

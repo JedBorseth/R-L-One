@@ -28,6 +28,7 @@ import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -344,10 +345,14 @@ export class DespatchService extends Context.Service<
                    wo.wo_no AS "worksOrderNo",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.works_order_no = wo.wo_no AND pa.part_id = sol.part_id
-                               AND pa.quantity > 0), 0)::float8 AS "allocatedStock",
+                               AND pa.quantity > 0
+                               AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8
+                     AS "allocatedStock",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                               AND pa.quantity > 0), 0)::float8 AS "freeStock",
+                               AND pa.quantity > 0
+                               AND NOT ${atCustomerLocation(sql, "pa")}), 0)::float8
+                     AS "freeStock",
                    da.name AS "deliveryAddressName", da.number AS "deliveryAddressNumber",
                    da.city AS "deliveryAddressCity",
                    d.call_off_id AS "callOffId", d.seq AS "callOffSeq",
@@ -562,6 +567,7 @@ export class DespatchService extends Context.Service<
           LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id
           WHERE pa.part_id = ${line.partId} AND pa.quantity > 0
             AND (pa.works_order_no IS NULL OR pa.works_order_no = ${line.worksOrderNo})
+            AND NOT ${atCustomerLocation(sql, "pa")}
           ORDER BY (pa.works_order_no IS NULL),
                    (CASE WHEN pol.sales_order_line_id = ${request.salesOrderLineId} THEN 0
                          WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
