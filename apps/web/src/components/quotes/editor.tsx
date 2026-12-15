@@ -64,10 +64,12 @@ import {
   saveQuoteMutation,
 } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
+import { BoardCompareOff } from "./board-picker";
 import { ColumnsEditor } from "./columns-editor";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
+import { BoardPrices, quoteBoard } from "./editor/board-prices";
 import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
@@ -364,6 +366,9 @@ export function QuoteEditor({
   const hasOrderSheets = run.result.columns.some((c) => c.orderSheets.length > 0);
   // One-time charges are prices: staff without `prices.view` don't see them.
   const oneTime = seePrices ? run.result.oneTime : [];
+  // Supplier prices are costs: the Board prices panel needs both, and replaces the board
+  // picker's own "Compare suppliers" table where it shows.
+  const boardPrices = seePrices && seeCosts && quoteBoard(saved.quoteType, run.inputs) !== null;
 
   const header: QuoteHeaderValue = draft.header;
   const noteIds = { customer: useId(), internal: useId() };
@@ -386,13 +391,15 @@ export function QuoteEditor({
           onChange={(patch) => edit((d) => ({ ...d, header: { ...d.header, ...patch } }))}
         />
       </Panel>
-      <Form
-        inputs={draft.inputs}
-        onChange={setInputs}
-        ctx={ctx}
-        result={run.result}
-        readOnly={readOnly}
-      />
+      <BoardCompareOff off={boardPrices}>
+        <Form
+          inputs={draft.inputs}
+          onChange={setInputs}
+          ctx={ctx}
+          result={run.result}
+          readOnly={readOnly}
+        />
+      </BoardCompareOff>
     </div>
   );
 
@@ -465,6 +472,20 @@ export function QuoteEditor({
           </ResultBlock>
         )}
       </Panel>
+
+      {boardPrices && (
+        <BoardPrices
+          quoteType={saved.quoteType}
+          inputs={run.inputs}
+          result={run.result}
+          ctx={ctx}
+          unit={engine.unit}
+          readOnly={readOnly}
+          onBoardChange={(board) =>
+            edit((d) => ({ ...d, inputs: { ...d.inputs, board } as BaseInputs }))
+          }
+        />
+      )}
 
       {(oneTime.length > 0 || hasOrderSheets) && (
         <div

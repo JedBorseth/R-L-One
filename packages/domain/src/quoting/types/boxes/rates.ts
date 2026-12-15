@@ -71,8 +71,19 @@ export interface BoxesRates {
   readonly smallPriceX: number;
   /** Jumbo printing adds this % of material to the selling price. */
   readonly printMaterialPct: number;
-  /** Trailer length, inches (pallets per truck). */
+  /** Trailer inside length, inches (pallets per truck). */
   readonly truckLengthIn: number;
+  /** Trailer inside width, inches (RL One only). */
+  readonly truckWidthIn: number;
+  /** Loaded pallets stacked one on another in the trailer (RL One only). */
+  readonly palletsHigh: number;
+  /** The pallet, inches: width and length (RL One only). */
+  readonly palletWidthIn: number;
+  readonly palletLengthIn: number;
+  /** Overhang allowed past each edge of the pallet, inches (RL One only). */
+  readonly palletOverhangIn: number;
+  /** Highest stack of pieces on a pallet, inches, not counting the pallet (RL One only). */
+  readonly palletLoadHeightIn: number;
   /** Per-flute allowances (E, F, B, C, EB, BC). */
   readonly allow: Readonly<Record<string, FluteAllowance>>;
   readonly printSetupMinPerColour: number;
@@ -166,6 +177,13 @@ export const defaultBoxesRates = (): BoxesRates => ({
   smallPriceX: 1.2,
   printMaterialPct: 5,
   truckLengthIn: 636,
+  // Pallets and trucks (docs/quoting.md): placeholders for the plant to confirm.
+  truckWidthIn: 98,
+  palletsHigh: 1,
+  palletWidthIn: 40,
+  palletLengthIn: 48,
+  palletOverhangIn: 2,
+  palletLoadHeightIn: 48,
   // rl-erp round 9: the common sheet-plant allowance chart (inches per panel), caliper for OD ↔ ID.
   allow: {
     E: { l: 0.0625, w: 0.0625, d: 0.125, cal: 0.0625 },

@@ -1,0 +1,254 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { pageAs, STAFF_STATE } from "./auth.ts";
+import { businessToday } from "./dates.ts";
+import {
+  newCustomer,
+  newQuote,
+  openQuote,
+  retirePriceBook,
+  rpc,
+  testCode,
+} from "./quotes-helpers.ts";
+
+/**
+ * The quote editor's Board prices panel (docs/quoting.md, "Board prices by supplier"): every
+ * supplier's tier ladder for the quote's board, and the price breaks a few more sheets would
+ * reach. Each test prices a made-up grade (an edge-crush number no real board has) from its
+ * own made-up books, so only they can make it, and retires them afterwards.
+ */
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 90_000 });
+
+const booksToRetire: Array<string> = [];
+
+test.afterEach(async ({ request }) => {
+  while (booksToRetire.length > 0) {
+    const code = booksToRetire.pop();
+    if (code) await retirePriceBook(request, code);
+  }
+});
+
+const board = (ect: number) => ({
+  wall: "SW",
+  flute: "C",
+  grade: `ECT${ect}`,
+  liner: "kraft",
+  upgrades: {},
+  supplier: "auto",
+});
+
+type Tier = { key: string; label: string; minMsf: number };
+
+/** A made-up book for one grade: `prices` per tier, in `currency`; returns its code and name. */
+async function book(
+  request: APIRequestContext,
+  ect: number,
+  currency: "CAD" | "USD",
+  tiers: ReadonlyArray<Tier>,
+  prices: ReadonlyArray<number>,
+  wall: "SW" | "DW" = "SW",
+) {
+  const code = testCode(10);
+  const name = `ZZ Board ${code}`;
+  await rpc(request, "upsertPriceBook", {
+    code,
+    name,
+    currency,
+    effectiveDate: businessToday(),
+    active: true,
+    body: {
+      tiers,
+      grades: [
+        {
+          id: "g1",
+          key: `ECT${ect}`,
+          label: `ZZ ${ect}`,
+          wall,
+          flutes: wall === "SW" ? ["C"] : ["BC"],
+          liner: "kraft",
+          mediums: wall === "SW" ? 1 : 2,
+          prices,
+        },
+      ],
+      adders: [],
+      surcharges: [],
+      sizeAdders: [],
+      setup: [],
+    },
+  });
+  booksToRetire.push(code);
+  return { code, name };
+}
+
+/** A quote's stored inputs (the engine's defaults for a new quote). */
+async function quoteInputs(request: APIRequestContext, quoteNo: number) {
+  const q = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", { quoteNo });
+  return q.inputs;
+}
+
+/** The sheets the quote's first column orders, as the server priced it. */
+async function firstOrder(request: APIRequestContext, quoteNo: number) {
+  const q = await rpc<{
+    results: {
+      columns: Array<{ orderSheets: Array<{ sheets: number; sheetW: number; sheetL: number }> }>;
+    };
+  }>(request, "getQuote", { quoteNo });
+  const s = q.results.columns[0]?.orderSheets[0];
+  if (!s) throw new Error("The quote orders no sheet");
+  const sqft = (s.sheetW * s.sheetL) / 144;
+  return { sheets: s.sheets, sqft, msf: (s.sheets * sqft) / 1000 };
+}
+
+const int = (n: number) => n.toLocaleString("en-CA", { maximumFractionDigits: 0 });
+
+const panel = (page: Page) => page.getByRole("region", { name: "Board prices", exact: true });
+const supplier = (page: Page, name: string) =>
+  panel(page).getByRole("region", { name, exact: true });
+
+test("shows every supplier's tiers and the break worth ordering, and Use picks a supplier", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ board prices ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: board(73),
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  // The board the 1,000 column orders, and a break 2% above it.
+  const order = await firstOrder(request, quote.quoteNo);
+  const breakMsf = Math.ceil(order.msf * 1.02 * 1000) / 1000;
+  const breakSheets = Math.ceil((breakMsf * 1000) / order.sqft - 1e-9);
+  const extra = breakSheets - order.sheets;
+  expect(extra).toBeGreaterThan(0);
+
+  // $200/MSF below the break, $150 from it (so the extra board pays for itself), $140 far off.
+  const cheap = await book(
+    request,
+    73,
+    "CAD",
+    [
+      { key: "t1", label: "Below break", minMsf: 0 },
+      { key: "t2", label: "From break", minMsf: breakMsf },
+      { key: "t3", label: "Truckload", minMsf: Math.ceil(order.msf * 10) },
+    ],
+    [200, 150, 140],
+  );
+  // US$250/MSF: dearer than $200 at any exchange rate over 1.
+  const usd = await book(
+    request,
+    73,
+    "USD",
+    [{ key: "u1", label: "Any quantity", minMsf: 0 }],
+    [250],
+  );
+  // Lists the grade in double wall only.
+  const dw = await book(request, 73, "CAD", [{ key: "d1", label: "All", minMsf: 0 }], [90], "DW");
+
+  await openQuote(page, quote);
+  await expect(panel(page)).toBeVisible();
+  // The panel replaces the board picker's own comparison.
+  await expect(page.getByRole("button", { name: "Compare suppliers" })).toHaveCount(0);
+
+  const breaks = panel(page).getByRole("region", { name: "Price breaks", exact: true });
+  await expect(breaks).toContainText(`1,000 boxes: ${int(order.sheets)} sheets`);
+  await expect(breaks).toContainText(
+    `${cheap.name}'s From break price starts at ${int(breakSheets)} sheets (+${int(extra)}): $200.00/MSF → $150.00/MSF`,
+  );
+  await expect(breaks).toContainText(
+    `Order the extra ${int(extra)} ${extra === 1 ? "sheet" : "sheets"} and save`,
+  );
+  // A far-off tier is in the ladder, not the advice.
+  await expect(breaks).not.toContainText("Truckload");
+
+  const cheapLadder = supplier(page, cheap.name);
+  await expect(cheapLadder).toContainText("Cheapest");
+  await expect(cheapLadder.getByRole("row").filter({ hasText: "Below break" })).toContainText(
+    "$200.00",
+  );
+  await expect(cheapLadder.getByRole("row").filter({ hasText: "Below break" })).toContainText(
+    "1,000",
+  );
+  await expect(cheapLadder.getByRole("row").filter({ hasText: "From break" })).toContainText(
+    "$150.00",
+  );
+  await expect(cheapLadder.getByRole("row").filter({ hasText: "Truckload" })).toContainText(
+    "$140.00",
+  );
+
+  const usdLadder = supplier(page, usd.name);
+  await expect(usdLadder).toContainText("USD");
+  await expect(usdLadder.getByRole("row").filter({ hasText: "Any quantity" })).toContainText(
+    "US$250.00",
+  );
+
+  const cannot = panel(page).getByRole("region", {
+    name: "Suppliers that can't make it",
+    exact: true,
+  });
+  await expect(cannot).toContainText(`${dw.name}: ${dw.name} doesn’t list 73 ECT single wall.`);
+
+  // Use the dearer supplier: the board's supplier changes, and the cheap book's break is now
+  // advice to switch back.
+  await usdLadder.getByRole("button", { name: `Use ${usd.name}` }).click();
+  await expect(page.getByRole("combobox", { name: "Supplier" })).toHaveValue(usd.code);
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(usdLadder).toContainText("In use");
+  await expect(usdLadder.getByRole("button", { name: `Use ${usd.name}` })).toHaveCount(0);
+  await expect(breaks).toContainText(`Use ${cheap.name} and order the extra ${int(extra)}`);
+});
+
+test("a sent quote shows the prices without Use, and staff without costs see no panel", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    customerCode: customer.code,
+    title: `ZZ board prices sent ${testCode()}`,
+  });
+  const only = await book(
+    request,
+    74,
+    "CAD",
+    [{ key: "t1", label: "Every order", minMsf: 0 }],
+    [180],
+  );
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: { ...board(74), supplier: only.code },
+      columns: { mode: "qty", values: [500] },
+    },
+  });
+  await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
+
+  await openQuote(page, quote);
+  const ladder = supplier(page, only.name);
+  await expect(ladder).toContainText("In use");
+  await expect(ladder.getByRole("row").filter({ hasText: "Every order" })).toContainText("$180.00");
+  await expect(
+    panel(page).getByRole("region", { name: "Price breaks", exact: true }),
+  ).toContainText("No price break within");
+  await expect(panel(page).getByRole("button", { name: /^Use / })).toHaveCount(0);
+
+  // Supplier prices are costs: sales (selling prices, no costs) don't get the panel.
+  const sales = await pageAs(browser, ["sales"]);
+  try {
+    await openQuote(sales, quote);
+    await expect(sales.getByRole("heading", { name: "Price by volume" })).toBeVisible();
+    await expect(panel(sales)).toHaveCount(0);
+  } finally {
+    await sales.context().close();
+  }
+});

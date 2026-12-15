@@ -232,11 +232,26 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
           {rule("smallPriceX", "Small-run $/MSF ×")}
           {rule("wasteSmall", "Small-run waste ×")}
           {rule("wasteNormal", "Normal waste ×")}
-          {rule("truckLengthIn", "Truck length", {
+          {rule("truckLengthIn", "Truck length", { suffix: "in", hint: "inside the trailer" })}
+          {rule("truckWidthIn", "Truck width", { suffix: "in", hint: "inside the trailer" })}
+          {rule("palletsHigh", "Pallets stacked high", { hint: "in the trailer" })}
+        </FieldGrid>
+        <FieldGrid cols={4}>
+          {rule("palletWidthIn", "Pallet width", { suffix: "in" })}
+          {rule("palletLengthIn", "Pallet length", { suffix: "in" })}
+          {rule("palletOverhangIn", "Overhang per side", { suffix: "in" })}
+          {rule("palletLoadHeightIn", "Max stack on a pallet", {
             suffix: "in",
-            hint: "Pallets/truck = ⌊length ÷ blank width⌋ × 2",
+            hint: "pieces only, not the pallet",
           })}
         </FieldGrid>
+        <QuoteHint>
+          Quantity per pallet, unless a quote types one: the most pieces a layer (a glued box
+          knocked down, else the flat blank) within the pallet plus the overhang, times the layers
+          that fit under the max stack. Pallets per truck lay the loaded pallets on the trailer
+          floor whichever way fits more, times pallets stacked high. The pallet sizes and heights
+          are placeholders to confirm.
+        </QuoteHint>
       </QuoteSection>
 
       <QuoteSection title="Printing, extras and pads">
