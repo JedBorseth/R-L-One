@@ -158,6 +158,34 @@ Why: Canadian sales tax follows the province the goods are delivered to, which f
 tell, and reports by region need a field to group on. Migration
 `20261213000300_structured_addresses.sql`.
 
+## Invoices need a tax code
+
+**OrderlineBOX** always has a tax code on a customer: its `vat` field is a list (1-5) with no
+blank, and invoice lines default to it.
+
+**RL One** keeps tax codes in Setup > Codes, and an account imported or added without one has
+none. So that an invoice never goes out at 0% by accident, issuing an invoice first gives each
+line with no tax code the delivery address's code, else the customer's, at that code's rate,
+and refuses while neither has one, naming the customer to fix. A customer that pays no tax is
+given a zero-rated code instead of none. The New customer box asks for the tax code of a
+customer account (a prospect can wait), and so does converting a prospect that has none.
+
+Why: a missing code silently billed new customers no tax (quote-to-invoice gap 2.3). Refusing
+at issue rather than at despatch lets the goods ship while accounts sets the code.
+`InvoiceStore.fillMissingTax`.
+
+## PO number required
+
+**OrderlineBOX** has no per-customer rule: the customer order number on an order is optional.
+
+**RL One** adds a "PO number required" flag on the customer. Order entry shows that the
+customer needs one, and pressing Enter order with the PO empty stops once to ask for it;
+pressing it again enters the order without it.
+
+Why: an order entered without the customer's PO leaves the invoice without one, and some
+customers reject those (quote-to-invoice gap 2.7). Migration
+`20261228030000_customer_po_required.sql`.
+
 ## Contact log
 
 **OrderlineBOX** has a "sales diary" on the customer: last contact date, contacted by (free
@@ -791,7 +819,8 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - The tablet remembers its machine and shows the machine's jobs planned for today, with
   earlier days' unfinished ones first, in the planning board's run order, then the next two
   weeks' under their days. A job is picked by touch, by number, or by scanning the bar code on
-  its job sheet with a scanner that types.
+  its job sheet with a scanner that types. Each job in the list says where its board is while
+  that needs watching. A job with nothing left to run here opens for its board, stock and labels.
 - An open job shows what its job sheet does: sizes and the drawing, board (sheets needed,
   issued, held and where, still to come on which PO), inks and tooling, packing, notes, the
   route with the machine's step marked, and what was booked here. The clock and its buttons stay
@@ -834,6 +863,44 @@ on every booking (P5) and operators on their own Microsoft 365 account (X3). Lin
 rather than by name keeps operator codes as they are in OrderlineBOX's history. Migration
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
+
+## Booking finished goods to stock
+
+**OrderlineBOX** books finished stock with the BTS pseudo-operation: booking the last machine
+operation books BTS too, set to that operation's total, and a separate BTS booking adds more
+on top (doubling the stock), with nothing to stop or question it. Pallets are filled from the
+standard pallet quantity and can be adjusted one by one. A wrong BTS booking is put right by
+amending its quantity, which moves the stock from the first pallet on. Stock jobs carry the
+customer `STOCK`.
+
+**RL One** books to stock as its own step (see "Routing holds machine steps only"), and:
+
+- Each pallet's quantity is entered, starting from full pallets of the spec's pallet quantity
+  and a part pallet for the rest (1,000 at 300 a pallet is 300, 300, 300 and 100).
+- Booking more than the job has made (its last operation's good quantity, less what is
+  already in stock), or anything on a job with no route that has nothing booked or issued,
+  needs a reason on the screen, which the receipt keeps. The server records it but does not
+  refuse the stock, as OrderlineBOX does not.
+- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
+  it made, and is refused once any of them has been despatched, moved, split, allocated,
+  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+  keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
+  on the stock screens. Reversing takes the permission to book production.
+- Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
+  on Production ("To book to stock") until their order line closes. The job screen says how
+  many are waiting, and a booking that finishes the last step opens Book to stock.
+- A job for stock (New stock job on Production) values its stock at the spec's cost for the
+  job's quantity: its quantity break at or below it, else the smallest break.
+- The shop-floor tablet issues board, books to stock and prints pallet labels, with the
+  office's dialogs, and shows a job with nothing left to run on the machine for that.
+
+Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping out of sight
+with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
+split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
+untouched keeps the stock and its ledger in step without moving stock that has since gone
+elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
+`WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
+`apps/web/src/components/floor/job-actions.tsx`.
 
 ## Stocktakes are counted live and posted in one step
 
@@ -1368,6 +1435,32 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 "Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
+
+## Whose turn it is
+
+**OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
+specs, board shortages, overdue POs, the despatch list) that someone has to think to open. An
+order line's "Prt Ackn" flag says an acknowledgement printed, not whether the order changed
+after. Saving a sales order for a bought-in spec raises its 40xxx supplier PO with the order.
+
+**RL One** puts a "Waiting on you" panel on the dashboard (`workQueues`): quotes to approve,
+specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue
+PO lines, board in but not issued, jobs to book to stock, lines ready to ship and despatches
+missing proof of delivery. Each count links to the list behind it, and each shows only to the
+roles whose permission acts on it. An order is "to acknowledge" until it is marked sent, and
+again when its PO, delivery address, instructions, lines (part, quantity, price, due date,
+line PO) or charges change after that: the sent version is kept as a digest
+(`sales_orders.ack_sent_digest`) and compared on read. Each job shows where its board is (to
+order, ordered and due, late, in, issued, from stock) on its page, the planning board and the
+tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Bought-in order lines
+are not ordered with the sales order: they wait on Board to order with the cheapest supplier
+price on file for the item, and the buyer raises one back-to-back PO per supplier and order
+(`raiseBoughtInPurchaseOrders`).
+
+Why: each person should see when it is their turn without checking every list
+(docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
+owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
+`20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
 
 ## Looked at and kept
 

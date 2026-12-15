@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { IsoDate, ListSalesOrdersInput, SalesOrderSummary } from "@rl-one/domain";
+import type {
+  AcknowledgementState,
+  IsoDate,
+  ListSalesOrdersInput,
+  SalesOrderSummary,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -10,7 +15,15 @@ import {
   ShoppingCartIcon,
 } from "lucide-react";
 import { useMemo } from "react";
-import { Code, EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import {
+  Code,
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatusBadge,
+} from "@/components/app/page";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
@@ -50,7 +63,8 @@ import {
 import { cn } from "@/lib/utils";
 import { ORDER_PAGE_LIMIT, orderBookSummaryQuery, salesOrdersQuery } from "@/rpc/orders";
 
-const views = ["open", "all"] as const;
+/** `acknowledge`: open orders whose acknowledgement was never sent, or changed since. */
+const views = ["open", "acknowledge", "all"] as const;
 type View = (typeof views)[number];
 // Not bare numbers: the router would parse `?range=90` into a number. Today, this week
 // and this month are what the dashboard's "Orders taken" figures link to.
@@ -277,6 +291,25 @@ function StatsSkeleton() {
 /* Order book table                                                                           */
 /* ------------------------------------------------------------------------------------------ */
 
+const acknowledgementLabel: Record<AcknowledgementState, string> = {
+  not_sent: "Not sent",
+  sent: "Sent",
+  changed: "Changed since sent",
+};
+const acknowledgementOptions = (["not_sent", "sent", "changed"] as const).map((value) => ({
+  value,
+  label: acknowledgementLabel[value],
+}));
+
+function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState }) {
+  if (state === "sent") return <span className="text-muted-foreground">Sent</span>;
+  return (
+    <StatusBadge tone={state === "changed" ? "warning" : "neutral"}>
+      {acknowledgementLabel[state]}
+    </StatusBadge>
+  );
+}
+
 const columnHelper = createDataTableColumns<SalesOrderSummary>();
 
 const columns = columnHelper.columns([
@@ -331,6 +364,17 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: orderStatusOptions } },
   }),
+  columnHelper.accessor("acknowledgement", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
+    cell: (info) =>
+      info.row.original.status !== "open" ? (
+        <span className="text-muted-foreground/50">—</span>
+      ) : (
+        <AcknowledgementBadge state={info.getValue()} />
+      ),
+    filterFn: "oneOf",
+    meta: { label: "Acknowledgement", facet: { options: acknowledgementOptions } },
+  }),
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
@@ -380,6 +424,7 @@ function OrderBook() {
     const today = todayIso();
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
+      ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
     };
   }, [view, range]);
@@ -396,7 +441,8 @@ function OrderBook() {
 
   const setView = (next: string) =>
     navigate({
-      search: ({ view: _, ...s }) => (next === "all" ? { ...s, view: "all" as const } : s),
+      search: ({ view: _, ...s }) =>
+        next === "all" || next === "acknowledge" ? { ...s, view: next as View } : s,
       replace: true,
     });
   const setRange = (next: string) =>
@@ -412,6 +458,9 @@ function OrderBook() {
           <TabsList className="h-8">
             <TabsTrigger value="open" className="px-3 text-[13px]">
               Open
+            </TabsTrigger>
+            <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
+              To acknowledge
             </TabsTrigger>
             <TabsTrigger value="all" className="px-3 text-[13px]">
               All orders
@@ -458,9 +507,11 @@ function OrderBook() {
                   description={
                     rows?.length
                       ? "Try another search or clear the filters."
-                      : view === "open"
-                        ? `No open orders${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
-                        : `No orders placed ${range === "all" ? "yet" : rangePhrase[range]}.`
+                      : view === "acknowledge"
+                        ? "Every open order's acknowledgement has been sent, and none has changed since."
+                        : view === "open"
+                          ? `No open orders${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
+                          : `No orders placed ${range === "all" ? "yet" : rangePhrase[range]}.`
                   }
                 />
               }

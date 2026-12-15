@@ -30,6 +30,7 @@ import {
   operationBookingsQuery,
   operatorsAtom,
 } from "@/rpc/production";
+import { FloorJobActions } from "./job-actions";
 import { JobFlags } from "./job-flags";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
@@ -134,6 +135,8 @@ export function JobView({
           </div>
         </div>
       </header>
+
+      <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
 
       {notes.length > 0 && (
         <section

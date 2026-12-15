@@ -176,7 +176,10 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await stop.getByRole("button", { name: "Set-up" }).click();
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
+  // Nothing is left to run here: the tablet offers the job's stock instead.
+  await expect(page.getByRole("region", { name: `Job ${woNo} finished` })).toBeVisible();
   await expect(page.getByText("No timer is running")).toBeVisible();
+  await page.getByRole("button", { name: "All jobs" }).click();
   await expect(page.getByText("Nothing is planned on this machine for today")).toBeVisible();
 
   // Each timer became an ordinary booking by the operator, and the last one finished the job.

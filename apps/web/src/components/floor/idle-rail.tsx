@@ -58,7 +58,7 @@ export function IdleRail({
     );
   }
   const blocked = canCall("startTimer")
-    ? blockedBy(job)
+    ? blockedBy(job, canCall("issueMaterial"))
     : "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role.";
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
   return (

@@ -1,5 +1,6 @@
-import type { IsoDate } from "@rl-one/domain";
+import type { IsoDate, ListWorksOrdersInput } from "@rl-one/domain";
 import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
+import { stockKey } from "@/rpc/stock";
 import { keys, RlOneClient } from "@/rpc-client";
 
 /**
@@ -9,15 +10,28 @@ import { keys, RlOneClient } from "@/rpc-client";
  */
 export const productionKey = "production";
 
-/** The server caps a list page at 500 rows. */
-export const WORKS_ORDER_PAGE_LIMIT = 500;
+/** One page of the Production list, searched, filtered and paged by the server. */
+export const worksOrdersQuery = (payload: ListWorksOrdersInput) =>
+  RlOneClient.query("listWorksOrders", payload, { reactivityKeys: [productionKey] });
 
-/** Every job, newest work first (the browser filters by status). */
-export const worksOrdersAtom = RlOneClient.query(
-  "listWorksOrders",
-  { limit: WORKS_ORDER_PAGE_LIMIT },
-  { reactivityKeys: [productionKey] },
-);
+/** The Production list's figures over every job, `today` as the browser sees it. */
+export const worksOrderCountsQuery = (today: string) =>
+  RlOneClient.query(
+    "worksOrderCounts",
+    { asOf: today as IsoDate },
+    { reactivityKeys: [productionKey] },
+  );
+
+/** Finished parts whose part number or description contains `search`, for a stock job. */
+export const finishedPartsQuery = (search: string) =>
+  RlOneClient.query(
+    "listParts",
+    { kind: "finished", ...(search.trim() ? { search: search.trim() } : {}), limit: 30 },
+    { reactivityKeys: [stockKey] },
+  );
+
+export const createStockWorksOrderAtom = RlOneClient.mutation("createStockWorksOrder");
+export const reverseJobReceiptAtom = RlOneClient.mutation("reverseJobReceipt");
 
 export const worksOrderQuery = (woNo: number) =>
   RlOneClient.query("getWorksOrder", { woNo }, { reactivityKeys: [productionKey] });

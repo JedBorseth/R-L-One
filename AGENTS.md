@@ -34,7 +34,7 @@ only.
 | Typecheck | `pnpm typecheck` |
 | Parity with OrderlineBOX | `pnpm parity` (`next`, `show <program>`, `check`) |
 | Tests | `pnpm test` (needs the migrated local database) |
-| Browser tests | `pnpm e2e` (boots the stack and runs Playwright in `apps/e2e`) |
+| Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |
 | Deploy | staging deploys itself from `main`; see [docs/ci.md](docs/ci.md) |
 
 ## How the code is organised

@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { rpc, testCode } from "./quotes-helpers.ts";
+import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * Order entry on screen (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14): one order with
@@ -28,7 +28,9 @@ interface SavedOrder {
 async function newAccount(request: APIRequestContext, accountType = "customer") {
   const code = testCode();
   const name = `ZZ Entry ${code}`;
-  await rpc(request, "createCustomer", { code, name, accountType });
+  // A tax code, so a prospect converts without being asked for one.
+  const taxCode = await newTaxCode(request);
+  await rpc(request, "createCustomer", { code, name, accountType, taxCode: taxCode.code });
   return { code, name };
 }
 

@@ -169,6 +169,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
+  worksOrderCounts: "production.view",
   // Production reports; the valuation prices hours at machine labour and overhead rates.
   productionReport: "production.view",
   productionEfficiency: "production.view",
@@ -207,6 +208,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   correctBooking: "production.book",
   listBookings: "production.view",
   bookToStock: "production.book",
+  // Taking a receipt back out is booking to stock undone.
+  reverseJobReceipt: "production.book",
   // Kits: assembling books components out and kits into stock, like booking to stock.
   getKitProgress: "production.view",
   listOrderKits: "orders.view",
@@ -363,6 +366,15 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   applyPriceIncrease: "prices.edit",
   undoPriceIncrease: "prices.edit",
   priceIncreaseLetters: "prices.view",
+
+  // Queues: whose turn it is. Each count is null for staff without the permission of the
+  // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
+  workQueues: "signedIn",
+  jobBoardStatus: "production.view",
+  listJobsWithoutRoute: "production.view",
+  listBoughtInLinesToOrder: "purchasing.view",
+  // As `createPurchaseOrder`.
+  raiseBoughtInPurchaseOrders: "purchasing.edit",
 
   // Users and roles
   listStaffMembers: "users.manage",

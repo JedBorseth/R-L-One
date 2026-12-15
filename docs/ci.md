@@ -99,7 +99,10 @@ set `ALCHEMY_STATE=local` and keep their state in `.alchemy/` instead.
 ## Merging
 
 Pull requests are squash-merged (the only method enabled) once `CI passed` succeeds, and the
-head branch is deleted. GitHub auto-merge turns on with branch protection. Agents follow the
+head branch is deleted. A passing pull request may merge while it is behind `main`, unless it
+conflicts, adds a migration, or `main` has since changed files it also changes; those are
+updated and tested again first. The run on `main` catches pull requests that pass alone but
+break together, and staging deploys only if it passes. GitHub auto-merge turns on with branch protection. Agents follow the
 [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
 
 ## Running it locally
@@ -107,11 +110,14 @@ head branch is deleted. GitHub auto-merge turns on with branch protection. Agent
 ```sh
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e                      # Playwright against alchemy dev; args go to playwright
+pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
 pnpm e2e --shard=2/3          # one third of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
 .github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
 ```
+
+The whole browser suite runs on GitHub Actions for every pull request, so there is no need to
+run it locally before pushing. Use `pnpm e2e` with spec file names to write or debug a test.
 
 Every worktree's `pnpm e2e` boots its own stack, and several agents on one machine ran it out
 of memory, so locally Playwright uses 6 workers (`E2E_WORKERS`) and at most 2 runs go at once

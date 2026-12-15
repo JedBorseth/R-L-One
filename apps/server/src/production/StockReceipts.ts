@@ -1,0 +1,163 @@
+import {
+  type CurrentUser,
+  InvalidState,
+  type JobReceipt,
+  NotFound,
+  type ReverseJobReceiptInput,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+import { decodeReceipts, RECEIPT_COLUMNS, receiptReference } from "./rows.ts";
+
+const ReceiptLock = Schema.Struct({
+  id: Schema.Int,
+  woNo: Schema.Int,
+  quantity: Schema.Number,
+  unitCost: Schema.Number,
+  reversalOf: Schema.NullOr(Schema.Int),
+  reversed: Schema.Boolean,
+  isKit: Schema.Boolean,
+});
+const decodeReceiptLocks = Schema.decodeUnknownEffect(Schema.Array(ReceiptLock));
+
+const ReceiptPallet = Schema.Struct({
+  id: Schema.Int,
+  quantity: Schema.Number,
+  /** What the receipt put on it. */
+  produced: Schema.Number,
+  /** Stock movements on the pallet besides the receipt's own. */
+  otherMovements: Schema.Int,
+  despatched: Schema.Boolean,
+});
+const decodeReceiptPallets = Schema.decodeUnknownEffect(Schema.Array(ReceiptPallet));
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** Float tolerance for quantities stored with 2 decimals. */
+const EPSILON = 0.000_001;
+
+/**
+ * Finished stock receipts put right after the event. A receipt is reversed by a receipt of the
+ * negative quantity pointing at it, which takes the stock back off the pallets it made; only
+ * while nothing else has happened to those pallets, so the stock and its history agree.
+ */
+export class StockReceipts extends Context.Service<
+  StockReceipts,
+  {
+    readonly reverse: (
+      input: ReverseJobReceiptInput,
+    ) => Effect.Effect<JobReceipt, NotFound | InvalidState, CurrentUser>;
+  }
+>()("rl-one/production/StockReceipts") {
+  static readonly layer = Layer.effect(
+    StockReceipts,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+
+      const read = (id: number) =>
+        sql`SELECT ${sql.literal(RECEIPT_COLUMNS)} FROM job_receipts r WHERE r.id = ${id}`.pipe(
+          Effect.flatMap(decodeReceipts),
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      const reverse = Effect.fn("StockReceipts.reverse")(function* (input: ReverseJobReceiptInput) {
+        const id = yield* Effect.gen(function* () {
+          const [receipt] = yield* sql`
+            SELECT r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity,
+                   r.unit_cost::float8 AS "unitCost", r.reversal_of AS "reversalOf",
+                   EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id) AS reversed,
+                   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = r.wo_no)
+                     AS "isKit"
+            FROM job_receipts r JOIN works_orders w ON w.wo_no = r.wo_no
+            WHERE r.id = ${input.receiptId}
+            FOR UPDATE OF r, w
+          `.pipe(Effect.flatMap(decodeReceiptLocks));
+          if (!receipt) {
+            return yield* new NotFound({ entity: "JobReceipt", key: String(input.receiptId) });
+          }
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "JobReceipt", key: String(receipt.id), message });
+          if (receipt.reversalOf !== null) {
+            return yield* refuse(`it reverses receipt ${receipt.reversalOf}; it can't be reversed`);
+          }
+          if (receipt.reversed) return yield* refuse("the receipt is already reversed");
+          if (receipt.isKit) {
+            // Assembling kits also took their components out of stock.
+            return yield* refuse("a kit's receipt also used its components; adjust the stock");
+          }
+
+          const pallets = yield* sql`
+            SELECT pl.id, pl.quantity::float8 AS quantity,
+                   coalesce((SELECT m.quantity_delta FROM stock_movements m
+                             WHERE m.pallet_id = pl.id AND m.type = 'production_receipt'
+                             ORDER BY m.id LIMIT 1), 0)::float8 AS produced,
+                   (SELECT count(*) FROM stock_movements m WHERE m.pallet_id = pl.id)::int - 1
+                     AS "otherMovements",
+                   EXISTS (SELECT 1 FROM despatch_pallets dp WHERE dp.pallet_id = pl.id)
+                     AS despatched
+            FROM pallets pl WHERE pl.source_job_receipt_id = ${receipt.id}
+            ORDER BY pl.id
+            FOR UPDATE OF pl
+          `.pipe(Effect.flatMap(decodeReceiptPallets));
+          const despatched = pallets.filter((p) => p.despatched).map((p) => p.id);
+          if (despatched.length > 0) {
+            return yield* refuse(
+              `${palletsText(despatched)} been despatched; cancel the despatch first`,
+            );
+          }
+          const touched = pallets
+            .filter((p) => p.otherMovements > 0 || Math.abs(p.quantity - p.produced) > EPSILON)
+            .map((p) => p.id);
+          if (touched.length > 0) {
+            return yield* refuse(
+              `${palletsText(touched)} been moved, split, allocated, adjusted or counted since the receipt; put the stock right on the stock screens`,
+            );
+          }
+
+          const [reversal] = yield* sql`
+            INSERT INTO job_receipts ${sql.insert({
+              wo_no: receipt.woNo,
+              quantity: -receipt.quantity,
+              unit_cost: receipt.unitCost,
+              received_at: new Date(),
+              reason: input.reason.trim(),
+              reversal_of: receipt.id,
+              created_by: yield* actorId,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          const reference = `${receiptReference(receipt.woNo, receipt.id)} reversed`;
+          for (const pallet of pallets) {
+            if (pallet.quantity <= 0) continue;
+            yield* ledger.take({
+              type: "production_receipt",
+              palletId: pallet.id,
+              quantity: pallet.quantity,
+              reference,
+              reasonText: input.reason.trim(),
+            });
+          }
+          return reversal!.id;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+          // The pallets are locked and hold what the receipt put on them.
+          Effect.catchTag("InsufficientStock", Effect.die),
+        );
+        return yield* read(id);
+      });
+
+      return StockReceipts.of({ reverse });
+    }),
+  );
+}
+
+const palletsText = (ids: ReadonlyArray<number>) =>
+  ids.length === 1 ? `pallet ${ids[0]} has` : `pallets ${ids.join(", ")} have`;

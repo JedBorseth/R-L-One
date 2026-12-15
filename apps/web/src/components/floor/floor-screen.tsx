@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { UserIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
+import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ import {
 } from "@/rpc/floor";
 import { operatorsAtom } from "@/rpc/production";
 import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperator } from "./device";
+import { FinishedJob } from "./finished-job";
 import { FloorMenu } from "./floor-menu";
 import { IdleRail } from "./idle-rail";
 import { JobQueue } from "./job-queue";
@@ -207,6 +209,16 @@ const useOperator = (account: string) => {
   };
 };
 
+/** A job opened for its board and stock: just finished here, or scanned and refused. */
+interface NothingToRun {
+  readonly nothingToRun: number;
+  /** The server's reason it can't run here; null when it was just finished. */
+  readonly reason: string | null;
+}
+
+const isTagged = (failure: unknown, tag: string) =>
+  typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === tag;
+
 function MachineBody({
   machine,
   fetchedAt,
@@ -219,7 +231,7 @@ function MachineBody({
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
   // What the left pane shows: the jobs, whichever job is on the clock, or one that was opened.
-  const [pane, setPane] = useState<"queue" | "running" | FloorJob>(() =>
+  const [pane, setPane] = useState<"queue" | "running" | FloorJob | NothingToRun>(() =>
     machine.timer ? "running" : "queue",
   );
   const [starting, setStarting] = useState<TimerKind | null>(null);
@@ -231,8 +243,9 @@ function MachineBody({
   const locked = fetchedAt < changedAt;
   const { timer } = machine;
   // The list is fresher than the job as it was opened; a job nobody planned is not in it.
+  const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
   const job =
-    pane === "queue"
+    pane === "queue" || (typeof pane === "object" && "nothingToRun" in pane)
       ? null
       : pane === "running"
         ? machine.timedJob
@@ -245,7 +258,7 @@ function MachineBody({
   };
   // Another job starts from its top.
   const scroller = useRef<HTMLDivElement>(null);
-  const shown = job?.operationId ?? null;
+  const shown = job?.operationId ?? done?.nothingToRun ?? null;
   useEffect(() => {
     if (shown !== null || scroller.current) scroller.current?.scrollTo({ top: 0 });
   }, [shown]);
@@ -262,12 +275,21 @@ function MachineBody({
       return null;
     }
     const failure = Cause.squash(exit.cause);
-    const missing =
-      typeof failure === "object" &&
-      failure !== null &&
-      "_tag" in failure &&
-      failure._tag === "NotFound";
-    return missing ? `Job ${woNo} was not found.` : describeFailure(exit);
+    if (isTagged(failure, "InvalidState")) {
+      setPane({ nothingToRun: woNo, reason: describeFailure(exit) });
+      return null;
+    }
+    return isTagged(failure, "NotFound") ? `Job ${woNo} was not found.` : describeFailure(exit);
+  };
+
+  /** After the last of a job was booked here: its next step on this machine, or its stock. */
+  const afterFinishing = async (woNo: number) => {
+    setPane("queue");
+    const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
+    if (Exit.isSuccess(exit)) setPane(exit.value);
+    else if (isTagged(Cause.squash(exit.cause), "InvalidState")) {
+      setPane({ nothingToRun: woNo, reason: null });
+    }
   };
 
   const onScan = async (text: string) => {
@@ -314,66 +336,76 @@ function MachineBody({
   };
 
   return (
-    <div className={bodyGrid}>
-      <div
-        ref={scroller}
-        className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 wide:pr-3"
-      >
-        {error && downtime === null && (
-          <Alert className="sticky top-0 z-10 shadow-lg" onDismiss={() => setError(null)}>
-            {error}
-          </Alert>
-        )}
-        {job ? (
-          <JobView
-            key={job.operationId}
-            job={job}
-            today={machine.today}
-            runningWoNo={timer && timer.operationId !== job.operationId ? timer.woNo : null}
-            onBack={() => setPane("queue")}
-            onShowRunning={() => setPane("running")}
+    <BoardStatusProvider>
+      <div className={bodyGrid}>
+        <div
+          ref={scroller}
+          className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 wide:pr-3"
+        >
+          {error && downtime === null && (
+            <Alert className="sticky top-0 z-10 shadow-lg" onDismiss={() => setError(null)}>
+              {error}
+            </Alert>
+          )}
+          {job ? (
+            <JobView
+              key={job.operationId}
+              job={job}
+              today={machine.today}
+              runningWoNo={timer && timer.operationId !== job.operationId ? timer.woNo : null}
+              onBack={() => setPane("queue")}
+              onShowRunning={() => setPane("running")}
+            />
+          ) : done ? (
+            <FinishedJob
+              key={done.nothingToRun}
+              woNo={done.nothingToRun}
+              reason={done.reason}
+              onBack={() => setPane("queue")}
+            />
+          ) : (
+            <JobQueue machine={machine} onOpen={openJob} onFind={openNumber} />
+          )}
+        </div>
+        {timer ? (
+          <RunningRail
+            key={timer.id}
+            timer={timer}
+            job={machine.timedJob}
+            fetchedAt={fetchedAt}
+            locked={locked}
+            onChanged={(left) => {
+              setChangedAt(Date.now());
+              setStarting(null);
+              setError(null);
+              // Stay on the job while there is more of it to do here.
+              if (left) void afterFinishing(timer.woNo);
+              else setPane(machine.timedJob ?? "queue");
+            }}
           />
         ) : (
-          <JobQueue machine={machine} onOpen={openJob} onFind={openNumber} />
+          <IdleRail
+            job={job}
+            nextJob={machine.jobs[0] ?? machine.upcoming[0] ?? null}
+            disabled={busy || locked || !operator.ready}
+            starting={busy || locked ? starting : null}
+            onOpen={openJob}
+            onStart={(target, kind) => onStart(target, kind)}
+          />
+        )}
+        {downtime && (
+          <DowntimeDialog
+            timer={null}
+            job={downtime}
+            busy={busy}
+            error={error}
+            onClose={() => setDowntime(null)}
+            onStart={(reason) =>
+              operator.code !== null && begin(downtime, "down", reason, operator.code)
+            }
+          />
         )}
       </div>
-      {timer ? (
-        <RunningRail
-          key={timer.id}
-          timer={timer}
-          job={machine.timedJob}
-          fetchedAt={fetchedAt}
-          locked={locked}
-          onChanged={(left) => {
-            setChangedAt(Date.now());
-            setStarting(null);
-            setError(null);
-            // Stay on the job while there is more of it to do here.
-            setPane(left || machine.timedJob === null ? "queue" : machine.timedJob);
-          }}
-        />
-      ) : (
-        <IdleRail
-          job={job}
-          nextJob={machine.jobs[0] ?? machine.upcoming[0] ?? null}
-          disabled={busy || locked || !operator.ready}
-          starting={busy || locked ? starting : null}
-          onOpen={openJob}
-          onStart={(target, kind) => onStart(target, kind)}
-        />
-      )}
-      {downtime && (
-        <DowntimeDialog
-          timer={null}
-          job={downtime}
-          busy={busy}
-          error={error}
-          onClose={() => setDowntime(null)}
-          onStart={(reason) =>
-            operator.code !== null && begin(downtime, "down", reason, operator.code)
-          }
-        />
-      )}
-    </div>
+    </BoardStatusProvider>
   );
 }
