@@ -1192,6 +1192,7 @@
         "deleteJobOperation",
         "completeOperation",
         "completeWorksOrder",
+        "reopenWorksOrder",
         "cancelWorksOrder",
         "planOperation",
         "markJobSheetPrinted",
@@ -1214,9 +1215,8 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job screen cannot edit the job's quantity, due date or notes, re-plan, tick an operation complete on its own (only with a booking), or cancel the job (it can complete or close out the job and change the routing).",
+        "The job screen cannot re-plan the job's dates or cancel the job (it can edit, complete, reopen and close out the job, change the routing and tick a step complete).",
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
-        "A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
         "Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.",
         "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it."
@@ -1226,7 +1226,8 @@
         "apps/e2e/tests/job-sheets.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/job-lifecycle.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
@@ -1279,7 +1280,8 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/booking-rules.spec.ts"
+        "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/job-lifecycle.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with; for now the substitute is recorded on the issue at its pallet cost and the job's stock keeps the order line's cost price (see gaps). A board pallet that does not hold the spec's board is refused unless issued as a substitute."
     },
@@ -1298,7 +1300,6 @@
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "A booking cannot be corrected on screen (correctBooking is API only).",
         "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\").",
         "bookToStock is not limited to what the last machine operation produced, so finished stock can exceed production.",
         "A stock receipt cannot be corrected; finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
@@ -1308,7 +1309,8 @@
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/job-lifecycle.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\")."
     },
@@ -1725,7 +1727,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-          "apps/e2e/tests/po-entry.spec.ts",
+        "apps/e2e/tests/po-entry.spec.ts",
         "apps/e2e/tests/outwork.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."

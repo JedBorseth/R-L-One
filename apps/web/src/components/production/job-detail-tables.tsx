@@ -5,10 +5,12 @@ import type {
   ProductionBooking,
   WorksOrderPallet,
 } from "@rl-one/domain";
-import { CornerDownRightIcon } from "lucide-react";
+import { CornerDownRightIcon, PencilIcon, Undo2Icon } from "lucide-react";
+import { createContext, useContext } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,6 +46,27 @@ function Operator({
 }
 
 /* Bookings ----------------------------------------------------------------------------------- */
+
+/** Edit booking on a row, when the table offers it. */
+const EditBookingContext = createContext<((booking: ProductionBooking) => void) | null>(null);
+
+function EditBookingButton({ booking }: { readonly booking: ProductionBooking }) {
+  const onEdit = useContext(EditBookingContext);
+  // A correction is edited through the booking it corrects.
+  if (onEdit === null || booking.correctsId !== null) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-7"
+      onClick={() => onEdit(booking)}
+      aria-label={`Edit booking of ${formatDateTime(booking.bookedAt)} on ${booking.machineCode}`}
+    >
+      <PencilIcon />
+      Edit
+    </Button>
+  );
+}
 
 const bookingHelper = createDataTableColumns<ProductionBooking>();
 const bookingColumns = bookingHelper.columns([
@@ -155,9 +178,22 @@ const bookingColumns = bookingHelper.columns([
     ),
     meta: { label: "Notes" },
   }),
+  bookingHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <EditBookingButton booking={row.original} />,
+    meta: { align: "right" },
+  }),
 ]);
 
-export function BookingsTable({ rows }: { readonly rows: ReadonlyArray<ProductionBooking> }) {
+export function BookingsTable({
+  rows,
+  onEdit,
+}: {
+  readonly rows: ReadonlyArray<ProductionBooking>;
+  /** Offers Edit on each booking (not on corrections). */
+  readonly onEdit?: ((booking: ProductionBooking) => void) | undefined;
+}) {
   const table = useDataTable({
     data: rows,
     columns: bookingColumns,
@@ -165,10 +201,34 @@ export function BookingsTable({ rows }: { readonly rows: ReadonlyArray<Productio
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "bookedAt", desc: true }] },
   });
-  return <DataTable table={table} dense />;
+  return (
+    <EditBookingContext.Provider value={onEdit ?? null}>
+      <DataTable table={table} dense />
+    </EditBookingContext.Provider>
+  );
 }
 
 /* Material issues ---------------------------------------------------------------------------- */
+
+/** Return to stock on a row, when the table offers it. */
+const ReturnIssueContext = createContext<((issue: MaterialIssue) => void) | null>(null);
+
+function ReturnIssueButton({ issue }: { readonly issue: MaterialIssue }) {
+  const onReturn = useContext(ReturnIssueContext);
+  if (onReturn === null || issue.reversalOf !== null || issue.returnableQty <= 0) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-7 whitespace-nowrap"
+      onClick={() => onReturn(issue)}
+      aria-label={`Return pallet #${issue.palletId} issue to stock`}
+    >
+      <Undo2Icon />
+      Return
+    </Button>
+  );
+}
 
 const issueHelper = createDataTableColumns<MaterialIssue>();
 const issueColumns = issueHelper.columns([
@@ -225,9 +285,22 @@ const issueColumns = issueHelper.columns([
     ),
     meta: { label: "Notes" },
   }),
+  issueHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <ReturnIssueButton issue={row.original} />,
+    meta: { align: "right" },
+  }),
 ]);
 
-export function MaterialIssuesTable({ rows }: { readonly rows: ReadonlyArray<MaterialIssue> }) {
+export function MaterialIssuesTable({
+  rows,
+  onReturn,
+}: {
+  readonly rows: ReadonlyArray<MaterialIssue>;
+  /** Offers Return on each issue with something left to return. */
+  readonly onReturn?: ((issue: MaterialIssue) => void) | undefined;
+}) {
   const table = useDataTable({
     data: rows,
     columns: issueColumns,
@@ -235,7 +308,11 @@ export function MaterialIssuesTable({ rows }: { readonly rows: ReadonlyArray<Mat
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "issuedAt", desc: true }] },
   });
-  return <DataTable table={table} dense />;
+  return (
+    <ReturnIssueContext.Provider value={onReturn ?? null}>
+      <DataTable table={table} dense />
+    </ReturnIssueContext.Provider>
+  );
 }
 
 /* Pallets ------------------------------------------------------------------------------------ */

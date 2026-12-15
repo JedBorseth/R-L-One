@@ -92,6 +92,12 @@ export const jobPalletsQuery = (woNo: number) =>
 
 export const issueMaterialAtom = RlOneClient.mutation("issueMaterial");
 export const completeWorksOrderAtom = RlOneClient.mutation("completeWorksOrder");
+/** Putting a job's mistakes right on its page. */
+export const reopenWorksOrderAtom = RlOneClient.mutation("reopenWorksOrder");
+export const updateWorksOrderAtom = RlOneClient.mutation("updateWorksOrder");
+export const correctBookingAtom = RlOneClient.mutation("correctBooking");
+export const reverseMaterialIssueAtom = RlOneClient.mutation("reverseMaterialIssue");
+export const completeOperationAtom = RlOneClient.mutation("completeOperation");
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");

@@ -216,6 +216,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   reverseMaterialIssue: "production.book",
   completeOperation: "production.book",
   completeWorksOrder: "production.edit",
+  reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
   // Shop-floor timers: a stopped timer is a booking. Putting one right is the office's.
   floorOperator: "production.view",

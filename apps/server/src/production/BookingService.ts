@@ -24,7 +24,7 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { completeJob, startJob } from "./jobCompletion.ts";
+import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_KINDS,
@@ -55,6 +55,8 @@ const BookingTarget = Schema.Struct({
   /** No operation of the job comes after this one. */
   last: Schema.Boolean,
   jobStatus: Schema.String,
+  /** The job completed itself when this (its last) operation reached its planned quantity. */
+  autoCompleted: Schema.Boolean,
   /** The job assembles a kit from its components. */
   isKit: Schema.Boolean,
   partId: Schema.Int,
@@ -200,7 +202,8 @@ export class BookingService extends Context.Service<
                  o.completed_at IS NOT NULL AS complete,
                  NOT EXISTS (SELECT 1 FROM job_operations n
                              WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last,
-                 w.status AS "jobStatus", w.part_id AS "partId",
+                 w.status AS "jobStatus", w.auto_completed AS "autoCompleted",
+                 w.part_id AS "partId",
                  EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                    AS "isKit",
                  o.planned_qty::float8 AS "plannedQty", o.booked_qty::float8 AS "bookedQty",
@@ -392,7 +395,9 @@ export class BookingService extends Context.Service<
               op.last ? { woNo: op.woNo } : { woNo: op.woNo, operationId: op.id },
             );
             yield* sql`UPDATE job_operations SET completed_at = now() WHERE id = ${op.id}`;
-            if (op.last) yield* completeJob(sql, op.woNo);
+            if (op.last) {
+              yield* completeJob(sql, op.woNo, { auto: input.completeOperation === undefined });
+            }
           }
           return bookingId;
         }).pipe(
@@ -475,6 +480,17 @@ export class BookingService extends Context.Service<
                 down_hours = down_hours + ${delta.down}
             WHERE id = ${op.id}
           `;
+          // A job that completed itself on reaching its planned quantity is no longer done
+          // when a correction takes the last operation back below it. One completed by hand
+          // stays complete.
+          if (
+            op.last &&
+            op.jobStatus === "complete" &&
+            op.autoCompleted &&
+            op.bookedQty + delta.good < op.plannedQty - EPSILON
+          ) {
+            yield* reopenJob(sql, op.woNo);
+          }
           return inserted[0]!.id;
         }).pipe(
           sql.withTransaction,

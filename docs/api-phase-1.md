@@ -212,7 +212,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
-| `completeOperation`, `completeWorksOrder`, `cancelWorksOrder` | Close out operations and jobs. |
+| `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
 
 ### Purchasing: `PurchasingRpcs`
 
