@@ -583,6 +583,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["trucks", "drivers", "vehicles", "delivery", "trips"],
       },
       {
+        title: "Freight",
+        to: "/setup/freight",
+        requires: "setup.view",
+        icon: ReceiptIcon,
+        keywords: ["delivery charge", "delivery costs", "post codes", "zip codes", "zones"],
+      },
+      {
         title: "Production calendar",
         to: "/setup/calendar",
         requires: "setup.view",

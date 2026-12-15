@@ -12,6 +12,7 @@ export * from "./Despatch.ts";
 export * from "./DriverMode.ts";
 export * from "./Estimating.ts";
 export * from "./Floor.ts";
+export * from "./Freight.ts";
 export * from "./Geo.ts";
 export * from "./Invoice.ts";
 export * from "./ItemNumber.ts";

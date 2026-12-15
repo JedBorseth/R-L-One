@@ -7,6 +7,8 @@ import {
   type DespatchDetail,
   DespatchLine,
   DespatchSummary,
+  type FreightLineInput,
+  FreightLineMethod,
   InsufficientStock,
   InvalidState,
   type ListDespatchableLinesPayload,
@@ -24,6 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
@@ -109,6 +112,9 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofContentType: Schema.NullOr(ProofContentType),
       proofSizeBytes: Schema.NullOr(Schema.Int),
       proofUploadedBy: Schema.NullOr(Schema.String),
+      freightMethod: Schema.NullOr(FreightLineMethod),
+      freightDescription: Schema.NullOr(Schema.String),
+      freightAmount: Schema.NullOr(Schema.Number),
       ...DeliveryFields,
     }),
   ),
@@ -266,6 +272,14 @@ export class DespatchService extends Context.Service<
     readonly setDelivery: (
       input: SetDespatchDeliveryPayload,
     ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+    /**
+     * Change or remove the freight line on a despatch's pending invoice; undefined works it
+     * out again from the freight settings.
+     */
+    readonly setFreight: (
+      despatchNo: number,
+      freight: FreightLineInput | null | undefined,
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
   }
 >()("rl-one/despatch/DespatchService") {
   static readonly layer = Layer.effect(
@@ -275,6 +289,7 @@ export class DespatchService extends Context.Service<
       const sequences = yield* Sequences;
       const ledger = yield* StockLedger;
       const invoices = yield* InvoiceStore;
+      const freight = yield* FreightService;
 
       const listDespatchable = (input: ListDespatchableLinesPayload) => {
         const filters = [
@@ -425,6 +440,9 @@ export class DespatchService extends Context.Service<
                  c.delivery_instructions AS "deliveryInstructions",
                  pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
+                 d.freight_method AS "freightMethod",
+                 d.freight_description AS "freightDescription",
+                 d.freight_amount::float8 AS "freightAmount",
                  ${sql.literal(DELIVERY_COLUMNS)},
                  ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
                    AS lines
@@ -459,6 +477,14 @@ export class DespatchService extends Context.Service<
                 }
               : null,
           delivery: deliveryOf(proof),
+          freight:
+            proof.freightMethod === null || proof.freightAmount === null
+              ? null
+              : {
+                  method: proof.freightMethod,
+                  description: proof.freightDescription ?? "",
+                  amount: proof.freightAmount,
+                },
         };
         return detail;
       });
@@ -1011,6 +1037,8 @@ export class DespatchService extends Context.Service<
                 shipped,
                 lotBilled,
               });
+              // Freight as given, or what the freight settings give (docs/transport.md).
+              yield* freight.applyToDespatch(despatchNo, input.freight, { creating: true });
               return despatchNo;
             }),
           );
@@ -1265,6 +1293,16 @@ export class DespatchService extends Context.Service<
         return yield* get(despatchNo).pipe(Effect.orDie);
       });
 
+      const setFreight = (despatchNo: number, line: FreightLineInput | null | undefined) =>
+        freight
+          .applyToDespatch(despatchNo, line)
+          .pipe(
+            sql.withTransaction,
+            Effect.catchTag("SqlError", Effect.die),
+            Effect.andThen(get(despatchNo)),
+            Effect.withSpan("DespatchService.setFreight"),
+          );
+
       return DespatchService.of({
         listDespatchable,
         create,
@@ -1273,6 +1311,7 @@ export class DespatchService extends Context.Service<
         get,
         setBlind,
         setDelivery,
+        setFreight,
       });
     }),
   );

@@ -303,28 +303,67 @@
       "rpcs": [
         "listReferenceCodes",
         "upsertReferenceCode",
-        "setReferenceCodeActive"
+        "setReferenceCodeActive",
+        "proposeDespatchFreight",
+        "setDespatchFreight",
+        "getFreightSettings",
+        "updateFreightSettings"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/codes.tsx"
+        "apps/web/src/routes/_staff/setup/codes.tsx",
+        "apps/web/src/routes/_staff/setup/freight.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/freight.spec.ts"
       ],
       "gaps": [
-        "Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later)."
+        "Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand."
       ],
-      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code)."
+      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code). With the freight method set to Delivery code price, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the delivery address's (else the account's) delivery code price, per its unit (pallets, weight, volume, quantity, or once); the shipper sees it in the despatch dialog and can change or remove it until the invoice is issued (docs/transport.md, Freight)."
     },
     "PCKm019": {
       "area": "despatch",
-      "plan": "later",
-      "why": "Despatch charges by delivery code or zone are left for later (docs/api-phase-1.md, Despatch)."
+      "plan": "phase-1",
+      "notes": "Setup > Freight keeps the default delivery costs: the cost of a single and a double wall pallet, how many stack on one, and the standard pallet size. With the freight method set to Default delivery cost, a despatch for an account that ticks Apply Delivery Charge gets its pallets times the pallet cost (double wall when any item is double or triple wall); docs/transport.md, Freight. The costs are blank without prices.view.",
+      "rpcs": [
+        "getFreightSettings",
+        "updateFreightSettings",
+        "proposeDespatchFreight",
+        "setDespatchFreight"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/freight.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/freight.spec.ts"
+      ],
+      "gaps": [
+        "The default delivery costs do not feed spec costing (transport per pallet), as OrderlineBOX's do.",
+        "Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand."
+      ]
     },
     "PCKm020": {
       "area": "transport",
-      "plan": "later",
-      "why": "Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md)."
+      "plan": "phase-1",
+      "notes": "Setup > Freight keeps post codes (Canadian postal codes and US ZIP codes, stored upper case without spaces) mapped to zones: one code, or every code starting with it, with an optional price of their own and a schedule colour. The Zone freight method prices a despatch by the zone of its delivery post code (docs/transport.md, Freight). RL One maps post codes to zones where OrderlineBOX maps them to delivery codes (docs/orderline-departures.md, Freight).",
+      "rpcs": [
+        "listDeliveryPostCodes",
+        "saveDeliveryPostCode",
+        "deleteDeliveryPostCode",
+        "proposeDespatchFreight"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/freight.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/freight.spec.ts"
+      ],
+      "gaps": [
+        "Post code colours are kept but do not yet highlight rows on the delivery schedules.",
+        "Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand."
+      ]
     },
     "PCKm015": {
       "area": "sales",
@@ -2611,18 +2650,25 @@
       "rpcs": [
         "listReferenceCodes",
         "upsertReferenceCode",
-        "setReferenceCodeActive"
+        "setReferenceCodeActive",
+        "proposeDespatchFreight",
+        "setDespatchFreight",
+        "getFreightSettings",
+        "updateFreightSettings"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/codes.tsx"
+        "apps/web/src/routes/_staff/setup/codes.tsx",
+        "apps/web/src/routes/_staff/setup/freight.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/freight.spec.ts"
       ],
       "gaps": [
-        "Zone prices are never charged on a despatch or invoice (left for later)."
+        "Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand."
       ],
-      "notes": "Reference code kind zone (delivery price attributes; the price unit must be an active unit code). Trips that use zones are later."
+      "notes": "Reference code kind zone (delivery price attributes; the price unit must be an active unit code). With the freight method set to Zone, a despatch for an account that ticks Apply Delivery Charge gets a freight line at the price of the zone its delivery post code is in (Setup > Freight post codes), else the address's own zone (docs/transport.md, Freight). Trips that use zones are later."
     },
     "PCKe014": {
       "area": "transport",

@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 126 | 78% |
-| Has a screen | 126 | 78% |
-| Browser-tested | 126 | 78% |
+| Has an API | 128 | 80% |
+| Has a screen | 128 | 80% |
+| Browser-tested | 128 | 80% |
 | Done | 83 | 52% |
 
-Plans: `phase-1` 124, `later` 35, `open` 2, `wont-build` 31.
+Plans: `phase-1` 126, `later` 33, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -150,8 +150,8 @@ Plans: `phase-1` 124, `later` 35, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 3 | Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later). |
-| `PCKm019` | Default Delivery Costs | `later` | `none` | 0 | Despatch charges by delivery code or zone are left for later (docs/api-phase-1.md, Despatch). |
+| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
+| `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as OrderlineBOX's do.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `SOPe018` | Despatch History | `phase-1` | `done` | 3 |  |
 | `SOPe017` | Delivery Requirements | `phase-1` | `e2e` | 5 | The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later). |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 11 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
@@ -164,10 +164,10 @@ Plans: `phase-1` 124, `later` 35, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
+| `PCKm020` | Delivery Post Codes | `phase-1` | `e2e` | 4 | Post code colours are kept but do not yet highlight rows on the delivery schedules.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
-| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | Zone prices are never charged on a despatch or invoice (left for later). |
+| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |

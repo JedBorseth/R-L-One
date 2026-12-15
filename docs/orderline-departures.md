@@ -1784,7 +1784,8 @@ method, window, freight terms or call-ahead.
 a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
 freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
 despatch copies them, and they can be changed on the despatch; the despatch note prints them.
-The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
+The haulier stays as the carrier's name. Collection trips are not built; zones and post codes
+price freight ("Freight is off until the owner picks how", below).
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
@@ -1808,6 +1809,30 @@ another name a carrier, none our truck). Migrations `20261229010100_delivery_ter
 owner has yet to say whether trips should raise the despatches of the order lines planned on
 them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
 day's despatches, then puts them on the trips.
+
+## Freight is off until the owner picks how
+
+**OrderlineBOX** adds a delivery charge for accounts that tick Apply Delivery Charge, priced by
+the delivery code, the zone or the delivery post code (each with a price per unit), and keeps
+default pallet transport costs (PCKm019) that feed costing. Its post codes map to delivery
+codes. At RL Packaging every one of those prices is 0, so no freight is ever charged.
+
+**RL One** builds the same three ways of working freight out, behind one setting on Setup >
+Freight that starts at *No automatic freight*: no invoice changes until the owner picks a
+method ([transport.md](transport.md), "Freight"). The tick is the account's (OrderlineBOX's
+order screen has no tick of its own). Post codes map to **zones**, not delivery codes, because
+the zone is what RL One's transport screens already group deliveries by and RL's delivery
+codes are themselves areas. The default delivery cost per pallet can be the freight method
+(pallets times the single or double wall cost), where OrderlineBOX uses it only for costing.
+The shipper sees the proposed freight in the despatch dialog and can change or remove it,
+and can change it on the despatch until the invoice is issued; OrderlineBOX gives no such
+step.
+
+Why: how RL Packaging charges freight is an open owner decision (go-live questionnaire A14,
+D3; [quote-to-invoice-gaps.md](quote-to-invoice-gaps.md), decision 2). Building the mechanism
+off by default lets the owner switch it on without another release, and showing the line
+before it is invoiced keeps a wrong price off a customer's invoice. Migration
+`20270101090000_freight.sql`.
 
 ## Delivery notes over several POs, and back-to-back orders
 
