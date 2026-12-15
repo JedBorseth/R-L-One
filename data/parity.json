@@ -969,13 +969,11 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "gaps": [
-        "Invoice detail lacks haulier, gross and net weight, volume, stillages and despatch date ('Despatched On').",
-        "Invoice lines have no plussage or discount fields, though the screen and the proposed data model have both.",
-        "`listInvoices` cannot filter by sales order, part or invoice number range as the SERdeinvc lookup does.",
         "The customer PO of an issued invoice cannot be edited (`CustOrder`) (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/invoices.spec.ts"
+        "apps/e2e/tests/invoices.spec.ts",
+        "apps/e2e/tests/invoicing-parity.spec.ts"
       ]
     },
     "PCKe013": {
@@ -992,7 +990,6 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "gaps": [
-        "`listInvoices` returns no total of all issued, unposted invoices (`totinvval`).",
         "Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).",
         "Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later)."
       ],
@@ -1429,10 +1426,10 @@
       "gaps": [
         "A despatch cannot be cancelled on screen (cancelDespatch is API only).",
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
-        "Gross weight, net weight, pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch.",
+        "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch; the customer record has no cash account flag.",
         "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer.",
-        "The despatch note prints RL Packaging's name but no shipping address or company details: RL One keeps no company settings."
+        "The despatch note prints RL Packaging's name but not the company address and contact details kept on Setup > Company."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
@@ -1500,20 +1497,22 @@
         "listInvoices",
         "getInvoice",
         "issueInvoices",
-        "invoiceRegister"
+        "invoiceRegister",
+        "getCompanySettings",
+        "updateCompanySettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
-        "apps/web/src/routes/_staff/invoices/print.tsx"
+        "apps/web/src/routes/_staff/invoices/print.tsx",
+        "apps/web/src/routes/_staff/setup/company.tsx"
       ],
       "gaps": [
-        "Invoices to print are picked on the invoices list; there is no batch by invoice number range and date.",
-        "Printing does not email invoices to customers with `emailInvoices` set (left for later).",
-        "Invoices show RL Packaging's name but no company address: RL One keeps no company settings. Tax registration numbers come from the tax codes."
+        "Printing does not email invoices to customers with `emailInvoices` set (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/invoice-print.spec.ts"
+        "apps/e2e/tests/invoice-print.spec.ts",
+        "apps/e2e/tests/invoicing-parity.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/orderline-departures.md)."
     },
@@ -1528,9 +1527,6 @@
         "invoiceRegister"
       ],
       "gaps": [
-        "`issueInvoices` cannot set the invoice date when invoices are issued ('Leave blank to use Despatch Date').",
-        "Invoice summaries lack the customer email the invoice goes to, the item count and a separate charge value (goods vs charges).",
-        "Pending invoices cannot be sorted by customer or by despatch number (`invseq`); the list order is fixed.",
         "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own."
       ],
       "screens": [
@@ -1548,22 +1544,19 @@
       "plan": "phase-1",
       "rpcs": [
         "createManualInvoice",
-        "voidInvoice"
+        "voidInvoice",
+        "manualInvoiceLineDefaults"
       ],
       "gaps": [
-        "A manual invoice cannot also despatch, i.e. issue stock from pallets with 'Invoice Only?' unticked.",
-        "A manual invoice cannot be linked to one of our sales orders ('our order no', ValidateOrder); `salesOrderNo` is always null.",
-        "Haulier and note number are not captured on a manual invoice.",
-        "A line's price is not defaulted from the spec's quantity break or the customer price when a part is given; it must always be keyed.",
-        "Cost price is neither defaulted from the part nor required when the part has none ('ENTER COST PRICE'); it silently defaults to 0.",
-        "The manual invoice screen takes free-text lines only: a line cannot be picked from the customer's parts or specs (`PCKt007a` part/spec ref)."
+        "A manual invoice cannot also despatch, i.e. issue stock from pallets with 'Invoice Only?' unticked."
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/invoices.spec.ts"
+        "apps/e2e/tests/invoices.spec.ts",
+        "apps/e2e/tests/invoicing-parity.spec.ts"
       ]
     },
     "SAGESOPs001": {
@@ -1579,9 +1572,7 @@
         "voidInvoice"
       ],
       "gaps": [
-        "Only quantity credits at the invoiced price are possible: a credit cannot carry its own price (`PCKt013a` price), e.g. for an overcharge.",
-        "'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`).",
-        "A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO."
+        "'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`)."
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1961,11 +1952,10 @@
         "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
         "apps/web/src/routes/_staff/invoices/print.tsx"
       ],
-      "gaps": [
-        "Reprints are picked on the invoices list, not by an invoice number range; they are rendered again from the stored invoice and are not marked 'Copy'."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/invoice-print.spec.ts"
+        "apps/e2e/tests/invoice-print.spec.ts",
+        "apps/e2e/tests/invoicing-parity.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets."
     },

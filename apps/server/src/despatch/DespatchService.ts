@@ -34,6 +34,8 @@ const SUMMARY_COLUMNS = `
   d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
   c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
   d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
+  d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
+  d.volume::float8 AS volume,
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
   i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
@@ -602,11 +604,13 @@ export class DespatchService extends Context.Service<
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
                                             despatch_date, narrative, haulier, idempotency_key,
-                                            created_by, blind)
+                                            created_by, blind, gross_weight, net_weight, volume)
                 VALUES (${despatchNo}, ${customer.code}, ${input.deliveryAddressId ?? null},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
-                        ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false})
+                        ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false},
+                        ${input.grossWeight ?? null}, ${input.netWeight ?? null},
+                        ${input.volume ?? null})
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 

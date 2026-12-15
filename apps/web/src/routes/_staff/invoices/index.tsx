@@ -1,12 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { InvoiceRegisterSummary, InvoiceSummary } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   BookCheckIcon,
   CircleAlertIcon,
   FileMinusIcon,
   FilePlusIcon,
+  PrinterIcon,
   ReceiptTextIcon,
   SendIcon,
   TrendingUpIcon,
@@ -29,6 +30,7 @@ import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   formatInteger,
   formatMoney,
@@ -91,10 +93,18 @@ function InvoicesPage() {
         title="Invoices"
         description="Invoices and credit notes, and what accounting still has to issue or post to QuickBooks."
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <FilePlusIcon />
-            New manual invoice
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/invoices/print">
+                <PrinterIcon />
+                Print a range
+              </Link>
+            </Button>
+            <Button onClick={() => setCreating(true)}>
+              <FilePlusIcon />
+              New manual invoice
+            </Button>
+          </div>
         }
       />
       <ClientOnly fallback={<RegisterLoading />}>
@@ -463,6 +473,17 @@ function RegisterTable({
     table.setPageIndex(0);
   }, [view]);
 
+  // Invoices to issue show what the issue run needs (Print Invoices): despatch, where each
+  // one is emailed, items, goods apart from charges; sorted by customer or despatch number.
+  const issuing = view === "issue";
+  const [issueSort, setIssueSort] = useState<"customer" | "despatchNo">("customer");
+  useEffect(() => {
+    for (const id of ["despatchNo", "customerEmail", "itemCount", "goodsOnly", "chargesTotal"]) {
+      table.getColumn(id)?.toggleVisibility(issuing);
+    }
+    table.setSorting(issuing ? [{ id: issueSort, desc: false }] : []);
+  }, [issuing, issueSort]);
+
   const selected = table.getSelectedRowModel().rows.map((r) => r.original);
   const filtering =
     table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter as string | undefined);
@@ -501,6 +522,23 @@ function RegisterTable({
         </div>
       </div>
       <DataTableToolbar table={shared} searchPlaceholder="Search number, customer, PO…">
+        {issuing && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={issueSort}
+            onValueChange={(v) => v && setIssueSort(v as "customer" | "despatchNo")}
+            aria-label="Sort invoices to issue by"
+          >
+            <ToggleGroupItem value="customer" className="px-2.5 text-xs">
+              By customer
+            </ToggleGroupItem>
+            <ToggleGroupItem value="despatchNo" className="px-2.5 text-xs">
+              By despatch no.
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
         {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
       </DataTableToolbar>
       <DataTable

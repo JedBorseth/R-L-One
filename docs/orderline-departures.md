@@ -906,6 +906,63 @@ value on specs and lost reasons. A spec version is frozen once approved, so a sa
 that changes with the account belongs on the spec. Lost quotes recorded without a code were
 given the reason their note names, else Other. Migration `20261220910000_quote_crm.sql`.
 
+## Reprints are marked "Copy" when asked
+
+**OrderlineBOX** prints a batch of invoices by number range and date (`SOPp016`), which marks
+them printed, and reprints by number range (`SOPp043`), which knows from the invoice's status
+that it is a reprint.
+
+**RL One** prints any number range and invoice date range from Invoices > Print a range
+(`/invoices/print`, `listInvoices` with `fromInvoiceNo`, `toInvoiceNo`, `from`, `to`), lowest
+number first, up to 100 documents, leaving void ones out. Printing records nothing (see
+"Invoices are issued, not printed"), so RL One cannot tell a first print from a reprint: the
+person printing ticks "Reprint" on the range form, or "Mark as copy" on any print page
+(`?copy=1`), and every page then carries **COPY**. Company name, address, phone, email and tax
+registration numbers print from Setup > Company (`company_settings`); a tax code's own
+registration number wins for its tax.
+
+Why: issuing is accounting's step, not the printer's. Migration
+`20261221000000_invoicing_parity.sql`.
+
+## Manual invoices: free-text lines, part prices and price credits
+
+**OrderlineBOX** takes a part or spec reference on every manual invoice line (`PCKt007a`),
+resets the price to the spec's price for the quantity, and asks for a cost price when the part
+has none. A manual credit line (`PCKt013a`) takes any price, and the invoice it credits is not
+checked.
+
+**RL One**:
+
+- A manual invoice line can be free text (tooling, a one-off charge): it needs a price, and its
+  cost is 0 unless typed. A line for a part takes its price the way an order line does, from the
+  spec break quoted for exactly that quantity, else the customer's price list (a deliver-to
+  price first), as it stood on the invoice date (`manualInvoiceLineDefaults`); the price stays
+  editable. Its cost comes from the spec break at or below the quantity (a board part's sheet
+  cost), and `createManualInvoice` refuses a part line with no cost from either.
+- Only the customer's own parts, and parts that belong to no customer, can be picked. A spec
+  that was never ordered has no part yet, so it cannot be invoiced from here.
+- "Our order no." must be an order of the same customer.
+- A credit line with no price credits quantity at the invoiced price, as before. A credit line
+  with a price is a *price credit* (an overcharge): it credits that quantity at that price, up
+  to the line's quantity and the value left to credit, and leaves the quantity left to credit
+  alone (`invoice_lines.price_credit`).
+
+Why: free-text lines are how RL Packaging bills tooling today; checking credits against the
+invoice keeps credit notes from crediting more than was billed.
+
+## Invoice weights come from the despatch
+
+**OrderlineBOX** shows gross weight, net weight, volume and stillages on the invoice enquiry
+(`SOPe002`); where it gets them is not documented.
+
+**RL One** records gross and net weight (lb) and volume (ft³) on the despatch, typed by the
+person despatching and optional (`createDespatch`), and counts stillages as the distinct
+pallets on the despatch. The invoice shows the despatch's figures and date ("Despatched on");
+a manual invoice has none.
+
+Why: RL One holds no box weights to work them out from. Migration
+`20261221000000_invoicing_parity.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

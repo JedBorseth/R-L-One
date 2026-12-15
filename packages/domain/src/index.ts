@@ -2,6 +2,7 @@ export * from "./Auth.ts";
 export * from "./BoardOrder.ts";
 export * from "./CallOff.ts";
 export * from "./Common.ts";
+export * from "./Company.ts";
 export * from "./Customer.ts";
 export * from "./Despatch.ts";
 export * from "./Estimating.ts";

@@ -37,11 +37,11 @@ export const orderDespatchesQuery = (orderNo: number) =>
     { reactivityKeys: [salesOrdersKey] },
   );
 
-/** listInvoices cannot filter by order: fetch the customer's and keep the order's. */
-export const customerInvoicesQuery = (customerCode: string) =>
+/** Invoices and credit notes raised against the order, or with a line of it. */
+export const orderInvoicesQuery = (orderNo: number) =>
   RlOneClient.query(
     "listInvoices",
-    { customerCode, limit: ORDER_PAGE_LIMIT },
+    { salesOrderNo: orderNo, limit: ORDER_PAGE_LIMIT },
     { reactivityKeys: [salesOrdersKey] },
   );
 

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { InvoiceSummary } from "@rl-one/domain";
+import type { InvoiceSummary, IsoDate } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -139,6 +139,7 @@ export function ConfirmBatchDialog({
   const issue = useAtomSet(issueInvoicesMutation, { mode: "promiseExit" });
   const markPosted = useAtomSet(markInvoicesPostedMutation, { mode: "promiseExit" });
   const [postingRef, setPostingRef] = useState("");
+  const [invoiceDate, setInvoiceDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,6 +147,7 @@ export function ConfirmBatchDialog({
     if (busy) return;
     setError(null);
     setPostingRef("");
+    setInvoiceDate("");
     onClose();
   };
 
@@ -159,7 +161,15 @@ export function ConfirmBatchDialog({
             payload: { invoiceNos, postingRef: postingRef.trim() },
             reactivityKeys: [invoicesKey],
           })
-        : await issue({ payload: { invoiceNos }, reactivityKeys: [invoicesKey] });
+        : await issue({
+            payload: {
+              invoiceNos,
+              ...(/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)
+                ? { invoiceDate: invoiceDate as IsoDate }
+                : {}),
+            },
+            reactivityKeys: [invoicesKey],
+          });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(
@@ -168,6 +178,7 @@ export function ConfirmBatchDialog({
           : `${plural(rows.length, "document")} issued`,
       );
       setPostingRef("");
+      setInvoiceDate("");
       onClose();
       onDone();
     } else {
@@ -213,6 +224,22 @@ export function ConfirmBatchDialog({
             <span className="tabular">{formatBatchValue(rows)}</span>
           </div>
         </div>
+
+        {!post && (
+          <div className="grid gap-2">
+            <Label htmlFor="issue-invoice-date">Invoice date</Label>
+            <Input
+              id="issue-invoice-date"
+              type="date"
+              value={invoiceDate}
+              onChange={(e) => setInvoiceDate(e.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Leave blank to keep each one's own date (a despatch invoice is dated the day it
+              shipped).
+            </p>
+          </div>
+        )}
 
         {post && (
           <div className="grid gap-2">

@@ -1,9 +1,15 @@
-import type { InvoiceStatus, InvoiceSummary, InvoiceType } from "@rl-one/domain";
+import type {
+  InvoiceDetail,
+  InvoiceLine,
+  InvoiceStatus,
+  InvoiceSummary,
+  InvoiceType,
+} from "@rl-one/domain";
 import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Labels, tones and sign rules shared by the invoice register and the invoice sheet. */
@@ -80,3 +86,31 @@ export function SignedMoney({
     </span>
   );
 }
+
+/**
+ * What the invoice says about the shipment and its references (SOPe002): despatch date,
+ * haulier, note number, weights, volume, stillages and a credit note's own reference. Only
+ * the facts it has.
+ */
+export const shipmentFacts = (inv: InvoiceDetail): ReadonlyArray<readonly [string, string]> => {
+  const facts: Array<readonly [string, string]> = [];
+  if (inv.despatchedOn) facts.push(["Despatched on", formatDate(inv.despatchedOn)]);
+  if (inv.haulier) facts.push(["Haulier", inv.haulier]);
+  if (inv.noteNo) facts.push(["Note no.", inv.noteNo]);
+  if (inv.creditRef) facts.push(["Credit ref.", inv.creditRef]);
+  if (inv.grossWeight !== null) facts.push(["Gross weight", `${formatNumber(inv.grossWeight)} lb`]);
+  if (inv.netWeight !== null) facts.push(["Net weight", `${formatNumber(inv.netWeight)} lb`]);
+  if (inv.volume !== null) facts.push(["Volume", `${formatNumber(inv.volume)} ft³`]);
+  if (inv.stillages !== null) facts.push(["Stillages", formatInteger(inv.stillages)]);
+  return facts;
+};
+
+/** "+10% plussage · 5% discount", "Price credit", or null for a plain line. */
+export const lineAdjustments = (line: InvoiceLine): string | null => {
+  const parts = [
+    line.priceCredit ? "Price credit" : null,
+    line.plussagePct > 0 ? `+${formatNumber(line.plussagePct)}% plussage` : null,
+    line.discountPct > 0 ? `${formatNumber(line.discountPct)}% discount` : null,
+  ].filter((p): p is string => p !== null);
+  return parts.length === 0 ? null : parts.join(" · ");
+};

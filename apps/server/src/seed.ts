@@ -22,6 +22,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
+import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
@@ -70,6 +71,7 @@ const SeedHandlers = Layer.mergeAll(
   StockReportHandlers,
   DespatchHandlers,
   InvoiceHandlers,
+  CompanyHandlers,
   QuoteHandlers,
   ToolingHandlers,
   SummaryHandlers,

@@ -7,13 +7,13 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { CornerDownLeftIcon } from "lucide-react";
+import { CornerDownLeftIcon, MailIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Code } from "@/components/app/page";
 import { DataTableColumnHeader, type DataTableInstance } from "@/components/data-table/data-table";
 import { dataTableFeatures } from "@/components/data-table/features";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
@@ -106,10 +106,37 @@ const columns = helper.columns([
         <span className="text-muted-foreground font-mono text-[11.5px]">
           {info.row.original.customerCode}
         </span>
+        {info.row.original.emailInvoices && info.row.original.customerEmail && (
+          <MailIcon
+            className="text-muted-foreground size-3 shrink-0 self-center"
+            aria-label={`Invoices emailed to ${info.row.original.customerEmail}`}
+          />
+        )}
       </div>
     ),
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
+  }),
+  helper.accessor((row) => row.despatchNo ?? -1, {
+    id: "despatchNo",
+    header: header("Despatch"),
+    cell: (info) =>
+      info.row.original.despatchNo === null ? (
+        <span className="text-muted-foreground/60">—</span>
+      ) : (
+        <Code className="text-muted-foreground">{info.row.original.despatchNo}</Code>
+      ),
+    meta: { label: "Despatch" },
+  }),
+  helper.accessor("customerEmail", {
+    header: header("Email"),
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="text-muted-foreground max-w-48 truncate text-xs">{info.getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground/60">—</span>
+      ),
+    meta: { label: "Email" },
   }),
   helper.accessor("invoiceDate", {
     header: header("Date"),
@@ -121,6 +148,26 @@ const columns = helper.columns([
     header: "References",
     cell: ({ row }) => <InvoiceRefs invoice={row.original} />,
     meta: { label: "References" },
+  }),
+  helper.accessor("itemCount", {
+    header: header("Items"),
+    cell: (info) => <span className="tabular">{formatInteger(info.getValue())}</span>,
+    meta: { label: "Items", align: "right", cellClassName: "text-muted-foreground" },
+  }),
+  helper.accessor((row) => row.goodsTotal - row.chargesTotal, {
+    id: "goodsOnly",
+    header: header("Goods excl. charges"),
+    cell: (info) => (
+      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
+    ),
+    meta: { label: "Goods (no charges)", align: "right", cellClassName: "text-muted-foreground" },
+  }),
+  helper.accessor("chargesTotal", {
+    header: header("Charges"),
+    cell: (info) => (
+      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
+    ),
+    meta: { label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
   }),
   helper.accessor("goodsTotal", {
     header: header("Goods"),
@@ -218,7 +265,16 @@ export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined)
     () => ({
       pagination: { pageIndex: 0, pageSize: 25 },
       // Goods and tax stay one click away under View; the total is what accounting checks.
-      columnVisibility: { search: false, goodsTotal: false, taxTotal: false },
+      columnVisibility: {
+        search: false,
+        goodsTotal: false,
+        taxTotal: false,
+        despatchNo: false,
+        customerEmail: false,
+        itemCount: false,
+        goodsOnly: false,
+        chargesTotal: false,
+      },
     }),
     [],
   );

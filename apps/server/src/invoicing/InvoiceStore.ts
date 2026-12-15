@@ -33,6 +33,9 @@ export interface InvoiceHeaderInput {
   readonly narrative: string;
   readonly currencyCode: string;
   readonly returnGoods: boolean;
+  readonly haulier?: string;
+  readonly noteNo?: string;
+  readonly creditRef?: string;
 }
 
 export interface InvoiceLineInput {
@@ -51,9 +54,13 @@ export interface InvoiceLineInput {
   readonly taxRatePct: number;
   readonly costPrice: number;
   readonly isCharge: boolean;
+  readonly plussagePct?: number;
+  readonly discountPct?: number;
+  readonly priceCredit?: boolean;
   /**
-   * Fixed values (charges, credit notes). Omitted: goods = round(quantity / per * price, 2)
-   * with the unit's per-value (0 or missing = 1), tax = round(goods * rate / 100, 2).
+   * Fixed values (charges, credit notes). Omitted: goods = round(quantity / per * price
+   * x (1 + plussage/100) x (1 - discount/100), 2) with the unit's per-value (0 = a lot
+   * price; missing = 1), tax = round(goods * rate / 100, 2).
    */
   readonly goodsValue?: number;
   readonly taxValue?: number;
@@ -106,8 +113,11 @@ const addressJson = (alias: string, name: string) => `
   json_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
-/** An invoice's summary columns over `SUMMARY_FROM`. */
-const SUMMARY_COLUMNS = `
+/**
+ * An invoice's summary columns over `SUMMARY_FROM`. The invoice register
+ * (`SummaryRepo.invoiceRegister`) selects the same, so it matches `listInvoices`.
+ */
+export const SUMMARY_COLUMNS = `
   i.invoice_no AS "invoiceNo", i.type, i.status,
   i.customer_code AS "customerCode", c.name AS "customerName",
   i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
@@ -115,12 +125,19 @@ const SUMMARY_COLUMNS = `
   i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
   i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
   i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
-  i.posting_ref AS "postingRef", i.created_at AS "createdAt"`;
+  i.posting_ref AS "postingRef", i.created_at AS "createdAt",
+  c.email AS "customerEmail", c.email_invoices AS "emailInvoices",
+  coalesce(il.items, 0)::int AS "itemCount", coalesce(il.charges, 0)::float8 AS "chargesTotal"`;
 
-const SUMMARY_FROM = `
+export const SUMMARY_FROM = `
   invoices i
   JOIN customers c ON c.code = i.customer_code
-  LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id`;
+  LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id
+  LEFT JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE NOT is_charge) AS items,
+           sum(goods_value) FILTER (WHERE is_charge) AS charges
+    FROM invoice_lines WHERE invoice_id = i.id
+  ) il ON true`;
 
 /**
  * An invoice's lists as JSON columns, for the invoice `h.id`: its lines, the credit notes
@@ -135,7 +152,9 @@ const DETAIL_LISTS = `
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
-            l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge"
+            l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
+            l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
+            l.price_credit AS "priceCredit"
      FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
      WHERE l.invoice_id = h.id`,
     `x."lineNo"`,
@@ -159,6 +178,14 @@ const DetailExtra = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   narrative: Schema.String,
   returnGoods: Schema.Boolean,
+  haulier: Schema.String,
+  noteNo: Schema.String,
+  creditRef: Schema.String,
+  despatchedOn: Schema.NullOr(Schema.String),
+  grossWeight: Schema.NullOr(Schema.Number),
+  netWeight: Schema.NullOr(Schema.Number),
+  volume: Schema.NullOr(Schema.Number),
+  stillages: Schema.NullOr(Schema.Int),
 });
 const decodeExtras = Schema.decodeUnknownEffect(Schema.Array(DetailExtra));
 
@@ -211,23 +238,28 @@ export class InvoiceStore extends Context.Service<
         const rows = yield* sql`
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
-                                narrative, currency_code, return_goods, created_by)
+                                narrative, currency_code, return_goods, created_by, haulier,
+                                note_no, credit_ref)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
                   ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
                   ${input.creditedInvoiceId},
                   coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
-                  ${input.narrative}, ${input.currencyCode}, ${input.returnGoods}, ${createdBy})
+                  ${input.narrative}, ${input.currencyCode}, ${input.returnGoods}, ${createdBy},
+                  ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""})
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         return rows[0]!.id;
       });
 
       const insertLine = Effect.fn("InvoiceStore.insertLine")(function* (input: InvoiceLineInput) {
+        const plussage = input.plussagePct ?? 0;
+        const discount = input.discountPct ?? 0;
         const rows = yield* sql`
           INSERT INTO invoice_lines (invoice_id, line_no, sales_order_line_id, despatch_line_id,
                                      credited_line_id, sales_order_charge_id, part_id,
                                      description, quantity, price, price_unit_code, goods_value,
-                                     tax_code, tax_rate_pct, tax_value, cost_price, is_charge)
+                                     tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
+                                     plussage_pct, discount_pct, price_credit)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -235,12 +267,15 @@ export class InvoiceStore extends Context.Service<
                  g.goods, ${input.taxCode}, ${input.taxRatePct},
                  coalesce(${input.taxValue ?? null}::numeric,
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
-                 ${input.costPrice}, ${input.isCharge}
+                 ${input.costPrice}, ${input.isCharge}, ${plussage}, ${discount},
+                 ${input.priceCredit ?? false}
           FROM (
             SELECT coalesce(
                      ${input.goodsValue ?? null}::numeric,
                      round(priced_value(${input.quantity}::numeric, ${input.price}::numeric,
-                                        ${input.priceUnitCode}), 2)) AS goods
+                                        ${input.priceUnitCode})
+                           * (1 + ${plussage}::numeric / 100)
+                           * (1 - ${discount}::numeric / 100), 2)) AS goods
           ) g
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
@@ -294,6 +329,17 @@ export class InvoiceStore extends Context.Service<
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
                  i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
                  i.return_goods AS "returnGoods",
+                 coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
+                 i.note_no AS "noteNo", i.credit_ref AS "creditRef",
+                 d.despatch_date::text AS "despatchedOn",
+                 d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
+                 d.volume::float8 AS volume,
+                 CASE WHEN d.despatch_no IS NULL THEN NULL
+                      ELSE (SELECT count(DISTINCT dp.pallet_id)::int
+                            FROM despatch_lines dl
+                            JOIN despatch_pallets dp ON dp.despatch_line_id = dl.id
+                            WHERE dl.despatch_no = d.despatch_no)
+                 END AS stillages,
                  ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
                  CASE WHEN da.id IS NULL THEN NULL
                       ELSE ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
@@ -302,6 +348,7 @@ export class InvoiceStore extends Context.Service<
                  ${sql.literal(DETAIL_LISTS)}
           FROM h, ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
+          LEFT JOIN despatch_notes d ON d.despatch_no = i.despatch_no
           WHERE i.id = h.id
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
@@ -340,6 +387,14 @@ export class InvoiceStore extends Context.Service<
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,
           returnGoods: extra!.returnGoods,
+          haulier: extra!.haulier,
+          noteNo: extra!.noteNo,
+          creditRef: extra!.creditRef,
+          despatchedOn: extra!.despatchedOn as InvoiceDetail["despatchedOn"],
+          grossWeight: extra!.grossWeight,
+          netWeight: extra!.netWeight,
+          volume: extra!.volume,
+          stillages: extra!.stillages,
           lines,
           creditNotes,
         };
@@ -355,11 +410,36 @@ export class InvoiceStore extends Context.Service<
           ...(input.status === undefined ? [] : [sql`i.status = ${input.status}`]),
           ...(input.from === undefined ? [] : [sql`i.invoice_date >= ${input.from}::date`]),
           ...(input.to === undefined ? [] : [sql`i.invoice_date <= ${input.to}::date`]),
+          ...(input.salesOrderNo === undefined
+            ? []
+            : [
+                // A despatch of several orders has no single order on its header: match
+                // its lines too.
+                sql`(i.sales_order_no = ${input.salesOrderNo}
+                     OR EXISTS (SELECT 1 FROM invoice_lines ol
+                                JOIN sales_order_lines sol ON sol.id = ol.sales_order_line_id
+                                WHERE ol.invoice_id = i.id
+                                  AND sol.order_no = ${input.salesOrderNo}))`,
+              ]),
+          ...(input.partId === undefined
+            ? []
+            : [
+                sql`EXISTS (SELECT 1 FROM invoice_lines pl
+                            WHERE pl.invoice_id = i.id AND pl.part_id = ${input.partId})`,
+              ]),
+          ...(input.fromInvoiceNo === undefined
+            ? []
+            : [sql`i.invoice_no >= ${input.fromInvoiceNo}`]),
+          ...(input.toInvoiceNo === undefined ? [] : [sql`i.invoice_no <= ${input.toInvoiceNo}`]),
         ];
+        const order =
+          input.order === "invoiceNo"
+            ? sql`i.invoice_no`
+            : sql`i.invoice_date DESC, i.created_at DESC, i.invoice_no DESC`;
         return sql`
           ${summarySelect}
           WHERE ${sql.and(filters)}
-          ORDER BY i.invoice_date DESC, i.created_at DESC, i.invoice_no DESC
+          ORDER BY ${order}
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie, Effect.withSpan("InvoiceStore.list"));
       };

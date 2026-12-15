@@ -286,10 +286,12 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
-| `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date; one with what it prints (addresses, terms, price units, and tax by component). |
-| `createManualInvoice` | An invoice with no despatch. |
-| `createCreditNote` | Credit lines of an invoice (never more than was invoiced). |
-| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it), posted (to accounting). |
+| `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
+| `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
+| `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
+| `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details and tax registrations, printed on invoices (Setup > Company). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 
 ### Quoting: `QuoteRpcs`

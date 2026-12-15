@@ -4,20 +4,23 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import {
   DocumentSkeleton,
   PrintButton,
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
-import { invoiceAtom } from "@/rpc/invoices";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { companySettingsAtom, invoiceAtom } from "@/rpc/invoices";
 import { documentTitle, InvoiceDocument } from "./invoice-document";
 
 /**
  * The print page for one invoice or credit note (`/invoices/$invoiceNo/print`) or several
- * (`/invoices/print?nos=…`, one page each). Printing records nothing and leaves every status
- * as it is: accounting issues invoices as a separate step.
+ * (`/invoices/print?nos=…`, or a number and date range, one page each). Printing records
+ * nothing and leaves every status as it is: accounting issues invoices as a separate step.
+ * `copy` marks every page "Copy", for reprints.
  */
 
 /** At most this many documents in one print run. */
@@ -50,7 +53,43 @@ export function BackToInvoices({ invoiceNo }: { readonly invoiceNo: number | nul
   );
 }
 
-export function InvoicesPrint({ invoiceNos }: { readonly invoiceNos: ReadonlyArray<number> }) {
+/** The toolbar switch that marks every page "Copy". */
+export function CopyToggle({
+  copy,
+  onCopyChange,
+}: {
+  readonly copy: boolean;
+  readonly onCopyChange: (copy: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id="print-copy"
+        checked={copy}
+        onCheckedChange={(checked) => onCopyChange(checked === true)}
+      />
+      <Label htmlFor="print-copy" className="text-sm font-normal">
+        Mark as copy
+      </Label>
+    </div>
+  );
+}
+
+export function InvoicesPrint({
+  invoiceNos,
+  copy = false,
+  onCopyChange,
+  title: titleOverride,
+  before,
+}: {
+  readonly invoiceNos: ReadonlyArray<number>;
+  readonly copy?: boolean;
+  readonly onCopyChange?: (copy: boolean) => void;
+  readonly title?: string;
+  /** Shown above the documents on screen (the range form). */
+  readonly before?: ReactNode;
+}) {
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const single = invoiceNos.length === 1 ? (invoiceNos[0] ?? null) : null;
   const key = invoiceNos.join(",");
   const atom = useMemo(() => {
@@ -63,13 +102,15 @@ export function InvoicesPrint({ invoiceNos }: { readonly invoiceNos: ReadonlyArr
     AsyncResult.isSuccess(r.result) ? [r.result.value as InvoiceDetail] : [],
   );
   const title =
-    single !== null
+    titleOverride ??
+    (single !== null
       ? `${loaded[0] ? documentTitle(loaded[0].type) : "Invoice"} ${single}`
-      : `${invoiceNos.length} invoices and credit notes`;
+      : `${invoiceNos.length} invoices and credit notes`);
 
   if (invoiceNos.length === 0) {
     return (
-      <PrintShell title="Invoices" back={back}>
+      <PrintShell title={titleOverride ?? "Invoices"} back={back}>
+        {before}
         <PrintNotice title="Nothing to print" reasons={["No invoice numbers were given."]} />
       </PrintShell>
     );
@@ -78,6 +119,7 @@ export function InvoicesPrint({ invoiceNos }: { readonly invoiceNos: ReadonlyArr
   if (failed) {
     return (
       <PrintShell title={title} back={back}>
+        {before}
         <PrintNotice
           title="Can't print"
           reasons={[`Invoice ${failed.no} was not found, or couldn't be loaded.`]}
@@ -88,13 +130,24 @@ export function InvoicesPrint({ invoiceNos }: { readonly invoiceNos: ReadonlyArr
   if (loaded.length < results.length) {
     return (
       <PrintShell title={title} back={back}>
+        {before}
         <DocumentSkeleton />
       </PrintShell>
     );
   }
   const drafts = loaded.filter((i) => i.status === "pending").length;
   return (
-    <PrintShell title={title} back={back} actions={<PrintButton />}>
+    <PrintShell
+      title={title}
+      back={back}
+      actions={
+        <>
+          {onCopyChange && <CopyToggle copy={copy} onCopyChange={onCopyChange} />}
+          <PrintButton />
+        </>
+      }
+    >
+      {before}
       {drafts > 0 && (
         <p className="text-muted-foreground text-sm print:hidden">
           {drafts === 1 && single !== null
@@ -104,7 +157,7 @@ export function InvoicesPrint({ invoiceNos }: { readonly invoiceNos: ReadonlyArr
       )}
       {loaded.map((inv, i) => (
         <Fragment key={inv.invoiceNo}>
-          <InvoiceDocument invoice={inv} />
+          <InvoiceDocument invoice={inv} company={company} copy={copy} />
           {i < loaded.length - 1 && <div className="print-page-break" />}
         </Fragment>
       ))}

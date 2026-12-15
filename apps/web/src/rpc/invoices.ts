@@ -58,6 +58,34 @@ export const markInvoicesPostedMutation = RlOneClient.mutation("markInvoicesPost
 export const createManualInvoiceMutation = RlOneClient.mutation("createManualInvoice");
 export const createCreditNoteMutation = RlOneClient.mutation("createCreditNote");
 export const voidInvoiceMutation = RlOneClient.mutation("voidInvoice");
+/** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */
+export const lineDefaultsMutation = RlOneClient.mutation("manualInvoiceLineDefaults");
+
+/** The customer's parts, to pick manual invoice lines from. */
+export const customerPartsAtom = (customerCode: string) =>
+  RlOneClient.query("listParts", { customerCode, limit: 500 }, { timeToLive: "1 minute" });
+
+export const companyKey = "company";
+/** RL Packaging's own details, for the letterhead and footer of printed invoices. */
+export const companySettingsAtom = RlOneClient.query("getCompanySettings", undefined, {
+  reactivityKeys: [companyKey],
+  timeToLive: "5 minutes",
+});
+export const updateCompanySettingsMutation = RlOneClient.mutation("updateCompanySettings");
+
+/** Invoices and credit notes in a number range and/or date range, lowest number first. */
+export const invoiceRangeAtom = (range: {
+  readonly fromInvoiceNo?: number;
+  readonly toInvoiceNo?: number;
+  readonly from?: IsoDate;
+  readonly to?: IsoDate;
+  readonly customerCode?: CustomerCode;
+}) =>
+  RlOneClient.query(
+    "listInvoices",
+    { ...range, order: "invoiceNo", limit: 101 },
+    { reactivityKeys: [invoicesKey] },
+  );
 
 /** Price units for manual invoice lines (EAC, THO, LOT, ...). */
 export const priceUnitsAtom = RlOneClient.query(
@@ -92,7 +120,8 @@ export const creditedQuantitiesAtom = Atom.family((invoiceNo: number) =>
           const credited = new Map<number, number>();
           for (const note of notes) {
             for (const line of note.lines) {
-              if (line.creditedLineId === null) continue;
+              // A price credit leaves the quantity to credit alone.
+              if (line.creditedLineId === null || line.priceCredit) continue;
               credited.set(
                 line.creditedLineId,
                 (credited.get(line.creditedLineId) ?? 0) + line.quantity,

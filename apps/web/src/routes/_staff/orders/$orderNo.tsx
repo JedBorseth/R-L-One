@@ -64,7 +64,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { customerInvoicesQuery, orderDespatchesQuery, salesOrderQuery } from "@/rpc/orders";
+import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
   component: OrderPage,
@@ -674,17 +674,8 @@ const invoiceLabel: Record<InvoiceStatus, string> = {
 
 function RelatedPanel({ order }: { readonly order: SalesOrder }) {
   const despatches = useAtomValue(orderDespatchesQuery(order.orderNo));
-  const invoices = useAtomValue(customerInvoicesQuery(order.customerCode));
-  const despatchNos = AsyncResult.isSuccess(despatches)
-    ? new Set(despatches.value.map((d) => d.despatchNo))
-    : new Set<number>();
-  const orderInvoices = AsyncResult.isSuccess(invoices)
-    ? invoices.value.filter(
-        (i) =>
-          i.salesOrderNo === order.orderNo ||
-          (i.despatchNo !== null && despatchNos.has(i.despatchNo)),
-      )
-    : [];
+  const invoices = useAtomValue(orderInvoicesQuery(order.orderNo));
+  const orderInvoices = AsyncResult.isSuccess(invoices) ? invoices.value : [];
 
   return (
     <>

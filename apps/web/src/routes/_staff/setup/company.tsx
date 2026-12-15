@@ -1,0 +1,203 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { CompanySettings } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import { PlusIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { describeExit } from "@/lib/errors";
+import { dateTime } from "@/lib/format";
+import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "@/rpc/invoices";
+
+/**
+ * RL Packaging's own details: the name, address and contact details printed under the logo
+ * of every invoice and credit note, and the tax registration numbers in their footer.
+ */
+export const Route = createFileRoute("/_staff/setup/company")({ component: CompanyPage });
+
+function CompanyPage() {
+  return (
+    <Page
+      title="Company"
+      description="RL Packaging's name, address, contact details and tax registrations, as printed on invoices and credit notes."
+    >
+      <QueryView atom={companySettingsAtom}>
+        {(settings) => <CompanyForm key={settings.updatedAt.toISOString()} settings={settings} />}
+      </QueryView>
+    </Page>
+  );
+}
+
+interface CompanyValues {
+  name: string;
+  addressLines: Array<string>;
+  city: string;
+  region: string;
+  postcode: string;
+  country: string;
+  phone: string;
+  email: string;
+  taxRegistrations: Array<{ name: string; number: string }>;
+}
+
+const ADDRESS_LINES = 4;
+
+function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
+  const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
+  const [error, setError] = useState<string | null>(null);
+  const form = useAppForm({
+    defaultValues: {
+      name: settings.name,
+      addressLines: Array.from({ length: ADDRESS_LINES }, (_, i) => settings.addressLines[i] ?? ""),
+      city: settings.city,
+      region: settings.region,
+      postcode: settings.postcode,
+      country: settings.country,
+      phone: settings.phone,
+      email: settings.email,
+      taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
+    } as CompanyValues,
+    onSubmit: async ({ value }) => {
+      setError(null);
+      if (value.name.trim() === "") {
+        setError("The company needs a name.");
+        return;
+      }
+      const registrations = value.taxRegistrations
+        .map((r) => ({ name: r.name.trim(), number: r.number.trim() }))
+        .filter((r) => r.name !== "" || r.number !== "");
+      if (registrations.some((r) => r.name === "" || r.number === "")) {
+        setError("Each tax registration needs a name (such as GST) and a number.");
+        return;
+      }
+      const exit = await save({
+        payload: {
+          name: value.name.trim(),
+          addressLines: value.addressLines.map((l) => l.trim()).filter((l) => l !== ""),
+          city: value.city,
+          region: value.region,
+          postcode: value.postcode,
+          country: value.country,
+          phone: value.phone,
+          email: value.email,
+          taxRegistrations: registrations as CompanySettings["taxRegistrations"],
+        },
+        reactivityKeys: [companyKey],
+      });
+      if (Exit.isSuccess(exit)) toast.success("Company details saved");
+      else setError(describeExit(exit) ?? "The company details couldn't be saved.");
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="space-y-6"
+    >
+      <Section title="Name and address" description="Printed under the logo.">
+        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <form.AppField name="name">{(f) => <f.TextField label="Company name" />}</form.AppField>
+          </div>
+          {Array.from({ length: ADDRESS_LINES }, (_, i) => (
+            <div key={i} className="sm:col-span-2">
+              <form.AppField name={`addressLines[${i}]`}>
+                {(f) => <f.TextField label={`Address line ${i + 1}`} autoComplete="off" />}
+              </form.AppField>
+            </div>
+          ))}
+          <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
+          <form.AppField name="region">
+            {(f) => <f.TextField label="Province or state" />}
+          </form.AppField>
+          <form.AppField name="postcode">
+            {(f) => <f.TextField label="Postal code" />}
+          </form.AppField>
+          <form.AppField name="country">{(f) => <f.TextField label="Country" />}</form.AppField>
+          <form.AppField name="phone">{(f) => <f.TextField label="Phone" />}</form.AppField>
+          <form.AppField name="email">
+            {(f) => <f.TextField label="Email" type="email" />}
+          </form.AppField>
+        </div>
+      </Section>
+
+      <Section
+        title="Tax registrations"
+        description="Printed in the footer of invoices and credit notes. A tax code's own registration number wins for that tax."
+      >
+        <form.Field name="taxRegistrations" mode="array">
+          {(field) => (
+            <div className="max-w-2xl space-y-2">
+              {field.state.value.map((_, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <form.Field name={`taxRegistrations[${i}].name`}>
+                    {(f) => (
+                      <Input
+                        aria-label={`Tax, registration ${i + 1}`}
+                        placeholder="GST"
+                        className="w-32"
+                        value={f.state.value}
+                        onChange={(e) => f.handleChange(e.target.value)}
+                      />
+                    )}
+                  </form.Field>
+                  <form.Field name={`taxRegistrations[${i}].number`}>
+                    {(f) => (
+                      <Input
+                        aria-label={`Number, registration ${i + 1}`}
+                        placeholder="Registration number"
+                        value={f.state.value}
+                        onChange={(e) => f.handleChange(e.target.value)}
+                      />
+                    )}
+                  </form.Field>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Remove registration ${i + 1}`}
+                    onClick={() => field.removeValue(i)}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={field.state.value.length >= 6}
+                onClick={() => field.pushValue({ name: "", number: "" })}
+              >
+                <PlusIcon />
+                Add registration
+              </Button>
+            </div>
+          )}
+        </form.Field>
+      </Section>
+
+      {error && (
+        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
+          {error}
+        </p>
+      )}
+      <div className="flex items-center gap-4">
+        <form.AppForm>
+          <form.SubmitButton>Save company details</form.SubmitButton>
+        </form.AppForm>
+        <span className="text-muted-foreground text-xs">
+          Last changed {dateTime(settings.updatedAt)}
+        </span>
+      </div>
+    </form>
+  );
+}

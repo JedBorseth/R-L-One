@@ -176,16 +176,26 @@ export function PrintSheet({
 export function Letterhead({
   title,
   subtitle,
+  from,
   children,
 }: {
   readonly title: string;
   readonly subtitle?: ReactNode;
+  /** Under the logo: the sender's address and contact details. */
+  readonly from?: ReactNode;
   /** Usually a `<FactList>` under the title. */
   readonly children?: ReactNode;
 }) {
   return (
     <header className="flex flex-col gap-4 border-b-2 border-foreground pb-3 sm:flex-row sm:items-start sm:justify-between print:flex-row">
-      <BrandLogo className="h-14 shrink-0" />
+      {from ? (
+        <div className="flex shrink-0 flex-col gap-1.5">
+          <BrandLogo className="h-14 w-fit" />
+          {from}
+        </div>
+      ) : (
+        <BrandLogo className="h-14 shrink-0" />
+      )}
       <div className="sm:text-right print:text-right">
         <div className="text-xl font-bold tracking-[0.08em] uppercase">{title}</div>
         {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}

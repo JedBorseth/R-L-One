@@ -4,6 +4,7 @@ import {
   BanknoteIcon,
   BookMarkedIcon,
   BoxesIcon,
+  Building2Icon,
   CalculatorIcon,
   CalendarCheckIcon,
   CalendarDaysIcon,
@@ -280,6 +281,12 @@ export const navSections: ReadonlyArray<NavSection> = [
     collapsible: true,
     items: [
       { title: "Code tables", to: "/setup/codes", icon: CogIcon, keywords: ["reference codes"] },
+      {
+        title: "Company",
+        to: "/setup/company",
+        icon: Building2Icon,
+        keywords: ["company details", "letterhead", "tax registration", "gst number"],
+      },
       { title: "Document numbers", to: "/setup/sequences", icon: HashIcon },
       { title: "Flutes", to: "/setup/flutes", icon: WavesIcon },
       { title: "Styles", to: "/setup/styles", icon: ShapesIcon },

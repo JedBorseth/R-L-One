@@ -21,7 +21,14 @@ import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
-import { InvoiceStatusBadge, InvoiceTypeBadge, SignedMoney, typeMeta } from "./invoice-meta";
+import {
+  InvoiceStatusBadge,
+  InvoiceTypeBadge,
+  lineAdjustments,
+  SignedMoney,
+  shipmentFacts,
+  typeMeta,
+} from "./invoice-meta";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
@@ -179,6 +186,11 @@ function InvoiceView({
             {credit && (
               <Fact label="Goods back">{invoice.returnGoods ? "Returned" : "Not returned"}</Fact>
             )}
+            {shipmentFacts(invoice).map(([label, value]) => (
+              <Fact key={label} label={label}>
+                {value}
+              </Fact>
+            ))}
           </dl>
         </div>
 
@@ -301,6 +313,7 @@ function Lines({
                       <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
                     )}
                     {line.isCharge && <span>Charge</span>}
+                    {lineAdjustments(line) && <span>{lineAdjustments(line)}</span>}
                   </div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>

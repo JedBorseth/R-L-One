@@ -90,6 +90,9 @@ function CreateDespatchBody({
       despatchDate: todayIso(),
       haulier: "",
       narrative: "",
+      grossWeight: undefined as number | undefined,
+      netWeight: undefined as number | undefined,
+      volume: undefined as number | undefined,
       quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
     },
     validators: {
@@ -98,7 +101,11 @@ function CreateDespatchBody({
           ? "Pick the despatch date"
           : value.quantities.some((q) => q === undefined || q <= 0)
             ? "Enter a quantity above 0 on every line"
-            : undefined,
+            : [value.grossWeight, value.netWeight, value.volume].some(
+                  (v) => v !== undefined && (Number.isNaN(v) || v < 0),
+                )
+              ? "Weights and volume must be 0 or more"
+              : undefined,
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -129,6 +136,9 @@ function CreateDespatchBody({
           ...(sharedAddress ? { deliveryAddressId: sharedAddress } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
           ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
+          ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
+          ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
+          ...(value.volume !== undefined ? { volume: value.volume } : {}),
         },
         reactivityKeys: [despatchKey, stockKey],
       });
@@ -234,6 +244,17 @@ function CreateDespatchBody({
           </form.AppField>
           <form.AppField name="haulier">
             {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
+          </form.AppField>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-3">
+          <form.AppField name="grossWeight">
+            {(f) => <f.NumberField label="Gross weight (lb)" placeholder="Optional" min={0} />}
+          </form.AppField>
+          <form.AppField name="netWeight">
+            {(f) => <f.NumberField label="Net weight (lb)" placeholder="Optional" min={0} />}
+          </form.AppField>
+          <form.AppField name="volume">
+            {(f) => <f.NumberField label="Volume (ft³)" placeholder="Optional" min={0} />}
           </form.AppField>
         </div>
         <form.AppField name="narrative">
