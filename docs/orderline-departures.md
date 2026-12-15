@@ -1807,6 +1807,23 @@ changes to the sales line's quantity carried to the PO line.
   costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
   unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
 
+## CSV exports read as they open in Excel
+
+**OrderlineBOX**'s Special Routines exports (`PCKs011`, `SOPs016`, `PCKs023`, `PCKs027`) write
+the stored fields as they are: spec sizes as raw binary numbers that need decoding, and a
+marketing export that relies on staff to remove the contacts who asked not to be mailed.
+
+**RL One** writes every CSV through one encoder (`packages/domain/src/Csv.ts`): sizes in decimal
+inches, codes with leading zeros kept as text (`="007"`), UTF-8 with a byte-order mark so
+accents survive, and text that would start a formula made safe. The marketing export leaves out
+contacts marked exclude from mailshots and accounts marked no further contact, and "lapsed"
+means an account with a lapsed reason recorded. Every staff list (customers, suppliers, orders,
+quotes, stock) downloads the rows it shows the same way, so which lists staff export to Excel
+(go-live questionnaire R4) needs no answer before go-live.
+
+**Why**: an export is for a spreadsheet; a file that needs decoding or hand-cleaning before use
+is the reason staff kept their own copies.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

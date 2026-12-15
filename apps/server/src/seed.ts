@@ -47,6 +47,7 @@ import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SpecialExportHandlers } from "./special-exports/handlers.ts";
 import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "./status-links/handlers.ts";
@@ -107,6 +108,7 @@ const SeedHandlers = Layer.mergeAll(
   ScheduleHandlers,
   DriverHandlers,
   SpecCostingHandlers,
+  SpecialExportHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

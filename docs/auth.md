@@ -170,6 +170,10 @@ What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area'
   version went out at are blanked too.)
 - **Samples** (`listSpecSamples`): no "requested by" or "replied by", which are usually the
   customer's people, and notes without phone numbers or emails.
+- **Exports** (`exportCustomerContacts`, `exportMarketingContacts`): refused with
+  `Forbidden { permission: "contacts.view" }`, since the file is nothing but contact details;
+  the Exports screen hides them. A list's Export CSV button writes only the rows the list
+  already shows, blanked as on screen.
 
 The customer, contact, delivery address and CRM calls need `sales.view`, which Shop floor
 doesn't hold, and the ⌘K search indexes contact details only for kinds that need it.

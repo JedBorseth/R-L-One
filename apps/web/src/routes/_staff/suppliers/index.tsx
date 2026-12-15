@@ -21,8 +21,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { tableSearch } from "@/components/data-table/url-state";
+import { supplierCsvColumns } from "@/components/exports/list-columns";
 import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
@@ -292,7 +294,9 @@ function SuppliersLoaded({
         )}
       </div>
       <Panel contentClassName="space-y-4">
-        <DataTableToolbar table={table} searchPlaceholder="Search suppliers…" />
+        <DataTableToolbar table={table} searchPlaceholder="Search suppliers…">
+          <ExportCsvButton table={table} columns={supplierCsvColumns} filename="suppliers" />
+        </DataTableToolbar>
         <DataTable
           table={table}
           getRowLink={(row) => ({ to: "/suppliers/$code", params: { code: row.code } })}

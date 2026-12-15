@@ -2845,23 +2845,61 @@
     },
     "PCKs011": {
       "area": "reports",
-      "plan": "later",
-      "why": "CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open)."
+      "plan": "phase-1",
+      "rpcs": [
+        "exportSpecifications"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/exports.tsx"
+      ],
+      "gaps": [
+        "The export has no unit weight column: RL One does not work out a box's weight yet."
+      ],
+      "e2e": [
+        "apps/e2e/tests/exports.spec.ts"
+      ]
     },
     "SOPs016": {
       "area": "reports",
-      "plan": "later",
-      "why": "CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open)."
+      "plan": "phase-1",
+      "rpcs": [
+        "exportCustomerContacts"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/exports.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/exports.spec.ts"
+      ]
     },
     "PCKs023": {
       "area": "reports",
-      "plan": "later",
-      "why": "CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open)."
+      "plan": "phase-1",
+      "rpcs": [
+        "exportSupplierContacts"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/exports.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/exports.spec.ts"
+      ]
     },
     "PCKs027": {
       "area": "reports",
-      "plan": "later",
-      "why": "CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open)."
+      "plan": "phase-1",
+      "rpcs": [
+        "exportMarketingContacts"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/exports.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/exports.spec.ts"
+      ]
     },
     "PCKs016": {
       "area": "purchasing",

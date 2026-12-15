@@ -540,6 +540,20 @@ Every row a report covers, unpaged (up to 5,000). The screens print and export C
 | `outstandingOrdersReport` | Outstanding Orders (`PCKp050`) and Outstanding Orders by Customer (`SOPp022`): open lines with quantity left to despatch, by due and order date range, customer code range and part despatched only, sorted by due or order date, with the customer's name, the part's free finished stock and optionally each job's routing. Values need `prices.view`. |
 | `purchaseOrderReport` | Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`): PO lines over an order or due date range (up to 366 days unless outstanding only), by supplier, type and category, sorted by that date. Values need `costs.view`. |
 
+### Special Routines exports: `SpecialExportRpcs`
+
+The CSV exports of OrderlineBOX's Special Routines menu, every matching row, as a file Excel
+opens (accents and leading zeros intact). Each needs its list's permission; the customer
+contact exports also need `contacts.view`. The staff lists (customers, suppliers, orders,
+quotes, PO lines, stock) download the rows they show as CSV in the browser.
+
+| RPC | Export |
+| --- | --- |
+| `exportSpecifications` | Export Specifications (`PCKs011`): each current item's latest version, one row per quantity break, for one customer and status or all. Prices need `prices.view`; costs are never exported. |
+| `exportCustomerContacts` | Export Customer Contacts (`SOPs016`): customer and prospect contacts with their account, or email addresses only, or the accounts with no contacts. |
+| `exportSupplierContacts` | Export Supplier Contacts (`PCKs023`). |
+| `exportMarketingContacts` | Export Marketing Campaign Data (`PCKs027`): contacts to mail by account type, sector and lapsed accounts, leaving out contacts excluded from mailshots and accounts marked no further contact. |
+
 ### Users and roles: `AccessRpcs`
 
 Who may use RL One and what they may do. Every RPC needs `users.manage`, except
@@ -573,8 +587,8 @@ the functional specs, or depends on something Phase 1 lays down.
   despatch notes (the bill of lading, from `getDespatch`) and invoices and credit notes
   (`getInvoice`) print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
-- **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
-  `PCKs027`). The list RPCs cover the enquiry screens. The production reports people use
+- **Reports** (49 report screens and the CSV export `PCKs013`). The list RPCs cover the
+  enquiry screens; the spec and contact exports are built (`SpecialExportRpcs`). The production reports people use
   are built (`ProductionReportRpcs`); the other reports come later.
 - **Data migration from OrderlineBOX** (customers, specs with versions and prices, open orders,
   stock). `setNumberSequence` is there so numbering can continue.

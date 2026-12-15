@@ -381,6 +381,22 @@ export const navSections: ReadonlyArray<NavSection> = [
     label: "Reports",
     items: [
       {
+        // Each export on the page shows only to those who can open its list.
+        title: "Exports",
+        to: "/reports/exports",
+        icon: FileSpreadsheetIcon,
+        keywords: [
+          "csv",
+          "excel",
+          "contacts",
+          "mailing list",
+          "pcks011",
+          "sops016",
+          "pcks023",
+          "pcks027",
+        ],
+      },
+      {
         title: "Outstanding orders",
         to: "/reports/outstanding-orders",
         requires: "orders.view",

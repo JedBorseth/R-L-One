@@ -48,6 +48,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",
 
+  // Special Routines exports, as the list each comes from. The customer contact exports
+  // also need `contacts.view` (the handler refuses with `Forbidden`); spec prices are blank
+  // without `prices.view`.
+  exportSpecifications: "estimating.view",
+  exportCustomerContacts: "sales.view",
+  exportSupplierContacts: "purchasing.view",
+  exportMarketingContacts: "sales.view",
+
   // Customers and CRM
   listCustomers: "sales.view",
   getCustomer: "sales.view",

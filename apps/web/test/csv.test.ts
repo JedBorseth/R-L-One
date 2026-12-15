@@ -21,4 +21,12 @@ describe("CSV export", () => {
       "Ref\r\n'=SUM(A1)\r\n'-12\r\n-12\r\n",
     );
   });
+
+  it("keeps leading zeros and long digit runs as text, and accents as they are", () => {
+    expect(
+      toCsv(["Code", "Barcode", "Qty", "Name"], [["007", "0123456789012345", 7, "Société"]]),
+    ).toBe('Code,Barcode,Qty,Name\r\n"=""007""","=""0123456789012345""",7,Société\r\n');
+    // A plain number stays a number; a lone zero needs no help.
+    expect(toCsv(["A"], [["0"], ["123"]])).toBe("A\r\n0\r\n123\r\n");
+  });
 });
