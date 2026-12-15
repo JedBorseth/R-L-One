@@ -79,6 +79,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       listDespatches: (input) => visibleAll(despatches.list(input)),
       getDespatch: ({ despatchNo }) => visible(despatches.get(despatchNo)),
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
+      setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
       uploadProofOfDelivery: (input) => proofs.upload(input),
       /**
        * The signed scan shows the consignee's address and signature, which a file can't be

@@ -3,6 +3,7 @@ import { despatchStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
@@ -11,7 +12,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, money, qty, text } from "@/lib/format";
+import { date, dateTime, money, qty } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -46,7 +47,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   { header: "Lines", cell: (d) => d.lineCount, numeric: true },
   { header: "Quantity", cell: (d) => qty(d.totalQuantity), numeric: true },
-  { header: "Haulier", cell: (d) => text(d.haulier) },
+  { header: "Delivery", cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
   {
     header: "Invoice",
     cell: (d) =>
