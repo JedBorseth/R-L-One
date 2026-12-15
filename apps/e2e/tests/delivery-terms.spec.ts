@@ -67,7 +67,7 @@ test("a customer's delivery terms go onto its despatch, which can go another way
   await page.goto(`/despatches/${despatch!.despatchNo}`);
   await expect(page.getByText("Carrier: ZZ Freightways")).toBeVisible();
   await page.getByRole("button", { name: "Change delivery" }).click();
-  const change = page.getByRole("dialog", { name: /^Delivery for despatch/ });
+  const change = page.getByRole("dialog", { name: /^Delivery for BOL/ });
   await choose(page, change, "Delivery method", "Customer pickup");
   await change.getByLabel("Carrier", { exact: true }).fill("");
   await change.getByRole("button", { name: "Save" }).click();
