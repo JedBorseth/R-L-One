@@ -170,7 +170,7 @@
         "renameCustomer",
         "listCustomerActivities",
         "logCustomerActivity",
-        "suggestQuoteCode",
+        "suggestItemPrefix",
         "recordOnboardingCheck",
         "globalSearch"
       ],
@@ -180,7 +180,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
@@ -1977,7 +1977,7 @@
         "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
-        "suggestQuoteCode"
+        "suggestItemPrefix"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -1991,7 +1991,7 @@
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts"
@@ -2000,7 +2000,7 @@
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
         "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Quote numbers are the customer's three letters + one shared sequence (CPP0001), as rl-erp numbers them (docs/orderline-departures.md, \"Quote numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported)."
     },
     "PCKp031": {
       "area": "estimating",

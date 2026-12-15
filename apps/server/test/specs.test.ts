@@ -107,7 +107,8 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         joint: "internal",
         colours: ["Black"],
       });
-      expect(spec.specNo).toBeGreaterThanOrEqual(200000);
+      // The customer's first item: its letters and 1000.
+      expect(spec.specNo).toMatch(/^[A-Z]{2,5}1000$/);
       expect(spec.route.map((op) => [op.seq, op.machineCode, op.runSpeed])).toEqual([
         [10, machine, 900],
         [20, machine, 1000],
@@ -115,7 +116,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       const [stamp] = yield* sql<{ specBy: string; versionBy: string }>`
         SELECT s.created_by AS "specBy", v.created_by AS "versionBy"
         FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-        WHERE s.spec_no = ${spec.specNo}
+        WHERE s.item_no = ${spec.specNo}
       `;
       expect(stamp).toEqual({ specBy: testUser.id, versionBy: testUser.id });
 
@@ -425,7 +426,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       });
       expect(cleared.potentialValue).toBeNull();
       const missing = yield* rpc
-        .setSpecPotentialValue({ specNo: 999_999_999, potentialValue: 1 })
+        .setSpecPotentialValue({ specNo: "ZZNONE1", potentialValue: 1 })
         .pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
     }),
@@ -582,7 +583,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       expect(from).toMatchObject({
         kind: "copied_from",
         otherSpecNo: spec.specNo,
-        note: "From version 1",
+        note: `From ${spec.specNo}`,
         byName: testUser.name,
       });
       const [to] = yield* rpc.listSpecEvents({ specNo: spec.specNo });

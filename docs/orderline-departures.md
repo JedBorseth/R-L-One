@@ -191,22 +191,35 @@ price must stay readable afterwards. This is how the owner's earlier quoting app
 works. `packages/domain/src/quoting/`, `QuoteRepo`, `ConvertQuote`; design in
 [quoting.md](quoting.md).
 
-## Quote numbers
+## Item numbers
 
-**OrderlineBOX** has no quote number of its own: a quotation is numbered by its spec (200xxx,
-the spec series) and version.
+**OrderlineBOX** numbers specs from one series for every customer (200247), a version as
+`200247.001`, and a quotation by its spec. It has no field for RL Packaging's own item number,
+so staff typed that into the customer reference ("12-3456 - ZZP238").
 
-**RL One** numbers quotes the way rl-erp does, on the owner's word (rl-erp CONTRACT-10 round
-22): the customer's three letters + one sequence shared by every customer, CPP0001, then
-AWP0002, then CPP0003. The letters are the customer's quote code (XXX while a quote has no
-customer); a draft's letters follow its customer and a sent, won or lost quote keeps them. A
-converted quote's spec still takes the next spec number and names the quote in its alternative
-reference.
+**RL One** numbers an item with the customer's letters and that customer's own count from 1000:
+CPP1000, CPP1001, and AWP1000 for the next customer. The first version is the bare number and
+each later one adds a decimal: CPP1000.1 is the second version, CPP1000.2 the third. A finished
+part carries its version's number.
 
-Why: a quote is its own record, not a spec ("Quotes are worksheets"), and estimators and
-customers tell quotes apart by customer at a glance. `customers.quote_code`,
-`quotes.quote_code`/`reference`, migration `20261217000000_quote_codes.sql`, `QuoteCodes`;
-design in [quoting.md](quoting.md) ("Quote numbers").
+- **Quotes** take the number their item will have. Quote CPP1001 becomes item CPP1001 when it is
+  won; a lost quote leaves a gap. A requote is the next decimal (CPP1001.1), and the item it wins
+  starts at that version. A quote with no customer is XXX and its key until one is picked.
+- **Letters** are two to five, one customer's alone, and editable in the customer editor. They
+  start as the letters of the account code (CPP001 gives CPP), else some suggested from the name.
+  New letters apply to draft quotes and everything numbered after; items and sent quotes keep
+  theirs, as does an item moved to another customer.
+- **Items brought from OrderlineBOX** keep the number staff gave them (CPP252B), read from their
+  references on import; one with no clear number gets the customer's next new one, and the import
+  lists it ([orderline-migration.md](orderline-migration.md)). The OrderlineBOX number stays
+  searchable and shows on the item's page.
+- Quotes numbered before this (CPP0001, 10001) keep the number the customer was sent.
+
+Why: the owner's word (2026-12-15). These are the numbers staff, customers and the floor already
+say, and one number follows a job of work from quote to repeat order. `specs.item_no`,
+`customers.item_prefix` and `next_item_no`, `quotes.item_no` and `item_version`, the SQL function
+`item_number`; `ItemNumbers` (`apps/server/src/shared/`), `packages/domain/src/ItemNumber.ts`;
+migration `20261229010000_item_numbers.sql`. Code, RPCs and URLs still call the number `specNo`.
 
 ## Board prices are supplier price books
 

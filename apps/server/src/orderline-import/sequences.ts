@@ -11,7 +11,6 @@ const SERIES: ReadonlyArray<{
   readonly name: string;
   readonly query: string;
 }> = [
-  { name: "spec", query: "SELECT max(spec_no) AS n FROM specs" },
   { name: "sales_order", query: "SELECT max(order_no) AS n FROM sales_orders" },
   { name: "purchase", query: "SELECT max(po_no) AS n FROM purchase_orders" },
   { name: "grn", query: "SELECT max(grn_no) AS n FROM goods_receipts" },

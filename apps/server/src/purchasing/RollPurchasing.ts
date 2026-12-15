@@ -26,7 +26,7 @@ import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 export interface RollSourceInput {
   readonly quoteNo?: number;
-  readonly specNo?: number;
+  readonly specNo?: string;
   readonly breakSeq?: number;
 }
 
@@ -133,12 +133,13 @@ export class RollPurchasing extends Context.Service<
         if (input.quoteNo !== undefined) return input.quoteNo;
         const [row] = yield* sql`
           SELECT q.quote_no AS "quoteNo" FROM quotes q JOIN specs s ON s.id = q.spec_id
-          WHERE s.spec_no = ${input.specNo!}
+          WHERE s.item_no = ${input.specNo!}
+          ORDER BY q.quote_no DESC LIMIT 1
         `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
         if (!row) {
           return yield* new InvalidState({
             entity: "Spec",
-            key: String(input.specNo),
+            key: input.specNo!,
             message: "The spec was not made from a quote: order its rolls from purchasing",
           });
         }

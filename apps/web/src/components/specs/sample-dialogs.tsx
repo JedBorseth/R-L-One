@@ -5,6 +5,7 @@ import {
   type SpecSummary,
   type SpecVersionSummary,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -70,7 +71,7 @@ function ServerError({ message }: { readonly message: string | null }) {
 // New sample request
 
 const SampleRequestForm = Schema.Struct({
-  specNo: Schema.Number.check(Schema.isGreaterThan(0, { message: "Choose a spec" })),
+  specNo: Schema.NonEmptyString,
   versionNo: Schema.String,
   quantity: Schema.UndefinedOr(
     Schema.Number.check(
@@ -87,7 +88,7 @@ const SampleRequestForm = Schema.Struct({
 });
 
 interface SampleRequestValues {
-  specNo: number;
+  specNo: string;
   versionNo: string;
   quantity: number | undefined;
   requestedBy: string;
@@ -98,7 +99,7 @@ interface SampleRequestValues {
 
 /** The spec a request is for when the dialog opens from the spec's own page. */
 export interface SampleSpec {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly versionNo: number;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
 }
@@ -137,7 +138,7 @@ function NewSampleForm({
   const [picked, setPicked] = useState<SpecSummary | null>(null);
 
   const defaultValues: SampleRequestValues = {
-    specNo: spec?.specNo ?? 0,
+    specNo: spec?.specNo ?? "",
     versionNo: spec ? String(spec.versionNo) : "",
     quantity: undefined,
     requestedBy: "",
@@ -168,7 +169,7 @@ function NewSampleForm({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Sample ${exit.value.sampleNo} requested`, {
-        description: `Spec ${exit.value.specNo} version ${exit.value.versionNo}`,
+        description: `Spec ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
       });
       onDone();
       return;
@@ -196,7 +197,12 @@ function NewSampleForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         {spec ? (
-          <VersionSelect form={form} versions={spec.versions} className="sm:col-span-2" />
+          <VersionSelect
+            form={form}
+            specNo={spec.specNo}
+            versions={spec.versions}
+            className="sm:col-span-2"
+          />
         ) : (
           <>
             <form.Field name="specNo">
@@ -276,10 +282,12 @@ type SampleForm = ReturnType<typeof useSampleRequestForm>;
 
 function VersionSelect({
   form,
+  specNo,
   versions,
   className,
 }: {
   readonly form: SampleForm;
+  readonly specNo: string;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
   readonly className?: string;
 }) {
@@ -287,7 +295,7 @@ function VersionSelect({
     .sort((a, b) => b.versionNo - a.versionNo)
     .map((v) => ({
       value: String(v.versionNo),
-      label: `Version ${v.versionNo}${v.versionReason ? ` · ${v.versionReason}` : ""}`,
+      label: `${itemNumber(specNo, v.versionNo)}${v.versionReason ? ` · ${v.versionReason}` : ""}`,
     }));
   return (
     <form.AppField name="versionNo">
@@ -308,12 +316,14 @@ function PickedVersionSelect({
   specNo,
 }: {
   readonly form: SampleForm;
-  readonly specNo: number;
+  readonly specNo: string;
 }) {
   const result = useAtomValue(specQuery(specNo));
   const versions = AsyncResult.isSuccess(result) ? result.value.versions : [];
   if (versions.length <= 1) return null;
-  return <VersionSelect form={form} versions={versions} className="sm:col-span-2" />;
+  return (
+    <VersionSelect form={form} specNo={specNo} versions={versions} className="sm:col-span-2" />
+  );
 }
 
 /** Search the spec catalogue by number, customer reference or description. */
@@ -386,7 +396,9 @@ function SpecPicker({
                       s.specNo === value?.specNo ? "opacity-100" : "opacity-0",
                     )}
                   />
-                  <span className="font-mono text-[12.5px] font-medium">{s.specNo}</span>
+                  <span className="font-mono text-[12.5px] font-medium">
+                    {itemNumber(s.specNo, s.versionNo)}
+                  </span>
                   <span className="min-w-0 flex-1 truncate">
                     {s.description || s.customerRef || "—"}
                     <span className="text-muted-foreground ml-2 text-xs">
@@ -475,7 +487,7 @@ function SampleReplyFields({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Sample ${exit.value.sampleNo} ${exit.value.status}`, {
-          description: `Spec ${exit.value.specNo} version ${exit.value.versionNo}`,
+          description: `Spec ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
         });
         onDone();
         return;
@@ -496,7 +508,7 @@ function SampleReplyFields({
       <DialogHeader>
         <DialogTitle>Record reply</DialogTitle>
         <DialogDescription>
-          Sample {sample.sampleNo} of spec {sample.specNo} version {sample.versionNo}
+          Sample {sample.sampleNo} of spec {itemNumber(sample.specNo, sample.versionNo)}
           {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
           {date(sample.requestedOn)}.
         </DialogDescription>

@@ -25,7 +25,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     phone: "604-555-0177",
     paymentTerms: "ZZ net 45",
   });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ contacts carton",
   });

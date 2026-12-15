@@ -119,7 +119,7 @@ const CONTACT_NOTES = [
 ];
 
 export interface SpecInfo {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly customer: SeedCustomer;
   readonly product: SeedProduct;
   readonly breaks: ReadonlyArray<number>;
@@ -473,9 +473,9 @@ export const loadSeed = Effect.gen(function* () {
     yield* client
       .updateCustomer({
         code: account(customer.code),
-        quoteCode: `ZZ${String.fromCharCode(65 + (customers.indexOf(customer) % 26))}`,
+        itemPrefix: `ZZ${String.fromCharCode(65 + (customers.indexOf(customer) % 26))}`,
       })
-      .pipe(Effect.catchTag("QuoteCodeTaken", () => Effect.void));
+      .pipe(Effect.catchTag("ItemPrefixTaken", () => Effect.void));
     for (let i = 0; i < (random.chance(0.5) ? 2 : 1); i++) {
       const [forename, surname] = contactName();
       const contact = yield* client.createContact({
@@ -661,12 +661,12 @@ export const loadSeed = Effect.gen(function* () {
         } else if (quote === undefined) {
           yield* client.setSpecStatus({ specNo, status: "approved" });
         }
-        yield* sql`UPDATE specs SET created_at = ${at(createdOn, 14)} WHERE spec_no = ${specNo}`.pipe(
+        yield* sql`UPDATE specs SET created_at = ${at(createdOn, 14)} WHERE item_no = ${specNo}`.pipe(
           Effect.orDie,
         );
         yield* sql`
           UPDATE spec_versions SET created_at = ${at(createdOn, 14)}, updated_at = ${at(createdOn, 15)}
-          WHERE spec_id = (SELECT id FROM specs WHERE spec_no = ${specNo})
+          WHERE spec_id = (SELECT id FROM specs WHERE item_no = ${specNo})
         `.pipe(Effect.orDie);
         return { ...info, specNo };
       }),
@@ -1473,7 +1473,7 @@ export const loadSeed = Effect.gen(function* () {
   // order, since a despatch can take the spec's free stock when its job's stock falls short.
   const lanes = yield* Semaphore.make(ORDER_CONCURRENCY);
   const loaded = yield* Effect.forEach(plan, () => Deferred.make<void>());
-  const lastOfSpec = new Map<number, number>();
+  const lastOfSpec = new Map<string, number>();
   const waitsFor = plan.map((order, i) => {
     const earlier = new Set<number>();
     for (const line of order.lines) {

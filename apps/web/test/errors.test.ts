@@ -3,12 +3,12 @@ import {
   CustomerCodeTaken,
   Forbidden,
   InvalidState,
+  ItemPrefixTaken,
   NotFound,
   NotLatestSpecVersion,
   OverReceiptRefused,
   OverShipment,
   ProspectChecksMissing,
-  QuoteCodeTaken,
   StatusLinkInvalid,
   UnknownReference,
   ValidationFailed,
@@ -52,7 +52,7 @@ describe("describeError", () => {
       new NotLatestSpecVersion({
         partId: 1,
         partNo: "ZZ-BOX-1",
-        specNo: 7,
+        specNo: "ZZB1000",
         versionNo: 1,
         latestVersionNo: 2,
         latestPartId: 2,
@@ -60,18 +60,20 @@ describe("describeError", () => {
         message: "not latest",
       }),
       new ProspectChecksMissing({ code: zz, missing: ["credit_application"] }),
-      new QuoteCodeTaken({ quoteCode: "ZZQ", customerCode: "ZZTEST" }),
+      new ItemPrefixTaken({ itemPrefix: "ZZQ", customerCode: "ZZTEST" }),
       new StatusLinkInvalid({}),
       new Forbidden({ permission: "orders.edit" }),
     ];
     for (const error of cases) expect(describeError(error)).not.toBe(GENERIC);
     expect(describeError(cases[0])).toContain("at most 1,100 more");
     expect(describeError(cases[1])).toContain("at most 60 more");
-    expect(describeError(cases[2])).toContain("version 2 is the latest (ZZ-BOX-1A)");
+    expect(describeError(cases[2])).toContain("ZZB1000.1 is");
     expect(describeError(cases[3])).toBe(
       "Not recorded yet: credit application. Record them, or convert anyway.",
     );
-    expect(describeError(cases[4])).toBe("ZZQ is already on ZZTEST's quotes. Pick other letters.");
+    expect(describeError(cases[4])).toBe(
+      "ZZQ is already on ZZTEST's item numbers. Pick other letters.",
+    );
   });
 
   it("ends a server's sentence with a full stop", () => {

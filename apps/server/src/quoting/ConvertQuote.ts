@@ -7,6 +7,7 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  itemNumber,
   type NotFound,
   QuoteConversionPreview,
   QuoteNoteBlock,
@@ -400,7 +401,7 @@ export class ConvertQuote extends Context.Service<
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "Quote", key, message }));
           if (row.specId !== null) {
-            return yield* refuse(`The quote is already converted to spec ${row.specNo}`);
+            return yield* refuse(`The quote is already converted to item ${row.specNo}`);
           }
           if (row.status === "lost") return yield* refuse("A lost quote cannot be converted");
           if (row.customerCode === null) {
@@ -597,6 +598,15 @@ export class ConvertQuote extends Context.Service<
           const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
           const spec = yield* specs.create({
             customerCode: row.customerCode,
+            ...(row.itemNo === null
+              ? {}
+              : {
+                  quoted: {
+                    itemNo: row.itemNo,
+                    versionNo: row.itemVersion,
+                    reference: row.reference,
+                  },
+                }),
             description,
             altRef: `Quote ${row.reference}`,
             contactId: row.contactId,
@@ -629,7 +639,7 @@ export class ConvertQuote extends Context.Service<
             externalNotes: row.customerNotes,
             route,
           });
-          const specRef = { specNo: spec.specNo };
+          const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
           const charges: Array<SpecChargeInput> = results.oneTime
             .filter((c) => Number.isFinite(c.amount) && c.amount > 0)
@@ -644,7 +654,7 @@ export class ConvertQuote extends Context.Service<
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             const created = yield* orders
               .createFromSpec({
-                specNo: spec.specNo,
+                ...specRef,
                 quantity: orderQty,
                 price: r4(Math.max(0, orderBreak.unitPrice)),
                 dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
@@ -675,13 +685,13 @@ export class ConvertQuote extends Context.Service<
             }
           }
 
-          const [specRow] = yield* sql`SELECT id FROM specs WHERE spec_no = ${spec.specNo}`.pipe(
+          const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );
           yield* quotes.recordConverted(row, {
             specId: specRow!.id,
-            specNo: spec.specNo,
+            item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
           });
           return { specNo: spec.specNo, orderNo };

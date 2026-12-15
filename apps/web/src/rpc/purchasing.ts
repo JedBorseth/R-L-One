@@ -42,7 +42,7 @@ export const createPurchaseOrderAtom = RlOneClient.mutation("createPurchaseOrder
 
 /** The chipboard rolls a won partition quote, or the spec made from it, needs. */
 export const rollNeedsAtom = (
-  source: { readonly quoteNo: number } | { readonly specNo: number },
+  source: { readonly quoteNo: number } | { readonly specNo: string },
   breakSeq?: number,
 ) =>
   RlOneClient.query(

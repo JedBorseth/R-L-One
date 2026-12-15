@@ -276,7 +276,7 @@ test.describe("at the tablet", () => {
       reasonText: "ZZ e2e board",
     });
     await rpc(request, "createCustomer", { code, name: `ZZ Tablet ${code}` });
-    const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    const spec = await rpc<{ specNo: string }>(request, "createSpec", {
       customerCode: code,
       description: "ZZ tablet carton",
       length16ths: 293,

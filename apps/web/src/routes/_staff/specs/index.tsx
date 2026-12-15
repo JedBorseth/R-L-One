@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SpecSummary } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
@@ -45,11 +46,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyWhole } from "@/lib/format";
+import { itemNo } from "@/lib/search-params";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
 interface SpecsSearch extends TableSearch {
   /** The spec open in the quick-look sheet. */
-  readonly spec?: number;
+  readonly spec?: string;
   readonly archived?: true;
   /** `awaiting`: only specs waiting for approval (pending or unapproved), the dashboard's queue. */
   readonly status?: "awaiting";
@@ -57,10 +59,10 @@ interface SpecsSearch extends TableSearch {
 
 export const Route = createFileRoute("/_staff/specs/")({
   validateSearch: (search: Record<string, unknown>): SpecsSearch => {
-    const spec = Number(search.spec);
+    const spec = itemNo(search.spec);
     return {
       ...tableSearch(search),
-      ...(Number.isInteger(spec) && spec > 0 ? { spec } : {}),
+      ...(spec ? { spec } : {}),
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
     };
@@ -99,16 +101,7 @@ const columnHelper = createDataTableColumns<SpecSummary>();
 const columns = columnHelper.columns([
   columnHelper.accessor("specNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Spec" />,
-    cell: (info) => (
-      <span className="inline-flex items-baseline gap-1">
-        <Code>{info.getValue()}</Code>
-        {info.row.original.versionNo > 1 && (
-          <span className="text-muted-foreground font-mono text-[11px]">
-            v{info.row.original.versionNo}
-          </span>
-        )}
-      </span>
-    ),
+    cell: (info) => <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>,
     meta: { label: "Spec" },
   }),
   columnHelper.accessor("customerName", {
@@ -327,7 +320,7 @@ function SpecQuickLook({
   specNo,
   summary,
 }: {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly summary: SpecSummary | undefined;
 }) {
   const [version, setVersion] = useState<number | undefined>(undefined);
@@ -365,11 +358,14 @@ function SpecQuickLook({
       <>
         <SheetHeader className="space-y-1 border-b p-5 pr-12">
           <div className="flex items-center gap-2.5">
-            <SheetTitle className="font-mono text-lg tracking-tight">{spec.specNo}</SheetTitle>
-            <span className="text-muted-foreground font-mono text-xs">
-              v{spec.versionNo}
-              {spec.versionNo !== spec.latestVersion && ` of ${spec.latestVersion}`}
-            </span>
+            <SheetTitle className="font-mono text-lg tracking-tight">
+              {itemNumber(spec.specNo, spec.versionNo)}
+            </SheetTitle>
+            {spec.versionNo !== spec.latestVersion && (
+              <span className="text-muted-foreground font-mono text-xs">
+                latest {itemNumber(spec.specNo, spec.latestVersion)}
+              </span>
+            )}
             <SpecStatusBadge status={spec.status} />
           </div>
           <SheetDescription className="text-foreground text-sm">
@@ -394,7 +390,12 @@ function SpecQuickLook({
           </section>
           <section>
             <SectionTitle>Versions</SectionTitle>
-            <VersionList versions={spec.versions} current={spec.versionNo} onSelect={setVersion} />
+            <VersionList
+              specNo={spec.specNo}
+              versions={spec.versions}
+              current={spec.versionNo}
+              onSelect={setVersion}
+            />
           </section>
         </div>
         <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">

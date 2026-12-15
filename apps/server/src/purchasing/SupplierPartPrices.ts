@@ -101,7 +101,7 @@ export class SupplierPartPrices extends Context.Service<
         const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.description,
-                 p.customer_code AS "customerCode", sp.spec_no AS "specNo",
+                 p.customer_code AS "customerCode", sp.item_no AS "specNo",
                  v.version_no AS "versionNo", sp.latest_version AS "latestVersionNo",
                  p.unit_code AS "unitCode", spp.price::float8 AS "supplierPrice",
                  (spp.id IS NOT NULL) AS "hasSupplierPrice",

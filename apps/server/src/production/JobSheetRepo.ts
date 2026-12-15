@@ -127,7 +127,7 @@ export class JobSheetRepo extends Context.Service<
                  ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",
                  ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
                    AS "deliveryAddress",
-                 p.part_no AS "partNo", s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''),
                           v.description, '') AS description,
                  coalesce(v.customer_ref, '') AS "customerRef",

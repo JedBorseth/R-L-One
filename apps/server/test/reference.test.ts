@@ -128,7 +128,7 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       yield* sql`INSERT INTO number_sequences (name, next_value) VALUES (${name}, 1000)`;
 
       const sequences = yield* client.listNumberSequences();
-      expect(sequences.map((s) => s.name)).toEqual(expect.arrayContaining(["spec", name]));
+      expect(sequences.map((s) => s.name)).toEqual(expect.arrayContaining(["job", name]));
 
       const raised = yield* client.setNumberSequence({ name, nextValue: 5000 });
       expect(raised.nextValue).toBe(5000);
