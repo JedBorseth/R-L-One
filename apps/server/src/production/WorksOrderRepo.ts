@@ -40,6 +40,8 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { completeJob } from "./jobCompletion.ts";
+import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import {
   BOARD_JOB_COLUMNS,
   BOARD_KINDS,
@@ -48,6 +50,7 @@ import {
   decodeSummaries,
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
+  LABOUR_COST,
   LEFTOVER_COLUMNS,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
@@ -124,7 +127,12 @@ const DETAIL_LISTS = `
     AS "onHandQty",
   l.status AS "orderLineStatus",
   (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
-    AS "orderLineOutstandingQty"`;
+    AS "orderLineOutstandingQty",
+  json_build_object(
+    'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
+                                WHERE i.wo_no = w.wo_no), 0), 2)::float8,
+    'labour', round(${LABOUR_COST}, 2)::float8,
+    'outwork', round(${OUTWORK_COST}, 2)::float8) AS costs`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
 const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
@@ -147,6 +155,9 @@ const OperationLockRow = Schema.Struct({
   jobStatus: Schema.String,
   bookingCount: Schema.Int,
   last: Schema.Boolean,
+  outside: Schema.Boolean,
+  /** Purchase orders for the step that are open or have had work received. */
+  outworkPoNos: Schema.Array(Schema.Int),
 });
 const decodeOperationLocks = Schema.decodeUnknownEffect(Schema.Array(OperationLockRow));
 
@@ -191,7 +202,9 @@ const ScheduleOpRow = Schema.Struct({
 const decodeCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ code: Schema.String })),
 );
-const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
+const decodeCount = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ n: Schema.Number, outworkPoNos: Schema.Array(Schema.Int) })),
+);
 
 const OnHandPallet = Schema.Struct({
   id: Schema.Int,
@@ -320,7 +333,8 @@ export class WorksOrderRepo extends Context.Service<
         if (input.customerCode !== undefined) where.push(sql`c.code = ${input.customerCode}`);
         if (input.machineCode !== undefined) {
           where.push(sql`EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no
-                         AND o.machine_code = ${input.machineCode} AND o.completed_at IS NULL)`);
+                         AND o.machine_code = ${input.machineCode} AND o.completed_at IS NULL
+                         AND o.outside_process_code IS NULL)`);
         }
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.dueTo !== undefined) where.push(sql`w.due_on <= ${input.dueTo}::date`);
@@ -366,7 +380,12 @@ export class WorksOrderRepo extends Context.Service<
                  (SELECT count(*) FROM production_bookings b WHERE b.job_operation_id = o.id)::int
                    AS "bookingCount",
                  NOT EXISTS (SELECT 1 FROM job_operations n
-                             WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last
+                             WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last,
+                 o.outside_process_code IS NOT NULL AS outside,
+                 ARRAY(SELECT DISTINCT pl.po_no FROM purchase_order_lines pl
+                       WHERE pl.job_operation_id = o.id AND pl.status <> 'cancelled'
+                         AND (pl.status <> 'complete' OR pl.received_qty > 0)
+                       ORDER BY pl.po_no) AS "outworkPoNos"
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${id}
           FOR UPDATE OF o, w
@@ -378,6 +397,21 @@ export class WorksOrderRepo extends Context.Service<
 
       const opState = (id: number, message: string) =>
         new InvalidState({ entity: "JobOperation", key: String(id), message });
+
+      /** A step done outside is ordered, not planned on a machine. */
+      const requireInHouse = (op: { readonly id: number; readonly outside: boolean }) =>
+        op.outside
+          ? Effect.fail(opState(op.id, "a supplier does this step, so it is not planned"))
+          : Effect.void;
+
+      /** A step with a supplier stays as it is until its purchase order is cancelled. */
+      const requireNotOrdered = (op: {
+        readonly id: number;
+        readonly outworkPoNos: ReadonlyArray<number>;
+      }) =>
+        op.outworkPoNos.length > 0
+          ? Effect.fail(opState(op.id, `the step is on PO ${op.outworkPoNos.join(", ")}`))
+          : Effect.void;
 
       const findMachine = (code: string) =>
         sql`
@@ -469,6 +503,13 @@ export class WorksOrderRepo extends Context.Service<
           yield* requireOpen(job);
           const machine = yield* machineDefaults(input.machineCode);
           yield* references.check("operationCode", "operation_code", input.operationCode);
+          const outside = input.outsideProcessCode ?? null;
+          yield* references.check("outsideProcessCode", "outside_process", outside);
+          if (outside !== null && input.plannedOn !== undefined) {
+            return yield* new ValidationFailed({
+              message: "a step done outside is not planned on a machine",
+            });
+          }
           const ops = yield* operationsOf(job.woNo);
           if (ops.some((o) => o.seq === input.seq)) {
             return yield* new AlreadyExists({
@@ -499,6 +540,7 @@ export class WorksOrderRepo extends Context.Service<
               operators: input.operators ?? machine.operators,
               planned_qty: job.quantity,
               planned_on: plannedOn,
+              outside_process_code: outside,
             })}
             RETURNING id
           `;
@@ -530,6 +572,21 @@ export class WorksOrderRepo extends Context.Service<
           if (input.runSpeed !== undefined) patch.run_speed = input.runSpeed;
           if (input.operators !== undefined) patch.operators = input.operators;
           if (input.plannedQty !== undefined) patch.planned_qty = input.plannedQty;
+          if (input.outsideProcessCode !== undefined) {
+            yield* references.check(
+              "outsideProcessCode",
+              "outside_process",
+              input.outsideProcessCode,
+            );
+            yield* requireNotOrdered(op);
+            if (input.outsideProcessCode !== null && !op.outside) {
+              if (op.bookingCount > 0) {
+                return yield* opState(op.id, "an operation with bookings cannot be sent outside");
+              }
+              Object.assign(patch, { planned_on: null, sequence_on_day: null, date_locked: false });
+            }
+            patch.outside_process_code = input.outsideProcessCode;
+          }
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE job_operations SET ${sql.update(patch)} WHERE id = ${op.id}`;
           }
@@ -545,6 +602,7 @@ export class WorksOrderRepo extends Context.Service<
             return yield* opState(id, "an operation with bookings cannot be deleted");
           }
           if (op.complete) return yield* opState(id, "operation is complete");
+          yield* requireNotOrdered(op);
           yield* sql`DELETE FROM job_operations WHERE id = ${id}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
@@ -586,6 +644,7 @@ export class WorksOrderRepo extends Context.Service<
           const op = yield* lockOperation(input.operationId);
           yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           if (op.complete) return yield* opState(op.id, "operation is complete");
+          yield* requireInHouse(op);
           const plannedOn = yield* calendar.planDay(op.machineCode, input.plannedOn);
           const patch: Record<string, unknown> = { planned_on: plannedOn };
           if (input.sequenceOnDay !== undefined) patch.sequence_on_day = input.sequenceOnDay;
@@ -606,6 +665,7 @@ export class WorksOrderRepo extends Context.Service<
           const op = yield* lockOperation(input.operationId);
           yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           if (op.complete) return yield* opState(op.id, "operation is complete");
+          yield* requireInHouse(op);
           const current = yield* findMachine(op.machineCode);
           if (!current) return yield* Effect.die(`machine ${op.machineCode} is missing`);
           let machine = current;
@@ -703,7 +763,7 @@ export class WorksOrderRepo extends Context.Service<
           ${sql.literal(WORKS_ORDER_JOINS)}
           ${sql.literal(PREVIOUS_OPERATION_JOIN)}
           WHERE o.planned_on IS NULL AND o.completed_at IS NULL
-            AND w.status IN ('open', 'in_progress')
+            AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)}
           ORDER BY w.due_on, o.wo_no, o.seq
         `.pipe(Effect.flatMap(decodeUnplanned), Effect.orDie);
       });
@@ -731,6 +791,7 @@ export class WorksOrderRepo extends Context.Service<
         const where = [
           sql`o.planned_on BETWEEN ${input.from}::date AND ${input.to}::date`,
           sql`w.status <> 'cancelled'`,
+          sql.literal(IN_HOUSE),
         ];
         if (!input.includeComplete) {
           where.push(sql`o.completed_at IS NULL AND w.status <> 'complete'`);
@@ -812,16 +873,7 @@ export class WorksOrderRepo extends Context.Service<
             `;
             // Ticking the last operation complete completes the job, as booking it complete
             // does (questionnaire P8): every operation ticked, the order line left to staff.
-            if (op.last) {
-              yield* sql`
-                UPDATE works_orders SET status = 'complete', completed_at = now()
-                WHERE wo_no = ${op.woNo} AND status IN ('open', 'in_progress')
-              `;
-              yield* sql`
-                UPDATE job_operations SET completed_at = coalesce(completed_at, now())
-                WHERE wo_no = ${op.woNo}
-              `;
-            }
+            if (op.last) yield* completeJob(sql, op.woNo);
           } else {
             if (op.jobStatus === "complete") {
               return yield* opState(op.id, "the works order is complete");
@@ -927,7 +979,9 @@ export class WorksOrderRepo extends Context.Service<
             SELECT ((SELECT count(*) FROM production_bookings b
                      JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = ${woNo})
                   + (SELECT count(*) FROM material_issues i WHERE i.wo_no = ${woNo})
-                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = ${woNo}))::float8 AS n
+                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = ${woNo}))::float8 AS n,
+                   ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
+            FROM works_orders w WHERE w.wo_no = ${woNo}
           `.pipe(Effect.flatMap(decodeCount));
           if ((counts[0]?.n ?? 0) > 0) {
             return yield* new InvalidState({
@@ -935,6 +989,14 @@ export class WorksOrderRepo extends Context.Service<
               key: String(woNo),
               message:
                 "a works order with bookings, material issued or stock received cannot be cancelled",
+            });
+          }
+          const outwork = counts[0]?.outworkPoNos ?? [];
+          if (outwork.length > 0) {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(woNo),
+              message: `the job is with a supplier on PO ${outwork.join(", ")}: cancel that first`,
             });
           }
           yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`;

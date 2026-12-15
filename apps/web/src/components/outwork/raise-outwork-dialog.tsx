@@ -1,0 +1,282 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { IsoDate } from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { AlertCircleIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { describeFailure } from "@/components/production/status";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { formatInteger } from "@/lib/format";
+import {
+  outsideProcessesAtom,
+  outworkKeys,
+  raiseLineOrderAtom,
+  raiseOutworkOrderAtom,
+} from "@/rpc/outwork";
+import { suppliersAtom } from "@/rpc/suppliers";
+
+/** What the purchase order is for: one step of a job, or an order line's whole item. */
+export type OutworkTarget =
+  | {
+      readonly kind: "step";
+      readonly operationId: number;
+      readonly woNo: number;
+      readonly seq: number;
+      /** Null for a step planned in-house until now. */
+      readonly processCode: string | null;
+      readonly quantity: number;
+      readonly itemText: string;
+    }
+  | {
+      readonly kind: "line";
+      readonly salesOrderLineId: number;
+      readonly orderNo: number;
+      readonly lineNo: number;
+      readonly quantity: number;
+      readonly itemText: string;
+      /** The line has a job on file, which comes off the plan. */
+      readonly hasJob: boolean;
+    };
+
+const required = (message: string) => Schema.String.check(Schema.isMinLength(1, { message }));
+
+const RaiseForm = Schema.Struct({
+  processCode: Schema.String,
+  supplierCode: required("Choose the supplier"),
+  description: Schema.String,
+  quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
+    Schema.isGreaterThan(0, { message: "Enter the quantity" }),
+  ),
+  unitCode: Schema.String,
+  price: Schema.Number.annotate({ message: "Enter the price" }).check(
+    Schema.isGreaterThanOrEqualTo(0, { message: "A price can't be negative" }),
+  ),
+  dueOn: Schema.String.check(
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the day it is due back" }),
+  ),
+  notes: Schema.String,
+});
+
+const units = [
+  { value: "EAC", label: "Each" },
+  { value: "THO", label: "Per 1,000" },
+  { value: "LOT", label: "Whole lot" },
+];
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/** Raises the subcontract purchase order for a job step, or for a whole order line. */
+export function RaiseOutworkDialog({
+  target,
+  onClose,
+}: {
+  /** Null closes the dialog. */
+  readonly target: OutworkTarget | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-[560px]">
+        {target && <RaiseOutworkForm target={target} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface RaiseValues {
+  processCode: string;
+  supplierCode: string;
+  description: string;
+  quantity: number | undefined;
+  unitCode: string;
+  price: number | undefined;
+  dueOn: string;
+  notes: string;
+}
+
+function RaiseOutworkForm({
+  target,
+  onDone,
+}: {
+  readonly target: OutworkTarget;
+  readonly onDone: () => void;
+}) {
+  const navigate = useNavigate();
+  const raiseStep = useAtomSet(raiseOutworkOrderAtom, { mode: "promiseExit" });
+  const raiseLine = useAtomSet(raiseLineOrderAtom, { mode: "promiseExit" });
+  const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
+  const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
+    .filter((s) => !s.inactive)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const [serverError, setServerError] = useState<string | null>(null);
+  const step = target.kind === "step";
+
+  const defaultValues: RaiseValues = {
+    processCode: target.kind === "step" ? (target.processCode ?? "") : "",
+    supplierCode: "",
+    description: "",
+    quantity: target.quantity > 0 ? target.quantity : undefined,
+    unitCode: "EAC",
+    price: undefined,
+    dueOn: "",
+    notes: "",
+  };
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(RaiseForm) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      const order = {
+        supplierCode: value.supplierCode,
+        quantity: value.quantity ?? 0,
+        unitCode: value.unitCode,
+        price: value.price ?? 0,
+        dueOn: toIsoDate(value.dueOn),
+        ...(value.description.trim() ? { description: value.description.trim() } : {}),
+        ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
+      };
+      const exit =
+        target.kind === "step"
+          ? await raiseStep({
+              payload: {
+                operationId: target.operationId,
+                ...(value.processCode ? { outsideProcessCode: value.processCode } : {}),
+                ...order,
+              },
+              reactivityKeys: outworkKeys,
+            })
+          : await raiseLine({
+              payload: { salesOrderLineId: target.salesOrderLineId, ...order },
+              reactivityKeys: outworkKeys,
+            });
+      if (Exit.isSuccess(exit)) {
+        const { poNo } = exit.value;
+        toast.success(`PO ${poNo} raised`, {
+          description: `With ${exit.value.supplierName}`,
+          action: {
+            label: "Open",
+            onClick: () => navigate({ to: "/purchasing/$poNo", params: { poNo: String(poNo) } }),
+          },
+        });
+        onDone();
+      } else {
+        setServerError(describeFailure(exit));
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {step ? "Purchase order for outwork" : "Buy the whole item from a supplier"}
+        </DialogTitle>
+        <DialogDescription>
+          {target.kind === "step" ? (
+            <>
+              Step {target.seq} of job {target.woNo}, {formatInteger(target.quantity)} to do. The
+              step comes off the plan, and is complete when the work is received on this order.
+            </>
+          ) : (
+            <>
+              Order {target.orderNo}, line {target.lineNo}. The goods come into stock for this line
+              {target.hasJob ? ", and its job comes off the plan." : "."}
+            </>
+          )}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4">
+        {step && (
+          <form.AppField name="processCode">
+            {(f) => (
+              <f.SelectField
+                label="What they do"
+                placeholder="Choose the process"
+                options={processes.map((p) => ({ value: p.code, label: p.description || p.code }))}
+              />
+            )}
+          </form.AppField>
+        )}
+        <form.AppField name="supplierCode">
+          {(f) => (
+            <f.SelectField
+              label="Supplier"
+              placeholder="Choose a supplier"
+              options={suppliers.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description">
+          {(f) => (
+            <f.TextField
+              label="Description"
+              placeholder={step ? `The process and ${target.itemText}` : target.itemText}
+              description="Leave blank to use the part and its description."
+            />
+          )}
+        </form.AppField>
+        <div className="grid grid-cols-3 gap-4">
+          <form.AppField name="quantity">
+            {(f) => <f.NumberField label="Quantity" min={0} step="any" />}
+          </form.AppField>
+          <form.AppField name="price">
+            {(f) => <f.NumberField label="Price" min={0} step="any" placeholder="0.00" />}
+          </form.AppField>
+          <form.AppField name="unitCode">
+            {(f) => <f.SelectField label="Priced" options={units} />}
+          </form.AppField>
+        </div>
+        {step && (
+          <p className="text-muted-foreground -mt-2 text-xs">
+            However the supplier counts it (sheets, boxes, or 1 lot), the order covers all{" "}
+            {formatInteger(target.quantity)} still to do.
+          </p>
+        )}
+        <form.AppField name="dueOn">
+          {(f) => <f.TextField label="Due back" type="date" className="max-w-48" />}
+        </form.AppField>
+        <form.AppField name="notes">
+          {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
+        </form.AppField>
+      </div>
+
+      {serverError && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+        >
+          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+          {serverError}
+        </div>
+      )}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Raise purchase order</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}

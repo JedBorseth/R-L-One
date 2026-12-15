@@ -189,6 +189,11 @@ const purchaseOrderLineFields = {
   dueOn: Schema.NullOr(IsoDate),
   worksOrderNo: Schema.NullOr(Schema.Int),
   salesOrderLineId: Schema.NullOr(RowId),
+  /** Subcontract lines (Outwork.ts): the job step the line pays for, and its sequence. */
+  jobOperationId: Schema.NullOr(RowId),
+  jobOperationSeq: Schema.NullOr(Schema.Int),
+  /** Outwork: what was sent out to the supplier, net of corrections. */
+  sentQty: Schema.Number,
   receivedQty: Schema.Number,
   /** Quantity still to come; 0 once the line is complete or cancelled. */
   outstandingQty: Schema.Number,

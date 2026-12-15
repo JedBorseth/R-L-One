@@ -38,6 +38,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { returnWholeItem, returnWork } from "../outwork/returns.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -74,6 +75,15 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly orderedTo?: IsoDate;
 }
 
+/** A line as the server raises it: a subcontract line also names the job step it pays for. */
+export interface PurchaseOrderLineToRaise extends NewPurchaseOrderLine {
+  readonly jobOperation?: {
+    readonly id: number;
+    /** How much of the step one unit of the line covers. */
+    readonly qtyEach: number;
+  };
+}
+
 export interface CreatePurchaseOrderInput {
   readonly type: PurchaseOrderType;
   readonly category?: PurchaseOrderCategory;
@@ -86,7 +96,7 @@ export interface CreatePurchaseOrderInput {
   readonly currencyCode?: string;
   readonly exchangeRate?: number;
   readonly notes?: string;
-  readonly lines?: ReadonlyArray<NewPurchaseOrderLine>;
+  readonly lines?: ReadonlyArray<PurchaseOrderLineToRaise>;
 }
 
 export interface UpdatePurchaseOrderInput {
@@ -243,6 +253,9 @@ const LineLockRow = Schema.Struct({
   status: Schema.String,
   unitCost: Schema.Number,
   tolerancePct: Schema.Number,
+  unitCode: Schema.String,
+  jobOperationId: Schema.NullOr(Schema.Int),
+  stepQtyEach: Schema.Number,
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
@@ -357,7 +370,12 @@ export class PurchasingRepo extends Context.Service<
         l.sheet_ft2::float8 AS "sheetFt2", pt.roll_width_in::float8 AS "rollWidthIn",
         pt.lb_per_msf::float8 AS "lbPerMsf", l.discount_pct::float8 AS "discountPct",
         l.due_on::text AS "dueOn", l.works_order_no AS "worksOrderNo",
-        l.sales_order_line_id AS "salesOrderLineId", l.received_qty::float8 AS "receivedQty",
+        l.sales_order_line_id AS "salesOrderLineId", l.job_operation_id AS "jobOperationId",
+        (SELECT jo.seq FROM job_operations jo WHERE jo.id = l.job_operation_id)
+          AS "jobOperationSeq",
+        coalesce((SELECT sum(os.quantity) FROM outwork_sends os WHERE os.po_line_id = l.id), 0)::float8
+          AS "sentQty",
+        l.received_qty::float8 AS "receivedQty",
         (CASE WHEN l.status IN ('open', 'part_received')
               THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)::float8 AS "outstandingQty",
         l.status, l.completed_at AS "completedAt", ${lineValue}::float8 AS value,
@@ -660,7 +678,7 @@ export class PurchasingRepo extends Context.Service<
         type: PurchaseOrderType,
         supplierCode: string,
         salesOrderNo: number | null,
-        line: NewPurchaseOrderLine,
+        line: PurchaseOrderLineToRaise,
       ) {
         let part: typeof PartRow.Type | undefined;
         if (line.partId !== undefined) {
@@ -865,6 +883,8 @@ export class PurchasingRepo extends Context.Service<
             expense_nominal: (expenseNominal ?? "").trim(),
             pack_size: packSize,
             supplier_ref: supplierRef.trim(),
+            job_operation_id: line.jobOperation?.id ?? null,
+            step_qty_each: line.jobOperation?.qtyEach ?? 1,
           },
         };
       });
@@ -897,7 +917,9 @@ export class PurchasingRepo extends Context.Service<
                  l.part_id AS "partId", l.quantity::float8 AS quantity,
                  l.received_qty::float8 AS "receivedQty", l.price_basis AS "priceBasis",
                  l.works_order_no AS "worksOrderNo", l.status, ${unitCost}::float8 AS "unitCost",
-                 su.board_tolerance_pct::float8 AS "tolerancePct"
+                 su.board_tolerance_pct::float8 AS "tolerancePct",
+                 l.unit_code AS "unitCode",
+                 l.job_operation_id AS "jobOperationId", l.step_qty_each::float8 AS "stepQtyEach"
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
           JOIN suppliers su ON su.code = po.supplier_code
@@ -905,6 +927,28 @@ export class PurchasingRepo extends Context.Service<
           WHERE l.id IN ${sql.in(ids)}
           FOR UPDATE OF l
         `.pipe(Effect.flatMap(decodeLineLocks), Effect.orDie);
+
+      /**
+       * Passes work back from a supplier on to its job: the step it was for is booked and, once
+       * the line is complete, done; a job whose whole item was bought is completed.
+       */
+      const passOnReturn = (
+        line: typeof LineLockRow.Type,
+        back: { readonly good: number; readonly damaged: number; readonly complete: boolean },
+      ) => {
+        if (line.jobOperationId !== null) {
+          return returnWork(sql, {
+            operationId: line.jobOperationId,
+            goodQty: qty(back.good * line.stepQtyEach),
+            scrapQty: qty(back.damaged * line.stepQtyEach),
+            complete: back.complete,
+          });
+        }
+        if (line.poType === "back_to_back" && line.worksOrderNo !== null) {
+          return returnWholeItem(sql, { woNo: line.worksOrderNo, complete: back.complete });
+        }
+        return Effect.void;
+      };
 
       const lockLine = Effect.fn("PurchasingRepo.lockLine")(function* (id: number) {
         const [line] = yield* lockLines([id]);
@@ -1058,6 +1102,15 @@ export class PurchasingRepo extends Context.Service<
               message: "The line is cancelled",
             });
           }
+          if (
+            line.jobOperationId !== null &&
+            input.worksOrderNo !== undefined &&
+            input.worksOrderNo !== line.worksOrderNo
+          ) {
+            return yield* new ValidationFailed({
+              message: "An outwork line stays with the job it was raised for",
+            });
+          }
           const patch: Record<string, unknown> = {};
           const quantity = input.quantity ?? line.quantity;
           if (input.quantity !== undefined) {
@@ -1144,6 +1197,20 @@ export class PurchasingRepo extends Context.Service<
           yield* checkWorksOrder(input.worksOrderNo);
           if (input.description !== undefined) patch.description = input.description;
           if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
+          // Counted another way (1 LOT for 1,000 boxes), an outwork line still covers as much
+          // of its job step.
+          if (
+            line.jobOperationId !== null &&
+            input.unitCode !== undefined &&
+            input.unitCode !== line.unitCode
+          ) {
+            if (line.receivedQty > 0) {
+              return yield* new ValidationFailed({
+                message: "The unit cannot change once work has come back",
+              });
+            }
+            patch.step_qty_each = (line.quantity * line.stepQtyEach) / quantity;
+          }
           if (input.price !== undefined) patch.price = input.price;
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.worksOrderNo !== undefined) patch.works_order_no = input.worksOrderNo;
@@ -1152,6 +1219,10 @@ export class PurchasingRepo extends Context.Service<
               UPDATE purchase_order_lines SET ${sql.update(patch)} WHERE id = ${line.id}
             `.pipe(Effect.orDie);
             yield* refreshStatus(line.poNo);
+            // Cut down to what has already come back: the line, and its step, are done.
+            if (patch.status === "complete") {
+              yield* passOnReturn(line, { good: 0, damaged: 0, complete: true });
+            }
           }
           return yield* findLine(line.id).pipe(Effect.orDie);
         },
@@ -1176,6 +1247,9 @@ export class PurchasingRepo extends Context.Service<
             `.pipe(Effect.orDie);
             yield* flagIfShort({ ...line, grnLineId: null });
             yield* refreshStatus(line.poNo);
+            if (line.receivedQty > 0) {
+              yield* passOnReturn(line, { good: 0, damaged: 0, complete: true });
+            }
           }
           return yield* findLine(id).pipe(Effect.orDie);
         },
@@ -1432,6 +1506,8 @@ export class PurchasingRepo extends Context.Service<
           if (complete) {
             yield* flagIfShort({ ...line, receivedQty: received, grnLineId });
           }
+          const damaged = request.damagedQty ?? 0;
+          yield* passOnReturn(line, { good: request.quantity - damaged, damaged, complete });
         }
         yield* refreshStatus(input.poNo);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);

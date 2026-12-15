@@ -265,7 +265,8 @@ export class EstimatingRepo extends Context.Service<
         if (!style) return yield* new NotFound({ entity: "Style", key: String(id) });
         const route = yield* decodeRouteOps(sql`
           SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
-                 setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators
+                 setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators,
+                 outside_process_code AS "outsideProcessCode"
           FROM style_route_ops WHERE style_id = ${id} ORDER BY seq
         `);
         return new StyleDetail({ ...style, route });
@@ -285,6 +286,7 @@ export class EstimatingRepo extends Context.Service<
           setup_minutes: op.setup_minutes,
           run_speed: op.run_speed,
           operators: op.operators,
+          outside_process_code: op.outside_process_code,
         }));
         if (Arr.isReadonlyArrayNonEmpty(rows)) {
           yield* sql`INSERT INTO style_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);

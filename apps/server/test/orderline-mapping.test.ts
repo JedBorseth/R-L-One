@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   accountCode,
   boardPartNo,
+  handWorkOf,
   int,
   invoiceStatus,
   parseAddress,
@@ -25,6 +26,13 @@ describe("OrderlineBOX value mapping", () => {
     expect(accountCode("#ZZ12001")).toBe("ZZ12001");
     expect(accountCode("#")).toBeNull();
     expect(accountCode("ZZ12345678901")).toBeNull();
+  });
+
+  it("knows hand-work centres by their descriptions", () => {
+    expect(handWorkOf("Hand Assembly 8 cells")).toEqual(["assembler"]);
+    expect(handWorkOf("Stripping - hard")).toEqual(["stripper"]);
+    expect(handWorkOf("LABOUR ONLY")).toEqual(["hand_work"]);
+    expect(handWorkOf("Hand Die Cutter")).toEqual([]);
   });
 
   it("reads OrderlineBOX's unit values the way RL One prices", () => {

@@ -20,7 +20,7 @@ import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
 /** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
   ...EfficiencyLine.fields,
-  /** The operation's crew. */
+  /** The crew booked, else the operation's. */
   crew: Schema.Number,
   labourRate: Schema.Number,
   fixedRate: Schema.Number,
@@ -65,7 +65,9 @@ const efficiencyLine = ({
 /**
  * Values booked lines (OrderlineBOX Production Valuation): per machine and job, standard
  * machine hours, crew hours (setup at one person unless `fullCrewInSetup`, run at the full
- * crew, as quoting costs an operation; docs/functional/01-sales-estimating.md), and those at the machine's labour and fixed rates.
+ * crew, as quoting costs an operation; docs/functional/01-sales-estimating.md), and those at
+ * the machine's labour and fixed rates. Hand work booked by crew counts the crew that did it
+ * and no setup (go-live questionnaire P10).
  */
 export const valueLines = (
   lines: ReadonlyArray<BookedLine>,
@@ -149,34 +151,35 @@ export class ProductionReportRepo extends Context.Service<
         }
         const rows = yield* sql`
           WITH RECURSIVE tree AS (
-            SELECT pb.id, pb.booked_at::date AS day, pb.operator_code
+            SELECT pb.id, pb.booked_at::date AS day, pb.operator_code, pb.crew_size
             FROM production_bookings pb
             WHERE pb.corrects_id IS NULL
               AND pb.booked_at >= ${input.from}::date
               AND pb.booked_at < ${input.to}::date + 1
             UNION ALL
-            SELECT c.id, t.day, t.operator_code
+            SELECT c.id, t.day, t.operator_code, t.crew_size
             FROM production_bookings c JOIN tree t ON c.corrects_id = t.id
           ),
           lines AS (
-            SELECT t.day, t.operator_code, pb.job_operation_id AS op_id,
+            SELECT t.day, t.operator_code, t.crew_size, pb.job_operation_id AS op_id,
                    sum(pb.good_qty) AS good_qty, sum(pb.scrap_qty) AS scrap_qty,
                    sum(pb.setup_hours) AS setup_hours, sum(pb.run_hours) AS run_hours,
                    sum(pb.down_hours) AS down_hours
             FROM tree t JOIN production_bookings pb ON pb.id = t.id
-            GROUP BY t.day, t.operator_code, pb.job_operation_id
+            GROUP BY t.day, t.operator_code, t.crew_size, pb.job_operation_id
           ),
           first_booking AS (
             SELECT DISTINCT ON (pb.job_operation_id)
                    pb.job_operation_id AS op_id, pb.booked_at::date AS day, pb.operator_code
             FROM production_bookings pb
-            WHERE pb.corrects_id IS NULL
+            WHERE pb.corrects_id IS NULL AND pb.crew_size IS NULL
               AND pb.job_operation_id IN (SELECT op_id FROM lines)
             ORDER BY pb.job_operation_id, pb.booked_at, pb.id
           )
           SELECT l.day::text AS day, o.machine_code AS "machineCode",
                  m.description AS "machineDescription", m.cost_centre_code AS "costCentreCode",
                  l.operator_code AS "operatorCode", op.description AS "operatorName",
+                 l.crew_size AS "crewSize",
                  o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
                  so.order_no AS "orderNo", sol.line_no AS "lineNo", p.part_no AS "partNo",
                  c.code AS "customerCode", c.name AS "customerName",
@@ -188,12 +191,13 @@ export class ProductionReportRepo extends Context.Service<
                  round(l.good_qty * coalesce(v.blank_width_16ths, 0)
                        * coalesce(v.blank_length_16ths, 0) / 36864.0, 1)::float8
                    AS "areaSqFt",
-                 (CASE WHEN fb.day = l.day
+                 (CASE WHEN l.crew_size IS NULL AND fb.day = l.day
                             AND fb.operator_code IS NOT DISTINCT FROM l.operator_code
                        THEN o.setup_minutes / 60.0 ELSE 0 END)::float8 AS "stdSetupHours",
                  (CASE WHEN o.run_speed > 0 THEN l.good_qty / o.run_speed ELSE 0 END)::float8
                    AS "stdRunHours",
-                 o.operators::float8 AS crew, m.labour_rate::float8 AS "labourRate",
+                 coalesce(l.crew_size, o.operators)::float8 AS crew,
+                 m.labour_rate::float8 AS "labourRate",
                  m.fixed_rate::float8 AS "fixedRate"
           FROM lines l
           JOIN job_operations o ON o.id = l.op_id
@@ -211,7 +215,8 @@ export class ProductionReportRepo extends Context.Service<
           WHERE ${sql.and(filters)}
             AND (l.good_qty <> 0 OR l.scrap_qty <> 0 OR l.setup_hours <> 0
                  OR l.run_hours <> 0 OR l.down_hours <> 0)
-          ORDER BY l.day, o.machine_code, l.operator_code NULLS LAST, o.wo_no, o.seq
+          ORDER BY l.day, o.machine_code, l.operator_code NULLS LAST, o.wo_no, o.seq,
+                   l.crew_size NULLS FIRST
         `.pipe(Effect.flatMap(decodeBookedLines), Effect.orDie);
         return rows;
       });
@@ -226,7 +231,9 @@ export class ProductionReportRepo extends Context.Service<
       const efficiency = Effect.fn("ProductionReportRepo.efficiency")(function* (
         input: ProductionEfficiencyInput,
       ) {
-        const lines = yield* booked(input);
+        // A crew's booking has no hours to set against the standard: counting the standard
+        // hours it earned would lift every total it is in.
+        const lines = (yield* booked(input)).filter((line) => line.crewSize === null);
         const codes = [...new Set(lines.map((l) => l.machineCode))].sort();
         const calendarDays = yield* calendar.daysByMachine(codes, input.from, input.to);
         const machines = codes.map((machineCode) => {

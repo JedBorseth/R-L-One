@@ -35,6 +35,7 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   { header: "Run h", cell: (b) => qty(b.runHours), numeric: true },
   { header: "Down h", cell: (b) => qty(b.downHours), numeric: true },
   { header: "Operator", cell: (b) => text(b.operatorCode) },
+  { header: "Crew", cell: (b) => b.crewSize ?? "—", numeric: true },
   { header: "Reason", cell: (b) => text(b.reasonCode) },
   {
     header: "Notes",

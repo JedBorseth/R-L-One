@@ -177,6 +177,7 @@ const LineLockRow = Schema.Struct({
   woStatus: Schema.NullOr(Schema.String),
   bookings: Schema.Number,
   issues: Schema.Number,
+  outworkPoNos: Schema.Array(Schema.Int),
 });
 const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
 
@@ -980,7 +981,15 @@ export class SalesOrderRepo extends Context.Service<
                  (SELECT count(*) FROM production_bookings b
                   JOIN job_operations o ON o.id = b.job_operation_id
                   WHERE o.wo_no = w.wo_no)::float8 AS bookings,
-                 (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::float8 AS issues
+                 (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::float8 AS issues,
+                 -- Outwork for its job, or its whole item bought, unless cancelled or closed unused.
+                 ARRAY(SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
+                       JOIN purchase_orders oo ON oo.po_no = ol.po_no
+                       WHERE (ol.works_order_no = w.wo_no OR ol.sales_order_line_id = l.id)
+                         AND (ol.job_operation_id IS NOT NULL OR oo.type = 'back_to_back')
+                         AND ol.status <> 'cancelled'
+                         AND (ol.status <> 'complete' OR ol.received_qty > 0)
+                       ORDER BY ol.po_no) AS "outworkPoNos"
           FROM sales_order_lines l
           JOIN parts p ON p.id = l.part_id
           LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
@@ -1062,6 +1071,12 @@ export class SalesOrderRepo extends Context.Service<
             return yield* lineState(
               current.id,
               `works order ${current.woNo} has bookings or material issued`,
+            );
+          }
+          if (current.outworkPoNos.length > 0) {
+            return yield* lineState(
+              current.id,
+              `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel that first`,
             );
           }
           yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;

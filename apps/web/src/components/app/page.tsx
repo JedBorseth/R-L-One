@@ -42,15 +42,17 @@ export function PageHeader({
   readonly eyebrow?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-1">
+    <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 space-y-1 sm:flex-1 sm:basis-64">
         {eyebrow && <div className="text-muted-foreground text-xs font-medium">{eyebrow}</div>}
         <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em]">
           {title}
         </h1>
         {description && <p className="text-muted-foreground text-sm">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+      )}
     </header>
   );
 }

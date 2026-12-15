@@ -192,7 +192,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | RPC | What |
 | --- | --- |
 | `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status). |
-| `getWorksOrder` | Job with operations (machine steps only), bookings, material issued, stock receipts and the pallets they made. |
+| `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
 | `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
@@ -206,7 +206,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. |
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
-| `bookProduction` | Good and scrap quantity, time and operator against a machine operation. |
+| `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
@@ -235,6 +235,20 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
 | `listJobBoardProposals` | Jobs on mill board with no board ordered, issued or allocated, each with a proposed board PO line (the spec's sheet size, exactly the sheets needed, the spec's supplier at its band price) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
 | `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
+
+### Outwork: `OutworkRpcs`
+
+Work a supplier does for us: one step of a job's route, or an order line's whole item
+(go-live questionnaire P9). Goods come back through `receiveGoods` on the purchase order,
+which books and completes the step, or puts the bought item into stock for its line.
+docs/orderline-departures.md, "Outwork".
+
+| RPC | Purpose |
+| --- | --- |
+| `listOutwork` | Steps and whole items with suppliers, for one job, one order or all open: to order, ordered, out, part back, back; what was sent and received; when it is due back. |
+| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO (50xxx), category out work, linked to the job and step. |
+| `raiseLineOrder` | The back-to-back PO (40xxx) for an order line's whole item; its job, if any, comes off the plan. |
+| `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 
 ### Stock: `StockRpcs`
 

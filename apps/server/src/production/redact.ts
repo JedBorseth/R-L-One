@@ -15,6 +15,7 @@ export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =
     ? job
     : new WorksOrder({
         ...job,
+        costs: null,
         materialIssues: job.materialIssues.map((i) => redactIssue(user, i)),
         receipts: job.receipts.map((r) => redactReceipt(user, r)),
         // A leftover's unit cost is not nullable: zero stands for "not shown".

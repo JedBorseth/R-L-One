@@ -58,6 +58,11 @@ const operatorText = (l: Line) =>
 const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Date", value: (l) => l.day, cell: (l) => date(l.day) },
   { header: "Operator", value: operatorText },
+  {
+    header: "Crew",
+    value: (l) => l.crewSize ?? "",
+    numeric: true,
+  },
   { header: "Machine", value: (l) => l.machineCode },
   { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
   { header: "Op", value: (l) => [l.seq, l.operationCode].filter(Boolean).join(" ") },
@@ -84,11 +89,14 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
     value: (l) => perRunHour(l.goodQty, l.runHours),
     numeric: true,
     format: formatInteger,
-    total: (rows) =>
-      perRunHour(
-        sumOf(rows, (l) => l.goodQty),
-        sumOf(rows, (l) => l.runHours),
-      ),
+    // A crew's work has no hours: counting it would lift the rate.
+    total: (rows) => {
+      const timed = rows.filter((l) => l.crewSize === null);
+      return perRunHour(
+        sumOf(timed, (l) => l.goodQty),
+        sumOf(timed, (l) => l.runHours),
+      );
+    },
   },
   {
     header: "Sq ft",
@@ -117,7 +125,7 @@ const groupLabels: ReadonlyArray<readonly [Grouping, string]> = [
   ["operator", "Operator"],
 ];
 
-const lineKey = (l: Line) => `${l.day}-${l.operatorCode}-${l.woNo}-${l.seq}`;
+const lineKey = (l: Line) => `${l.day}-${l.operatorCode}-${l.crewSize}-${l.woNo}-${l.seq}`;
 
 function ProductionReportPage() {
   const search = Route.useSearch();

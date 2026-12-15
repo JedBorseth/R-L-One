@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { isMonday, mondayOf } from "@/components/planning/model";
 import { PlanningWorkspace } from "@/components/planning/workspace";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,11 @@ function PlanningPage() {
       />
       <ClientOnly fallback={<PlanningSkeleton />}>
         <PlanningView />
+        <OutworkPanel
+          filter={{ openOnly: true }}
+          description="Work with suppliers, or still to order: to order first, then by the day due back"
+          showJob
+        />
       </ClientOnly>
     </Page>
   );

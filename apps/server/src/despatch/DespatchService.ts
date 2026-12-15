@@ -450,13 +450,19 @@ export class DespatchService extends Context.Service<
           return;
         }
 
-        // The line's job pallets first, then free pallets of the part, oldest first.
+        // The line's job pallets first, then free pallets of the part, oldest first. Of the free
+        // ones, those bought for this line go first and those bought for another line last.
         const candidates = yield* sql`
-          SELECT id, quantity::float8 AS quantity FROM pallets
-          WHERE part_id = ${line.partId} AND quantity > 0
-            AND (works_order_no IS NULL OR works_order_no = ${line.worksOrderNo})
-          ORDER BY (works_order_no IS NULL), created_at, id
-          FOR UPDATE
+          SELECT pa.id, pa.quantity::float8 AS quantity FROM pallets pa
+          LEFT JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
+          LEFT JOIN purchase_order_lines pol ON pol.id = gl.po_line_id
+          WHERE pa.part_id = ${line.partId} AND pa.quantity > 0
+            AND (pa.works_order_no IS NULL OR pa.works_order_no = ${line.worksOrderNo})
+          ORDER BY (pa.works_order_no IS NULL),
+                   (CASE WHEN pol.sales_order_line_id = ${request.salesOrderLineId} THEN 0
+                         WHEN pol.sales_order_line_id IS NULL THEN 1 ELSE 2 END),
+                   pa.created_at, pa.id
+          FOR UPDATE OF pa
         `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
         const available = candidates.reduce((sum, p) => sum + cents(p.quantity), 0);
         let remaining = cents(request.quantity);

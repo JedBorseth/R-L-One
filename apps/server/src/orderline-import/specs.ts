@@ -30,6 +30,7 @@ import {
   ensureSupplier,
   ensureSupplierMaterial,
   findStyle,
+  outsideProcessOf,
 } from "./master.ts";
 import {
   count,
@@ -235,8 +236,9 @@ const writeRoute = (run: Run, versionId: number, routing: string | null | undefi
       seq += 10;
       yield* run.sql`
         INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
-                                    setup_minutes, run_speed, operators)
-        SELECT ${versionId}, ${seq}, code, operation_code, setup_minutes, run_speed, operators
+                                    setup_minutes, run_speed, operators, outside_process_code)
+        SELECT ${versionId}, ${seq}, code, operation_code, setup_minutes, run_speed, operators,
+               ${outsideProcessOf(run, machine)}::text
         FROM machines WHERE code = ${machine}
       `;
       count(run, "spec_route_ops", "inserted");

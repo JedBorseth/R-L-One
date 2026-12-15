@@ -43,6 +43,8 @@ export const ProductionReportLine = Schema.Struct({
   /** Null when the booking named no operator. */
   operatorCode: Schema.NullOr(Schema.String),
   operatorName: Schema.NullOr(Schema.String),
+  /** Hand work booked by crew: its size; the operator led it, and no hours were booked. */
+  crewSize: Schema.NullOr(Schema.Int),
   woNo: Schema.Int,
   seq: Schema.Int,
   operationCode: Schema.NullOr(Schema.String),
@@ -74,7 +76,8 @@ export type ProductionEfficiencyInput = typeof ProductionEfficiencyInput.Type;
 /**
  * A report line with the standard time its route allows. Standard setup is the operation's
  * setup time, counted once: on the day and operator of the operation's first booking.
- * Standard run is the good quantity at the operation's run speed.
+ * Standard run is the good quantity at the operation's run speed. Work booked by
+ * crew has no hours to compare, so it is left out.
  */
 export const EfficiencyLine = Schema.Struct({
   ...ProductionReportLine.fields,
@@ -126,7 +129,7 @@ export const ValuationLine = Schema.Struct({
   areaSqFt: Schema.Number,
   /** Standard machine hours: setup (once per operation) plus good quantity at run speed. */
   stdMachineHours: Schema.Number,
-  /** Standard crew hours: setup x (crew or 1) plus run x crew. */
+  /** Standard crew hours: setup x (crew or 1) plus run x crew (the crew booked, if any). */
   stdLabourHours: Schema.Number,
   /** Crew hours at the machine's labour rate. */
   labourValue: Schema.Number,

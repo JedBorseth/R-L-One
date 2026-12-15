@@ -214,6 +214,20 @@ export const routingMachines = (routing: string | null | undefined): ReadonlyArr
  * and material issues), so their routing steps are not imported. */
 export const PSEUDO_MACHINES = new Set(["ISM", "BTS"]);
 
+/**
+ * What a hand-work centre does, read from its description ("Hand Assembly 8 cells",
+ * "Stripping easy", "Labour only"), so its work is booked by crew from the first day.
+ * OrderlineBOX's machine list does not export its Assembler tick.
+ */
+export const handWorkOf = (description: string): ReadonlyArray<string> =>
+  /^hand assembl/i.test(description)
+    ? ["assembler"]
+    : /^stripping/i.test(description)
+      ? ["stripper"]
+      : /^labour only/i.test(description)
+        ? ["hand_work"]
+        : [];
+
 // ---- addresses -------------------------------------------------------------------------
 const PROVINCES: Record<string, string> = {
   ALBERTA: "AB",

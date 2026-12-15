@@ -77,6 +77,8 @@ const makeIds = Effect.gen(function* () {
     caseUnit: zz("U"),
     taskKey: zz("Q"),
     machine: zz("M").slice(0, 6),
+    /** A supplier's process, routed through a work centre of the same code (RL's OP1). */
+    outside: zz("O").slice(0, 6),
     flute: zz("F").slice(0, 6),
     style: zz("Y"),
     grade: zz("G"),
@@ -126,13 +128,20 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
       { code: ids.caseUnit, description: "ZZ case", per_value: 0 },
     ],
   });
+  put("reference", "outside-processes", {
+    table: "outside-processes",
+    rows: [{ code: ids.outside, description: "ZZ digital printing" }],
+  });
   put("reference", "flutes", {
     table: "flutes",
     rows: [{ code: ids.flute, description: "ZZ flute" }],
   });
 
   const list = (key: string, rows: ReadonlyArray<object>) => put("lists", key, { rows });
-  list("machines", [{ code: ids.machine, description: "ZZ folder gluer" }]);
+  list("machines", [
+    { code: ids.machine, description: "ZZ folder gluer" },
+    { code: ids.outside, description: "ZZ outside digital printing" },
+  ]);
   list("styles", [{ style: ids.style, flute: ids.flute, description: "ZZ RSC" }]);
   list("materials", [
     { material: ids.grade, flute: ids.flute, description: "ZZ board", supplier: ids.supplier },
@@ -215,7 +224,7 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
       length: 12,
       width: 10,
       depth: 8,
-      routing: `${ids.machine} ~ ISM`,
+      routing: `${ids.machine} ~ ISM ~ ${ids.outside}`,
       quantities: [500, 1000],
       price_unit: "EAC",
     },
@@ -272,6 +281,7 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
           booked_qty: 400,
         },
         { sequence: 20, machine: "ISM", planned_qty: 1000 },
+        { sequence: 30, machine: ids.outside, planned_date: "2033-01-21", planned_qty: 1000 },
       ],
     },
   });
@@ -535,7 +545,10 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         [500, 2],
         [1000, 1.5],
       ]);
-      expect(spec.route.map((op) => op.machineCode)).toEqual([ids.machine]);
+      expect(spec.route.map((op) => [op.machineCode, op.outsideProcessCode])).toEqual([
+        [ids.machine, null],
+        [ids.outside, ids.outside],
+      ]);
 
       // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
@@ -559,9 +572,13 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const job = yield* production.getWorksOrder({ woNo: ids.orderNo } as never);
       expect(job.status).toBe("in_progress");
-      expect(job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty])).toEqual([
-        [10, ids.machine, 400],
+      expect(
+        job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty, op.outsideProcessCode]),
+      ).toEqual([
+        [10, ids.machine, 400, null],
+        [30, ids.outside, 0, ids.outside],
       ]);
+      expect(job.operations[1]!.plannedOn).toBeNull();
 
       // Purchasing and goods-in.
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
@@ -601,7 +618,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         customers: 2,
         contacts: 2,
         lines: 2,
-        ops: 1,
+        ops: 2,
         poLines: 2,
         grnLines: 1,
         pallets: 3,

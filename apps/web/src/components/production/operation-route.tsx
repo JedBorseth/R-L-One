@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type JobOperation,
   type Machine,
+  type OutworkItem,
   type PlanSuggestion,
   sheetMisfits,
   type WorksOrder,
@@ -12,6 +13,7 @@ import {
   ArrowRightLeftIcon,
   CalendarCheckIcon,
   CheckIcon,
+  FactoryIcon,
   LockIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
@@ -19,6 +21,7 @@ import {
   PlayIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  TruckIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -45,28 +48,32 @@ import { isBookable } from "./book-production-dialog";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
 
-type OpState = "done" | "running" | "planned" | "unplanned";
+type OpState = "done" | "running" | "planned" | "unplanned" | "outside";
 
 const opState = (op: JobOperation): OpState =>
   op.completedAt !== null
     ? "done"
-    : op.bookedQty > 0 || op.bookingCount > 0
-      ? "running"
-      : op.plannedOn !== null
-        ? "planned"
-        : "unplanned";
+    : op.outsideProcessCode !== null
+      ? "outside"
+      : op.bookedQty > 0 || op.bookingCount > 0
+        ? "running"
+        : op.plannedOn !== null
+          ? "planned"
+          : "unplanned";
 
 const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
   done: { label: "Complete", tone: "success" },
   running: { label: "Running", tone: "info" },
   planned: { label: "Planned", tone: "neutral" },
   unplanned: { label: "Not planned", tone: "warning" },
+  outside: { label: "Outwork", tone: "info" },
 };
 
 /**
  * The job as a vertical timeline: board issued, then the machine operations, then finished
  * stock received. Material and stock are not routing steps (they are `issueMaterial` and
- * `bookToStock`), so the first and last rows are drawn from the job's totals.
+ * `bookToStock`), so the first and last rows are drawn from the job's totals. A step a supplier
+ * does shows its process and purchase order in place of its machine and plan.
  */
 export function OperationRoute({
   job,
@@ -75,13 +82,20 @@ export function OperationRoute({
   onBookToStock,
   onChangeMachine,
   onRemove,
+  onSendOutside,
+  onBringInHouse,
+  outwork,
 }: {
   readonly job: WorksOrder;
+  /** The job's outwork, one item per purchase order or step still to order. */
+  readonly outwork: ReadonlyArray<OutworkItem>;
   readonly onBook: (op: JobOperation) => void;
   readonly onIssue: () => void;
   readonly onBookToStock: () => void;
   readonly onChangeMachine: (op: JobOperation) => void;
   readonly onRemove: (op: JobOperation) => void;
+  readonly onSendOutside: (op: JobOperation) => void;
+  readonly onBringInHouse: (op: JobOperation) => void;
 }) {
   const ops = [...job.operations].sort((a, b) => a.seq - b.seq);
   const today = todayIso();
@@ -92,9 +106,10 @@ export function OperationRoute({
   const canBookToStock = job.status !== "cancelled" && canCall("bookToStock");
   const canChangeMachine = canCall("updateJobOperation");
   const canRemove = canCall("deleteJobOperation");
+  const canRaisePo = canCall("raiseOutworkOrder");
   /** Suggested days are only offered to staff who can plan on them. */
   const canPlan = open && canCall("acceptPlanSuggestions");
-  const canEdit = isRouteEditable(job) && (canChangeMachine || canRemove);
+  const canEdit = isRouteEditable(job) && (canChangeMachine || canRemove || canRaisePo);
   const machinesResult = useAtomValue(machinesAtom);
   const machines: ReadonlyArray<Machine> = AsyncResult.isSuccess(machinesResult)
     ? machinesResult.value
@@ -122,12 +137,22 @@ export function OperationRoute({
         const behind = op.plannedOn !== null && op.plannedOn < today && state !== "done";
         const { label, tone } = stateLabel[state];
         const machine = machines.find((m) => m.code === op.machineCode);
-        const misfits = machine && state !== "done" ? sheetMisfits(machine, sheet) : [];
+        const misfits =
+          machine && state !== "done" && op.outsideProcessCode === null
+            ? sheetMisfits(machine, sheet)
+            : [];
         const fitsOn =
           misfits.length > 0
             ? fittingAlternatives(op.machineCode, op.operationCode, sheet, machines)
             : [];
         const suggestion = suggestionOf.get(op.id);
+        const outside = op.outsideProcessCode !== null;
+        const items = outwork.filter((i) => i.operationId === op.id);
+        // The purchase order the step is on now, else the last one it was on.
+        const order =
+          items.find((i) => i.poNo !== null && i.status !== "back") ??
+          items.findLast((i) => i.poNo !== null);
+        const onOrder = order !== undefined && order.status !== "back";
         return (
           <li key={op.id} className="relative flex gap-4 pb-6 last:pb-0">
             <Connector done={state === "done"} />
@@ -136,10 +161,12 @@ export function OperationRoute({
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="text-muted-foreground font-mono text-xs tabular">{op.seq}</span>
                 <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
-                  {op.machineCode}
+                  {outside ? op.outsideProcessCode : op.machineCode}
                 </span>
                 <span className="text-sm font-medium">
-                  {machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation"}
+                  {outside
+                    ? op.outsideProcess
+                    : (machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation")}
                 </span>
                 <StatusBadge tone={tone}>{label}</StatusBadge>
                 {(latePlan || behind) && (
@@ -153,7 +180,17 @@ export function OperationRoute({
                       Book
                     </Button>
                   )}
-                  {canEdit && isOperationEditable(op) && (
+                  {canRaisePo && open && outside && state !== "done" && !onOrder && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      onClick={() => onSendOutside(op)}
+                    >
+                      Raise PO
+                    </Button>
+                  )}
+                  {canEdit && isOperationEditable(op) && !onOrder && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -166,7 +203,19 @@ export function OperationRoute({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {canChangeMachine && (
+                        {canRaisePo && !outside && (
+                          <DropdownMenuItem onSelect={() => onSendOutside(op)}>
+                            <TruckIcon />
+                            Send to a supplier
+                          </DropdownMenuItem>
+                        )}
+                        {canChangeMachine && outside && (
+                          <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
+                            <FactoryIcon />
+                            Do it in-house on {op.machineCode}
+                          </DropdownMenuItem>
+                        )}
+                        {canChangeMachine && !outside && (
                           <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
                             <ArrowRightLeftIcon />
                             Change machine
@@ -183,29 +232,34 @@ export function OperationRoute({
                   )}
                 </span>
               </div>
-              <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-                <span className="inline-flex items-center gap-1">
-                  {op.plannedOn ? `Planned ${formatDate(op.plannedOn)}` : "No date yet"}
-                  {op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />}
-                </span>
-                <span className="tabular">
-                  {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup · {op.operators} crew
-                </span>
-                {state !== "done" && (
+              {outside ? (
+                <OutsideStepFacts op={op} order={order} />
+              ) : (
+                <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+                  <span className="inline-flex items-center gap-1">
+                    {op.plannedOn ? `Planned ${formatDate(op.plannedOn)}` : "No date yet"}
+                    {op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />}
+                  </span>
                   <span className="tabular">
-                    ~{formatNumber(Math.round(op.estimatedHours * 10) / 10)}h to go
+                    {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup · {op.operators}{" "}
+                    crew
                   </span>
-                )}
-                {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
-                {suggestion && (
-                  <span className={cn(suggestion.late && "text-critical-ink font-medium")}>
-                    Suggested {formatDate(suggestion.suggestedOn)}
-                    {suggestion.late
-                      ? ` · behind: should have started ${formatDate(suggestion.latestStart)}`
-                      : ""}
-                  </span>
-                )}
-              </div>
+                  {state !== "done" && (
+                    <span className="tabular">
+                      ~{formatNumber(Math.round(op.estimatedHours * 10) / 10)}h to go
+                    </span>
+                  )}
+                  {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
+                  {suggestion && (
+                    <span className={cn(suggestion.late && "text-critical-ink font-medium")}>
+                      Suggested {formatDate(suggestion.suggestedOn)}
+                      {suggestion.late
+                        ? ` · behind: should have started ${formatDate(suggestion.latestStart)}`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+              )}
               {misfits.length > 0 && sheet && (
                 <div
                   role="alert"
@@ -253,6 +307,42 @@ export function OperationRoute({
       })}
       <StockStep job={job} canBook={canBookToStock} onBookToStock={onBookToStock} />
     </ol>
+  );
+}
+
+/** Where a step done by a supplier stands: its purchase order and when it is due back. */
+function OutsideStepFacts({
+  op,
+  order,
+}: {
+  readonly op: JobOperation;
+  readonly order: OutworkItem | undefined;
+}) {
+  const late =
+    op.completedAt === null &&
+    order !== undefined &&
+    order.status !== "back" &&
+    order.dueBackOn !== null &&
+    order.dueBackOn < todayIso();
+  return (
+    <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+      {order === undefined ? (
+        op.completedAt === null && <span>No purchase order yet</span>
+      ) : (
+        <>
+          <span>
+            {order.supplierName} · PO <span className="font-mono">{order.poNo}</span>
+          </span>
+          {op.completedAt === null && order.dueBackOn !== null && (
+            <span className={cn(late && "text-critical-ink font-medium")}>
+              Due back {formatDate(order.dueBackOn)}
+            </span>
+          )}
+          {order.sentQty > 0 && <span className="tabular">{formatNumber(order.sentQty)} sent</span>}
+        </>
+      )}
+      {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
+    </div>
   );
 }
 
@@ -426,7 +516,7 @@ function PseudoMarker({
 }
 
 function StepMarker({ state, op }: { readonly state: OpState; readonly op: JobOperation }) {
-  const Icon = state === "running" ? PlayIcon : null;
+  const Icon = state === "running" ? PlayIcon : state === "outside" ? TruckIcon : null;
   return (
     <span
       className={cn(
@@ -434,6 +524,7 @@ function StepMarker({ state, op }: { readonly state: OpState; readonly op: JobOp
         state === "done" && "bg-success text-white",
         state === "running" && "bg-info-soft text-info-ink ring-info/50 ring-2",
         state === "planned" && "bg-card text-foreground ring-border ring-1",
+        state === "outside" && "bg-info-soft text-info-ink ring-info/50 ring-1",
         state === "unplanned" && "bg-muted text-muted-foreground ring-border ring-1",
       )}
     >

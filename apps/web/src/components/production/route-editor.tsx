@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { outsideProcessesAtom } from "@/rpc/outwork";
 import {
   addJobOperationAtom,
   deleteJobOperationAtom,
@@ -26,7 +27,7 @@ import {
 import { describeFailure } from "./status";
 
 /**
- * Changing a job's route: add a machine operation, move one to another machine, or remove
+ * Changing a job's route: add an operation (ours or a supplier's), move one to another machine, or remove
  * one. The server holds the rules (open job, no bookings on the step, nothing booked after
  * an insert); the screen only offers what those rules allow.
  */
@@ -125,7 +126,11 @@ const required = (message: string) => Schema.String.check(Schema.isMinLength(1, 
 // ---------------------------------------------------------------------------------------
 // Add a machine
 
+/** The select's value for a step done on our own machine. */
+const IN_HOUSE = "in-house";
+
 const AddFormSchema = Schema.Struct({
+  process: Schema.String,
   machineCode: required("Choose a machine"),
   seq: required("Choose where it goes"),
 });
@@ -158,22 +163,30 @@ function AddOperationForm({
   const add = useAtomSet(addJobOperationAtom, { mode: "promiseExit" });
   const { machines, loading, failed } = useMachines();
   const [serverError, setServerError] = useState<string | null>(null);
+  const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
   const positions = useMemo(() => insertPositions(job), [job]);
   // A new step goes at the end of the route unless staff choose otherwise.
   const last = positions[positions.length - 1];
 
   const form = useAppForm({
-    defaultValues: { machineCode: "", seq: last?.value ?? "" },
+    defaultValues: { process: IN_HOUSE, machineCode: "", seq: last?.value ?? "" },
     validators: { onChange: Schema.toStandardSchemaV1(AddFormSchema) },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const exit = await add({
-        payload: { woNo: job.woNo, seq: Number(value.seq), machineCode: value.machineCode },
+        payload: {
+          woNo: job.woNo,
+          seq: Number(value.seq),
+          machineCode: value.machineCode,
+          ...(value.process === IN_HOUSE ? {} : { outsideProcessCode: value.process }),
+        },
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
         const machine = machines.find((m) => m.code === value.machineCode);
-        toast.success(`Added ${machine?.description ?? value.machineCode} to the route`, {
+        const process = processes.find((p) => p.code === value.process);
+        const added = process?.description ?? machine?.description ?? value.machineCode;
+        toast.success(`Added ${added} to the route`, {
           description: `Job ${job.woNo}`,
         });
         onDone();
@@ -194,7 +207,7 @@ function AddOperationForm({
       className="grid gap-5"
     >
       <DialogHeader>
-        <DialogTitle>Add a machine</DialogTitle>
+        <DialogTitle>Add a step</DialogTitle>
         <DialogDescription>
           Job {job.woNo} · the step takes the machine's standard setup, speed and crew.
         </DialogDescription>
@@ -208,10 +221,25 @@ function AddOperationForm({
         <ServerError message="Couldn't load the machines. Reload to try again." />
       ) : (
         <div className="grid gap-4">
+          <form.AppField name="process">
+            {(f) => (
+              <f.SelectField
+                label="Done by"
+                options={[
+                  { value: IN_HOUSE, label: "Us, on a machine" },
+                  ...processes.map((p) => ({
+                    value: p.code,
+                    label: `A supplier: ${p.description || p.code}`,
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
           <form.AppField name="machineCode">
             {(f) => (
               <f.SelectField
                 label="Machine"
+                description="For a supplier's step, where it would run if you brought it back in-house."
                 placeholder={loading ? "Loading machines…" : "Choose a machine"}
                 options={machines.map((m) => ({ value: m.code, label: machineLabel(m) }))}
               />

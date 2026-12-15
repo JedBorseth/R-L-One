@@ -152,7 +152,7 @@ function ProductionEfficiencyPage() {
       <PageHeader
         eyebrow="Reports"
         title="Production efficiency"
-        description="Standard time from each job's route against the time booked, and how much of each machine's working hours were used."
+        description="Standard time from each job's route against the time booked, and how much of each machine's working hours were used. Hand work booked by crew has no hours, so it is left out."
         actions={
           <ClientOnly
             fallback={

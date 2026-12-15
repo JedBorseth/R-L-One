@@ -1,10 +1,11 @@
 import { type DocketType, JobSheet, NotFound } from "@rl-one/domain";
+import { isHandWork } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ESTIMATED_HOURS, PALLET_COLUMNS } from "./rows.ts";
+import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 
 /**
  * The job sheet (production docket) of a works order: the job with its order line, customer
@@ -40,10 +41,7 @@ export const docketTypeOf = (facts: DocketFacts): DocketType => {
     return "partition";
   }
   if (/lamin/.test(words) || /lamin/.test(route)) return "laminated";
-  if (
-    facts.operationCapabilities.length > 0 &&
-    facts.operationCapabilities.every((c) => c.length > 0 && c.every((x) => x === "assembler"))
-  ) {
+  if (facts.operationCapabilities.length > 0 && facts.operationCapabilities.every(isHandWork)) {
     return "labour";
   }
   if (facts.dieCut || facts.twoDimensional || facts.depth16ths === 0) return "pad_die_cut";
@@ -197,7 +195,8 @@ export class JobSheetRepo extends Context.Service<
                  o.run_speed::float8 AS "runSpeed", o.operators,
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
                  o.completed_at AS "completedAt",
-                 coalesce(mc.capabilities, '{}') AS capabilities
+                 coalesce(mc.capabilities, '{}') AS capabilities,
+                 ${sql.literal(OUTSIDE_PROCESS)} AS "outsideProcess"
           FROM job_operations o
           LEFT JOIN machines mc ON mc.code = o.machine_code
           LEFT JOIN reference_codes oc ON oc.kind = 'operation_code' AND oc.code = o.operation_code
@@ -236,7 +235,7 @@ export class JobSheetRepo extends Context.Service<
           JOIN purchase_orders po ON po.po_no = pol.po_no
           JOIN suppliers su ON su.code = po.supplier_code
           LEFT JOIN parts pp ON pp.id = pol.part_id
-          WHERE pol.status <> 'cancelled'
+          WHERE pol.status <> 'cancelled' AND pol.job_operation_id IS NULL
             AND (pol.works_order_no = ${woNo}
                  OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
           ORDER BY pol.po_no, pol.line_no

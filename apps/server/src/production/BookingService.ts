@@ -24,12 +24,15 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { completeJob, startJob } from "./jobCompletion.ts";
+import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_KINDS,
   BOOKING_COLUMNS,
   decodeBookings,
   decodeIssues,
   decodeReceipts,
+  HAND_WORK,
   ISSUE_COLUMNS,
   RECEIPT_COLUMNS,
   receiptReference,
@@ -37,6 +40,11 @@ import {
 import { listLimit } from "./WorksOrderRepo.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** The operation of a booking being corrected, and its crew. */
+const decodeCorrected = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, crewSize: Schema.NullOr(Schema.Int) })),
+);
 
 const BookingTarget = Schema.Struct({
   id: Schema.Int,
@@ -54,6 +62,11 @@ const BookingTarget = Schema.Struct({
   runHours: Schema.Number,
   downHours: Schema.Number,
   costPrice: Schema.Number,
+  /** A supplier does the step. */
+  outside: Schema.Boolean,
+  /** The purchase order buying the job's whole item, if any. */
+  wholeItemPoNo: Schema.NullOr(Schema.Int),
+  handWork: Schema.Boolean,
 });
 const decodeTargets = Schema.decodeUnknownEffect(Schema.Array(BookingTarget));
 
@@ -183,7 +196,10 @@ export class BookingService extends Context.Service<
                  o.scrapped_qty::float8 AS "scrappedQty", o.setup_hours::float8 AS "setupHours",
                  o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
                  coalesce((SELECT l.cost_price FROM sales_order_lines l
-                           WHERE l.id = w.sales_order_line_id), 0)::float8 AS "costPrice"
+                           WHERE l.id = w.sales_order_line_id), 0)::float8 AS "costPrice",
+                 o.outside_process_code IS NOT NULL AS outside,
+                 ${sql.literal(WHOLE_ITEM_PO)} AS "wholeItemPoNo",
+                 ${sql.literal(HAND_WORK)} AS "handWork"
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${operationId}
           FOR UPDATE OF o, w
@@ -198,8 +214,7 @@ export class BookingService extends Context.Service<
       const opState = (id: number, message: string) =>
         new InvalidState({ entity: "JobOperation", key: String(id), message });
 
-      const markStarted = (woNo: number) =>
-        sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo} AND status = 'open'`;
+      const markStarted = (woNo: number) => startJob(sql, woNo);
 
       /**
        * The board the job's spec names and the board issued to it. A bought-in or
@@ -228,19 +243,6 @@ export class BookingService extends Context.Service<
           Effect.map((rows) => rows[0]!),
         );
 
-      /** Complete a job and tick every operation (its order line is left to staff). */
-      const markComplete = (woNo: number) =>
-        Effect.all([
-          sql`
-            UPDATE works_orders SET status = 'complete', completed_at = now()
-            WHERE wo_no = ${woNo} AND status IN ('open', 'in_progress')
-          `,
-          sql`
-            UPDATE job_operations SET completed_at = coalesce(completed_at, now())
-            WHERE wo_no = ${woNo}
-          `,
-        ]);
-
       const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
         const id = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
@@ -254,6 +256,18 @@ export class BookingService extends Context.Service<
             return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
           }
           if (op.complete) return yield* opState(op.id, "operation is complete");
+          if (op.outside) {
+            return yield* opState(
+              op.id,
+              "a supplier does this step: receive the work on its purchase order",
+            );
+          }
+          if (op.wholeItemPoNo !== null) {
+            return yield* jobState(
+              op.woNo,
+              `the whole item is being bought on PO ${op.wholeItemPoNo}`,
+            );
+          }
           yield* references.checkAll([
             ["operatorCode", "operator", input.operatorCode],
             ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
@@ -264,6 +278,17 @@ export class BookingService extends Context.Service<
           const setupHours = input.setupHours ?? 0;
           const runHours = input.runHours ?? 0;
           const downHours = input.downHours ?? 0;
+          if (input.crewSize !== undefined) {
+            if (!op.handWork) {
+              return yield* new ValidationFailed({
+                message: "only hand work is booked by crew; book this machine's hours",
+              });
+            }
+            // The crew is not timed (P10): its hours come from the standard rate.
+            if (setupHours + runHours + downHours > 0) {
+              return yield* new ValidationFailed({ message: "a crew booking takes no hours" });
+            }
+          }
           if (input.goodQty + scrapQty + setupHours + runHours + downHours <= 0) {
             return yield* new ValidationFailed({ message: "a booking needs a quantity or hours" });
           }
@@ -296,6 +321,7 @@ export class BookingService extends Context.Service<
               downtime_reason_code: input.downtimeReasonCode ?? null,
               waste_reason_code: input.wasteReasonCode ?? null,
               operator_code: input.operatorCode,
+              crew_size: input.crewSize ?? null,
               booked_at: input.bookedAt ?? new Date(),
               notes: input.notes ?? "",
               idempotency_key: input.idempotencyKey ?? null,
@@ -323,7 +349,7 @@ export class BookingService extends Context.Service<
               op.bookedQty + input.goodQty >= op.plannedQty - EPSILON);
           if (completes) {
             yield* sql`UPDATE job_operations SET completed_at = now() WHERE id = ${op.id}`;
-            if (op.last) yield* markComplete(op.woNo);
+            if (op.last) yield* completeJob(sql, op.woNo);
           }
           return bookingId;
         }).pipe(
@@ -337,8 +363,9 @@ export class BookingService extends Context.Service<
       const correct = Effect.fn("BookingService.correct")(function* (input: CorrectBookingInput) {
         const id = yield* Effect.gen(function* () {
           const found = yield* sql`
-            SELECT job_operation_id AS id FROM production_bookings WHERE id = ${input.bookingId}
-          `.pipe(Effect.flatMap(decodeIds));
+            SELECT job_operation_id AS id, crew_size AS "crewSize"
+            FROM production_bookings WHERE id = ${input.bookingId}
+          `.pipe(Effect.flatMap(decodeCorrected));
           const [booking] = found;
           if (!booking) {
             return yield* new NotFound({
@@ -357,6 +384,12 @@ export class BookingService extends Context.Service<
             run: input.runHours ?? 0,
             down: input.downHours ?? 0,
           };
+          if (
+            booking.crewSize !== null &&
+            (delta.setup !== 0 || delta.run !== 0 || delta.down !== 0)
+          ) {
+            return yield* new ValidationFailed({ message: "a crew booking takes no hours" });
+          }
           if (Object.values(delta).every((d) => d === 0)) {
             return yield* new ValidationFailed({ message: "a correction needs a change" });
           }
@@ -383,6 +416,8 @@ export class BookingService extends Context.Service<
               run_hours: delta.run,
               down_hours: delta.down,
               notes: input.notes ?? "",
+              // Costed with the crew it corrects.
+              crew_size: booking.crewSize,
               corrects_id: input.bookingId,
               created_by: yield* actorId,
             })}

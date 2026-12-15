@@ -78,7 +78,7 @@ test("the shop floor books jobs but can't change the route or the plan", async (
     await expect(page.getByRole("button", { name: "Book to stock" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Print job sheet" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add machine" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add step" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: `Change step 10 (${machineCode})` })).toHaveCount(
       0,
     );
@@ -111,7 +111,7 @@ test("read-only staff see a job with no booking or edit controls", async ({ brow
     await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Route" })).toBeVisible();
     await expect(page.getByText("Nothing booked yet")).toBeVisible();
-    for (const name of ["Book production", "Book to stock", "Mark sheet printed", "Add machine"]) {
+    for (const name of ["Book production", "Book to stock", "Mark sheet printed", "Add step"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
     await expect(page.getByRole("button", { name: "Book", exact: true })).toHaveCount(0);

@@ -127,7 +127,7 @@ const JOB_STEPS = `
               'setupMinutes', o.setup_minutes, 'runSpeed', o.run_speed::float8,
               'operators', o.operators, 'labourRate', m.labour_rate::float8) ORDER BY o.seq)
             FROM job_operations o JOIN machines m ON m.code = o.machine_code
-            WHERE o.wo_no = w.wo_no), '[]'::json)`;
+            WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL), '[]'::json)`;
 
 /** Pallets of component part `k.part_id` held for kit job `w`, still holding stock. */
 const HELD_PALLETS = `
@@ -381,7 +381,8 @@ export class KitRepo extends Context.Service<
                  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
                    AS "assembledQty",
                  0::float8 AS "readyQty",
-                 (SELECT count(*) FROM job_operations o WHERE o.wo_no = w.wo_no)::int
+                 (SELECT count(*) FROM job_operations o
+                  WHERE o.wo_no = w.wo_no AND o.outside_process_code IS NULL)::int
                    AS "assemblySteps",
                  0::float8 AS "labourEach",
                  ${sql.literal(JOB_STEPS)} AS steps,
@@ -539,7 +540,7 @@ export class KitRepo extends Context.Service<
                    o.setup_minutes::float8 AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
                    o.operators::float8 AS operators, m.labour_rate::float8 AS "labourRate"
             FROM job_operations o JOIN machines m ON m.code = o.machine_code
-            WHERE o.wo_no = ${kit.woNo}
+            WHERE o.wo_no = ${kit.woNo} AND o.outside_process_code IS NULL
             ORDER BY o.seq
             FOR UPDATE OF o
           `.pipe(Effect.flatMap(decodeOperations));
