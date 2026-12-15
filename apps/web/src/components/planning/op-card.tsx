@@ -2,6 +2,11 @@ import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import {
+  BoardStatusLine,
+  boardStatusText,
+  useBoardStatus,
+} from "@/components/production/board-status";
+import {
   formatCompact,
   formatDate,
   formatDayMonth,
@@ -42,6 +47,7 @@ export function BoardCard({
   readonly className?: string;
 }) {
   const flags = flagsOf(item, today);
+  const board = useBoardStatus(item.woNo);
   const progress = item.plannedQty > 0 ? item.bookedQty / item.plannedQty : 0;
   return (
     <span
@@ -72,6 +78,7 @@ export function BoardCard({
       <span className="text-muted-foreground block truncate text-[11px] leading-tight">
         {item.customerName ?? "Stock"}
       </span>
+      {board && <BoardStatusLine status={board} className="text-[10px] leading-tight" />}
       {flags[0] && (
         <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
           {flagLabel[flags[0]]}
@@ -101,6 +108,7 @@ export function DrawerCard({
 }) {
   const late = item.jobDueOn < today;
   const soon = !late && item.jobDueOn <= addWorkingWeek(today);
+  const board = useBoardStatus(item.woNo);
   return (
     <span
       className={cn(
@@ -155,6 +163,7 @@ export function DrawerCard({
           </span>
         )}
       </span>
+      {board && <BoardStatusLine status={board} className="mt-1 text-[11px] font-medium" />}
       {item.misfits.length > 0 && (
         <span
           className="text-critical-ink mt-1 block text-[11px] font-medium"
@@ -177,6 +186,7 @@ const addWorkingWeek = (iso: string) => {
 /** The hover card on the board: everything about the operation in a few lines. */
 export function CardDetails({ item, today }: { readonly item: PlanItem; readonly today: string }) {
   const flags = flagsOf(item, today);
+  const board = useBoardStatus(item.woNo);
   const rows: Array<ReactNode> = [
     <div key="head" className="flex items-center gap-2">
       <Code className="text-background text-xs">Job {item.woNo}</Code>
@@ -207,6 +217,13 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       <div key="prev" className="opacity-80">
         After {item.previousMachineCode}
         {item.previousPlannedOn ? ` on ${formatDate(item.previousPlannedOn)}` : " (not planned)"}
+      </div>,
+    );
+  }
+  if (board) {
+    rows.push(
+      <div key="board" className="opacity-90">
+        {boardStatusText(board)}
       </div>,
     );
   }

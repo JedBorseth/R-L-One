@@ -1,0 +1,263 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+
+/**
+ * Setting a new customer up on screen so it can be shipped to and taxed (quote-to-invoice
+ * gaps 2.2, 2.3 and 2.7): tax code and currency, delivery addresses on the record and from
+ * order entry, the PO-required warning, and no invoice issued without a tax code.
+ */
+test.use({ storageState: STAFF_STATE });
+
+interface SavedOrder {
+  readonly deliveryAddressId: number | null;
+  readonly customerPo: string;
+}
+
+interface DeliveryAddressRow {
+  readonly id: number;
+  readonly name: string;
+  readonly city: string;
+  readonly isDefault: boolean;
+  readonly active: boolean;
+  readonly taxCode: string | null;
+}
+
+/** Picks `option` in the select labelled `label` within `scope`. */
+async function choose(
+  page: Page,
+  scope: ReturnType<Page["getByRole"]>,
+  label: string,
+  option: string,
+) {
+  await scope.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+async function approvedSpec(request: APIRequestContext, customerCode: string, description: string) {
+  const { specNo } = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode,
+    description,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  return specNo;
+}
+
+test("adds a customer with its tax code and currency, and makes its PO required", async ({
+  page,
+  request,
+}) => {
+  const tax = await newTaxCode(request, 13);
+  const code = testCode();
+  await page.goto("/customers");
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await page.getByRole("button", { name: "New customer" }).click();
+  const dialog = page.getByRole("dialog", { name: "New customer" });
+  await dialog.getByLabel("Code", { exact: true }).fill(code);
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Taxed Co");
+  // A customer account can't be added without its tax code.
+  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await expect(dialog.getByText("Pick the customer's tax code")).toBeVisible();
+  await choose(page, dialog, "Tax code", tax.label);
+  await choose(page, dialog, "Currency", "USD · US dollar");
+  await dialog.getByRole("button", { name: "Add customer" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
+  const details = page.getByRole("complementary");
+  await expect(details).toContainText(tax.code);
+  await expect(details).toContainText("USD");
+  await expect(details).toContainText("Optional");
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  const sheet = page.getByRole("dialog", { name: /Edit ZZ Taxed Co/ });
+  await expect(sheet.getByRole("combobox", { name: "Tax code" })).toContainText(tax.code);
+  await sheet.getByLabel("PO number required").check();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(details).toContainText("Required on every order");
+
+  const saved = await rpc<{ taxCode: string; currencyCode: string; poRequired: boolean }>(
+    request,
+    "getCustomer",
+    { code },
+  );
+  expect([saved.taxCode, saved.currencyCode, saved.poRequired]).toEqual([tax.code, "USD", true]);
+});
+
+test("adds, edits, defaults and deactivates a delivery address on the customer", async ({
+  page,
+  request,
+}) => {
+  const tax = await newTaxCode(request, 5);
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: "ZZ Sites Ltd", taxCode: tax.code });
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("No delivery addresses")).toBeVisible();
+
+  await panel.getByRole("button", { name: "Add address" }).click();
+  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  // A blind despatch note needs the name, so it is asked for.
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog.getByText("Enter the site's name")).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ East Yard");
+  await dialog.getByLabel("Address", { exact: true }).fill("1 ZZ Dock Road");
+  await dialog.getByLabel("City").fill("Zedton");
+  await dialog.getByLabel("Province").fill("bc");
+  await dialog.getByLabel("Tail lift").check();
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = panel.getByRole("region", { name: "Address 1" });
+  await expect(card).toContainText("ZZ East Yard");
+  await expect(card).toContainText("Zedton BC");
+  await expect(card).toContainText("Tail lift");
+
+  await card.getByRole("button", { name: "Actions for ZZ East Yard" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit address 1" });
+  await edit.getByLabel("Name", { exact: true }).fill("ZZ East Depot");
+  await choose(page, edit, "Tax code", tax.label);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(card).toContainText("ZZ East Depot");
+  await expect(card).toContainText(`Tax ${tax.code}`);
+
+  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
+  await page.getByRole("menuitem", { name: "Make default" }).click();
+  await expect(card).toContainText("Default");
+
+  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  await expect(card).toContainText("Inactive");
+  await expect(card).not.toContainText("Default");
+
+  const [row] = await rpc<ReadonlyArray<DeliveryAddressRow>>(request, "listDeliveryAddresses", {
+    customerCode: code,
+    includeInactive: true,
+  });
+  expect(row).toMatchObject({
+    name: "ZZ East Depot",
+    city: "Zedton",
+    taxCode: tax.code,
+    isDefault: false,
+    active: false,
+  });
+
+  await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
+  await page.getByRole("menuitem", { name: "Reactivate" }).click();
+  await expect(card).not.toContainText("Inactive");
+});
+
+test("adds a delivery address from order entry, warns about the missing PO, and orders to it", async ({
+  page,
+  request,
+}) => {
+  const tax = await newTaxCode(request, 5);
+  const code = testCode();
+  const name = `ZZ New Site ${code}`;
+  await rpc(request, "createCustomer", { code, name, taxCode: tax.code, poRequired: true });
+  await approvedSpec(request, code, "ZZ site carton");
+
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(page.getByText(`${name} needs a PO number on every order.`)).toBeVisible();
+  await page.getByRole("button", { name: "New address" }).click();
+  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ West Site");
+  await dialog.getByLabel("City").fill("Westzed");
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Deliver to" })).toContainText(
+    "1 · ZZ West Site, Westzed",
+  );
+
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByPlaceholder("Spec, part number, their reference or description…").fill("ZZ site");
+  await page.getByRole("option").filter({ hasText: "ZZ site carton" }).first().click();
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill("1000");
+  await line.getByLabel("Due date", { exact: true }).fill(businessDaysFromToday(15));
+
+  // The first save stops to ask for the PO; a second one would go ahead without it.
+  await page.getByRole("button", { name: "Enter order" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No PO number" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toHaveCount(0);
+  await page.getByLabel("Customer PO").fill("ZZPO-SITE");
+  await page.getByRole("button", { name: "Enter order" }).click();
+
+  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
+  await expect(heading).toBeVisible();
+  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  const order = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo });
+  const [address] = await rpc<ReadonlyArray<DeliveryAddressRow>>(request, "listDeliveryAddresses", {
+    customerCode: code,
+  });
+  expect(address?.name).toBe("ZZ West Site");
+  expect(order).toMatchObject({ deliveryAddressId: address?.id, customerPo: "ZZPO-SITE" });
+});
+
+test("won't issue an invoice with no tax code until the customer has one", async ({
+  page,
+  request,
+}) => {
+  const tax = await newTaxCode(request, 5);
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: "ZZ Untaxed Ltd" });
+  const invoice = await rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+    customerCode: code,
+    lines: [{ description: "ZZ print plates", quantity: 2, price: 150 }],
+  });
+  const no = invoice.invoiceNo;
+
+  await page.goto(`/customers/${code}`);
+  await expect(page.getByRole("complementary")).toContainText("Not set: invoices can't be issued");
+
+  // The register opens the invoice in its side sheet, which has Issue.
+  await page.goto(`/invoices?invoice=${no}`);
+  await page.getByRole("button", { name: "Issue", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Issue 1 document?" });
+  await confirm.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(confirm.getByRole("alert")).toContainText(
+    `customer ${code} has none set. Set the customer's tax code`,
+  );
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect((await rpc<{ status: string }>(request, "getInvoice", { invoiceNo: no })).status).toBe(
+    "pending",
+  );
+
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("button", { name: "Edit" }).click();
+  const sheet = page.getByRole("dialog", { name: /Edit ZZ Untaxed Ltd/ });
+  await choose(page, sheet, "Tax code", tax.label);
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("complementary")).toContainText(tax.code);
+
+  // The register opens the invoice in its side sheet, which has Issue.
+  await page.goto(`/invoices?invoice=${no}`);
+  await page.getByRole("button", { name: "Issue", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Issue 1 document?" })
+    .getByRole("button", { name: "Issue", exact: true })
+    .click();
+  await expect(page.getByText("1 document issued")).toBeVisible();
+  const issued = await rpc<{
+    status: string;
+    taxTotal: number;
+    lines: ReadonlyArray<{ taxCode: string | null }>;
+  }>(request, "getInvoice", { invoiceNo: no });
+  expect([issued.status, issued.taxTotal, issued.lines[0]?.taxCode]).toEqual([
+    "issued",
+    15,
+    tax.code,
+  ]);
+});

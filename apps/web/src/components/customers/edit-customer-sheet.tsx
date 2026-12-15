@@ -30,6 +30,7 @@ import {
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
+import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import {
   creditStatuses,
   creditStatusMeta,
@@ -67,6 +68,9 @@ const EditCustomerForm = Schema.Struct({
   ),
   paymentTerms: Schema.String,
   taxNumber: Schema.String,
+  taxCode: Schema.String,
+  currencyCode: Schema.String,
+  poRequired: Schema.Boolean,
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
@@ -135,6 +139,8 @@ function EditCustomerFields({
     ),
     () => null,
   );
+  const taxCodes = useTaxCodeOptions(customer.taxCode);
+  const currencies = useCurrencyOptions(customer.currencyCode);
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useAppForm({
@@ -153,6 +159,9 @@ function EditCustomerFields({
       creditLimit: customer.creditLimit as number | undefined,
       paymentTerms: customer.paymentTerms,
       taxNumber: customer.taxNumber,
+      taxCode: customer.taxCode ?? "",
+      currencyCode: customer.currencyCode as string,
+      poRequired: customer.poRequired,
       homeOrExport: customer.homeOrExport as HomeOrExport,
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
@@ -182,6 +191,10 @@ function EditCustomerFields({
         creditLimit: value.creditLimit ?? 0,
         paymentTerms: value.paymentTerms.trim(),
         taxNumber: value.taxNumber.trim(),
+        // Not set stays not set: the sheet never clears a tax code.
+        ...(value.taxCode ? { taxCode: value.taxCode } : {}),
+        currencyCode: value.currencyCode,
+        poRequired: value.poRequired,
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
@@ -305,6 +318,30 @@ function EditCustomerFields({
           </div>
         </Section>
 
+        <Section title="Tax and currency">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="taxCode">
+              {(f) => (
+                <f.SelectField
+                  label="Tax code"
+                  placeholder="Not set"
+                  options={taxCodes.options}
+                  description={
+                    taxCodes.loaded && taxCodes.options.length === 0
+                      ? "No tax codes are set up yet: add them under Setup > Codes."
+                      : customer.taxCode === null
+                        ? "Not set: this customer's invoices can't be issued until it is. Pick a zero-rated code for an exempt customer."
+                        : "Invoices are taxed at this code, unless the delivery address has its own."
+                  }
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="currencyCode">
+              {(f) => <f.SelectField label="Currency" options={currencies} />}
+            </form.AppField>
+          </div>
+        </Section>
+
         <Section title="Trading">
           <form.AppField name="homeOrExport">
             {(f) => (
@@ -328,6 +365,14 @@ function EditCustomerFields({
           </form.AppField>
           <form.AppField name="applyDeliveryCharge">
             {(f) => <f.CheckboxField label="Apply delivery charge" />}
+          </form.AppField>
+          <form.AppField name="poRequired">
+            {(f) => (
+              <f.CheckboxField
+                label="PO number required"
+                description="Order entry warns when an order is entered without their PO number."
+              />
+            )}
           </form.AppField>
         </Section>
 

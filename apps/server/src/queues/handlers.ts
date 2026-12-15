@@ -1,0 +1,62 @@
+import {
+  type BoughtInLineToOrder,
+  CurrentUser,
+  QUEUE_PERMISSIONS,
+  QueueRpcs,
+  type WorkQueues,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { blankOrder } from "../purchasing/redact.ts";
+import { QuoteEngines } from "../quoting/QuoteEngines.ts";
+import { QuoteRepo } from "../quoting/QuoteRepo.ts";
+import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { eachOf, withCosts } from "../stock/redact.ts";
+import { BoughtInPurchasing } from "./BoughtInPurchasing.ts";
+import { QueueRepo } from "./QueueRepo.ts";
+
+/** Supplier prices are costs: blank without `costs.view`. */
+const blankBoughtIn = (line: BoughtInLineToOrder): BoughtInLineToOrder => ({
+  ...line,
+  suppliers: line.suppliers.map((s) => ({ ...s, price: null })),
+});
+
+export const QueueHandlers = QueueRpcs.toLayer(
+  Effect.gen(function* () {
+    const repo = yield* QueueRepo;
+    const quotes = yield* QuoteRepo;
+    const boughtIn = yield* BoughtInPurchasing;
+    return {
+      workQueues: ({ asOf }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const counts = yield* repo.counts(asOf);
+          // The quote list's own "needs my approval" rules, so the count matches its tab.
+          const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
+            ? (yield* quotes.list({ awaitingMyApproval: true })).length
+            : null;
+          const all: WorkQueues = { quotesToApprove, ...counts };
+          const visible = { ...all };
+          for (const key of Object.keys(QUEUE_PERMISSIONS) as Array<keyof WorkQueues>) {
+            if (!user.can(QUEUE_PERMISSIONS[key])) visible[key] = null;
+          }
+          return visible;
+        }),
+      jobBoardStatus: (input) => repo.boardStatus(input),
+      listJobsWithoutRoute: () => repo.jobsWithoutRoute(),
+      listBoughtInLinesToOrder: () => repo.boughtInToOrder().pipe(withCosts(eachOf(blankBoughtIn))),
+      raiseBoughtInPurchaseOrders: ({ lines }) =>
+        boughtIn.raise(lines).pipe(withCosts(eachOf(blankOrder))),
+    };
+  }),
+).pipe(
+  Layer.provide(
+    BoughtInPurchasing.layer.pipe(
+      Layer.provideMerge(QueueRepo.layer),
+      Layer.provide(PurchasingRepo.layer),
+    ),
+  ),
+  Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
+  Layer.provide(QuoteEngines.layer),
+);

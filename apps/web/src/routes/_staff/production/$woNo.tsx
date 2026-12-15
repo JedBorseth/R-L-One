@@ -35,6 +35,7 @@ import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/comp
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+import { JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
 import {
@@ -264,6 +265,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Job <span className="font-mono">{job.woNo}</span>
             </span>
             <WorksOrderStatusBadge status={job.status} />
+            <JobBoardBadge woNo={job.woNo} />
           </span>
         }
         description={

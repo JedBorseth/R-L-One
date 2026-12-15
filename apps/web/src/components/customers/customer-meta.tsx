@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { entityName } from "@/lib/errors";
+import { describeError, entityName } from "@/lib/errors";
 
 /** How each credit status reads on screen. */
 export const creditStatusMeta: Record<
@@ -89,30 +89,18 @@ const fieldLabels: Record<string, string> = {
 };
 
 /** A sentence for the tagged errors the customer RPCs return. */
-export const describeCustomerError = (error: unknown): string => {
-  const tag =
-    error && typeof error === "object" && "_tag" in error ? String(error._tag) : undefined;
-  const e = error as Record<string, unknown>;
-  switch (tag) {
-    case "CustomerCodeTaken":
-    case "AlreadyExists":
-      return "That account code is already taken";
-    case "QuoteCodeTaken":
-      return `${String(e.quoteCode)} is already on ${String(e.customerCode)}'s quotes: pick other letters`;
-    case "CustomerNotFound":
-      return "This account no longer exists";
-    case "ProspectChecksMissing":
-      return `Not recorded yet: ${(e.missing as ReadonlyArray<OnboardingCheck>)
+export const describeCustomerError = (error: unknown): string =>
+  describeError(error, {
+    CustomerCodeTaken: () => "That account code is already taken",
+    AlreadyExists: () => "That account code is already taken",
+    QuoteCodeTaken: (e) =>
+      `${e.quoteCode} is already on ${e.customerCode}'s quotes: pick other letters`,
+    CustomerNotFound: () => "This account no longer exists",
+    ProspectChecksMissing: (e) =>
+      `Not recorded yet: ${e.missing
         .map((check) => onboardingCheckLabels[check].toLowerCase())
-        .join(" and ")}`;
-    case "UnknownReference":
-      return `“${String(e.value)}” isn't a ${fieldLabels[String(e.field)] ?? String(e.field)} code that's set up`;
-    case "InvalidState":
-    case "ValidationFailed":
-      return String(e.message);
-    case "NotFound":
-      return `That ${entityName(e.entity)} no longer exists`;
-    default:
-      return "Something went wrong. Try again in a moment.";
-  }
-};
+        .join(" and ")}`,
+    UnknownReference: (e) =>
+      `“${e.value}” isn't a ${fieldLabels[e.field] ?? e.field} code that's set up`,
+    NotFound: (e) => `That ${entityName(e.entity)} no longer exists`,
+  });
