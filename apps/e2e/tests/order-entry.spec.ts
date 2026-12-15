@@ -230,7 +230,7 @@ test("prices an order for a delivery address from that address's list", async ({
     reason: "ZZ depot freight",
   });
 
-  await page.goto(`/orders/new?customer=${code}&item=${specNo}`);
+  await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
   await fillLine(page, 1, 800, businessDaysFromToday(10));
   const price = line(page, 1).getByLabel("Price each");
   await page.getByRole("combobox", { name: "Deliver to" }).click();

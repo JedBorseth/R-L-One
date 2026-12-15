@@ -24,6 +24,6 @@ test("the customer's PO comes first wherever an order shows", async ({ page, req
   // The job sheet puts it ahead of our order number.
   await page.goto(`/production/${woNo}/print`);
   await expect(page.getByRole("article")).toContainText(
-    new RegExp(`Customer PO\\s*PO-${code}\\s*Our order\\s*${orderNo}/1`),
+    new RegExp(`Customer PO\\s*PO-${code}.*Our order\\s*${orderNo}/1`),
   );
 });

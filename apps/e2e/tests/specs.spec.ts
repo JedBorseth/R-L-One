@@ -66,7 +66,7 @@ test("lists an item with its size in inches and opens the quick look", async ({
   await expect(row).toContainText("Pending");
 
   await row.click();
-  await expect(page).toHaveURL(new RegExp(`item=${specNo}`));
+  await expect(page).toHaveURL(new RegExp(`spec=${specNo}`));
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: String(specNo) })).toBeVisible();
   await expect(sheet.getByText("Price breaks")).toBeVisible();
