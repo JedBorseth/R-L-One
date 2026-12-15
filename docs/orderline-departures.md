@@ -1360,6 +1360,42 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
 
+## Board top-ups, cancelled receipts and PO sends
+
+**OrderlineBOX** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
+covered, deletes a goods receipt with "CANCEL Receipt" on `PCKt006`, and locks a PO once it is
+printed (`orderslocked`).
+
+**RL One**:
+
+- **Top-ups.** Board to order counts what already covers a job, in sheets: still to come on its
+  board PO lines, on pallets held for it, and issued to it net of returns. A job with none is
+  proposed in full; a job with some is proposed for the rest only once it is short by more
+  than its board supplier's shipping tolerance (default 10%). Sheets are counted whatever their
+  size, so board ordered at another sheet size is taken at face value.
+- **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
+  Board to order lists it apart, linking to the spec, so the page never reads as if every job
+  had its board.
+- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why, and undoes
+  what it did: its pallets are emptied with a `goods_receipt` movement the other way, its
+  quantities come off the PO lines (which reopen), its supplier follow-ups are cleared, and
+  outwork it booked comes off the job step, which reopens. It is refused once any of its stock
+  has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
+  no longer open (reopen the job first).
+- **A whole PO** can be cancelled while nothing has been received on it.
+- **Sending.** A PO prints (or saves as PDF) from its own page and is never locked. "Mark as
+  sent" records how it went (email, phone, post, other), to whom, a note, who and when; a PO
+  can be sent again after a change, and each send is kept, as quotes do.
+
+Why: a job that got part of its board (a short delivery, a quantity raised later) has to be
+ordered again, but a few sheets short within the supplier's tolerance is normal and would keep
+the job on the list for good. Deleting a receipt loses the record of what happened; refusing
+when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
+print would stop corrections without saying why; the send log tells the buyer whether the
+supplier has the latest version. Migration `20261224010000_purchasing_gaps.sql`;
+`BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
+`apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

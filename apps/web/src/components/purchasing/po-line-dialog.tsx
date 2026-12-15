@@ -5,6 +5,7 @@ import {
   type PurchaseOrder,
   type PurchaseOrderLine,
   type ReferenceCode,
+  type StockPart,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -58,14 +59,30 @@ import {
   purchasingKey,
   updatePurchaseOrderLineAtom,
 } from "@/rpc/purchasing";
-import { unitCodesAtom } from "@/rpc/stock";
+import { partsOfKindAtom, unitCodesAtom } from "@/rpc/stock";
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
 
-/** The PO types whose lines are entered by hand here. */
+/**
+ * The PO types lines are added to by hand here: sundries, stocked products and board (stock
+ * sheets). Job board comes from Board to order and back-to-back lines from the sales order,
+ * but every line, of any PO, can be edited, completed or cancelled.
+ */
 export const entersLines = (order: PurchaseOrder) =>
-  order.type === "sundry" || order.type === "stocked_product";
+  order.type === "sundry" || order.type === "stocked_product" || order.type === "board";
+
+/** What a line is, which decides the fields its form shows. */
+type LineKind = "sundry" | "product" | "board" | "roll";
+
+const kindOf = (order: PurchaseOrder, line?: PurchaseOrderLine): LineKind =>
+  line?.priceBasis === "per_ton"
+    ? "roll"
+    : line?.priceBasis === "per_msf" || (!line && order.type === "board")
+      ? "board"
+      : order.type === "sundry"
+        ? "sundry"
+        : "product";
 
 /** What the line form edits; strings throughout so every input stays controlled. */
 interface Draft {
@@ -104,7 +121,7 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
         | undefined)
     : undefined;
 
-/** "Add line" on a sundry or stocked-product PO. */
+/** "Add line" on a sundry, stocked-product or board PO. */
 export function AddPoLineDialog({
   order,
   open,
@@ -122,7 +139,9 @@ export function AddPoLineDialog({
           <DialogDescription>
             {order.type === "sundry"
               ? "A non-stocked item, coded to the expense it is charged to."
-              : "A bought-in product for stock. Its price comes from the supplier's price on file."}
+              : order.type === "board"
+                ? "Board sheets, priced per MSF. Leave the price blank for the supplier's price for the grade and area."
+                : "A bought-in product for stock. Its price comes from the supplier's price on file."}
           </DialogDescription>
         </DialogHeader>
         {open && <LineForm order={order} onDone={() => onOpenChange(false)} />}
@@ -131,7 +150,7 @@ export function AddPoLineDialog({
   );
 }
 
-/** Edit, complete and cancel on a line of a sundry or stocked-product PO. */
+/** Edit, complete and cancel on a line of any PO. */
 export function PoLineActions({
   order,
   line,
@@ -285,9 +304,14 @@ function LineForm({
     useAtomValue(unitCodesAtom),
     () => [] as ReadonlyArray<ReferenceCode>,
   );
-  const sundry = order.type === "sundry";
+  const kind = kindOf(order, line);
+  const sundry = kind === "sundry";
+  const product = kind === "product";
+  /** Board and roll lines keep their own unit (sheets, pounds). */
+  const fixedUnit = kind === "board" || kind === "roll";
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
   const [part, setPart] = useState<PurchasablePart | null>(null);
+  const [board, setBoard] = useState<StockPart | null>(null);
   const [acceptOlder, setAcceptOlder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,7 +331,8 @@ function LineForm({
 
   const submit = async () => {
     setError(null);
-    if (!line && !sundry && !part) return setError("Choose the product.");
+    if (!line && product && !part) return setError("Choose the product.");
+    if (!line && kind === "board" && !board) return setError("Choose the board.");
     if (sundry && draft.description.trim() === "") return setError("Describe the item.");
     if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
       return setError("Enter the quantity to order.");
@@ -327,7 +352,7 @@ function LineForm({
     const common = {
       // A complete line keeps its quantity unless it changes (which needs a reopen).
       ...(!line || quantity !== line.quantity ? { quantity } : {}),
-      unitCode: draft.unitCode,
+      ...(fixedUnit ? {} : { unitCode: draft.unitCode }),
       ...(showCosts && draft.price.trim() !== "" ? { price: Number(draft.price) } : {}),
       ...(draft.dueOn ? { dueOn: toIsoDate(draft.dueOn) } : {}),
     };
@@ -346,10 +371,12 @@ function LineForm({
             ? { expenseNominal: draft.expenseNominal.trim() }
             : {}),
         }
-      : {
-          supplierRef: draft.supplierRef.trim(),
-          ...(draft.packSize.trim() ? { packSize: Number(draft.packSize) } : {}),
-        };
+      : product
+        ? {
+            supplierRef: draft.supplierRef.trim(),
+            ...(draft.packSize.trim() ? { packSize: Number(draft.packSize) } : {}),
+          }
+        : {};
     setBusy(true);
     const exit = line
       ? await update({
@@ -359,7 +386,7 @@ function LineForm({
             ...coding,
             ...(line.dueOn && !draft.dueOn ? { dueOn: null } : {}),
             ...(line.status === "complete" && quantity !== line.quantity ? { reopen: true } : {}),
-            ...(!sundry && !draft.packSize.trim() && line.packSize !== null
+            ...(product && !draft.packSize.trim() && line.packSize !== null
               ? { packSize: null }
               : {}),
           },
@@ -373,6 +400,7 @@ function LineForm({
               quantity,
               ...coding,
               ...(part ? { partId: part.partId } : {}),
+              ...(board ? { partId: board.id } : {}),
               ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
             },
           },
@@ -396,14 +424,25 @@ function LineForm({
     ? units
     : [...units, { code: draft.unitCode, description: "" } as ReferenceCode];
 
+  const priceLabel = kind === "board" ? "Price / MSF" : kind === "roll" ? "Price / ton" : "Price";
+  const quantityLabel =
+    kind === "board" ? "Sheets" : kind === "roll" ? "Quantity (lb)" : "Quantity";
+
   return (
     <div className="grid min-w-0 gap-5">
       {!sundry &&
         (line ? (
           <div className="text-sm">
-            <span className="text-muted-foreground">Product </span>
+            <span className="text-muted-foreground">
+              {kind === "board" ? "Board " : kind === "roll" ? "Roll " : "Product "}
+            </span>
             <span className="font-mono">{line.partNo}</span>
+            {line.worksOrderNo !== null && (
+              <span className="text-muted-foreground"> · for job {line.worksOrderNo}</span>
+            )}
           </div>
+        ) : kind === "board" ? (
+          <BoardPicker selected={board} onPick={setBoard} />
         ) : (
           <PartPicker supplierCode={order.supplierCode} selected={part} onPick={pick} />
         ))}
@@ -440,7 +479,7 @@ function LineForm({
           </Field>
         )}
         <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.quantity}>Quantity</FieldLabel>
+          <FieldLabel htmlFor={ids.quantity}>{quantityLabel}</FieldLabel>
           <Input
             id={ids.quantity}
             inputMode="decimal"
@@ -449,24 +488,28 @@ function LineForm({
             onChange={(e) => set({ quantity: e.target.value })}
           />
         </Field>
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>
-          <Select value={draft.unitCode} onValueChange={(v) => set({ unitCode: v })}>
-            <SelectTrigger id={ids.unit} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {unitOptions.map((u) => (
-                <SelectItem key={u.code} value={u.code}>
-                  {u.description ? `${u.code} · ${u.description}` : u.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {!fixedUnit && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>
+            <Select value={draft.unitCode} onValueChange={(v) => set({ unitCode: v })}>
+              <SelectTrigger id={ids.unit} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {unitOptions.map((u) => (
+                  <SelectItem key={u.code} value={u.code}>
+                    {u.description ? `${u.code} · ${u.description}` : u.code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         {showCosts && (
           <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={ids.price}>Price ({order.currencyCode})</FieldLabel>
+            <FieldLabel htmlFor={ids.price}>
+              {priceLabel} ({order.currencyCode})
+            </FieldLabel>
             <Input
               id={ids.price}
               inputMode="decimal"
@@ -497,7 +540,7 @@ function LineForm({
             onChange={(e) => set({ dueOn: e.target.value })}
           />
         </Field>
-        {!sundry && (
+        {product && (
           <>
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor={ids.pack}>Pack size</FieldLabel>
@@ -572,6 +615,87 @@ function LineForm({
         </Button>
       </DialogFooter>
     </div>
+  );
+}
+
+/** Board parts by part number or grade, stock sheets first. */
+function BoardPicker({
+  selected,
+  onPick,
+}: {
+  readonly selected: StockPart | null;
+  readonly onPick: (part: StockPart) => void;
+}) {
+  const id = useId();
+  const [search, setSearch] = useState("");
+  const result = useAtomValue(partsOfKindAtom("board"));
+  const needle = search.trim().toLowerCase();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Board</FieldLabel>
+      <Input
+        id={id}
+        autoComplete="off"
+        autoFocus
+        placeholder="Search part number or grade"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <div className="max-h-48 overflow-y-auto rounded-md border">
+        {AsyncResult.builder(result)
+          .onInitial(() => <p className="text-muted-foreground px-3 py-2 text-sm">Loading…</p>)
+          .onFailure(() => (
+            <p className="text-destructive px-3 py-2 text-sm">Couldn't load the board.</p>
+          ))
+          .onSuccess((parts) => {
+            const matches = parts
+              .filter(
+                (p) =>
+                  p.active &&
+                  (needle === "" ||
+                    p.partNo.toLowerCase().includes(needle) ||
+                    (p.grade ?? "").toLowerCase().includes(needle) ||
+                    p.description.toLowerCase().includes(needle)),
+              )
+              .toSorted(
+                (a, b) =>
+                  Number(b.isStockBoard) - Number(a.isStockBoard) ||
+                  a.partNo.localeCompare(b.partNo),
+              )
+              .slice(0, 30);
+            return matches.length === 0 ? (
+              <p className="text-muted-foreground px-3 py-2 text-sm">
+                No board matches. Add the sheet on the Stock screen first.
+              </p>
+            ) : (
+              <ul>
+                {matches.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(p)}
+                      aria-pressed={selected?.id === p.id}
+                      className={cn(
+                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
+                        selected?.id === p.id && "bg-muted",
+                      )}
+                    >
+                      <span className="font-mono">{p.partNo}</span>
+                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                        {p.grade ?? p.description}
+                      </span>
+                      {p.isStockBoard && (
+                        <span className="text-muted-foreground text-xs">stock sheet</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            );
+          })
+          .render()}
+      </div>
+    </Field>
   );
 }
 

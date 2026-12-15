@@ -15,6 +15,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
+import { useBoardPoFollowOn } from "@/components/purchasing/board-po-follow-on";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -169,6 +170,11 @@ function AmendForm({
   const current = AsyncResult.isSuccess(preview) ? preview.value : undefined;
 
   const quantityChanged = quantityValid && quantity !== line.quantity;
+  const board = useBoardPoFollowOn(line.worksOrderNo, {
+    kind: "quantity",
+    from: line.quantity,
+    to: quantityChanged ? quantity : null,
+  });
   const dueChanged = dueValid && dueOn !== line.dueOn;
   const typedPrice = Number(priceText);
   const priceValid =
@@ -226,6 +232,7 @@ function AmendForm({
         stockKey,
       ],
     });
+    if (Exit.isSuccess(exit)) await board.apply();
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Line ${line.lineNo} amended`);
@@ -295,6 +302,8 @@ function AmendForm({
           onMoveJobDue={setMoveJobDue}
         />
       )}
+
+      {board.element}
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Price</legend>
