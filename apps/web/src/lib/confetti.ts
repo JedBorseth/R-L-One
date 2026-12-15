@@ -11,8 +11,12 @@ const stillVersion: Record<Celebration, string> = {
 /** Draws over everything, dialogs included. */
 const zIndex = 100;
 
+/** Counts celebrations, so a clean-up never cuts short one that started after it. */
+let started = 0;
+
 /** Plays a celebration over the whole page. The library loads on first use. */
 export const celebrate = async (celebration: Celebration) => {
+  const run = ++started;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     // They asked for it, so they still get something.
     toast(stillVersion[celebration]);
@@ -52,6 +56,11 @@ export const celebrate = async (celebration: Celebration) => {
           if (Date.now() < until) window.setTimeout(drop, 70);
         };
         drop();
+        // Boxes live for a number of frames, so on a slow computer they would hang around long
+        // after the rain stops. Clear the last of them by the clock instead.
+        window.setTimeout(() => {
+          if (run === started) confetti.reset();
+        }, 8000);
         return;
       }
     }
