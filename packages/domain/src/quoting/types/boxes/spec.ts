@@ -262,5 +262,29 @@ export const boxesToSpec = (
     sheets: [os],
     jobNotes: notes,
     ...(sl ? { scores: { mill: sl.corrugator, cross: sl.panels.filter((p) => p > 0) } } : {}),
+    ...boxPacking(inp),
+    ...(printed ? { printMethod: "flexo" as const } : {}),
+    ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
+      ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
+      : {}),
+  };
+};
+
+/**
+ * The joint, closure, pallet quantity and die the box quote holds. Pads and flat die-cut
+ * blanks have no joint; a box glued or stapled on the quote is closed that way.
+ */
+const boxPacking = (inp: BoxesInputs): Partial<SpecDraft> => {
+  const st = BOX_STYLES[inp.style];
+  const flat = st.padSheet || (st.dieCut && inp.dcShape === "flat");
+  const glued = !!inp.machines.gluing;
+  const stitched = !!inp.machines.stapling;
+  const perPallet = Math.round(num(inp.freight.perPallet));
+  return {
+    ...(flat ? { joint: "none" as const, closure: "none" as const } : {}),
+    ...(!flat && glued ? { closure: "glue" as const } : {}),
+    ...(!flat && !glued && stitched ? { closure: "stitch" as const } : {}),
+    ...(perPallet > 0 ? { palletQty: perPallet } : {}),
+    ...(st.dieCut && inp.die.existingId ? { dieRef: inp.die.existingId } : {}),
   };
 };
