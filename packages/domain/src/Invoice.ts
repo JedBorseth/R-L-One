@@ -47,6 +47,13 @@ export const InvoiceLine = Schema.Struct({
   creditedLineId: Schema.NullOr(RowId),
   /** Order charges: the charge this line bills. */
   salesOrderChargeId: Schema.NullOr(RowId),
+  /** The sales order the line bills (its order line's or charge's); null on manual lines. */
+  orderNo: Schema.NullOr(RowId),
+  /**
+   * The customer's PO for this line: its order line's, else its order's. One despatch of
+   * several orders bills each line with its own; "" when there is none.
+   */
+  customerPo: Schema.String,
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
@@ -135,6 +142,12 @@ export const InvoiceDetail = Schema.Struct({
   /** Where the goods went; null means the account address. */
   deliveryAddress: Schema.NullOr(PrintedAddress),
   paymentTerms: Schema.String,
+  /**
+   * When payment is due: the invoice date plus the days the customer's payment terms name
+   * ("Net 30", "2% 10, net 30", "45 days"); the invoice date for cash terms (COD, prepaid,
+   * pro forma). Null for credit notes and terms that name no days.
+   */
+  dueOn: Schema.NullOr(IsoDate),
   /** The customer's own tax (exemption) number. */
   customerTaxNumber: Schema.String,
   /** Tax by tax code, split into components, for the printed summary. */
@@ -257,6 +270,31 @@ export type CreateCreditNotePayload = typeof CreateCreditNotePayload.Type;
 
 const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 
+/** A change to one line of a pending invoice; omitted fields stay as they are. */
+export const PendingInvoiceLineChange = Schema.Struct({
+  invoiceLineId: RowId,
+  /** Per the line's price unit; the goods and tax are worked out again. */
+  price: Schema.optionalKey(NonNegative),
+  /** The line's tax code; its rate is read from the code. */
+  taxCode: Schema.optionalKey(Code),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+});
+export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
+
+/**
+ * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
+ * on the header, and each line's price, tax code and PO. The totals are worked out again.
+ * Once issued, an invoice is corrected only by a credit note.
+ */
+export const UpdatePendingInvoicePayload = Schema.Struct({
+  invoiceNo: InvoiceNo,
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  /** The notes printed on the invoice. */
+  narrative: Schema.optionalKey(Schema.String),
+  lines: Schema.optionalKey(Schema.Array(PendingInvoiceLineChange)),
+});
+export type UpdatePendingInvoicePayload = typeof UpdatePendingInvoicePayload.Type;
+
 export const ManualInvoiceLineDefaultsPayload = Schema.Struct({
   customerCode: AccountCode,
   partId: RowId,
@@ -324,6 +362,12 @@ export class InvoiceRpcs extends RpcGroup.make(
     payload: IssueInvoicesPayload,
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Correct a pending invoice before it is issued (price, PO, tax code, notes). */
+  Rpc.make("updatePendingInvoice", {
+    payload: UpdatePendingInvoicePayload,
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   Rpc.make("markInvoicesPosted", {
     payload: { invoiceNos: InvoiceNos, postingRef: Schema.String },

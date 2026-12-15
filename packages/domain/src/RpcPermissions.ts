@@ -319,6 +319,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getInvoice: "invoicing.view",
   manualInvoiceLineDefaults: "invoicing.edit",
   createManualInvoice: "invoicing.edit",
+  updatePendingInvoice: "invoicing.edit",
   createCreditNote: "invoices.credit",
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",

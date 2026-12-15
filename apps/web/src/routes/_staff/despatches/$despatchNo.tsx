@@ -1,7 +1,9 @@
 import type { DespatchLine } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrinterIcon } from "lucide-react";
+import { CircleSlashIcon, PrinterIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
@@ -49,7 +51,10 @@ function DespatchNotePage() {
 }
 
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
-  const prices = useAccess().can("prices.view");
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
+  const mayCancel = canCall("cancelDespatch");
+  const [cancelling, setCancelling] = useState(false);
   const atom = despatchAtom(despatchNo);
   return (
     <QueryView
@@ -76,18 +81,29 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             }
             actions={
               d.status === "confirmed" && (
-                <Button asChild>
-                  <Link
-                    to="/despatches/$despatchNo/print"
-                    params={{ despatchNo: String(d.despatchNo) }}
-                  >
-                    <PrinterIcon />
-                    Print despatch note
-                  </Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {mayCancel && (
+                    <Button variant="outline" onClick={() => setCancelling(true)}>
+                      <CircleSlashIcon />
+                      Cancel despatch
+                    </Button>
+                  )}
+                  <Button asChild>
+                    <Link
+                      to="/despatches/$despatchNo/print"
+                      params={{ despatchNo: String(d.despatchNo) }}
+                    >
+                      <PrinterIcon />
+                      Print despatch note
+                    </Link>
+                  </Button>
+                </div>
               )
             }
           >
+            {mayCancel && (
+              <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
+            )}
             <Section title="Despatch">
               <DetailList
                 items={[

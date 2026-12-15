@@ -88,6 +88,10 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       });
       expect(invoice.deliveryAddress).toMatchObject({ name: "ZZ Yard", city: "Othertown" });
       expect(invoice).toMatchObject({ paymentTerms: "Net 30", customerTaxNumber: "ZZ-PST-9" });
+      // Due 30 days after the invoice date.
+      const due = new Date(`${invoice.invoiceDate}T00:00:00Z`);
+      due.setUTCDate(due.getUTCDate() + 30);
+      expect(invoice.dueOn).toBe(due.toISOString().slice(0, 10));
       // 1000.03 + 99.99 = 1100.02 of goods; the 12% split 5:7 and adds up to the tax charged.
       const [gst, pst] = invoice.taxes;
       expect(invoice.taxes).toHaveLength(2);
@@ -297,6 +301,84 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const office = yield* client.getInvoice({ invoiceNo }).pipe(asRoles(["accounts"]));
       expect(office).toMatchObject({ goodsTotal: 1000, taxTotal: 130, total: 1130 });
       expect(office.lines[0]).toMatchObject({ price: 2.5, goodsValue: 1000 });
+    }),
+  );
+
+  it.effect("corrects a pending invoice's prices, tax, PO and notes, and refuses once issued", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const gst5 = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const before = yield* client.getInvoice({ invoiceNo });
+      expect(before).toMatchObject({ goodsTotal: 1000, taxTotal: 130, total: 1130 });
+      const line = before.lines[0]!;
+      expect(line).toMatchObject({ orderNo: before.salesOrderNo, customerPo: "" });
+
+      // 400 at 2.25 = 900, now taxed at 5% = 45.
+      const after = yield* client.updatePendingInvoice({
+        invoiceNo,
+        customerPo: " ZZ-PO-7 ",
+        narrative: "Price agreed by phone",
+        lines: [{ invoiceLineId: line.id, price: 2.25, taxCode: gst5, customerPo: "ZZ-PO-7" }],
+      });
+      expect(after).toMatchObject({
+        status: "pending",
+        customerPo: "ZZ-PO-7",
+        narrative: "Price agreed by phone",
+        goodsTotal: 900,
+        taxTotal: 45,
+        total: 945,
+      });
+      expect(after.lines[0]).toMatchObject({
+        price: 2.25,
+        goodsValue: 900,
+        taxCode: gst5,
+        taxRatePct: 5,
+        taxValue: 45,
+        customerPo: "ZZ-PO-7",
+      });
+      // Leaving a field out keeps it.
+      const kept = yield* client.updatePendingInvoice({ invoiceNo, lines: [] });
+      expect(kept).toMatchObject({ customerPo: "ZZ-PO-7", total: 945 });
+
+      const unknown = yield* client
+        .updatePendingInvoice({
+          invoiceNo,
+          lines: [{ invoiceLineId: line.id, taxCode: "ZZNOPE" as never }],
+        })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+      const foreign = yield* client
+        .updatePendingInvoice({ invoiceNo, lines: [{ invoiceLineId: 1, price: 1 }] })
+        .pipe(Effect.flip);
+      expect(foreign._tag).toBe("ValidationFailed");
+      const floor = yield* client
+        .updatePendingInvoice({ invoiceNo, narrative: "x" })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(floor).toMatchObject({ _tag: "Forbidden", permission: "invoicing.edit" });
+
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      const issued = yield* client
+        .updatePendingInvoice({ invoiceNo, lines: [{ invoiceLineId: line.id, price: 1 }] })
+        .pipe(Effect.flip);
+      expect(issued).toMatchObject({ _tag: "InvalidState" });
+      expect((issued as { message: string }).message).toContain("credit note");
+
+      // A credit note is voided and raised again, not changed.
+      const note = yield* client.createCreditNote({
+        invoiceNo,
+        narrative: "ZZ test",
+        lines: [{ invoiceLineId: line.id, quantity: 10 }],
+      });
+      const credit = yield* client
+        .updatePendingInvoice({ invoiceNo: note.invoiceNo, narrative: "x" })
+        .pipe(Effect.flip);
+      expect(credit._tag).toBe("InvalidState");
+      expect((yield* client.getInvoice({ invoiceNo: note.invoiceNo })).lines[0]).toMatchObject({
+        orderNo: before.salesOrderNo,
+        customerPo: "ZZ-PO-7",
+      });
     }),
   );
 

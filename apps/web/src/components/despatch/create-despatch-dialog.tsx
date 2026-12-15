@@ -1,11 +1,14 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { CreditStatus, IsoDate } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, ReceiptTextIcon } from "lucide-react";
+import { AlertCircleIcon, BanIcon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { creditStatusMeta } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -20,9 +23,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { createDespatchAtom, despatchKey } from "@/rpc/despatch";
+import { createDespatchAtom, despatchCustomerAtom, despatchKey } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
 import { canShipBlind, type ReadyRow } from "./model";
 
@@ -80,6 +84,8 @@ function CreateDespatchBody({
 }) {
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  const creditStatus = useCreditStatus(rows[0]?.customerCode);
+  const onStop = creditStatus === "on_stop";
   const [blind, setBlind] = useState(false);
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
@@ -114,6 +120,10 @@ function CreateDespatchBody({
     onSubmit: async ({ value }) => {
       setServerError(null);
       if (!first) return;
+      if (onStop) {
+        setServerError(onStopMessage(first.customerName));
+        return;
+      }
       if (mixedAddresses) {
         setServerError("These lines go to different delivery addresses: despatch them separately.");
         return;
@@ -183,6 +193,32 @@ function CreateDespatchBody({
       </DialogHeader>
 
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        {onStop ? (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+          >
+            <BanIcon className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">{first?.customerName} is on stop</p>
+              <p className="opacity-90">
+                Nothing can be despatched to the account until accounts take it off stop.
+              </p>
+            </div>
+          </div>
+        ) : (
+          creditStatus !== null &&
+          creditStatus !== "clear" &&
+          creditStatus !== "new_or_closed" && (
+            <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <p>
+                <span className="font-medium">Credit: {creditStatusMeta[creditStatus].label}.</span>{" "}
+                {creditStatusMeta[creditStatus].hint}.
+              </p>
+            </div>
+          )
+        )}
         <div className="overflow-hidden rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-muted-foreground text-xs">
@@ -304,8 +340,9 @@ function CreateDespatchBody({
                     {priced && value > 0 ? ` (about ${formatMoney(value)} before tax)` : ""}.
                   </p>
                   <p className="opacity-90">
-                    The stock comes off its pallets now. A despatch can't be undone; only a credit
-                    note reverses the invoice.
+                    The stock comes off its pallets now. Until the invoice is issued the despatch
+                    can be cancelled from its despatch note; after that only a credit note reverses
+                    the invoice.
                   </p>
                 </div>
               </div>
@@ -329,11 +366,31 @@ function CreateDespatchBody({
           Cancel
         </Button>
         <form.AppForm>
-          <form.SubmitButton>Despatch and invoice</form.SubmitButton>
+          <form.SubmitButton disabled={onStop}>Despatch and invoice</form.SubmitButton>
         </form.AppForm>
       </DialogFooter>
     </form>
   );
+}
+
+const onStopMessage = (name: string | undefined) =>
+  `${name ?? "The customer"} is on stop: nothing can be despatched to it.`;
+
+const noCustomer: Atom.Atom<
+  AsyncResult.AsyncResult<{ readonly creditStatus: CreditStatus } | null, unknown>
+> = Atom.make(AsyncResult.success(null));
+
+/**
+ * The customer's credit status, read when the dialog opens so an account on stop is
+ * flagged before anyone presses the button (the server refuses it too). Null while loading
+ * or for staff who can't read customers.
+ */
+function useCreditStatus(customerCode: string | undefined): CreditStatus | null {
+  const allowed = useAccess().canCall("getCustomer");
+  const result = useAtomValue(
+    customerCode && allowed ? despatchCustomerAtom(customerCode) : noCustomer,
+  );
+  return AsyncResult.getOrElse(result, () => null)?.creditStatus ?? null;
 }
 
 /** Why a line's quantity is refused: more than the order plus its over/under allowance. */

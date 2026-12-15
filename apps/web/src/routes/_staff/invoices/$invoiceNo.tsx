@@ -35,6 +35,11 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
     ),
     className: "max-w-sm whitespace-normal",
   },
+  {
+    header: "Order",
+    cell: (l) => (l.orderNo !== null ? <OrderLink orderNo={l.orderNo} /> : "—"),
+  },
+  { header: "Customer PO", cell: (l) => text(l.customerPo) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
   { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
   { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
@@ -143,9 +148,16 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ],
                 [
                   "Sales order",
-                  inv.salesOrderNo ? <OrderLink key="o" orderNo={inv.salesOrderNo} /> : "—",
+                  inv.salesOrderNo ? (
+                    <OrderLink key="o" orderNo={inv.salesOrderNo} />
+                  ) : inv.lines.some((l) => l.orderNo !== null) ? (
+                    "Several: see the lines"
+                  ) : (
+                    "—"
+                  ),
                 ],
                 ["Customer PO", text(inv.customerPo)],
+                ...(inv.dueOn !== null ? ([["Due", date(inv.dueOn)]] as const) : []),
                 [
                   "Credits invoice",
                   inv.creditedInvoiceNo ? (
