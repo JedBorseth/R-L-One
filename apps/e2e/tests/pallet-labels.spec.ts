@@ -130,7 +130,7 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   await expect(label).toContainText(`ZZ Supplier ${supplier}`);
   await expect(label).toContainText(String(po.poNo));
 
-  const lines = label.locator('[aria-label="Delivery address to write in"]');
+  const lines = label.getByRole("region", { name: "Delivery address to write in" });
   await expect(lines).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Blank address", exact: true }).click();
   await expect(page).toHaveURL(/blankAddress=true/);
@@ -140,7 +140,10 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   await expect(label).toContainText("250");
   const overflow = await label.evaluate((el) => {
     const bottom = el.getBoundingClientRect().bottom;
-    return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().bottom)) - bottom;
+    return (
+      Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().bottom)) -
+      bottom
+    );
   });
   expect(overflow).toBeLessThanOrEqual(0.5);
 

@@ -164,12 +164,12 @@ export function PalletLabel({
           </div>
           {blankAddress ? (
             // One ruled line in the place of the "Deliver to" line, so the label keeps its room.
-            <div
+            <section
               aria-label="Delivery address to write in"
               className="border-foreground flex h-[0.22in] items-end border-b"
             >
               <span className="text-[10px] font-semibold uppercase">Deliver to</span>
-            </div>
+            </section>
           ) : address === "customer" && customerAddress ? (
             <div className="line-clamp-2 text-sm font-semibold">
               {customerAddress.name !== sheet.customerName && <>{customerAddress.name}, </>}
