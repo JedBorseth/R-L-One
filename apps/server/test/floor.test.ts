@@ -341,6 +341,21 @@ layer(
     }).pipe(Effect.orDie),
   );
 
+  it.effect("leaves an operation whose time is entered by hand to the office (WIPm003)", () =>
+    Effect.gen(function* () {
+      const { sql, floor, woNo, m1, op, operatorCode } = yield* newJob();
+      const opCode = yield* fixtures.referenceCode("operation_code", zz("MT").slice(0, 8), {
+        manualTime: true,
+      });
+      yield* sql`UPDATE job_operations SET operation_code = ${opCode} WHERE id = ${op(m1)}`;
+      expect((yield* floor.floorJob({ machineCode: m1, woNo })).manualTime).toBe(true);
+      const refused = yield* floor
+        .startTimer({ machineCode: m1, operationId: op(m1), kind: "run", operatorCode })
+        .pipe(Effect.flip);
+      expect(refused).toHaveProperty("message", expect.stringContaining("entered by hand"));
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("keeps a supplier's steps off the tablet, and timers out of a supplier's way", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, reload } = yield* newJob();

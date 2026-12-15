@@ -79,7 +79,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
 | `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 5 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs.; Saving a machine cannot recost the specs that use it (`recostspecs`). |
-| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 3 | The manual-time, multi-op and outside-process flags are kept on the operation code, but shop-floor booking and routing do not act on them yet.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
+| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 7 | The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
 | `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 7 | A contract's blanket PO is kept as a reference only: outwork is not called off against it. |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
@@ -97,7 +97,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKt033` | Batch Production Bookings | `later` | `none` | 0 | Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch. |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 14 | What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later). |
-| `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built.; There are no supplier labels (`supplierlabel`) or blank-address labels (`blankadd`); a label prints RL Packaging's logo, none when blind, and optionally the company's or the customer's address (`printadd`). |
+| `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built. |
 
 ## purchasing
 
@@ -257,6 +257,6 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 8 | The default stock location and sales coordinator preferences are kept, but no screen starts from them yet.; Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

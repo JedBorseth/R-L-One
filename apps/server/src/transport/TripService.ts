@@ -101,7 +101,9 @@ const TRIP_SELECT = `
  * A despatch as a stop. The goods go to the delivery address when it has one, else the
  * account's own; a delivery address with no name or phone takes the account's. A delivery
  * address not on the map has no location: the account's would send the truck to the wrong
- * place. Each pallet takes a floor spot unless the trip says otherwise.
+ * place. Its pallets are the count recorded on the BOL (Create BOL's Pallets, or its pallet
+ * breakdown or lines' pallets), else the stock pallets it was taken from. Each pallet takes a
+ * floor spot unless the trip says otherwise.
  */
 const STOP_SELECT = `
   SELECT d.despatch_no AS "despatchNo", d.despatch_date::text AS "despatchDate",
@@ -121,8 +123,8 @@ const STOP_SELECT = `
          END AS location,
          d.delivery_window AS "deliveryWindow", d.call_ahead AS "callAhead",
          d.call_ahead_note AS "callAheadNote", c.delivery_instructions AS "deliveryInstructions",
-         coalesce(p.pallets, 0)::int AS pallets,
-         coalesce(ts.spots, greatest(coalesce(p.pallets, 0), 1))::int AS spots,
+         coalesce(d.pallet_count, p.pallets, 0)::int AS pallets,
+         coalesce(ts.spots, greatest(coalesce(d.pallet_count, p.pallets, 0), 1))::int AS spots,
          ts.spots IS NOT NULL AS "spotsSet",
          d.gross_weight::float8 AS "weightLb", ts.called_at AS "calledAt",
          ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod",

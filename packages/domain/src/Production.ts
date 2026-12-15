@@ -414,6 +414,20 @@ export class JobSheetBoardOrder extends Schema.Class<JobSheetBoardOrder>("JobShe
   status: Schema.String,
 }) {}
 
+/**
+ * A purchase order on which a supplier makes or ships the job's goods: a step done outside
+ * (`outwork`) or the whole item bought in (`whole_item`). Supplier pallet labels name it.
+ */
+export class JobSheetSupplierOrder extends Schema.Class<JobSheetSupplierOrder>(
+  "JobSheetSupplierOrder",
+)({
+  poNo: Schema.Int,
+  kind: Schema.Literals(["outwork", "whole_item"]),
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  description: Schema.String,
+}) {}
+
 /** Everything the job sheet prints for one works order. */
 export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   woNo: Schema.Int,
@@ -498,6 +512,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   handHoles: Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]),
   board: Schema.NullOr(JobSheetBoard),
   boardOrders: Schema.Array(JobSheetBoardOrder),
+  /** Purchase orders on which a supplier makes or ships the job's goods (not its board). */
+  supplierOrders: Schema.Array(JobSheetSupplierOrder),
   /**
    * A laminated box's inner sleeve: its board. The sleeve's size and scores are the outer's
    * (`innerSleeveOf`). Null when the spec has no inner sleeve.

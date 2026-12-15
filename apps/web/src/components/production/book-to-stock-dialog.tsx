@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -168,8 +169,11 @@ function BookToStockFields({
   const [ownPallets, setOwnPallets] = useState(false);
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
-  // Empty: the main warehouse (WHSE).
-  const [locationCode, setLocationCode] = useState("");
+  // Starts at the user's default location, else the default cost centre's; empty is the main
+  // warehouse (WHSE). Null until someone picks one.
+  const defaultLocation = useDefaultLocation();
+  const [chosenLocation, setLocationCode] = useState<string | null>(null);
+  const locationCode = chosenLocation ?? defaultLocation ?? "";
   // Kept per browser: a station that labels pallets as they come off keeps it ticked.
   const [printLabels, setPrintLabelsState] = useState(readPrintLabels);
   const setPrintLabels = (on: boolean) => {

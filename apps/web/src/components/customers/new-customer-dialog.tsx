@@ -3,8 +3,9 @@ import { CreateCustomerInput, type Customer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { salesCoordinatorCodesAtom, useDefaultCoordinator } from "@/components/app/use-my-defaults";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +22,7 @@ import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
+const NO_COORDINATOR = "__none";
 
 /** What the dialog checks before it calls `createCustomer` (the server checks again). */
 const NewCustomerForm = Schema.Struct({
@@ -30,6 +32,7 @@ const NewCustomerForm = Schema.Struct({
   name: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty({ message: "Enter a name" })),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,
+  salesCoordinatorCode: Schema.String,
   phone: Schema.String,
   email: Schema.String.check(
     Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
@@ -109,6 +112,8 @@ function NewCustomerFields({
 }) {
   const createCustomer = useAtomSet(createCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const coordinators = AsyncResult.getOrElse(useAtomValue(salesCoordinatorCodesAtom), () => []);
+  const defaultCoordinator = useDefaultCoordinator();
   const taxCodes = useTaxCodeOptions();
   const currencies = useCurrencyOptions("CAD");
   /** A customer account needs its tax code before its first invoice; a prospect can wait. */
@@ -126,6 +131,7 @@ function NewCustomerFields({
       name: "",
       accountType: "customer" as "customer" | "prospect",
       repCode: NO_REP,
+      salesCoordinatorCode: NO_COORDINATOR,
       phone: "",
       email: "",
       postcode: "",
@@ -140,6 +146,9 @@ function NewCustomerFields({
         name: value.name.trim(),
         accountType: value.accountType,
         ...(value.repCode !== NO_REP ? { repCode: value.repCode } : {}),
+        ...(value.salesCoordinatorCode !== NO_COORDINATOR
+          ? { salesCoordinatorCode: value.salesCoordinatorCode }
+          : {}),
         ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
         ...(value.email.trim() ? { email: value.email.trim() } : {}),
         ...(value.postcode.trim() ? { postcode: value.postcode.trim().toUpperCase() } : {}),
@@ -162,6 +171,17 @@ function NewCustomerFields({
       }
     },
   });
+
+  // A new account starts with the user's own sales coordinator (their preferences), once
+  // those load, unless someone has picked one already.
+  useEffect(() => {
+    if (
+      defaultCoordinator === undefined ||
+      form.getFieldValue("salesCoordinatorCode") !== NO_COORDINATOR
+    )
+      return;
+    form.setFieldValue("salesCoordinatorCode", defaultCoordinator, { dontUpdateMeta: true });
+  }, [defaultCoordinator]);
 
   return (
     <form
@@ -222,6 +242,22 @@ function NewCustomerFields({
             />
           )}
         </form.AppField>
+        {coordinators.length > 0 && (
+          <form.AppField name="salesCoordinatorCode">
+            {(field) => (
+              <field.SelectField
+                label="Sales coordinator"
+                options={[
+                  { value: NO_COORDINATOR, label: "No sales coordinator" },
+                  ...coordinators.map((c) => ({
+                    value: c.code,
+                    label: c.description ? `${c.description} (${c.code})` : c.code,
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
+        )}
         <form.AppField name="phone">
           {(field) => <field.TextField label="Phone" type="tel" autoComplete="off" />}
         </form.AppField>

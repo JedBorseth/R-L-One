@@ -55,7 +55,16 @@ import {
   despatchKey,
 } from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
 import { canShipBlind, deliverToLabel, type ReadyRow } from "./model";
+import { despatchPalletCount, palletWeightHint } from "./pallet-weight";
+
+/** Pallet types and what each weighs empty, for the gross weight hint. */
+const palletTypeCodesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "pallet_type" },
+  { timeToLive: "5 minutes" },
+);
 
 const CreateDespatchForm = Schema.Struct({
   despatchDate: Schema.String.check(
@@ -134,6 +143,7 @@ function CreateDespatchBody({
     Array<{ pallets: number | undefined; quantity: number | undefined }>
   >([]);
   const today = todayIso();
+  const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypeCodesAtom), () => []);
 
   const form = useAppForm({
     defaultValues: {
@@ -483,9 +493,34 @@ function CreateDespatchBody({
           }
         </form.AppField>
         <div className="grid gap-5 sm:grid-cols-3">
-          <form.AppField name="grossWeight">
-            {(f) => <f.NumberField label="Gross weight (lb)" placeholder="Optional" min={0} />}
-          </form.AppField>
+          <form.Subscribe
+            selector={(state) => [state.values.palletCount, state.values.linePallets] as const}
+          >
+            {([palletCount, linePallets]) => {
+              // Gross weight is typed in: say what the empty pallets weigh, never add it.
+              const hint = palletWeightHint(
+                despatchPalletCount(palletCount, palletGroups, linePallets),
+                rows.map((r) => r.line.palletTypeCode),
+                palletTypes,
+              );
+              return (
+                <form.AppField name="grossWeight">
+                  {(f) => (
+                    <f.NumberField
+                      label="Gross weight (lb)"
+                      placeholder="Optional"
+                      min={0}
+                      description={
+                        hint
+                          ? `${formatNumber(hint.pallets)} ${hint.palletType} ${hint.pallets === 1 ? "pallet weighs" : "pallets weigh"} ${formatNumber(hint.weightLb)} lb empty.`
+                          : undefined
+                      }
+                    />
+                  )}
+                </form.AppField>
+              );
+            }}
+          </form.Subscribe>
           <form.AppField name="netWeight">
             {(f) => <f.NumberField label="Net weight (lb)" placeholder="Optional" min={0} />}
           </form.AppField>

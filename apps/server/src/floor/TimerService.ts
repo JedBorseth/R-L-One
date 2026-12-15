@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BookingService } from "../production/BookingService.ts";
+import { MANUAL_TIME } from "../production/operationFlags.ts";
 import { HAND_WORK } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
@@ -47,6 +48,8 @@ const decodeSteps = Schema.decodeUnknownEffect(
       machineCode: Schema.String,
       kitJob: Schema.Boolean,
       handWork: Schema.Boolean,
+      manualTime: Schema.Boolean,
+      operationCode: Schema.NullOr(Schema.String),
     }),
   ),
 );
@@ -197,7 +200,9 @@ export class TimerService extends Context.Service<
             SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = o.wo_no)
                      AS "kitJob",
-                   ${sql.literal(HAND_WORK)} AS "handWork"
+                   ${sql.literal(HAND_WORK)} AS "handWork",
+                   ${sql.literal(MANUAL_TIME())} AS "manualTime",
+                   o.operation_code AS "operationCode"
             FROM job_operations o WHERE o.id = ${input.operationId}
           `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
           if (step!.machineCode !== input.machineCode) {
@@ -219,6 +224,13 @@ export class TimerService extends Context.Service<
               entity: "WorksOrder",
               key: String(step!.woNo),
               message: "hand work is booked by crew on the job's page, not timed",
+            });
+          }
+          if (step!.manualTime) {
+            return yield* new InvalidState({
+              entity: "JobOperation",
+              key: String(input.operationId),
+              message: `time on ${step!.operationCode} operations is entered by hand on the job's page, not timed`,
             });
           }
           return yield* insertTimer({

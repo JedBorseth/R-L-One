@@ -156,6 +156,46 @@ layer(
     }),
   );
 
+  it.effect("routes a supplier's operation (WIPm003 outside process) as outwork", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const code = zz("OS");
+      yield* fixtures.referenceCode("operation_code", code, { outsideProcess: true });
+      yield* fixtures.referenceCode("outside_process", code);
+      const lone = zz("OL");
+      yield* fixtures.referenceCode("operation_code", lone, { outsideProcess: true });
+
+      // A new step with the operation names the outside process of the same code.
+      const added = yield* t.production.addJobOperation({
+        woNo: t.woNo,
+        seq: 40,
+        machineCode: t.m2,
+        operationCode: code,
+      });
+      expect(added).toMatchObject({ outsideProcessCode: code, plannedOn: null });
+
+      // With no outside process to name, the step is refused rather than run in-house.
+      const refused = yield* t.production
+        .addJobOperation({ woNo: t.woNo, seq: 50, machineCode: t.m2, operationCode: lone })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+      expect(refused).toHaveProperty("message", expect.stringContaining("done by a supplier"));
+
+      // Changing a step to the operation sends it out; it cannot be brought back in-house.
+      const step = yield* t.opId(t.m1);
+      yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+      const changed = yield* t.production.updateJobOperation({
+        operationId: step,
+        operationCode: code,
+      });
+      expect(changed).toMatchObject({ outsideProcessCode: code, plannedOn: null });
+      const back = yield* t.production
+        .updateJobOperation({ operationId: step, outsideProcessCode: null })
+        .pipe(Effect.flip);
+      expect(back).toMatchObject({ _tag: "ValidationFailed" });
+    }),
+  );
+
   it.effect("raises a PO for one step, sends it out and completes the step when it is back", () =>
     Effect.gen(function* () {
       const t = yield* newJob();
@@ -193,6 +233,15 @@ layer(
         sentQty: 0,
       });
       expect(poLine.description).toMatch(/^Print/i);
+      // Supplier pallet labels name the PO.
+      const sheet = yield* t.production.getJobSheet({ woNo: t.woNo });
+      expect(sheet.supplierOrders).toEqual([
+        expect.objectContaining({
+          poNo: po.poNo,
+          kind: "outwork",
+          supplierCode: t.supplierCode,
+        }),
+      ]);
 
       // The step is off the plan and says where it is; the next step waits for it.
       const out = yield* t.job;
