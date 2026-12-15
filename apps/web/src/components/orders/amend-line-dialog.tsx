@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
@@ -40,9 +41,6 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-export const unitPrice = (value: number, unitCode: string) =>
-  `$${formatPrice(value)}${unitCode === "THO" ? " / 1,000" : unitCode === "LOT" ? " lot" : " ea"}`;
 
 /** One thing an amendment does, or did, to a kit's component. */
 export function kitChangeText(c: KitComponentChange): string {
@@ -143,6 +141,7 @@ function AmendForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
+  const { unitPrice } = usePriceUnits();
   const amend = useAtomSet(amendOrderLineAtom, { mode: "promiseExit" });
   const [quantityText, setQuantityText] = useState(String(line.quantity));
   const [dueOn, setDueOn] = useState<string>(line.dueOn);

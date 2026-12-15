@@ -38,10 +38,12 @@ async function approvedSpec(
   customerCode: string,
   description: string,
   minOrderValue: number | null = null,
+  priceUnitCode = "EAC",
 ) {
   const { specNo } = await rpc<{ specNo: number }>(request, "createSpec", {
     customerCode,
     description,
+    priceUnitCode,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
@@ -358,4 +360,35 @@ test("asks before an amendment takes a line below the minimum order value", asyn
   await expect(page.getByText("Line 1 amended")).toBeVisible();
   const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
   expect(saved.lines[0]).toMatchObject({ quantity: 600, price: 1.5, belowMinOrderValue: 1000 });
+});
+
+test("prices a per-1,000 spec's line per 1,000, worth the same in dollars", async ({
+  page,
+  request,
+}) => {
+  const { code, name } = await newAccount(request);
+  // Breaks hold a price per piece: 1,000 at 1.50 each is 1,500.00 per 1,000.
+  const specNo = await approvedSpec(request, code, "ZZ per-thousand carton", null, "THO");
+  const due = businessDaysFromToday(10);
+
+  await page.goto("/orders/new");
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(code);
+  await page.getByRole("option", { name }).click();
+  await addLine(page, "ZZ per-thousand carton");
+  await fillLine(page, 1, 1000, due);
+  await expect(line(page, 1)).toContainText("Quoted break of 1,000");
+  await expect(line(page, 1).getByLabel("Price per 1,000")).toHaveValue("1500");
+  await expect(line(page, 1)).toContainText("$1,500.00");
+
+  const { orderNo, order } = await enterOrder(page, request);
+  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
+    [1000, 1500, "break"],
+  ]);
+  await expect(page.getByText("1,000 at $1,500.00 / 1,000")).toBeVisible();
+
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByRole("row").filter({ hasText: specNo.toString() })).toContainText(
+    "/ 1,000",
+  );
 });

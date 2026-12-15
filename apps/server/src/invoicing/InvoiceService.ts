@@ -172,8 +172,10 @@ export class InvoiceService extends Context.Service<
         quantity: number,
         asOf: string | undefined,
         deliveryAddressId: number | null,
+        priceUnitCode: string = part.priceUnitCode,
       ) {
-        // As a sales order line for the same quantity, date and address would be priced.
+        // As a sales order line for the same quantity, date and address would be priced,
+        // per the line's price unit.
         const priced = yield* pricing.price({
           specVersionId: part.specVersionId,
           customerCode,
@@ -181,6 +183,7 @@ export class InvoiceService extends Context.Service<
           quantity,
           asOf: asOf ?? null,
           deliveryAddressId,
+          priceUnitCode,
         });
         const defaults: ManualInvoiceLineDefaults = {
           partId: part.id,
@@ -188,7 +191,7 @@ export class InvoiceService extends Context.Service<
           description: part.description,
           price: priced?.price ?? null,
           priceSource: priced?.source ?? null,
-          priceUnitCode: part.priceUnitCode,
+          priceUnitCode,
           costPrice: yield* partCost(part, quantity),
         };
         return defaults;
@@ -272,6 +275,7 @@ export class InvoiceService extends Context.Service<
                 line.quantity,
                 input.invoiceDate,
                 input.deliveryAddressId ?? null,
+                line.priceUnitCode ?? part.priceUnitCode,
               );
               if (description === "") description = defaults.description;
               price = line.price ?? defaults.price ?? undefined;

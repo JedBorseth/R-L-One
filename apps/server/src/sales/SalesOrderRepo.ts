@@ -33,6 +33,7 @@ import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { nextDueOn } from "./deliveries.ts";
@@ -398,10 +399,7 @@ export class SalesOrderRepo extends Context.Service<
             SELECT count(*)::int AS line_count,
                    coalesce(sum(${sql.literal(LINE_VALUE)})
                               FILTER (WHERE l.status <> 'cancelled'), 0)::float8 AS order_value,
-                   coalesce(sum(CASE WHEN l.quantity > 0
-                                     THEN ${sql.literal(LINE_VALUE)}
-                                          * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
-                                     ELSE 0 END)
+                   coalesce(sum(${sql.literal(OUTSTANDING_VALUE())})
                               FILTER (WHERE l.status = 'open'), 0)::float8 AS outstanding_value,
                    (min(${sql.literal(NEXT_DUE)}) FILTER (WHERE l.status = 'open'))::text
                      AS next_due_on
@@ -748,6 +746,7 @@ export class SalesOrderRepo extends Context.Service<
 
         // Priced as the spec's break and the customer's bands stood on the order date.
         const asOf = yield* orderDateOf(orderNo);
+        const priceUnitCode = input.priceUnitCode ?? spec.priceUnitCode;
         const priced =
           chosen?.pricing ??
           (input.price !== undefined
@@ -759,6 +758,7 @@ export class SalesOrderRepo extends Context.Service<
                 quantity: input.quantity,
                 asOf,
                 deliveryAddressId: orderDeliveryAddressId,
+                priceUnitCode,
               }));
         if (priced === null) {
           return yield* new ValidationFailed({
@@ -766,7 +766,6 @@ export class SalesOrderRepo extends Context.Service<
           });
         }
         const price = priced.price;
-        const priceUnitCode = input.priceUnitCode ?? spec.priceUnitCode;
         const belowMinimum = yield* pricing.checkMinimum({
           specVersionId: spec.specVersionId,
           quantity: input.quantity,
@@ -786,9 +785,12 @@ export class SalesOrderRepo extends Context.Service<
           // Priced from the break before an approved increase takes effect: the price list
           // starts at today's break price and carries that increase's change, so repeats
           // dated before its effective date still get the old price and undo still works.
+          // The list holds a price per piece, the line one per its price unit.
           const fromBreak = priced.source === "break" ? priced.row : null;
           const pending = fromBreak !== null && fromBreak.current !== fromBreak.price;
-          const listPrice = pending ? fromBreak.current : price;
+          const listPrice = pending
+            ? fromBreak.current
+            : yield* pricing.piecePrice(priced, priceUnitCode, input.quantity);
           const priceId = yield* sql`
               INSERT INTO customer_prices ${sql.insert({
                 customer_code: customer.code,
@@ -915,6 +917,7 @@ export class SalesOrderRepo extends Context.Service<
                   quantity: input.quantity,
                   asOf,
                   deliveryAddressId: order.deliveryAddressId,
+                  priceUnitCode: spec.priceUnitCode,
                 });
           if (priced === null) {
             return yield* new ValidationFailed({
