@@ -59,3 +59,6 @@ CREATE INDEX draft_despatch_lines_order_line_idx ON draft_despatch_lines (sales_
 -- Back-to-back despatches (PCKt018b/bc/bd): a line the supplier ships straight to the
 -- customer on its back-to-back PO takes no stock off pallets.
 ALTER TABLE despatch_lines ADD COLUMN drop_ship boolean NOT NULL DEFAULT false;
+
+-- Live updates (docs/live-updates.md): the new tables join the change feed.
+SELECT track_live_changes();

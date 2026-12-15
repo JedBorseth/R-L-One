@@ -166,7 +166,7 @@ test("despatches a trip's planned lines for one customer onto the trip", async (
 
 test("ships a back-to-back line straight from the supplier with no stock", async ({ page }) => {
   const request = page.request;
-  const customer = testCode(10);
+  const customer = testCode("", 10);
   await rpc(request, "createCustomer", { code: customer, name: `ZZ Drop Ship ${customer}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: customer,
@@ -192,7 +192,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
     price: 2,
     dueOn: businessDaysFromToday(15),
   });
-  const supplier = testCode(10);
+  const supplier = testCode("", 10);
   await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
   const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
     customerCode: customer,
