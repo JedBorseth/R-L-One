@@ -4,6 +4,8 @@ import {
   InvalidState,
   type IsoDate,
   KitPartProposal,
+  kitPartBuyQty,
+  kitPartPriceEach,
   type NewPurchaseOrderLine,
   type NotFound,
   type PurchaseOrder,
@@ -81,6 +83,9 @@ export class KitPartPurchasing extends Context.Service<
                  k.supplier_code AS "supplierCode",
                  -- What the supplier charges for one today, else the cost the kit was made up at.
                  coalesce(sp.price, k.unit_cost)::float8 AS "unitCost",
+                 -- The part's buying terms on the kit's spec version (rl-erp's kit template).
+                 coalesce(sc.moq, 0)::float8 AS moq, coalesce(sc.overs_pct, 0)::float8 AS "oversPct",
+                 coalesce(sc.setup_cost, 0)::float8 AS "setupCost",
                  ${sql.literal(USED_QTY)} AS used, ${sql.literal(HELD_QTY)} AS held,
                  ${sql.literal(ON_ORDER_QTY)} AS "onOrder"
           FROM kit_job_components k
@@ -92,6 +97,8 @@ export class KitPartPurchasing extends Context.Service<
                AND sp.unit_code = 'EAC'
           JOIN parts kp ON kp.id = w.part_id
           LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
+          LEFT JOIN spec_components sc ON sc.spec_version_id = kp.spec_version_id
+                                      AND sc.seq = k.seq
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, kp.customer_code)
@@ -101,8 +108,10 @@ export class KitPartPurchasing extends Context.Service<
         `.pipe(Effect.flatMap(decodeNeeds), Effect.orDie);
         return needs.flatMap(({ kind, used, held, onOrder, ...need }) => {
           const requiredQty = componentsFor(need.kitQuantity, need.qtyPerKit);
-          const quantity = round2(requiredQty - used - held - onOrder);
-          if (quantity <= 0) return [];
+          const short = round2(requiredQty - used - held - onOrder);
+          if (short <= 0) return [];
+          // Bought on the part's terms: the overs on top, and at least the minimum order.
+          const quantity = kitPartBuyQty(short, need);
           const proposal = new KitPartProposal({
             ...need,
             requiredBy: need.requiredBy as IsoDate,
@@ -140,6 +149,7 @@ export class KitPartPurchasing extends Context.Service<
             readonly lines: Array<NewPurchaseOrderLine>;
             readonly kits: Set<number>;
             readonly orders: Set<number | null>;
+            readonly setups: Array<string>;
           }
           const groups = new Map<string, Group>();
           for (const line of input.lines) {
@@ -153,7 +163,11 @@ export class KitPartPurchasing extends Context.Service<
               });
             }
             const { kind, proposal } = need;
-            const price = line.price ?? proposal.unitCost;
+            const proposed =
+              proposal.unitCost === null
+                ? null
+                : kitPartPriceEach(proposal.unitCost, proposal.setupCost, line.quantity);
+            const price = line.price ?? proposed;
             if (price === null) {
               return yield* new ValidationFailed({
                 message: `enter a price for ${proposal.partNo}`,
@@ -168,6 +182,7 @@ export class KitPartPurchasing extends Context.Service<
               lines: [],
               kits: new Set(),
               orders: new Set(),
+              setups: [],
             };
             group.lines.push({
               partId: proposal.partId,
@@ -180,6 +195,11 @@ export class KitPartPurchasing extends Context.Service<
               // The kit job fixed the version when it was ordered, so that is the one to buy.
               ...(type === "stocked_product" ? { acceptOlderVersion: true } : {}),
             });
+            if (proposal.setupCost > 0 && price === proposed) {
+              group.setups.push(
+                `${proposal.partNo}'s price includes its one-time set-up of $${proposal.setupCost.toFixed(2)}.`,
+              );
+            }
             group.kits.add(line.kitWoNo);
             group.orders.add(proposal.salesOrderNo);
             groups.set(key, group);
@@ -197,6 +217,7 @@ export class KitPartPurchasing extends Context.Service<
                   supplierCode: group.supplierCode,
                   notes: [
                     `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
+                    ...group.setups,
                     ...(input.notes?.trim() ? [input.notes.trim()] : []),
                   ].join("\n"),
                   ...(group.orders.size === 1 && typeof salesOrderNo === "number"

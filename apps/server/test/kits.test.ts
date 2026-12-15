@@ -981,4 +981,70 @@ layer(TestLive)("kit RPCs", (it) => {
       expect(kept.components[0]).toMatchObject({ unitCost: 0.25, setupCost: 50 });
     }),
   );
+
+  it.effect("proposes a bought-in part's PO on its minimum, overs and set-up", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const foam = yield* boughtInPart;
+      const pack = yield* fixtures.spec(customerCode, { status: "pending" });
+      yield* kits.setSpecComponents({
+        specNo: pack.specNo,
+        components: [
+          {
+            componentPartId: foam.partId,
+            qtyPerKit: 2,
+            supplierCode,
+            unitCost: 0.25,
+            moq: 1500,
+            oversPct: 5,
+            setupCost: 60,
+          },
+        ],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${pack.specVersionId}`;
+      const proposalFor = (woNo: number) =>
+        purchasing
+          .listKitPartProposals({})
+          .pipe(Effect.map((all) => all.find((p) => p.kitWoNo === woNo)));
+
+      // 500 kits need 1,000 (1,050 with overs): the minimum of 1,500 is proposed.
+      const small = yield* orders.createOrderFromSpec({
+        specNo: pack.specNo,
+        quantity: 500,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const smallWo = small.line.worksOrderNo!;
+      expect(yield* proposalFor(smallWo)).toMatchObject({
+        requiredQty: 1000,
+        quantity: 1500,
+        unitCost: 0.25,
+        moq: 1500,
+        oversPct: 5,
+        setupCost: 60,
+      });
+      // The set-up is spread over the line: 0.25 + 60 / 1,500 = 0.29 each.
+      const [po] = yield* purchasing.raiseKitPartPurchaseOrders({
+        lines: [{ kitWoNo: smallWo, partId: foam.partId, supplierCode, quantity: 1500 }],
+      });
+      expect(po!.lines.map((l) => [l.quantity, l.price])).toEqual([[1500, 0.29]]);
+      expect(po!.notes).toContain(`${foam.partNo}'s price includes its one-time set-up of $60.00`);
+      expect(yield* proposalFor(smallWo)).toBeUndefined();
+
+      // 1,000 kits need 2,000: with 5% overs, 2,100.
+      const large = yield* orders.createOrderFromSpec({
+        specNo: pack.specNo,
+        quantity: 1000,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      expect(yield* proposalFor(large.line.worksOrderNo!)).toMatchObject({
+        requiredQty: 2000,
+        quantity: 2100,
+      });
+    }),
+  );
 });

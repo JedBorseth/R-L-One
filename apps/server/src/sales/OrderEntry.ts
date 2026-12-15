@@ -173,10 +173,12 @@ export class OrderEntry extends Context.Service<
                       )} AS breaks,
                       ${jsonRows(
                         // A won quote's one-time charges, until an order has been raised.
-                        `SELECT ch.id, ch.description, ch.price::float8 AS value
+                        `SELECT ch.id, ch.description, ch.price::float8 AS value, ch.amounts
                          FROM spec_charges ch
                          WHERE ch.spec_version_id = i.version_id AND ch.unit_code = 'LOT'
-                           AND ch.price > 0
+                           AND (ch.price > 0 OR EXISTS (
+                             SELECT 1 FROM jsonb_array_elements(ch.amounts) a
+                             WHERE (a ->> 'amount')::numeric > 0))
                            AND EXISTS (SELECT 1 FROM quotes q WHERE q.spec_id = i.spec_id)
                            AND NOT EXISTS (
                              SELECT 1 FROM sales_order_lines l

@@ -8,6 +8,7 @@ import type {
   SalesOrderChargeInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
+import { specChargeAt } from "@rl-one/domain";
 import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
 import { formatInteger } from "@/lib/format";
 
@@ -56,7 +57,33 @@ export interface ChargeDraft {
   readonly description: string;
   readonly value: string;
   readonly recurring: boolean;
+  /**
+   * A quoted charge's price and its amounts per quantity break: its value follows the line's
+   * quantity until staff type over it (`edited`).
+   */
+  readonly quoted?: {
+    readonly price: number;
+    readonly amounts: ReadonlyArray<{ readonly quantity: number; readonly amount: number }>;
+  };
+  readonly edited?: boolean;
 }
+
+/** A quoted charge's value at the line's quantity: the amount of the break it falls in. */
+export const quotedChargeValue = (
+  quoted: NonNullable<ChargeDraft["quoted"]>,
+  quantity: number | null,
+): number => specChargeAt(quoted, quantity ?? 0) ?? 0;
+
+/** Where a quoted charge's value comes from, for a quote with amounts per break. */
+export const quotedChargeNote = (charge: ChargeDraft, quantity: number | null): string | null => {
+  if (!charge.quoted || charge.quoted.amounts.length === 0 || charge.edited) return null;
+  const from = charge.quoted.amounts
+    .filter((a) => quantity !== null && a.quantity <= quantity)
+    .sort((a, b) => b.quantity - a.quantity)[0];
+  if (from) return `Quoted amount from ${formatInteger(from.quantity)} off`;
+  const first = Math.min(...charge.quoted.amounts.map((a) => a.quantity));
+  return `Quoted price below ${formatInteger(first)} off`;
+};
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDate = (value: string) => ISO_DATE.test(value);

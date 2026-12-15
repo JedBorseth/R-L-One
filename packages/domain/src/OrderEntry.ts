@@ -42,10 +42,16 @@ export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak
   minOrderValue: Schema.NullOr(NonNegative),
 }) {}
 
-/** A one-time charge from the won quote the spec came from, not yet billed on any order. */
+/**
+ * A one-time charge from the won quote the spec came from, not yet billed on any order.
+ * `value` is its price below the first of `amounts`, which give it per quantity break
+ * (OrderlineBOX `PCKt001dcp`): order entry offers the amount of the break the line's
+ * quantity falls in (`specChargeAt`).
+ */
 export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCharge")({
   description: Schema.String,
   value: NonNegative,
+  amounts: Schema.Array(Schema.Struct({ quantity: PositiveInt, amount: NonNegative })),
 }) {}
 
 /**
