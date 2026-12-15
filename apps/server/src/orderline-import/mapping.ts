@@ -61,7 +61,7 @@ export const styleNo = (value: string | null | undefined): string | null => {
   return /^[A-Z0-9]{1,10}$/.test(s) ? s : null;
 };
 
-/** `200247.001` for spec 200247 version 1. */
+/** OrderlineBOX's part number: `200247.001` for spec 200247 version 1. */
 export const finishedPartNo = (specNo: number, versionNo: number) =>
   `${specNo}.${String(versionNo).padStart(3, "0")}`;
 
@@ -71,6 +71,113 @@ export const parseFinishedPartNo = (
 ): { specNo: number; versionNo: number } | null => {
   const m = /^(\d{1,9})\.(\d{1,3})$/.exec(text(partNo));
   return m ? { specNo: Number(m[1]), versionNo: Number(m[2]) } : null;
+};
+
+/** The most characters OrderlineBOX keeps of a customer reference; longer ones are cut. */
+const CUSTOMER_REF_LENGTH = 25;
+
+/**
+ * The item numbers written in a spec's references ("12-3456 - ZZP238", "ZZL5.3A Wrap",
+ * "ZZK3D-001"): two to five letters, digits, an optional decimal, letters and suffix.
+ */
+const numbersIn = (ref: string): ReadonlyArray<{ itemNo: string; prefix: string }> =>
+  [
+    ...ref
+      .toUpperCase()
+      .matchAll(
+        /(?<![A-Z0-9])([A-Z]{2,5})\d{1,5}(?:\.\d{1,2})?[A-Z]{0,2}(?:-[A-Z0-9]{2,6})?(?![A-Z0-9]|\.\d)/g,
+      ),
+  ].map((m) => ({ itemNo: m[0], prefix: m[1]! }));
+
+export interface OldItem {
+  readonly specNo: number;
+  readonly customer: string;
+  readonly customerRef: string;
+  readonly altRef: string;
+}
+
+export interface OldItemNumbers {
+  /** The item number of each spec that had a clear one. */
+  readonly numbers: ReadonlyMap<number, string>;
+  /** The letters each customer's items were numbered with. */
+  readonly prefixes: ReadonlyMap<string, string>;
+  /** Specs that shared one number, now told apart by a suffix. */
+  readonly shared: ReadonlySet<number>;
+}
+
+/**
+ * The item numbers staff wrote in OrderlineBOX's free-text references. OrderlineBOX numbered
+ * specs itself (200247) and has no field for the company's own item number.
+ *
+ * A customer's letters are those its account code starts with (ZZP001 gives ZZP), or longer
+ * ones starting with them; failing that, letters on two or more of its specs that start like
+ * its account code. Any other number is somebody else's reference, so the spec has no clear
+ * item number: the same goes for one OrderlineBOX may have cut short. Parts of one set that
+ * all carry the set's number get -001, -002 and so on, as staff already write some sets.
+ */
+export const oldItemNumbers = (items: ReadonlyArray<OldItem>): OldItemNumbers => {
+  const found = items.map((item) => {
+    const ref = item.customerRef.trim();
+    const cut = ref.length >= CUSTOMER_REF_LENGTH;
+    return {
+      ...item,
+      written: [...numbersIn(ref), ...numbersIn(item.altRef)].filter(
+        // Cut off after a digit, the number may have gone on (ZZN2 from ZZN2B).
+        (n) => !(cut && /\d$/.test(n.itemNo) && ref.toUpperCase().endsWith(n.itemNo)),
+      ),
+    };
+  });
+
+  const prefixes = new Map<string, string>();
+  for (const customer of new Set(found.map((i) => i.customer))) {
+    const account = /^[A-Z]+/.exec(customer)?.[0] ?? "";
+    if (account === "") continue;
+    const uses = new Map<string, number>();
+    for (const item of found) {
+      if (item.customer !== customer) continue;
+      for (const p of new Set(item.written.map((n) => n.prefix)))
+        uses.set(p, (uses.get(p) ?? 0) + 1);
+    }
+    const ranked = [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const letters =
+      (uses.has(account) ? account : undefined) ??
+      ranked.find(([p]) => p.startsWith(account))?.[0] ??
+      ranked.find(([p, n]) => n > 1 && p[0] === account[0])?.[0];
+    if (letters !== undefined && letters !== "XXX") prefixes.set(customer, letters);
+  }
+
+  const bySpec = new Map<number, string>();
+  for (const item of found) {
+    const own = item.written
+      .filter((n) => n.prefix === prefixes.get(item.customer))
+      .map((n) => n.itemNo);
+    // The same number written twice, once with its suffix (ZZK3D and ZZK3D-001): the fuller.
+    const first = own[0];
+    const itemNo = own.find((n) => n.startsWith(`${first}-`)) ?? first;
+    if (itemNo !== undefined) bySpec.set(item.specNo, itemNo);
+  }
+
+  const specsOf = new Map<string, Array<number>>();
+  for (const [specNo, itemNo] of [...bySpec].sort((a, b) => a[0] - b[0]))
+    specsOf.set(itemNo, [...(specsOf.get(itemNo) ?? []), specNo]);
+  const numbers = new Map<number, string>();
+  const shared = new Set<number>();
+  for (const [itemNo, specNos] of specsOf) {
+    const only = specNos.length === 1;
+    let n = 0;
+    for (const specNo of specNos) {
+      let own = itemNo;
+      if (!only) {
+        do {
+          n += 1;
+          own = `${itemNo}-${String(n).padStart(3, "0")}`;
+        } while (specsOf.has(own));
+        shared.add(specNo);
+      }
+      numbers.set(specNo, own);
+    }
+  }
+  return { numbers, prefixes, shared };
 };
 
 /**

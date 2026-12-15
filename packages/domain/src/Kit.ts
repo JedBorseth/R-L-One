@@ -16,9 +16,9 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { BookingPalletInput, WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrderLineStatus } from "./Purchasing.ts";
-import { ItemNo } from "./ItemNumber.ts";
 import { SpecStatus } from "./Spec.ts";
 
 /**

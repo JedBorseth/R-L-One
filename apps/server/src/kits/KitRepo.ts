@@ -3,6 +3,7 @@ import {
   type CurrentUser,
   InsufficientStock,
   InvalidState,
+  ItemNo,
   KitComponentJob,
   KitComponentProgress,
   KitComponentPurchase,
@@ -14,8 +15,7 @@ import {
   type SpecComponentInput,
   SpecKit,
   type UnknownReference,
-  ValidationFailed,
-} from "@rl-one/domain";
+  ValidationFailed, itemNumber } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -40,7 +40,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 
 interface SpecRef {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly versionNo?: number;
 }
 
@@ -234,7 +234,7 @@ export class KitRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
         if (!version) {
           const key =
-            ref.versionNo === undefined ? String(ref.specNo) : `${ref.specNo}/${ref.versionNo}`;
+            itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
         }
 
@@ -282,7 +282,7 @@ export class KitRepo extends Context.Service<
               : DEFAULT_KIT_QUANTITIES;
         const costs = quantities.map((quantity) => {
           let componentsEach = 0;
-          const uncostedSpecNos: Array<number> = [];
+          const uncostedSpecNos: Array<string> = [];
           const uncostedPartNos: Array<string> = [];
           for (const row of rows) {
             const each =

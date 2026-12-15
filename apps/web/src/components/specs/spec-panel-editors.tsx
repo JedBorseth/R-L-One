@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecChargeInput, SpecDetail, SpecQtyBreakInput } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CopyIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -283,9 +284,7 @@ export function SpecRouteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>
-            Route of spec {spec.specNo} v{spec.versionNo}
-          </DialogTitle>
+          <DialogTitle>Route of spec {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
           <DialogDescription>
             The machines its jobs go through. New jobs copy this route; jobs already raised keep
             theirs.

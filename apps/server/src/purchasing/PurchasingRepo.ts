@@ -7,6 +7,7 @@ import {
   HOME_CURRENCY,
   InvalidState,
   type IsoDate,
+  ItemNo,
   isBeyondOverReceiptTolerance,
   isOverReceived,
   isShortBeyondTolerance,
@@ -33,7 +34,7 @@ import {
   PurchasePriceBasis,
   refusesBeyondOverReceiptTolerance,
   type UnknownReference,
-  ValidationFailed,
+  ValidationFailed, itemNumber
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -941,7 +942,7 @@ export class PurchasingRepo extends Context.Service<
                 latestVersionNo: spec.latestVersionNo,
                 latestPartId: spec.latestPartId,
                 latestPartNo: spec.latestPartNo,
-                message: `${part.partNo} is version ${spec.versionNo} of spec ${spec.specNo}; the latest is version ${spec.latestVersionNo}`,
+                message: `${part.partNo} is not the latest version of the item; ${itemNumber(spec.specNo, spec.latestVersionNo)} is`,
               });
             }
             const [onFile] = yield* sql`

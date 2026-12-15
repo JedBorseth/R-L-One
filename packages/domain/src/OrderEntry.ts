@@ -16,13 +16,13 @@ import {
   Sixteenths,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import {
   PriceSource,
   SalesOrder,
   SalesOrderChargeInput,
   SalesOrderEntryType,
 } from "./SalesOrder.ts";
-import { ItemNo } from "./ItemNumber.ts";
 
 /**
  * Order entry: one customer order with its lines, call-off schedules and charges, saved as a

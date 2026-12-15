@@ -46,7 +46,7 @@ export function SpecSamples({
   versionNo,
   versions,
 }: {
-  readonly specNo: number;
+  readonly specNo: string;
   /** The version on screen, which a new request starts on. */
   readonly versionNo: number;
   readonly versions: ReadonlyArray<SpecVersionSummary>;

@@ -38,7 +38,7 @@ const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
 ];
 
 /** The specs that name a tool, as links; the first few, then a count. */
-function SpecList({ specNos }: { readonly specNos: ReadonlyArray<number> }) {
+function SpecList({ specNos }: { readonly specNos: ReadonlyArray<string> }) {
   if (specNos.length === 0) return <span className="text-muted-foreground">—</span>;
   const shown = specNos.slice(0, 3);
   return (

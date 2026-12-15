@@ -1,4 +1,5 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import type { ReactNode } from "react";
 import { Barcode, Letterhead, PrintSheet, SectionHeading } from "@/components/print/print-page";
 import { DocketDrawings, productShape } from "@/components/production/docket-drawings";
@@ -40,8 +41,7 @@ export function JobSheetDocument({
   readonly sheet: JobSheet;
   readonly docket?: DocketType;
 }) {
-  const specRef =
-    sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
+  const specRef = sheet.specNo !== null ? itemNumber(sheet.specNo, sheet.versionNo) : "";
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   const notes = [
     sheet.specialRequirements.trim(),

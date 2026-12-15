@@ -1,4 +1,7 @@
 import * as Schema from "effect/Schema";
+import { itemNoPattern } from "./literals.ts";
+
+export { isItemNo, itemNumber } from "./literals.ts";
 
 /**
  * Item numbers (docs/orderline-departures.md, "Item numbers"): the customer's letters and that
@@ -12,15 +15,9 @@ import * as Schema from "effect/Schema";
 
 /** An item's number without its version: CPP1001, or an older one like CPP252B. */
 export const ItemNo = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(/^[A-Z0-9][A-Z0-9.-]{0,23}$/, { message: "An item number, like CPP1001" }),
-  ),
+  Schema.check(Schema.isPattern(itemNoPattern, { message: "An item number, like CPP1001" })),
 );
 export type ItemNo = typeof ItemNo.Type;
-
-/** One version of an item as staff and customers see it: CPP1001, CPP1001.1 for version 2. */
-export const itemNumber = (itemNo: string, versionNo: number | null = 1): string =>
-  versionNo !== null && versionNo > 1 ? `${itemNo}.${versionNo - 1}` : itemNo;
 
 /** The letters on a quote with no customer. */
 export const NO_CUSTOMER_PREFIX = "XXX";
@@ -61,10 +58,9 @@ const STOP_WORDS = new Set([
 const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /**
- * Three letters from the customer's name: each word gives its first
- * letter, except a short all-capitals word (an acronym) which gives all its letters, so
- * "CP Packaging" is CPP and "Abbotsford Wine Products" is AWP. Letters in `taken` is never
- * suggested: the third letter changes first (from the last word, then A-Z), then the last
+ * Three letters from the customer's name: each word gives its first letter, except a
+ * short all-capitals word (an acronym) which gives all its letters, so "CP Packaging" is CPP
+ * and "Abbotsford Wine Products" is AWP. Letters in `taken` are never suggested: the third letter changes first (from the last word, then A-Z), then the last
  * two, then any three letters. `null` only when every three are taken.
  */
 export const suggestItemPrefix = (name: string, taken: ReadonlySet<string>): string | null => {

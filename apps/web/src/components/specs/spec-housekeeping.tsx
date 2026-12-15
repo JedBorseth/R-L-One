@@ -6,6 +6,7 @@ import type {
   SpecDetail,
   SpecEvent,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -193,9 +194,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       }}
     >
       <DialogHeader>
-        <DialogTitle>
-          Copy spec {spec.specNo} v{spec.versionNo}
-        </DialogTitle>
+        <DialogTitle>Copy spec {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
         <DialogDescription>
           The copy gets a new spec number and starts pending, with this version's design, route,
           price breaks and charges. Customer prices, stock and orders stay with this spec.
@@ -362,7 +361,7 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
 }
 
 /** Restore an archived spec from the quick-look sheet. */
-export function RestoreSpecButton({ specNo }: { readonly specNo: number }) {
+export function RestoreSpecButton({ specNo }: { readonly specNo: string }) {
   const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
   const canRestore = useAccess().canCall("archiveSpec");
   const [pending, setPending] = useState(false);
@@ -397,7 +396,7 @@ const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
   restored: ArchiveRestoreIcon,
 };
 
-function SpecLink({ specNo }: { readonly specNo: number | null }) {
+function SpecLink({ specNo }: { readonly specNo: string | null }) {
   if (specNo === null) return <span>another spec</span>;
   return (
     <Link
@@ -439,7 +438,7 @@ function EventText({ event }: { readonly event: SpecEvent }) {
 }
 
 /** Copies, moves, archiving and restoring, newest first. */
-export function SpecHistory({ specNo }: { readonly specNo: number }) {
+export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (

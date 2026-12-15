@@ -2,6 +2,8 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  ItemNo,
+  itemNumber,
   NotFound,
   SpecArchiveCandidate,
   SpecArchivePreview,
@@ -34,10 +36,18 @@ import type * as Statement from "effect/sql/Statement";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
-import { References, Sequences } from "../shared/index.ts";
+import { ItemNumbers, References } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
+/** A quote's number, which the item made from it takes. */
+export interface QuotedItem {
+  readonly itemNo: string;
+  readonly versionNo: number;
+  /** The quote's number as shown (CPP1001.1). */
+  readonly reference: string;
+}
+
 export interface SpecRef {
   readonly specNo: string;
   readonly versionNo?: number;
@@ -76,7 +86,7 @@ export interface SpecMove {
 }
 
 export interface SampleListQuery {
-  readonly specNo?: number;
+  readonly specNo?: string;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
   readonly limit?: number;
@@ -302,7 +312,7 @@ export class SpecRepo extends Context.Service<
     readonly previewArchive: (cutOff: ArchiveCutOff) => Effect.Effect<SpecArchivePreview>;
     readonly archiveOld: (
       cutOff: ArchiveCutOff & { readonly specNos: ReadonlyArray<string> },
-    ) => Effect.Effect<ReadonlyArray<number>, never, CurrentUser>;
+    ) => Effect.Effect<ReadonlyArray<string>, never, CurrentUser>;
     readonly listEvents: (specNo: string) => Effect.Effect<ReadonlyArray<SpecEvent>, NotFound>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
@@ -364,8 +374,7 @@ export class SpecRepo extends Context.Service<
           ${lock ? sql`FOR UPDATE OF s, v` : sql``}
         `);
         if (!row) {
-          const key =
-            itemNumber(ref.specNo, ref.versionNo);
+          const key = itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
         }
         if (!lock) return row;
@@ -447,13 +456,21 @@ export class SpecRepo extends Context.Service<
       });
 
       const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
-        const found = yield* readDetail(
-          sql`s.item_no = ${ref.specNo}
-              AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
-        );
+        // A version asked for by its whole number (CPP1001.1), as it is typed or read out.
+        const whole =
+          ref.versionNo === undefined ? /^(.+)\.([1-9]\d{0,3})$/.exec(ref.specNo) : null;
+        const found =
+          (yield* readDetail(
+            sql`s.item_no = ${ref.specNo}
+                AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
+          )) ??
+          (whole
+            ? yield* readDetail(
+                sql`s.item_no = ${whole[1]!} AND v.version_no = ${Number(whole[2]) + 1}`,
+              )
+            : undefined);
         if (!found) {
-          const key =
-            itemNumber(ref.specNo, ref.versionNo);
+          const key = itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
         }
         return found;
@@ -756,7 +773,8 @@ export class SpecRepo extends Context.Service<
                 spec_id: specId,
                 version_no: versionNo,
                 status: "pending",
-                version_reason: input.quoted && versionNo > 1 ? `Quote ${input.quoted.reference}` : "",
+                version_reason:
+                  input.quoted && versionNo > 1 ? `Quote ${input.quoted.reference}` : "",
                 created_by: createdBy,
                 ...designRow(input),
               })}
@@ -1245,7 +1263,7 @@ export class SpecRepo extends Context.Service<
       });
 
       /** Current specs created before the cut-off and not ordered since, with `held`. */
-      const archiveRows = (cutOff: ArchiveCutOff, specNos?: ReadonlyArray<number>) =>
+      const archiveRows = (cutOff: ArchiveCutOff, specNos?: ReadonlyArray<string>) =>
         decodeArchiveRows(sql`
           SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
                  s.customer_code AS "customerCode", c.name AS "customerName",

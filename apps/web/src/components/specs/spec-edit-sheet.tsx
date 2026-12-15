@@ -6,6 +6,7 @@ import type {
   SpecJoint,
   SpecPrintMethod,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -95,9 +96,7 @@ export function SpecEditSheet({ spec }: { readonly spec: SpecDetail }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full gap-0 sm:max-w-2xl">
           <SheetHeader className="border-b px-6 py-5">
-            <SheetTitle>
-              Edit spec {spec.specNo} v{spec.versionNo}
-            </SheetTitle>
+            <SheetTitle>Edit spec {itemNumber(spec.specNo, spec.versionNo)}</SheetTitle>
             <SheetDescription>
               {spec.customerName} · the design, board and packing of this version
             </SheetDescription>
@@ -228,7 +227,7 @@ function SpecDesignFields({
         reactivityKeys: [specsKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Spec ${spec.specNo} saved`);
+        toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} saved`);
         onDone();
         return;
       }

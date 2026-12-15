@@ -16,8 +16,8 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { ItemNo } from "./ItemNumber.ts";
 import { MachineCode } from "./Estimating.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { specSampleStatuses } from "./literals.ts";
 
 /**

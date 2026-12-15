@@ -116,7 +116,8 @@ export class OrderEntry extends Context.Service<
           ...(input.specNo === undefined ? [] : [sql`s.item_no = ${input.specNo}`]),
           ...(search
             ? [
-                sql`(s.item_no LIKE ${`${search}%`} OR p.part_no LIKE ${`${search}%`}
+                sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
+                     OR s.spec_no::text LIKE ${`${search}%`}
                      OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
                      OR v.description ILIKE ${like}
                      OR EXISTS (SELECT 1 FROM customer_prices cp
@@ -147,7 +148,7 @@ export class OrderEntry extends Context.Service<
             ) v
             LEFT JOIN parts p ON p.spec_version_id = v.id
             WHERE ${sql.and(where)}
-            ORDER BY ordered_on DESC NULLS LAST, s.item_no DESC
+            ORDER BY ordered_on DESC NULLS LAST, s.id DESC
             LIMIT ${Math.min(input.limit ?? 50, 500)} OFFSET ${input.offset ?? 0}
           )
           SELECT ${sql.literal(
@@ -194,7 +195,7 @@ export class OrderEntry extends Context.Service<
 
       /** The spec version a line names, with its customer, part and the date it is priced on. */
       const specOf = Effect.fn("OrderEntry.specOf")(function* (
-        specNo: number,
+        specNo: string,
         versionNo: number | undefined,
         orderDate: string | undefined,
       ) {

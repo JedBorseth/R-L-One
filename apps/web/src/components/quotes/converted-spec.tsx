@@ -9,7 +9,7 @@ import { specQuery } from "@/rpc/specs";
  * After "Converted to spec N" on a quote converted without an order: says the spec waits for
  * approval while it is pending (gaps 1.3), so whoever converted it knows where it went.
  */
-export function ConvertedSpecWaiting({ specNo }: { readonly specNo: number }) {
+export function ConvertedSpecWaiting({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specQuery(specNo));
   if (!AsyncResult.isSuccess(result)) return null;
   const status = result.value.status;
@@ -31,13 +31,13 @@ export function ConvertedSpecWaiting({ specNo }: { readonly specNo: number }) {
 }
 
 /** "From quote CPP0001" on a spec converted from a quote (gaps 1.6); nothing otherwise. */
-export function SpecSourceQuote({ specNo }: { readonly specNo: number }) {
+export function SpecSourceQuote({ specNo }: { readonly specNo: string }) {
   const { canCall } = useAccess();
   if (!canCall("listQuotes")) return null;
   return <SourceQuoteLink specNo={specNo} />;
 }
 
-function SourceQuoteLink({ specNo }: { readonly specNo: number }) {
+function SourceQuoteLink({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specSourceQuoteQuery(specNo));
   const quote = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
   if (!quote) return null;

@@ -1,9 +1,9 @@
 import {
   type CustomerCode,
   CustomerNotFound,
+  ItemPrefixTaken,
   isCustomerItemPrefix,
   itemNumber,
-  ItemPrefixTaken,
   NO_CUSTOMER_PREFIX,
   suggestItemPrefix,
   ValidationFailed,

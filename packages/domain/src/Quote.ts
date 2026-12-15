@@ -17,8 +17,8 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import type { Permission } from "./Permissions.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import type { Permission } from "./Permissions.ts";
 
 /**
  * Quoting (docs/quoting.md). A quote is a costing worksheet for one quote type: the

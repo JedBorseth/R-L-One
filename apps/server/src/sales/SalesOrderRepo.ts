@@ -6,6 +6,8 @@ import {
   type EnterSalesOrderInput,
   InvalidState,
   type IsoDate,
+  ItemNo,
+  itemNumber,
   type ListOrderLinesInput,
   type ListSalesOrdersInput,
   NotFound,
@@ -537,7 +539,7 @@ export class SalesOrderRepo extends Context.Service<
 
       /** Only an approved or live spec that is not archived can be ordered (questionnaire Q5). */
       const requireOrderable = (spec: {
-        readonly specNo: number;
+        readonly specNo: string;
         readonly versionNo: number;
         readonly status: string;
         readonly archived: boolean;
@@ -548,7 +550,7 @@ export class SalesOrderRepo extends Context.Service<
           : Effect.fail(
               new InvalidState({
                 entity: "SpecVersion",
-                key: `${spec.specNo}.${String(spec.versionNo).padStart(3, "0")}`,
+                key: itemNumber(spec.specNo, spec.versionNo),
                 message: `spec is ${state}; only an approved or live spec can be ordered`,
               }),
             );
@@ -681,7 +683,7 @@ export class SalesOrderRepo extends Context.Service<
         const specKey =
           input.versionNo === undefined
             ? String(input.specNo)
-            : `${input.specNo}.${String(input.versionNo).padStart(3, "0")}`;
+            : itemNumber(input.specNo, input.versionNo);
         if (!spec) return yield* new NotFound({ entity: "Spec", key: specKey });
         yield* requireOrderable(spec);
         const customer = yield* customerCanOrder(spec.customerCode);
@@ -721,7 +723,7 @@ export class SalesOrderRepo extends Context.Service<
           parts[0]?.id ??
           (yield* sql`
               INSERT INTO parts ${sql.insert({
-                part_no: `${spec.specNo}.${String(spec.versionNo).padStart(3, "0")}`,
+                part_no: itemNumber(spec.specNo, spec.versionNo),
                 kind: "finished",
                 description: spec.description,
                 spec_version_id: spec.specVersionId,

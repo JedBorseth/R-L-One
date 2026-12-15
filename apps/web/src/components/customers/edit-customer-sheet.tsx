@@ -75,7 +75,9 @@ const EditCustomerForm = Schema.Struct({
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
-    Schema.check(Schema.isPattern(/^([A-Za-z]{3})?$/, { message: "Three letters, like CPP" })),
+    Schema.check(
+      Schema.isPattern(/^([A-Za-z]{2,5})?$/, { message: "Two to five letters, like CPP" }),
+    ),
     Schema.check(
       Schema.makeFilter((s: string) => s.toUpperCase() !== "XXX", {
         message: "XXX is kept for quotes with no customer",
@@ -376,20 +378,20 @@ function EditCustomerFields({
           </form.AppField>
         </Section>
 
-        <Section title="Quotes">
+        <Section title="Item numbers">
           <form.AppField name="itemPrefix">
             {(f) => (
               <f.TextField
-                label="Quote code (3 letters)"
+                label="Item letters (2 to 5)"
                 className="sm:max-w-56"
-                maxLength={3}
+                maxLength={5}
                 autoCapitalize="characters"
                 placeholder={suggestion ? `e.g. ${suggestion}` : "e.g. CPP"}
                 transform={(v) => v.toUpperCase()}
                 description={
                   customer.itemPrefix === null && suggestion
-                    ? `The start of this customer's quote numbers. Left empty, their next quote takes ${suggestion}.`
-                    : "The start of this customer's quote numbers, like CPP0001. Draft quotes take new letters; sent quotes keep theirs."
+                    ? `The start of this customer's item and quote numbers. Left empty, their first one takes ${suggestion}.`
+                    : "The start of this customer's item and quote numbers, like CPP1000. Draft quotes take new letters; items and sent quotes keep theirs."
                 }
               />
             )}

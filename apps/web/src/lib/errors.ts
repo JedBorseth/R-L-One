@@ -1,4 +1,5 @@
 import type { RlOneRpcs } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import type { Rpc, RpcGroup } from "effect/rpc";
@@ -79,7 +80,7 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   CustomerCodeTaken: (e) => `Customer code ${e.code} is already taken. Pick another code.`,
   AlreadyExists: (e) => `${EntityName(e.entity)} ${e.key} already exists.`,
   ItemPrefixTaken: (e) =>
-    `${e.itemPrefix} is already on ${e.customerCode}'s quotes. Pick other letters.`,
+    `${e.itemPrefix} is already on ${e.customerCode}'s item numbers. Pick other letters.`,
   UnknownReference: (e) => unknownReference(e.field, e.value),
   InvalidState: (e) => sentence(e.message),
   ValidationFailed: (e) => sentence(e.message),
@@ -93,7 +94,7 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   OverReceiptRefused: (e) =>
     `Line ${e.lineNo} can take at most ${formatNumber(Math.max(0, e.maxQuantity - e.alreadyReceived))} more: the ${formatNumber(e.ordered)} ordered plus the supplier's ${formatNumber(e.tolerancePct)}% tolerance. Receive less, or change the order first.`,
   NotLatestSpecVersion: (e) =>
-    `${e.partNo} is version ${e.versionNo} of spec ${e.specNo}, but version ${e.latestVersionNo} is the latest${e.latestPartNo ? ` (${e.latestPartNo})` : ""}. Use the latest version.`,
+    `${e.partNo} is not the latest version of the item: ${itemNumber(e.specNo, e.latestVersionNo)} is. Use the latest version.`,
   ProspectChecksMissing: (e) =>
     `Not recorded yet: ${e.missing.map((check) => label(check).toLowerCase()).join(" and ")}. Record them, or convert anyway.`,
   StatusLinkInvalid: () =>

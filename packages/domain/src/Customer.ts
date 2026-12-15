@@ -18,8 +18,8 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { crmTaskStatuses } from "./literals.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
+import { crmTaskStatuses } from "./literals.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
 export const CustomerCode = Schema.String.pipe(

@@ -6,6 +6,7 @@ import {
   type RpcName,
   type SpecSummary,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -86,12 +87,6 @@ const numberedRecords: ReadonlyArray<{
     icon: TruckIcon,
     go: (navigate, despatchNo) =>
       navigate({ to: "/despatches/$despatchNo", params: { despatchNo } }),
-  },
-  {
-    label: "Spec",
-    rpc: "getSpec",
-    icon: RulerIcon,
-    go: (navigate, specNo) => navigate({ to: "/specs/$specNo", params: { specNo } }),
   },
 ];
 
@@ -199,7 +194,9 @@ export default function CommandMenuDialog({
                 <span className="truncate">
                   {spec.description || spec.customerRef || `Spec ${spec.specNo}`}
                 </span>
-                <CommandShortcut className="font-mono">{spec.specNo}</CommandShortcut>
+                <CommandShortcut className="font-mono">
+                  {itemNumber(spec.specNo, spec.versionNo)}
+                </CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>

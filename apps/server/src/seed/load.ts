@@ -93,7 +93,7 @@ const CONTACT_NOTES = [
 ];
 
 export interface SpecInfo {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly customer: SeedCustomer;
   readonly product: SeedProduct;
   readonly breaks: ReadonlyArray<number>;
@@ -1438,7 +1438,7 @@ export const loadSeed = Effect.gen(function* () {
   // order, since a despatch can take the spec's free stock when its job's stock falls short.
   const lanes = yield* Semaphore.make(ORDER_CONCURRENCY);
   const loaded = yield* Effect.forEach(plan, () => Deferred.make<void>());
-  const lastOfSpec = new Map<number, number>();
+  const lastOfSpec = new Map<string, number>();
   const waitsFor = plan.map((order, i) => {
     const earlier = new Set<number>();
     for (const line of order.lines) {
