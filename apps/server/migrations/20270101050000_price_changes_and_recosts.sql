@@ -80,3 +80,5 @@ CREATE TABLE spec_deletions (
   deleted_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX spec_deletions_at_idx ON spec_deletions (deleted_at DESC);
+
+SELECT track_live_changes();
