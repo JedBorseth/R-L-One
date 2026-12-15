@@ -491,7 +491,8 @@ test("orders the job's board with the order, due on the board required date", as
     trimDeckle16ths: 16,
     supplierMaterialId: price.id,
   });
-  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 100, priceEach: 1.5 }] });
+  // Priced at the quantity ordered: order entry never proposes the break below.
+  await rpc(request, "setSpecQtyBreaks", { specNo, breaks: [{ quantity: 700, priceEach: 1.5 }] });
   await rpc(request, "setSpecStatus", { specNo, status: "approved" });
   const boardOn = businessDaysFromToday(5);
 
