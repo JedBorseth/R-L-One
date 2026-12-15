@@ -120,7 +120,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).; A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
-| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone: zones and post codes are not built (PCKm020). |
+| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone, though delivery post codes now map to zones (PCKm020). |
 | `PCKs003` | Delete Board Orders | `phase-1` | `e2e` | 2 | The range is by customer code only: OrderlineBOX also takes a customer ledger range. |
 | `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
 

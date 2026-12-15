@@ -2948,7 +2948,7 @@
         "listCollectionTrips"
       ],
       "gaps": [
-        "The schedule does not sort by zone: zones and post codes are not built (PCKm020)."
+        "The schedule does not sort by zone, though delivery post codes now map to zones (PCKm020)."
       ],
       "notes": "The collection schedule is a filter of PO lines. Each line has a collection status (On order, Ready, Collected, Late) the schedule filters on and records with Update statuses (UpdateStatus), and the collection trip and trip date it is on; a line goes on a planned collection trip (PCKm031) from its row.",
       "screens": [

@@ -20,6 +20,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -210,7 +211,10 @@ function ConvertForm({
   const defaultAddress = addresses.find((a) => a.isDefault) ?? null;
   const addressId = addressPicked !== undefined ? addressPicked : (defaultAddress?.id ?? null);
 
-  const onStop = customer?.creditStatus === "on_stop";
+  // An account on stop still takes the one order a credit override lets through (PCKs017).
+  const stopped = customer?.creditStatus === "on_stop";
+  const override = useOpenCreditOverride(quote.customerCode ?? undefined, "order", stopped);
+  const onStop = stopped && override === null;
   const withOrder = canOrder && withOrderPicked && !onStop;
   const [converted, setConverted] = useState(false);
   // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
