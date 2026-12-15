@@ -86,7 +86,7 @@ const queues = (today: string): ReadonlyArray<Queue> => [
     label: "Jobs to book to stock",
     detail: "finished, nothing in stock yet",
     icon: FactoryIcon,
-    link: { to: "/production", search: { toStock: true } },
+    link: { to: "/production", search: { list: "to-stock" } },
   },
   {
     key: "linesReadyToShip",

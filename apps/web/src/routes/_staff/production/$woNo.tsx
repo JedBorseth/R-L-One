@@ -37,7 +37,7 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobBoardBadge } from "@/components/production/board-status";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
-import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
+import { BookToStockDialog, ToBookToStock } from "@/components/production/book-to-stock-dialog";
 import {
   CompleteJobDialog,
   needsCloseOut,
@@ -362,6 +362,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </div>
       )}
+      <ToBookToStock job={job} onBook={canBookToStock && !isKitJob ? openStock : undefined} />
       {shippedInFull(job) && (
         <div
           role="status"
@@ -520,7 +521,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         </Panel>
         <Panel title="Stock received" description="Finished goods booked off the job into stock">
           {job.receipts.length > 0 ? (
-            <ReceiptsTable rows={job.receipts} />
+            <ReceiptsTable rows={job.receipts} woNo={job.woNo} />
           ) : (
             <EmptyMessage icon={PackageCheckIcon} title="Nothing in stock yet" />
           )}
@@ -566,6 +567,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         operationId={bookingOp}
         open={bookOpen}
         onOpenChange={setBookOpen}
+        onLastStepFinished={canBookToStock && !isKitJob ? () => setStockOpen(true) : undefined}
       />
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
       <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />

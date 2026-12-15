@@ -450,8 +450,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       }
       const costed = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(asRoles(["purchasing"]));
       expect(costed.materialIssues.map((i) => i.unitCost)).toEqual([3.22, 3.22]);
-      // A stock job has no order line, so its stock goes in at no cost.
-      expect(costed.receipts.map((r) => r.unitCost)).toEqual([0]);
+      // A stock job has no order line, so its stock goes in at the spec's cost for 1000.
+      expect(costed.receipts.map((r) => r.unitCost)).toEqual([1]);
     }),
   );
 

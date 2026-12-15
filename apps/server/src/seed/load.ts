@@ -1,9 +1,12 @@
 import { businessDate, type CustomerCode, type IsoDate, RlOneRpcs } from "@rl-one/domain";
 import { defaultBoxesRates } from "@rl-one/domain/quoting";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import {
   addDays,
   addWorkingDays,
@@ -25,6 +28,7 @@ import {
   materials,
   OPERATORS,
   place,
+  type Random,
   REPS,
   referenceCodes,
   repEmail,
@@ -56,6 +60,13 @@ const decodeInvoices = Schema.decodeUnknownEffect(
 
 /** Target number of sales orders over the 12 months. */
 const ORDER_COUNT = 250;
+/**
+ * How many sales orders load at once. Staging's seed runs far from its database, so its time
+ * is round trips; seed.ts sizes the connection pool above this.
+ */
+export const ORDER_CONCURRENCY = 12;
+/** Each sales order's own random numbers, so they do not depend on what loads alongside it. */
+const orderRandom = (index: number) => makeRandom(20_261_211 + Math.imul(index + 1, 0x9e3779b1));
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
@@ -164,19 +175,31 @@ export const loadSeed = Effect.gen(function* () {
 
   // ---- helpers ---------------------------------------------------------------------------
 
-  /** Run `effect`, then date the stock movements it wrote at `when`. */
-  const stamped = <A, E, R>(when: Date, effect: Effect.Effect<A, E, R>) =>
+  /**
+   * Run `effect`, then date the stock movements it wrote at `when`. While sales orders load
+   * concurrently, `only` narrows the update to this call's own movements (by pallet or
+   * reference), since other orders write movements at the same time.
+   */
+  const stamped = <A, E, R>(
+    when: Date,
+    effect: Effect.Effect<A, E, R>,
+    only?: (result: A) => Statement.Fragment,
+  ) =>
     Effect.gen(function* () {
       const before = yield* sql`SELECT coalesce(max(id), 0)::float8 AS n FROM stock_movements`.pipe(
         Effect.flatMap(decodeNumbers),
         Effect.orDie,
       );
       const result = yield* effect;
+      const after = sql`id > ${before[0]!.n}`;
       yield* sql`
-        UPDATE stock_movements SET occurred_at = ${when} WHERE id > ${before[0]!.n}
+        UPDATE stock_movements SET occurred_at = ${when}
+        WHERE ${only ? sql.and([after, only(result)]) : after}
       `.pipe(Effect.orDie);
       return result;
     });
+  const byPallet = (palletId: number) => sql`pallet_id = ${palletId}`;
+  const byReference = (pattern: string) => sql`reference LIKE ${pattern}`;
 
   const freePallets = (partId: number) =>
     sql`
@@ -190,14 +213,17 @@ export const loadSeed = Effect.gen(function* () {
   // ---- master data -----------------------------------------------------------------------
 
   yield* Effect.log("Reference codes, flutes, machines, styles and board grades");
-  for (const code of referenceCodes) {
-    yield* client.upsertReferenceCode({
-      kind: code.kind,
-      code: code.code,
-      description: code.description,
-      ...(code.attributes ? { attributes: code.attributes } : {}),
-    });
-  }
+  yield* Effect.forEach(
+    referenceCodes,
+    (code) =>
+      client.upsertReferenceCode({
+        kind: code.kind,
+        code: code.code,
+        description: code.description,
+        ...(code.attributes ? { attributes: code.attributes } : {}),
+      }),
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
   for (const flute of flutes) yield* client.upsertFlute({ ...flute });
 
   const existingMachines = new Set(
@@ -490,9 +516,10 @@ export const loadSeed = Effect.gen(function* () {
   // ---- specs -----------------------------------------------------------------------------
 
   yield* Effect.log("Specs with quantity breaks");
-  const specs: Array<SpecInfo> = [];
-  for (const customer of customers) {
-    for (const [index, product] of customer.products.entries()) {
+  // Each spec's details are worked out first, in catalogue order, so they are the same every
+  // run; then the specs load alongside each other (only their numbers depend on that order).
+  const specPlans = customers.flatMap((customer) =>
+    customer.products.map((product, index) => {
       const style = styles.find((s) => s.key === product.style)!;
       const grades = materials.filter((m) => m.fluteCode === style.fluteCode);
       const material = random.pick(grades);
@@ -539,7 +566,7 @@ export const loadSeed = Effect.gen(function* () {
       );
       const short = customer.code.slice(2, 6);
       const dieRef = style.dieCut ? `D-${short}${index + 1}` : "";
-      const created = yield* client.createSpec({
+      const input: Parameters<typeof client.createSpec>[0] = {
         customerCode: customer.code,
         customerRef: `${short}-${100 + index * 7}`,
         description: product.name,
@@ -585,23 +612,7 @@ export const loadSeed = Effect.gen(function* () {
         ...(secondAddress.has(customer.code) && random.chance(0.4)
           ? { deliveryAddressId: secondAddress.get(customer.code)! }
           : {}),
-      });
-      const specNo = created.specNo;
-      yield* client.setSpecQtyBreaks({
-        specNo,
-        breaks: breaks.map((quantity, i) => ({
-          quantity,
-          totalCostPer1000: round2((boardEach + convertEach) * 1000 * [1.12, 1, 0.93][i]!),
-          markupPct: markup,
-        })),
-      });
-      if (product.quote === "unapproved") {
-        yield* client.setSpecStatus({ specNo, status: "unapproved" });
-      } else if (product.quote === "dead") {
-        yield* client.setSpecStatus({ specNo, status: "dead", lostReasonCode: "PRICE" });
-      } else if (product.quote === undefined) {
-        yield* client.setSpecStatus({ specNo, status: "approved" });
-      }
+      };
       const firstUse = Math.max(product.introDay ?? 0, customer.startDay ?? 0);
       const createdOn =
         product.quote !== undefined
@@ -609,15 +620,7 @@ export const loadSeed = Effect.gen(function* () {
           : firstUse > 0
             ? addDays(start, firstUse - random.int(10, 30))
             : addDays(start, -random.int(20, 700));
-      yield* sql`UPDATE specs SET created_at = ${at(createdOn, 14)} WHERE spec_no = ${specNo}`.pipe(
-        Effect.orDie,
-      );
-      yield* sql`
-        UPDATE spec_versions SET created_at = ${at(createdOn, 14)}, updated_at = ${at(createdOn, 15)}
-        WHERE spec_id = (SELECT id FROM specs WHERE spec_no = ${specNo})
-      `.pipe(Effect.orDie);
-      specs.push({
-        specNo,
+      const info: Omit<SpecInfo, "specNo"> = {
         customer,
         product,
         breaks,
@@ -635,9 +638,40 @@ export const loadSeed = Effect.gen(function* () {
         dieRef,
         colours,
         ordered: false,
-      });
-    }
-  }
+      };
+      const qtyBreaks = breaks.map((quantity, i) => ({
+        quantity,
+        totalCostPer1000: round2((boardEach + convertEach) * 1000 * [1.12, 1, 0.93][i]!),
+        markupPct: markup,
+      }));
+      return { input, qtyBreaks, createdOn, info };
+    }),
+  );
+  const specs: Array<SpecInfo> = yield* Effect.forEach(
+    specPlans,
+    ({ input, qtyBreaks, createdOn, info }) =>
+      Effect.gen(function* () {
+        const { specNo } = yield* client.createSpec(input);
+        yield* client.setSpecQtyBreaks({ specNo, breaks: qtyBreaks });
+        const quote = info.product.quote;
+        if (quote === "unapproved") {
+          yield* client.setSpecStatus({ specNo, status: "unapproved" });
+        } else if (quote === "dead") {
+          yield* client.setSpecStatus({ specNo, status: "dead", lostReasonCode: "PRICE" });
+        } else if (quote === undefined) {
+          yield* client.setSpecStatus({ specNo, status: "approved" });
+        }
+        yield* sql`UPDATE specs SET created_at = ${at(createdOn, 14)} WHERE spec_no = ${specNo}`.pipe(
+          Effect.orDie,
+        );
+        yield* sql`
+          UPDATE spec_versions SET created_at = ${at(createdOn, 14)}, updated_at = ${at(createdOn, 15)}
+          WHERE spec_id = (SELECT id FROM specs WHERE spec_no = ${specNo})
+        `.pipe(Effect.orDie);
+        return { ...info, specNo };
+      }),
+    { concurrency: ORDER_CONCURRENCY },
+  );
 
   // Samples for some quotes, CRM tasks for prospects and accounts.
   for (const spec of specs.filter((s) => s.product.quote === "pending").slice(0, 4)) {
@@ -672,20 +706,24 @@ export const loadSeed = Effect.gen(function* () {
     WHERE s.customer_code IN ${sql.in(specs.map((x) => x.customer.code))} AND v.print_ref <> ''
     ORDER BY 1, 2
   `.pipe(Effect.orDie);
-  for (const [i, tool] of toolRefs.entries()) {
-    const die = tool.kind === "die";
-    yield* client.createTooling({
-      kind: tool.kind,
-      number: tool.number,
-      description: die ? "Steel rule cutting die" : "Flexo plate set",
-      ...(die ? { dieType: i % 4 === 0 ? "rotary" : "flatbed", numberUp: 1 + (i % 3) } : {}),
-      ...(die ? {} : { colours: tool.colours }),
-      location: die ? `Shelf ${1 + (i % 24)} ${"ABCD"[i % 4]}` : `Plate rack ${1 + (i % 6)}`,
-      maker: die ? "ZZ Die Works" : "ZZ Plate Co",
-      condition: i % 11 === 5 ? "damaged" : i % 5 === 2 ? "worn" : "good",
-      ...(i % 11 === 5 ? { conditionNote: "Rule lifting on one corner" } : {}),
-    });
-  }
+  yield* Effect.forEach(
+    toolRefs.entries(),
+    ([i, tool]) => {
+      const die = tool.kind === "die";
+      return client.createTooling({
+        kind: tool.kind,
+        number: tool.number,
+        description: die ? "Steel rule cutting die" : "Flexo plate set",
+        ...(die ? { dieType: i % 4 === 0 ? "rotary" : "flatbed", numberUp: 1 + (i % 3) } : {}),
+        ...(die ? {} : { colours: tool.colours }),
+        location: die ? `Shelf ${1 + (i % 24)} ${"ABCD"[i % 4]}` : `Plate rack ${1 + (i % 6)}`,
+        maker: die ? "ZZ Die Works" : "ZZ Plate Co",
+        condition: i % 11 === 5 ? "damaged" : i % 5 === 2 ? "worn" : "good",
+        ...(i % 11 === 5 ? { conditionNote: "Rule lifting on one corner" } : {}),
+      });
+    },
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
 
   const taskNotes = {
     CALL: "Check in on upcoming volumes",
@@ -857,40 +895,46 @@ export const loadSeed = Effect.gen(function* () {
 
   yield* Effect.log("Opening stock");
   const openingDay = weekdayOnOrBefore(addDays(start, -1));
-  for (const board of boardParts) {
-    const opening = Math.max(250, roundUp(board.reorderQty * 0.9, 50));
-    yield* stamped(
-      at(openingDay, 16),
-      client.adjustStock({
+  const openingQty = (board: (typeof boardParts)[number]) =>
+    Math.max(250, roundUp(board.reorderQty * 0.9, 50));
+  /** Stock board pallet ids, by the names the replenishment plan below gives them. */
+  const boardPallets = new Map<string, number>();
+  const opening = (input: Parameters<typeof client.adjustStock>[0]) =>
+    stamped(at(openingDay, 16), client.adjustStock(input), (pallet) => byPallet(pallet.id));
+  yield* Effect.forEach(
+    boardParts.entries(),
+    ([index, board]) =>
+      opening({
         partId: board.partId,
-        quantityDelta: opening,
+        quantityDelta: openingQty(board),
         reasonCode: "COUNT",
         reasonText: "Opening stock count",
         locationCode: board.location,
         palletTypeCode: "STD",
-      }),
-    );
-  }
-  for (const sundry of sundryParts) {
-    yield* stamped(
-      at(openingDay, 16),
-      client.adjustStock({
+      }).pipe(Effect.map((pallet) => boardPallets.set(`opening ${index}`, pallet.id))),
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
+  yield* Effect.forEach(
+    sundryParts,
+    (sundry) =>
+      opening({
         partId: sundry.partId,
         quantityDelta: Math.round(sundry.sundry.monthlyUse * 2.5),
         reasonCode: "COUNT",
         reasonText: "Opening stock count",
         locationCode: "STORES",
       }),
-    );
-  }
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
 
   /** Receive a replenishment PO in full (or 70% first, the rest a few days later). */
   const receive = Effect.fn("seed.receive")(function* (
     item: { pending: { poNo: number; lineId: number; quantity: number; receiveOn: string } | null },
     palletSize: number,
+    rng: Random,
   ) {
     const pending = item.pending!;
-    const partial = pending.quantity >= 1000 && random.chance(0.12);
+    const partial = pending.quantity >= 1000 && rng.chance(0.12);
     const quantity = partial ? roundUp(pending.quantity * 0.7, 50) : pending.quantity;
     const pallets: Array<{ quantity: number }> = [];
     for (let left = quantity; left > 0; left -= palletSize) {
@@ -901,58 +945,65 @@ export const loadSeed = Effect.gen(function* () {
       client.receiveGoods({
         poNo: pending.poNo,
         receivedOn: iso(pending.receiveOn),
-        supplierAdviceNo: `ADV-${random.int(100000, 999999)}`,
+        supplierAdviceNo: `ADV-${rng.int(100000, 999999)}`,
         lines: [{ poLineId: pending.lineId, quantity, pallets }],
       }),
+      () => byReference(`% / PO ${pending.poNo}`),
     );
     item.pending = partial
       ? {
           ...pending,
           quantity: pending.quantity - quantity,
-          receiveOn: addWorkingDays(pending.receiveOn, random.int(2, 4)),
+          receiveOn: addWorkingDays(pending.receiveOn, rng.int(2, 4)),
         }
       : null;
   });
 
-  const flushReceipts = Effect.fn("seed.flushReceipts")(function* (day: string) {
-    for (const board of boardParts) {
-      while (board.pending && board.pending.receiveOn <= day && board.pending.receiveOn < today) {
-        yield* receive(board, 500);
-      }
-    }
+  const flushSundries = Effect.fn("seed.flushSundries")(function* (day: string, rng: Random) {
     for (const sundry of sundryParts) {
       while (
         sundry.pending &&
         sundry.pending.receiveOn <= day &&
         sundry.pending.receiveOn < today
       ) {
-        yield* receive(sundry, Math.max(10, Math.round(sundry.reorderQty / 2)));
+        yield* receive(sundry, Math.max(10, Math.round(sundry.reorderQty / 2)), rng);
       }
     }
   });
 
+  const flushReceipts = Effect.fn("seed.flushReceipts")(function* (day: string) {
+    for (const board of boardParts) {
+      while (board.pending && board.pending.receiveOn <= day && board.pending.receiveOn < today) {
+        yield* receive(board, 500, random);
+      }
+    }
+    yield* flushSundries(day, random);
+  });
+
   const freeStock = (partId: number) =>
     freePallets(partId).pipe(Effect.map((rows) => rows.reduce((sum, p) => sum + p.quantity, 0)));
+
+  const boardReorder = (board: (typeof boardParts)[number], day: string) => ({
+    type: "board" as const,
+    supplierCode: board.supplierCode,
+    orderDate: iso(day),
+    notes: "Stock board replenishment",
+    lines: [
+      {
+        partId: board.partId,
+        quantity: board.reorderQty,
+        price: board.pricePerMsf,
+        dueOn: iso(addWorkingDays(day, 5)),
+      },
+    ],
+  });
 
   const reorderBoard = Effect.fn("seed.reorderBoard")(function* (
     board: (typeof boardParts)[number],
     day: string,
   ) {
     if (board.pending || (yield* freeStock(board.partId)) > board.reorderLevel) return;
-    const po = yield* client.createPurchaseOrder({
-      type: "board",
-      supplierCode: board.supplierCode,
-      orderDate: iso(day),
-      notes: "Stock board replenishment",
-      lines: [
-        {
-          partId: board.partId,
-          quantity: board.reorderQty,
-          price: board.pricePerMsf,
-          dueOn: iso(addWorkingDays(day, 5)),
-        },
-      ],
-    });
+    const po = yield* client.createPurchaseOrder(boardReorder(board, day));
     board.pending = {
       poNo: po.poNo,
       lineId: po.lines[0]!.id,
@@ -964,6 +1015,7 @@ export const loadSeed = Effect.gen(function* () {
   const reorderSundry = Effect.fn("seed.reorderSundry")(function* (
     sundry: (typeof sundryParts)[number],
     day: string,
+    rng: Random,
   ) {
     if (sundry.pending || (yield* freeStock(sundry.partId)) > sundry.reorderLevel) return;
     const po = yield* client.createPurchaseOrder({
@@ -983,8 +1035,23 @@ export const loadSeed = Effect.gen(function* () {
       poNo: po.poNo,
       lineId: po.lines[0]!.id,
       quantity: sundry.reorderQty,
-      receiveOn: addWorkingDays(day, random.int(3, 6)),
+      receiveOn: addWorkingDays(day, rng.int(3, 6)),
     };
+  });
+
+  /** Issue board to a job from a pallet, dated `when`. */
+  const issueBoard = Effect.fn("seed.issueBoard")(function* (
+    woNo: number,
+    palletId: number,
+    quantity: number,
+    when: Date,
+  ) {
+    const issue = yield* stamped(when, client.issueMaterial({ woNo, palletId, quantity }), () =>
+      sql.and([byPallet(palletId), byReference(`WO ${woNo} material issue`)]),
+    );
+    yield* sql`UPDATE material_issues SET issued_at = ${when} WHERE id = ${issue.id}`.pipe(
+      Effect.orDie,
+    );
   });
 
   /** Take `quantity` off free pallets, oldest first: issued to a job, or used up. */
@@ -1008,30 +1075,28 @@ export const loadSeed = Effect.gen(function* () {
             reasonCode: "USED",
             reasonText: "Used in production",
           }),
+          () => byPallet(pallet.id),
         );
       } else {
-        const issue = yield* stamped(
-          when,
-          client.issueMaterial({ woNo, palletId: pallet.id, quantity: take }),
-        );
-        yield* sql`UPDATE material_issues SET issued_at = ${when} WHERE id = ${issue.id}`.pipe(
-          Effect.orDie,
-        );
+        yield* issueBoard(woNo, pallet.id, take, when);
       }
       left -= take;
     }
   });
 
   let consumedMonth = start.slice(0, 7);
-  const monthlyConsumption = Effect.fn("seed.monthlyConsumption")(function* (day: string) {
+  const monthlyConsumption = Effect.fn("seed.monthlyConsumption")(function* (
+    day: string,
+    rng: Random,
+  ) {
     while (consumedMonth < day.slice(0, 7)) {
       const monthEnd = weekdayOnOrBefore(addDays(`${consumedMonth}-28`, 0));
       const factor = SEASON[Number(consumedMonth.slice(5, 7))]!;
       for (const sundry of sundryParts) {
-        yield* flushReceipts(monthEnd);
-        const use = Math.round(sundry.sundry.monthlyUse * factor * random.between(0.85, 1.15));
+        yield* flushSundries(monthEnd, rng);
+        const use = Math.round(sundry.sundry.monthlyUse * factor * rng.between(0.85, 1.15));
         yield* consume(sundry.partId, use, at(monthEnd, 16), null);
-        yield* reorderSundry(sundry, monthEnd);
+        yield* reorderSundry(sundry, monthEnd, rng);
       }
       const next = new Date(`${consumedMonth}-01T00:00:00Z`);
       next.setUTCMonth(next.getUTCMonth() + 1);
@@ -1066,9 +1131,15 @@ export const loadSeed = Effect.gen(function* () {
     return part.id;
   });
 
+  /** The day a job run between `from` and `to` starts (and takes its board). */
+  const jobStart = (from: string, to: string) =>
+    earlierDay(weekdayOnOrAfter(from), weekdayOnOrBefore(to < from ? from : to));
+
   /**
    * Book every operation of a job between `from` and `to`, then complete it and book it to
-   * stock. Returns the quantity booked to stock (the order quantity plus any overs).
+   * stock. Returns the quantity booked to stock (the order quantity plus any overs). A sales
+   * order loading alongside others passes its own `rng`, and the stock board `boardIssues`
+   * worked out for it in advance (see the replenishment plan below).
    */
   const runJob = Effect.fn("seed.runJob")(function* (
     woNo: number,
@@ -1076,13 +1147,26 @@ export const loadSeed = Effect.gen(function* () {
     quantity: number,
     from: string,
     to: string,
-    options: { readonly only?: "first"; readonly complete: boolean },
+    options: {
+      readonly only?: "first";
+      readonly complete: boolean;
+      readonly rng?: Random;
+      readonly boardIssues?: ReadonlyArray<{
+        readonly palletId: number;
+        readonly quantity: number;
+      }>;
+    },
   ) {
+    const rng = options.rng ?? random;
     const job = yield* client.getWorksOrder({ woNo });
     const machineOps = job.operations;
     const last = weekdayOnOrBefore(to < from ? from : to);
-    let day = earlierDay(weekdayOnOrAfter(from), last);
-    if (spec.stockBoard) {
+    let day = jobStart(from, to);
+    if (spec.stockBoard && options.boardIssues) {
+      for (const issue of options.boardIssues) {
+        yield* issueBoard(woNo, issue.palletId, issue.quantity, at(day, 6.5));
+      }
+    } else if (spec.stockBoard) {
       const board = boardParts[spec.stockBoard.index]!;
       yield* flushReceipts(day);
       const sheets = Math.ceil((quantity / spec.stockBoard.numberOut) * 1.04);
@@ -1099,33 +1183,35 @@ export const loadSeed = Effect.gen(function* () {
           quantityDelta: sheets,
           reasonText: `Board for job ${woNo}`,
         }),
+        (created) => byPallet(created.id),
       );
       yield* stamped(
         at(day, 6.5),
         client.issueMaterial({ woNo, palletId: pallet.id, quantity: sheets }),
+        () => sql.and([byPallet(pallet.id), byReference(`WO ${woNo} material issue`)]),
       );
     }
     const ops = options.only === "first" ? machineOps.slice(0, 1) : machineOps;
     for (const [i, op] of ops.entries()) {
       const partial = options.only === "first" && machineOps.length === 1;
-      const good = partial ? Math.round(quantity * random.between(0.4, 0.7)) : quantity;
-      const jam = random.chance(0.1);
+      const good = partial ? Math.round(quantity * rng.between(0.4, 0.7)) : quantity;
+      const jam = rng.chance(0.1);
       yield* client.bookProduction({
         operationId: op.id,
         goodQty: good,
-        scrapQty: Math.round(good * random.between(0.005, 0.03)),
+        scrapQty: Math.round(good * rng.between(0.005, 0.03)),
         // Hand work is booked by the crew on it, costed at the standard rate, without hours.
         ...(op.handWork
-          ? { crewSize: random.int(2, 4) }
+          ? { crewSize: rng.int(2, 4) }
           : {
-              setupHours: round2((op.setupMinutes / 60) * random.between(0.8, 1.3)),
-              runHours: round2((good / Math.max(1, op.runSpeed)) * random.between(0.95, 1.3)),
+              setupHours: round2((op.setupMinutes / 60) * rng.between(0.8, 1.3)),
+              runHours: round2((good / Math.max(1, op.runSpeed)) * rng.between(0.95, 1.3)),
               ...(jam
-                ? { downHours: round2(random.between(0.25, 1.5)), downtimeReasonCode: "MACHINE" }
+                ? { downHours: round2(rng.between(0.25, 1.5)), downtimeReasonCode: "MACHINE" }
                 : {}),
             }),
-        operatorCode: random.pick(OPERATORS),
-        bookedAt: ts(day, 7 + random.between(0, 8)),
+        operatorCode: rng.pick(OPERATORS),
+        bookedAt: ts(day, 7 + rng.between(0, 8)),
       });
       if (options.only === "first" && !partial) {
         yield* client.completeOperation({ operationId: op.id });
@@ -1136,25 +1222,29 @@ export const loadSeed = Effect.gen(function* () {
       }
     }
     if (options.only === "first") return 0;
-    const overs = random.chance(0.15) ? Math.round(quantity * random.between(0.01, 0.03)) : 0;
+    const overs = rng.chance(0.15) ? Math.round(quantity * rng.between(0.01, 0.03)) : 0;
     const total = quantity + overs;
     const palletSize = Math.max(spec.palletQty, Math.ceil(total / 8));
     const pallets: Array<{ quantity: number; palletTypeCode: string }> = [];
     for (let left = total; left > 0; left -= palletSize) {
       pallets.push({ quantity: Math.min(palletSize, left), palletTypeCode: "STD" });
     }
-    const bookedAt = ts(day, 15 + random.between(0, 1.5));
+    const bookedAt = ts(day, 15 + rng.between(0, 1.5));
     // Usually booking the last operation completed it already; before the stock is booked,
     // completing leaves the order line open for despatch.
     if (options.complete) yield* client.completeWorksOrder({ woNo });
     yield* stamped(
       bookedAt,
       client.bookToStock({ woNo, quantity: total, pallets, receivedAt: bookedAt }),
+      () => byReference(`WO ${woNo} %`),
     );
     return total;
   });
 
-  /** Plan a job's machine operations on consecutive working days from `from`. */
+  /**
+   * A job's machine operations on consecutive working days from `from`. Planned once every
+   * order has loaded, in plan order, so each machine's running order is the same every run.
+   */
   const planJob = Effect.fn("seed.planJob")(function* (
     woNo: number,
     from: string,
@@ -1163,39 +1253,260 @@ export const loadSeed = Effect.gen(function* () {
     const job = yield* client.getWorksOrder({ woNo });
     const machineOps = job.operations.filter((op) => op.completedAt === null);
     let day = weekdayOnOrAfter(from);
+    const planned: Array<{ operationId: number; machineCode: string; plannedOn: string }> = [];
     for (const [i, op] of machineOps.entries()) {
       if (skipFirst && i === 0 && op.bookedQty > 0) {
         // A part-run operation carries on today.
-        yield* client.planOperation({
+        planned.push({
           operationId: op.id,
-          plannedOn: iso(weekdayOnOrAfter(today)),
-          sequenceOnDay: nextSlot(op.machineCode, weekdayOnOrAfter(today)),
-          pushLater: false,
+          machineCode: op.machineCode,
+          plannedOn: weekdayOnOrAfter(today),
         });
         continue;
       }
-      yield* client.planOperation({
-        operationId: op.id,
-        plannedOn: iso(day),
-        sequenceOnDay: nextSlot(op.machineCode, day),
-        pushLater: false,
-      });
+      planned.push({ operationId: op.id, machineCode: op.machineCode, plannedOn: day });
       day = addWorkingDays(day, 1);
     }
+    return planned;
   });
+
+  // ---- sales orders: decided in plan order before any loads -----------------------------
+
+  // Sales orders load concurrently (see ORDER_CONCURRENCY), so everything they share is
+  // decided here first, in plan order: each order's random numbers, which order of a spec
+  // carries its tooling charges, the bought-in board parts, and the stock board each job
+  // takes from which pallet (with the replenishment POs and receipts that keeps up).
+  const orderRandoms = plan.map((_, i) => orderRandom(i));
+  const decided = plan.map((order, i) => {
+    const rng = orderRandoms[i]!;
+    return order.lines.map((line) => {
+      const firstOrder = !line.spec.ordered;
+      line.spec.ordered = true;
+      const open = order.fate === "open";
+      // Open orders: board bought for the job (cut from stock board otherwise), and work in
+      // the last few days.
+      const millBoard = open && !line.spec.stockBoard && rng.chance(0.55);
+      const runFrom = open
+        ? earlierDay(
+            laterDay(addWorkingDays(order.orderDate, 1), addWorkingDays(yesterday, -rng.int(0, 4))),
+            yesterday,
+          )
+        : "";
+      return {
+        firstOrder,
+        millBoard,
+        runFrom,
+        boardIssues: null as Array<{ palletRef: string; quantity: number }> | null,
+      };
+    });
+  });
+  // A bought-in board part takes its name from the first spec (in plan order) that uses it.
+  const boardPartSpecs = new Map<string, SpecInfo>();
+  for (const [i, order] of plan.entries()) {
+    if (order.fate === "cancelled") continue;
+    for (const [k, line] of order.lines.entries()) {
+      const { board } = line.spec;
+      const key = `${board.materialId}:${board.width16ths}x${board.length16ths}`;
+      if (line.spec.stockBoard || boardPartSpecs.has(key)) continue;
+      if (order.fate === "shipped" || order.state !== "open" || decided[i]![k]!.millBoard) {
+        boardPartSpecs.set(key, line.spec);
+      }
+    }
+  }
+  yield* Effect.forEach(boardPartSpecs.values(), jobBoardPart, {
+    concurrency: ORDER_CONCURRENCY,
+    discard: true,
+  });
+
+  // Stock board, run through the year in memory: each job's sheets off the oldest pallets,
+  // a reorder when free stock falls to the reorder level, received a few days later.
+  const stockRandom = makeRandom(20_261_212);
+  type StockStep =
+    | { readonly kind: "order"; readonly board: number; readonly day: string }
+    | {
+        readonly kind: "receive";
+        readonly board: number;
+        readonly order: number;
+        readonly receiveOn: string;
+        readonly quantity: number;
+        readonly adviceNo: number;
+        readonly pallets: ReadonlyArray<{ readonly ref: string; readonly quantity: number }>;
+      };
+  const stockSteps: Array<StockStep> = [];
+  const boardYear = boardParts.map((board, index) => ({
+    pallets: [{ ref: `opening ${index}`, quantity: openingQty(board) }],
+    pending: null as { order: number; quantity: number; receiveOn: string } | null,
+  }));
+  const yearReceive = (index: number) => {
+    const state = boardYear[index]!;
+    const pending = state.pending!;
+    const partial = pending.quantity >= 1000 && stockRandom.chance(0.12);
+    const quantity = partial ? roundUp(pending.quantity * 0.7, 50) : pending.quantity;
+    const pallets: Array<{ ref: string; quantity: number }> = [];
+    for (let left = quantity; left > 0; left -= 500) {
+      pallets.push({
+        ref: `receipt ${stockSteps.length} ${pallets.length}`,
+        quantity: Math.min(500, left),
+      });
+    }
+    stockSteps.push({
+      kind: "receive",
+      board: index,
+      order: pending.order,
+      receiveOn: pending.receiveOn,
+      quantity,
+      adviceNo: stockRandom.int(100000, 999999),
+      pallets,
+    });
+    state.pallets.push(...pallets.map((p) => ({ ...p })));
+    state.pending = partial
+      ? {
+          ...pending,
+          quantity: pending.quantity - quantity,
+          receiveOn: addWorkingDays(pending.receiveOn, stockRandom.int(2, 4)),
+        }
+      : null;
+  };
+  const yearFlush = (day: string) => {
+    for (const [index, state] of boardYear.entries()) {
+      while (state.pending && state.pending.receiveOn <= day && state.pending.receiveOn < today) {
+        yearReceive(index);
+      }
+    }
+  };
+  for (const [i, order] of plan.entries()) {
+    yearFlush(order.orderDate);
+    if (order.fate === "cancelled" || (order.fate === "open" && order.state === "open")) continue;
+    for (const [k, line] of order.lines.entries()) {
+      const stock = line.spec.stockBoard;
+      if (!stock) continue;
+      const day =
+        order.fate === "shipped"
+          ? jobStart(addWorkingDays(order.orderDate, 2), addWorkingDays(order.shipDate, -1))
+          : jobStart(decided[i]![k]!.runFrom, yesterday);
+      yearFlush(day);
+      const state = boardYear[stock.index]!;
+      const issues: Array<{ palletRef: string; quantity: number }> = [];
+      let left = Math.ceil((line.quantity / stock.numberOut) * 1.04);
+      for (const pallet of state.pallets) {
+        if (left <= 0) break;
+        const take = Math.min(left, pallet.quantity);
+        if (take <= 0) continue;
+        issues.push({ palletRef: pallet.ref, quantity: take });
+        pallet.quantity -= take;
+        left -= take;
+      }
+      decided[i]![k]!.boardIssues = issues;
+      const board = boardParts[stock.index]!;
+      const free = state.pallets.reduce((sum, p) => sum + p.quantity, 0);
+      if (!state.pending && free <= board.reorderLevel) {
+        stockSteps.push({ kind: "order", board: stock.index, day });
+        state.pending = {
+          order: stockSteps.length - 1,
+          quantity: board.reorderQty,
+          receiveOn: addWorkingDays(day, stockRandom.int(4, 7)),
+        };
+      }
+    }
+  }
+  yearFlush(yesterday);
+
+  // The year's stock board POs and receipts go in before the orders that use them.
+  const boardOrders = new Map<number, { poNo: number; lineId: number }>();
+  const takeStep = Effect.fn("seed.takeStep")(function* (n: number) {
+    const step = stockSteps[n]!;
+    const board = boardParts[step.board]!;
+    if (step.kind === "order") {
+      const po = yield* client.createPurchaseOrder(boardReorder(board, step.day));
+      boardOrders.set(n, { poNo: po.poNo, lineId: po.lines[0]!.id });
+      return;
+    }
+    const po = boardOrders.get(step.order)!;
+    yield* stamped(
+      at(step.receiveOn, 9.5),
+      client.receiveGoods({
+        poNo: po.poNo,
+        receivedOn: iso(step.receiveOn),
+        supplierAdviceNo: `ADV-${step.adviceNo}`,
+        lines: [
+          {
+            poLineId: po.lineId,
+            quantity: step.quantity,
+            pallets: step.pallets.map((p) => ({ quantity: p.quantity })),
+          },
+        ],
+      }),
+      () => byReference(`% / PO ${po.poNo}`),
+    );
+    const received = yield* sql`
+      SELECT id, quantity::float8 AS quantity FROM pallets
+      WHERE part_id = ${board.partId} ORDER BY id DESC LIMIT ${step.pallets.length}
+    `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
+    for (const [k, pallet] of [...received].reverse().entries()) {
+      boardPallets.set(step.pallets[k]!.ref, pallet.id);
+    }
+  });
+  // Each board's steps in order; the boards alongside each other.
+  yield* Effect.forEach(
+    boardParts.keys(),
+    (index) =>
+      Effect.forEach(
+        [...stockSteps.keys()].filter((n) => stockSteps[n]!.board === index),
+        takeStep,
+        { discard: true },
+      ),
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
+  for (const [index, board] of boardParts.entries()) {
+    const pending = boardYear[index]!.pending;
+    board.pending = pending && {
+      ...boardOrders.get(pending.order)!,
+      quantity: pending.quantity,
+      receiveOn: pending.receiveOn,
+    };
+  }
 
   // ---- sales orders ------------------------------------------------------------------
 
   yield* Effect.log("Sales orders, production, despatches and invoices");
+  // Up to ORDER_CONCURRENCY orders load at once. Orders for the same spec despatch in plan
+  // order, since a despatch can take the spec's free stock when its job's stock falls short.
+  const lanes = yield* Semaphore.make(ORDER_CONCURRENCY);
+  const loaded = yield* Effect.forEach(plan, () => Deferred.make<void>());
+  const lastOfSpec = new Map<number, number>();
+  const waitsFor = plan.map((order, i) => {
+    const earlier = new Set<number>();
+    for (const line of order.lines) {
+      const j = lastOfSpec.get(line.spec.specNo);
+      if (j !== undefined) earlier.add(j);
+      lastOfSpec.set(line.spec.specNo, i);
+    }
+    return [...earlier];
+  });
+  const jobPlans: Array<{
+    readonly order: number;
+    readonly line: number;
+    readonly operations: ReadonlyArray<{
+      readonly operationId: number;
+      readonly machineCode: string;
+      readonly plannedOn: string;
+    }>;
+  }> = [];
   let processed = 0;
-  for (const order of plan) {
-    yield* monthlyConsumption(order.orderDate);
-    yield* flushReceipts(order.orderDate);
+
+  const loadOrder = Effect.fn("seed.loadOrder")(function* (order: PlannedOrder, index: number) {
+    const rng = orderRandoms[index]!;
+    const lineDecisions = decided[index]!;
+    const boardIssues = (k: number) =>
+      lineDecisions[k]!.boardIssues?.map((issue) => ({
+        palletId: boardPallets.get(issue.palletRef)!,
+        quantity: issue.quantity,
+      }));
     let orderNo: number | undefined;
     let deliveryAddressId: number | null = null;
     const placed: Array<{ spec: SpecInfo; quantity: number; lineId: number; woNo: number }> = [];
     const charges: Array<{ description: string; value: number }> = [];
-    for (const line of order.lines) {
+    for (const [k, line] of order.lines.entries()) {
       const created = yield* client.createOrderFromSpec({
         specNo: line.spec.specNo,
         quantity: line.quantity,
@@ -1211,66 +1522,84 @@ export const loadSeed = Effect.gen(function* () {
         lineId: created.line.id,
         woNo: created.line.worksOrderNo!,
       });
-      if (!line.spec.ordered) {
+      if (lineDecisions[k]!.firstOrder) {
         if (line.spec.dieCut) {
           charges.push({
             description: `Cutting die ${line.spec.dieRef}`,
-            value: random.int(35, 95) * 10,
+            value: rng.int(35, 95) * 10,
           });
         }
         if (line.spec.colours > 0) {
           charges.push({
             description: "Print plates",
-            value: line.spec.colours * 140 + random.int(0, 8) * 10,
+            value: line.spec.colours * 140 + rng.int(0, 8) * 10,
           });
         }
-        line.spec.ordered = true;
       }
     }
-    if (random.chance(0.1) && order.customer.delivery === "CARRIER") {
+    if (rng.chance(0.1) && order.customer.delivery === "CARRIER") {
       charges.push({
         description: `Freight, zone ${order.customer.zone.slice(1)}`,
-        value: random.int(9, 30) * 5,
+        value: rng.int(9, 30) * 5,
       });
     }
     if (charges.length > 0) yield* client.setOrderCharges({ orderNo: orderNo!, charges });
 
     if (order.fate === "cancelled") {
       for (const line of placed) yield* client.cancelOrderLine({ lineId: line.lineId });
-      continue;
+      return;
     }
 
     // Goods for a named delivery address sometimes ship on a blind note (no RL name on it).
-    const blind = deliveryAddressId !== null && random.chance(0.35);
+    const blind = deliveryAddressId !== null && rng.chance(0.35);
+    // Before the first despatch, wait for earlier orders of the same specs to finish, giving
+    // up this order's place meanwhile.
+    let waited = false;
+    const afterEarlierOrders = Effect.suspend(() => {
+      if (waited || waitsFor[index]!.length === 0) return Effect.void;
+      waited = true;
+      return lanes
+        .release(1)
+        .pipe(
+          Effect.andThen(
+            Effect.forEach(waitsFor[index]!, (j) => Deferred.await(loaded[j]!), { discard: true }),
+          ),
+          Effect.ensuring(lanes.take(1)),
+        );
+    });
     const despatch = (
       day: string,
       lines: ReadonlyArray<{ lineId: number; quantity: number; completeLine?: boolean }>,
     ) =>
-      stamped(
-        at(day, 13.5),
-        client.createDespatch({
-          customerCode: order.customer.code,
-          ...(deliveryAddressId === null ? {} : { deliveryAddressId }),
-          ...(blind ? { blind: true } : {}),
-          despatchDate: iso(day),
-          haulier:
-            order.customer.delivery === "PICKUP"
-              ? "Customer pickup"
-              : order.customer.delivery === "OWN"
-                ? HAULIERS[0]!
-                : random.pick(HAULIERS.slice(1)),
-          lines: lines.map((l) => ({
-            salesOrderLineId: l.lineId,
-            quantity: l.quantity,
-            ...(l.completeLine ? { completeLine: true } : {}),
-          })),
-        }),
+      Effect.andThen(
+        afterEarlierOrders,
+        stamped(
+          at(day, 13.5),
+          client.createDespatch({
+            customerCode: order.customer.code,
+            ...(deliveryAddressId === null ? {} : { deliveryAddressId }),
+            ...(blind ? { blind: true } : {}),
+            despatchDate: iso(day),
+            haulier:
+              order.customer.delivery === "PICKUP"
+                ? "Customer pickup"
+                : order.customer.delivery === "OWN"
+                  ? HAULIERS[0]!
+                  : rng.pick(HAULIERS.slice(1)),
+            lines: lines.map((l) => ({
+              salesOrderLineId: l.lineId,
+              quantity: l.quantity,
+              ...(l.completeLine ? { completeLine: true } : {}),
+            })),
+          }),
+          (note) => byReference(`Despatch ${note.despatchNo}`),
+        ),
       );
 
     if (order.fate === "shipped") {
       const productionEnd = addWorkingDays(order.shipDate, -1);
       const made = new Map<number, number>();
-      for (const line of placed) {
+      for (const [k, line] of placed.entries()) {
         yield* client.markJobSheetPrinted({ woNo: line.woNo });
         const total = yield* runJob(
           line.woNo,
@@ -1280,6 +1609,8 @@ export const loadSeed = Effect.gen(function* () {
           productionEnd,
           {
             complete: true,
+            rng,
+            ...(line.spec.stockBoard ? { boardIssues: boardIssues(k)! } : {}),
           },
         );
         made.set(line.lineId, total);
@@ -1303,11 +1634,11 @@ export const loadSeed = Effect.gen(function* () {
           order.shipDate,
           placed.map((l) => {
             const total = made.get(l.lineId) ?? l.quantity;
-            if (total > l.quantity && random.chance(0.6)) {
+            if (total > l.quantity && rng.chance(0.6)) {
               return { lineId: l.lineId, quantity: total };
             }
-            if (random.chance(0.06)) {
-              const short = Math.round(l.quantity * random.between(0.93, 0.98));
+            if (rng.chance(0.06)) {
+              const short = Math.round(l.quantity * rng.between(0.93, 0.98));
               return { lineId: l.lineId, quantity: short, completeLine: true };
             }
             return { lineId: l.lineId, quantity: l.quantity };
@@ -1316,10 +1647,11 @@ export const loadSeed = Effect.gen(function* () {
       }
     } else {
       // Open: a job not started, part-run, or finished and waiting to ship.
-      for (const line of placed) {
-        const printed = order.state !== "open" || random.chance(0.6);
+      for (const [k, line] of placed.entries()) {
+        const { millBoard, runFrom } = lineDecisions[k]!;
+        const printed = order.state !== "open" || rng.chance(0.6);
         if (printed) yield* client.markJobSheetPrinted({ woNo: line.woNo });
-        if (!line.spec.stockBoard && random.chance(0.55)) {
+        if (millBoard) {
           const partId = yield* jobBoardPart(line.spec);
           const sheets = roundUp(line.quantity * 1.05, 10);
           const ordered = weekdayOnOrAfter(addDays(order.orderDate, 1));
@@ -1345,66 +1677,114 @@ export const loadSeed = Effect.gen(function* () {
               client.receiveGoods({
                 poNo: po.poNo,
                 receivedOn: iso(receivedOn),
-                supplierAdviceNo: `ADV-${random.int(100000, 999999)}`,
+                supplierAdviceNo: `ADV-${rng.int(100000, 999999)}`,
                 lines: [{ poLineId: po.lines[0]!.id, quantity: sheets }],
               }),
+              () => byReference(`% / PO ${po.poNo}`),
             );
             const pallets = yield* sql`
               SELECT id, quantity::float8 AS quantity FROM pallets
               WHERE part_id = ${partId} AND works_order_no = ${line.woNo} AND quantity > 0
             `.pipe(Effect.flatMap(decodePallets), Effect.orDie);
             for (const pallet of pallets) {
-              const issue = yield* stamped(
-                at(receivedOn, 14),
-                client.issueMaterial({
-                  woNo: line.woNo,
-                  palletId: pallet.id,
-                  quantity: pallet.quantity,
-                }),
-              );
-              yield* sql`
-                UPDATE material_issues SET issued_at = ${at(receivedOn, 14)} WHERE id = ${issue.id}
-              `.pipe(Effect.orDie);
+              yield* issueBoard(line.woNo, pallet.id, pallet.quantity, at(receivedOn, 14));
             }
           }
         }
-        // Work on open orders happened in the last few days.
-        const runFrom = earlierDay(
-          laterDay(
-            addWorkingDays(order.orderDate, 1),
-            addWorkingDays(yesterday, -random.int(0, 4)),
-          ),
-          yesterday,
-        );
+        const stockIssues = line.spec.stockBoard ? { boardIssues: boardIssues(k)! } : {};
         if (order.state === "complete") {
           yield* runJob(line.woNo, line.spec, line.quantity, runFrom, yesterday, {
             complete: true,
+            rng,
+            ...stockIssues,
           });
         } else if (order.state === "in_progress") {
           yield* runJob(line.woNo, line.spec, line.quantity, runFrom, yesterday, {
             only: "first",
             complete: false,
+            rng,
+            ...stockIssues,
           });
-          yield* planJob(line.woNo, addWorkingDays(today, random.int(0, 2)), true);
+          jobPlans.push({
+            order: index,
+            line: k,
+            operations: yield* planJob(line.woNo, addWorkingDays(today, rng.int(0, 2)), true),
+          });
         } else {
           const latest = addWorkingDays(order.dueOn, -2);
           const earliest = weekdayOnOrAfter(today);
           const span = Math.max(0, Math.min(9, daysBetween(earliest, latest)));
-          yield* planJob(line.woNo, addDays(earliest, random.int(0, span)), false);
+          jobPlans.push({
+            order: index,
+            line: k,
+            operations: yield* planJob(line.woNo, addDays(earliest, rng.int(0, span)), false),
+          });
         }
       }
-      if (order.state === "complete" && order.dueOn < today && random.chance(0.3)) {
+      if (order.state === "complete" && order.dueOn < today && rng.chance(0.3)) {
         yield* despatch(
           yesterday,
           placed.map((l) => ({ lineId: l.lineId, quantity: Math.round(l.quantity * 0.6) })),
         );
       }
     }
-    processed++;
-    if (processed % 50 === 0) yield* Effect.log(`  ${processed} orders`);
+  });
+
+  // Sundries are used up month by month on their own, alongside the orders.
+  const sundryRandom = makeRandom(20_261_213);
+  yield* Effect.all(
+    [
+      monthlyConsumption(addDays(today, 1), sundryRandom).pipe(
+        Effect.andThen(flushSundries(yesterday, sundryRandom)),
+      ),
+      Effect.forEach(
+        plan,
+        (order, index) =>
+          Effect.gen(function* () {
+            yield* lanes.withPermits(1)(loadOrder(order, index));
+            yield* Deferred.succeed(loaded[index]!, undefined);
+            processed++;
+            if (processed % 50 === 0) yield* Effect.log(`  ${processed} orders`);
+          }),
+        { concurrency: "unbounded", discard: true },
+      ),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+
+  // Open jobs onto the machine schedule, in plan order.
+  jobPlans.sort((a, b) => a.order - b.order || a.line - b.line);
+  const byMachine = new Map<
+    string,
+    Array<{ operationId: number; plannedOn: string; sequenceOnDay: number }>
+  >();
+  for (const job of jobPlans) {
+    for (const op of job.operations) {
+      const calls = byMachine.get(op.machineCode) ?? [];
+      calls.push({
+        operationId: op.operationId,
+        plannedOn: op.plannedOn,
+        sequenceOnDay: nextSlot(op.machineCode, op.plannedOn),
+      });
+      byMachine.set(op.machineCode, calls);
+    }
   }
-  yield* monthlyConsumption(addDays(today, 1));
-  yield* flushReceipts(yesterday);
+  yield* Effect.forEach(
+    byMachine.values(),
+    (calls) =>
+      Effect.forEach(
+        calls,
+        (call) =>
+          client.planOperation({
+            operationId: call.operationId,
+            plannedOn: iso(call.plannedOn),
+            sequenceOnDay: call.sequenceOnDay,
+            pushLater: false,
+          }),
+        { discard: true },
+      ),
+    { concurrency: ORDER_CONCURRENCY, discard: true },
+  );
 
   // A short week in stores: a few items end below their minimum, with a reorder raised.
   const shortItems = [
@@ -1421,12 +1801,12 @@ export const loadSeed = Effect.gen(function* () {
     {
       partId: sundryParts[0]!.partId,
       minStock: sundryParts[0]!.sundry.minStock,
-      reorder: reorderSundry(sundryParts[0]!, yesterday),
+      reorder: reorderSundry(sundryParts[0]!, yesterday, random),
     },
     {
       partId: sundryParts[4]!.partId,
       minStock: sundryParts[4]!.sundry.minStock,
-      reorder: reorderSundry(sundryParts[4]!, yesterday),
+      reorder: reorderSundry(sundryParts[4]!, yesterday, random),
     },
   ];
   for (const item of shortItems) {
@@ -1481,10 +1861,11 @@ export const loadSeed = Effect.gen(function* () {
   });
   yield* advanceInvoices();
 
+  // Invoice numbers depend on which orders loaded first, so pick by date and account.
   const posted = yield* sql`
     SELECT invoice_no AS "invoiceNo", invoice_date::text AS "invoiceDate" FROM invoices
     WHERE customer_code IN ${codes} AND status = 'posted' AND type = 'invoice'
-    ORDER BY invoice_no
+    ORDER BY invoice_date, customer_code, goods_total, invoice_no
   `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
   const creditReasons = [
     "Damaged in transit: two pallets crushed",

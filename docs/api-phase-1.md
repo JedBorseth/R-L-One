@@ -192,9 +192,10 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 
 | RPC | What |
 | --- | --- |
-| `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status). |
+| `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status), jobs to book to stock, and a search; paged. |
+| `worksOrderCounts` | The Production list's figures: open, in progress, due this week, late, job sheets to print, jobs to book to stock. |
 | `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
-| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series. |
+| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series; its stock goes in at the spec's cost. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
@@ -208,7 +209,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
-| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
+| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. |
+| `reverseJobReceipt` | Take a stock receipt back off its pallets while they are untouched. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |

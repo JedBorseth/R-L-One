@@ -89,7 +89,10 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await expect(page.getByRole("row").filter({ hasText: `P${pallet.id}` })).toBeVisible();
 
   // Back on the stocktake: the variance, then post it.
-  await page.getByRole("link", { name: /^Stocktake \d+$/ }).click();
+  await page
+    .getByRole("link", { name: /^Stocktake \d+$/ })
+    .first()
+    .click();
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: partNo }).filter({ hasText: "-2" }),
