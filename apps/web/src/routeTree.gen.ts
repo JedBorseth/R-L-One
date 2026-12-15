@@ -13,6 +13,7 @@ import { Route as StaffRouteImport } from './routes/_staff'
 import { Route as RpcRouteImport } from './routes/rpc'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StaffIndexRouteImport } from './routes/_staff/index'
+import { Route as StaffSplatRouteImport } from './routes/_staff/$'
 import { Route as StaffBoardToOrderRouteImport } from './routes/_staff/board-to-order'
 import { Route as StaffBookingsRouteImport } from './routes/_staff/bookings'
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
@@ -122,6 +123,11 @@ const SignInRoute = SignInRouteImport.update({
 const StaffIndexRoute = StaffIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffSplatRoute = StaffSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffBoardToOrderRoute = StaffBoardToOrderRouteImport.update({
@@ -610,6 +616,7 @@ export interface FileRoutesByFullPath {
   '/': typeof StaffIndexRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/$': typeof StaffSplatRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/crm': typeof StaffCrmRoute
@@ -705,6 +712,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/$': typeof StaffSplatRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/crm': typeof StaffCrmRoute
@@ -803,6 +811,7 @@ export interface FileRoutesById {
   '/_staff': typeof StaffRouteWithChildren
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/_staff/$': typeof StaffSplatRoute
   '/_staff/board-to-order': typeof StaffBoardToOrderRoute
   '/_staff/bookings': typeof StaffBookingsRoute
   '/_staff/crm': typeof StaffCrmRoute
@@ -902,6 +911,7 @@ export interface FileRouteTypes {
     | '/'
     | '/rpc'
     | '/sign-in'
+    | '/$'
     | '/board-to-order'
     | '/bookings'
     | '/crm'
@@ -997,6 +1007,7 @@ export interface FileRouteTypes {
   to:
     | '/rpc'
     | '/sign-in'
+    | '/$'
     | '/board-to-order'
     | '/bookings'
     | '/crm'
@@ -1094,6 +1105,7 @@ export interface FileRouteTypes {
     | '/_staff'
     | '/rpc'
     | '/sign-in'
+    | '/_staff/$'
     | '/_staff/board-to-order'
     | '/_staff/bookings'
     | '/_staff/crm'
@@ -1225,6 +1237,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof StaffIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/$': {
+      id: '/_staff/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof StaffSplatRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/board-to-order': {
@@ -1868,6 +1887,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface StaffRouteChildren {
+  StaffSplatRoute: typeof StaffSplatRoute
   StaffBoardToOrderRoute: typeof StaffBoardToOrderRoute
   StaffBookingsRoute: typeof StaffBookingsRoute
   StaffCrmRoute: typeof StaffCrmRoute
@@ -1960,6 +1980,7 @@ interface StaffRouteChildren {
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
+  StaffSplatRoute: StaffSplatRoute,
   StaffBoardToOrderRoute: StaffBoardToOrderRoute,
   StaffBookingsRoute: StaffBookingsRoute,
   StaffCrmRoute: StaffCrmRoute,

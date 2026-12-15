@@ -10,7 +10,7 @@ import {
   SearchIcon,
   SunIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -37,6 +37,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { setPreviewRole } from "@/lib/access";
 import { initials } from "@/lib/format";
@@ -62,6 +63,9 @@ export function AppSidebar({
   const { preference, setPreference } = useTheme();
   const displayName = name || email.split("@")[0] || email;
   const isAdmin = user.roles.includes("admin");
+  // On a phone the sidebar is a sheet over the page: close it once a screen is picked.
+  const { setOpenMobile } = useSidebar();
+  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
 
   return (
     <Sidebar variant="inset" collapsible="icon">

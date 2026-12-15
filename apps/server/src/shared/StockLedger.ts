@@ -26,7 +26,9 @@ export type OutboundType =
   | "adjustment"
   | "transfer_out"
   | "supplier_return"
-  | "stocktake";
+  | "stocktake"
+  /** A job receipt reversed: its stock taken back off the pallets it made. */
+  | "production_receipt";
 
 export interface MovementNote {
   /** Free text shown in the stock audit, e.g. "GRN 12 / PO 70001" or "Despatch 500004". */
