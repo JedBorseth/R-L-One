@@ -488,7 +488,7 @@ its board and mark its steps.
 
 Why: the sleeve is scored where the box is so the laminated blank still folds as a box; any
 size kept apart from the outer's, or worked out with an allowance, can drift from it, and a
-sleeve 1/8" off does not line up. Migration `20261224020000_laminated_inner_sleeve.sql`;
+sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_sleeve.sql`;
 `Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Invoices print each tax on its own line
