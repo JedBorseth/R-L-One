@@ -47,8 +47,15 @@ const toPct = (fraction: number) => round(fraction * 100, 4);
  * What every quote type shares (docs/quoting.md, "Rates and settings"): benefits on wages,
  * exchange rate, margins and allowances, validity and terms, and who approves quotes.
  * `value` is the saved settings merged over the defaults; the card keeps its own draft.
+ * `readOnly` shows them without the save buttons, every field disabled.
  */
-export function QuotingSettingsCard({ value }: { readonly value: QuotingSettingsValue }) {
+export function QuotingSettingsCard({
+  value,
+  readOnly = false,
+}: {
+  readonly value: QuotingSettingsValue;
+  readonly readOnly?: boolean;
+}) {
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const save = useAtomSet(updateQuotingSettingsMutation, { mode: "promiseExit" });
@@ -85,195 +92,199 @@ export function QuotingSettingsCard({ value }: { readonly value: QuotingSettings
       title="Quoting settings"
       description="Shared by every quote type. New prices use them as soon as they are saved."
       action={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!dirty || saving}
-            onClick={() => setDraft(value)}
-          >
-            <RotateCcwIcon />
-            Discard
-          </Button>
-          <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
-            <SaveIcon />
-            {saving ? "Saving…" : "Save settings"}
-          </Button>
-        </div>
+        !readOnly && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!dirty || saving}
+              onClick={() => setDraft(value)}
+            >
+              <RotateCcwIcon />
+              Discard
+            </Button>
+            <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
+              <SaveIcon />
+              {saving ? "Saving…" : "Save settings"}
+            </Button>
+          </div>
+        )
       }
       contentClassName="grid gap-4 lg:grid-cols-2"
     >
-      <QuoteSection
-        title="Benefits on wages"
-        hint={`Total ${round(benefitsTotal(draft) * 100, 2)}%`}
-      >
-        <FieldGrid cols={3}>
-          {(Object.keys(BENEFIT_LABELS) as Array<keyof Benefits>).map((key) => (
+      <fieldset disabled={readOnly} className="contents">
+        <QuoteSection
+          title="Benefits on wages"
+          hint={`Total ${round(benefitsTotal(draft) * 100, 2)}%`}
+        >
+          <FieldGrid cols={3}>
+            {(Object.keys(BENEFIT_LABELS) as Array<keyof Benefits>).map((key) => (
+              <NumberInput
+                key={key}
+                label={BENEFIT_LABELS[key]}
+                value={toPct(draft.benefits[key])}
+                onChange={(v) => setBenefit(key, v)}
+                suffix="%"
+                min={0}
+              />
+            ))}
+          </FieldGrid>
+          <QuoteHint>Added to every wage rate to give the burdened labour cost per hour.</QuoteHint>
+        </QuoteSection>
+
+        <QuoteSection title="Currency and costing">
+          <FieldGrid cols={2}>
             <NumberInput
-              key={key}
-              label={BENEFIT_LABELS[key]}
-              value={toPct(draft.benefits[key])}
-              onChange={(v) => setBenefit(key, v)}
+              label="FX US$ → CA$"
+              hint="CA$ per US$ when buying from a US$ price book"
+              value={draft.fxUSDCAD}
+              onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
+            />
+            <NumberInput
+              label="US$ selling divisor"
+              hint="CA$ price ÷ this = the US$ price on a quote"
+              value={draft.usdSell}
+              onChange={(v) => v !== null && v > 0 && set("usdSell", v)}
+            />
+            <NumberInput
+              label="Overhead"
+              hint="On labour, custom quotes"
+              value={draft.overheadPct}
+              onChange={(v) => set("overheadPct", v ?? 0)}
+              suffix="%"
+            />
+            <NumberInput
+              label="Overs"
+              hint="Extra sheets for set-up and spoilage"
+              value={draft.oversPct}
+              onChange={(v) => set("oversPct", v ?? 0)}
               suffix="%"
               min={0}
             />
-          ))}
-        </FieldGrid>
-        <QuoteHint>Added to every wage rate to give the burdened labour cost per hour.</QuoteHint>
-      </QuoteSection>
-
-      <QuoteSection title="Currency and costing">
-        <FieldGrid cols={2}>
-          <NumberInput
-            label="FX US$ → CA$"
-            hint="CA$ per US$ when buying from a US$ price book"
-            value={draft.fxUSDCAD}
-            onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
-          />
-          <NumberInput
-            label="US$ selling divisor"
-            hint="CA$ price ÷ this = the US$ price on a quote"
-            value={draft.usdSell}
-            onChange={(v) => v !== null && v > 0 && set("usdSell", v)}
-          />
-          <NumberInput
-            label="Overhead"
-            hint="On labour, custom quotes"
-            value={draft.overheadPct}
-            onChange={(v) => set("overheadPct", v ?? 0)}
-            suffix="%"
-          />
-          <NumberInput
-            label="Overs"
-            hint="Extra sheets for set-up and spoilage"
-            value={draft.oversPct}
-            onChange={(v) => set("oversPct", v ?? 0)}
-            suffix="%"
-            min={0}
-          />
-          <NumberInput
-            label="Near break"
-            hint="Offer a quantity within this % of a cheaper board tier"
-            value={draft.nearBreakPct}
-            onChange={(v) => set("nearBreakPct", v ?? 0)}
-            suffix="%"
-            min={0}
-          />
-        </FieldGrid>
-      </QuoteSection>
-
-      <QuoteSection title="Customer's quote">
-        <FieldGrid cols={2}>
-          <NumberInput
-            label="Valid for"
-            value={draft.defaultValidDays}
-            onChange={(v) => v !== null && v >= 1 && set("defaultValidDays", Math.round(v))}
-            suffix="days"
-            min={1}
-          />
-          <NumberInput
-            label="Lead time"
-            value={draft.leadTimeDays}
-            onChange={(v) => v !== null && v >= 1 && set("leadTimeDays", Math.round(v))}
-            suffix="days"
-            min={1}
-          />
-          <NumberInput
-            label="Over or under"
-            hint="Quantities may run this much over or under an order (on acknowledgements)"
-            value={draft.overUnderPct}
-            onChange={(v) => set("overUnderPct", v ?? 0)}
-            suffix="%"
-            min={0}
-          />
-          <NumberInput
-            label="Minimum order value"
-            hint="Each quantity break is billed at least this (0 = no minimum)"
-            value={draft.minBreakValue}
-            onChange={(v) => set("minBreakValue", v ?? 0)}
-            prefix="$"
-            min={0}
-          />
-        </FieldGrid>
-        <LabelledField label="Terms printed on the quote">
-          {(id) => (
-            <Textarea
-              id={id}
-              value={draft.terms}
-              onChange={(e) => set("terms", e.target.value)}
-              rows={4}
-              className="text-sm"
+            <NumberInput
+              label="Near break"
+              hint="Offer a quantity within this % of a cheaper board tier"
+              value={draft.nearBreakPct}
+              onChange={(v) => set("nearBreakPct", v ?? 0)}
+              suffix="%"
+              min={0}
             />
-          )}
-        </LabelledField>
-      </QuoteSection>
+          </FieldGrid>
+        </QuoteSection>
 
-      <QuoteSection title="Follow-up">
-        <FieldGrid cols={2}>
-          <NumberInput
-            label="Follow up after"
-            hint={
-              draft.followUpDays > 0
-                ? "Working days (Mon-Fri) after a quote is sent"
-                : "0 = no follow-up task"
-            }
-            value={draft.followUpDays}
-            onChange={(v) => set("followUpDays", Math.max(0, Math.round(v ?? 0)))}
-            suffix="days"
-            min={0}
-          />
-          <FollowUpTaskType
-            value={draft.followUpTaskType}
-            onChange={(v) => set("followUpTaskType", v)}
-          />
-        </FieldGrid>
-        <QuoteHint>
-          Sending a quote raises a CRM task for its author to chase it. A resend or a requote keeps
-          the one task; winning or losing the quote completes it.
-        </QuoteHint>
-      </QuoteSection>
+        <QuoteSection title="Customer's quote">
+          <FieldGrid cols={2}>
+            <NumberInput
+              label="Valid for"
+              value={draft.defaultValidDays}
+              onChange={(v) => v !== null && v >= 1 && set("defaultValidDays", Math.round(v))}
+              suffix="days"
+              min={1}
+            />
+            <NumberInput
+              label="Lead time"
+              value={draft.leadTimeDays}
+              onChange={(v) => v !== null && v >= 1 && set("leadTimeDays", Math.round(v))}
+              suffix="days"
+              min={1}
+            />
+            <NumberInput
+              label="Over or under"
+              hint="Quantities may run this much over or under an order (on acknowledgements)"
+              value={draft.overUnderPct}
+              onChange={(v) => set("overUnderPct", v ?? 0)}
+              suffix="%"
+              min={0}
+            />
+            <NumberInput
+              label="Minimum order value"
+              hint="Each quantity break is billed at least this (0 = no minimum)"
+              value={draft.minBreakValue}
+              onChange={(v) => set("minBreakValue", v ?? 0)}
+              prefix="$"
+              min={0}
+            />
+          </FieldGrid>
+          <LabelledField label="Terms printed on the quote">
+            {(id) => (
+              <Textarea
+                id={id}
+                value={draft.terms}
+                onChange={(e) => set("terms", e.target.value)}
+                rows={4}
+                className="text-sm"
+              />
+            )}
+          </LabelledField>
+        </QuoteSection>
 
-      <QuoteSection title="Approval">
-        <Segmented
-          label="Approval required"
-          value={draft.approval.required}
-          options={[
-            { value: "all", label: "Every quote" },
-            { value: "off", label: "Off" },
-          ]}
-          onChange={(v) => setApproval("required", v)}
-        />
-        <ApproversEditor
-          value={draft.approval.approvers}
-          onChange={(v) => setApproval("approvers", v)}
-        />
-        <FieldGrid cols={2}>
-          <NumberInput
-            label="Auto-approve under"
-            hint={
-              draft.approval.autoApproveUnder > 0
-                ? `Quotes whose largest break is under ${formatMoney(draft.approval.autoApproveUnder)} approve themselves`
-                : "0 = never"
-            }
-            value={draft.approval.autoApproveUnder}
-            onChange={(v) => setApproval("autoApproveUnder", Math.max(0, v ?? 0))}
-            prefix="$"
-            min={0}
+        <QuoteSection title="Follow-up">
+          <FieldGrid cols={2}>
+            <NumberInput
+              label="Follow up after"
+              hint={
+                draft.followUpDays > 0
+                  ? "Working days (Mon-Fri) after a quote is sent"
+                  : "0 = no follow-up task"
+              }
+              value={draft.followUpDays}
+              onChange={(v) => set("followUpDays", Math.max(0, Math.round(v ?? 0)))}
+              suffix="days"
+              min={0}
+            />
+            <FollowUpTaskType
+              value={draft.followUpTaskType}
+              onChange={(v) => set("followUpTaskType", v)}
+            />
+          </FieldGrid>
+          <QuoteHint>
+            Sending a quote raises a CRM task for its author to chase it. A resend or a requote
+            keeps the one task; winning or losing the quote completes it.
+          </QuoteHint>
+        </QuoteSection>
+
+        <QuoteSection title="Approval">
+          <Segmented
+            label="Approval required"
+            value={draft.approval.required}
+            options={[
+              { value: "all", label: "Every quote" },
+              { value: "off", label: "Off" },
+            ]}
+            onChange={(v) => setApproval("required", v)}
           />
-          <NumberInput
-            label="Minimum margin"
-            hint="Approvers are warned below this"
-            value={draft.approval.minMarginPct}
-            onChange={(v) => setApproval("minMarginPct", v ?? 0)}
-            suffix="%"
+          <ApproversEditor
+            value={draft.approval.approvers}
+            onChange={(v) => setApproval("approvers", v)}
           />
-        </FieldGrid>
-        <QuoteHint>
-          With approval on and at least one approver named, a quote needs approval before it is
-          sent, printed for the customer or converted, unless its author is an approver. With no
-          approvers named, nothing needs approval.
-        </QuoteHint>
-      </QuoteSection>
+          <FieldGrid cols={2}>
+            <NumberInput
+              label="Auto-approve under"
+              hint={
+                draft.approval.autoApproveUnder > 0
+                  ? `Quotes whose largest break is under ${formatMoney(draft.approval.autoApproveUnder)} approve themselves`
+                  : "0 = never"
+              }
+              value={draft.approval.autoApproveUnder}
+              onChange={(v) => setApproval("autoApproveUnder", Math.max(0, v ?? 0))}
+              prefix="$"
+              min={0}
+            />
+            <NumberInput
+              label="Minimum margin"
+              hint="Approvers are warned below this"
+              value={draft.approval.minMarginPct}
+              onChange={(v) => setApproval("minMarginPct", v ?? 0)}
+              suffix="%"
+            />
+          </FieldGrid>
+          <QuoteHint>
+            With approval on and at least one approver named, a quote needs approval before it is
+            sent, printed for the customer or converted, unless its author is an approver. With no
+            approvers named, nothing needs approval.
+          </QuoteHint>
+        </QuoteSection>
+      </fieldset>
     </Panel>
   );
 }

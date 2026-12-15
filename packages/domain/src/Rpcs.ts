@@ -1,3 +1,4 @@
+import { AccessRpcs } from "./Access.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
@@ -26,6 +27,7 @@ import { ToolingRpcs } from "./Tooling.ts";
  * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
  * `.middleware(Authentication)`; only groups meant for customers leave it off
  * (`OrderStatusRpcs`, the order-status links).
+ * RPC_PERMISSIONS (RpcPermissions.ts) names the permission each staff RPC needs.
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
   CustomerRpcs,
@@ -48,5 +50,6 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SummaryRpcs,
   StatusLinkRpcs,
   OrderStatusRpcs,
+  AccessRpcs,
   KitRpcs,
 );

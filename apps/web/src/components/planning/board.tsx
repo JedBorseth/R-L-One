@@ -38,13 +38,20 @@ import { BoardCard, CardDetails } from "./op-card";
 export interface BoardContextValue {
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
-  readonly onUnplan: (item: PlanItem) => void;
-  readonly onToggleLock: (item: PlanItem) => void;
+  /** Null when the user can't take an operation off the plan (`unplanOperation`). */
+  readonly onUnplan: ((item: PlanItem) => void) | null;
+  /** Null when the user can't lock a planned date (`planOperation`). */
+  readonly onToggleLock: ((item: PlanItem) => void) | null;
+  /** The user can drag operations to plan them (`moveOperation`). */
+  readonly canMove: boolean;
   /** This week's crew. */
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly crewBusy: boolean;
-  readonly onCrewChange: (machineCode: string, operatorCodes: ReadonlyArray<string>) => void;
+  /** Null when the user can't change a crew (`setMachineCrew`). */
+  readonly onCrewChange:
+    | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => void)
+    | null;
 }
 
 export const BoardContext = createContext<BoardContextValue | null>(null);
@@ -198,6 +205,7 @@ function BoardRowView({
   const check = dragged ? checkDrop(dragged, row, board.byCode) : null;
   const util = row.capacityHours > 0 ? row.plannedHours / row.capacityHours : 0;
   const crew = board.crew.filter((c) => c.machineCode === row.code);
+  const onCrewChange = board.onCrewChange;
   const crewDrop = useDroppable({
     id: `crew:${row.code}`,
     data: { kind: "crew", row: row.code } satisfies DropData,
@@ -251,7 +259,7 @@ function BoardRowView({
             week={board.crew}
             operators={board.operators}
             busy={board.crewBusy}
-            onChange={(codes) => board.onCrewChange(row.code, codes)}
+            onChange={onCrewChange && ((codes) => onCrewChange(row.code, codes))}
           />
         </div>
       </th>
@@ -351,6 +359,7 @@ function DraggableCard({
   const drag = useDraggable({
     id: `op:${item.operationId}`,
     data: { kind: "op", item } satisfies DragData,
+    disabled: !board.canMove,
   });
   const before = useDroppable({
     id: `before:${item.operationId}`,
@@ -360,7 +369,7 @@ function DraggableCard({
       day: day ?? "",
       operationId: item.operationId,
     } satisfies DropData,
-    disabled: day === null,
+    disabled: day === null || !board.canMove,
   });
   const dragging = drag.active !== null;
   const showLine = before.isOver && !drag.isDragging;
@@ -379,7 +388,8 @@ function DraggableCard({
             {...drag.attributes}
             aria-label={`Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`}
             className={cn(
-              "focus-visible:ring-ring/50 block w-full cursor-grab touch-none rounded-md text-left outline-none focus-visible:ring-[3px] active:cursor-grabbing",
+              "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
+              board.canMove && "cursor-grab touch-none active:cursor-grabbing",
               drag.isDragging && "opacity-35",
             )}
           >
@@ -401,7 +411,7 @@ function DraggableCard({
 }
 
 function CardMenu({ item }: { readonly item: PlanItem }) {
-  const board = useBoard();
+  const { onToggleLock, onUnplan } = useBoard();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -420,15 +430,21 @@ function CardMenu({ item }: { readonly item: PlanItem }) {
             Open job {item.woNo}
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => board.onToggleLock(item)}>
-          {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
-          {item.dateLocked ? "Unlock date" : "Lock date"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => board.onUnplan(item)}>
-          <InboxIcon />
-          Unschedule
-        </DropdownMenuItem>
+        {onToggleLock && (
+          <DropdownMenuItem onSelect={() => onToggleLock(item)}>
+            {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
+            {item.dateLocked ? "Unlock date" : "Lock date"}
+          </DropdownMenuItem>
+        )}
+        {onUnplan && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => onUnplan(item)}>
+              <InboxIcon />
+              Unschedule
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

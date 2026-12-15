@@ -154,14 +154,20 @@ const columns = helper.columns([
     cell: (info) => <span className="tabular">{formatInteger(info.getValue())}</span>,
     meta: { label: "Items", align: "right", cellClassName: "text-muted-foreground" },
   }),
-  helper.accessor((row) => row.goodsTotal - row.chargesTotal, {
-    id: "goodsOnly",
-    header: header("Goods excl. charges"),
-    cell: (info) => (
-      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
-    ),
-    meta: { label: "Goods (no charges)", align: "right", cellClassName: "text-muted-foreground" },
-  }),
+  helper.accessor(
+    (row) =>
+      row.goodsTotal === null || row.chargesTotal === null
+        ? null
+        : row.goodsTotal - row.chargesTotal,
+    {
+      id: "goodsOnly",
+      header: header("Goods excl. charges"),
+      cell: (info) => (
+        <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
+      ),
+      meta: { label: "Goods (no charges)", align: "right", cellClassName: "text-muted-foreground" },
+    },
+  ),
   helper.accessor("chargesTotal", {
     header: header("Charges"),
     cell: (info) => (
@@ -260,7 +266,16 @@ function InvoiceRefs({ invoice }: { readonly invoice: InvoiceSummary }) {
 
 const emptyRows: Array<InvoiceSummary> = [];
 
-export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined): InvoiceTable {
+export function useInvoiceTable(
+  data: ReadonlyArray<InvoiceSummary> | undefined,
+  options: {
+    /** The user sees selling values; without, the total column is hidden. */
+    readonly prices: boolean;
+    /** The user can issue or post, so rows can be picked for a batch. */
+    readonly selectable: boolean;
+  },
+): InvoiceTable {
+  const { prices, selectable } = options;
   const initialState = useMemo(
     () => ({
       pagination: { pageIndex: 0, pageSize: 25 },
@@ -274,8 +289,12 @@ export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined)
         itemCount: false,
         goodsOnly: false,
         chargesTotal: false,
+        total: prices,
+        select: selectable,
       },
     }),
+    // Initial state is read once by the table.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
   return useTable({
@@ -285,7 +304,7 @@ export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined)
     initialState,
     globalFilterFn: "includesString",
     getRowId: (row) => String(row.invoiceNo),
-    enableRowSelection: (row) => isActionable(row.original),
+    enableRowSelection: (row) => selectable && isActionable(row.original),
   });
 }
 
@@ -293,5 +312,10 @@ export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined)
 export const asDataTable = (table: InvoiceTable) =>
   table as unknown as DataTableInstance<InvoiceSummary>;
 
+/** The signed total of a batch; a dash when any total is hidden from the user. */
 export const formatBatchValue = (rows: ReadonlyArray<InvoiceSummary>) =>
-  formatMoney(rows.reduce((sum, r) => sum + (r.type === "credit_note" ? -r.total : r.total), 0));
+  formatMoney(
+    rows.some((r) => r.total === null)
+      ? null
+      : rows.reduce((sum, r) => sum + (r.type === "credit_note" ? -1 : 1) * (r.total ?? 0), 0),
+  );

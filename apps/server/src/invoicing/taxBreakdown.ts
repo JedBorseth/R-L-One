@@ -1,4 +1,4 @@
-import type { InvoiceLine, InvoiceTax, TaxCodeAttributes } from "@rl-one/domain";
+import type { InvoiceTax, TaxCodeAttributes } from "@rl-one/domain";
 
 /** A tax code as the breakdown needs it. */
 export interface TaxCodeInfo {
@@ -17,7 +17,12 @@ const cents = (n: number) => Math.round(n * 100);
  * of the lines they first appear on.
  */
 export const taxBreakdown = (
-  lines: ReadonlyArray<Pick<InvoiceLine, "taxCode" | "taxRatePct" | "goodsValue" | "taxValue">>,
+  lines: ReadonlyArray<{
+    readonly taxCode: string | null;
+    readonly taxRatePct: number;
+    readonly goodsValue: number;
+    readonly taxValue: number;
+  }>,
   codes: ReadonlyMap<string, TaxCodeInfo>,
 ): ReadonlyArray<InvoiceTax> => {
   const groups = new Map<

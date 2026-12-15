@@ -31,6 +31,7 @@ import { SpecPotentialValue } from "@/components/specs/spec-potential";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
 
@@ -104,6 +105,8 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const navigate = useNavigate({ from: Route.fullPath });
   const [minimums, setMinimums] = useState(false);
+  const { can, canCall } = useAccess();
+  const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
   const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
@@ -168,10 +171,14 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             </div>
           </Panel>
           <Panel
-            title="Price breaks"
-            description="The approved price at each quantity, from the latest costing"
+            title={can("prices.view") ? "Price breaks" : "Quantity breaks"}
+            description={
+              can("prices.view")
+                ? "The approved price at each quantity, from the latest costing"
+                : "The quantities this spec is priced at"
+            }
             action={
-              spec.qtyBreaks.length > 0 && !spec.archived ? (
+              spec.qtyBreaks.length > 0 && !spec.archived && canSetMinimums ? (
                 <Button variant="outline" size="sm" onClick={() => setMinimums(true)}>
                   Minimums
                 </Button>
@@ -179,14 +186,20 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             }
           >
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
-            <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
+            {canSetMinimums && (
+              <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
+            )}
           </Panel>
           <SpecKitPanel spec={spec} />
-          {spec.altRef.startsWith("Quote ") && <RollNeedsPanel source={{ specNo: spec.specNo }} />}
-          <OrderHistory specNo={spec.specNo} />
+          {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
+            <RollNeedsPanel source={{ specNo: spec.specNo }} />
+          )}
+          {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
         </div>
         <div className="min-w-0 space-y-6">
-          <SpecPotentialValue spec={spec} />
+          {can("prices.view") && (
+            <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
+          )}
           <Panel title="Route" description="How the job runs through the factory">
             <RouteSteps route={spec.route} />
           </Panel>
@@ -287,8 +300,10 @@ const historyColumns = lineHelper.columns([
   }),
 ]);
 
+/** Needs `orders.view`; values show with `prices.view`. */
 function OrderHistory({ specNo }: { readonly specNo: number }) {
   const navigate = useNavigate();
+  const showMoney = useAccess().can("prices.view");
   const result = useAtomValue(specOrderLinesQuery(specNo));
   const rows = AsyncResult.isSuccess(result)
     ? [...result.value].sort(
@@ -300,15 +315,18 @@ function OrderHistory({ specNo }: { readonly specNo: number }) {
     columns: historyColumns,
     pageSize: 10,
     getRowId: (l) => String(l.id),
+    initialState: { columnVisibility: { lineValue: showMoney } },
   });
-  const total = rows?.filter((l) => l.status !== "cancelled").reduce((s, l) => s + l.lineValue, 0);
+  const total = rows
+    ?.filter((l) => l.status !== "cancelled")
+    .reduce((s, l) => s + (l.lineValue ?? 0), 0);
 
   return (
     <Panel
       title="Order history"
       description={
         rows && rows.length > 0
-          ? `${rows.length} order line${rows.length === 1 ? "" : "s"} · ${formatMoneyCompact(total ?? 0)} ordered · last on ${formatDate(rows[0]?.orderDate)}`
+          ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
           : "Every order line placed for this spec"
       }
       contentClassName="space-y-4"

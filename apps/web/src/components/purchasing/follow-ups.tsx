@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { clearPurchaseFollowUpAtom, purchasingKey } from "@/rpc/purchasing";
@@ -81,6 +82,7 @@ export function FollowUpList({
   readonly empty?: string;
 }) {
   const [clearing, setClearing] = useState<PurchaseFollowUp | null>(null);
+  const canClear = useAccess().canCall("clearPurchaseFollowUp");
   if (followUps.length === 0) {
     return <p className="text-muted-foreground px-5 py-4 text-sm">{empty}</p>;
   }
@@ -146,7 +148,7 @@ export function FollowUpList({
                   </div>
                 )}
               </div>
-              {open && (
+              {open && canClear && (
                 <Button
                   size="sm"
                   variant="outline"

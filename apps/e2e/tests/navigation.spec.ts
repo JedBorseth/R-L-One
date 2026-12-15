@@ -60,6 +60,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/setup/quoting-rates", "Quoting rates"],
   ["/setup/machines", "Machines"],
   ["/setup/calendar", "Production calendar"],
+  ["/setup/users", "Users and roles"],
 ];
 
 /** Pages that moved: the old address lands on the new one. */

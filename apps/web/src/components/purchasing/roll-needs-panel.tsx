@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatInteger, todayIso } from "@/lib/format";
 import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
@@ -83,6 +84,7 @@ function RollNeedsView({
   readonly onBreak: (seq: number) => void;
 }) {
   const totalLbs = needs.rolls.reduce((s, r) => s + r.lbs, 0);
+  const canRaise = useAccess().canCall("raiseRollPurchaseOrder");
   return (
     <Panel
       title="Chipboard rolls to order"
@@ -153,7 +155,7 @@ function RollNeedsView({
           </tbody>
         </table>
       </div>
-      <RaiseRollPo source={source} needs={needs} totalLbs={totalLbs} />
+      {canRaise && <RaiseRollPo source={source} needs={needs} totalLbs={totalLbs} />}
     </Panel>
   );
 }

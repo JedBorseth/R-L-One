@@ -31,6 +31,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -84,8 +85,16 @@ export function OperationRoute({
 }) {
   const ops = [...job.operations].sort((a, b) => a.seq - b.seq);
   const today = todayIso();
-  const canBook = job.status === "open" || job.status === "in_progress";
-  const canEdit = isRouteEditable(job);
+  const { canCall } = useAccess();
+  const open = job.status === "open" || job.status === "in_progress";
+  const canBook = open && canCall("bookProduction");
+  const canIssue = open && canCall("issueMaterial");
+  const canBookToStock = job.status !== "cancelled" && canCall("bookToStock");
+  const canChangeMachine = canCall("updateJobOperation");
+  const canRemove = canCall("deleteJobOperation");
+  /** Suggested days are only offered to staff who can plan on them. */
+  const canPlan = open && canCall("acceptPlanSuggestions");
+  const canEdit = isRouteEditable(job) && (canChangeMachine || canRemove);
   const machinesResult = useAtomValue(machinesAtom);
   const machines: ReadonlyArray<Machine> = AsyncResult.isSuccess(machinesResult)
     ? machinesResult.value
@@ -100,12 +109,12 @@ export function OperationRoute({
       : { width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths };
   const suggestionsResult = useAtomValue(planSuggestionsQuery(job.woNo));
   const suggestions: ReadonlyArray<PlanSuggestion> =
-    canBook && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
+    canPlan && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
   const suggestionOf = new Map(suggestions.map((s) => [s.operationId, s]));
   return (
     <ol className="relative">
       {suggestions.length > 0 && <SuggestionsBar suggestions={suggestions} />}
-      <MaterialStep job={job} canIssue={canBook} onIssue={onIssue} />
+      <MaterialStep job={job} canIssue={canIssue} onIssue={onIssue} />
       {ops.map((op) => {
         const state = opState(op);
         const progress = op.plannedQty > 0 ? op.bookedQty / op.plannedQty : 0;
@@ -157,14 +166,18 @@ export function OperationRoute({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
-                          <ArrowRightLeftIcon />
-                          Change machine
-                        </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
-                          <Trash2Icon />
-                          Remove step
-                        </DropdownMenuItem>
+                        {canChangeMachine && (
+                          <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
+                            <ArrowRightLeftIcon />
+                            Change machine
+                          </DropdownMenuItem>
+                        )}
+                        {canRemove && (
+                          <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
+                            <Trash2Icon />
+                            Remove step
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
@@ -238,7 +251,7 @@ export function OperationRoute({
           </li>
         );
       })}
-      <StockStep job={job} canBook={job.status !== "cancelled"} onBookToStock={onBookToStock} />
+      <StockStep job={job} canBook={canBookToStock} onBookToStock={onBookToStock} />
     </ol>
   );
 }

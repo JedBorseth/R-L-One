@@ -9,6 +9,7 @@ import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { despatchAtom } from "@/rpc/despatch";
 
@@ -48,6 +49,7 @@ function DespatchNotePage() {
 }
 
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
+  const prices = useAccess().can("prices.view");
   const atom = despatchAtom(despatchNo);
   return (
     <QueryView
@@ -121,7 +123,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                       "—"
                     ),
                   ],
-                  ["Invoice total", money(d.invoiceTotal)],
+                  ...(prices ? [["Invoice total", money(d.invoiceTotal)] as const] : []),
                   ["Lines", d.lineCount],
                   ["Total quantity", qty(d.totalQuantity)],
                   ["Narrative", text(d.narrative)],

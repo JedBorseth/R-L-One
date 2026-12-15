@@ -10,7 +10,7 @@ import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
 import { monthOf, weekStart } from "../src/summaries/SummaryRepo.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * The summaries cover the whole database, and other tests, earlier runs (tests never clean
@@ -94,6 +94,21 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       expect(summary.open.count).toBeGreaterThanOrEqual(3);
       expect(summary.open.outstandingValue).toBeGreaterThanOrEqual(120 + 75 + 1);
       expect(summary.open.customers).toBeGreaterThanOrEqual(1);
+
+      // Without prices.view the counts stay and every value is zero.
+      const blind = yield* client
+        .orderBookSummary({ asOf: day(`${y}-03-10`), months: 3 })
+        .pipe(asRoles(["readonly"]));
+      expect(blind.months.map((m) => [m.orders, m.intakeValue])).toEqual([
+        [1, 0],
+        [0, 0],
+        [2, 0],
+      ]);
+      // Other tests open and close orders meanwhile, so only this test's own count.
+      expect(blind.open.count).toBeGreaterThanOrEqual(3);
+      expect(blind.open.outstandingValue).toBe(0);
+      expect(blind.overdueLines.value).toBe(0);
+      expect(blind.late.oldest.every((o) => o.outstandingValue === 0)).toBe(true);
       expect(summary.late.count).toBeGreaterThanOrEqual(1);
       expect(summary.late.oldest.length).toBeLessThanOrEqual(5);
       expect(summary.dueThisWeek).toBeGreaterThanOrEqual(1);
@@ -189,6 +204,14 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       );
       expect(summary.jobs.load[2]!.jobs).toBeGreaterThanOrEqual(1);
 
+      // Without prices.view the counts stay and every value is zero.
+      const blind = yield* client.dashboardSummary({ asOf }).pipe(asRoles(["readonly"]));
+      expect(blind.ordersTaken.month).toEqual({ from: `${y}-03-01`, count: 3, value: 0 });
+      expect(blind.lateLines.value).toBe(0);
+      expect(blind.lateLines.oldest.every((l) => l.outstandingValue === 0)).toBe(true);
+      expect(blind.openBook.value).toBe(0);
+      expect(blind.lateJobs.count).toBeGreaterThanOrEqual(1);
+
       // With nothing else open and late in the database, our line is the oldest.
       const [earlier] = yield* sql<{ n: number }>`
         SELECT count(*)::int AS n FROM sales_order_lines
@@ -269,6 +292,28 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         [`${y}-02-03`, "issued"],
       ]);
       expect(mine.some((r) => r.invoiceNo === march.invoiceNo)).toBe(true);
+
+      // Without prices.view the counts stay; money is zero or blank, top customers empty.
+      const blind = yield* client
+        .invoiceSummary({ asOf: day(`${y}-03-10`), months: 3, topCustomers: 5 })
+        .pipe(asRoles(["readonly"]));
+      expect(blind.months.every((m) => m.invoiced === 0 && m.credited === 0)).toBe(true);
+      expect(blind.thisMonthByType.map((t) => [t.count, t.goods, t.tax])).toEqual([
+        [1, 0, 0],
+        [1, 0, 0],
+      ]);
+      expect(blind.topCustomers).toEqual([]);
+      // Other tests issue and add documents meanwhile, so only this test's own three count.
+      expect(blind.toIssue.count).toBeGreaterThanOrEqual(3);
+      expect(blind.toIssue.total).toBe(0);
+      const blindRegister = yield* client
+        .invoiceRegister({ from: day(`${y}-01-01`) })
+        .pipe(asRoles(["readonly"]));
+      expect(
+        blindRegister
+          .filter((r) => r.customerCode === customerCode)
+          .every((r) => r.goodsTotal === null && r.total === null),
+      ).toBe(true);
     }),
   );
 });

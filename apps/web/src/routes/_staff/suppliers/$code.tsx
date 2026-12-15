@@ -32,6 +32,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatInteger,
@@ -112,6 +113,9 @@ function SupplierContent({ code }: { readonly code: string }) {
 }
 
 function SupplierView({ supplier }: { readonly supplier: Supplier }) {
+  const { can, canCall } = useAccess();
+  // Board prices are supplier prices: costs.
+  const showPrices = canCall("listSupplierMaterials") && can("costs.view");
   const [editing, setEditing] = useState(false);
   const orders = useAtomValue(supplierPurchaseOrdersAtom(supplier.code));
   const lines = useAtomValue(outstandingLinesAtom);
@@ -151,17 +155,24 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
                 </a>
               </Button>
             )}
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <PencilIcon />
-              Edit
-            </Button>
+            {canCall("updateSupplier") && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <PencilIcon />
+                Edit
+              </Button>
+            )}
           </>
         }
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-          <OrdersSummary orders={orders} lines={lines} currency={supplier.currencyCode} />
+          <OrdersSummary
+            orders={orders}
+            lines={lines}
+            currency={supplier.currencyCode}
+            showCosts={can("costs.view")}
+          />
           <Tabs defaultValue="orders" className="gap-4">
             <TabsList>
               <TabsTrigger value="orders">Purchase orders</TabsTrigger>
@@ -173,7 +184,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
                 Addresses
                 {addressCount !== undefined && <Count n={addressCount} />}
               </TabsTrigger>
-              <TabsTrigger value="prices">Board prices</TabsTrigger>
+              {showPrices && <TabsTrigger value="prices">Board prices</TabsTrigger>}
             </TabsList>
             <TabsContent value="orders">
               <OrdersPanel orders={orders} lines={lines} />
@@ -184,15 +195,19 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
             <TabsContent value="addresses">
               <AddressesPanel result={addresses} />
             </TabsContent>
-            <TabsContent value="prices">
-              <BoardPrices code={supplier.code} />
-            </TabsContent>
+            {showPrices && (
+              <TabsContent value="prices">
+                <BoardPrices code={supplier.code} />
+              </TabsContent>
+            )}
           </Tabs>
         </div>
         <DetailsPanel supplier={supplier} />
       </div>
 
-      <EditSupplierSheet supplier={supplier} open={editing} onOpenChange={setEditing} />
+      {canCall("updateSupplier") && (
+        <EditSupplierSheet supplier={supplier} open={editing} onOpenChange={setEditing} />
+      )}
     </Page>
   );
 }
@@ -211,30 +226,39 @@ function OrdersSummary({
   orders,
   lines,
   currency,
+  showCosts,
 }: {
   readonly orders: Loaded<ReadonlyArray<PurchaseOrderSummary>>;
   readonly lines: Loaded<ReadonlyArray<PurchaseOrderBookLine>>;
   readonly currency: string;
+  readonly showCosts: boolean;
 }) {
   if (!AsyncResult.isSuccess(orders) || !AsyncResult.isSuccess(lines)) {
     return <Skeleton className="h-[92px] rounded-xl" />;
   }
   const rows = buildPoRows(orders.value, lines.value);
   const open = rows.filter((r) => r.status === "open" || r.status === "part_received");
-  const onOrder = open.reduce((s, r) => s + r.outstandingValue, 0);
+  const onOrder = open.reduce((s, r) => s + (r.outstandingValue ?? 0), 0);
   const overdue = open.reduce((s, r) => s + r.overdueLines, 0);
   const lastOrder = orders.value.reduce<string | null>(
     (latest, o) => (!latest || o.orderDate > latest ? o.orderDate : latest),
     null,
   );
   return (
-    <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+    <section
+      className={cn(
+        "bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-x sm:divide-y-0",
+        showCosts ? "sm:grid-cols-4" : "sm:grid-cols-3",
+      )}
+    >
       <Metric label="Open POs" value={formatInteger(open.length)} />
-      <Metric
-        label="On order"
-        value={formatMoneyCompact(onOrder)}
-        hint={currency !== "CAD" ? currency : undefined}
-      />
+      {showCosts && (
+        <Metric
+          label="On order"
+          value={formatMoneyCompact(onOrder)}
+          hint={currency !== "CAD" ? currency : undefined}
+        />
+      )}
       <Metric
         label="Overdue lines"
         value={formatInteger(overdue)}
@@ -305,10 +329,11 @@ function OrdersTable({
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
 }) {
   const navigate = useNavigate();
+  const showCosts = useAccess().can("costs.view");
   const rows = useMemo(() => buildPoRows(orders, lines), [orders, lines]);
   const table = useDataTable({
     data: rows,
-    columns: poColumns,
+    columns: poColumns(showCosts),
     pageSize: 10,
     getRowId: (r) => String(r.poNo),
     initialState: {

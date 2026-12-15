@@ -19,7 +19,7 @@ export const operatorName = (op: ReferenceCode) => op.description.trim() || op.c
 
 /**
  * A machine's crew for the week in its row header: who is on it, against the crew the
- * machine needs, and a picker to change it.
+ * machine needs, and a picker to change it (none when `onChange` is null).
  */
 export function CrewSummary({
   machineCode,
@@ -37,7 +37,8 @@ export function CrewSummary({
   /** Every assignment of the week, to say who is on another machine. */
   readonly week: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
-  readonly onChange: (operatorCodes: ReadonlyArray<string>) => void;
+  /** Null when the user can't change the crew: the count shows without the picker. */
+  readonly onChange: ((operatorCodes: ReadonlyArray<string>) => void) | null;
   readonly busy: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,7 +52,11 @@ export function CrewSummary({
     elsewhere.set(a.operatorCode, list);
   }
 
+  const count =
+    crewNeeded > 0 ? `${crew.length}/${crewNeeded}` : crew.length === 0 ? "Crew" : crew.length;
+
   const toggle = (code: string) => {
+    if (onChange === null) return;
     const next = chosen.has(code)
       ? crew.map((c) => c.operatorCode).filter((c) => c !== code)
       : [...crew.map((c) => c.operatorCode), code];
@@ -84,70 +89,78 @@ export function CrewSummary({
           </Tooltip>
         );
       })}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Crew for ${machineCode}`}
-            disabled={busy}
-            className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-full border border-dashed px-1.5 text-[10.5px] font-medium transition-colors",
-              short
-                ? "border-critical/50 text-critical-ink hover:bg-critical-soft"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted",
-            )}
-          >
-            {crew.length === 0 ? (
-              <UserPlusIcon className="size-3" />
-            ) : (
-              <UsersIcon className="size-3" />
-            )}
-            {crewNeeded > 0
-              ? `${crew.length}/${crewNeeded}`
-              : crew.length === 0
-                ? "Crew"
-                : crew.length}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-0">
-          <Command>
-            <CommandInput placeholder="Find an operator…" />
-            <CommandList>
-              <CommandEmpty>No operators. Add them under Setup → Codes (operator).</CommandEmpty>
-              <CommandGroup
-                heading={`${machineCode} crew · needs ${crewNeeded || "no set number"}`}
-              >
-                {operators.map((op) => {
-                  const on = chosen.has(op.code);
-                  const also = elsewhere.get(op.code);
-                  return (
-                    <CommandItem
-                      key={op.code}
-                      value={`${op.code} ${operatorName(op)}`}
-                      onSelect={() => toggle(op.code)}
-                    >
-                      <span
-                        className={cn(
-                          "flex size-4 items-center justify-center rounded-sm border",
-                          on && "bg-primary text-primary-foreground border-primary",
-                        )}
+      {onChange === null ? (
+        <span
+          className={cn(
+            "inline-flex h-5 items-center gap-1 rounded-full px-1.5 text-[10.5px] font-medium",
+            short ? "text-critical-ink" : "text-muted-foreground",
+          )}
+        >
+          <UsersIcon className="size-3" />
+          {count}
+        </span>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Crew for ${machineCode}`}
+              disabled={busy}
+              className={cn(
+                "inline-flex h-5 items-center gap-1 rounded-full border border-dashed px-1.5 text-[10.5px] font-medium transition-colors",
+                short
+                  ? "border-critical/50 text-critical-ink hover:bg-critical-soft"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted",
+              )}
+            >
+              {crew.length === 0 ? (
+                <UserPlusIcon className="size-3" />
+              ) : (
+                <UsersIcon className="size-3" />
+              )}
+              {count}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64 p-0">
+            <Command>
+              <CommandInput placeholder="Find an operator…" />
+              <CommandList>
+                <CommandEmpty>No operators. Add them under Setup → Codes (operator).</CommandEmpty>
+                <CommandGroup
+                  heading={`${machineCode} crew · needs ${crewNeeded || "no set number"}`}
+                >
+                  {operators.map((op) => {
+                    const on = chosen.has(op.code);
+                    const also = elsewhere.get(op.code);
+                    return (
+                      <CommandItem
+                        key={op.code}
+                        value={`${op.code} ${operatorName(op)}`}
+                        onSelect={() => toggle(op.code)}
                       >
-                        {on && <CheckIcon className="size-3" />}
-                      </span>
-                      <span className="flex-1 truncate">{operatorName(op)}</span>
-                      {also && (
-                        <span className="text-muted-foreground text-[11px]">
-                          on {also.join(", ")}
+                        <span
+                          className={cn(
+                            "flex size-4 items-center justify-center rounded-sm border",
+                            on && "bg-primary text-primary-foreground border-primary",
+                          )}
+                        >
+                          {on && <CheckIcon className="size-3" />}
                         </span>
-                      )}
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
+                        <span className="flex-1 truncate">{operatorName(op)}</span>
+                        {also && (
+                          <span className="text-muted-foreground text-[11px]">
+                            on {also.join(", ")}
+                          </span>
+                        )}
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }

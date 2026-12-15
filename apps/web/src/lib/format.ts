@@ -37,8 +37,9 @@ const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
 
-/** $1,234.50 */
-export const formatMoney = (value: number) => currency.format(value);
+/** $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`). */
+export const formatMoney = (value: number | null | undefined) =>
+  value == null ? dash : currency.format(value);
 /** $1,235 */
 export const formatMoneyWhole = (value: number) => currencyWhole.format(value);
 /** $12.9K — tile values and axes that reach 10,000. */

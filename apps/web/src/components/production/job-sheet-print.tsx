@@ -27,12 +27,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
 import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/production";
 
 /**
  * The job sheet print page for one job (`/production/$woNo/print`) or several
  * (`/production/print?wos=…`, one page each). Printing records the print on every job not
- * printed before; a reprint keeps the first print's date.
+ * printed before, for users who may; a reprint keeps the first print's date.
  */
 
 export function BackToJob({ woNo }: { readonly woNo: number | null }) {
@@ -76,6 +77,7 @@ export function JobSheetsPrint({
   }, [key]);
   const results = useAtomValue(atom);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
+  const canMarkPrinted = useAccess().canCall("markJobSheetPrinted");
 
   const failed = results.find((r) => AsyncResult.isFailure(r.result));
   if (failed) {
@@ -99,7 +101,9 @@ export function JobSheetsPrint({
   const cancelled = sheets.filter((s) => s.status === "cancelled");
   const printable = sheets.filter((s) => s.status !== "cancelled");
 
+  /** Users who can't release jobs to the floor (`markJobSheetPrinted`) print without recording it. */
   const recordPrint = async () => {
+    if (!canMarkPrinted) return;
     const toMark = printable.filter((s) => s.jobSheetPrintedAt === null);
     const errors: Array<string> = [];
     for (const s of toMark) {

@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
 import { estimatingKey, materialsAtom, upsertSupplierMaterialAtom } from "@/rpc/estimating";
@@ -138,6 +139,9 @@ function SupplierPriceFormBody({
   const materials = AsyncResult.getOrElse(useAtomValue(materialsAtom({})), () => []);
   const currencies = AsyncResult.getOrElse(useAtomValue(currenciesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
+  // Transport and band prices are costs: hidden, and never sent (so they keep their saved
+  // values), without costs.view.
+  const seeCosts = useAccess().can("costs.view");
 
   const initialCurrency = price?.currencyCode ?? "CAD";
   const fixedSupplier = price?.supplierCode ?? supplierCode;
@@ -149,16 +153,17 @@ function SupplierPriceFormBody({
       supplierCode: fixedSupplier ?? "",
       supplierRef: price?.supplierRef ?? "",
       currencyCode: initialCurrency,
-      transportCost: price?.transportCost as number | undefined,
+      transportCost: price?.transportCost ?? undefined,
       active: price?.active ?? true,
-      bands: (price?.bands.map((b) => ({ toFt2: b.toFt2, pricePerMsf: b.pricePerMsf })) ?? [
-        { toFt2: undefined, pricePerMsf: undefined },
-      ]) as Array<BandValue>,
+      bands: (price?.bands.map((b) => ({
+        toFt2: b.toFt2,
+        pricePerMsf: b.pricePerMsf ?? undefined,
+      })) ?? [{ toFt2: undefined, pricePerMsf: undefined }]) as Array<BandValue>,
     },
     validators: { onChange: Schema.toStandardSchemaV1(SupplierPriceForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const checked = bandsToSave(value.bands);
+      const checked = seeCosts ? bandsToSave(value.bands) : { ok: true as const, bands: [] };
       if (!checked.ok) {
         setServerError(checked.message);
         return;
@@ -169,9 +174,8 @@ function SupplierPriceFormBody({
           supplierCode: value.supplierCode,
           supplierRef: value.supplierRef.trim(),
           ...(value.currencyCode !== initialCurrency ? { currencyCode: value.currencyCode } : {}),
-          transportCost: value.transportCost ?? 0,
+          ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
           active: value.active,
-          bands: checked.bands,
         },
         reactivityKeys: [estimatingKey],
       });
@@ -247,100 +251,104 @@ function SupplierPriceFormBody({
           <form.AppField name="currencyCode">
             {(f) => <f.SelectField label="Currency" options={currencyOptions} />}
           </form.AppField>
-          <form.AppField name="transportCost">
-            {(f) => <f.NumberField label="Transport cost" min={0} step="any" />}
-          </form.AppField>
+          {seeCosts && (
+            <form.AppField name="transportCost">
+              {(f) => <f.NumberField label="Transport cost" min={0} step="any" />}
+            </form.AppField>
+          )}
         </div>
 
-        <form.Field name="bands" mode="array">
-          {(bandsField) => {
-            const bands = bandsField.state.value;
-            return (
-              <fieldset className="grid gap-2">
-                <legend className="mb-2 text-sm font-medium">Price by order area</legend>
-                {bands.length > 0 && (
-                  <div className="text-muted-foreground grid grid-cols-[1fr_1fr_1fr_2rem] gap-2 text-xs">
-                    <span>From ft²</span>
-                    <span>Up to ft²</span>
-                    <span>Price / 1000 ft²</span>
-                    <span />
-                  </div>
-                )}
-                {bands.map((_, i) => (
-                  // Bands have no identity of their own: their position is what they are.
-                  <div key={i} className="grid grid-cols-[1fr_1fr_1fr_2rem] items-center gap-2">
-                    <span className="tabular text-muted-foreground px-3 text-sm">
-                      {formatNumber(bandFrom(bands, i))}
-                    </span>
-                    <form.Field name={`bands[${i}].toFt2`}>
-                      {(f) => (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          className="tabular"
-                          aria-label={`Band ${i + 1} up to ft²`}
-                          placeholder={i === bands.length - 1 ? "and above" : undefined}
-                          value={f.state.value ?? ""}
-                          onChange={(e) =>
-                            f.handleChange(
-                              e.target.value === "" ? undefined : e.target.valueAsNumber,
-                            )
-                          }
-                        />
-                      )}
-                    </form.Field>
-                    <form.Field name={`bands[${i}].pricePerMsf`}>
-                      {(f) => (
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          className="tabular"
-                          aria-label={`Band ${i + 1} price per 1000 ft²`}
-                          value={f.state.value ?? ""}
-                          onChange={(e) =>
-                            f.handleChange(
-                              e.target.value === "" ? undefined : e.target.valueAsNumber,
-                            )
-                          }
-                        />
-                      )}
-                    </form.Field>
+        {seeCosts && (
+          <form.Field name="bands" mode="array">
+            {(bandsField) => {
+              const bands = bandsField.state.value;
+              return (
+                <fieldset className="grid gap-2">
+                  <legend className="mb-2 text-sm font-medium">Price by order area</legend>
+                  {bands.length > 0 && (
+                    <div className="text-muted-foreground grid grid-cols-[1fr_1fr_1fr_2rem] gap-2 text-xs">
+                      <span>From ft²</span>
+                      <span>Up to ft²</span>
+                      <span>Price / 1000 ft²</span>
+                      <span />
+                    </div>
+                  )}
+                  {bands.map((_, i) => (
+                    // Bands have no identity of their own: their position is what they are.
+                    <div key={i} className="grid grid-cols-[1fr_1fr_1fr_2rem] items-center gap-2">
+                      <span className="tabular text-muted-foreground px-3 text-sm">
+                        {formatNumber(bandFrom(bands, i))}
+                      </span>
+                      <form.Field name={`bands[${i}].toFt2`}>
+                        {(f) => (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            className="tabular"
+                            aria-label={`Band ${i + 1} up to ft²`}
+                            placeholder={i === bands.length - 1 ? "and above" : undefined}
+                            value={f.state.value ?? ""}
+                            onChange={(e) =>
+                              f.handleChange(
+                                e.target.value === "" ? undefined : e.target.valueAsNumber,
+                              )
+                            }
+                          />
+                        )}
+                      </form.Field>
+                      <form.Field name={`bands[${i}].pricePerMsf`}>
+                        {(f) => (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            className="tabular"
+                            aria-label={`Band ${i + 1} price per 1000 ft²`}
+                            value={f.state.value ?? ""}
+                            onChange={(e) =>
+                              f.handleChange(
+                                e.target.value === "" ? undefined : e.target.valueAsNumber,
+                              )
+                            }
+                          />
+                        )}
+                      </form.Field>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove band ${i + 1}`}
+                        onClick={() => bandsField.removeValue(i)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </div>
+                  ))}
+                  {bands.length === 0 && (
+                    <p className="text-muted-foreground text-sm">No prices entered.</p>
+                  )}
+                  {bands.length < MAX_BANDS && (
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove band ${i + 1}`}
-                      onClick={() => bandsField.removeValue(i)}
+                      variant="outline"
+                      size="sm"
+                      className="justify-self-start"
+                      onClick={() =>
+                        bandsField.pushValue({ toFt2: undefined, pricePerMsf: undefined })
+                      }
                     >
-                      <Trash2Icon />
+                      <PlusIcon />
+                      Add band
                     </Button>
-                  </div>
-                ))}
-                {bands.length === 0 && (
-                  <p className="text-muted-foreground text-sm">No prices entered.</p>
-                )}
-                {bands.length < MAX_BANDS && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="justify-self-start"
-                    onClick={() =>
-                      bandsField.pushValue({ toFt2: undefined, pricePerMsf: undefined })
-                    }
-                  >
-                    <PlusIcon />
-                    Add band
-                  </Button>
-                )}
-              </fieldset>
-            );
-          }}
-        </form.Field>
+                  )}
+                </fieldset>
+              );
+            }}
+          </form.Field>
+        )}
 
         {price && (
           <form.AppField name="active">

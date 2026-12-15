@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import {
   formatInteger,
   formatMoney,
@@ -86,6 +87,7 @@ function InvoicesPage() {
       replace: true,
     });
   const [creating, setCreating] = useState(false);
+  const canCreate = useAccess().canCall("createManualInvoice");
 
   return (
     <Page>
@@ -100,22 +102,26 @@ function InvoicesPage() {
                 Print a range
               </Link>
             </Button>
-            <Button onClick={() => setCreating(true)}>
-              <FilePlusIcon />
-              New manual invoice
-            </Button>
+            {canCreate && (
+              <Button onClick={() => setCreating(true)}>
+                <FilePlusIcon />
+                New manual invoice
+              </Button>
+            )}
           </div>
         }
       />
       <ClientOnly fallback={<RegisterLoading />}>
-        <ManualInvoiceDialog
-          open={creating}
-          onOpenChange={setCreating}
-          onCreated={(no) => {
-            setCreating(false);
-            openInvoice(no);
-          }}
-        />
+        {canCreate && (
+          <ManualInvoiceDialog
+            open={creating}
+            onOpenChange={setCreating}
+            onCreated={(no) => {
+              setCreating(false);
+              openInvoice(no);
+            }}
+          />
+        )}
         <Register onOpenInvoice={openInvoice} />
         <InvoiceSheet
           invoiceNo={invoice}
@@ -165,14 +171,18 @@ function FiguresView({
   readonly summary: InvoiceRegisterSummary;
   readonly today: string;
 }) {
+  const prices = useAccess().can("prices.view");
   const stats = useMemo(() => computeInvoiceStats(summary), [summary]);
   return (
     <>
-      <StatTiles stats={stats} today={today} />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <MonthlyChart stats={stats} className="lg:col-span-2" />
-        <MonthBreakdown byType={summary.thisMonthByType} today={today} />
-      </div>
+      <StatTiles stats={stats} today={today} prices={prices} />
+      {/* Every figure here is a selling value: staff without prices.view get none. */}
+      {prices && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <MonthlyChart stats={stats} className="lg:col-span-2" />
+          <MonthBreakdown byType={summary.thisMonthByType} today={today} />
+        </div>
+      )}
     </>
   );
 }
@@ -209,9 +219,36 @@ function RegisterRows({
 const ageLabel = (days: number | null) =>
   days === null ? "" : days <= 0 ? "oldest today" : `oldest ${days} ${days === 1 ? "day" : "days"}`;
 
-function StatTiles({ stats, today }: { readonly stats: InvoiceStats; readonly today: string }) {
+function StatTiles({
+  stats,
+  today,
+  prices,
+}: {
+  readonly stats: InvoiceStats;
+  readonly today: string;
+  /** Without, only the counts show. */
+  readonly prices: boolean;
+}) {
   const month = formatMonthYear(monthKey(today)).split(" ")[0];
   const change = stats.monthToDateChange;
+  if (!prices) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard
+          label="To issue"
+          icon={SendIcon}
+          value={formatInteger(stats.toIssue.count)}
+          footer={stats.toIssue.count > 0 && ageLabel(stats.toIssue.oldestDays)}
+        />
+        <StatCard
+          label="Awaiting QuickBooks posting"
+          icon={BookCheckIcon}
+          value={formatInteger(stats.awaitingPosting.count)}
+          footer={stats.awaitingPosting.count > 0 && ageLabel(stats.awaitingPosting.oldestDays)}
+        />
+      </div>
+    );
+  }
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
@@ -464,7 +501,11 @@ function RegisterTable({
     () => (status ? rows.filter((r) => r.status === status) : rows),
     [rows, status],
   );
-  const table = useInvoiceTable(visible);
+  const { can, canCall } = useAccess();
+  const table = useInvoiceTable(visible, {
+    prices: can("prices.view"),
+    selectable: canCall("issueInvoices") || canCall("markInvoicesPosted"),
+  });
   const shared = asDataTable(table);
 
   // A batch belongs to the view it was picked in.

@@ -8,12 +8,14 @@ import { sessionUserFor } from "@/server/auth";
  * service binding, so `/rpc` forwards to the private BACKEND worker. The
  * backend stays off the public internet and there is no CORS to configure.
  *
- * The proxy also checks the session cookie and passes the signed-in user on in
- * `x-rl-one-user`. It always drops the browser's own copy of that header, so
- * only this code can set it. Requests without a session are still forwarded:
- * the backend's `Authentication` middleware refuses staff RPCs, and customer
- * RPCs (order-status links) don't need a user. A request without a session
- * cookie is forwarded straight away, without building Better Auth.
+ * The proxy also checks the session cookie, looks up the user's roles, and
+ * passes the user and their permissions on in `x-rl-one-user`; the backend
+ * refuses calls those permissions don't cover. It always drops the browser's
+ * own copy of that header, so only this code can set it. Requests without a
+ * session are still forwarded: the backend's `Authentication` middleware
+ * refuses staff RPCs, and customer RPCs (order-status links) don't need a user.
+ * A request without a session cookie is forwarded straight away, without
+ * building Better Auth.
  */
 export const Route = createFileRoute("/rpc")({
   server: {
@@ -24,7 +26,13 @@ export const Route = createFileRoute("/rpc")({
         headers.delete("cookie");
 
         const user = await sessionUserFor(request.headers);
-        if (user) headers.set(STAFF_USER_HEADER, JSON.stringify(user));
+        if (user) {
+          const { id, email, name, roles, permissions, previewRole } = user;
+          headers.set(
+            STAFF_USER_HEADER,
+            JSON.stringify({ id, email, name, roles, permissions, previewRole }),
+          );
+        }
         return env.BACKEND.fetch(new Request(request, { headers }));
       },
     },

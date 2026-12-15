@@ -10,6 +10,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { useAccess } from "@/lib/access";
 import { addDays, date, money, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
@@ -53,6 +54,10 @@ const columns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
   { header: "Booked", value: (p) => p.bookedOn, format: "date" },
   { header: "Age (days)", value: (p) => p.ageDays, format: "qty" },
   { header: "Quantity", value: (p) => p.quantity, format: "qty" },
+];
+
+/** Without `costs.view` the server sends zero values, so these columns are left out. */
+const costColumns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
   { header: "Unit cost", value: (p) => p.unitCost, format: "price" },
   { header: "Value", value: (p) => p.value, format: "money" },
 ];
@@ -63,6 +68,7 @@ function CustomerStockRetentionPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  const showCosts = useAccess().can("costs.view");
   const before = (search.before ?? addDays(todayIso(), -90)) as IsoDate;
   const customerCode = accountCode(search.customer);
   const atom = RlOneClient.query(
@@ -94,7 +100,7 @@ function CustomerStockRetentionPage() {
           <StockReportResult
             name="customer-stock-retention"
             rows={pallets}
-            columns={columns}
+            columns={showCosts ? [...columns, ...costColumns] : columns}
             rowKey={(p) => p.palletId}
             criteria={[
               `Booked on or before ${date(before)}`,
@@ -102,10 +108,12 @@ function CustomerStockRetentionPage() {
             ]}
             summary={
               <div className="flex flex-wrap gap-8">
-                <ReportFigure
-                  label="Value held"
-                  value={money(pallets.reduce((sum, p) => sum + p.value, 0))}
-                />
+                {showCosts && (
+                  <ReportFigure
+                    label="Value held"
+                    value={money(pallets.reduce((sum, p) => sum + p.value, 0))}
+                  />
+                )}
                 <ReportFigure label="Pallets" value={qty(pallets.length)} />
               </div>
             }

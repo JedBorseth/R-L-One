@@ -36,8 +36,10 @@ import {
 } from "@/components/quotes/increases/increase-meta";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
 import {
   priceBooksForIncreasesAtom,
   priceIncreasesAtom,
@@ -160,11 +162,14 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const [action, setAction] = useState<IncreaseAction | null>(null);
   const [editing, setEditing] = useState(false);
   const afterAction = useAfterAction();
-  const books = useAtomValue(priceBooksForIncreasesAtom);
+  const { canCall } = useAccess();
+  // Price books are supplier prices: users without `costs.view` see just the book's code.
+  const books = useAtomValue(queryIf(canCall("listPriceBooks"), () => priceBooksForIncreasesAtom));
   const book = AsyncResult.isSuccess(books)
-    ? books.value.find((b) => b.code === increase.bookCode)
+    ? books.value?.find((b) => b.code === increase.bookCode)
     : undefined;
   const draft = increase.status === "draft";
+  const canChange = canCall("savePriceIncrease");
   return (
     <>
       <PageHeader
@@ -176,7 +181,7 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
         title={increase.name}
         description={<AppliedNote increase={increase} />}
         actions={
-          draft ? (
+          !canChange ? undefined : draft ? (
             <>
               <Button variant="ghost" onClick={() => setAction("delete")}>
                 <Trash2Icon />
@@ -246,6 +251,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
   const [saving, setSaving] = useState(false);
   const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
   const afterAction = useAfterAction();
+  const canChange = useAccess().canCall("savePriceIncrease");
 
   const applied = increase.status === "applied";
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(increase));
@@ -292,7 +298,9 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
           )
         }
         actions={
-          applied ? (
+          !canChange ? (
+            <LettersButton increase={increase} />
+          ) : applied ? (
             <>
               <LettersButton increase={increase} />
               <Button variant="outline" onClick={() => setAction("undo")}>
@@ -338,7 +346,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
           )
         }
       />
-      <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied} />
+      <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied || !canChange} />
       <ImpactPanel increase={increase} stale={dirty} />
       {applied && <IncreaseLinesPanel increase={increase} />}
       <IncreaseActionDialog

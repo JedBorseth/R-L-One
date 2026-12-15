@@ -42,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, formatInteger, todayIso } from "@/lib/format";
 import {
   archiveOldSpecsMutation,
@@ -73,6 +74,7 @@ type Open = "copy" | "move" | "archive" | null;
 
 /** Copy, move to another customer, archive or restore: the spec page's header actions. */
 export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail }) {
+  const { canCall } = useAccess();
   const [open, setOpen] = useState<Open>(null);
   const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
   const [restoring, setRestoring] = useState(false);
@@ -93,21 +95,25 @@ export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail })
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen("copy")}>
-        <CopyIcon />
-        Copy
-      </Button>
-      {spec.archived ? (
+      {canCall("cloneSpec") && (
+        <Button variant="outline" size="sm" onClick={() => setOpen("copy")}>
+          <CopyIcon />
+          Copy
+        </Button>
+      )}
+      {!canCall("archiveSpec") ? null : spec.archived ? (
         <Button variant="outline" size="sm" onClick={restore} disabled={restoring}>
           <ArchiveRestoreIcon />
           {restoring ? "Restoring…" : "Restore"}
         </Button>
       ) : (
         <>
-          <Button variant="outline" size="sm" onClick={() => setOpen("move")}>
-            <ArrowRightLeftIcon />
-            Move
-          </Button>
+          {canCall("moveSpec") && (
+            <Button variant="outline" size="sm" onClick={() => setOpen("move")}>
+              <ArrowRightLeftIcon />
+              Move
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => setOpen("archive")}>
             <ArchiveIcon />
             Archive
@@ -358,6 +364,7 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
 /** Restore an archived spec from the quick-look sheet. */
 export function RestoreSpecButton({ specNo }: { readonly specNo: number }) {
   const archive = useAtomSet(archiveSpecMutation, { mode: "promiseExit" });
+  const canRestore = useAccess().canCall("archiveSpec");
   const [pending, setPending] = useState(false);
   const restore = async () => {
     setPending(true);
@@ -369,6 +376,7 @@ export function RestoreSpecButton({ specNo }: { readonly specNo: number }) {
     if (Exit.isSuccess(exit)) toast.success(`Spec ${specNo} restored`);
     else toast.error("Couldn't restore the spec", { description: failure(exit) });
   };
+  if (!canRestore) return null;
   return (
     <Button variant="outline" onClick={restore} disabled={pending}>
       <ArchiveRestoreIcon />
@@ -484,6 +492,7 @@ const twoYearsAgo = () => {
 /** "Archive old specs": pick a cut-off (and a customer), preview the specs, then archive. */
 export function ArchiveOldSpecsButton() {
   const [open, setOpen] = useState(false);
+  if (!useAccess().canCall("archiveOldSpecs")) return null;
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>

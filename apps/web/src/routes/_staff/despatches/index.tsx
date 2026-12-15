@@ -7,6 +7,7 @@ import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -70,9 +71,13 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
 ];
 
+/** Without `prices.view` the server sends no invoice totals. */
+const columnsWithoutPrices = columns.filter((c) => c.header !== "Invoice total");
+
 function DespatchesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const prices = useAccess().can("prices.view");
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
@@ -127,7 +132,7 @@ function DespatchesPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={columns}
+                columns={prices ? columns : columnsWithoutPrices}
                 rowKey={(d) => d.despatchNo}
                 limit={LIMIT}
                 empty="No despatches match."

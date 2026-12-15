@@ -6,7 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -340,6 +340,117 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       // Material went to the job, so it cannot be cancelled.
       const cancel = yield* client.cancelWorksOrder({ woNo: job.woNo }).pipe(Effect.flip);
       expect(cancel._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("lets the shop floor book a job but not plan or change it", () =>
+    Effect.gen(function* () {
+      const ledger = yield* StockLedger;
+      const { client, job, m1, m2, op, operatorCode } = yield* stockJob;
+      const shopfloor = asRoles(["shopfloor"]);
+      const refusedEdit = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+        call.pipe(
+          shopfloor,
+          Effect.flip,
+          Effect.map((error) =>
+            expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.edit" }),
+          ),
+        );
+
+      // Bookings, corrections, board issued, stock received and operations ticked off.
+      const booking = yield* client
+        .bookProduction({ operationId: op(m1).id, goodQty: 400, operatorCode })
+        .pipe(shopfloor);
+      expect(booking.goodQty).toBe(400);
+      yield* client.correctBooking({ bookingId: booking.id, goodQty: -10 }).pipe(shopfloor);
+      const board = yield* fixtures.boardPart();
+      const palletId = yield* ledger.receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 100,
+        unitCost: 3.22,
+        reference: "test",
+      });
+      yield* client.issueMaterial({ woNo: job.woNo, palletId, quantity: 40 }).pipe(shopfloor);
+      yield* client.bookToStock({ woNo: job.woNo, quantity: 300 }).pipe(shopfloor);
+      const completed = yield* client.completeOperation({ operationId: op(m1).id }).pipe(shopfloor);
+      expect(completed.completedAt).not.toBeNull();
+      const seen = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(shopfloor);
+      expect(seen.operations.find((o) => o.machineCode === m1)!.bookedQty).toBe(390);
+
+      // Planning and changing the job are the planners'.
+      yield* refusedEdit(
+        client.planOperation({ operationId: op(m2).id, plannedOn: day("2033-03-07") }),
+      );
+      yield* refusedEdit(
+        client.moveOperation({ operationId: op(m2).id, plannedOn: day("2033-03-07") }),
+      );
+      yield* refusedEdit(client.unplanOperation({ operationId: op(m2).id }));
+      yield* refusedEdit(client.updateJobOperation({ operationId: op(m2).id, operators: 3 }));
+      yield* refusedEdit(client.updateWorksOrder({ woNo: job.woNo, jobNotes: "Nope" }));
+      yield* refusedEdit(client.markJobSheetPrinted({ woNo: job.woNo }));
+      yield* refusedEdit(client.completeWorksOrder({ woNo: job.woNo }));
+    }),
+  );
+
+  it.effect("refuses bookings from read-only staff", () =>
+    Effect.gen(function* () {
+      const { client, job, m1, op, operatorCode } = yield* stockJob;
+      const readonly = asRoles(["readonly"]);
+      const seen = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(readonly);
+      expect(seen.woNo).toBe(job.woNo);
+      yield* client.listBookings({ woNo: job.woNo }).pipe(readonly);
+
+      const refusals = [
+        yield* client
+          .bookProduction({ operationId: op(m1).id, goodQty: 10, operatorCode })
+          .pipe(readonly, Effect.flip),
+        yield* client.bookToStock({ woNo: job.woNo, quantity: 10 }).pipe(readonly, Effect.flip),
+        yield* client.completeOperation({ operationId: op(m1).id }).pipe(readonly, Effect.flip),
+      ];
+      for (const error of refusals) {
+        expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.book" });
+      }
+      const booked = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(booked.bookings).toHaveLength(0);
+    }),
+  );
+
+  it.effect("blanks the costs of issued material and received stock without costs.view", () =>
+    Effect.gen(function* () {
+      const ledger = yield* StockLedger;
+      const { client, job } = yield* stockJob;
+      const board = yield* fixtures.boardPart();
+      const palletId = yield* ledger.receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 100,
+        unitCost: 3.22,
+        reference: "test",
+      });
+      const shopfloor = asRoles(["shopfloor"]);
+
+      const issued = yield* client
+        .issueMaterial({ woNo: job.woNo, palletId, quantity: 40 })
+        .pipe(shopfloor);
+      expect(issued).toMatchObject({ quantity: 40, unitCost: null });
+      const returned = yield* client
+        .reverseMaterialIssue({ issueId: issued.id, quantity: 10 })
+        .pipe(shopfloor);
+      expect(returned).toMatchObject({ quantity: -10, unitCost: null });
+      const receipt = yield* client.bookToStock({ woNo: job.woNo, quantity: 200 }).pipe(shopfloor);
+      expect(receipt.unitCost).toBeNull();
+
+      // The production office sees the job without costs too; costs.view sees them.
+      for (const role of ["production", "readonly", "shopfloor"] as const) {
+        const seen = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(asRoles([role]));
+        expect(seen.materialIssues.map((i) => i.unitCost)).toEqual([null, null]);
+        expect(seen.receipts.map((r) => r.unitCost)).toEqual([null]);
+      }
+      const costed = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(asRoles(["purchasing"]));
+      expect(costed.materialIssues.map((i) => i.unitCost)).toEqual([3.22, 3.22]);
+      // A stock job has no order line, so its stock goes in at no cost.
+      expect(costed.receipts.map((r) => r.unitCost)).toEqual([0]);
     }),
   );
 

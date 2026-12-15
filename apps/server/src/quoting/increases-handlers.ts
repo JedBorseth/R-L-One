@@ -1,9 +1,12 @@
+import { CurrentUser, PriceIncreaseImpact } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type { QuoteHandlerFns } from "./handler-types.ts";
 import { PriceIncreaseRepo } from "./PriceIncreaseRepo.ts";
 
 /**
- * Price increases (docs/quoting.md). OWNER: increases agent. Requires `SqlClient`.
+ * Price increases (docs/quoting.md). OWNER: increases agent. Requires `SqlClient`. The
+ * impact's board cost is blanked for callers without `costs.view`; the rest already needs
+ * `prices.view` to call.
  */
 export const IncreasesLive = PriceIncreaseRepo.layer;
 
@@ -22,7 +25,14 @@ export const increasesHandlers = Effect.gen(function* () {
     listPriceIncreases: (filter) => increases.list(filter),
     savePriceIncrease: (input) => increases.save(input),
     deletePriceIncrease: ({ id }) => increases.remove(id),
-    priceIncreaseImpact: ({ id }) => increases.impact(id),
+    priceIncreaseImpact: ({ id }) =>
+      Effect.gen(function* () {
+        const impact = yield* increases.impact(id);
+        const user = yield* CurrentUser;
+        return user.can("costs.view")
+          ? impact
+          : new PriceIncreaseImpact({ ...impact, boardCostIncrease: null });
+      }),
     applyPriceIncrease: ({ id }) => increases.apply(id),
     undoPriceIncrease: ({ id }) => increases.undo(id),
     priceIncreaseLetters: ({ id, customerCode }) => increases.letters(id, customerCode),

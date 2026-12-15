@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { date, formatMoney, formatNumber, inches, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -112,6 +113,7 @@ function BoardToOrderContent() {
 
 function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<BoardProposal> }) {
   const raise = useAtomSet(raiseJobBoardPurchaseOrdersAtom, { mode: "promiseExit" });
+  const canRaise = useAccess().canCall("raiseJobBoardPurchaseOrders");
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -319,10 +321,12 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   </ul>
                 )}
               </div>
-              <Button onClick={submit} disabled={busy || ticked.length === 0}>
-                {busy && <Loader2Icon className="animate-spin" />}
-                {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
-              </Button>
+              {canRaise && (
+                <Button onClick={submit} disabled={busy || ticked.length === 0}>
+                  {busy && <Loader2Icon className="animate-spin" />}
+                  {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
+                </Button>
+              )}
             </div>
           </div>
         </>

@@ -107,8 +107,8 @@ export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
   id: RowId,
   woNo: Schema.Int,
   quantity: Schema.Number,
-  /** Cost per unit the pallets carry (the order line's cost price). */
-  unitCost: Schema.Number,
+  /** Cost per unit the pallets carry (the order line's cost price); null without `costs.view`. */
+  unitCost: Schema.NullOr(Schema.Number),
   receivedAt: Schema.Date,
   notes: Schema.String,
   palletIds: Schema.Array(RowId),
@@ -124,7 +124,8 @@ export class MaterialIssue extends Schema.Class<MaterialIssue>("MaterialIssue")(
   partNo: Schema.String,
   /** Negative on a return. */
   quantity: Schema.Number,
-  unitCost: Schema.Number,
+  /** The pallet's cost per unit; null without `costs.view`. */
+  unitCost: Schema.NullOr(Schema.Number),
   issuedAt: Schema.Date,
   /** Set on a return: the issue it reverses. */
   reversalOf: Schema.NullOr(RowId),

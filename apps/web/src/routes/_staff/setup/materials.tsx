@@ -11,6 +11,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { money, qty, text } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, materialsAtom, supplierMaterialsAtom } from "@/rpc/estimating";
@@ -37,29 +38,46 @@ const bandsText = (bands: SupplierMaterial["bands"]) =>
         .map((b) => `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²: ${money(b.pricePerMsf)}`)
         .join(" · ");
 
+/**
+ * The supplier price columns. The transport cost and prices are costs, shown only with
+ * `seeCosts`; Edit only with `onEdit` (staff who can change supplier prices).
+ */
 const supplierColumns = (
-  onEdit: (price: SupplierMaterial) => void,
+  onEdit: ((price: SupplierMaterial) => void) | null,
+  seeCosts: boolean,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade },
   { header: "Supplier", cell: (m) => <SupplierLink code={m.supplierCode} /> },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
   { header: "Currency", cell: (m) => m.currencyCode },
-  { header: "Transport", cell: (m) => money(m.transportCost), numeric: true },
-  {
-    header: "Price per MSF by area",
-    cell: (m) => bandsText(m.bands),
-    className: "max-w-md whitespace-normal text-xs",
-  },
+  ...(seeCosts
+    ? [
+        {
+          header: "Transport",
+          cell: (m: SupplierMaterial) => money(m.transportCost),
+          numeric: true,
+        },
+        {
+          header: "Price per MSF by area",
+          cell: (m: SupplierMaterial) => bandsText(m.bands),
+          className: "max-w-md whitespace-normal text-xs",
+        },
+      ]
+    : []),
   { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
-  {
-    header: "",
-    cell: (m) => (
-      <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
-        Edit
-      </Button>
-    ),
-    className: "text-right",
-  },
+  ...(onEdit
+    ? [
+        {
+          header: "",
+          cell: (m: SupplierMaterial) => (
+            <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
+              Edit
+            </Button>
+          ),
+          className: "text-right",
+        },
+      ]
+    : []),
 ];
 
 /** Which dialog is open: a grade (new or existing) or a supplier price (new or existing). */
@@ -75,6 +93,10 @@ function MaterialsPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const [editing, setEditing] = useState<Editing>(null);
+  const access = useAccess();
+  const seeCosts = access.can("costs.view");
+  const canEditGrade = access.canCall("updateMaterial");
+  const canEditPrice = access.canCall("upsertSupplierMaterial");
   const closeDialog = (open: boolean) => {
     if (!open) setEditing(null);
   };
@@ -101,13 +123,15 @@ function MaterialsPage() {
       header: "",
       cell: (m) => (
         <div className="flex justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setEditing({ kind: "material", material: m })}
-          >
-            Edit
-          </Button>
+          {canEditGrade && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditing({ kind: "material", material: m })}
+            >
+              Edit
+            </Button>
+          )}
           <Button
             variant={search.material === m.id ? "secondary" : "ghost"}
             size="sm"
@@ -126,10 +150,12 @@ function MaterialsPage() {
       title="Board grades"
       description="Board grades and what each supplier charges for them."
       actions={
-        <Button onClick={() => setEditing({ kind: "material", material: null })}>
-          <PlusIcon />
-          New board grade
-        </Button>
+        access.canCall("createMaterial") && (
+          <Button onClick={() => setEditing({ kind: "material", material: null })}>
+            <PlusIcon />
+            New board grade
+          </Button>
+        )
       }
     >
       <Section title="Grades">
@@ -179,10 +205,12 @@ function MaterialsPage() {
             : "Up to 10 area bands per grade and supplier, price per 1000 ft²."
         }
         actions={
-          <Button variant="outline" onClick={() => setEditing({ kind: "price", price: null })}>
-            <PlusIcon />
-            Add supplier price
-          </Button>
+          canEditPrice && (
+            <Button variant="outline" onClick={() => setEditing({ kind: "price", price: null })}>
+              <PlusIcon />
+              Add supplier price
+            </Button>
+          )
         }
       >
         <div className="space-y-4">
@@ -198,7 +226,10 @@ function MaterialsPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={supplierColumns((price) => setEditing({ kind: "price", price }))}
+                columns={supplierColumns(
+                  canEditPrice ? (price) => setEditing({ kind: "price", price }) : null,
+                  seeCosts,
+                )}
                 rowKey={(m) => m.id}
                 empty="No supplier prices."
               />

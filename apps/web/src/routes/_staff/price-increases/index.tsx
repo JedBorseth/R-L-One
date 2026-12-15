@@ -24,6 +24,7 @@ import {
   pctText,
 } from "@/components/quotes/increases/increase-meta";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { formatDate } from "@/lib/format";
 import { priceIncreasesAtom } from "@/rpc/price-increases";
 
@@ -114,6 +115,7 @@ function PriceIncreasesPage() {
   const navigate = useNavigate();
   const [supplierOpen, setSupplierOpen] = useState(false);
   const [customerOpen, setCustomerOpen] = useState(false);
+  const canCreate = useAccess().canCall("savePriceIncrease");
   const open = (id: number) => navigate({ to: "/price-increases/$id", params: { id: String(id) } });
   return (
     <Page>
@@ -121,16 +123,18 @@ function PriceIncreasesPage() {
         title="Price increases"
         description="Record supplier board increases, then raise customer prices with individual exceptions."
         actions={
-          <>
-            <Button variant="outline" onClick={() => setSupplierOpen(true)}>
-              <PlusIcon />
-              Supplier increase
-            </Button>
-            <Button onClick={() => setCustomerOpen(true)}>
-              <PlusIcon />
-              Customer increase
-            </Button>
-          </>
+          canCreate ? (
+            <>
+              <Button variant="outline" onClick={() => setSupplierOpen(true)}>
+                <PlusIcon />
+                Supplier increase
+              </Button>
+              <Button onClick={() => setCustomerOpen(true)}>
+                <PlusIcon />
+                Customer increase
+              </Button>
+            </>
+          ) : undefined
         }
       />
       <ClientOnly
@@ -140,7 +144,10 @@ function PriceIncreasesPage() {
           </Panel>
         }
       >
-        <PriceIncreasesContent onOpen={open} onNew={() => setCustomerOpen(true)} />
+        <PriceIncreasesContent
+          onOpen={open}
+          onNew={canCreate ? () => setCustomerOpen(true) : undefined}
+        />
       </ClientOnly>
       <SupplierIncreaseDialog
         open={supplierOpen}
@@ -161,7 +168,8 @@ function PriceIncreasesContent({
   onNew,
 }: {
   readonly onOpen: (id: number) => void;
-  readonly onNew: () => void;
+  /** Omitted for users who can't start an increase. */
+  readonly onNew: (() => void) | undefined;
 }) {
   const result = useAtomValue(priceIncreasesAtom);
   return AsyncResult.builder(result)
@@ -190,7 +198,7 @@ function PriceIncreasesTable({
 }: {
   readonly increases: ReadonlyArray<PriceIncrease>;
   readonly onOpen: (id: number) => void;
-  readonly onNew: () => void;
+  readonly onNew: (() => void) | undefined;
 }) {
   const rows = useMemo(() => increases.map(toRow), [increases]);
   const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.id) });
@@ -207,10 +215,12 @@ function PriceIncreasesTable({
               title="No price increases yet"
               description="Record a supplier's increase, or start a customer increase."
               action={
-                <Button size="sm" onClick={onNew}>
-                  <PlusIcon />
-                  Customer increase
-                </Button>
+                onNew && (
+                  <Button size="sm" onClick={onNew}>
+                    <PlusIcon />
+                    Customer increase
+                  </Button>
+                )
               }
             />
           ) : (

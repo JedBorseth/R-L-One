@@ -61,6 +61,54 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
   the token is not sent to sites it links to.
 
+## Roles and permissions
+
+Signing in proves who someone is; their **roles** say what they may do. Roles and the
+permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
+
+| Role | Can |
+| --- | --- |
+| Admin | everything, including users and roles |
+| Manager | everything except managing users |
+| Sales / CSR | edit customers, CRM, specs, quotes and orders; view the rest; see selling prices |
+| Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes; see prices and costs |
+| Production / Planning | edit works orders, planning and stock; book production |
+| Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices or costs |
+| Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
+| Accounts | create invoices, issue and post them, credit notes and voids; see prices and costs |
+| Read-only | view every area; change nothing; no prices or costs |
+
+A user can hold several roles; their permissions add up. Admins give and take them on
+**Setup > Users and roles**, which also disables accounts and shows the activity log
+(`staff_roles`, `staff_disabled`, `staff_access_audit`).
+
+- **New users wait.** Someone who signs in with Microsoft for the first time has no role and
+  sees a "waiting for access" page until an admin gives them one.
+- **`ADMIN_EMAILS`** (a GitHub variable, comma-separated) lists staff who are always admins on
+  that deploy: the first time one of them is seen without the admin role, it is given (logged
+  with no actor). Under `alchemy dev` the dev sign-in user is always an admin.
+- **Nobody locks everyone out.** An admin can't take away their own admin role or disable
+  themselves, and the last active admin can't be removed.
+- **Disabling** someone deletes their sessions and refuses new sign-ins (a Better Auth session
+  hook); their roles are kept for when they are enabled again.
+- **Preview as role.** An admin can see RL One as any role (user menu, or the Roles tab).
+  The browser sets the `rl-one-preview-role` cookie; the website honours it only for admins
+  and sends the previewed role's permissions to the backend, so the preview is exact.
+
+How it is enforced:
+
+1. The `/rpc` proxy looks up the user's roles and disabled flag in Postgres on **every call**
+   (`apps/web/src/server/access.ts`) and sends their permissions with the user in
+   `x-rl-one-user`. Changes take effect on the next call, not after the cookie cache expires.
+2. `RPC_PERMISSIONS` (`packages/domain/src/RpcPermissions.ts`) names the permission each RPC
+   needs; its type lists every RPC, so a new RPC doesn't compile without an entry. The
+   `Authentication` middleware refuses a call without it with `Forbidden { permission }`.
+3. Handlers blank selling prices for users without `prices.view` and costs, margins and
+   supplier prices for users without `costs.view` (each area's `redact.ts`).
+4. The web app hides what the user can't do: sidebar and command-menu entries need their
+   `requires` permission (`components/app/nav.ts`), a screen the user can't open shows "no
+   access", and screens hide buttons with `useAccess().canCall(rpc)` (`lib/access.ts`).
+
 ## The @rlpackaging.ca lock
 
 - The Entra app is **single tenant**: Microsoft only signs in accounts from RL Packaging's
@@ -103,13 +151,18 @@ locally, put the same three in `.env` before `pnpm dev`.
 ## Local dev and tests
 
 `alchemy dev` (`pnpm dev`, `pnpm e2e`) needs no Microsoft app. The sign-in page shows a **Dev
-sign-in** button that signs in as `zz-dev@rlpackaging.ca`.
+sign-in** button that signs in as `zz-dev@rlpackaging.ca`, an admin.
 
 The browser tests sign in through `POST /api/test/sign-in`:
 
 - under `alchemy dev` it is always allowed;
 - on staging it requires the `x-test-sign-in-secret` header to match `TEST_SIGN_IN_SECRET`;
 - on production it doesn't exist (404).
+
+It takes `{ email?, roles? }` and gives the user exactly `roles` (default `["admin"]`; `[]`
+leaves them waiting). `pageAs(browser, roles)` in `apps/e2e/tests/auth.ts` opens a page as a
+user holding given roles; server tests run a call as a role with `asRoles(...)` from
+`apps/server/test/support.ts`.
 
 Server tests set the `x-rl-one-user` header directly
 (`RpcClient.withHeaders`; see `apps/server/test/customers.test.ts`).

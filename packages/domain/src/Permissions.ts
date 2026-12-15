@@ -1,0 +1,241 @@
+import * as Schema from "effect/Schema";
+
+/**
+ * What a member of staff may do. Permissions are fixed here; admins don't make new ones.
+ * Each area has `view` (open its screens and read its records) and `edit` (create and
+ * change them). The others are actions sensitive enough to hand out separately.
+ *
+ * `RpcPermissions.ts` names the permission every RPC needs, and the web app hides what a
+ * user can't do. docs/auth.md describes the model.
+ */
+export const PERMISSIONS = [
+  "sales.view",
+  "sales.edit",
+  "estimating.view",
+  "estimating.edit",
+  "orders.view",
+  "orders.edit",
+  "production.view",
+  "production.edit",
+  "production.book",
+  "purchasing.view",
+  "purchasing.edit",
+  "stock.view",
+  "stock.edit",
+  "stock.adjust",
+  "despatch.view",
+  "despatch.edit",
+  "invoicing.view",
+  "invoicing.edit",
+  "invoices.issue",
+  "invoices.credit",
+  "setup.view",
+  "setup.edit",
+  "prices.view",
+  "prices.edit",
+  "costs.view",
+  "quotes.approve",
+  "users.manage",
+] as const;
+
+export const Permission = Schema.Literals(PERMISSIONS);
+export type Permission = typeof Permission.Type;
+
+/** Plain-English labels for the Users screen. */
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  "sales.view": "View customers and CRM",
+  "sales.edit": "Edit customers and CRM",
+  "estimating.view": "View specs, quotes and samples",
+  "estimating.edit": "Edit specs, quotes and samples",
+  "orders.view": "View sales orders",
+  "orders.edit": "Edit sales orders",
+  "production.view": "View works orders and planning",
+  "production.edit": "Edit works orders and planning",
+  "production.book": "Book production",
+  "purchasing.view": "View suppliers and purchase orders",
+  "purchasing.edit": "Edit suppliers, purchase orders and goods in",
+  "stock.view": "View stock",
+  "stock.edit": "Edit stock parts, transfers and allocations",
+  "stock.adjust": "Adjust stock quantities",
+  "despatch.view": "View despatches",
+  "despatch.edit": "Despatch and cancel despatches",
+  "invoicing.view": "View invoices",
+  "invoicing.edit": "Create manual invoices",
+  "invoices.issue": "Issue invoices and mark them posted",
+  "invoices.credit": "Credit notes and voids",
+  "setup.view": "View setup tables",
+  "setup.edit": "Edit setup tables",
+  "prices.view": "See selling prices",
+  "prices.edit": "Change customer prices and price increases",
+  "costs.view": "See costs, margins and supplier prices",
+  "quotes.approve": "Approve or reject quotes",
+  "users.manage": "Manage users and roles",
+};
+
+/**
+ * The fixed roles an admin can give. A user can hold several; their permissions add up.
+ * OrderlineBOX ticks 12 security groups per user and per program instead
+ * (docs/orderline-departures.md, "Fixed roles, not security groups").
+ */
+export const ROLES = [
+  "admin",
+  "manager",
+  "sales",
+  "estimating",
+  "production",
+  "shopfloor",
+  "purchasing",
+  "accounts",
+  "readonly",
+] as const;
+
+export const Role = Schema.Literals(ROLES);
+export type Role = typeof Role.Type;
+
+const views: ReadonlyArray<Permission> = PERMISSIONS.filter((p) => p.endsWith(".view")).filter(
+  (p) => p !== "prices.view" && p !== "costs.view",
+);
+
+const all = (...except: ReadonlyArray<Permission>) =>
+  PERMISSIONS.filter((p) => !except.includes(p));
+
+export interface RoleDefinition {
+  readonly label: string;
+  readonly description: string;
+  readonly permissions: ReadonlyArray<Permission>;
+}
+
+export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
+  admin: {
+    label: "Admin",
+    description: "Everything, including users and roles.",
+    permissions: all(),
+  },
+  manager: {
+    label: "Manager",
+    description: "Everything except managing users.",
+    permissions: all("users.manage"),
+  },
+  sales: {
+    label: "Sales / CSR",
+    description: "Customers, CRM, specs, quotes and orders. Sees selling prices.",
+    permissions: [...views, "sales.edit", "estimating.edit", "orders.edit", "prices.view"],
+  },
+  estimating: {
+    label: "Estimating",
+    description: "Specs, quotes, samples and customer prices. Sees prices and costs.",
+    permissions: [
+      ...views,
+      "estimating.edit",
+      "prices.view",
+      "prices.edit",
+      "costs.view",
+      "quotes.approve",
+    ],
+  },
+  production: {
+    label: "Production / Planning",
+    description: "Works orders, planning, bookings and stock.",
+    permissions: [...views, "production.edit", "production.book", "stock.edit"],
+  },
+  shopfloor: {
+    label: "Shop floor",
+    description: "Sees jobs, specs and stock, and books production. No prices.",
+    permissions: [
+      "estimating.view",
+      "orders.view",
+      "production.view",
+      "production.book",
+      "stock.view",
+      "despatch.view",
+    ],
+  },
+  purchasing: {
+    label: "Purchasing / Stores",
+    description: "Suppliers, purchase orders, goods in and stock. Sees costs.",
+    permissions: [
+      ...views,
+      "purchasing.edit",
+      "stock.edit",
+      "stock.adjust",
+      "despatch.edit",
+      "costs.view",
+    ],
+  },
+  accounts: {
+    label: "Accounts",
+    description: "Invoicing, credit notes and posting. Sees prices and costs.",
+    permissions: [
+      ...views,
+      "invoicing.edit",
+      "invoices.issue",
+      "invoices.credit",
+      "prices.view",
+      "costs.view",
+    ],
+  },
+  readonly: {
+    label: "Read-only",
+    description: "Can look at every area and change nothing. No prices or costs.",
+    permissions: views,
+  },
+};
+
+/** Every permission the given roles grant, in catalogue order. */
+export const permissionsFor = (roles: Iterable<Role>): ReadonlyArray<Permission> => {
+  const granted = new Set<Permission>();
+  for (const role of roles) for (const p of ROLE_DEFINITIONS[role].permissions) granted.add(p);
+  return PERMISSIONS.filter((p) => granted.has(p));
+};
+
+/**
+ * Whether a member of staff can use RL One: `active` with at least one role, `pending`
+ * when they have signed in but no admin has given them a role yet, `disabled` when an
+ * admin has turned their account off.
+ */
+export const AccessStatus = Schema.Literals(["active", "pending", "disabled"]);
+export type AccessStatus = typeof AccessStatus.Type;
+
+/** Splits a comma- or whitespace-separated list of emails, lowercased. */
+export const parseEmailList = (value: string | undefined): ReadonlyArray<string> =>
+  (value ?? "")
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.length > 0);
+
+/** What a member of staff may do right now, worked out from their stored roles. */
+export interface ResolvedAccess {
+  readonly status: AccessStatus;
+  readonly roles: ReadonlyArray<Role>;
+  readonly permissions: ReadonlyArray<Permission>;
+  /** Set while an admin previews RL One as this role. */
+  readonly previewRole?: Role;
+}
+
+const isRole = (value: unknown): value is Role =>
+  typeof value === "string" && (ROLES as ReadonlyArray<string>).includes(value);
+
+/**
+ * A user's access from their stored roles and disabled flag. A disabled or pending user
+ * has no permissions. An admin (`users.manage`) asking to preview a role gets that role's
+ * permissions instead of their own; anyone else's preview request is ignored.
+ */
+export const resolveAccess = (input: {
+  readonly roles: ReadonlyArray<string>;
+  readonly disabled: boolean;
+  readonly previewRole?: string | undefined;
+}): ResolvedAccess => {
+  const roles = ROLES.filter((r) => input.roles.includes(r));
+  if (input.disabled) return { status: "disabled", roles, permissions: [] };
+  if (roles.length === 0) return { status: "pending", roles, permissions: [] };
+  const permissions = permissionsFor(roles);
+  if (isRole(input.previewRole) && permissions.includes("users.manage")) {
+    return {
+      status: "active",
+      roles,
+      permissions: permissionsFor([input.previewRole]),
+      previewRole: input.previewRole,
+    };
+  }
+  return { status: "active", roles, permissions };
+};

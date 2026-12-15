@@ -71,7 +71,7 @@ export function quoteText(quote: Quote): string {
       .filter((b) => b.quantity > 0)
       .map(
         (b) =>
-          `${formatInteger(b.quantity)} ${unit}: ${formatUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
+          `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
       ),
     "",
     `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,

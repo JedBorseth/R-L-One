@@ -1,3 +1,4 @@
+import type { Permission } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import {
@@ -11,15 +12,18 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { useTheme } from "@/lib/theme";
-import { navSections } from "./nav";
+import { visibleNavSections } from "./nav";
 
 /** The ⌘K dialog: jump to any staff screen or switch theme. Loaded lazily by `CommandMenu`. */
 export default function CommandMenuDialog({
   open,
   onOpenChange,
+  permissions,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Only screens these permissions open are listed. */
+  readonly permissions: ReadonlyArray<Permission>;
 }) {
   const navigate = useNavigate();
   const { setPreference } = useTheme();
@@ -39,7 +43,7 @@ export default function CommandMenuDialog({
       <CommandInput placeholder="Search screens and actions…" />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
-        {navSections.map((section) => (
+        {visibleNavSections(permissions).map((section) => (
           <CommandGroup key={section.label} heading={section.label}>
             {section.items.map((item) => (
               <CommandItem

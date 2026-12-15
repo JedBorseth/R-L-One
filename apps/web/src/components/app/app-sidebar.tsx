@@ -1,7 +1,9 @@
+import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
+  EyeIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -18,6 +20,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -33,27 +38,29 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { setPreviewRole } from "@/lib/access";
 import { initials } from "@/lib/format";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import type { SessionUser } from "@/server/session";
 import { BrandMark } from "./brand";
-import { type NavSection, navItemFor, navSections } from "./nav";
+import { type NavSection, navItemFor, visibleNavSections } from "./nav";
 
 export function AppSidebar({
-  email,
-  name,
+  user,
   onSearch,
   onSignOut,
 }: {
-  readonly email: string;
-  readonly name?: string | null;
+  readonly user: SessionUser;
   readonly onSearch: () => void;
   readonly onSignOut: () => void;
 }) {
+  const { email, name } = user;
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = navItemFor(pathname);
   const { preference, setPreference } = useTheme();
   const displayName = name || email.split("@")[0] || email;
+  const isAdmin = user.roles.includes("admin");
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -93,7 +100,7 @@ export function AppSidebar({
 
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
-          {navSections.map((section) => (
+          {visibleNavSections(user.permissions).map((section) => (
             <NavGroup key={section.label} section={section} activeTo={active?.to} />
           ))}
         </nav>
@@ -150,6 +157,29 @@ export function AppSidebar({
                     <MonitorIcon /> System
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
+                {isAdmin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger data-testid="preview-as">
+                        <EyeIcon /> Preview as role
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        <DropdownMenuRadioGroup
+                          value={user.previewRole ?? ""}
+                          onValueChange={(v) => setPreviewRole(v === "" ? undefined : (v as Role))}
+                        >
+                          <DropdownMenuRadioItem value="">Myself</DropdownMenuRadioItem>
+                          {ROLES.map((role) => (
+                            <DropdownMenuRadioItem key={role} value={role}>
+                              {ROLE_DEFINITIONS[role].label}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onSignOut}>
                   <LogOutIcon /> Sign out

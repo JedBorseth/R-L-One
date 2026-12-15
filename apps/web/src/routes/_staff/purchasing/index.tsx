@@ -26,6 +26,7 @@ import { outstandingValue } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import {
   addDays,
   daysBetween,
@@ -34,6 +35,7 @@ import {
   formatMoneyCompact,
   todayIso,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/purchasing/")({ component: PurchasingPage });
@@ -55,6 +57,7 @@ function PurchasingPage() {
 
 function NewRollPoButton() {
   const [open, setOpen] = useState(false);
+  if (!useAccess().canCall("createPurchaseOrder")) return null;
   return (
     <>
       <Button onClick={() => setOpen(true)}>
@@ -112,7 +115,7 @@ const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) 
     { label: "No date", value: 0 },
   ];
   for (const line of lines) {
-    const v = outstandingValue(line);
+    const v = outstandingValue(line) ?? 0;
     if (!line.dueOn) {
       buckets[5]!.value += v;
       continue;
@@ -132,11 +135,13 @@ function PurchasingLoaded({
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
 }) {
   const navigate = useNavigate();
+  // Supplier prices are costs: without `costs.view` the server sends them blank.
+  const showCosts = useAccess().can("costs.view");
   const today = todayIso();
   const rows = useMemo(() => buildPoRows(orders, lines, today), [orders, lines, today]);
   const table = useDataTable({
     data: rows,
-    columns: poColumns,
+    columns: poColumns(showCosts),
     getRowId: (r) => String(r.poNo),
     initialState: {
       sorting: [{ id: "poNo", desc: true }],
@@ -150,7 +155,7 @@ function PurchasingLoaded({
 
   const weekEnd = addDays(today, 7);
   const openPos = orders.filter((o) => o.outstanding).length;
-  const onOrder = lines.reduce((sum, l) => sum + outstandingValue(l), 0);
+  const onOrder = lines.reduce((sum, l) => sum + (outstandingValue(l) ?? 0), 0);
   const dueThisWeek = lines.filter((l) => l.dueOn && l.dueOn >= today && l.dueOn <= weekEnd);
   const overdue = lines.filter((l) => l.dueOn && l.dueOn < today);
   const overduePos = new Set(overdue.map((l) => l.poNo)).size;
@@ -158,7 +163,7 @@ function PurchasingLoaded({
   const bySupplier = useMemo(() => {
     const totals = new Map<string, number>();
     for (const l of lines)
-      totals.set(l.supplierName, (totals.get(l.supplierName) ?? 0) + outstandingValue(l));
+      totals.set(l.supplierName, (totals.get(l.supplierName) ?? 0) + (outstandingValue(l) ?? 0));
     return Array.from(totals, ([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
@@ -166,27 +171,32 @@ function PurchasingLoaded({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={cn("grid gap-4 sm:grid-cols-2", showCosts ? "xl:grid-cols-4" : "xl:grid-cols-3")}
+      >
         <StatCard
           label="Open purchase orders"
           icon={ClipboardListIcon}
           value={formatInteger(openPos)}
           footer={<span>{formatInteger(lines.length)} lines to receive</span>}
         />
-        <StatCard
-          label="Value on order"
-          icon={WalletIcon}
-          value={formatMoneyCompact(onOrder)}
-          footer={<span>still to be received</span>}
-        />
+        {showCosts && (
+          <StatCard
+            label="Value on order"
+            icon={WalletIcon}
+            value={formatMoneyCompact(onOrder)}
+            footer={<span>still to be received</span>}
+          />
+        )}
         <StatCard
           label="Due this week"
           icon={CalendarClockIcon}
           value={formatInteger(dueThisWeek.length)}
           footer={
             <span>
-              {dueThisWeek.length === 1 ? "line" : "lines"} ·{" "}
-              {formatMoney(dueThisWeek.reduce((s, l) => s + outstandingValue(l), 0))}
+              {dueThisWeek.length === 1 ? "line" : "lines"}
+              {showCosts &&
+                ` · ${formatMoney(dueThisWeek.reduce((s, l) => s + (outstandingValue(l) ?? 0), 0))}`}
             </span>
           }
         />
@@ -208,7 +218,7 @@ function PurchasingLoaded({
         />
       </div>
 
-      {lines.length > 0 && (
+      {showCosts && lines.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-5">
           <Panel
             className="lg:col-span-3"

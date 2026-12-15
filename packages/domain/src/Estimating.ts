@@ -84,7 +84,8 @@ const StyleFields = {
   twoDimensional: Schema.Boolean,
   manualDimensions: Schema.Boolean,
   nonCorrugated: Schema.Boolean,
-  minJobValue: NonNegative,
+  /** The smallest job value charged (a selling price). Null for staff without `prices.view`. */
+  minJobValue: Schema.NullOr(NonNegative),
   live: Schema.Boolean,
 };
 
@@ -150,16 +151,22 @@ export const UpdateMaterialInput = Schema.Struct({
 });
 export type UpdateMaterialInput = typeof UpdateMaterialInput.Type;
 
-/** A board area band: price per 1000 ft² for orders from `fromFt2` to `toFt2`. */
+/**
+ * A board area band: price per 1000 ft² for orders from `fromFt2` to `toFt2`. The price is a
+ * cost: null for staff without `costs.view`.
+ */
 export class SupplierMaterialPriceBand extends Schema.Class<SupplierMaterialPriceBand>(
   "SupplierMaterialPriceBand",
 )({
   fromFt2: NonNegative,
   toFt2: NonNegative,
-  pricePerMsf: NonNegative,
+  pricePerMsf: Schema.NullOr(NonNegative),
 }) {}
 
-/** A grade as one supplier sells it, with up to 10 area price bands. */
+/**
+ * A grade as one supplier sells it, with up to 10 area price bands. Its prices and transport
+ * cost are null for staff without `costs.view`.
+ */
 export class SupplierMaterial extends Schema.Class<SupplierMaterial>("SupplierMaterial")({
   id: RowId,
   materialId: RowId,
@@ -167,7 +174,7 @@ export class SupplierMaterial extends Schema.Class<SupplierMaterial>("SupplierMa
   supplierCode: AccountCode,
   supplierRef: Schema.String,
   currencyCode: Code,
-  transportCost: NonNegative,
+  transportCost: Schema.NullOr(NonNegative),
   active: Schema.Boolean,
   bands: Schema.Array(SupplierMaterialPriceBand),
 }) {}
@@ -231,9 +238,14 @@ const MachineSettingFields = {
   maxSheetLength16ths: Schema.NullOr(PositiveSixteenths),
 };
 
+/** A machine. Its rates and minimum order charge are costs: null without `costs.view`. */
 export class Machine extends Schema.Class<Machine>("Machine")({
   code: MachineCode,
   ...MachineSettingFields,
+  labourRate: Schema.NullOr(Schema.Number),
+  variableRate: Schema.NullOr(Schema.Number),
+  fixedRate: Schema.NullOr(Schema.Number),
+  minOrderPenalty: Schema.NullOr(Schema.Number),
 }) {}
 
 /** A board sheet: width along the deckle, length along the chop, sixteenths of an inch. */

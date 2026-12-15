@@ -1,8 +1,9 @@
-import { SpecRpcs } from "@rl-one/domain";
+import { CurrentUser, type SpecDetail, SpecRpcs, SpecSizeMatch } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
+import { redactSpec, redactSpecSummary } from "./redact.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
 /** Specs and customer prices. Requires `SqlClient`, `References` and `Sequences`. */
@@ -14,23 +15,68 @@ export const SpecHandlers = SpecRpcs.toLayer(
   Effect.gen(function* () {
     const specs = yield* SpecRepo;
     const prices = yield* CustomerPriceRepo;
+    /** Blanks the prices and costs the caller may not see. */
+    const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
+      Effect.gen(function* () {
+        const detail = yield* spec;
+        return redactSpec(yield* CurrentUser, detail);
+      });
     return {
-      listSpecs: (query) => specs.list(query),
-      searchSpecsBySize: (query) => specs.searchBySize(query),
-      getSpec: (ref) => specs.get(ref),
-      createSpec: (input) => specs.create(input),
-      updateSpecVersion: (input) => specs.update(input),
-      raiseSpecVersion: ({ specNo, versionReason }) => specs.raiseVersion(specNo, versionReason),
-      cloneSpec: (input) => specs.clone(input),
-      setSpecQtyBreaks: ({ breaks, ...ref }) => specs.setQtyBreaks(ref, breaks),
-      setSpecMinOrderValues: ({ minimums, ...ref }) => specs.setMinOrderValues(ref, minimums),
-      setSpecRoute: ({ route, ...ref }) => specs.setRoute(ref, route),
-      setSpecCharges: ({ charges, ...ref }) => specs.setCharges(ref, charges),
-      setSpecStatus: (input) => specs.setStatus(input),
+      listSpecs: (query) =>
+        Effect.gen(function* () {
+          const rows = yield* specs.list(query);
+          const user = yield* CurrentUser;
+          return rows.map((row) => redactSpecSummary(user, row));
+        }),
+      searchSpecsBySize: (query) =>
+        Effect.gen(function* () {
+          const rows = yield* specs.searchBySize(query);
+          const user = yield* CurrentUser;
+          return rows.map(
+            (m) => new SpecSizeMatch({ ...m, spec: redactSpecSummary(user, m.spec) }),
+          );
+        }),
+      getSpec: (ref) => visible(specs.get(ref)),
+      createSpec: (input) => visible(specs.create(input)),
+      updateSpecVersion: (input) => visible(specs.update(input)),
+      raiseSpecVersion: ({ specNo, versionReason }) =>
+        visible(specs.raiseVersion(specNo, versionReason)),
+      cloneSpec: (input) => visible(specs.clone(input)),
+      /**
+       * A caller without `costs.view` never saw the break costs, and one without
+       * `prices.view` never saw the minimum order values, so a break they send without one
+       * keeps the value of the current break of the same quantity.
+       */
+      setSpecQtyBreaks: ({ breaks, ...ref }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const keepCosts = !user.can("costs.view");
+          const keepMinimums = !user.can("prices.view");
+          if (!keepCosts && !keepMinimums) return yield* specs.setQtyBreaks(ref, breaks);
+          const current = new Map((yield* specs.get(ref)).qtyBreaks.map((b) => [b.quantity, b]));
+          return yield* specs.setQtyBreaks(
+            ref,
+            breaks.map((b) => {
+              const was = current.get(b.quantity);
+              if (was === undefined) return b;
+              let kept = b;
+              if (keepCosts && b.totalCostPer1000 === undefined && was.totalCostPer1000 != null)
+                kept = { ...kept, totalCostPer1000: was.totalCostPer1000 };
+              if (keepMinimums && b.minOrderValue === undefined)
+                kept = { ...kept, minOrderValue: was.minOrderValue };
+              return kept;
+            }),
+          );
+        }).pipe(visible),
+      setSpecMinOrderValues: ({ minimums, ...ref }) =>
+        visible(specs.setMinOrderValues(ref, minimums)),
+      setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
+      setSpecCharges: ({ charges, ...ref }) => visible(specs.setCharges(ref, charges)),
+      setSpecStatus: (input) => visible(specs.setStatus(input)),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
-        specs.setPotentialValue(specNo, potentialValue),
-      moveSpec: (input) => specs.move(input),
-      archiveSpec: ({ specNo, archived }) => specs.archive(specNo, archived),
+        visible(specs.setPotentialValue(specNo, potentialValue)),
+      moveSpec: (input) => visible(specs.move(input)),
+      archiveSpec: ({ specNo, archived }) => visible(specs.archive(specNo, archived)),
       previewSpecArchive: (cutOff) => specs.previewArchive(cutOff),
       archiveOldSpecs: (input) => specs.archiveOld(input),
       listSpecEvents: ({ specNo }) => specs.listEvents(specNo),

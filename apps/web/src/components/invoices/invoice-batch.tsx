@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { useAccess } from "@/lib/access";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
 import { formatBatchValue } from "./invoice-table";
 
@@ -56,6 +57,7 @@ export function InvoiceBatchBar({
   readonly onDone: () => void;
 }) {
   const [action, setAction] = useState<Action | null>(null);
+  const { canCall } = useAccess();
   const toIssue = selected.filter((r) => r.status === "pending");
   const toPost = selected.filter((r) => r.status === "issued");
   if (selected.length === 0) return null;
@@ -74,30 +76,34 @@ export function InvoiceBatchBar({
           · {formatBatchValue(selected)}
         </span>
         <Separator orientation="vertical" className="mx-2 h-5" />
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={toIssue.length === 0}
-          onClick={() => setAction("issue")}
-        >
-          <SendIcon />
-          Issue
-          {toIssue.length > 0 && toIssue.length !== selected.length && (
-            <span className="text-muted-foreground tabular">({toIssue.length})</span>
-          )}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={toPost.length === 0}
-          onClick={() => setAction("post")}
-        >
-          <BookCheckIcon />
-          Mark posted
-          {toPost.length > 0 && toPost.length !== selected.length && (
-            <span className="text-muted-foreground tabular">({toPost.length})</span>
-          )}
-        </Button>
+        {canCall("issueInvoices") && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={toIssue.length === 0}
+            onClick={() => setAction("issue")}
+          >
+            <SendIcon />
+            Issue
+            {toIssue.length > 0 && toIssue.length !== selected.length && (
+              <span className="text-muted-foreground tabular">({toIssue.length})</span>
+            )}
+          </Button>
+        )}
+        {canCall("markInvoicesPosted") && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={toPost.length === 0}
+            onClick={() => setAction("post")}
+          >
+            <BookCheckIcon />
+            Mark posted
+            {toPost.length > 0 && toPost.length !== selected.length && (
+              <span className="text-muted-foreground tabular">({toPost.length})</span>
+            )}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" asChild>
           <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
             <PrinterIcon />

@@ -88,7 +88,10 @@ export class ReferenceCode extends Schema.Class<ReferenceCode>("ReferenceCode")(
   kind: ReferenceCodeKind,
   code: Code,
   description: Schema.String,
-  /** Kind-specific values; see `referenceAttributesSchema`. */
+  /**
+   * Kind-specific values; see `referenceAttributesSchema`. A delivery price is left out for
+   * staff without `prices.view`, and a classification's margins without `costs.view`.
+   */
   attributes: LooseAttributes,
   sortOrder: Schema.Int,
   active: Schema.Boolean,
@@ -116,7 +119,8 @@ export class ReferenceRpcs extends RpcGroup.make(
   }),
   /**
    * Add a code or change one. Omitted fields keep their value (new codes get defaults).
-   * `attributes` replaces the stored attributes and must match the kind's schema.
+   * `attributes` replaces the stored attributes and must match the kind's schema; an
+   * attribute the caller may not see (a price or margin) keeps its stored value.
    */
   Rpc.make("upsertReferenceCode", {
     payload: {

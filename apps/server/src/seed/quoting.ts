@@ -343,7 +343,7 @@ export const loadQuotingSeed = Effect.gen(function* () {
       ...(q.customerNotes ? { customerNotes: q.customerNotes } : {}),
       ...(q.internalNotes ? { internalNotes: q.internalNotes } : {}),
       ...(q.type === "slotted" ? { notesDoc: NOTES_DOC } : {}),
-      ...(q.override && second && second.calcUnitPrice > 0
+      ...(q.override && second?.calcUnitPrice != null && second.calcUnitPrice > 0
         ? {
             priceOverrides: {
               [String(second.quantity)]: Math.floor(second.calcUnitPrice * 0.98 * 1000) / 1000,

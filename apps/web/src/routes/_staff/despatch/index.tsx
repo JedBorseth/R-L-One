@@ -46,6 +46,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatDue,
@@ -56,7 +57,12 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { despatchableLinesAtom, despatchesAtom, outstandingOrderLinesAtom } from "@/rpc/despatch";
+import {
+  despatchableLinesAtom,
+  despatchesAtom,
+  noOrderLinesAtom,
+  outstandingOrderLinesAtom,
+} from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatch/")({ component: DespatchPage });
 
@@ -346,8 +352,12 @@ const historyColumns = historyHelper.columns([
 
 function DespatchScreen() {
   const today = todayIso();
+  const { can, canCall } = useAccess();
+  // Order lines only give the value ready, so staff who can't see prices skip the query.
+  const prices = can("prices.view") && canCall("listOrderLines");
+  const canDespatch = canCall("createDespatch");
   const linesResult = useAtomValue(despatchableLinesAtom);
-  const orderLinesResult = useAtomValue(outstandingOrderLinesAtom);
+  const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
   const historyResult = useAtomValue(despatchesAtom);
 
   const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
@@ -363,13 +373,19 @@ function DespatchScreen() {
     data: readyRows,
     columns: readyColumns,
     getRowId: (r) => r.id,
-    initialState: { sorting: [{ id: "due", desc: false }] },
+    initialState: {
+      sorting: [{ id: "due", desc: false }],
+      columnVisibility: { select: canDespatch, valueReady: prices },
+    },
   });
   const historyTable = useDataTable({
     data: history,
     columns: historyColumns,
     getRowId: (d) => String(d.despatchNo),
-    initialState: { sorting: [{ id: "despatchNo", desc: true }] },
+    initialState: {
+      sorting: [{ id: "despatchNo", desc: true }],
+      columnVisibility: { invoiceTotal: prices },
+    },
   });
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -402,12 +418,12 @@ function DespatchScreen() {
     [selected, selectedCustomer, readyRows],
   );
 
-  const showBar = selectedRows.length > 0 && tab === "ready";
+  const showBar = canDespatch && selectedRows.length > 0 && tab === "ready";
 
   return (
     <Page className={cn(showBar && "pb-24 lg:pb-24")}>
       <Header />
-      <DespatchStats readyRows={readyRows} history={history} today={today} />
+      <DespatchStats readyRows={readyRows} history={history} today={today} prices={prices} />
 
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList>
@@ -432,7 +448,7 @@ function DespatchScreen() {
                   <DataTable
                     table={readyTable}
                     onRowClick={(row) => {
-                      if (row.original.shipQty <= 0) return;
+                      if (!canDespatch || row.original.shipQty <= 0) return;
                       if (selectedCustomer && selectedCustomer !== row.original.customerCode)
                         return;
                       selection.toggle(row.original);
@@ -482,21 +498,24 @@ function DespatchScreen() {
       {showBar && (
         <SelectionBar
           rows={selectedRows}
+          prices={prices}
           onClear={() => setSelected(new Set())}
           onDespatch={() => setConfirming(true)}
         />
       )}
 
-      <CreateDespatchDialog
-        rows={selectedRows}
-        open={confirming}
-        onOpenChange={setConfirming}
-        onCreated={(despatchNo) => {
-          setConfirming(false);
-          setSelected(new Set());
-          setOpenDespatch(despatchNo);
-        }}
-      />
+      {canDespatch && (
+        <CreateDespatchDialog
+          rows={selectedRows}
+          open={confirming}
+          onOpenChange={setConfirming}
+          onCreated={(despatchNo) => {
+            setConfirming(false);
+            setSelected(new Set());
+            setOpenDespatch(despatchNo);
+          }}
+        />
+      )}
       <DespatchSheet
         despatchNo={openDespatch}
         onOpenChange={(open) => !open && setOpenDespatch(null)}
@@ -516,10 +535,12 @@ function TabCount({ children }: { readonly children: React.ReactNode }) {
 /** Floating bar for the lines picked to ship together. */
 function SelectionBar({
   rows,
+  prices,
   onClear,
   onDespatch,
 }: {
   readonly rows: ReadonlyArray<ReadyRow>;
+  readonly prices: boolean;
   readonly onClear: () => void;
   readonly onDespatch: () => void;
 }) {
@@ -532,7 +553,8 @@ function SelectionBar({
           {rows.length} {rows.length === 1 ? "line" : "lines"}
         </span>
         <span className="text-muted-foreground hidden sm:inline">
-          {first?.customerName} · {formatMoney(value)}
+          {first?.customerName}
+          {prices && <> · {formatMoney(value)}</>}
         </span>
         <Button variant="ghost" size="sm" onClick={onClear} aria-label="Clear selection">
           <XIcon />
@@ -551,13 +573,17 @@ function DespatchStats({
   readyRows,
   history,
   today,
+  prices,
 }: {
   readonly readyRows: ReadonlyArray<ReadyRow> | undefined;
   readonly history: ReadonlyArray<DespatchSummary> | undefined;
   readonly today: string;
+  /** Without, the value tiles give pieces instead of money. */
+  readonly prices: boolean;
 }) {
   const ready = readyRows?.filter((r) => r.shipQty > 0);
   const readyValue = ready?.reduce((s, r) => s + (r.valueReady ?? 0), 0);
+  const readyQty = ready?.reduce((s, r) => s + r.shipQty, 0);
   const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
   const late = readyRows?.filter((r) => r.dueBucket === "late");
   const weekStart = startOfWeek(today);
@@ -576,12 +602,21 @@ function DespatchStats({
             : `${formatInteger(customers)} ${customers === 1 ? "customer" : "customers"}`
         }
       />
-      <StatCard
-        label="Value ready"
-        icon={CoinsIcon}
-        value={readyValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(readyValue)}
-        footer="At order prices, stock on hand"
-      />
+      {prices ? (
+        <StatCard
+          label="Value ready"
+          icon={CoinsIcon}
+          value={readyValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(readyValue)}
+          footer="At order prices, stock on hand"
+        />
+      ) : (
+        <StatCard
+          label="Pieces ready"
+          icon={CoinsIcon}
+          value={readyQty === undefined ? <ValueSkeleton /> : formatInteger(readyQty)}
+          footer="Stock on hand against open lines"
+        />
+      )}
       <StatCard
         label="Late lines ready"
         icon={AlertTriangleIcon}
@@ -601,7 +636,9 @@ function DespatchStats({
         footer={
           thisWeekValue === undefined
             ? undefined
-            : `${formatMoney(thisWeekValue)} invoiced since ${formatDate(weekStart)}`
+            : prices
+              ? `${formatMoney(thisWeekValue)} invoiced since ${formatDate(weekStart)}`
+              : `since ${formatDate(weekStart)}`
         }
       />
     </div>

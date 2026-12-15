@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import type { Permission } from "./Permissions.ts";
 import { QuoteCode } from "./QuoteNumber.ts";
 import { SpecNo } from "./Spec.ts";
 
@@ -287,13 +288,28 @@ export const QuotingSettingsValue = Schema.Struct({
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
 
-/** Settings and every saved rate table (raw, merged over engine defaults by the engine). */
+/**
+ * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
+ * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
+ * books, and the engine's defaults for the costing settings (benefits, overhead, buying
+ * exchange rate).
+ */
 export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
   settings: QuotingSettingsValue,
   /** Saved rate tables by rates key ('boxes', 'partition', ...). Missing = engine defaults. */
   rates: Schema.Record(Schema.String, Json),
   books: Schema.Array(PriceBook),
 }) {}
+
+/**
+ * Whether a member of staff gets the quoting engine's workings: a quote's `inputs` and
+ * `results`, and the rate tables and price books in `getQuotingSetup` (which staff with
+ * `costs.view` get too). The engine prices quotes in the browser from them, so they go to
+ * whoever can edit quotes (sales included, though the editor hides cost panels from them)
+ * and to whoever may see both costs and prices. Everyone else sees a saved quote's summary.
+ */
+export const seesQuoteWorkings = (can: (permission: Permission) => boolean): boolean =>
+  can("estimating.edit") || (can("costs.view") && can("prices.view"));
 
 // ---------------------------------------------------------------------------------------
 // Quotes
@@ -422,18 +438,22 @@ export const QuoteNoteBlock = Schema.Struct({
 });
 export type QuoteNoteBlock = typeof QuoteNoteBlock.Type;
 
-/** A price column of the last calculation, with the selling price used. */
+/**
+ * A price column of the last calculation, with the selling price used. The prices and total
+ * are null for staff without `prices.view`, the cost without `costs.view`, and the margin
+ * without both.
+ */
 export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
   seq: PositiveInt,
   quantity: NonNegative,
-  unitCost: Schema.Number,
+  unitCost: Schema.NullOr(Schema.Number),
   /** The engine's price. */
-  calcUnitPrice: Schema.Number,
+  calcUnitPrice: Schema.NullOr(Schema.Number),
   /** The price quoted: the override when there is one. */
-  unitPrice: Schema.Number,
+  unitPrice: Schema.NullOr(Schema.Number),
   priceOverride: Schema.Boolean,
-  total: Schema.Number,
-  marginPct: Schema.Number,
+  total: Schema.NullOr(Schema.Number),
+  marginPct: Schema.NullOr(Schema.Number),
   labourHours: Schema.Number,
 }) {}
 
@@ -469,9 +489,9 @@ const QuoteSummaryFields = {
   /** Approval is required by the settings and not yet given (or auto-given). */
   needsApproval: Schema.Boolean,
   breaks: Schema.Array(QuoteBreak),
-  /** Largest break total. */
-  topTotal: Schema.Number,
-  /** Lowest break margin %. */
+  /** Largest break total. Null for staff without `prices.view`. */
+  topTotal: Schema.NullOr(Schema.Number),
+  /** Lowest break margin %. Null with no breaks, and for staff without costs and prices. */
   minMarginPct: Schema.NullOr(Schema.Number),
   specNo: Schema.NullOr(SpecNo),
   salesOrderNo: Schema.NullOr(PositiveInt),
@@ -499,10 +519,14 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   validDays: PositiveInt,
   lostNote: Schema.String,
   sentAt: Schema.NullOr(Schema.Date),
+  /** The engine's inputs. Null for staff who don't see the workings (`seesQuoteWorkings`). */
   inputs: Json,
-  /** The engine's CalcResult (`quoting/types.ts`). */
+  /**
+   * The engine's CalcResult (`quoting/types.ts`). Without `costs.view` only its one-time
+   * charges (`{ oneTime }`) remain, and those need `prices.view`; otherwise it is null.
+   */
   results: Json,
-  /** Manual unit prices keyed by quantity ("1000"). */
+  /** Manual unit prices keyed by quantity ("1000"). Empty for staff without `prices.view`. */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
   customerNotes: Schema.String,
   internalNotes: Schema.String,
@@ -684,8 +708,11 @@ export class PriceIncreaseImpact extends Schema.Class<PriceIncreaseImpact>("Pric
   increaseId: RowId,
   rows: Schema.Array(PriceIncreaseImpactRow),
   totalRevenueIncrease: Schema.Number,
-  /** Estimated yearly board cost increase from the supplier increases since the last customer increase. */
-  boardCostIncrease: Schema.Number,
+  /**
+   * Estimated yearly board cost increase from the supplier increases since the last customer
+   * increase. Null for callers without `costs.view`.
+   */
+  boardCostIncrease: Schema.NullOr(Schema.Number),
 }) {}
 
 /** One price on a customer's increase letter: a price band or a quoted quantity break. */
@@ -899,10 +926,11 @@ export class QuoteRpcs extends RpcGroup.make(
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /** Raising the sales order too (`order`) also needs `orders.edit`. */
   Rpc.make("convertQuote", {
     payload: ConvertQuoteInput,
     success: ConvertQuoteResult,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+    error: Schema.Union([Forbidden, NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
   /** Full stock sheets on hand for a quote's board, for the editor's Stock sheets card. */
   Rpc.make("listStockSheets", {

@@ -1,3 +1,4 @@
+import { CurrentUser, Forbidden, type Quote } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -8,6 +9,13 @@ import type { QuoteHandlerFns } from "./handler-types.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
 import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
+import {
+  redactConvertResult,
+  redactQuote,
+  redactQuoteListSummary,
+  redactQuoteSummary,
+  redactQuotingSetup,
+} from "./redact.ts";
 
 /**
  * The quote services over an engine registry (`QuoteEngines`), which the caller provides:
@@ -27,6 +35,12 @@ export const quotesHandlers = Effect.gen(function* () {
   const setup = yield* QuotingSetupRepo;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
+  /** Blanks the prices, costs and workings the caller may not see. */
+  const visible = <E, R>(quote: Effect.Effect<Quote, E, R>) =>
+    Effect.gen(function* () {
+      const q = yield* quote;
+      return redactQuote(yield* CurrentUser, q);
+    });
   const handlers: Pick<
     QuoteHandlerFns,
     | "getQuotingSetup"
@@ -48,24 +62,65 @@ export const quotesHandlers = Effect.gen(function* () {
     | "decideQuote"
     | "convertQuote"
   > = {
-    getQuotingSetup: () => setup.get(),
-    updateQuotingSettings: ({ settings }) => setup.updateSettings(settings),
-    setQuotingRates: ({ ratesKey, value }) => setup.setRates(ratesKey, value),
-    listQuotes: (filter) => quotes.list(filter),
-    summarizeQuotes: (filter) => quotes.summarize(filter),
-    getQuote: ({ quoteNo }) => quotes.get(quoteNo),
-    rateQuote: ({ quoteNo, winRatingPct }) => quotes.rate(quoteNo, winRatingPct),
-    createQuote: (input) => quotes.create(input),
-    saveQuote: (input) => quotes.save(input),
-    duplicateQuote: ({ quoteNo, customerCode }) => quotes.duplicate(quoteNo, customerCode),
+    getQuotingSetup: () =>
+      Effect.gen(function* () {
+        const s = yield* setup.get();
+        return redactQuotingSetup(yield* CurrentUser, s);
+      }),
+    updateQuotingSettings: ({ settings }) =>
+      Effect.gen(function* () {
+        const s = yield* setup.updateSettings(settings);
+        return redactQuotingSetup(yield* CurrentUser, s);
+      }),
+    setQuotingRates: ({ ratesKey, value }) =>
+      Effect.gen(function* () {
+        const s = yield* setup.setRates(ratesKey, value);
+        return redactQuotingSetup(yield* CurrentUser, s);
+      }),
+    listQuotes: (filter) =>
+      Effect.gen(function* () {
+        const rows = yield* quotes.list(filter);
+        const user = yield* CurrentUser;
+        return rows.map((q) => redactQuoteSummary(user, q));
+      }),
+    summarizeQuotes: (filter) =>
+      Effect.gen(function* () {
+        const summary = yield* quotes.summarize(filter);
+        return redactQuoteListSummary(yield* CurrentUser, summary);
+      }),
+    getQuote: ({ quoteNo }) => visible(quotes.get(quoteNo)),
+    rateQuote: ({ quoteNo, winRatingPct }) => visible(quotes.rate(quoteNo, winRatingPct)),
+    createQuote: (input) => visible(quotes.create(input)),
+    /**
+     * A caller without `prices.view` never saw the manual prices, so any they send are
+     * dropped and the saved ones kept; everything else saves as usual.
+     */
+    saveQuote: (input) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const { priceOverrides, ...rest } = input;
+        return yield* visible(
+          quotes.save(user.can("prices.view") || priceOverrides === undefined ? input : rest),
+        );
+      }),
+    duplicateQuote: ({ quoteNo, customerCode }) => visible(quotes.duplicate(quoteNo, customerCode)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
-    sendQuote: (input) => quotes.send(input),
-    requoteQuote: (input) => quotes.requote(input),
-    setQuoteStatus: (input) => quotes.setStatus(input),
-    submitQuote: ({ quoteNo, note }) => quotes.submit(quoteNo, note),
-    withdrawQuote: ({ quoteNo, note }) => quotes.withdraw(quoteNo, note),
-    decideQuote: ({ quoteNo, decision, note }) => quotes.decide(quoteNo, decision, note),
-    convertQuote: (input) => converter.convert(input),
+    sendQuote: (input) => visible(quotes.send(input)),
+    requoteQuote: (input) => visible(quotes.requote(input)),
+    setQuoteStatus: (input) => visible(quotes.setStatus(input)),
+    submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
+    withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
+    decideQuote: ({ quoteNo, decision, note }) => visible(quotes.decide(quoteNo, decision, note)),
+    /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
+    convertQuote: (input) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        if (input.order !== undefined && !user.can("orders.edit")) {
+          return yield* new Forbidden({ permission: "orders.edit" });
+        }
+        const result = yield* converter.convert(input);
+        return redactConvertResult(user, result);
+      }),
   };
   return handlers;
 });

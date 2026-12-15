@@ -1,5 +1,6 @@
 import * as Layer from "effect/Layer";
 import { AuthenticationLive } from "./Authentication.ts";
+import { AccessHandlers } from "./access/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -47,5 +48,6 @@ export const RpcHandlers = Layer.mergeAll(
   SummaryHandlers,
   StatusLinkHandlers,
   OrderStatusHandlers,
+  AccessHandlers,
   KitHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

@@ -49,7 +49,7 @@ export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
 
 export const updateSalesOrderAtom = RlOneClient.mutation("updateSalesOrder");
 
-/** What the order acknowledgement prints (office only: it shows prices). */
+/** What the order acknowledgement prints (prices blank without `prices.view`). */
 export const orderAcknowledgementQuery = (orderNo: number) =>
   RlOneClient.query("getOrderAcknowledgement", { orderNo }, { reactivityKeys: [salesOrdersKey] });
 

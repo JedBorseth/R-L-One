@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { priceIncreaseLinesQuery } from "@/rpc/price-increases";
 
@@ -33,6 +34,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
   const result = useAtomValue(priceIncreaseLinesQuery(increase.id));
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [open, setOpen] = useState(false);
+  const mayRollBack = useAccess().canCall("rollBackOrderLinePrices");
   const lines = AsyncResult.isSuccess(result) ? result.value : [];
   const chosen = lines.filter((l) => selected.has(l.id) && canRollBack(l));
 
@@ -49,10 +51,12 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
       title="Orders at the new prices"
       description="Order lines dated on or after the effective date. Roll back any that keep the old price."
       action={
-        <Button size="sm" disabled={chosen.length === 0} onClick={() => setOpen(true)}>
-          <Undo2Icon />
-          Roll back{chosen.length > 0 ? ` (${formatInteger(chosen.length)})` : ""}
-        </Button>
+        mayRollBack ? (
+          <Button size="sm" disabled={chosen.length === 0} onClick={() => setOpen(true)}>
+            <Undo2Icon />
+            Roll back{chosen.length > 0 ? ` (${formatInteger(chosen.length)})` : ""}
+          </Button>
+        ) : undefined
       }
     >
       {!AsyncResult.isSuccess(result) ? (
@@ -86,7 +90,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
                 <TableCell>
                   <Checkbox
                     aria-label={`Select order ${l.orderNo} line ${l.lineNo}`}
-                    disabled={!canRollBack(l)}
+                    disabled={!mayRollBack || !canRollBack(l)}
                     checked={selected.has(l.id) && canRollBack(l)}
                     onCheckedChange={(v) => toggle(l.id, v === true)}
                   />

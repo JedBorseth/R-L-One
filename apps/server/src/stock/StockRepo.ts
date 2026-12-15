@@ -476,7 +476,7 @@ export class StockRepo extends Context.Service<
             type: "adjustment",
             partId: part.id,
             quantity: input.quantityDelta,
-            unitCost: input.unitCost ?? part.sheetCost,
+            unitCost: input.unitCost ?? part.sheetCost ?? 0,
             locationCode: input.locationCode,
             palletTypeCode: input.palletTypeCode ?? null,
           });
@@ -517,7 +517,7 @@ export class StockRepo extends Context.Service<
             type: "transfer_in",
             partId: to.id,
             quantity: input.quantity,
-            unitCost: pallet.unitCost,
+            unitCost: pallet.unitCost ?? 0,
             locationCode: pallet.locationCode,
             palletTypeCode: pallet.palletTypeCode,
             reference: `FROM ${from.partNo}`,

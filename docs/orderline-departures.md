@@ -724,7 +724,7 @@ Why: the owner wants stocktakes counted on a scanner or tablet (go-live question
 barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
 the pallet and carry no barcode"). Count sheet numbers, per-row posting and stocktake reason
 codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
-still open, so posting needs no approval and anyone signed in can post. Migration
+still open, so posting needs no approval; it needs the stock adjustment permission. Migration
 `20261220160000_stocktakes.sql`; `StocktakeRepo` in `apps/server/src/stock`.
 
 ## Stock reports value stock at pallet cost
@@ -997,6 +997,30 @@ carry their own design, route and stock, so making and stocking them works like 
 job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought items
 that are not specs, and a supplier PO for a bought-in component, are left for later.
 Migration `20261221010000_kits.sql`; `KitJobs`, `KitRepo`, `kitCosting.ts`.
+
+## Fixed roles, not security groups
+
+**OrderlineBOX** ticks 12 security groups (IT, Director, Personnel, Sales, Accounts,
+Purchasing, Engineering, Planning, Stores, Shopfloor, Supervisor, Team Leader) on each user
+(`UTLm001`) and on each program (`UTLm002`); a user sees a menu entry when they share a group
+with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and some screens
+(operation codes, credit-check overrides) ask for a password instead.
+
+**RL One** has a fixed list of permissions (each area's view and edit, plus actions such as
+seeing prices, seeing costs, approving quotes, booking production, adjusting stock, issuing
+invoices and managing users) and nine fixed roles built from them: Admin, Manager,
+Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts and
+Read-only. Admins give roles on Setup > Users and roles; a user can hold several and their
+permissions add up. Every RPC names the permission it needs, and the server refuses the call
+without it, so locking a menu entry is never the only protection. Prices and costs are
+blanked on the server for users without permission to see them, which replaces Spec Pricing
+Access. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+give a role. There are no screen passwords.
+
+Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
+a matrix of groups and programs that admins maintain, and permissions in code can be checked
+at compile time. `packages/domain/src/Permissions.ts` (roles), `RpcPermissions.ts` (what each
+RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) describes it.
 
 ## Looked at and kept
 

@@ -8,6 +8,7 @@ import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { useAccess } from "@/lib/access";
 import { date, money, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
@@ -57,16 +58,22 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
   },
-  {
-    header: <span className="sr-only">Actions</span>,
-    cell: (t) => <CrmTaskActions task={t} />,
-    className: "w-0 text-right",
-  },
 ];
+
+/** Edit and Complete, for users who may change tasks. */
+const actionsColumn: Column<CrmTask> = {
+  header: <span className="sr-only">Actions</span>,
+  cell: (t) => <CrmTaskActions task={t} />,
+  className: "w-0 text-right",
+};
 
 function CrmPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { can, canCall } = useAccess();
+  // The potential value a year is a selling value: blank from the server without `prices.view`.
+  const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
+  const canChange = canCall("updateCrmTask") || canCall("completeCrmTask");
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
@@ -85,7 +92,7 @@ function CrmPage() {
     <Page
       title="CRM tasks"
       description="Follow-ups on accounts and specs, most urgent first."
-      actions={<NewCrmTaskDialog />}
+      actions={canCall("createCrmTask") ? <NewCrmTaskDialog /> : undefined}
     >
       <Section title="Tasks">
         <div className="space-y-4">
@@ -113,7 +120,7 @@ function CrmPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={columns}
+                columns={canChange ? [...shown, actionsColumn] : shown}
                 rowKey={(t) => t.id}
                 limit={LIMIT}
                 empty="No CRM tasks match."

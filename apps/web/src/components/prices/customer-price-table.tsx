@@ -2,6 +2,7 @@ import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
+import { useAccess } from "@/lib/access";
 import { dateTime, price, qty, text } from "@/lib/format";
 import { DeliverToPriceButton, deliverToLabel, EditPricesButton } from "./edit-prices-dialog";
 
@@ -33,21 +34,28 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
     className: "whitespace-normal",
   },
   { header: "Live", cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} /> },
-  {
-    header: <span className="sr-only">Actions</span>,
-    cell: (p) => (
-      <div className="flex justify-end gap-1">
-        <EditPricesButton price={p} />
-        {p.deliveryAddressId === null && <DeliverToPriceButton price={p} />}
-      </div>
-    ),
-    className: "w-0 text-right",
-  },
 ];
 
-const priceColumnsWithCustomer = [customerColumn, ...priceColumns];
+const editColumn: Column<CustomerPrice> = {
+  header: <span className="sr-only">Actions</span>,
+  cell: (p) => (
+    <div className="flex justify-end gap-1">
+      <EditPricesButton price={p} />
+      {p.deliveryAddressId === null && <DeliverToPriceButton price={p} />}
+    </div>
+  ),
+  className: "w-0 text-right",
+};
 
-/** Customer price lists, each with its Edit prices action. */
+const columnSets = {
+  edit: {
+    customer: [customerColumn, ...priceColumns, editColumn],
+    own: [...priceColumns, editColumn],
+  },
+  view: { customer: [customerColumn, ...priceColumns], own: priceColumns },
+};
+
+/** Customer price lists, each with its Edit prices action for users who may change prices. */
 export function CustomerPriceTable({
   rows,
   limit,
@@ -57,10 +65,11 @@ export function CustomerPriceTable({
   readonly limit: number;
   readonly showCustomer?: boolean;
 }) {
+  const sets = useAccess().canCall("setCustomerPriceBands") ? columnSets.edit : columnSets.view;
   return (
     <DataTable
       rows={rows}
-      columns={showCustomer ? priceColumnsWithCustomer : priceColumns}
+      columns={showCustomer ? sets.customer : sets.own}
       rowKey={(p) => p.id}
       limit={limit}
       empty="No customer prices."

@@ -5,6 +5,7 @@ import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { QuoteList, QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-list";
 import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 
 interface QuotesSearch {
   readonly tab?: QuoteTab;
@@ -23,7 +24,9 @@ export const Route = createFileRoute("/_staff/quotes/")({
   component: QuotesPage,
 });
 
+/** Offered only to staff who can create quotes. */
 function NewQuoteButton() {
+  if (!useAccess().canCall("createQuote")) return null;
   return (
     <Button asChild>
       <Link to="/quotes/new">

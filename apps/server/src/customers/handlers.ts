@@ -1,4 +1,4 @@
-import { CustomerRpcs } from "@rl-one/domain";
+import { CurrentUser, CustomerRpcs, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { QuoteCodes } from "../shared/index.ts";
@@ -7,6 +7,26 @@ import { ContactRepo } from "./ContactRepo.ts";
 import { CrmTaskRepo } from "./CrmTaskRepo.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { DeliveryAddressRepo } from "./DeliveryAddressRepo.ts";
+import {
+  redactCrmTask,
+  redactCrmTaskCompletion,
+  redactCustomer,
+  redactLoggedActivity,
+} from "./redact.ts";
+
+/** Runs `effect` and blanks what the caller may not see with `redact`. */
+const visible =
+  <A>(redact: (user: StaffUser, a: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const result = yield* effect;
+      return redact(yield* CurrentUser, result);
+    });
+
+const each =
+  <A>(redact: (user: StaffUser, a: A) => A) =>
+  (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
+    rows.map((row) => redact(user, row));
 
 /** Customer, contact, delivery address and CRM task persistence. Requires `References`. */
 export const CustomerReposLive = Layer.mergeAll(
@@ -25,12 +45,12 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const quoteCodes = yield* QuoteCodes;
     return {
       listCustomers: (input) => customers.list(input),
-      getCustomer: ({ code }) => customers.get(code),
-      createCustomer: (input) => customers.create(input),
-      updateCustomer: (input) => customers.update(input),
-      renameCustomer: (input) => customers.rename(input),
-      convertProspect: (input) => customers.convertProspect(input),
-      recordOnboardingCheck: (input) => customers.recordCheck(input),
+      getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
+      createCustomer: (input) => customers.create(input).pipe(visible(redactCustomer)),
+      updateCustomer: (input) => customers.update(input).pipe(visible(redactCustomer)),
+      renameCustomer: (input) => customers.rename(input).pipe(visible(redactCustomer)),
+      convertProspect: (input) => customers.convertProspect(input).pipe(visible(redactCustomer)),
+      recordOnboardingCheck: (input) => customers.recordCheck(input).pipe(visible(redactCustomer)),
       suggestQuoteCode: ({ code }) => quoteCodes.preview(code),
 
       listContacts: (input) => contacts.list(input),
@@ -43,12 +63,12 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       updateDeliveryAddress: (input) => addresses.update(input),
 
       listCustomerActivities: (input) => activities.list(input),
-      logCustomerActivity: (input) => activities.log(input),
+      logCustomerActivity: (input) => activities.log(input).pipe(visible(redactLoggedActivity)),
 
-      listCrmTasks: (input) => tasks.list(input),
-      createCrmTask: (input) => tasks.create(input),
-      updateCrmTask: (input) => tasks.update(input),
-      completeCrmTask: (input) => tasks.complete(input),
+      listCrmTasks: (input) => tasks.list(input).pipe(visible(each(redactCrmTask))),
+      createCrmTask: (input) => tasks.create(input).pipe(visible(redactCrmTask)),
+      updateCrmTask: (input) => tasks.update(input).pipe(visible(redactCrmTask)),
+      completeCrmTask: (input) => tasks.complete(input).pipe(visible(redactCrmTaskCompletion)),
     };
   }),
 ).pipe(Layer.provide(CustomerReposLive));

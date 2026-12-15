@@ -35,8 +35,9 @@ export interface PoRow {
   readonly status: PoDisplayStatus;
   readonly lineCount: number;
   readonly openLines: number;
-  readonly totalValue: number;
-  readonly outstandingValue: number;
+  /** Values are `null` when the user can't see costs. */
+  readonly totalValue: number | null;
+  readonly outstandingValue: number | null;
   readonly currencyCode: string;
   /** Supplier follow-ups not yet cleared. */
   readonly openFollowUps: number;
@@ -84,7 +85,7 @@ const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
 
 const columnHelper = createDataTableColumns<PoRow>();
 
-export const poColumns = columnHelper.columns([
+const baseColumns = columnHelper.columns([
   columnHelper.accessor((r) => String(r.poNo), {
     id: "poNo",
     header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
@@ -164,13 +165,18 @@ export const poColumns = columnHelper.columns([
     },
     meta: { label: "Lines", align: "right" },
   }),
-  columnHelper.accessor("totalValue", {
+  columnHelper.accessor((r) => r.totalValue ?? 0, {
+    id: "totalValue",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => (
       <span className="font-medium">
-        {formatAmount(info.getValue(), info.row.original.currencyCode)}
+        {formatAmount(info.row.original.totalValue, info.row.original.currencyCode)}
       </span>
     ),
     meta: { label: "Value", align: "right" },
   }),
 ]);
+
+/** Purchase order list columns; the value column only for staff who can see costs. */
+export const poColumns = (showCosts: boolean) =>
+  showCosts ? baseColumns : baseColumns.filter((c) => c.id !== "totalValue");

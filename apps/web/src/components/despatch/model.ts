@@ -35,7 +35,10 @@ export interface ReadyRow {
   readonly available: number;
   /** What would ship now: the outstanding quantity, capped at the stock available. */
   readonly shipQty: number;
-  /** Selling price per unit, from the order line; null when the line isn't loaded. */
+  /**
+   * Selling price per unit, from the order line; null when the line isn't loaded or the user
+   * can't see prices.
+   */
   readonly unitPrice: number | null;
   readonly valueReady: number | null;
 }
@@ -46,7 +49,9 @@ export function buildReadyRows(
   today: string,
 ): ReadonlyArray<ReadyRow> {
   const prices = new Map(
-    orderLines?.map((l) => [l.id, l.quantity > 0 ? l.lineValue / l.quantity : 0]) ?? [],
+    orderLines?.flatMap((l) =>
+      l.lineValue === null ? [] : [[l.id, l.quantity > 0 ? l.lineValue / l.quantity : 0] as const],
+    ) ?? [],
   );
   return lines.map((line) => {
     const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);

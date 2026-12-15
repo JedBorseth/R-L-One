@@ -7,6 +7,7 @@ import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/compone
 import { SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, label, text } from "@/lib/format";
 import { sizeInches } from "@/lib/units";
 import { toolingListAtom } from "@/rpc/tooling";
@@ -70,6 +71,7 @@ export function ToolingPage({
   const name = kindName(kind);
   const [editing, setEditing] = useState<{ readonly tool: Tooling | null } | null>(null);
   const [retiring, setRetiring] = useState<Tooling | null>(null);
+  const canEdit = useAccess().canCall("updateTooling");
 
   const listAtom = toolingListAtom({
     kind,
@@ -119,23 +121,24 @@ export function ToolingPage({
       ),
     },
     { header: "Specs", cell: (t) => <SpecList specNos={t.specNos} /> },
-    {
-      header: "",
-      cell: (t) => (
-        <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setEditing({ tool: t })}>
-            Edit
-          </Button>
-          {t.condition !== "retired" && (
-            <Button variant="ghost" size="sm" onClick={() => setRetiring(t)}>
-              Retire
-            </Button>
-          )}
-        </div>
-      ),
-      className: "text-right",
-    },
   ];
+  const actionColumn: Column<Tooling> = {
+    header: "",
+    cell: (t) => (
+      <div className="flex justify-end gap-1">
+        <Button variant="ghost" size="sm" onClick={() => setEditing({ tool: t })}>
+          Edit
+        </Button>
+        {t.condition !== "retired" && (
+          <Button variant="ghost" size="sm" onClick={() => setRetiring(t)}>
+            Retire
+          </Button>
+        )}
+      </div>
+    ),
+    className: "text-right",
+  };
+  const shownColumns = canEdit ? [...columns, actionColumn] : columns;
 
   return (
     <Page>
@@ -148,10 +151,12 @@ export function ToolingPage({
             : "Every printing plate set: where it is kept, its condition and the specs that use it."
         }
         actions={
-          <Button onClick={() => setEditing({ tool: null })}>
-            <PlusIcon />
-            New {name}
-          </Button>
+          canEdit && (
+            <Button onClick={() => setEditing({ tool: null })}>
+              <PlusIcon />
+              New {name}
+            </Button>
+          )
         }
       />
       <Panel contentClassName="space-y-4">
@@ -178,7 +183,7 @@ export function ToolingPage({
           {(rows) => (
             <DataTable
               rows={rows}
-              columns={columns}
+              columns={shownColumns}
               rowKey={(t) => t.id}
               empty={
                 search.q || search.condition

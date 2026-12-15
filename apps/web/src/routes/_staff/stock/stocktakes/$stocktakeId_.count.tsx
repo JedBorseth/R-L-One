@@ -11,6 +11,7 @@ import { CountsTable } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { myCountsAtom, recordCountAtom, stocktakeAtom, stocktakeKey } from "@/rpc/stocktakes";
@@ -65,7 +66,19 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
   const [flash, setFlash] = useState<Flash | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const canCount = useAccess().canCall("recordStocktakeCount");
+
   useEffect(() => codeRef.current?.focus(), []);
+
+  if (!canCount) {
+    return (
+      <main className="mx-auto max-w-xl space-y-4 px-4 py-6">
+        <h1 className="text-2xl font-semibold">Stocktake {stocktake.id}</h1>
+        <p className="text-muted-foreground">Your role can't record stocktake counts.</p>
+        <BackLink id={stocktake.id} />
+      </main>
+    );
+  }
 
   if (stocktake.status !== "counting") {
     return (

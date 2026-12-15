@@ -8,6 +8,7 @@ import { QueryView } from "@/components/query-view";
 import { FluteDialog } from "@/components/setup/flute-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { inches, qty, text } from "@/lib/format";
 import { flutesAtom } from "@/rpc/setup";
 
@@ -25,21 +26,27 @@ const baseColumns: ReadonlyArray<Column<Flute>> = [
 function FlutesPage() {
   const [dialog, setDialog] = useState<{ flute: Flute | null } | null>(null);
 
+  const canEdit = useAccess().canCall("upsertFlute");
+
   const columns: ReadonlyArray<Column<Flute>> = [
     ...baseColumns,
-    {
-      header: "",
-      cell: (f) => (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Edit ${f.code}`}
-          onClick={() => setDialog({ flute: f })}
-        >
-          Edit
-        </Button>
-      ),
-    },
+    ...(canEdit
+      ? [
+          {
+            header: "",
+            cell: (f: Flute) => (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Edit ${f.code}`}
+                onClick={() => setDialog({ flute: f })}
+              >
+                Edit
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -47,10 +54,12 @@ function FlutesPage() {
       title="Flutes"
       description="Flute types with their glue flap, thickness and stack height."
       actions={
-        <Button size="sm" className="h-8" onClick={() => setDialog({ flute: null })}>
-          <PlusIcon />
-          New flute
-        </Button>
+        canEdit && (
+          <Button size="sm" className="h-8" onClick={() => setDialog({ flute: null })}>
+            <PlusIcon />
+            New flute
+          </Button>
+        )
       }
     >
       <FluteDialog

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import { StockHandlers, StocktakeHandlers } from "../src/stock/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /** A fresh stock location, so a test's stocktake never overlaps another run's. */
 const location = () => fixtures.referenceCode("location", zz("L"));
@@ -242,5 +242,46 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StocktakeHandlers)))("stocktake RP
       expect(cancelled.status).toBe("cancelled");
       expect((yield* stock.getPart({ id: part.id })).physical).toBe(38);
     }),
+  );
+
+  it.effect(
+    "blanks stocktake values for staff without costs.view and keeps posting to stock.adjust",
+    () =>
+      Effect.gen(function* () {
+        const stock = yield* RpcTest.makeClient(StockRpcs);
+        const client = yield* RpcTest.makeClient(StocktakeRpcs);
+        const where = yield* location();
+        const part = yield* stock.createPart({ kind: "other", partNo: zz("V"), sheetCost: 2 });
+        yield* stock.adjustStock({
+          partId: part.id,
+          quantityDelta: 10,
+          reasonText: "opening",
+          locationCode: where,
+        });
+        const take = yield* client.createStocktake({ scope: "material", locationCode: where });
+        expect(take.bookValue).toBeCloseTo(20, 4);
+
+        const readonly = asRoles(["readonly"]);
+        const seen = yield* client.getStocktake({ id: take.id }).pipe(readonly);
+        expect(seen.bookValue).toBe(0);
+        expect(seen.varianceValue).toBe(0);
+        expect(seen.lines.map((l) => l.unitCost)).toEqual([0]);
+        expect(seen.lines[0]?.bookQty).toBe(10);
+
+        const counting = yield* client
+          .recordStocktakeCount({
+            stocktakeId: take.id,
+            code: zz("V"),
+            quantity: 8,
+            locationCode: where,
+          })
+          .pipe(readonly, Effect.flip);
+        expect(counting).toMatchObject({ _tag: "Forbidden", permission: "stock.edit" });
+        const posting = yield* client
+          .postStocktake({ id: take.id })
+          .pipe(asRoles(["shopfloor"]), Effect.flip);
+        expect(posting).toMatchObject({ _tag: "Forbidden", permission: "stock.adjust" });
+        yield* client.cancelStocktake({ id: take.id });
+      }),
   );
 });

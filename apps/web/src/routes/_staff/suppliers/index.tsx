@@ -22,12 +22,14 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
-import { outstandingValue } from "@/components/purchasing/po-meta";
+import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 
@@ -44,7 +46,8 @@ interface SupplierRow {
   readonly status: "Active" | "Inactive";
   readonly postcode: string;
   readonly openPos: number;
-  readonly onOrder: number;
+  /** `null` when the user can't see costs. */
+  readonly onOrder: number | null;
 }
 
 const buildRows = (
@@ -56,9 +59,12 @@ const buildRows = (
   for (const po of orders) {
     if (po.outstanding) openPos.set(po.supplierCode, (openPos.get(po.supplierCode) ?? 0) + 1);
   }
-  const onOrder = new Map<string, number>();
+  const onOrder = new Map<string, number | null>();
   for (const line of lines) {
-    onOrder.set(line.supplierCode, (onOrder.get(line.supplierCode) ?? 0) + outstandingValue(line));
+    onOrder.set(
+      line.supplierCode,
+      sumValues([onOrder.get(line.supplierCode) ?? 0, outstandingValue(line)]),
+    );
   }
   return suppliers.map((s) => ({
     code: s.code,
@@ -70,7 +76,7 @@ const buildRows = (
     status: s.inactive ? "Inactive" : "Active",
     postcode: s.postcode,
     openPos: openPos.get(s.code) ?? 0,
-    onOrder: onOrder.get(s.code) ?? 0,
+    onOrder: onOrder.has(s.code) ? (onOrder.get(s.code) ?? null) : 0,
   }));
 };
 
@@ -125,7 +131,8 @@ const columns = columnHelper.columns([
     cell: (info) => (info.getValue() > 0 ? formatInteger(info.getValue()) : <Dash />),
     meta: { label: "Open POs", align: "right" },
   }),
-  columnHelper.accessor("onOrder", {
+  columnHelper.accessor((r) => r.onOrder ?? 0, {
+    id: "onOrder",
     header: ({ column }) => <DataTableColumnHeader column={column} title="On order" />,
     cell: (info) =>
       info.getValue() > 0 ? (
@@ -147,6 +154,9 @@ const columns = columnHelper.columns([
   }),
 ]);
 
+/** Columns for staff who can't see costs. */
+const columnsWithoutCosts = columns.filter((c) => c.id !== "onOrder");
+
 function Dash() {
   return <span className="text-muted-foreground/60">—</span>;
 }
@@ -154,20 +164,23 @@ function Dash() {
 function SuppliersPage() {
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
+  const canCreate = useAccess().canCall("createSupplier");
   return (
     <Page>
       <PageHeader
         title="Suppliers"
         description="Board mills, sundry suppliers and outwork contractors you buy from."
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <PlusIcon />
-            New supplier
-          </Button>
+          canCreate && (
+            <Button onClick={() => setCreating(true)}>
+              <PlusIcon />
+              New supplier
+            </Button>
+          )
         }
       />
       <ClientOnly fallback={<LoadingState />}>
-        <SuppliersContent onCreate={() => setCreating(true)} />
+        <SuppliersContent onCreate={canCreate ? () => setCreating(true) : undefined} />
       </ClientOnly>
       <NewSupplierDialog
         open={creating}
@@ -193,7 +206,7 @@ function LoadingState() {
   );
 }
 
-function SuppliersContent({ onCreate }: { readonly onCreate: () => void }) {
+function SuppliersContent({ onCreate }: { readonly onCreate: (() => void) | undefined }) {
   const suppliers = useAtomValue(suppliersAtom);
   const orders = useAtomValue(purchaseOrdersAtom);
   const lines = useAtomValue(outstandingLinesAtom);
@@ -224,13 +237,14 @@ function SuppliersLoaded({
   readonly suppliers: ReadonlyArray<Supplier>;
   readonly orders: ReadonlyArray<PurchaseOrderSummary>;
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
-  readonly onCreate: () => void;
+  readonly onCreate: (() => void) | undefined;
 }) {
   const navigate = useNavigate();
+  const showCosts = useAccess().can("costs.view");
   const rows = useMemo(() => buildRows(suppliers, orders, lines), [suppliers, orders, lines]);
   const table = useDataTable({
     data: rows,
-    columns,
+    columns: showCosts ? columns : columnsWithoutCosts,
     getRowId: (r) => r.code,
     initialState: { columnFilters: [{ id: "status", value: ["Active"] }] },
   });
@@ -239,11 +253,11 @@ function SuppliersLoaded({
   const outworkers = active.filter((r) => r.kind === "Outworker").length;
   const openPos = orders.filter((o) => o.outstanding).length;
   const withOpen = rows.filter((r) => r.openPos > 0).length;
-  const onOrder = rows.reduce((sum, r) => sum + r.onOrder, 0);
+  const onOrder = rows.reduce((sum, r) => sum + (r.onOrder ?? 0), 0);
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={cn("grid gap-4", showCosts ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
         <StatCard
           label="Active suppliers"
           icon={TruckIcon}
@@ -264,12 +278,14 @@ function SuppliersLoaded({
             </span>
           }
         />
-        <StatCard
-          label="Value on order"
-          icon={WalletIcon}
-          value={formatMoneyCompact(onOrder)}
-          footer={<span>still to be received</span>}
-        />
+        {showCosts && (
+          <StatCard
+            label="Value on order"
+            icon={WalletIcon}
+            value={formatMoneyCompact(onOrder)}
+            footer={<span>still to be received</span>}
+          />
+        )}
       </div>
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search suppliers…" />
@@ -285,10 +301,12 @@ function SuppliersLoaded({
                 title="No suppliers yet"
                 description="Add the board mills and suppliers you buy from."
                 action={
-                  <Button size="sm" onClick={onCreate}>
-                    <PlusIcon />
-                    New supplier
-                  </Button>
+                  onCreate && (
+                    <Button size="sm" onClick={onCreate}>
+                      <PlusIcon />
+                      New supplier
+                    </Button>
+                  )
                 }
               />
             ) : (

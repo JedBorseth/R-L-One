@@ -13,7 +13,7 @@
 import * as NodePath from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { PgClient } from "@effect/sql-pg";
-import { Authentication, CurrentUser, StaffUser } from "@rl-one/domain";
+import { Authentication, CurrentUser, staffUserWithRoles } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,6 +22,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
+import { AccessHandlers } from "./access/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -49,11 +50,14 @@ import { ToolingHandlers } from "./tooling/handlers.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
-const seedUser = new StaffUser({
-  id: "dev-seed",
-  email: "dev-seed@rlpackaging.ca",
-  name: "Development seed",
-});
+const seedUser = staffUserWithRoles(
+  {
+    id: "dev-seed",
+    email: "dev-seed@rlpackaging.ca",
+    name: "Development seed",
+  },
+  ["admin"],
+);
 
 /** Every RPC handler, with every call signed in as the seed user. */
 const SeedHandlers = Layer.mergeAll(
@@ -78,6 +82,7 @@ const SeedHandlers = Layer.mergeAll(
   SummaryHandlers,
   StatusLinkHandlers,
   OrderStatusHandlers,
+  AccessHandlers,
   KitHandlers,
 ).pipe(
   Layer.provide(SharedLive),

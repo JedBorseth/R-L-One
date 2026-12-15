@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -319,6 +319,43 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       // A cancelled job's operations are not in the drawer.
       const all = yield* client.unplannedOperations();
       expect(all.some((o) => o.woNo === other.job.woNo)).toBe(false);
+    }),
+  );
+
+  it.effect("shows the board to the shop floor but leaves planning to planners", () =>
+    Effect.gen(function* () {
+      const press = yield* machine({});
+      const ann = yield* fixtures.referenceCode("operator", zz("OP"));
+      const week = randomMonday();
+      const { client, job, ops } = yield* stockJob([press]);
+      const shopfloor = asRoles(["shopfloor"]);
+
+      const drawer = yield* client.unplannedOperations().pipe(shopfloor);
+      expect(drawer.some((o) => o.woNo === job.woNo)).toBe(true);
+      yield* client
+        .machineSchedule({ machineCode: press, from: week, to: addDays(week, 6) })
+        .pipe(shopfloor);
+      yield* client.weekCrew({ weekOf: week }).pipe(shopfloor);
+
+      const refusals = [
+        yield* client
+          .moveOperation({ operationId: ops[0]!.id, plannedOn: week })
+          .pipe(shopfloor, Effect.flip),
+        yield* client
+          .planOperation({ operationId: ops[0]!.id, plannedOn: week, lock: true })
+          .pipe(shopfloor, Effect.flip),
+        yield* client
+          .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [ann] })
+          .pipe(shopfloor, Effect.flip),
+        yield* client
+          .copyWeekCrew({ fromWeek: week, toWeek: addDays(week, 7) })
+          .pipe(shopfloor, Effect.flip),
+      ];
+      for (const error of refusals) {
+        expect(error).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
+      }
+      const after = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(after.operations[0]!.plannedOn).toBeNull();
     }),
   );
 

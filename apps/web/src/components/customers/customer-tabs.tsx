@@ -41,6 +41,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatDue,
@@ -162,7 +163,10 @@ const orderColumns = orderColumnHelper.columns([
   }),
   orderColumnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
-    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : <Dash />),
+    cell: (info) => {
+      const value = info.getValue();
+      return value !== null && value > 0 ? formatMoney(value) : <Dash />;
+    },
     meta: { align: "right" },
     sortFn: "basic",
   }),
@@ -174,6 +178,9 @@ const orderColumns = orderColumnHelper.columns([
   }),
 ]);
 
+/** Order columns hidden from users without `prices.view` (the server sends them null). */
+const orderMoneyHidden = { outstandingValue: false, orderValue: false };
+
 /** Order value per calendar month over the last 12 months (cancelled orders excluded). */
 export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
   const today = todayIso();
@@ -182,7 +189,7 @@ export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
   for (const o of orders) {
     if (o.status === "cancelled") continue;
     const m = o.orderDate.slice(0, 7);
-    if (totals.has(m)) totals.set(m, (totals.get(m) ?? 0) + o.orderValue);
+    if (totals.has(m)) totals.set(m, (totals.get(m) ?? 0) + (o.orderValue ?? 0));
   }
   return months.map((m) => ({ key: m, label: formatMonth(m), value: totals.get(m) ?? 0 }));
 };
@@ -190,17 +197,18 @@ export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
 export function OrdersTab({
   result,
 }: {
-  readonly result: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary>, unknown>;
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary> | null, unknown>;
 }) {
   return (
     <TabResult result={result} what="orders" columns={7}>
-      {(orders) => <OrdersContent orders={orders} />}
+      {(orders) => <OrdersContent orders={orders ?? []} />}
     </TabResult>
   );
 }
 
 function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSummary> }) {
   const navigate = useNavigate();
+  const showMoney = useAccess().can("prices.view");
   const byMonth = useMemo(() => orderValueByMonth(orders), [orders]);
   const total = byMonth.reduce((sum, m) => sum + m.value, 0);
   const table = useDataTable({
@@ -208,6 +216,7 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
     columns: orderColumns,
     pageSize: 10,
     getRowId: (o) => String(o.orderNo),
+    ...(showMoney ? {} : { initialState: { columnVisibility: orderMoneyHidden } }),
   });
 
   if (orders.length === 0) {
@@ -225,22 +234,24 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
   const last = byMonth[byMonth.length - 1];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Panel
-        title="Order value by month"
-        description={
-          first && last
-            ? `${formatMonthYear(first.key)} – ${formatMonthYear(last.key)} · ${formatMoneyCompact(total)} in total`
-            : undefined
-        }
-      >
-        <TrendChart
-          data={byMonth}
-          height={200}
-          ariaLabel="Order value by month over the last 12 months"
-          format={formatMoneyCompact}
-          valueLabel="Ordered"
-        />
-      </Panel>
+      {showMoney && (
+        <Panel
+          title="Order value by month"
+          description={
+            first && last
+              ? `${formatMonthYear(first.key)} – ${formatMonthYear(last.key)} · ${formatMoneyCompact(total)} in total`
+              : undefined
+          }
+        >
+          <TrendChart
+            data={byMonth}
+            height={200}
+            ariaLabel="Order value by month over the last 12 months"
+            format={formatMoneyCompact}
+            valueLabel="Ordered"
+          />
+        </Panel>
+      )}
       <Panel title="Orders" description={`${orders.length} on file, newest first`}>
         <RecordTable
           table={table}
@@ -315,33 +326,41 @@ const invoiceColumns = invoiceColumnHelper.columns([
     meta: { align: "right" },
     sortFn: "basic",
   }),
-  invoiceColumnHelper.accessor((row) => (row.type === "credit_note" ? -row.total : row.total), {
-    id: "total",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
-    meta: { align: "right" },
-    sortFn: "basic",
-  }),
+  invoiceColumnHelper.accessor(
+    (row) => (row.total === null ? null : row.type === "credit_note" ? -row.total : row.total),
+    {
+      id: "total",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+      cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+      meta: { align: "right" },
+      sortFn: "basic",
+    },
+  ),
 ]);
+
+/** Invoice columns hidden from users without `prices.view` (the server sends them null). */
+const invoiceMoneyHidden = { goodsTotal: false, total: false };
 
 export function InvoicesTab({
   result,
 }: {
-  readonly result: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown>;
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary> | null, unknown>;
 }) {
   return (
     <TabResult result={result} what="invoices" columns={7}>
-      {(invoices) => <InvoicesContent invoices={invoices} />}
+      {(invoices) => <InvoicesContent invoices={invoices ?? []} />}
     </TabResult>
   );
 }
 
 function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<InvoiceSummary> }) {
+  const showMoney = useAccess().can("prices.view");
   const table = useDataTable({
     data: invoices,
     columns: invoiceColumns,
     pageSize: 10,
     getRowId: (i) => String(i.invoiceNo),
+    ...(showMoney ? {} : { initialState: { columnVisibility: invoiceMoneyHidden } }),
   });
   if (invoices.length === 0) {
     return (
@@ -636,6 +655,7 @@ export function AddressesTab({
 }
 
 function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
+  const showPrices = useAccess().can("prices.view");
   return (
     <section className="bg-card shadow-card flex flex-col gap-3 rounded-xl p-4">
       <div className="flex items-start justify-between gap-3">
@@ -646,7 +666,7 @@ function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
           <h3 className="truncate text-sm font-semibold">{a.name || "Unnamed address"}</h3>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <AddressPricesButton address={a} />
+          {showPrices && <AddressPricesButton address={a} />}
           {a.isDefault && (
             <StatusBadge tone="brand">
               <StarIcon className="-ml-0.5 size-3" />

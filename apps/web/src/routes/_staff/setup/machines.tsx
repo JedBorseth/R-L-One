@@ -10,6 +10,7 @@ import { QueryView } from "@/components/query-view";
 import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { label, money, qty, sheetLimitsText, text } from "@/lib/format";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { machinesKey } from "@/rpc/setup";
@@ -24,6 +25,9 @@ export const Route = createFileRoute("/_staff/setup/machines")({
   validateSearch: machinesSearch,
   component: MachinesPage,
 });
+
+/** The hourly rates, which only staff with `costs.view` get. */
+const rateHeaders = new Set(["Labour /h", "Variable /h", "Fixed /h"]);
 
 const baseColumns: ReadonlyArray<Column<Machine>> = [
   { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span> },
@@ -66,21 +70,27 @@ function MachinesPage() {
     { reactivityKeys: [machinesKey] },
   );
 
+  const access = useAccess();
+  const seeCosts = access.can("costs.view");
   const columns: ReadonlyArray<Column<Machine>> = [
-    ...baseColumns,
-    {
-      header: "",
-      cell: (m) => (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Edit ${m.code}`}
-          onClick={() => setDialog({ kind: "edit", code: m.code })}
-        >
-          Edit
-        </Button>
-      ),
-    },
+    ...baseColumns.filter((c) => seeCosts || !rateHeaders.has(String(c.header))),
+    ...(access.canCall("updateMachine")
+      ? [
+          {
+            header: "",
+            cell: (m: Machine) => (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Edit ${m.code}`}
+                onClick={() => setDialog({ kind: "edit", code: m.code })}
+              >
+                Edit
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -88,10 +98,12 @@ function MachinesPage() {
       title="Machines"
       description="Machines with speeds, crews, rates, capabilities and the planning resource that carries them."
       actions={
-        <Button size="sm" className="h-8" onClick={() => setDialog({ kind: "new" })}>
-          <PlusIcon />
-          New machine
-        </Button>
+        access.canCall("createMachine") && (
+          <Button size="sm" className="h-8" onClick={() => setDialog({ kind: "new" })}>
+            <PlusIcon />
+            New machine
+          </Button>
+        )
       }
     >
       <MachineDialog target={dialog} onOpenChange={(open) => !open && setDialog(null)} />

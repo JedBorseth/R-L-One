@@ -21,7 +21,8 @@ import { pctText } from "./increase-meta";
 /**
  * The impact check (docs/quoting.md, "Price increases"): what a customer increase brings in
  * a year on last year's sales, against the board cost increase it has to answer. For a
- * supplier increase, the yearly board cost it adds.
+ * supplier increase, the yearly board cost it adds. The board cost is null for users without
+ * `costs.view`: its card and the net are left out.
  */
 export function ImpactPanel({
   increase,
@@ -50,6 +51,7 @@ export function ImpactPanel({
 }
 
 function SupplierImpact({ impact }: { readonly impact: PriceIncreaseImpact }) {
+  if (impact.boardCostIncrease === null) return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <StatCard
@@ -71,11 +73,12 @@ function CustomerImpact({
 }) {
   const sales = impact.rows.reduce((t, r) => t + r.annualSales, 0);
   const specs = impact.rows.reduce((t, r) => t + r.specCount, 0);
-  const net = impact.totalRevenueIncrease - impact.boardCostIncrease;
+  const boardCost = impact.boardCostIncrease;
+  const net = boardCost === null ? null : impact.totalRevenueIncrease - boardCost;
   const blended = sales > 0 ? (impact.totalRevenueIncrease / sales) * 100 : 0;
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={cn("grid gap-4", net === null ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
         <StatCard
           label="Revenue increase"
           icon={TrendingUpIcon}
@@ -87,27 +90,31 @@ function CustomerImpact({
             </span>
           }
         />
-        <StatCard
-          label="Board cost increase"
-          icon={FactoryIcon}
-          value={formatMoneyWhole(impact.boardCostIncrease)}
-          footer={<span>a year, from supplier increases since the last customer increase</span>}
-        />
-        <StatCard
-          label="Net"
-          icon={ScaleIcon}
-          value={
-            <span className={cn(net >= 0 ? "text-success-ink" : "text-critical-ink")}>
-              {net >= 0 ? "+" : "−"}
-              {formatMoneyWhole(Math.abs(net))}
-            </span>
-          }
-          footer={
-            <span>
-              {net >= 0 ? "more than covers the board increase" : "short of the board increase"}
-            </span>
-          }
-        />
+        {boardCost !== null && net !== null && (
+          <>
+            <StatCard
+              label="Board cost increase"
+              icon={FactoryIcon}
+              value={formatMoneyWhole(boardCost)}
+              footer={<span>a year, from supplier increases since the last customer increase</span>}
+            />
+            <StatCard
+              label="Net"
+              icon={ScaleIcon}
+              value={
+                <span className={cn(net >= 0 ? "text-success-ink" : "text-critical-ink")}>
+                  {net >= 0 ? "+" : "−"}
+                  {formatMoneyWhole(Math.abs(net))}
+                </span>
+              }
+              footer={
+                <span>
+                  {net >= 0 ? "more than covers the board increase" : "short of the board increase"}
+                </span>
+              }
+            />
+          </>
+        )}
       </div>
       <Panel
         title="Impact by customer"

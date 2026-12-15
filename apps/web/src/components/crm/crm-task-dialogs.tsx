@@ -45,6 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import {
   completeCrmTaskMutation,
@@ -504,7 +505,8 @@ function SpecOptions({
     options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
   ) => ReactNode;
 }) {
-  if (!customerCode) return children([]);
+  const { canCall } = useAccess();
+  if (!customerCode || !canCall("listSpecs")) return children([]);
   return (
     <LoadedSpecOptions customerCode={customerCode as CustomerCode}>{children}</LoadedSpecOptions>
   );
@@ -634,11 +636,17 @@ function CompleteFields({ task, onDone }: { readonly task: CrmTask; readonly onD
   );
 }
 
-/** Edit and Complete for an open task; nothing for a completed one. */
+/**
+ * Edit and Complete for an open task, each when the user may make that call; nothing for a
+ * completed one.
+ */
 export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
   const [dialog, setDialog] = useState<"edit" | "complete" | null>(null);
+  const { canCall } = useAccess();
   const setOpen = (which: "edit" | "complete") => (open: boolean) => setDialog(open ? which : null);
-  if (task.completedAt) return null;
+  const canEdit = canCall("updateCrmTask");
+  const canComplete = canCall("completeCrmTask");
+  if (task.completedAt || (!canEdit && !canComplete)) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -654,14 +662,18 @@ export function CrmTaskActions({ task }: { readonly task: CrmTask }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-40">
-          <DropdownMenuItem onSelect={() => setDialog("edit")}>
-            <PencilIcon />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog("complete")}>
-            <CheckIcon />
-            Complete
-          </DropdownMenuItem>
+          {canEdit && (
+            <DropdownMenuItem onSelect={() => setDialog("edit")}>
+              <PencilIcon />
+              Edit
+            </DropdownMenuItem>
+          )}
+          {canComplete && (
+            <DropdownMenuItem onSelect={() => setDialog("complete")}>
+              <CheckIcon />
+              Complete
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <EditCrmTaskDialog task={task} open={dialog === "edit"} setOpen={setOpen("edit")} />

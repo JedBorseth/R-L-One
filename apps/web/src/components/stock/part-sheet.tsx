@@ -20,18 +20,19 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { kindLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
 import { isRoll, RollQuantity, type RollSpec } from "./roll-figures";
 
-/** What can be done to the part from its sheet. */
+/** What can be done to the part from its sheet; a missing action hides its button. */
 export interface PartActions {
-  readonly onAdjust: (row: StockRow) => void;
-  readonly onTransfer: (row: StockRow) => void;
-  readonly onAllocate: (row: StockRow) => void;
-  readonly onEdit: (row: StockRow) => void;
+  readonly onAdjust?: (row: StockRow) => void;
+  readonly onTransfer?: (row: StockRow) => void;
+  readonly onAllocate?: (row: StockRow) => void;
+  readonly onEdit?: (row: StockRow) => void;
 }
 
 /** A part's pallets and latest movements, opened from a row of the stock list. */
@@ -66,6 +67,8 @@ function PartSheetBody({
   const roll = isRoll(row.part) ? row.part : null;
   const amount = (value: number) =>
     roll ? <RollQuantity lbs={value} spec={roll} /> : formatNumber(value);
+  const { onAdjust, onTransfer, onAllocate, onEdit } = actions;
+  const showCosts = useAccess().can("costs.view");
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -87,34 +90,44 @@ function PartSheetBody({
             )}
           </SheetDescription>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => actions.onAdjust(row)}>
-            <SlidersHorizontalIcon />
-            Adjust stock
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => actions.onTransfer(row)}
-            disabled={row.free <= 0}
-          >
-            <ArrowLeftRightIcon />
-            Transfer
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => actions.onAllocate(row)}
-            disabled={row.physical <= 0}
-          >
-            <LinkIcon />
-            Allocate
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => actions.onEdit(row)}>
-            <PencilIcon />
-            Edit part
-          </Button>
-        </div>
+        {(onAdjust || onTransfer || onAllocate || onEdit) && (
+          <div className="flex flex-wrap gap-2">
+            {onAdjust && (
+              <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
+                <SlidersHorizontalIcon />
+                Adjust stock
+              </Button>
+            )}
+            {onTransfer && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onTransfer(row)}
+                disabled={row.free <= 0}
+              >
+                <ArrowLeftRightIcon />
+                Transfer
+              </Button>
+            )}
+            {onAllocate && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAllocate(row)}
+                disabled={row.physical <= 0}
+              >
+                <LinkIcon />
+                Allocate
+              </Button>
+            )}
+            {onEdit && (
+              <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
+                <PencilIcon />
+                Edit part
+              </Button>
+            )}
+          </div>
+        )}
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
@@ -128,9 +141,9 @@ function PartSheetBody({
               value={row.minStock > 0 ? amount(row.minStock) : "—"}
               tone={row.level === "below" ? "text-warning-ink" : undefined}
             />
-            <Figure label="Value" value={formatMoney(row.value)} />
+            {showCosts && <Figure label="Value" value={formatMoney(row.value)} />}
           </dl>
-          <Pallets partId={row.id} roll={roll} />
+          <Pallets partId={row.id} roll={roll} showCosts={showCosts} />
           <Movements partId={row.id} />
         </div>
       </ScrollArea>
@@ -178,7 +191,15 @@ function ListSkeleton() {
 
 type RollSpecOrNull = RollSpec | null;
 
-function Pallets({ partId, roll }: { readonly partId: number; readonly roll: RollSpecOrNull }) {
+function Pallets({
+  partId,
+  roll,
+  showCosts,
+}: {
+  readonly partId: number;
+  readonly roll: RollSpecOrNull;
+  readonly showCosts: boolean;
+}) {
   const result = useAtomValue(partPalletsAtom(partId));
   return (
     <section>
@@ -207,7 +228,7 @@ function Pallets({ partId, roll }: { readonly partId: number; readonly roll: Rol
                 />
               </div>
             ) : (
-              <PalletTable pallets={pallets} roll={roll} />
+              <PalletTable pallets={pallets} roll={roll} showCosts={showCosts} />
             )}
           </>
         ))
@@ -219,9 +240,11 @@ function Pallets({ partId, roll }: { readonly partId: number; readonly roll: Rol
 function PalletTable({
   pallets,
   roll,
+  showCosts,
 }: {
   readonly pallets: ReadonlyArray<StockPallet>;
   readonly roll: RollSpecOrNull;
+  readonly showCosts: boolean;
 }) {
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -232,7 +255,7 @@ function PalletTable({
             <th className="text-left">Location</th>
             <th className="text-left">Job</th>
             <th className="text-right">Qty</th>
-            <th className="text-right">Unit cost</th>
+            {showCosts && <th className="text-right">Unit cost</th>}
           </tr>
         </thead>
         <tbody>
@@ -263,9 +286,11 @@ function PalletTable({
                   formatNumber(p.quantity)
                 )}
               </td>
-              <td className="text-muted-foreground text-right tabular">
-                {formatMoney(p.unitCost)}
-              </td>
+              {showCosts && (
+                <td className="text-muted-foreground text-right tabular">
+                  {formatMoney(p.unitCost)}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

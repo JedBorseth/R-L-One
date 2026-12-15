@@ -35,7 +35,7 @@ export const EntityName = (entity: unknown): string => {
 
 /**
  * A sentence for a failed RPC: the tagged errors of the contract (`packages/domain`), the
- * sign-in middleware's `Unauthorized`, and transport errors.
+ * sign-in middleware's `Unauthorized` and `Forbidden`, and transport errors.
  */
 export function describeError(error: unknown): string {
   if (typeof error !== "object" || error === null || !("_tag" in error)) {
@@ -60,6 +60,8 @@ export function describeError(error: unknown): string {
       return `Not enough stock of ${e.partNo}: ${e.requested} requested, ${e.available} available.`;
     case "Unauthorized":
       return "Your session has ended. Sign in again.";
+    case "Forbidden":
+      return "Your roles don't allow this. Ask an admin if you need it.";
     case "RpcClientError":
       return "Couldn't reach the server. Check your connection and try again.";
     default:

@@ -15,16 +15,19 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /**
  * One rate table on the Quoting rates screen: the quote type's own editor
  * (`RATES_EDITORS[ratesKey]`) over the table in use (saved values merged over the engine's
- * defaults), saved whole with `setQuotingRates`.
+ * defaults), saved whole with `setQuotingRates`. `readOnly` shows it without the buttons,
+ * every field disabled.
  */
 export function RatesCard({
   ratesKey,
   types,
   ctx,
+  readOnly = false,
 }: {
   readonly ratesKey: string;
   readonly types: ReadonlyArray<QuoteEngine<BaseInputs>>;
   readonly ctx: QuotingContext;
+  readonly readOnly?: boolean;
 }) {
   const engine = types[0]!;
   const current = useMemo(() => engine.rates(ctx), [engine, ctx]);
@@ -73,42 +76,44 @@ export function RatesCard({
           : "These are made-up starting rates: enter your own and save."
       }
       action={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Reset to defaults"
-            title="Reset to defaults"
-            disabled={atDefaults || saving}
-            onClick={() => setDraft(defaults)}
-          >
-            <RotateCcwIcon />
-            <span className="hidden sm:inline">Reset to defaults</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Discard"
-            title="Discard changes"
-            disabled={!dirty || saving}
-            onClick={() => setDraft(current)}
-          >
-            <Undo2Icon />
-            <span className="hidden sm:inline">Discard</span>
-          </Button>
-          <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
-            <SaveIcon />
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
+        !readOnly && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Reset to defaults"
+              title="Reset to defaults"
+              disabled={atDefaults || saving}
+              onClick={() => setDraft(defaults)}
+            >
+              <RotateCcwIcon />
+              <span className="hidden sm:inline">Reset to defaults</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Discard"
+              title="Discard changes"
+              disabled={!dirty || saving}
+              onClick={() => setDraft(current)}
+            >
+              <Undo2Icon />
+              <span className="hidden sm:inline">Discard</span>
+            </Button>
+            <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
+              <SaveIcon />
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        )
       }
     >
       {Editor ? (
         // Positioned and clipped: an editor's visually hidden labels (absolute) inside a
         // scrolling table would otherwise widen the page on a phone.
-        <div className="relative min-w-0 overflow-x-clip">
+        <fieldset disabled={readOnly} className="relative min-w-0 overflow-x-clip">
           <Editor value={draft} onChange={setDraft} ctx={ctx} />
-        </div>
+        </fieldset>
       ) : (
         <p className="text-muted-foreground text-sm">These rates can't be changed here.</p>
       )}

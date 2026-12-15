@@ -1,6 +1,19 @@
 import { StockReportRpcs, StockRpcs, StocktakeRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import {
+  blankCountResult,
+  blankMovement,
+  blankPallet,
+  blankPart,
+  blankPartDetail,
+  blankRetainedPallet,
+  blankStocktake,
+  blankStocktakeDetail,
+  blankTransfer,
+  eachOf,
+  withCosts,
+} from "./redact.ts";
 import { StockRepo } from "./StockRepo.ts";
 import { StockReportRepo } from "./StockReportRepo.ts";
 import { StocktakeRepo } from "./StocktakeRepo.ts";
@@ -9,15 +22,18 @@ export const StockHandlers = StockRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* StockRepo;
     return {
-      listParts: (input) => repo.listParts(input),
-      getPart: ({ id }) => repo.getPart(id),
-      createPart: (input) => repo.createPart(input),
-      updatePart: (input) => repo.updatePart(input),
-      listPallets: (input) => repo.listPallets(input),
-      adjustStock: (input) => repo.adjustStock(input),
-      transferStock: (input) => repo.transferStock(input),
-      allocatePallet: ({ palletId, worksOrderNo }) => repo.allocatePallet(palletId, worksOrderNo),
-      listStockMovements: (input) => repo.listMovements(input),
+      listParts: (input) => repo.listParts(input).pipe(withCosts(eachOf(blankPart))),
+      getPart: ({ id }) => repo.getPart(id).pipe(withCosts(blankPartDetail)),
+      createPart: (input) => repo.createPart(input).pipe(withCosts(blankPart)),
+      updatePart: (input) => repo.updatePart(input).pipe(withCosts(blankPart)),
+      listPallets: (input) => repo.listPallets(input).pipe(withCosts(eachOf(blankPallet))),
+      adjustStock: (input) => repo.adjustStock(input).pipe(withCosts(blankPallet)),
+      transferStock: (input) => repo.transferStock(input).pipe(withCosts(blankTransfer)),
+      allocatePallet: ({ palletId, worksOrderNo }) =>
+        repo.allocatePallet(palletId, worksOrderNo).pipe(withCosts(blankPallet)),
+      listStockMovements: (input) =>
+        repo.listMovements(input).pipe(withCosts(eachOf(blankMovement))),
+      // The RPC itself needs `costs.view`.
       stockValuation: (input) => repo.valuation(input),
       minimumStockList: (input) => repo.minimumStockList(input),
     };
@@ -28,15 +44,16 @@ export const StocktakeHandlers = StocktakeRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* StocktakeRepo;
     return {
-      listStocktakes: (input) => repo.list(input),
-      getStocktake: ({ id }) => repo.get(id),
-      createStocktake: (input) => repo.create(input),
-      recordStocktakeCount: (input) => repo.recordCount(input),
+      listStocktakes: (input) => repo.list(input).pipe(withCosts(eachOf(blankStocktake))),
+      getStocktake: ({ id }) => repo.get(id).pipe(withCosts(blankStocktakeDetail)),
+      createStocktake: (input) => repo.create(input).pipe(withCosts(blankStocktakeDetail)),
+      recordStocktakeCount: (input) => repo.recordCount(input).pipe(withCosts(blankCountResult)),
       importStocktakeCounts: ({ stocktakeId, rows }) => repo.importCounts(stocktakeId, rows),
       listStocktakeCounts: (input) => repo.listCounts(input),
       deleteStocktakeCount: ({ id }) => repo.deleteCount(id),
-      postStocktake: ({ id, zeroUncounted }) => repo.post(id, zeroUncounted ?? false),
-      cancelStocktake: ({ id }) => repo.cancel(id),
+      postStocktake: ({ id, zeroUncounted }) =>
+        repo.post(id, zeroUncounted ?? false).pipe(withCosts(blankStocktakeDetail)),
+      cancelStocktake: ({ id }) => repo.cancel(id).pipe(withCosts(blankStocktakeDetail)),
     };
   }),
 ).pipe(Layer.provide(StocktakeRepo.layer));
@@ -46,10 +63,12 @@ export const StockReportHandlers = StockReportRpcs.toLayer(
     const repo = yield* StockReportRepo;
     return {
       materialStockList: (input) => repo.materialStockList(input),
+      // The valuations themselves need `costs.view`.
       materialStockValuation: (input) => repo.materialStockValuation(input),
       finishedStockValuation: (input) => repo.finishedStockValuation(input),
       customerStockStatus: (input) => repo.customerStockStatus(input),
-      customerStockRetention: (input) => repo.customerStockRetention(input),
+      customerStockRetention: (input) =>
+        repo.customerStockRetention(input).pipe(withCosts(eachOf(blankRetainedPallet))),
     };
   }),
 ).pipe(Layer.provide(StockReportRepo.layer));

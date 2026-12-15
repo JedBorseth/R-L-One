@@ -173,6 +173,7 @@ export const DespatchSummary = Schema.Struct({
   /** The invoice raised with the despatch (same number), if any. */
   invoiceNo: Schema.NullOr(RowId),
   invoiceStatus: Schema.NullOr(InvoiceStatus),
+  /** Null too for staff without `prices.view`. */
   invoiceTotal: Schema.NullOr(Schema.Number),
   createdAt: Schema.Date,
   /** The despatch note prints without RL Packaging's details. */

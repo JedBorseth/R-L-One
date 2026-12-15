@@ -1,0 +1,190 @@
+import { describe, expect, layer } from "@effect/vitest";
+import {
+  OrderStatusRpcs,
+  RlOneRpcs,
+  type Role,
+  RPC_PERMISSIONS,
+  STAFF_USER_HEADER,
+  type StaffUser,
+  staffUserWithRoles,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcClient, RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { RpcHandlers } from "../src/handlers.ts";
+import { SqlLive, zz } from "./support.ts";
+
+/** A fresh made-up member of staff with an `auth_user` row and the given roles. */
+const makeUser = (roles: ReadonlyArray<Role>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const tag = zz("U").toLowerCase();
+    const user = staffUserWithRoles(
+      { id: `zz-${tag}`, email: `zz-${tag}@rlpackaging.ca`, name: `ZZ ${tag}` },
+      roles,
+    );
+    yield* sql`
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${user.id}, ${user.name}, ${user.email}, true)
+    `;
+    for (const role of roles) {
+      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${user.id}, ${role})`;
+    }
+    return user;
+  }).pipe(Effect.orDie);
+
+/** Runs calls as `user`, the way the website's `/rpc` proxy sends them. */
+const as = (user: StaffUser) =>
+  RpcClient.withHeaders({ [STAFF_USER_HEADER]: JSON.stringify(user) });
+
+layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
+  "roles and permissions",
+  (it) => {
+    describe("enforcement", () => {
+      it("names a permission for every staff RPC", () => {
+        // The customers' order-status group has no sign-in, so no permission.
+        const customer = new Set(OrderStatusRpcs.requests.keys());
+        const missing = [...RlOneRpcs.requests.keys()].filter(
+          (name) => !customer.has(name) && !(name in RPC_PERMISSIONS),
+        );
+        expect(missing).toEqual([]);
+      });
+
+      it.effect("lets a role call what it grants and refuses the rest", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const floor = yield* makeUser(["shopfloor"]);
+
+          // Lookups every active user may read, and the shop floor's own area.
+          yield* client.listReferenceCodes({ kind: "unit" }).pipe(as(floor));
+          yield* client.listWorksOrders({}).pipe(as(floor));
+
+          const edit = yield* client
+            .createCustomer({ code: zz("C") as never, name: "ZZ Nope" })
+            .pipe(as(floor), Effect.flip);
+          expect(edit).toMatchObject({ _tag: "Forbidden", permission: "sales.edit" });
+
+          const users = yield* client.listStaffMembers().pipe(as(floor), Effect.flip);
+          expect(users).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
+        }),
+      );
+
+      it.effect("refuses a pending user even the lookups", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const pending = yield* makeUser([]);
+          const error = yield* client
+            .listReferenceCodes({ kind: "unit" })
+            .pipe(as(pending), Effect.flip);
+          expect(error._tag).toBe("Forbidden");
+        }),
+      );
+    });
+
+    describe("managing users", () => {
+      it.effect("grants and revokes roles, logging each change", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser([]);
+
+          const listed = yield* client.listStaffMembers().pipe(as(admin));
+          expect(listed.find((m) => m.id === user.id)?.status).toBe("pending");
+
+          const granted = yield* client
+            .setStaffRoles({ userId: user.id, roles: ["sales", "accounts"] })
+            .pipe(as(admin));
+          expect(granted.roles).toEqual(["sales", "accounts"]);
+          expect(granted.status).toBe("active");
+
+          const changed = yield* client
+            .setStaffRoles({ userId: user.id, roles: ["accounts", "readonly"] })
+            .pipe(as(admin));
+          expect(changed.roles).toEqual(["accounts", "readonly"]);
+
+          const audit = yield* client.listAccessAudit({ userId: user.id }).pipe(as(admin));
+          expect(audit.map((a) => [a.action, a.role]).sort()).toEqual(
+            [
+              ["grant", "accounts"],
+              ["grant", "readonly"],
+              ["grant", "sales"],
+              ["revoke", "sales"],
+            ].sort(),
+          );
+          expect(audit.every((a) => a.actorName === admin.name)).toBe(true);
+        }),
+      );
+
+      it.effect("disables a user, ending their sessions, and enables them again", () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["sales"]);
+          yield* sql`
+            INSERT INTO auth_session (id, expires_at, token, updated_at, user_id)
+            VALUES (${`${user.id}-s`}, now() + interval '1 day', ${`${user.id}-t`}, now(), ${user.id})
+          `;
+          const before = yield* client.listStaffMembers().pipe(as(admin));
+          expect(before.find((m) => m.id === user.id)?.activeSessions).toBe(1);
+
+          const disabled = yield* client
+            .setStaffDisabled({ userId: user.id, disabled: true })
+            .pipe(as(admin));
+          expect(disabled.status).toBe("disabled");
+          expect(disabled.activeSessions).toBe(0);
+          expect(disabled.roles).toEqual(["sales"]);
+
+          const enabled = yield* client
+            .setStaffDisabled({ userId: user.id, disabled: false })
+            .pipe(as(admin));
+          expect(enabled.status).toBe("active");
+
+          const audit = yield* client.listAccessAudit({ userId: user.id }).pipe(as(admin));
+          expect(audit.map((a) => a.action)).toEqual(["enable", "disable"]);
+        }),
+      );
+
+      it.effect("won't let an admin lock themselves out", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+
+          const demote = yield* client
+            .setStaffRoles({ userId: admin.id, roles: ["manager"] })
+            .pipe(as(admin), Effect.flip);
+          expect(demote._tag).toBe("ValidationFailed");
+
+          const disable = yield* client
+            .setStaffDisabled({ userId: admin.id, disabled: true })
+            .pipe(as(admin), Effect.flip);
+          expect(disable._tag).toBe("ValidationFailed");
+        }),
+      );
+
+      it.effect("keeps at least one active admin", () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const actor = yield* makeUser(["admin"]);
+          const other = yield* makeUser(["admin"]);
+
+          // Inside a transaction that is rolled back: leave `other` the only admin, then
+          // have `actor` (now an admin by header only) try to demote them.
+          const error = yield* Effect.gen(function* () {
+            yield* sql`DELETE FROM staff_roles WHERE role = 'admin' AND user_id <> ${other.id}`;
+            const failed = yield* client
+              .setStaffRoles({ userId: other.id, roles: [] })
+              .pipe(as(actor), Effect.flip);
+            return yield* Effect.fail(failed);
+          }).pipe(sql.withTransaction, Effect.flip);
+          expect(error).toMatchObject({ _tag: "ValidationFailed" });
+
+          const after = yield* client.listStaffMembers().pipe(as(actor));
+          expect(after.find((m) => m.id === other.id)?.roles).toEqual(["admin"]);
+        }),
+      );
+    });
+  },
+);

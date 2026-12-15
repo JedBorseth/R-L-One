@@ -32,7 +32,9 @@ const standardNumFormat = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const moneyFormat = (currency: "CAD" | "USD", unit: boolean) => (v: number) => {
+const moneyFormat = (currency: "CAD" | "USD", unit: boolean) => (v: number | null) => {
+  // Prices are null for staff without prices.view (who aren't offered printing).
+  if (v === null) return "—";
   const text = (unit && Math.abs(v) < 10 ? smallNumFormat : standardNumFormat).format(v);
   return currency === "USD" ? `US$${text}` : `$${text}`;
 };
@@ -330,7 +332,9 @@ function QuoteItem({
                 <td className="py-1.5 pr-3">{formatInteger(b.quantity)}</td>
                 <td className="py-1.5 pr-3 text-right">{cadUnit(b.unitPrice)}</td>
                 {showUsd && (
-                  <td className="py-1.5 pr-3 text-right">{usdUnit(b.unitPrice / usdSell)}</td>
+                  <td className="py-1.5 pr-3 text-right">
+                    {usdUnit(b.unitPrice === null ? null : b.unitPrice / usdSell)}
+                  </td>
                 )}
                 <td className="py-1.5 text-right">{cadTotal(b.total)}</td>
               </tr>

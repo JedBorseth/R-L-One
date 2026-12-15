@@ -22,6 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useAccess } from "@/lib/access";
 import { formatDate, todayIso } from "@/lib/format";
 import {
   convertProspectMutation,
@@ -100,6 +101,7 @@ function CheckRow({
   const receipt = receiptOf(customer, check);
   const record = useAtomSet(recordOnboardingCheckMutation, { mode: "promiseExit" });
   const label = onboardingCheckLabels[check];
+  const canRecord = useAccess().canCall("recordOnboardingCheck");
   const clear = async () => {
     const exit = await record({
       payload: { code: customer.code, check, receivedOn: null },
@@ -122,7 +124,7 @@ function CheckRow({
             : "Not received"}
         </div>
       </div>
-      {receipt ? (
+      {!canRecord ? null : receipt ? (
         <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clear}>
           Clear
         </Button>

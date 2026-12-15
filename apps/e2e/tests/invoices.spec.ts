@@ -164,7 +164,7 @@ test("raises a manual invoice from the register", async ({ page }) => {
   await dialog.getByLabel("Quantity, line 2").fill("2000");
   await dialog.getByLabel("Price, line 2").fill("40");
   await dialog.getByRole("combobox", { name: "Price per, line 2" }).click();
-  await page.getByRole("option", { name: "Per thousand" }).click();
+  await page.getByRole("option", { name: "Per thousand", exact: true }).click();
   await dialog.getByLabel("Customer PO").fill(`ZZPO-${code}`);
   // 125 + 2000 / 1000 x 40; the made-up account has no tax code.
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");

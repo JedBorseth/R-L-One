@@ -63,7 +63,8 @@ const firstCell =
  * The price-by-volume table (rl-erp quotetpl.js `table`): the engine's rows down, a column
  * per quantity break, then the quoted price per break (typed over the engine's price as a
  * manual override keyed by quantity, with the calculated price and a reset under it), the
- * real margin and the break total.
+ * real margin and the break total. Without `showCosts` only the quoted price and total show:
+ * the engine's rows are its cost workings, and the margin compares price with cost.
  */
 export function PriceTable({
   result,
@@ -72,6 +73,7 @@ export function PriceTable({
   minMarginPct,
   unit,
   readOnly,
+  showCosts = true,
 }: {
   readonly result: CalcResult;
   readonly overrides: Readonly<Record<string, number>>;
@@ -80,6 +82,8 @@ export function PriceTable({
   /** What a unit is called, for the column sub-headings. */
   readonly unit: string;
   readonly readOnly?: boolean | undefined;
+  /** Show the engine's cost rows and the margin (staff with `costs.view`). */
+  readonly showCosts?: boolean | undefined;
 }) {
   const cols = result.columns;
   if (!cols.length) {
@@ -128,7 +132,7 @@ export function PriceTable({
           </tr>
         </thead>
         <tbody>
-          {result.rows.map((r) => (
+          {(showCosts ? result.rows : []).map((r) => (
             <Fragment key={r.key}>
               {r.section && (
                 <tr>
@@ -180,19 +184,21 @@ export function PriceTable({
               </td>
             ))}
           </tr>
-          <tr>
-            <th scope="row" className={cn(firstCell, "font-normal")}>
-              Margin
-            </th>
-            {breaks.map((b, i) => (
-              <td
-                key={cols[i]?.key ?? i}
-                className={cn(cellBase, "font-medium", marginTone(b.marginPct, minMarginPct))}
-              >
-                {b.marginPct.toFixed(1)}%
-              </td>
-            ))}
-          </tr>
+          {showCosts && (
+            <tr>
+              <th scope="row" className={cn(firstCell, "font-normal")}>
+                Margin
+              </th>
+              {breaks.map((b, i) => (
+                <td
+                  key={cols[i]?.key ?? i}
+                  className={cn(cellBase, "font-medium", marginTone(b.marginPct, minMarginPct))}
+                >
+                  {b.marginPct.toFixed(1)}%
+                </td>
+              ))}
+            </tr>
+          )}
           <tr className="font-semibold">
             <th scope="row" className={cn(firstCell, "font-semibold")}>
               Total

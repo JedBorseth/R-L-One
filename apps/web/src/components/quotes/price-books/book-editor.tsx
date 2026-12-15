@@ -76,6 +76,7 @@ export function BookEditor({
   fx,
   tab,
   onTab,
+  readOnly = false,
 }: {
   readonly book: PriceBook;
   readonly books: ReadonlyArray<PriceBook>;
@@ -83,6 +84,11 @@ export function BookEditor({
   readonly fx: number;
   readonly tab: EditorTab;
   readonly onTab: (tab: EditorTab) => void;
+  /**
+   * For staff who can't change price books: every field disabled and the buttons that
+   * change the book (add, remove, paste, restore, activate) hidden.
+   */
+  readonly readOnly?: boolean;
 }) {
   const saved = useMemo(() => toDraft(book), [book]);
   const savedJson = useMemo(() => JSON.stringify(saved), [saved]);
@@ -161,7 +167,7 @@ export function BookEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      {dirty && (
+      {dirty && !readOnly && (
         <div
           role="status"
           className="bg-foreground text-background sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 shadow-lg"
@@ -213,7 +219,7 @@ export function BookEditor({
           <summary className="min-h-8 cursor-pointer text-sm font-semibold">
             Supplier details and notes
           </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <fieldset disabled={readOnly} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Labelled label="Supplier name">
               {(id) => (
                 <Input
@@ -289,21 +295,25 @@ export function BookEditor({
                 )}
               </Labelled>
             </div>
-          </div>
+          </fieldset>
           <p className="text-muted-foreground mt-2 text-xs">
             Code <span className="font-mono">{draft.code}</span> · Source:{" "}
             {draft.body.source || "entered by hand"}
           </p>
         </details>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" onClick={() => setDialog("paste")}>
-            <ClipboardPasteIcon />
-            Paste new prices
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setDialog("grade")}>
-            <PlusIcon />
-            Add grade
-          </Button>
+          {!readOnly && (
+            <>
+              <Button type="button" onClick={() => setDialog("paste")}>
+                <ClipboardPasteIcon />
+                Paste new prices
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setDialog("grade")}>
+                <PlusIcon />
+                Add grade
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -318,15 +328,17 @@ export function BookEditor({
             Copy grid
           </Button>
           <span className="flex-1" />
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={dirty}
-            title={dirty ? "Save or discard your changes first" : undefined}
-            onClick={() => setDialog("active")}
-          >
-            {draft.active ? "Deactivate" : "Activate"}
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={dirty}
+              title={dirty ? "Save or discard your changes first" : undefined}
+              onClick={() => setDialog("active")}
+            >
+              {draft.active ? "Deactivate" : "Activate"}
+            </Button>
+          )}
         </div>
       </Panel>
 
@@ -342,12 +354,14 @@ export function BookEditor({
             title="Base prices"
             description={`${draft.currency} per MSF · blank = price on request`}
           >
-            <PriceGrid
-              body={draft.body}
-              currency={draft.currency}
-              onEditGrade={editGrade}
-              onRemoveGrade={removeGrade}
-            />
+            <ReadOnlyArea readOnly={readOnly}>
+              <PriceGrid
+                body={draft.body}
+                currency={draft.currency}
+                onEditGrade={editGrade}
+                onRemoveGrade={removeGrade}
+              />
+            </ReadOnlyArea>
           </Panel>
         </TabsContent>
         <TabsContent value="adders">
@@ -355,17 +369,23 @@ export function BookEditor({
             title="Adders and upgrades"
             description={`${draft.currency} per MSF unless marked`}
           >
-            <AddersTable body={draft.body} currency={draft.currency} edit={edit} />
+            <ReadOnlyArea readOnly={readOnly}>
+              <AddersTable body={draft.body} currency={draft.currency} edit={edit} />
+            </ReadOnlyArea>
           </Panel>
         </TabsContent>
         <TabsContent value="rules">
           <Panel title="Tiers, surcharges and set-up">
-            <RulesEditor body={draft.body} currency={draft.currency} edit={edit} />
+            <ReadOnlyArea readOnly={readOnly}>
+              <RulesEditor body={draft.body} currency={draft.currency} edit={edit} />
+            </ReadOnlyArea>
           </Panel>
         </TabsContent>
         <TabsContent value="history">
           <Panel title="History" description="Every save keeps the version it replaced.">
-            <HistoryPanel book={book} onRestored={(b) => setDraft(toDraft(b))} />
+            <ReadOnlyArea readOnly={readOnly}>
+              <HistoryPanel book={book} onRestored={(b) => setDraft(toDraft(b))} />
+            </ReadOnlyArea>
           </Panel>
         </TabsContent>
       </Tabs>
@@ -420,5 +440,21 @@ export function BookEditor({
         }}
       />
     </div>
+  );
+}
+
+/** Read-only: every field inside disabled, and its add, remove and restore buttons hidden. */
+function ReadOnlyArea({
+  readOnly,
+  children,
+}: {
+  readonly readOnly: boolean;
+  readonly children: ReactNode;
+}) {
+  if (!readOnly) return <>{children}</>;
+  return (
+    <fieldset disabled className="min-w-0 [&_button]:hidden">
+      {children}
+    </fieldset>
   );
 }

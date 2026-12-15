@@ -21,6 +21,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import {
   createPartAtom,
   stockKey,
@@ -120,6 +121,8 @@ function PartFormBody({
   const update = useAtomSet(updatePartAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
   const editing = mode.kind === "edit" ? mode.part : null;
+  // Without `costs.view` the cost comes back blank: hide it and never send it, so it's kept.
+  const showCost = useAccess().can("costs.view");
 
   const defaultValues: PartFormValues = {
     kind: editing?.kind === "board" || editing?.kind === "roll" ? editing.kind : "other",
@@ -133,7 +136,7 @@ function PartFormBody({
     lbPerMsf: editing?.lbPerMsf ?? undefined,
     unitCode: editing?.unitCode ?? "",
     isStockBoard: editing?.isStockBoard ?? false,
-    sheetCost: editing?.sheetCost,
+    sheetCost: editing?.sheetCost ?? undefined,
     minStock: editing?.minStock,
     reorderLevel: editing?.reorderLevel,
     active: editing?.active ?? true,
@@ -142,7 +145,7 @@ function PartFormBody({
   const form = usePartForm(defaultValues, async (value) => {
     setServerError(null);
     const amounts = {
-      ...(value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
+      ...(showCost && value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
       ...(value.minStock !== undefined ? { minStock: value.minStock } : {}),
       ...(value.reorderLevel !== undefined ? { reorderLevel: value.reorderLevel } : {}),
       ...(value.unitCode && value.unitCode !== editing?.unitCode
@@ -345,26 +348,28 @@ function PartFormBody({
 
         <div className="grid gap-5 sm:grid-cols-2">
           <UnitField form={form} />
-          <form.Subscribe selector={(s) => s.values.kind}>
-            {(kind) => (
-              <form.AppField name="sheetCost">
-                {(f) => (
-                  <f.NumberField
-                    label={
-                      kind === "board"
-                        ? "Cost per sheet"
-                        : kind === "roll"
-                          ? "Cost per lb"
-                          : "Unit cost"
-                    }
-                    min={0}
-                    step="any"
-                    placeholder="0.00"
-                  />
-                )}
-              </form.AppField>
-            )}
-          </form.Subscribe>
+          {showCost && (
+            <form.Subscribe selector={(s) => s.values.kind}>
+              {(kind) => (
+                <form.AppField name="sheetCost">
+                  {(f) => (
+                    <f.NumberField
+                      label={
+                        kind === "board"
+                          ? "Cost per sheet"
+                          : kind === "roll"
+                            ? "Cost per lb"
+                            : "Unit cost"
+                      }
+                      min={0}
+                      step="any"
+                      placeholder="0.00"
+                    />
+                  )}
+                </form.AppField>
+              )}
+            </form.Subscribe>
+          )}
           <form.AppField name="minStock">
             {(f) => <f.NumberField label="Minimum stock" min={0} step="any" placeholder="0" />}
           </form.AppField>

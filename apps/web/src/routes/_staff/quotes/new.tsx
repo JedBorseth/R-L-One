@@ -2,15 +2,16 @@ import { useAtomSet } from "@effect/atom-react";
 import type { QuoteTypeId } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, LockIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Page, PageHeader, Panel } from "@/components/app/page";
+import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { QField } from "@/components/quotes/fields";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
 
@@ -44,9 +45,23 @@ function NewQuotePage() {
         description="Pick the type of quote. It opens priced from a worked example: change the inputs and the prices follow as you type."
       />
       <ClientOnly fallback={<NewQuoteSkeleton />}>
-        <NewQuoteForm />
+        <NewQuoteGate />
       </ClientOnly>
     </Page>
+  );
+}
+
+/** Staff who can't create quotes are told so instead of getting a form that fails. */
+function NewQuoteGate() {
+  if (useAccess().canCall("createQuote")) return <NewQuoteForm />;
+  return (
+    <Panel>
+      <EmptyMessage
+        icon={LockIcon}
+        title="You can't create quotes"
+        description="Your role can look at quotes but not start them. Ask an admin if you need to."
+      />
+    </Panel>
   );
 }
 

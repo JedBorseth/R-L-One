@@ -6,7 +6,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 /** The price-increase RPCs on their own; the other quoting RPCs are placeholders here. */
 const IncreaseHandlers = QuoteRpcs.toLayer(
@@ -558,11 +558,41 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       // Recording the mill's 5% on 20,000 of board adds 1,000 to the board cost increase.
       yield* rpc.applyPriceIncrease({ id: mill.id });
       const after = yield* rpc.priceIncreaseImpact({ id: inc.id });
-      expect(after.boardCostIncrease - before.boardCostIncrease).toBeCloseTo(1000, 2);
+      expect(
+        (after.boardCostIncrease ?? Number.NaN) - (before.boardCostIncrease ?? Number.NaN),
+      ).toBeCloseTo(1000, 2);
       yield* rpc.undoPriceIncrease({ id: mill.id });
 
       const missing = yield* rpc.priceIncreaseImpact({ id: 999999999 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("hides the board cost without costs.view and refuses changes without prices.edit", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const inc = yield* rpc.savePriceIncrease({
+        kind: "customer",
+        name: "ZZ access",
+        effectiveDate: day("2099-01-01"),
+        defaultPct: 3,
+      });
+
+      // Sales see selling prices but not costs; estimating see both.
+      const sales = yield* rpc.priceIncreaseImpact({ id: inc.id }).pipe(asRoles(["sales"]));
+      expect(sales.boardCostIncrease).toBeNull();
+      const estimating = yield* rpc
+        .priceIncreaseImpact({ id: inc.id })
+        .pipe(asRoles(["estimating"]));
+      expect(estimating.boardCostIncrease).toEqual(expect.any(Number));
+
+      const refused = yield* rpc
+        .applyPriceIncrease({ id: inc.id })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
+      const hidden = yield* rpc.listPriceIncreases({}).pipe(asRoles(["readonly"]), Effect.flip);
+      expect(hidden).toMatchObject({ _tag: "Forbidden", permission: "prices.view" });
+      yield* rpc.deletePriceIncrease({ id: inc.id });
     }),
   );
 });

@@ -18,6 +18,7 @@ import { toUpsert } from "@/components/quotes/price-books/draft";
 import { PriceCheck } from "@/components/quotes/price-books/price-check";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { priceBookKeys, priceBooksAtom, upsertPriceBookAtom } from "@/rpc/price-books";
@@ -32,8 +33,10 @@ export const Route = createFileRoute("/_staff/setup/board-prices")({
   component: BoardPricesPage,
 });
 
+/** Staff with `costs.view` see the books; changing them needs `upsertPriceBook` (setup.edit). */
 function BoardPricesPage() {
   const [creating, setCreating] = useState(false);
+  const canEdit = useAccess().canCall("upsertPriceBook");
   return (
     <Page>
       <PageHeader
@@ -41,10 +44,12 @@ function BoardPricesPage() {
         title="Board prices"
         description="Each supplier's list is kept as its base grid plus adders. Quotes build every grade, liner and upgrade combination from these."
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
-            <PlusIcon />
-            New book
-          </Button>
+          canEdit && (
+            <Button type="button" onClick={() => setCreating(true)}>
+              <PlusIcon />
+              New book
+            </Button>
+          )
         }
       />
       <ClientOnly fallback={<Loading />}>
@@ -151,6 +156,7 @@ function Books({
   readonly newBook: React.ReactNode;
 }) {
   const active = useMemo(() => books.filter((b) => b.active), [books]);
+  const canEdit = useAccess().canCall("upsertPriceBook");
   const book = books.find((b) => b.code === selected) ?? books[0];
   return (
     <>
@@ -184,6 +190,7 @@ function Books({
                 fx={fx}
                 tab={tab}
                 onTab={onTab}
+                readOnly={!canEdit}
               />
             </div>
           )}

@@ -167,7 +167,8 @@ const purchaseOrderLineFields = {
   description: Schema.String,
   quantity: Schema.Number,
   unitCode: Schema.String,
-  price: Schema.Number,
+  /** A supplier price: `null` for staff without `costs.view`. */
+  price: Schema.NullOr(Schema.Number),
   priceBasis: PurchasePriceBasis,
   sheetFt2: Schema.NullOr(Schema.Number),
   /** Roll lines: the roll part's width (inches) and basis weight (lb per MSF). */
@@ -182,8 +183,8 @@ const purchaseOrderLineFields = {
   outstandingQty: Schema.Number,
   status: PurchaseOrderLineStatus,
   completedAt: Schema.NullOr(Schema.Date),
-  /** Line value after discount. */
-  value: Schema.Number,
+  /** Line value after discount; `null` for staff without `costs.view`. */
+  value: Schema.NullOr(Schema.Number),
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(
@@ -218,8 +219,8 @@ const purchaseOrderHeaderFields = {
   status: PurchaseOrderStatus,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
-  /** Sum of the values of lines that are not cancelled. */
-  totalValue: Schema.Number,
+  /** Sum of the values of lines that are not cancelled; `null` without `costs.view`. */
+  totalValue: Schema.NullOr(Schema.Number),
   /** Supplier follow-ups on its lines not yet cleared. */
   openFollowUps: Schema.Int,
 };

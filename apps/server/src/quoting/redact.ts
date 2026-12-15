@@ -1,0 +1,121 @@
+import {
+  ConvertQuoteResult,
+  LostReasonCount,
+  Quote,
+  QuoteBreak,
+  QuoteListSummary,
+  QuoteSummary,
+  QuotingSetup,
+  type StaffUser,
+  seesQuoteWorkings,
+} from "@rl-one/domain";
+import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
+
+/**
+ * What a member of staff may see of quotes and the quoting setup. Repos return everything;
+ * the handlers pass their results through these.
+ */
+
+interface Sight {
+  readonly prices: boolean;
+  readonly costs: boolean;
+  /** Margins show cost against price, so they need both. */
+  readonly margins: boolean;
+}
+
+const sightOf = (user: StaffUser): Sight => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  return { prices, costs, margins: prices && costs };
+};
+
+const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
+  new QuoteBreak({
+    ...b,
+    unitCost: sight.costs ? b.unitCost : null,
+    calcUnitPrice: sight.prices ? b.calcUnitPrice : null,
+    unitPrice: sight.prices ? b.unitPrice : null,
+    total: sight.prices ? b.total : null,
+    marginPct: sight.margins ? b.marginPct : null,
+  });
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The stored CalcResult as `sight` allows: whole with costs, its one-time charges with prices. */
+const redactResults = (results: unknown, sight: Sight): unknown => {
+  if (sight.costs && sight.prices) return results;
+  if (sight.prices && isRecord(results)) return { oneTime: results.oneTime ?? [] };
+  return null;
+};
+
+/** A quote list row: break prices and the top total need `prices.view`, costs `costs.view`. */
+export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSummary => {
+  const sight = sightOf(user);
+  if (sight.prices && sight.costs) return q;
+  return new QuoteSummary({
+    ...q,
+    breaks: q.breaks.map((b) => redactBreak(b, sight)),
+    topTotal: sight.prices ? q.topTotal : null,
+    minMarginPct: sight.margins ? q.minMarginPct : null,
+  });
+};
+
+/**
+ * Pipeline totals: the values are selling values, so they are zero (not shown) without
+ * `prices.view`; the counts stay.
+ */
+export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): QuoteListSummary =>
+  user.can("prices.view")
+    ? s
+    : new QuoteListSummary({
+        ...s,
+        openValue: 0,
+        weightedValue: 0,
+        lostByReason: s.lostByReason.map((r) => new LostReasonCount({ ...r, value: 0 })),
+      });
+
+/**
+ * A quote as `user` may see it: the break fields as in a summary, the inputs and results
+ * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
+ * one-time charges without `costs.view`, and manual prices only with `prices.view`.
+ * `canApprove` also needs `quotes.approve`.
+ */
+export const redactQuote = (user: StaffUser, q: Quote): Quote => {
+  const sight = sightOf(user);
+  const workings = seesQuoteWorkings((p) => user.can(p));
+  const canApprove = q.canApprove && user.can("quotes.approve");
+  if (sight.prices && sight.costs && workings && canApprove === q.canApprove) return q;
+  return new Quote({
+    ...q,
+    breaks: q.breaks.map((b) => redactBreak(b, sight)),
+    topTotal: sight.prices ? q.topTotal : null,
+    minMarginPct: sight.margins ? q.minMarginPct : null,
+    inputs: workings ? q.inputs : null,
+    results: workings ? redactResults(q.results, sight) : null,
+    priceOverrides: sight.prices ? q.priceOverrides : {},
+    canApprove,
+  });
+};
+
+export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): ConvertQuoteResult =>
+  new ConvertQuoteResult({ ...r, quote: redactQuote(user, r.quote) });
+
+/**
+ * The quoting setup as `user` may see it. The rate tables, price books and costing settings
+ * are costs, which the engine also needs: staff who neither see costs nor see the workings
+ * get no rate tables or books, and the engine's defaults for the costing settings.
+ */
+export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): QuotingSetup => {
+  if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) return setup;
+  return new QuotingSetup({
+    settings: {
+      ...setup.settings,
+      benefits: DEFAULT_SETTINGS.benefits,
+      fxUSDCAD: DEFAULT_SETTINGS.fxUSDCAD,
+      overheadPct: DEFAULT_SETTINGS.overheadPct,
+    },
+    rates: {},
+    books: [],
+  });
+};

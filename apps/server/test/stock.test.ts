@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const decodeWo = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ woNo: Schema.Int })));
 
@@ -213,6 +213,73 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
       yield* client.adjustStock({ partId: part.id, quantityDelta: 150, reasonText: "count" });
       const after = yield* client.minimumStockList({});
       expect(after.find((l) => l.partId === part.id)).toBeUndefined();
+    }),
+  );
+  it.effect("blanks costs for staff without costs.view and keeps them on a patch", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(StockRpcs);
+      const partNo = zz("C");
+      const part = yield* client.createPart({ kind: "other", partNo, sheetCost: 1.25 });
+      const pallet = yield* client.adjustStock({
+        partId: part.id,
+        quantityDelta: 100,
+        reasonText: "count",
+      });
+      expect(pallet.unitCost).toBe(1.25);
+
+      const readonly = asRoles(["readonly"]);
+      const [listed] = yield* client.listParts({ search: partNo }).pipe(readonly);
+      expect(listed?.sheetCost).toBeNull();
+      const detail = yield* client.getPart({ id: part.id }).pipe(readonly);
+      expect(detail.sheetCost).toBeNull();
+      expect(detail.physical).toBe(100);
+      expect(detail.pallets.map((p) => p.unitCost)).toEqual([null]);
+      const pallets = yield* client.listPallets({ partId: part.id }).pipe(readonly);
+      expect(pallets.map((p) => p.unitCost)).toEqual([null]);
+      const moves = yield* client.listStockMovements({ partId: part.id }).pipe(readonly);
+      expect(moves.map((m) => m.unitCost)).toEqual([null]);
+      yield* client.minimumStockList({}).pipe(readonly);
+      const valuation = yield* client
+        .stockValuation({ partId: part.id })
+        .pipe(readonly, Effect.flip);
+      expect(valuation).toMatchObject({ _tag: "Forbidden", permission: "costs.view" });
+
+      const purchasing = asRoles(["purchasing"]);
+      const seen = yield* client.getPart({ id: part.id }).pipe(purchasing);
+      expect(seen.sheetCost).toBe(1.25);
+      expect(seen.pallets.map((p) => p.unitCost)).toEqual([1.25]);
+      const [move] = yield* client.listStockMovements({ partId: part.id }).pipe(purchasing);
+      expect(move?.unitCost).toBe(1.25);
+
+      // Production edits parts without seeing costs; leaving the cost out keeps it.
+      const production = asRoles(["production"]);
+      const patched = yield* client.updatePart({ id: part.id, minStock: 20 }).pipe(production);
+      expect(patched.minStock).toBe(20);
+      expect(patched.sheetCost).toBeNull();
+      const kept = yield* client.getPart({ id: part.id });
+      expect(kept.sheetCost).toBe(1.25);
+    }),
+  );
+
+  it.effect("refuses writes to view-only staff and adjustments to stock.edit alone", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(StockRpcs);
+      const part = yield* client.createPart({ kind: "other", partNo: zz("W") });
+
+      const create = yield* client
+        .createPart({ kind: "other", partNo: zz("W") })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(create).toMatchObject({ _tag: "Forbidden", permission: "stock.edit" });
+
+      const adjust = yield* client
+        .adjustStock({ partId: part.id, quantityDelta: 5, reasonText: "count" })
+        .pipe(asRoles(["production"]), Effect.flip);
+      expect(adjust).toMatchObject({ _tag: "Forbidden", permission: "stock.adjust" });
+
+      const added = yield* client
+        .adjustStock({ partId: part.id, quantityDelta: 5, reasonText: "count" })
+        .pipe(asRoles(["purchasing"]));
+      expect(added.quantity).toBe(5);
     }),
   );
 });

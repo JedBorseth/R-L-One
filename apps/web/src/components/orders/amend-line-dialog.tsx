@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
 import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
@@ -92,7 +93,9 @@ function AmendForm({
   const [adjustJob, setAdjustJob] = useState(true);
   const [moveJobDue, setMoveJobDue] = useState(true);
   const [priceOption, setPriceOption] = useState<AmendPriceOption>("keep");
-  const [priceText, setPriceText] = useState(String(line.price));
+  const [priceText, setPriceText] = useState(line.price === null ? "" : String(line.price));
+  /** Re-pricing or typing a price needs `prices.edit`; without it the price is kept. */
+  const canPrice = useAccess().can("prices.edit");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -202,29 +205,37 @@ function AmendForm({
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Price</legend>
-        <RadioGroup
-          value={priceOption}
-          onValueChange={(value) => setPriceOption(value as AmendPriceOption)}
-          className="gap-2.5"
-        >
-          <PriceChoice id={`${id}-keep`} value="keep">
-            Keep {unitPrice(line.price, line.priceUnitCode)}
-          </PriceChoice>
-          <PriceChoice
-            id={`${id}-reprice`}
-            value="reprice"
-            disabled={current?.repricedPrice == null}
-            hint={current?.repriceNote}
+        {!canPrice ? (
+          <p className="text-muted-foreground text-sm">
+            The price is kept. Changing it needs permission to edit prices.
+          </p>
+        ) : (
+          <RadioGroup
+            value={priceOption}
+            onValueChange={(value) => setPriceOption(value as AmendPriceOption)}
+            className="gap-2.5"
           >
-            {current?.repricedPrice != null
-              ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode)}`
-              : "Re-price at the new quantity"}
-          </PriceChoice>
-          <PriceChoice id={`${id}-set`} value="set">
-            Another price
-          </PriceChoice>
-        </RadioGroup>
-        {priceOption === "set" && (
+            <PriceChoice id={`${id}-keep`} value="keep">
+              {line.price === null
+                ? "Keep the current price"
+                : `Keep ${unitPrice(line.price, line.priceUnitCode)}`}
+            </PriceChoice>
+            <PriceChoice
+              id={`${id}-reprice`}
+              value="reprice"
+              disabled={current?.repricedPrice == null}
+              hint={current?.repriceNote}
+            >
+              {current?.repricedPrice != null
+                ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode)}`
+                : "Re-price at the new quantity"}
+            </PriceChoice>
+            <PriceChoice id={`${id}-set`} value="set">
+              Another price
+            </PriceChoice>
+          </RadioGroup>
+        )}
+        {canPrice && priceOption === "set" && (
           <div className="grid gap-2 pl-6">
             <Label htmlFor={`${id}-price`} className="sr-only">
               New price
@@ -241,13 +252,16 @@ function AmendForm({
         )}
         <p className="text-muted-foreground text-xs">
           The customer's price list is not changed.
-          {current && current.newCostPrice !== current.costPrice && (
-            <>
-              {" "}
-              Cost price ${formatPrice(current.costPrice)} → ${formatPrice(current.newCostPrice)}{" "}
-              each.
-            </>
-          )}
+          {current &&
+            current.costPrice !== null &&
+            current.newCostPrice !== null &&
+            current.newCostPrice !== current.costPrice && (
+              <>
+                {" "}
+                Cost price ${formatPrice(current.costPrice)} → ${formatPrice(current.newCostPrice)}{" "}
+                each.
+              </>
+            )}
         </p>
       </fieldset>
 

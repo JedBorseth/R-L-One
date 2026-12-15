@@ -1,3 +1,4 @@
+import type { Permission } from "@rl-one/domain";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
@@ -107,9 +108,12 @@ const preloadCommandMenu = () => {
 export function CommandMenu({
   open,
   onOpenChange,
+  permissions,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Only screens these permissions open are listed. */
+  readonly permissions: ReadonlyArray<Permission>;
 }) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -129,7 +133,7 @@ export function CommandMenu({
 
   return mounted ? (
     <Suspense fallback={null}>
-      <CommandMenuDialog open={open} onOpenChange={onOpenChange} />
+      <CommandMenuDialog open={open} onOpenChange={onOpenChange} permissions={permissions} />
     </Suspense>
   ) : null;
 }

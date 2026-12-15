@@ -46,6 +46,7 @@ import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import {
   formatInteger,
   formatMoney,
@@ -54,6 +55,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   minimumStockAtom,
   openPalletsAtom,
@@ -79,20 +81,25 @@ function Header({
   readonly onAdjust?: (() => void) | undefined;
   readonly onNewPart?: (() => void) | undefined;
 }) {
+  const { canCall } = useAccess();
   return (
     <PageHeader
       title="Stock"
       description="Finished goods, board and stocked items on every open pallet."
       actions={
         <>
-          <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
-            <PlusIcon />
-            New part
-          </Button>
-          <Button onClick={onAdjust} disabled={!onAdjust}>
-            <SlidersHorizontalIcon />
-            Adjust stock
-          </Button>
+          {canCall("createPart") && (
+            <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
+              <PlusIcon />
+              New part
+            </Button>
+          )}
+          {canCall("adjustStock") && (
+            <Button onClick={onAdjust} disabled={!onAdjust}>
+              <SlidersHorizontalIcon />
+              Adjust stock
+            </Button>
+          )}
         </>
       }
     />
@@ -238,32 +245,50 @@ const columns = columnHelper.columns([
     ),
     meta: { label: "Minimum", align: "right" },
   }),
-  columnHelper.accessor("unitValue", {
+]);
+
+/** Only for staff who can see costs. */
+const costColumns = columnHelper.columns([
+  columnHelper.accessor((r) => r.unitValue ?? 0, {
+    id: "unitValue",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit value" />,
-    cell: (info) => <span className="text-muted-foreground">{formatMoney(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="text-muted-foreground">{formatMoney(info.row.original.unitValue)}</span>
+    ),
     meta: { label: "Unit value", align: "right" },
   }),
-  columnHelper.accessor("value", {
+  columnHelper.accessor((r) => r.value ?? 0, {
+    id: "value",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+    cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
     meta: { label: "Value", align: "right" },
   }),
 ]);
 
+const columnsWithCosts = [...columns, ...costColumns];
+
 /* -------------------------------------------------------------------------------------------- */
 
 function StockScreen() {
+  const { can, canCall } = useAccess();
+  const showCosts = can("costs.view");
   const partsResult = useAtomValue(stockPartsAtom);
-  const valuationResult = useAtomValue(stockValuationAtom);
+  const valuationResult = useAtomValue(
+    queryIf(canCall("stockValuation"), () => stockValuationAtom),
+  );
   const minimumResult = useAtomValue(minimumStockAtom);
   const palletsResult = useAtomValue(openPalletsAtom);
-  const customersResult = useAtomValue(stockCustomersAtom);
+  const customersResult = useAtomValue(queryIf(canCall("listCustomers"), () => stockCustomersAtom));
 
   const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
-  const valuation = AsyncResult.isSuccess(valuationResult) ? valuationResult.value : undefined;
+  const valuation = AsyncResult.isSuccess(valuationResult)
+    ? (valuationResult.value ?? undefined)
+    : undefined;
   const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
   const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
-  const customers = AsyncResult.isSuccess(customersResult) ? customersResult.value : undefined;
+  const customers = AsyncResult.isSuccess(customersResult)
+    ? (customersResult.value ?? undefined)
+    : undefined;
 
   const rows = useMemo(
     () => (parts ? buildStockRows(parts, valuation, customers) : undefined),
@@ -272,9 +297,11 @@ function StockScreen() {
 
   const table = useDataTable({
     data: rows,
-    columns,
+    columns: showCosts ? columnsWithCosts : columns,
     getRowId: (r) => String(r.id),
-    initialState: { sorting: [{ id: "value", desc: true }] },
+    initialState: {
+      sorting: showCosts ? [{ id: "value", desc: true }] : [{ id: "physical", desc: true }],
+    },
   });
 
   const [openPartId, setOpenPartId] = useState<number | null>(null);
@@ -301,6 +328,7 @@ function StockScreen() {
 
       <StockStats
         rows={rows}
+        showValue={showCosts}
         totalValue={valuation?.totalValue}
         belowMinimum={minimum}
         palletCount={pallets?.length}
@@ -309,7 +337,7 @@ function StockScreen() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Panel
-          className="lg:col-span-3"
+          className={showCosts ? "lg:col-span-3" : "lg:col-span-5"}
           title="Below minimum"
           description="Free stock plus stock on order, against each part's minimum"
           action={
@@ -328,13 +356,15 @@ function StockScreen() {
             ))
             .render()}
         </Panel>
-        <Panel
-          className="lg:col-span-2"
-          title="Top parts by value"
-          description={valuation ? `Stock value as at today` : undefined}
-        >
-          {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
-        </Panel>
+        {showCosts && (
+          <Panel
+            className="lg:col-span-2"
+            title="Top parts by value"
+            description={valuation ? `Stock value as at today` : undefined}
+          >
+            {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
+          </Panel>
+        )}
       </div>
 
       <div ref={tableRef} className="scroll-mt-6">
@@ -367,10 +397,12 @@ function StockScreen() {
         row={openRow}
         onOpenChange={(open) => !open && setOpenPartId(null)}
         actions={{
-          onAdjust: (row) => setAdjusting({ part: row }),
-          onTransfer: setTransferring,
-          onAllocate: setAllocating,
-          onEdit: (row) => setPartForm({ kind: "edit", part: row.part }),
+          ...(canCall("adjustStock") ? { onAdjust: (row) => setAdjusting({ part: row }) } : {}),
+          ...(canCall("transferStock") ? { onTransfer: setTransferring } : {}),
+          ...(canCall("allocatePallet") ? { onAllocate: setAllocating } : {}),
+          ...(canCall("updatePart")
+            ? { onEdit: (row) => setPartForm({ kind: "edit", part: row.part }) }
+            : {}),
         }}
       />
       <AdjustStockDialog
@@ -398,12 +430,15 @@ function StockScreen() {
 
 function StockStats({
   rows,
+  showValue,
   totalValue,
   belowMinimum,
   palletCount,
   allocatedPallets,
 }: {
   readonly rows: ReadonlyArray<StockRow> | undefined;
+  /** False for staff who can't see costs: no stock value tile. */
+  readonly showValue: boolean;
   readonly totalValue: number | undefined;
   readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
   readonly palletCount: number | undefined;
@@ -416,13 +451,17 @@ function StockStats({
   const freeShare = physical > 0 ? free / physical : undefined;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <StatCard
-        label="Stock value"
-        icon={CoinsIcon}
-        value={totalValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(totalValue)}
-        footer={inStock === undefined ? undefined : `${formatInteger(inStock)} parts in stock`}
-      />
+    <div
+      className={cn("grid gap-4 sm:grid-cols-2", showValue ? "xl:grid-cols-4" : "xl:grid-cols-3")}
+    >
+      {showValue && (
+        <StatCard
+          label="Stock value"
+          icon={CoinsIcon}
+          value={totalValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(totalValue)}
+          footer={inStock === undefined ? undefined : `${formatInteger(inStock)} parts in stock`}
+        />
+      )}
       <StatCard
         label="Below minimum"
         icon={AlertTriangleIcon}
@@ -511,10 +550,11 @@ function TopParts({ rows }: { readonly rows: ReadonlyArray<StockRow> }) {
   const data = useMemo(
     () =>
       [...rows]
-        .filter((r) => r.value > 0)
+        .flatMap((r) =>
+          r.value !== null && r.value > 0 ? [{ label: r.partNo, value: r.value }] : [],
+        )
         .sort((a, b) => b.value - a.value)
-        .slice(0, 8)
-        .map((r) => ({ label: r.partNo, value: r.value })),
+        .slice(0, 8),
     [rows],
   );
   if (data.length === 0) {

@@ -70,8 +70,12 @@ export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLi
   return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
 }
 
-/** Money in the PO's currency; CAD shows as "$", others carry their code. */
-export const formatAmount = (value: number, currency = "CAD") => {
+/**
+ * Money in the PO's currency; CAD shows as "$", others carry their code. `null` (a cost
+ * the user can't see) shows as a dash.
+ */
+export const formatAmount = (value: number | null, currency = "CAD") => {
+  if (value === null) return "—";
   if (currency === "CAD") return formatMoney(value);
   try {
     return new Intl.NumberFormat("en-CA", {
@@ -86,12 +90,27 @@ export const formatAmount = (value: number, currency = "CAD") => {
   }
 };
 
-/** Value of what is still to arrive on an open line. */
+/** Value of what is still to arrive on an open line; `null` when the user can't see costs. */
 export const outstandingValue = (line: {
-  readonly value: number;
+  readonly value: number | null;
   readonly quantity: number;
   readonly outstandingQty: number;
-}) => (line.quantity > 0 ? (line.value * line.outstandingQty) / line.quantity : 0);
+}): number | null =>
+  line.value === null
+    ? null
+    : line.quantity > 0
+      ? (line.value * line.outstandingQty) / line.quantity
+      : 0;
+
+/** Sum of values that may be hidden: `null` if any is. */
+export const sumValues = (values: Iterable<number | null>): number | null => {
+  let total = 0;
+  for (const v of values) {
+    if (v === null) return null;
+    total += v;
+  }
+  return total;
+};
 
 export type DueState = "late" | "soon" | "later" | "none";
 
@@ -183,7 +202,8 @@ export interface PoLineFacts {
   readonly nextDue: string | null;
   readonly overdueLines: number;
   readonly anyReceived: boolean;
-  readonly outstandingValue: number;
+  /** `null` when the user can't see costs. */
+  readonly outstandingValue: number | null;
   /** Lines still open or part received. */
   readonly outstandingLines: number;
 }
@@ -203,7 +223,7 @@ export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = t
         line.dueOn && (!prev.nextDue || line.dueOn < prev.nextDue) ? line.dueOn : prev.nextDue,
       overdueLines: prev.overdueLines + (line.dueOn && line.dueOn < today ? 1 : 0),
       anyReceived: prev.anyReceived || line.receivedQty > 0,
-      outstandingValue: prev.outstandingValue + outstandingValue(line),
+      outstandingValue: sumValues([prev.outstandingValue, outstandingValue(line)]),
       outstandingLines: prev.outstandingLines + 1,
     });
   }

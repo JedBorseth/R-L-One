@@ -25,6 +25,7 @@ import {
 } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { dateTime, inches, label, money, price, qty, text } from "@/lib/format";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
@@ -77,6 +78,7 @@ function PartPage() {
 function PartDetail({ id }: { id: number }) {
   const atom = partDetailAtom(id);
   const movementsAtom = partMovementsAtom(id, 50);
+  const showCosts = useAccess().can("costs.view");
 
   return (
     <QueryView
@@ -130,13 +132,17 @@ function PartDetail({ id }: { id: number }) {
                     ? ([
                         ["Roll width", formatRollWidth(roll.rollWidthIn)],
                         ["Basis weight", `${qty(roll.lbPerMsf)} lb / MSF`],
-                        [
-                          "Cost",
-                          `${money(part.sheetCost)} / lb · ${rollPriceText(
-                            part.sheetCost * LB_PER_TON,
-                            roll.lbPerMsf,
-                          )}`,
-                        ],
+                        ...(showCosts && part.sheetCost !== null
+                          ? ([
+                              [
+                                "Cost",
+                                `${money(part.sheetCost)} / lb · ${rollPriceText(
+                                  part.sheetCost * LB_PER_TON,
+                                  roll.lbPerMsf,
+                                )}`,
+                              ],
+                            ] as const)
+                          : []),
                       ] as const)
                     : []),
                   [
@@ -148,7 +154,7 @@ function PartDetail({ id }: { id: number }) {
                   ["Sheet area", part.sheetFt2 == null ? "—" : `${qty(part.sheetFt2)} ft²`],
                   ["Unit", part.unitCode],
                   ["Stock board", part.isStockBoard ? "Yes" : "No"],
-                  ["Sheet cost", money(part.sheetCost)],
+                  ...(showCosts ? [["Sheet cost", money(part.sheetCost)] as const] : []),
                   ["Added", dateTime(part.createdAt)],
                 ]}
               />
@@ -167,7 +173,11 @@ function PartDetail({ id }: { id: number }) {
             >
               <DataTable
                 rows={part.pallets}
-                columns={palletColumns(roll)}
+                columns={
+                  showCosts
+                    ? palletColumns(roll)
+                    : palletColumns(roll).filter((c) => c.header !== "Unit cost")
+                }
                 rowKey={(p) => p.id}
                 empty="No stock on pallets."
               />
@@ -203,28 +213,35 @@ function PartDetail({ id }: { id: number }) {
   );
 }
 
-/** Transfer, allocate and edit, with their dialogs. */
+/** Transfer, allocate and edit, with their dialogs, for the ones the user may do. */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
+  const { canCall } = useAccess();
   const [open, setOpen] = useState<"transfer" | "allocate" | "edit" | null>(null);
   const close = (isOpen: boolean) => !isOpen && setOpen(null);
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>
-        <ArrowLeftRightIcon />
-        Transfer
-      </Button>
-      <Button
-        variant="outline"
-        onClick={() => setOpen("allocate")}
-        disabled={part.pallets.length === 0}
-      >
-        <LinkIcon />
-        Allocate
-      </Button>
-      <Button variant="outline" onClick={() => setOpen("edit")}>
-        <PencilIcon />
-        Edit part
-      </Button>
+      {canCall("transferStock") && (
+        <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>
+          <ArrowLeftRightIcon />
+          Transfer
+        </Button>
+      )}
+      {canCall("allocatePallet") && (
+        <Button
+          variant="outline"
+          onClick={() => setOpen("allocate")}
+          disabled={part.pallets.length === 0}
+        >
+          <LinkIcon />
+          Allocate
+        </Button>
+      )}
+      {canCall("updatePart") && (
+        <Button variant="outline" onClick={() => setOpen("edit")}>
+          <PencilIcon />
+          Edit part
+        </Button>
+      )}
       <TransferStockDialog part={open === "transfer" ? part : null} onOpenChange={close} />
       <AllocatePalletDialog part={open === "allocate" ? part : null} onOpenChange={close} />
       <PartFormDialog mode={open === "edit" ? { kind: "edit", part } : null} onOpenChange={close} />

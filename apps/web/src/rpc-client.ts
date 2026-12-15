@@ -8,7 +8,7 @@ import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { handleUnauthorizedSession } from "@/lib/session-cache";
+import { handleForbidden, handleUnauthorizedSession } from "@/lib/session-cache";
 
 /**
  * How long unmounted query results stay in the browser registry so returning
@@ -45,11 +45,11 @@ const referenceTags: ReadonlySet<string> = new Set([
 let lastWriteAt = 0;
 const mutationTags = new Set<string>();
 
-const isUnauthorizedError = (error: unknown): boolean =>
+const hasTag = (error: unknown, tag: string): boolean =>
   typeof error === "object" &&
   error !== null &&
   "_tag" in error &&
-  (error as { readonly _tag?: unknown })._tag === "Unauthorized";
+  (error as { readonly _tag?: unknown })._tag === tag;
 
 const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
   Effect.map(
@@ -57,7 +57,11 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
       ((tag, payload, options) => {
         const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
         const call = Effect.tapError(result, (error) =>
-          isUnauthorizedError(error) ? Effect.sync(handleUnauthorizedSession) : Effect.void,
+          hasTag(error, "Unauthorized")
+            ? Effect.sync(handleUnauthorizedSession)
+            : hasTag(error, "Forbidden")
+              ? Effect.sync(handleForbidden)
+              : Effect.void,
         );
         return mutationTags.has(tag)
           ? Effect.ensuring(

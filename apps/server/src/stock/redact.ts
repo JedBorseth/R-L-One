@@ -1,0 +1,74 @@
+import {
+  CurrentUser,
+  RetainedPallet,
+  StockMovement,
+  StockPallet,
+  StockPart,
+  StockPartDetail,
+  StockTransferResult,
+  Stocktake,
+  StocktakeCountResult,
+  StocktakeDetail,
+  StocktakeLine,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+
+/**
+ * Costs are for staff with `costs.view`. Repos always return them; handlers pass results
+ * through {@link withCosts}, which blanks them to `null` for everyone else.
+ */
+export const withCosts =
+  <A>(blank: (value: A) => A) =>
+  <E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | CurrentUser> =>
+    Effect.gen(function* () {
+      const user = yield* CurrentUser;
+      const value = yield* effect;
+      return user.can("costs.view") ? value : blank(value);
+    });
+
+/** Blanks every item of a list with `blank`. */
+export const eachOf =
+  <A>(blank: (value: A) => A) =>
+  (values: ReadonlyArray<A>): ReadonlyArray<A> =>
+    values.map(blank);
+
+export const blankPart = (part: StockPart) => new StockPart({ ...part, sheetCost: null });
+
+export const blankPallet = (pallet: StockPallet) => new StockPallet({ ...pallet, unitCost: null });
+
+export const blankPartDetail = (part: StockPartDetail) =>
+  new StockPartDetail({ ...part, sheetCost: null, pallets: part.pallets.map(blankPallet) });
+
+export const blankMovement = (movement: StockMovement) =>
+  new StockMovement({ ...movement, unitCost: null });
+
+export const blankTransfer = (result: StockTransferResult) =>
+  new StockTransferResult({ from: blankPallet(result.from), to: blankPallet(result.to) });
+
+/*
+ * Stocktake values and the retention report's values are not nullable: zero stands for
+ * "not shown" for staff without `costs.view`, and the screens leave them out.
+ */
+export const blankStocktake = (take: Stocktake) =>
+  new Stocktake({ ...take, varianceValue: 0, bookValue: 0 });
+
+export const blankStocktakeLine = (line: StocktakeLine) =>
+  new StocktakeLine({
+    ...line,
+    unitCost: 0,
+    varianceValue: line.varianceValue === null ? null : 0,
+  });
+
+export const blankStocktakeDetail = (take: StocktakeDetail) =>
+  new StocktakeDetail({
+    ...take,
+    varianceValue: 0,
+    bookValue: 0,
+    lines: take.lines.map(blankStocktakeLine),
+  });
+
+export const blankCountResult = (result: StocktakeCountResult) =>
+  new StocktakeCountResult({ ...result, line: blankStocktakeLine(result.line) });
+
+export const blankRetainedPallet = (pallet: RetainedPallet) =>
+  new RetainedPallet({ ...pallet, unitCost: 0, value: 0 });
