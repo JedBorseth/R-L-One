@@ -125,6 +125,16 @@ export const OutsideProcessAttributes = Schema.Struct({
   expenseCodes: Schema.optionalKey(Schema.Array(TrimmedText).check(Schema.isMaxLength(3))),
 });
 
+/**
+ * A CRM task type: OrderlineBOX's "Initial Default Task?" (`defaulttask`). The task type
+ * marked so is the one raised to follow a quote up when it is sent (`QuoteRepo.raiseFollowUp`);
+ * at most one is marked, and marking one clears the others. With none marked, the follow-up
+ * takes the task type in the quoting settings.
+ */
+export const CrmTaskTypeAttributes = Schema.Struct({
+  defaultTask: Schema.optionalKey(Schema.Boolean),
+});
+
 /** The kinds where exactly one active code is the default (`isDefault`). */
 export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = ["warehouse", "cost_centre"];
 
@@ -160,6 +170,8 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return OperationCodeAttributes;
     case "outside_process":
       return OutsideProcessAttributes;
+    case "crm_task_type":
+      return CrmTaskTypeAttributes;
     default:
       return LooseAttributes;
   }

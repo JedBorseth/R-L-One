@@ -656,7 +656,10 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   description: Schema.String,
   jobQuantity: Schema.Number,
   jobDueOn: IsoDate,
-  /** When the board is wanted: the job's first planned operation, else its due date. */
+  /**
+   * When the board is wanted: the board required date the order was entered with, else the
+   * job's first planned operation, else its due date.
+   */
   requiredBy: IsoDate,
   materialId: RowId,
   grade: Schema.String,

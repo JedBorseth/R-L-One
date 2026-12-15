@@ -59,6 +59,13 @@ address card ("Prices").
 OrderlineBOX has the same screen (`PCKt001dd`, deliver-to prices per address and break),
 unused at RL Packaging.
 
+"Margins" on a deliver-to list (`PCKt015a`; `getDeliverToPricing`, `approveDeliverToPrices`)
+shows each band's cost from the item's costed quantity breaks, with the allowance (markup) and
+margin; typing either works the price out. Recost moves each price by the change in cost since
+it was last approved, and Approve saves the prices with those costs and who approved them. A
+later change to the bands clears the approval; it never stops an order. Costs need
+`costs.view`, approving `prices.edit`.
+
 Deliver-to prices come second to a quoted break, as every band does ("How a line is priced").
 
 A customer price increase raises every live list of the customers it covers, deliver-to lists
@@ -111,6 +118,12 @@ editor.
   spec goes on an order once; several dates for one item are a call-off schedule on the line.
   Each line has its own due date, customer PO and works order (S1). A kit is ordered like any
   spec and raises its component jobs.
+- **Board and buying.** A job line can carry a board required date, which Board to order and
+  the board PO use as the date the board is wanted. With `purchasing.edit`, "Order the board
+  now" raises the job's board PO with the order, from its Board to order proposal (the
+  spec's supplier, the sheets the job needs, the supplier's price). A bought-in item can raise
+  its supplier PO the same way ("Raise the supplier PO now"), from the cheapest supplier with a
+  price on file. Either is refused, with the order, when there is nothing to buy it from.
 - **Price.** `previewOrderLine` proposes the price and says where it came from. Between breaks
   the break below is offered but never proposed. What is on screen is what is saved: a price that
   matches one on file keeps its source, any other is "manual". Staff who may change prices

@@ -23,7 +23,7 @@ import { RlOneClient } from "@/rpc-client";
  * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
  * warehouse, a cost centre's costing and budgets, an operation's flags, an outside process's
- * expense codes), as the add/change form edits them. Other kinds keep whatever they hold:
+ * expense codes, the CRM task type raised to follow up a quote), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
 export type AttributeKind =
@@ -35,7 +35,8 @@ export type AttributeKind =
   | "warehouse"
   | "cost_centre"
   | "operation_code"
-  | "outside_process";
+  | "outside_process"
+  | "crm_task_type";
 
 export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
   switch (kind) {
@@ -47,6 +48,7 @@ export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null =
     case "cost_centre":
     case "operation_code":
     case "outside_process":
+    case "crm_task_type":
       return kind;
     case "delivery_code":
     case "zone":
@@ -86,6 +88,7 @@ export interface AttributeDraft {
   multiOp: boolean;
   outsideProcess: boolean;
   expenseCodes: [string, string, string];
+  defaultTask: boolean;
 }
 
 export const emptyAttributes: AttributeDraft = {
@@ -111,6 +114,7 @@ export const emptyAttributes: AttributeDraft = {
   multiOp: false,
   outsideProcess: false,
   expenseCodes: ["", "", ""],
+  defaultTask: false,
 };
 
 const NO_UNIT = "__none";
@@ -175,6 +179,7 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     expenseCodes: [0, 1, 2].map((i) =>
       Array.isArray(attributes.expenseCodes) ? str(attributes.expenseCodes[i]) : "",
     ) as [string, string, string],
+    defaultTask: attributes.defaultTask === true,
   };
 }
 
@@ -276,6 +281,9 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
         operationFlags.filter((f) => draft[f.key]).map((f) => [f.key, true]),
       );
       break;
+    case "crm_task_type":
+      attributes = draft.defaultTask ? { defaultTask: true } : {};
+      break;
     case "outside_process": {
       const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
       attributes = codes.length > 0 ? { expenseCodes: codes } : {};
@@ -355,6 +363,8 @@ export function describeAttributes(
       const flags = operationFlags.filter((f) => a[f.key] === true).map((f) => f.label);
       return flags.length === 0 ? "—" : flags.join(" · ");
     }
+    case "crm_task_type":
+      return a.defaultTask === true ? "Initial default task" : "—";
     case "outside_process":
       return Array.isArray(a.expenseCodes) && a.expenseCodes.length > 0
         ? `Expense ${(a.expenseCodes as ReadonlyArray<unknown>).map(String).join(", ")}`
@@ -446,6 +456,16 @@ export function AttributeFields({
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>
         </div>
+      );
+    case "crm_task_type":
+      return (
+        <FlagField
+          id="code-default-task"
+          label="Initial default task"
+          hint="Raised to follow a quote up when it is sent. One task type at most; ticking this moves it here."
+          checked={value.defaultTask}
+          onChange={(defaultTask) => set({ defaultTask })}
+        />
       );
     case "warehouse":
       return (

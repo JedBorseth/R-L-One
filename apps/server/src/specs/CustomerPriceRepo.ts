@@ -1,7 +1,9 @@
 import {
+  type ApproveDeliverToPricesInput,
   type CurrentUser,
   CustomerPrice,
   CustomerPriceChange,
+  DeliverToPricing,
   NotFound,
   type UnknownReference,
   ValidationFailed,
@@ -45,7 +47,36 @@ export interface SetCustomerPriceBands {
   readonly reason: string;
 }
 
-const Band = Schema.Struct({ fromQty: Schema.Int, priceEach: Schema.Number });
+const Band = Schema.Struct({
+  fromQty: Schema.Int,
+  priceEach: Schema.Number,
+  approvedCostEach: Schema.NullOr(Schema.Number),
+});
+
+const PricingRow = Schema.Struct({
+  customerPriceId: Schema.Int,
+  customerCode: Schema.String,
+  partNo: Schema.String,
+  specNo: Schema.NullOr(Schema.String),
+  versionNo: Schema.NullOr(Schema.Int),
+  deliveryAddressNumber: Schema.NullOr(Schema.Int),
+  deliveryAddressName: Schema.NullOr(Schema.String),
+  approvedAt: Schema.NullOr(Schema.Date),
+  approvedBy: Schema.NullOr(Schema.String),
+  bands: Schema.Unknown,
+});
+
+/**
+ * Cost per piece of spec version `v` at quantity `q`: the costed break it falls in (the
+ * largest at or below it), else the smallest, from the costs the costing engine wrote
+ * (`costSpec`). Null with no costed break.
+ */
+const COST_AT = (v: string, q: string) => `
+  (SELECT (sb.total_cost_per_1000 / 1000)::float8 FROM spec_qty_breaks sb
+   WHERE sb.spec_version_id = ${v} AND sb.total_cost_per_1000 IS NOT NULL
+   ORDER BY (sb.quantity <= ${q}) DESC,
+            CASE WHEN sb.quantity <= ${q} THEN -sb.quantity ELSE sb.quantity END
+   LIMIT 1)`;
 
 /**
  * Per-customer price lists for a part (repeat orders take their price from here), with a
@@ -62,6 +93,16 @@ export class CustomerPriceRepo extends Context.Service<
     readonly history: (
       query: CustomerPriceHistoryQuery,
     ) => Effect.Effect<ReadonlyArray<CustomerPriceChange>>;
+    readonly deliverToPricing: (
+      customerPriceId: number,
+    ) => Effect.Effect<DeliverToPricing, NotFound | ValidationFailed>;
+    readonly approveDeliverTo: (
+      input: ApproveDeliverToPricesInput,
+    ) => Effect.Effect<
+      DeliverToPricing,
+      NotFound | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
   }
 >()("rl-one/specs/CustomerPriceRepo") {
   static readonly layer = Layer.effect(
@@ -114,6 +155,8 @@ export class CustomerPriceRepo extends Context.Service<
 
       const setBands = Effect.fn("CustomerPriceRepo.setBands")(function* (
         input: SetCustomerPriceBands,
+        /** Approving deliver-to prices: the cost per piece each band is set against. */
+        approvedCosts?: ReadonlyMap<number, number | null>,
       ) {
         const bands = [...input.bands].sort((a, b) => a.fromQty - b.fromQty);
         if (new Set(bands.map((b) => b.fromQty)).size !== bands.length) {
@@ -191,9 +234,11 @@ export class CustomerPriceRepo extends Context.Service<
               }
 
               const old = yield* decodeBands(sql`
-                SELECT from_qty AS "fromQty", price_each::float8 AS "priceEach"
+                SELECT from_qty AS "fromQty", price_each::float8 AS "priceEach",
+                       approved_cost_each::float8 AS "approvedCostEach"
                 FROM customer_price_bands WHERE customer_price_id = ${id}
               `);
+              const oldCosts = new Map(old.map((b) => [b.fromQty, b.approvedCostEach]));
               const oldPrices = new Map(old.map((b) => [b.fromQty, b.priceEach]));
               const newPrices = new Map(bands.map((b) => [b.fromQty, b.priceEach]));
               const quantities = [...new Set([...oldPrices.keys(), ...newPrices.keys()])].sort(
@@ -218,10 +263,16 @@ export class CustomerPriceRepo extends Context.Service<
               yield* sql`DELETE FROM customer_price_bands WHERE customer_price_id = ${id}`.pipe(
                 Effect.orDie,
               );
+              // A band keeps the cost it was approved against until its price changes.
               const rows: Array<Record<string, unknown>> = bands.map((b) => ({
                 customer_price_id: id,
                 from_qty: b.fromQty,
                 price_each: b.priceEach,
+                approved_cost_each: approvedCosts
+                  ? (approvedCosts.get(b.fromQty) ?? null)
+                  : oldPrices.get(b.fromQty) === b.priceEach
+                    ? (oldCosts.get(b.fromQty) ?? null)
+                    : null,
               }));
               if (Arr.isReadonlyArrayNonEmpty(rows)) {
                 yield* sql`INSERT INTO customer_price_bands ${sql.insert(rows)}`.pipe(Effect.orDie);
@@ -231,12 +282,113 @@ export class CustomerPriceRepo extends Context.Service<
                   Effect.orDie,
                 );
               }
+              if (approvedCosts) {
+                yield* sql`
+                  UPDATE customer_prices
+                  SET prices_approved_at = now(), prices_approved_by = ${createdBy}
+                  WHERE id = ${id}
+                `.pipe(Effect.orDie);
+              } else if (changes.length > 0) {
+                yield* sql`
+                  UPDATE customer_prices SET prices_approved_at = NULL, prices_approved_by = NULL
+                  WHERE id = ${id}
+                `.pipe(Effect.orDie);
+              }
               return id;
             }),
           )
           .pipe(Effect.catchTag("SqlError", Effect.die));
         const [price] = yield* decodePrices(sql`${priceSelect} WHERE cp.id = ${id}`);
         return price!;
+      });
+
+      const decodePricing = decodeRows(PricingRow);
+      const decodePricingBands = Schema.decodeUnknownEffect(
+        Schema.Array(
+          Schema.Struct({
+            fromQty: Schema.Int,
+            priceEach: Schema.Number,
+            costEach: Schema.NullOr(Schema.Number),
+            approvedCostEach: Schema.NullOr(Schema.Number),
+          }),
+        ),
+      );
+
+      const deliverToPricing = Effect.fn("CustomerPriceRepo.deliverToPricing")(function* (
+        customerPriceId: number,
+      ) {
+        const [row] = yield* decodePricing(sql`
+          SELECT cp.id AS "customerPriceId", cp.customer_code AS "customerCode",
+                 p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
+                 da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
+                 cp.prices_approved_at AS "approvedAt", u.name AS "approvedBy",
+                 coalesce((
+                   SELECT json_agg(json_build_object(
+                            'fromQty', b.from_qty, 'priceEach', b.price_each::float8,
+                            'costEach', ${sql.literal(COST_AT("p.spec_version_id", "greatest(b.from_qty, 1)"))},
+                            'approvedCostEach', b.approved_cost_each::float8)
+                          ORDER BY b.from_qty)
+                   FROM customer_price_bands b WHERE b.customer_price_id = cp.id
+                 ), '[]'::json) AS bands
+          FROM customer_prices cp
+          JOIN parts p ON p.id = cp.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
+          LEFT JOIN auth_user u ON u.id = cp.prices_approved_by
+          WHERE cp.id = ${customerPriceId}
+        `);
+        if (!row) {
+          return yield* new NotFound({ entity: "CustomerPrice", key: String(customerPriceId) });
+        }
+        if (row.deliveryAddressNumber === null) {
+          return yield* new ValidationFailed({
+            message: "Only a deliver-to price list is priced against cost here",
+          });
+        }
+        const bands = yield* decodePricingBands(row.bands).pipe(Effect.orDie);
+        return DeliverToPricing.make({
+          customerPriceId: row.customerPriceId,
+          customerCode: row.customerCode as DeliverToPricing["customerCode"],
+          partNo: row.partNo,
+          specNo: row.specNo as DeliverToPricing["specNo"],
+          versionNo: row.versionNo,
+          deliveryAddressNumber: row.deliveryAddressNumber,
+          deliveryAddressName: row.deliveryAddressName ?? "",
+          approvedAt: row.approvedAt,
+          approvedBy: row.approvedBy,
+          bands: bands as DeliverToPricing["bands"],
+        });
+      });
+
+      const approveDeliverTo = Effect.fn("CustomerPriceRepo.approveDeliverTo")(function* (
+        input: ApproveDeliverToPricesInput,
+      ) {
+        const current = yield* deliverToPricing(input.customerPriceId);
+        const [list] = yield* decodePrices(
+          sql`${priceSelect} WHERE cp.id = ${input.customerPriceId}`,
+        );
+        const costs = yield* decodeRows(
+          Schema.Struct({ fromQty: Schema.Int, costEach: Schema.NullOr(Schema.Number) }),
+        )(sql`
+          SELECT q.from_qty AS "fromQty",
+                 ${sql.literal(COST_AT("p.spec_version_id", "greatest(q.from_qty, 1)"))} AS "costEach"
+          FROM unnest(${input.bands.map((b) => b.fromQty)}::int[]) AS q(from_qty)
+          CROSS JOIN customer_prices cp JOIN parts p ON p.id = cp.part_id
+          WHERE cp.id = ${input.customerPriceId}
+        `);
+        yield* setBands(
+          {
+            customerCode: current.customerCode,
+            partId: list!.partId,
+            customerPartNo: list!.customerPartNo,
+            deliveryAddressId: list!.deliveryAddressId,
+            bands: input.bands,
+            reason: input.reason ?? "Deliver-to prices approved",
+          },
+          new Map(costs.map((c) => [c.fromQty, c.costEach])),
+        );
+        return yield* deliverToPricing(input.customerPriceId);
       });
 
       const history = Effect.fn("CustomerPriceRepo.history")(function* (
@@ -267,7 +419,13 @@ export class CustomerPriceRepo extends Context.Service<
         `);
       });
 
-      return CustomerPriceRepo.of({ list, setBands, history });
+      return CustomerPriceRepo.of({
+        deliverToPricing,
+        approveDeliverTo,
+        list,
+        setBands,
+        history,
+      });
     }),
   );
 }

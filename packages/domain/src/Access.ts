@@ -85,6 +85,11 @@ export const withinAccessHours = (hours: AccessHours | null, now: Date): boolean
  * and roles: the stock location and sales coordinator screens start from, whether a document
  * opens the print dialog as soon as it is ready, and the hours they may sign in.
  */
+/** The page sizes a list offers (its Rows picker). */
+export const LIST_PAGE_SIZES = [10, 25, 50, 100] as const;
+export const ListPageSize = Schema.Literals(LIST_PAGE_SIZES);
+export type ListPageSize = typeof ListPageSize.Type;
+
 export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
   /** A `location` code; null for none. */
   defaultLocationCode: Schema.NullOr(Code),
@@ -92,6 +97,11 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   salesCoordinatorCode: Schema.NullOr(Code),
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
   printImmediately: Schema.Boolean,
+  /**
+   * Rows a list shows a page (OrderlineBOX "Max Search Results"): where every list's pager
+   * starts. Null: each list's own size.
+   */
+  listPageSize: Schema.NullOr(ListPageSize),
   /** Null: any time. */
   accessHours: Schema.NullOr(AccessHours),
 }) {}
@@ -101,6 +111,8 @@ export const SetStaffPreferencesInput = Schema.Struct({
   defaultLocationCode: Schema.NullOr(Code),
   salesCoordinatorCode: Schema.NullOr(Code),
   printImmediately: Schema.Boolean,
+  /** Omit to keep the user's current page size. */
+  listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),
   accessHours: Schema.NullOr(AccessHours),
 });
 export type SetStaffPreferencesInput = typeof SetStaffPreferencesInput.Type;

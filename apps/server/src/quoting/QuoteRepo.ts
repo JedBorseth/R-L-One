@@ -261,6 +261,9 @@ const REQUOTE_REASON: Record<RequoteReason, string> = {
 /** A plain check that a recipient looks like an email address. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const decodeQuote = Schema.decodeUnknownEffect(Quote);
+const decodeCodeRows = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String })),
+);
 const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const OwnerRow = Schema.Struct({ customerCode: Schema.NullOr(Schema.String) });
@@ -916,16 +919,21 @@ export class QuoteRepo extends Context.Service<
           }
           return;
         }
-        const typeOk = yield* references
-          .check("followUpTaskType", "crm_task_type", settings.followUpTaskType)
-          .pipe(
-            Effect.as(true),
-            Effect.catchTag("UnknownReference", () =>
-              Effect.logWarning(
-                `No follow-up raised for quote ${row.reference}: CRM task type ${settings.followUpTaskType} is not set up`,
-              ).pipe(Effect.as(false)),
-            ),
-          );
+        // The task type marked Initial default task (Setup › Codes), else the settings' one.
+        const [flagged] = yield* sql`
+          SELECT code FROM reference_codes
+          WHERE kind = 'crm_task_type' AND active AND attributes @> '{"defaultTask": true}'
+          ORDER BY sort_order, code LIMIT 1
+        `.pipe(Effect.flatMap(decodeCodeRows), Effect.orDie);
+        const taskType = flagged?.code ?? settings.followUpTaskType;
+        const typeOk = yield* references.check("followUpTaskType", "crm_task_type", taskType).pipe(
+          Effect.as(true),
+          Effect.catchTag("UnknownReference", () =>
+            Effect.logWarning(
+              `No follow-up raised for quote ${row.reference}: CRM task type ${taskType} is not set up`,
+            ).pipe(Effect.as(false)),
+          ),
+        );
         if (!typeOk) return;
         const user = yield* CurrentUser;
         const author = row.createdByEmail?.trim().toLowerCase() ?? "";
@@ -936,7 +944,7 @@ export class QuoteRepo extends Context.Service<
           INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
                                  rating_pct, created_by, quote_id)
           VALUES (
-            ${row.customerCode}, ${settings.followUpTaskType}, ${assignedTo},
+            ${row.customerCode}, ${taskType}, ${assignedTo},
             (SELECT d::date
              FROM generate_series(current_date + 1, current_date + ${settings.followUpDays * 2 + 7},
                                   interval '1 day') AS d

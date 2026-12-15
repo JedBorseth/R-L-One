@@ -292,6 +292,49 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
     ),
   );
 
+  it.effect("marks at most one CRM task type as the initial default task", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(ReferenceRpcs);
+        const [first, second] = [zz("K"), zz("K")];
+        const flagged = () =>
+          client
+            .listReferenceCodes({ kind: "crm_task_type", limit: 500 })
+            .pipe(
+              Effect.map((codes) =>
+                codes.filter((c) => c.attributes.defaultTask === true).map((c) => c.code),
+              ),
+            );
+        yield* client.upsertReferenceCode({
+          kind: "crm_task_type",
+          code: first,
+          description: "ZZ call",
+          attributes: { defaultTask: true },
+        });
+        expect(yield* flagged()).toEqual([first]);
+        yield* client.upsertReferenceCode({
+          kind: "crm_task_type",
+          code: second,
+          description: "ZZ visit",
+          attributes: { defaultTask: true },
+        });
+        expect(yield* flagged()).toEqual([second]);
+        // Unmarking leaves none marked, and `false` is not stored.
+        const cleared = yield* client.upsertReferenceCode({
+          kind: "crm_task_type",
+          code: second,
+          attributes: { defaultTask: false },
+        });
+        expect(cleared.attributes).toEqual({});
+        expect(yield* flagged()).toEqual([]);
+        const wrong = yield* client
+          .upsertReferenceCode({ kind: "crm_task_type", code: first, attributes: { days: 5 } })
+          .pipe(Effect.flip);
+        expect(wrong._tag).toBe("ValidationFailed");
+      }),
+    ),
+  );
+
   it.effect("keeps supplier contracts per outside process", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(ReferenceRpcs);

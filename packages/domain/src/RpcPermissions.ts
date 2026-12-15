@@ -149,6 +149,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   replySpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
   setCustomerPriceBands: "prices.edit",
+  getDeliverToPricing: "prices.view",
+  approveDeliverToPrices: "prices.edit",
   listCustomerPriceHistory: "prices.view",
 
   // Sales orders
@@ -191,6 +193,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   markOrderAcknowledgementsSent: "orders.edit",
   // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
   outstandingOrdersReport: "orders.view",
+  ordersDueAnalysis: "orders.view",
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",

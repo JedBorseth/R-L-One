@@ -791,7 +791,12 @@ suggests the spec's supplier, the sheets for the order quantity (plus a company-
 0 at RL) and the supplier's price, and saving the order raises one 70xxx board PO for that
 order. Board Shortages (`PCKe009`) only lists what is short.
 
-**RL One** raises no board with the order. Board to order lists every open job on mill board
+**RL One** raises no board with the order unless the order entrant asks: each job line can
+tick "Order the board now" (with `purchasing.edit`), which takes that job's Board to order
+proposal as it stands (sheets the job needs, the spec's supplier, its band price) and raises
+the board PO in the same transaction as the order, due on the line's board required date
+when one is set. A line whose proposal has a problem (no supplier, no sheet size) refuses the
+order rather than raising a wrong PO. Otherwise Board to order lists every open job on mill board
 with no board ordered, issued or allocated, by when the board is wanted, each with a proposed
 board PO line: the spec's sheet size, exactly the sheets the job needs (quantity ÷ number up,
 no waste allowance), the spec's board supplier (else the cheapest that sells the grade) and
@@ -805,6 +810,8 @@ and it shows the supplier's shipping tolerance (default ±10%), which also goes 
 The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
 one board PO per supplier, each line for its job, adding the board part of that grade and size
 when there is none. Board POs raised by hand also take the supplier's band price by default.
+A job's board required date (`works_orders.board_required_on`, set at order entry) is the
+date Board to order asks for, ahead of the first planned operation and the due date.
 
 Why: the owner asked that RL One propose POs and a buyer confirm (go-live questionnaire U1,
 2026-12-14), and orders "the amount that is needed only", sometimes adding sheets near a price
@@ -812,7 +819,9 @@ break or up to the 5 MSF minimum, with stock sheets often working out better (U2
 where the answers left it open: the minimum is per order to a supplier and the premium a sum per
 order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out,
 since stock board re-ordering and reserving board for its job are still open (U3, U4).
-Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
+Ordering from order entry counts as the buyer's confirm: the person entering the order has the
+same purchasing right and sees the same proposal (PCKt030). Migrations
+`20261219211000_board_po_proposals.sql`, `20270101070000_board_required_on.sql`; `BoardPurchasing`,
 `packages/domain/src/BoardOrder.ts`; `apps/web/src/routes/_staff/board-to-order.tsx`.
 
 ## Booking rules
@@ -1134,6 +1143,13 @@ break per delivery address, with its own margin, allowance and recost-and-approv
 as the customer's default list. An order delivered there takes the address's band before the
 default one; a quantity the spec is quoted for still takes the quoted break (go-live
 questionnaire Q2 and S6, 2026-12-14).
+
+Margins (`PCKt015a`) is a step on the list, not a separate price: it shows each band's cost
+from the item's costed quantity breaks (the costing engine's cost at that quantity), the
+allowance (markup) and margin, lets either set the price, recosts each price by the change in
+cost since it was approved, and Approve saves the prices with the costs and who approved
+them. Approval never gates an order: any later change to the bands clears it. Costs need
+`costs.view`; approving needs `prices.edit`. Migration `20270101070020_deliver_to_pricing.sql`.
 
 Why: repeat prices already live on the customer price list, so one place answers "what does
 this customer pay here", price increases and history cover both without a second copy, and a

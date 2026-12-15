@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { specSampleStatuses } from "./literals.ts";
@@ -809,6 +810,26 @@ export class SpecRpcs extends RpcGroup.make(
       reason: Schema.NonEmptyString,
     },
     success: CustomerPrice,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * A deliver-to price list against cost (OrderlineBOX `PCKt015a`): each band's price, today's
+   * cost from the item's costed breaks and the cost it was approved at. Costs are blanked
+   * without `costs.view`.
+   */
+  Rpc.make("getDeliverToPricing", {
+    payload: { customerPriceId: RowId },
+    success: DeliverToPricing,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /**
+   * Approves a deliver-to list's prices as set against cost (margin, allowance or recost on
+   * screen): saves the bands with a history row each, and records today's cost per band and
+   * who approved them. Any later change to the bands clears the approval.
+   */
+  Rpc.make("approveDeliverToPrices", {
+    payload: ApproveDeliverToPricesInput,
+    success: DeliverToPricing,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listCustomerPriceHistory", {

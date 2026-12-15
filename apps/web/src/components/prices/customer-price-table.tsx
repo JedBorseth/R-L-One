@@ -4,6 +4,7 @@ import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { dateTime, price, qty, text } from "@/lib/format";
+import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
 import { DeliverToPriceButton, deliverToLabel, EditPricesButton } from "./edit-prices-dialog";
 
 const customerColumn: Column<CustomerPrice> = {
@@ -41,7 +42,11 @@ const editColumn: Column<CustomerPrice> = {
   cell: (p) => (
     <div className="flex justify-end gap-1">
       <EditPricesButton price={p} />
-      {p.deliveryAddressId === null && <DeliverToPriceButton price={p} />}
+      {p.deliveryAddressId === null ? (
+        <DeliverToPriceButton price={p} />
+      ) : (
+        <DeliverToPricingButton price={p} />
+      )}
     </div>
   ),
   className: "w-0 text-right",

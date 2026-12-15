@@ -5,6 +5,7 @@ export * from "./CallOff.ts";
 export * from "./Common.ts";
 export * from "./Company.ts";
 export * from "./Customer.ts";
+export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
 export * from "./DeliverySchedule.ts";
 export * from "./Despatch.ts";

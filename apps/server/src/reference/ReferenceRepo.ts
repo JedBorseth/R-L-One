@@ -181,6 +181,18 @@ export class ReferenceRepo extends Context.Service<
               message: `${input.code} is the default ${noun}: make another ${noun} the default instead.`,
             });
           }
+          // At most one CRM task type is the initial default task; only `true` is stored.
+          if (input.kind === "crm_task_type") {
+            if (values.defaultTask !== true) delete values.defaultTask;
+            else {
+              yield* sql`
+                UPDATE reference_codes
+                SET attributes = attributes - 'defaultTask', updated_at = now()
+                WHERE kind = 'crm_task_type' AND code <> ${input.code}
+                  AND attributes ? 'defaultTask'
+              `.pipe(Effect.orDie);
+            }
+          }
           if (values.isDefault === true) {
             yield* sql`
               UPDATE reference_codes

@@ -70,6 +70,7 @@ import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/r
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
 import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
 import { Route as StaffReportsOeeRouteImport } from './routes/_staff/reports/oee'
+import { Route as StaffReportsOrdersDueRouteImport } from './routes/_staff/reports/orders-due'
 import { Route as StaffReportsOutstandingOrdersRouteImport } from './routes/_staff/reports/outstanding-orders'
 import { Route as StaffReportsOutstandingOrdersByCustomerRouteImport } from './routes/_staff/reports/outstanding-orders-by-customer'
 import { Route as StaffReportsOutstandingPurchaseOrdersRouteImport } from './routes/_staff/reports/outstanding-purchase-orders'
@@ -439,6 +440,11 @@ const StaffReportsOeeRoute = StaffReportsOeeRouteImport.update({
   path: '/reports/oee',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffReportsOrdersDueRoute = StaffReportsOrdersDueRouteImport.update({
+  id: '/reports/orders-due',
+  path: '/reports/orders-due',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsOutstandingOrdersRoute =
   StaffReportsOutstandingOrdersRouteImport.update({
     id: '/reports/outstanding-orders',
@@ -771,6 +777,7 @@ export interface FileRoutesByFullPath {
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/oee': typeof StaffReportsOeeRoute
+  '/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -886,6 +893,7 @@ export interface FileRoutesByTo {
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/oee': typeof StaffReportsOeeRoute
+  '/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -1003,6 +1011,7 @@ export interface FileRoutesById {
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/_staff/reports/oee': typeof StaffReportsOeeRoute
+  '/_staff/reports/orders-due': typeof StaffReportsOrdersDueRoute
   '/_staff/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/_staff/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/_staff/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -1120,6 +1129,7 @@ export interface FileRouteTypes {
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
     | '/reports/oee'
+    | '/reports/orders-due'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
     | '/reports/outstanding-purchase-orders'
@@ -1235,6 +1245,7 @@ export interface FileRouteTypes {
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
     | '/reports/oee'
+    | '/reports/orders-due'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
     | '/reports/outstanding-purchase-orders'
@@ -1351,6 +1362,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/material-stock-valuation'
     | '/_staff/reports/minimum-stock'
     | '/_staff/reports/oee'
+    | '/_staff/reports/orders-due'
     | '/_staff/reports/outstanding-orders'
     | '/_staff/reports/outstanding-orders-by-customer'
     | '/_staff/reports/outstanding-purchase-orders'
@@ -1856,6 +1868,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsOeeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/orders-due': {
+      id: '/_staff/reports/orders-due'
+      path: '/reports/orders-due'
+      fullPath: '/reports/orders-due'
+      preLoaderRoute: typeof StaffReportsOrdersDueRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/outstanding-orders': {
       id: '/_staff/reports/outstanding-orders'
       path: '/reports/outstanding-orders'
@@ -2276,6 +2295,7 @@ interface StaffRouteChildren {
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
   StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
   StaffReportsOeeRoute: typeof StaffReportsOeeRoute
+  StaffReportsOrdersDueRoute: typeof StaffReportsOrdersDueRoute
   StaffReportsOutstandingOrdersRoute: typeof StaffReportsOutstandingOrdersRoute
   StaffReportsOutstandingOrdersByCustomerRoute: typeof StaffReportsOutstandingOrdersByCustomerRoute
   StaffReportsOutstandingPurchaseOrdersRoute: typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -2390,6 +2410,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffReportsMaterialStockValuationRoute,
   StaffReportsMinimumStockRoute: StaffReportsMinimumStockRoute,
   StaffReportsOeeRoute: StaffReportsOeeRoute,
+  StaffReportsOrdersDueRoute: StaffReportsOrdersDueRoute,
   StaffReportsOutstandingOrdersRoute: StaffReportsOutstandingOrdersRoute,
   StaffReportsOutstandingOrdersByCustomerRoute:
     StaffReportsOutstandingOrdersByCustomerRoute,

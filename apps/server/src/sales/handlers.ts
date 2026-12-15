@@ -12,6 +12,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
+import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
+import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
+import { QueueRepo } from "../queues/QueueRepo.ts";
+import { StockRepo } from "../stock/StockRepo.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { OrderEntry } from "./OrderEntry.ts";
@@ -117,13 +122,33 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
   }),
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));
 
-/** Rolling a price increase back while entering a line needs `prices.edit`, as later does. */
+/**
+ * Order entry, with what it buys for the order (a job's board, a bought-in line's PO); requires
+ * what `SalesOrderLive` and `CallOffRepo` do.
+ */
+export const OrderEntryLive = OrderEntry.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(BoardPurchasing.layer, BoughtInPurchasing.layer).pipe(
+      Layer.provideMerge(QueueRepo.layer),
+      Layer.provideMerge(PurchasingRepo.layer),
+      Layer.provide(StockRepo.layer),
+    ),
+  ),
+);
+
+/**
+ * Rolling a price increase back while entering a line needs `prices.edit`, as later does;
+ * buying board or a bought-in line with the order needs `purchasing.edit`.
+ */
 const mayRollBack = Effect.fn("OrderEntry.mayRollBack")(function* (
   lines: ReadonlyArray<NewOrderLineInput>,
 ) {
   const user = yield* CurrentUser;
   if (lines.some((l) => l.rollBackReason !== undefined) && !user.can("prices.edit")) {
     return yield* new Forbidden({ permission: "prices.edit" });
+  }
+  if (lines.some((l) => l.orderBoard || l.buy !== undefined) && !user.can("purchasing.edit")) {
+    return yield* new Forbidden({ permission: "purchasing.edit" });
   }
 });
 
@@ -141,6 +166,6 @@ export const OrderEntryHandlers = OrderEntryRpcs.toLayer(
     };
   }),
 ).pipe(
-  Layer.provide(OrderEntry.layer),
+  Layer.provide(OrderEntryLive),
   Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
 );

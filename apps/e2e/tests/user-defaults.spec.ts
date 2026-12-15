@@ -45,7 +45,14 @@ test("starts the stock location and sales coordinator from the user's preference
     defaultLocationCode: location,
     salesCoordinatorCode: coordinator,
     printImmediately: false,
+    listPageSize: 10,
     accessHours: null,
+  });
+
+  // Lists start at their rows per page (OrderlineBOX "Max Search Results").
+  await user.goto("/customers");
+  await expect(user.getByRole("combobox", { name: "Rows per page" })).toHaveText("10", {
+    timeout: 30_000,
   });
 
   // Booking to stock starts at their location.

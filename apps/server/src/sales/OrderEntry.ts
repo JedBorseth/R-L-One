@@ -1,5 +1,7 @@
 import {
   type AddSalesOrderLinesInput,
+  type ConfirmedBoardLine,
+  type ConfirmedBoughtInLine,
   type CurrentUser,
   type EnterSalesOrderInput,
   InvalidState,
@@ -20,6 +22,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
+import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
+import { QueueRepo } from "../queues/QueueRepo.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
@@ -46,6 +51,13 @@ const HeaderRow = Schema.Struct({
   orderDate: Schema.String,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
+
+const JobRow = Schema.Struct({ lineId: Schema.Int, woNo: Schema.Int });
+const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+
+/** A line's place in the order as entered, from 1, and why it stopped the order. */
+const refuse = (line: number, reason: "InvalidState" | "ValidationFailed", message: string) =>
+  new OrderLineRefused({ line, reason, message });
 
 /** Prices are kept to 4 decimals. */
 const samePrice = (a: number, b: number) => Math.round(a * 10_000) === Math.round(b * 10_000);
@@ -106,6 +118,9 @@ export class OrderEntry extends Context.Service<
       const orders = yield* SalesOrderRepo;
       const callOffs = yield* CallOffRepo;
       const prices = yield* OrderPricing;
+      const board = yield* BoardPurchasing;
+      const queues = yield* QueueRepo;
+      const boughtIn = yield* BoughtInPurchasing;
 
       const items = Effect.fn("OrderEntry.items")(function* (input: ListOrderItemsInput) {
         const search = input.search?.trim();
@@ -310,9 +325,18 @@ export class OrderEntry extends Context.Service<
         lines: ReadonlyArray<NewOrderLineInput>,
         charges: ReadonlyArray<SalesOrderChargeInput>,
       ) {
+        const placed: Array<number> = [];
         for (const [index, line] of lines.entries()) {
-          const { callOffs: schedule, rollBackReason, price: _, ...rest } = line;
-          yield* Effect.gen(function* () {
+          const {
+            callOffs: schedule,
+            rollBackReason,
+            price: _,
+            boardRequiredOn: _boardOn,
+            orderBoard: _orderBoard,
+            buy: _buy,
+            ...rest
+          } = line;
+          const lineId = yield* Effect.gen(function* () {
             const chosen = yield* choosePrice(line, order.orderDate, order.deliveryAddressId);
             const { lineId } = yield* orders.placeLine(
               { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
@@ -324,6 +348,7 @@ export class OrderEntry extends Context.Service<
             if (schedule !== undefined && schedule.length > 0) {
               yield* callOffs.set({ lineId, callOffs: schedule });
             }
+            return lineId;
           }).pipe(
             Effect.mapError(
               (error) =>
@@ -339,6 +364,7 @@ export class OrderEntry extends Context.Service<
                 }),
             ),
           );
+          placed.push(lineId);
         }
         for (const charge of charges) {
           yield* sql`
@@ -349,6 +375,122 @@ export class OrderEntry extends Context.Service<
               recurring: charge.recurring ?? false,
             })}
           `.pipe(Effect.orDie);
+        }
+        return placed;
+      });
+
+      /**
+       * What the lines ask to be bought with the order, inside its transaction: each job's
+       * board required date, the jobs' board PO (OrderlineBOX's Create Order board section, one
+       * PO per supplier as Board to order raises them) and bought-in lines' supplier POs
+       * (PCKt001ebp). The caller checks `purchasing.edit`.
+       */
+      const purchase = Effect.fn("OrderEntry.purchase")(function* (
+        lines: ReadonlyArray<NewOrderLineInput>,
+        lineIds: ReadonlyArray<number>,
+        boardRequiredOn: string | undefined,
+      ) {
+        const jobs = yield* sql`
+          SELECT sales_order_line_id AS "lineId", wo_no AS "woNo" FROM works_orders
+          WHERE sales_order_line_id IN ${sql.in(lineIds)} AND status <> 'cancelled'
+        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        const jobOf = new Map(jobs.map((j) => [j.lineId, j.woNo]));
+
+        for (const [index, line] of lines.entries()) {
+          const on = line.boardRequiredOn ?? boardRequiredOn;
+          const woNo = jobOf.get(lineIds[index]!);
+          if (on === undefined || woNo === undefined) continue;
+          yield* sql`
+            UPDATE works_orders SET board_required_on = ${on}::date WHERE wo_no = ${woNo}
+          `.pipe(Effect.orDie);
+        }
+
+        const boardJobs = lines.flatMap((line, index) => {
+          const woNo = jobOf.get(lineIds[index]!);
+          return line.orderBoard && woNo !== undefined ? [{ index, woNo }] : [];
+        });
+        if (boardJobs.length > 0) {
+          const proposals = new Map(
+            (yield* board.forJobs(boardJobs.map((j) => j.woNo))).map((p) => [p.worksOrderNo, p]),
+          );
+          const confirmed: Array<ConfirmedBoardLine> = [];
+          for (const { index, woNo } of boardJobs) {
+            const proposal = proposals.get(woNo);
+            // Bought in, on stock board, a kit, or its board already covered: nothing to order.
+            if (!proposal) continue;
+            if (proposal.problem !== null) {
+              return yield* refuse(index + 1, "InvalidState", proposal.problem);
+            }
+            if (proposal.supplierCode === null) {
+              return yield* refuse(
+                index + 1,
+                "InvalidState",
+                `No supplier sells ${proposal.grade}: order the board on Board to order`,
+              );
+            }
+            confirmed.push({
+              worksOrderNo: woNo,
+              supplierCode: proposal.supplierCode,
+              quantity: proposal.sheets,
+            });
+          }
+          if (confirmed.length > 0) {
+            yield* board
+              .raise({ lines: confirmed })
+              .pipe(
+                Effect.catchTag("UnknownReference", (e) =>
+                  Effect.fail(
+                    new ValidationFailed({ message: `"${e.value}" is not a known ${e.field}` }),
+                  ),
+                ),
+              );
+          }
+        }
+
+        const buying = lines.flatMap((line, index) =>
+          line.buy === undefined ? [] : [{ index, buy: line.buy, lineId: lineIds[index]! }],
+        );
+        if (buying.length > 0) {
+          const needs = new Map(
+            (yield* queues.boughtInToOrder(buying.map((b) => b.lineId))).map((n) => [
+              n.salesOrderLineId,
+              n,
+            ]),
+          );
+          const confirmed: Array<ConfirmedBoughtInLine> = [];
+          for (const { index, buy, lineId } of buying) {
+            const need = needs.get(lineId);
+            if (!need) {
+              return yield* refuse(
+                index + 1,
+                "ValidationFailed",
+                "Only a bought-in item is bought from a supplier with the order",
+              );
+            }
+            const supplierCode = buy.supplierCode ?? need.suppliers[0]?.supplierCode;
+            if (supplierCode === undefined) {
+              return yield* refuse(
+                index + 1,
+                "ValidationFailed",
+                `No supplier has a price on file for ${need.partNo}: choose the supplier and price`,
+              );
+            }
+            confirmed.push({
+              salesOrderLineId: lineId,
+              supplierCode,
+              quantity: need.toOrderQty,
+              ...(buy.price === undefined ? {} : { price: buy.price }),
+            });
+          }
+          yield* boughtIn
+            .raise(confirmed)
+            .pipe(
+              Effect.catchTag("UnknownReference", (e) =>
+                Effect.fail(
+                  new ValidationFailed({ message: `"${e.value}" is not a known ${e.field}` }),
+                ),
+              ),
+            );
         }
       });
 
@@ -365,10 +507,11 @@ export class OrderEntry extends Context.Service<
 
       const enter = Effect.fn("OrderEntry.enter")(function* (input: EnterSalesOrderInput) {
         const orderNo = yield* Effect.gen(function* () {
-          const { lines, charges, ...head } = input;
+          const { lines, charges, boardRequiredOn, ...head } = input;
           const orderNo = yield* orders.openOrder(head);
           const order = (yield* header(orderNo))!;
-          yield* place({ ...order, orderNo }, lines, charges ?? []);
+          const lineIds = yield* place({ ...order, orderNo }, lines, charges ?? []);
+          yield* purchase(lines, lineIds, boardRequiredOn);
           return orderNo;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* orders.get(orderNo).pipe(Effect.orDie);
@@ -386,7 +529,12 @@ export class OrderEntry extends Context.Service<
               message: `order is ${order.status}`,
             });
           }
-          yield* place({ ...order, orderNo: input.orderNo }, input.lines, input.charges ?? []);
+          const lineIds = yield* place(
+            { ...order, orderNo: input.orderNo },
+            input.lines,
+            input.charges ?? [],
+          );
+          yield* purchase(input.lines, lineIds, undefined);
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* orders.get(input.orderNo).pipe(Effect.orDie);
       });
