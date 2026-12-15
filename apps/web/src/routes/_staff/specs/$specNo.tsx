@@ -36,6 +36,7 @@ import {
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import { SpecLamination } from "@/components/specs/spec-lamination";
 import {
   QtyBreaksDialog,
   SpecChargesDialog,
@@ -49,6 +50,7 @@ import {
 } from "@/components/specs/spec-readiness";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecStatusActions } from "@/components/specs/spec-status-actions";
+import { SpecTooling } from "@/components/specs/spec-tooling";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -277,6 +279,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
             )}
           </Panel>
+          <SpecLamination spec={spec} />
+          <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList

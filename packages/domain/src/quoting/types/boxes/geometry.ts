@@ -358,6 +358,11 @@ export interface Blank {
     readonly W: number;
     readonly D: number;
     readonly flap: number;
+    /**
+     * How much shorter the closing panel (the last, glued to the glue tab) is than the
+     * others: the board's caliper on a glued slotted box, so the joint closes square.
+     */
+    readonly closeShort: number;
   } | null;
   readonly kind: "slotted" | "tray" | "wrap" | "dieCut" | "formula";
 }
@@ -375,7 +380,7 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
     const Lp = d.id.L + num(a.l);
     const Wp = d.id.W + num(a.w);
     const Dp = d.id.D + num(a.d) / 2;
-    const panels = { L: Lp, W: Wp, D: Dp, flap: 0 };
+    const panels = { L: Lp, W: Wp, D: Dp, flap: 0, closeShort: 0 };
     if (inp.dcShape === "rotray") {
       return { l: Lp + 4 * Dp + 1.5, w: Wp + 2 * Dp + 1, panels, kind: "dieCut" };
     }
@@ -389,7 +394,7 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
     return {
       l: Lb + 2 * Ds,
       w: Wb + 2 * Ds,
-      panels: { L: Lb, W: Wb, D: Ds, flap: 0 },
+      panels: { L: Lb, W: Wb, D: Ds, flap: 0, closeShort: 0 },
       kind: "tray",
     };
   }
@@ -401,7 +406,7 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
     return {
       l: 2 * Lp + 3 * Wp,
       w: Dp + 2 * Wp,
-      panels: { L: Lp, W: Wp, D: Dp, flap: Wp },
+      panels: { L: Lp, W: Wp, D: Dp, flap: Wp, closeShort: 0 },
       kind: "wrap",
     };
   }
@@ -410,10 +415,13 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
   const Wp = d.id.W + num(a.w);
   const Dp = d.id.D + (num(a.d) * fl.depthScores) / 2;
   const flap = Wp * fl.flapW;
+  // The closing panel glues over the tab, so it is a board's thickness short (OrderlineBOX's
+  // style formulas do the same: one end panel carries less allowance than the rest).
+  const closeShort = num(inp.glueTab) > 0 ? num(a.cal) : 0;
   return {
-    l: num(inp.glueTab) + 2 * Lp + 2 * Wp,
+    l: num(inp.glueTab) + 2 * Lp + 2 * Wp - closeShort,
     w: Dp + fl.flaps * flap,
-    panels: { L: Lp, W: Wp, D: Dp, flap },
+    panels: { L: Lp, W: Wp, D: Dp, flap, closeShort },
     kind: "slotted",
   };
 };
@@ -423,7 +431,7 @@ export interface ScoreLayout {
   readonly corrugator: ReadonlyArray<number>;
   /** Slotter panels around the box, inches. */
   readonly panels: ReadonlyArray<number>;
-  /** "glue tab | L | W | L | W", "side | L | side", "W | L | W | L | W". */
+  /** "glue tab | W | L | W | L", "side | L | side", "W | L | W | L | W". */
   readonly panelsAre: string;
   /** The blank to order, rounded to 1/16". */
   readonly width: number;
@@ -473,8 +481,9 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
   const corr = fl.flaps === 2 ? [P.flap, P.D, P.flap] : fl.flaps === 1 ? [P.D, P.flap] : [];
   return {
     corrugator: parts(corr),
-    panels: parts([num(inp.glueTab), P.L, P.W, P.L, P.W]),
-    panelsAre: "glue tab | L | W | L | W",
+    // The glue tab joins the narrower width panel; the closing length panel is short.
+    panels: parts([num(inp.glueTab), P.W, P.L, P.W, P.L - P.closeShort]),
+    panelsAre: "glue tab | W | L | W | L",
     width,
     length,
   };

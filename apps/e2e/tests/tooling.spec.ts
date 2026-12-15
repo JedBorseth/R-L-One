@@ -51,7 +51,7 @@ test("adds a die, edits its location and condition, and retires it", async ({ pa
   const row = page.getByRole("row").filter({ hasText: number });
   await expect(row).toContainText("ZZ e2e RSC die");
   await expect(row).toContainText("Flatbed");
-  await expect(row).toContainText("40″ × 60 1/2″");
+  await expect(row).toContainText("40″ × 60.5″");
   await expect(row).toContainText("ZZ Shelf 3 B");
   await expect(row).toContainText("Good");
 

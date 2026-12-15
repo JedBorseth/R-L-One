@@ -676,6 +676,7 @@
         "listSpecEvents",
         "archiveOldSpecs",
         "previewSpecArchive",
+        "setToolLocation",
         "listCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
@@ -718,7 +719,8 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
-        "apps/e2e/tests/spec-editor.spec.ts"
+        "apps/e2e/tests/spec-editor.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1249,7 +1251,8 @@
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
         "Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.",
-        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it."
+        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it.",
+        "A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
