@@ -1638,22 +1638,21 @@
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
-        "cancelPurchaseOrderLine"
+        "cancelPurchaseOrderLine",
+        "listPurchasableParts",
+        "listSupplierPartPrices",
+        "upsertSupplierPartPrice",
+        "deleteSupplierPartPrice"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/suppliers/$code.tsx"
       ],
-      "gaps": [
-        "Stocked-product purchase orders are shown but cannot be raised or changed on screen (API only).",
-        "A stocked-product line accepts any finished part; it is not checked to be a bought-in, receive-to-stock spec (the \"NOT A PURCHASED PRODUCT\" rule).",
-        "Ordering an older spec version is not flagged (\"THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??\").",
-        "No supplier price per product is held, so the line price does not default from a price on file.",
-        "PO lines have no pack size (`packsize`).",
-        "PO lines have no alternative supplier part reference (`altspecref`)."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/po-entry.spec.ts"
       ]
     },
     "POPt001": {
@@ -1674,14 +1673,12 @@
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "gaps": [
-        "Sundry purchase orders are shown but cannot be raised or changed on screen (API only).",
-        "Sundry lines have no expense coding (department `expdept`, cost centre `expcc`, nominal `exp1`).",
-        "Lines on a foreign-currency PO have no local-currency price, and no exchange rate is held.",
         "The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).",
         "The PO does not record its originator, the user who raised it (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/po-entry.spec.ts"
       ]
     },
     "PCKt029": {

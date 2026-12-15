@@ -1,0 +1,651 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  IsoDate,
+  type PurchasablePart,
+  type PurchaseOrder,
+  type PurchaseOrderLine,
+  type ReferenceCode,
+} from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
+  BanIcon,
+  CheckCheckIcon,
+  CircleAlertIcon,
+  EllipsisIcon,
+  Loader2Icon,
+  PencilIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+import {
+  addPurchaseOrderLineAtom,
+  cancelPurchaseOrderLineAtom,
+  completePurchaseOrderLineAtom,
+  purchasablePartsAtom,
+  purchasingKey,
+  updatePurchaseOrderLineAtom,
+} from "@/rpc/purchasing";
+import { unitCodesAtom } from "@/rpc/stock";
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+const NUMBER = /^\s*\d+(\.\d+)?\s*$/;
+
+/** The PO types whose lines are entered by hand here. */
+export const entersLines = (order: PurchaseOrder) =>
+  order.type === "sundry" || order.type === "stocked_product";
+
+/** What the line form edits; strings throughout so every input stays controlled. */
+interface Draft {
+  description: string;
+  quantity: string;
+  unitCode: string;
+  price: string;
+  discountPct: string;
+  dueOn: string;
+  expenseDepartment: string;
+  expenseCostCentre: string;
+  expenseNominal: string;
+  packSize: string;
+  supplierRef: string;
+}
+
+const draftOf = (line?: PurchaseOrderLine): Draft => ({
+  description: line?.description ?? "",
+  quantity: line ? String(line.quantity) : "",
+  unitCode: line?.unitCode ?? "EAC",
+  price: line?.price === null || line === undefined ? "" : String(line.price),
+  discountPct: line && line.discountPct > 0 ? String(line.discountPct) : "",
+  dueOn: line?.dueOn ?? "",
+  expenseDepartment: line?.expenseDepartment ?? "",
+  expenseCostCentre: line?.expenseCostCentre ?? "",
+  expenseNominal: line?.expenseNominal ?? "",
+  packSize: line?.packSize === null || line === undefined ? "" : String(line.packSize),
+  supplierRef: line?.supplierRef ?? "",
+});
+
+/** A tagged error's fields from a failed exit. */
+const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit)
+    ? (Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+        | ({ readonly _tag: string } & Record<string, unknown>)
+        | undefined)
+    : undefined;
+
+/** "Add line" on a sundry or stocked-product PO. */
+export function AddPoLineDialog({
+  order,
+  open,
+  onOpenChange,
+}: {
+  readonly order: PurchaseOrder;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Add line</DialogTitle>
+          <DialogDescription>
+            {order.type === "sundry"
+              ? "A non-stocked item, coded to the expense it is charged to."
+              : "A bought-in product for stock. Its price comes from the supplier's price on file."}
+          </DialogDescription>
+        </DialogHeader>
+        {open && <LineForm order={order} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Edit, complete and cancel on a line of a sundry or stocked-product PO. */
+export function PoLineActions({
+  order,
+  line,
+}: {
+  readonly order: PurchaseOrder;
+  readonly line: PurchaseOrderLine;
+}) {
+  const [dialog, setDialog] = useState<"edit" | "complete" | "cancel" | null>(null);
+  const close = (open: boolean) => !open && setDialog(null);
+  const live = line.status === "open" || line.status === "part_received";
+  if (line.status === "cancelled") return null;
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label={`Actions for line ${line.lineNo}`}
+            title="Line actions"
+          >
+            <EllipsisIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onSelect={() => setDialog("edit")}>
+            <PencilIcon />
+            Edit
+          </DropdownMenuItem>
+          {live && (
+            <DropdownMenuItem onSelect={() => setDialog("complete")}>
+              <CheckCheckIcon />
+              Complete
+            </DropdownMenuItem>
+          )}
+          {live && line.receivedQty === 0 && (
+            <DropdownMenuItem variant="destructive" onSelect={() => setDialog("cancel")}>
+              <BanIcon />
+              Cancel line
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={dialog === "edit"} onOpenChange={close}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit line {line.lineNo}</DialogTitle>
+            <DialogDescription>{line.partNo ?? line.description}</DialogDescription>
+          </DialogHeader>
+          {dialog === "edit" && (
+            <LineForm order={order} line={line} onDone={() => setDialog(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={dialog === "complete" || dialog === "cancel"} onOpenChange={close}>
+        <DialogContent className="sm:max-w-sm">
+          {dialog !== null && dialog !== "edit" && (
+            <CloseLine line={line} action={dialog} onDone={() => setDialog(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function CloseLine({
+  line,
+  action,
+  onDone,
+}: {
+  readonly line: PurchaseOrderLine;
+  readonly action: "complete" | "cancel";
+  readonly onDone: () => void;
+}) {
+  const complete = useAtomSet(completePurchaseOrderLineAtom, { mode: "promiseExit" });
+  const cancel = useAtomSet(cancelPurchaseOrderLineAtom, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    const args = { payload: { id: line.id }, reactivityKeys: [purchasingKey] };
+    const exit = action === "complete" ? await complete(args) : await cancel(args);
+    setBusy(false);
+    const message = describeExit(exit);
+    if (message) return setError(message);
+    toast.success(`Line ${line.lineNo} ${action === "complete" ? "completed" : "cancelled"}`);
+    onDone();
+  };
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {action === "complete" ? "Complete" : "Cancel"} line {line.lineNo}?
+        </DialogTitle>
+        <DialogDescription>
+          {action === "complete"
+            ? "Nothing more is expected on it; what is still outstanding is closed."
+            : "The line is struck off the order. Nothing has been received on it."}
+        </DialogDescription>
+      </DialogHeader>
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Back
+        </Button>
+        <Button
+          type="button"
+          variant={action === "cancel" ? "destructive" : "default"}
+          disabled={busy}
+          onClick={run}
+        >
+          {action === "complete" ? "Complete line" : "Cancel line"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function LineForm({
+  order,
+  line,
+  onDone,
+}: {
+  readonly order: PurchaseOrder;
+  readonly line?: PurchaseOrderLine;
+  readonly onDone: () => void;
+}) {
+  const ids = {
+    description: useId(),
+    quantity: useId(),
+    unit: useId(),
+    price: useId(),
+    discount: useId(),
+    due: useId(),
+    dept: useId(),
+    cc: useId(),
+    nominal: useId(),
+    pack: useId(),
+    ref: useId(),
+    older: useId(),
+  };
+  const showCosts = useAccess().can("costs.view");
+  const add = useAtomSet(addPurchaseOrderLineAtom, { mode: "promiseExit" });
+  const update = useAtomSet(updatePurchaseOrderLineAtom, { mode: "promiseExit" });
+  const units = AsyncResult.getOrElse(
+    useAtomValue(unitCodesAtom),
+    () => [] as ReadonlyArray<ReferenceCode>,
+  );
+  const sundry = order.type === "sundry";
+  const [draft, setDraft] = useState<Draft>(() => draftOf(line));
+  const [part, setPart] = useState<PurchasablePart | null>(null);
+  const [acceptOlder, setAcceptOlder] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const older = part !== null && part.versionNo < part.latestVersionNo;
+
+  const pick = (p: PurchasablePart) => {
+    setPart(p);
+    setAcceptOlder(false);
+    set({
+      unitCode: p.supplierUnitCode ?? p.unitCode,
+      price: p.supplierPrice === null ? "" : String(p.supplierPrice),
+      packSize: p.packSize === null ? "" : String(p.packSize),
+      supplierRef: p.supplierRef,
+    });
+  };
+
+  const submit = async () => {
+    setError(null);
+    if (!line && !sundry && !part) return setError("Choose the product.");
+    if (sundry && draft.description.trim() === "") return setError("Describe the item.");
+    if (!NUMBER.test(draft.quantity) || !(Number(draft.quantity) > 0)) {
+      return setError("Enter the quantity to order.");
+    }
+    for (const [label, value] of [
+      ["price", draft.price],
+      ["discount", draft.discountPct],
+      ["pack size", draft.packSize],
+    ] as const) {
+      if (value.trim() !== "" && !NUMBER.test(value))
+        return setError(`Enter the ${label} as a number.`);
+    }
+    if (older && !acceptOlder) {
+      return setError("Order the latest version, or tick to order this one anyway.");
+    }
+    const quantity = Number(draft.quantity);
+    const common = {
+      // A complete line keeps its quantity unless it changes (which needs a reopen).
+      ...(!line || quantity !== line.quantity ? { quantity } : {}),
+      unitCode: draft.unitCode,
+      ...(showCosts && draft.price.trim() !== "" ? { price: Number(draft.price) } : {}),
+      ...(draft.dueOn ? { dueOn: toIsoDate(draft.dueOn) } : {}),
+    };
+    const coding = sundry
+      ? {
+          description: draft.description.trim(),
+          ...(draft.discountPct.trim()
+            ? { discountPct: Number(draft.discountPct) }
+            : line && line.discountPct > 0
+              ? { discountPct: 0 }
+              : {}),
+          expenseDepartment: draft.expenseDepartment.trim(),
+          expenseCostCentre: draft.expenseCostCentre.trim(),
+          // Blank on a new line takes the supplier's default nominal code.
+          ...(draft.expenseNominal.trim() || line
+            ? { expenseNominal: draft.expenseNominal.trim() }
+            : {}),
+        }
+      : {
+          supplierRef: draft.supplierRef.trim(),
+          ...(draft.packSize.trim() ? { packSize: Number(draft.packSize) } : {}),
+        };
+    setBusy(true);
+    const exit = line
+      ? await update({
+          payload: {
+            id: line.id,
+            ...common,
+            ...coding,
+            ...(line.dueOn && !draft.dueOn ? { dueOn: null } : {}),
+            ...(line.status === "complete" && quantity !== line.quantity ? { reopen: true } : {}),
+            ...(!sundry && !draft.packSize.trim() && line.packSize !== null
+              ? { packSize: null }
+              : {}),
+          },
+          reactivityKeys: [purchasingKey],
+        })
+      : await add({
+          payload: {
+            poNo: order.poNo,
+            line: {
+              ...common,
+              quantity,
+              ...coding,
+              ...(part ? { partId: part.partId } : {}),
+              ...(older && acceptOlder ? { acceptOlderVersion: true } : {}),
+            },
+          },
+          reactivityKeys: [purchasingKey],
+        });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(line ? `Line ${line.lineNo} saved` : `Line ${exit.value.lineNo} added`);
+      onDone();
+      return;
+    }
+    const failure = failureOf(exit);
+    setError(
+      failure?._tag === "NotLatestSpecVersion"
+        ? `${String(failure.message)}. Order the latest version, or tick to order this one anyway.`
+        : describeExit(exit),
+    );
+  };
+
+  const unitOptions = units.some((u) => u.code === draft.unitCode)
+    ? units
+    : [...units, { code: draft.unitCode, description: "" } as ReferenceCode];
+
+  return (
+    <div className="grid min-w-0 gap-5">
+      {!sundry &&
+        (line ? (
+          <div className="text-sm">
+            <span className="text-muted-foreground">Product </span>
+            <span className="font-mono">{line.partNo}</span>
+          </div>
+        ) : (
+          <PartPicker supplierCode={order.supplierCode} selected={part} onPick={pick} />
+        ))}
+      {older && (
+        <div className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm">
+          <div className="flex items-start gap-2">
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <span>
+              This is version {part.versionNo} of spec {part.specNo}; the latest is version{" "}
+              {part.latestVersionNo}. Order the latest instead?
+            </span>
+          </div>
+          <div className="flex items-center gap-2 pl-6">
+            <Checkbox
+              id={ids.older}
+              checked={acceptOlder}
+              onCheckedChange={(c) => setAcceptOlder(c === true)}
+            />
+            <label htmlFor={ids.older}>Order version {part.versionNo} anyway</label>
+          </div>
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-6">
+        {sundry && (
+          <Field className="sm:col-span-6">
+            <FieldLabel htmlFor={ids.description}>Description</FieldLabel>
+            <Input
+              id={ids.description}
+              autoComplete="off"
+              autoFocus
+              value={draft.description}
+              onChange={(e) => set({ description: e.target.value })}
+            />
+          </Field>
+        )}
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor={ids.quantity}>Quantity</FieldLabel>
+          <Input
+            id={ids.quantity}
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.quantity}
+            onChange={(e) => set({ quantity: e.target.value })}
+          />
+        </Field>
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor={ids.unit}>Unit</FieldLabel>
+          <Select value={draft.unitCode} onValueChange={(v) => set({ unitCode: v })}>
+            <SelectTrigger id={ids.unit} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {unitOptions.map((u) => (
+                <SelectItem key={u.code} value={u.code}>
+                  {u.description ? `${u.code} · ${u.description}` : u.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {showCosts && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={ids.price}>Price ({order.currencyCode})</FieldLabel>
+            <Input
+              id={ids.price}
+              inputMode="decimal"
+              autoComplete="off"
+              value={draft.price}
+              onChange={(e) => set({ price: e.target.value })}
+            />
+          </Field>
+        )}
+        {sundry && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor={ids.discount}>Discount %</FieldLabel>
+            <Input
+              id={ids.discount}
+              inputMode="decimal"
+              autoComplete="off"
+              value={draft.discountPct}
+              onChange={(e) => set({ discountPct: e.target.value })}
+            />
+          </Field>
+        )}
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor={ids.due}>Due</FieldLabel>
+          <Input
+            id={ids.due}
+            type="date"
+            value={draft.dueOn}
+            onChange={(e) => set({ dueOn: e.target.value })}
+          />
+        </Field>
+        {!sundry && (
+          <>
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor={ids.pack}>Pack size</FieldLabel>
+              <Input
+                id={ids.pack}
+                inputMode="decimal"
+                autoComplete="off"
+                value={draft.packSize}
+                onChange={(e) => set({ packSize: e.target.value })}
+              />
+            </Field>
+            <Field className="sm:col-span-4">
+              <FieldLabel htmlFor={ids.ref}>Supplier ref</FieldLabel>
+              <Input
+                id={ids.ref}
+                autoComplete="off"
+                value={draft.supplierRef}
+                onChange={(e) => set({ supplierRef: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
+        {sundry && (
+          <>
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor={ids.dept}>Department</FieldLabel>
+              <Input
+                id={ids.dept}
+                autoComplete="off"
+                value={draft.expenseDepartment}
+                onChange={(e) => set({ expenseDepartment: e.target.value })}
+              />
+            </Field>
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor={ids.cc}>Cost centre</FieldLabel>
+              <Input
+                id={ids.cc}
+                autoComplete="off"
+                value={draft.expenseCostCentre}
+                onChange={(e) => set({ expenseCostCentre: e.target.value })}
+              />
+            </Field>
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor={ids.nominal}>Nominal</FieldLabel>
+              <Input
+                id={ids.nominal}
+                autoComplete="off"
+                value={draft.expenseNominal}
+                onChange={(e) => set({ expenseNominal: e.target.value })}
+              />
+              {!line && <FieldDescription>Blank: the supplier's default.</FieldDescription>}
+            </Field>
+          </>
+        )}
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={busy} onClick={submit}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          {line ? "Save" : "Add line"}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+/** Search the supplier's bought-in products by part number, description or supplier ref. */
+export function PartPicker({
+  supplierCode,
+  selected,
+  onPick,
+}: {
+  readonly supplierCode: string;
+  readonly selected: PurchasablePart | null;
+  readonly onPick: (part: PurchasablePart) => void;
+}) {
+  const id = useId();
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const result = useAtomValue(purchasablePartsAtom(supplierCode, query));
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Product</FieldLabel>
+      <Input
+        id={id}
+        autoComplete="off"
+        autoFocus
+        placeholder="Search part number or description"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <div className="max-h-48 overflow-y-auto rounded-md border">
+        {AsyncResult.builder(result)
+          .onInitial(() => <p className="text-muted-foreground px-3 py-2 text-sm">Searching…</p>)
+          .onFailure(() => (
+            <p className="text-destructive px-3 py-2 text-sm">Couldn't search the products.</p>
+          ))
+          .onSuccess((parts) =>
+            parts.length === 0 ? (
+              <p className="text-muted-foreground px-3 py-2 text-sm">
+                No bought-in products match. A spec must be bought in to receive to stock.
+              </p>
+            ) : (
+              <ul>
+                {parts.map((p) => (
+                  <li key={p.partId}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(p)}
+                      aria-pressed={selected?.partId === p.partId}
+                      className={cn(
+                        "hover:bg-muted flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm",
+                        selected?.partId === p.partId && "bg-muted",
+                      )}
+                    >
+                      <span className="font-mono">{p.partNo}</span>
+                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                        {p.description}
+                      </span>
+                      {p.hasSupplierPrice && (
+                        <span className="text-muted-foreground text-xs">price on file</span>
+                      )}
+                      {p.versionNo < p.latestVersionNo && (
+                        <span className="text-warning-ink text-xs">older version</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+      </div>
+    </Field>
+  );
+}

@@ -1,19 +1,29 @@
 import {
+  PurchasablePart,
   PurchaseOrder,
   PurchaseOrderBookLine,
   PurchaseOrderLine,
   PurchaseOrderSummary,
+  SupplierPartPrice,
 } from "@rl-one/domain";
+
+const noLinePrices = { price: null, value: null, localPrice: null, localValue: null };
 
 /** Supplier prices and PO values are costs; handlers blank them without `costs.view`. */
 export const blankLine = (line: PurchaseOrderLine) =>
-  new PurchaseOrderLine({ ...line, price: null, value: null });
+  new PurchaseOrderLine({ ...line, ...noLinePrices });
 
 export const blankBookLine = (line: PurchaseOrderBookLine) =>
-  new PurchaseOrderBookLine({ ...line, price: null, value: null });
+  new PurchaseOrderBookLine({ ...line, ...noLinePrices });
 
 export const blankSummary = (summary: PurchaseOrderSummary) =>
   new PurchaseOrderSummary({ ...summary, totalValue: null });
 
 export const blankOrder = (order: PurchaseOrder) =>
   new PurchaseOrder({ ...order, totalValue: null, lines: order.lines.map(blankLine) });
+
+export const blankPurchasablePart = (part: PurchasablePart) =>
+  new PurchasablePart({ ...part, supplierPrice: null });
+
+export const blankSupplierPartPrice = (price: SupplierPartPrice) =>
+  new SupplierPartPrice({ ...price, price: null });

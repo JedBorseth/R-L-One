@@ -4,6 +4,7 @@ import {
   GoodsReceipt,
   GoodsReceiptLine,
   GoodsReceiptSummary,
+  HOME_CURRENCY,
   InvalidState,
   type IsoDate,
   isBeyondOverReceiptTolerance,
@@ -13,6 +14,7 @@ import {
   maxReceivableQty,
   type NewPurchaseOrderLine,
   NotFound,
+  NotLatestSpecVersion,
   OverReceiptRefused,
   type PurchaseDeliverTo,
   PurchaseFollowUp,
@@ -82,6 +84,7 @@ export interface CreatePurchaseOrderInput {
   readonly salesOrderNo?: number;
   readonly orderDate?: IsoDate;
   readonly currencyCode?: string;
+  readonly exchangeRate?: number;
   readonly notes?: string;
   readonly lines?: ReadonlyArray<NewPurchaseOrderLine>;
 }
@@ -93,6 +96,7 @@ export interface UpdatePurchaseOrderInput {
   readonly deliverTo?: PurchaseDeliverTo;
   readonly customerDeliveryAddressId?: number | null;
   readonly salesOrderNo?: number | null;
+  readonly exchangeRate?: number | null;
 }
 
 export interface UpdatePurchaseOrderLineInput {
@@ -105,6 +109,11 @@ export interface UpdatePurchaseOrderLineInput {
   readonly discountPct?: number;
   readonly dueOn?: IsoDate | null;
   readonly worksOrderNo?: number | null;
+  readonly expenseDepartment?: string;
+  readonly expenseCostCentre?: string;
+  readonly expenseNominal?: string;
+  readonly packSize?: number | null;
+  readonly supplierRef?: string;
   readonly reopen?: boolean;
 }
 
@@ -143,6 +152,12 @@ export interface ListPurchaseFollowUpsInput extends Page {
 }
 
 type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
+/** Adding a line can also stop at an older spec version (stocked-product lines). */
+type LineErrors = Errors | NotLatestSpecVersion;
+
+/** Which PO types carry which optional line fields. */
+const takesExpenseCoding = (type: string) => type === "sundry";
+const takesPackDetails = (type: string) => type === "stocked_product" || type === "back_to_back";
 
 /** Raised inside the receipt transaction when another request already used the key. */
 class IdempotentReplay extends Data.TaggedError("IdempotentReplay")<{ readonly key: string }> {}
@@ -171,6 +186,23 @@ const SupplierRow = Schema.Struct({
   currencyCode: Schema.String,
   inactive: Schema.Boolean,
 });
+/** A finished part's spec version and whether it is bought in to receive to stock. */
+const BoughtInRow = Schema.Struct({
+  boughtIn: Schema.Boolean,
+  boughtInType: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  latestVersionNo: Schema.Int,
+  latestPartId: Schema.NullOr(Schema.Int),
+  latestPartNo: Schema.NullOr(Schema.String),
+});
+const PriceOnFileRow = Schema.Struct({
+  price: Schema.Number,
+  unitCode: Schema.String,
+  packSize: Schema.NullOr(Schema.Number),
+  supplierRef: Schema.String,
+});
+const NominalRow = Schema.Struct({ defaultNominal: Schema.String });
 const PartRow = Schema.Struct({
   id: Schema.Int,
   partNo: Schema.String,
@@ -193,6 +225,7 @@ const HeaderLockRow = Schema.Struct({
   poNo: Schema.Int,
   type: Schema.String,
   supplierCode: Schema.String,
+  currencyCode: Schema.String,
   deliverTo: Schema.String,
   customerDeliveryAddressId: Schema.NullOr(Schema.Int),
   salesOrderNo: Schema.NullOr(Schema.Int),
@@ -219,6 +252,9 @@ const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(sch
   Schema.decodeUnknownEffect(Schema.Array(schema));
 
 const decodeSuppliers = rowsOf(SupplierRow);
+const decodeBoughtIn = rowsOf(BoughtInRow);
+const decodePriceOnFile = rowsOf(PriceOnFileRow);
+const decodeNominals = rowsOf(NominalRow);
 const decodeParts = rowsOf(PartRow);
 const decodePriceBands = rowsOf(PriceBandRow);
 const decodeSalesOrderLines = rowsOf(SalesOrderLineRow);
@@ -259,14 +295,14 @@ export class PurchasingRepo extends Context.Service<
     readonly getPurchaseOrder: (poNo: number) => Effect.Effect<PurchaseOrder, NotFound>;
     readonly createPurchaseOrder: (
       input: CreatePurchaseOrderInput,
-    ) => Effect.Effect<PurchaseOrder, Errors, CurrentUser>;
+    ) => Effect.Effect<PurchaseOrder, LineErrors, CurrentUser>;
     readonly updatePurchaseOrder: (
       input: UpdatePurchaseOrderInput,
     ) => Effect.Effect<PurchaseOrder, NotFound | ValidationFailed>;
     readonly addPurchaseOrderLine: (
       poNo: number,
       line: NewPurchaseOrderLine,
-    ) => Effect.Effect<PurchaseOrderLine, Errors>;
+    ) => Effect.Effect<PurchaseOrderLine, LineErrors>;
     readonly updatePurchaseOrderLine: (
       input: UpdatePurchaseOrderLineInput,
     ) => Effect.Effect<PurchaseOrderLine, Errors>;
@@ -324,10 +360,17 @@ export class PurchasingRepo extends Context.Service<
         l.sales_order_line_id AS "salesOrderLineId", l.received_qty::float8 AS "receivedQty",
         (CASE WHEN l.status IN ('open', 'part_received')
               THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)::float8 AS "outstandingQty",
-        l.status, l.completed_at AS "completedAt", ${lineValue}::float8 AS value
+        l.status, l.completed_at AS "completedAt", ${lineValue}::float8 AS value,
+        round(l.price * xr.exchange_rate, 4)::float8 AS "localPrice",
+        round(${lineValue} * xr.exchange_rate, 2)::float8 AS "localValue",
+        l.expense_department AS "expenseDepartment", l.expense_cost_centre AS "expenseCostCentre",
+        l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
+        l.supplier_ref AS "supplierRef"
       `;
+      // `xr` is the line's PO, for its exchange rate.
       const lineFrom = sql`
         FROM purchase_order_lines l
+        JOIN purchase_orders xr ON xr.po_no = l.po_no
         LEFT JOIN parts pt ON pt.id = l.part_id
         ${unitJoin}
       `;
@@ -338,7 +381,8 @@ export class PurchasingRepo extends Context.Service<
                po.deliver_to AS "deliverTo",
                po.customer_delivery_address_id AS "customerDeliveryAddressId",
                po.sales_order_no AS "salesOrderNo", po.order_date::text AS "orderDate",
-               po.currency_code AS "currencyCode", po.notes, po.status,
+               po.currency_code AS "currencyCode",
+               po.exchange_rate::float8 AS "exchangeRate", po.notes, po.status,
                po.created_at AS "createdAt", po.updated_at AS "updatedAt",
                t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding,
                (SELECT count(*)::int FROM purchase_follow_ups f
@@ -643,9 +687,28 @@ export class PurchasingRepo extends Context.Service<
         }
         const refuse = (message: string) => Effect.fail(new ValidationFailed({ message }));
 
+        if (
+          !takesExpenseCoding(type) &&
+          [line.expenseDepartment, line.expenseCostCentre, line.expenseNominal].some(
+            (v) => v !== undefined && v.trim() !== "",
+          )
+        ) {
+          return yield* refuse("Only sundry lines carry expense coding");
+        }
+        if (
+          !takesPackDetails(type) &&
+          (line.packSize !== undefined || (line.supplierRef ?? "").trim() !== "")
+        ) {
+          return yield* refuse("Only bought-in product lines carry a pack size or supplier ref");
+        }
+
         let priceBasis: PurchasePriceBasis = line.priceBasis ?? "per_unit";
         let sheetFt2: number | null = null;
         let defaultPrice = 0;
+        let defaultUnit: string | undefined;
+        let packSize = line.packSize ?? null;
+        let supplierRef = line.supplierRef ?? "";
+        let expenseNominal = line.expenseNominal;
         switch (type) {
           case "board": {
             if (part?.kind === "roll") {
@@ -686,6 +749,51 @@ export class PurchasingRepo extends Context.Service<
             if (part?.kind !== "finished") {
               return yield* refuse("A stocked-product PO line needs a finished part");
             }
+            const [spec] = yield* sql`
+              SELECT v.bought_in AS "boughtIn", v.bought_in_type AS "boughtInType",
+                     sp.spec_no AS "specNo", v.version_no AS "versionNo",
+                     sp.latest_version AS "latestVersionNo",
+                     lp.id AS "latestPartId", lp.part_no AS "latestPartNo"
+              FROM parts p
+              JOIN spec_versions v ON v.id = p.spec_version_id
+              JOIN specs sp ON sp.id = v.spec_id
+              LEFT JOIN spec_versions lv ON lv.spec_id = sp.id AND lv.version_no = sp.latest_version
+              LEFT JOIN parts lp ON lp.spec_version_id = lv.id
+              WHERE p.id = ${part.id}
+            `.pipe(Effect.flatMap(decodeBoughtIn), Effect.orDie);
+            // OrderlineBOX: "NOT A PURCHASED PRODUCT".
+            if (!spec?.boughtIn || spec.boughtInType !== "receive_to_stock") {
+              return yield* refuse(
+                `${part.partNo} is not a purchased product: its spec is not bought in to receive to stock`,
+              );
+            }
+            if (spec.versionNo < spec.latestVersionNo && !line.acceptOlderVersion) {
+              return yield* new NotLatestSpecVersion({
+                partId: part.id,
+                partNo: part.partNo,
+                specNo: spec.specNo,
+                versionNo: spec.versionNo,
+                latestVersionNo: spec.latestVersionNo,
+                latestPartId: spec.latestPartId,
+                latestPartNo: spec.latestPartNo,
+                message: `${part.partNo} is version ${spec.versionNo} of spec ${spec.specNo}; the latest is version ${spec.latestVersionNo}`,
+              });
+            }
+            const [onFile] = yield* sql`
+              SELECT price::float8 AS price, unit_code AS "unitCode",
+                     pack_size::float8 AS "packSize", supplier_ref AS "supplierRef"
+              FROM supplier_part_prices
+              WHERE supplier_code = ${supplierCode} AND part_id = ${part.id}
+            `.pipe(Effect.flatMap(decodePriceOnFile), Effect.orDie);
+            if (onFile) {
+              // The price on file is per its own unit: it applies only in that unit.
+              if (line.unitCode === undefined || line.unitCode === onFile.unitCode) {
+                defaultPrice = onFile.price;
+                defaultUnit = onFile.unitCode;
+              }
+              packSize = line.packSize ?? onFile.packSize;
+              supplierRef = line.supplierRef ?? onFile.supplierRef;
+            }
             break;
           }
           case "back_to_back": {
@@ -716,6 +824,13 @@ export class PurchasingRepo extends Context.Service<
             if (!part && (line.description ?? "").trim() === "") {
               return yield* refuse("A non-stocked line needs a description");
             }
+            if (expenseNominal === undefined) {
+              const [supplier] = yield* sql`
+                SELECT default_nominal AS "defaultNominal" FROM suppliers
+                WHERE code = ${supplierCode}
+              `.pipe(Effect.flatMap(decodeNominals), Effect.orDie);
+              expenseNominal = supplier?.defaultNominal ?? "";
+            }
             break;
           }
         }
@@ -726,7 +841,9 @@ export class PurchasingRepo extends Context.Service<
           return yield* refuse("A discount cannot exceed 100%");
         }
         const unitCode =
-          priceBasis === "per_ton" ? ROLL_UNIT : (line.unitCode ?? part?.unitCode ?? "EAC");
+          priceBasis === "per_ton"
+            ? ROLL_UNIT
+            : (line.unitCode ?? defaultUnit ?? part?.unitCode ?? "EAC");
         yield* references.check("unitCode", "unit", unitCode);
         yield* checkWorksOrder(line.worksOrderNo);
         return {
@@ -743,6 +860,11 @@ export class PurchasingRepo extends Context.Service<
             due_on: line.dueOn ?? null,
             works_order_no: line.worksOrderNo ?? null,
             sales_order_line_id: line.salesOrderLineId ?? null,
+            expense_department: (line.expenseDepartment ?? "").trim(),
+            expense_cost_centre: (line.expenseCostCentre ?? "").trim(),
+            expense_nominal: (expenseNominal ?? "").trim(),
+            pack_size: packSize,
+            supplier_ref: supplierRef.trim(),
           },
         };
       });
@@ -759,7 +881,8 @@ export class PurchasingRepo extends Context.Service<
 
       const lockHeader = Effect.fn("PurchasingRepo.lockHeader")(function* (poNo: number) {
         const [header] = yield* sql`
-          SELECT po_no AS "poNo", type, supplier_code AS "supplierCode", deliver_to AS "deliverTo",
+          SELECT po_no AS "poNo", type, supplier_code AS "supplierCode",
+                 currency_code AS "currencyCode", deliver_to AS "deliverTo",
                  customer_delivery_address_id AS "customerDeliveryAddressId",
                  sales_order_no AS "salesOrderNo"
           FROM purchase_orders WHERE po_no = ${poNo} FOR UPDATE
@@ -816,6 +939,11 @@ export class PurchasingRepo extends Context.Service<
           yield* checkSalesOrder(input.salesOrderNo);
           const currencyCode = input.currencyCode ?? supplier.currencyCode;
           yield* references.check("currencyCode", "currency", currencyCode);
+          if (input.exchangeRate !== undefined && currencyCode === HOME_CURRENCY) {
+            return yield* new ValidationFailed({
+              message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
+            });
+          }
 
           let salesOrderNo = input.salesOrderNo ?? null;
           const rows: Array<Record<string, unknown>> = [];
@@ -837,6 +965,7 @@ export class PurchasingRepo extends Context.Service<
               customer_delivery_address_id: input.customerDeliveryAddressId ?? null,
               sales_order_no: salesOrderNo,
               currency_code: currencyCode,
+              exchange_rate: input.exchangeRate ?? null,
               notes: input.notes ?? "",
               created_by: yield* actorId,
               ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
@@ -877,6 +1006,14 @@ export class PurchasingRepo extends Context.Service<
             patch.customer_delivery_address_id = input.customerDeliveryAddressId;
           }
           if (input.salesOrderNo !== undefined) patch.sales_order_no = input.salesOrderNo;
+          if (input.exchangeRate !== undefined) {
+            if (input.exchangeRate !== null && header.currencyCode === HOME_CURRENCY) {
+              return yield* new ValidationFailed({
+                message: `A ${HOME_CURRENCY} purchase order takes no exchange rate`,
+              });
+            }
+            patch.exchange_rate = input.exchangeRate;
+          }
           if (Object.keys(patch).length > 0) {
             yield* sql`
               UPDATE purchase_orders SET ${sql.update(patch)}, updated_at = now()
@@ -978,6 +1115,30 @@ export class PurchasingRepo extends Context.Service<
               return yield* new ValidationFailed({ message: "A discount cannot exceed 100%" });
             }
             patch.discount_pct = input.discountPct;
+          }
+          const expense = {
+            expense_department: input.expenseDepartment,
+            expense_cost_centre: input.expenseCostCentre,
+            expense_nominal: input.expenseNominal,
+          };
+          for (const [column, value] of Object.entries(expense)) {
+            if (value === undefined) continue;
+            if (!takesExpenseCoding(line.poType) && value.trim() !== "") {
+              return yield* new ValidationFailed({
+                message: "Only sundry lines carry expense coding",
+              });
+            }
+            patch[column] = value.trim();
+          }
+          if (input.packSize !== undefined || input.supplierRef !== undefined) {
+            const setting = (input.packSize ?? null) !== null || (input.supplierRef ?? "") !== "";
+            if (setting && !takesPackDetails(line.poType)) {
+              return yield* new ValidationFailed({
+                message: "Only bought-in product lines carry a pack size or supplier ref",
+              });
+            }
+            if (input.packSize !== undefined) patch.pack_size = input.packSize;
+            if (input.supplierRef !== undefined) patch.supplier_ref = input.supplierRef.trim();
           }
           yield* references.check("unitCode", "unit", input.unitCode);
           yield* checkWorksOrder(input.worksOrderNo);

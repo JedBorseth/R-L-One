@@ -1,0 +1,141 @@
+import { useAtomSet } from "@effect/atom-react";
+import { HOME_CURRENCY, type PurchaseOrder } from "@rl-one/domain";
+import { CircleAlertIcon, Loader2Icon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { describeExit } from "@/lib/errors";
+import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
+import { OrderAddressField, OWN_ADDRESS } from "./new-po-dialog";
+
+const RATE = /^\s*\d+(\.\d+)?\s*$/;
+
+/** Change a PO's order address, exchange rate and notes. */
+export function EditPoHeaderDialog({
+  order,
+  open,
+  onOpenChange,
+}: {
+  readonly order: PurchaseOrder;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit PO {order.poNo}</DialogTitle>
+          <DialogDescription>{order.supplierName}</DialogDescription>
+        </DialogHeader>
+        {open && <HeaderForm order={order} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HeaderForm({
+  order,
+  onDone,
+}: {
+  readonly order: PurchaseOrder;
+  readonly onDone: () => void;
+}) {
+  const ids = { address: useId(), rate: useId(), notes: useId() };
+  const update = useAtomSet(updatePurchaseOrderAtom, { mode: "promiseExit" });
+  const foreign = order.currencyCode !== HOME_CURRENCY;
+  const [addressId, setAddressId] = useState(
+    order.supplierAddressId === null ? OWN_ADDRESS : String(order.supplierAddressId),
+  );
+  const [rate, setRate] = useState(order.exchangeRate === null ? "" : String(order.exchangeRate));
+  const [notes, setNotes] = useState(order.notes);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setError(null);
+    if (foreign && rate.trim() !== "" && !(RATE.test(rate) && Number(rate) > 0)) {
+      return setError("Enter the exchange rate as a number, like 1.36, or leave it blank.");
+    }
+    setBusy(true);
+    const exit = await update({
+      payload: {
+        poNo: order.poNo,
+        notes: notes.trim(),
+        supplierAddressId: addressId === OWN_ADDRESS ? null : Number(addressId),
+        ...(foreign ? { exchangeRate: rate.trim() === "" ? null : Number(rate) } : {}),
+      },
+      reactivityKeys: [purchasingKey],
+    });
+    setBusy(false);
+    const message = describeExit(exit);
+    if (message) return setError(message);
+    toast.success(`PO ${order.poNo} saved`);
+    onDone();
+  };
+
+  return (
+    <div className="grid min-w-0 gap-5">
+      <div className="grid gap-4">
+        <OrderAddressField
+          id={ids.address}
+          supplierCode={order.supplierCode}
+          value={addressId}
+          onChange={setAddressId}
+        />
+        {foreign && (
+          <Field>
+            <FieldLabel htmlFor={ids.rate}>
+              Exchange rate ({HOME_CURRENCY} per {order.currencyCode})
+            </FieldLabel>
+            <Input
+              id={ids.rate}
+              inputMode="decimal"
+              autoComplete="off"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+            />
+            <FieldDescription>Blank when not known.</FieldDescription>
+          </Field>
+        )}
+        <Field>
+          <FieldLabel htmlFor={ids.notes}>Notes</FieldLabel>
+          <Textarea
+            id={ids.notes}
+            rows={4}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </Field>
+      </div>
+      {error && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={busy} onClick={submit}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          Save
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}

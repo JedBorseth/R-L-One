@@ -9,6 +9,7 @@ import {
   ClipboardListIcon,
   CylinderIcon,
   PackageOpenIcon,
+  PlusIcon,
   WalletIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -21,6 +22,7 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
 import { outstandingValue } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
@@ -46,7 +48,12 @@ function PurchasingPage() {
       <PageHeader
         title="Purchase orders"
         description="Board, sundries, stocked product and back-to-back orders placed with suppliers."
-        actions={<NewRollPoButton />}
+        actions={
+          <>
+            <NewRollPoButton />
+            <NewPoButton />
+          </>
+        }
       />
       <ClientOnly fallback={<LoadingState />}>
         <PurchasingContent />
@@ -55,12 +62,29 @@ function PurchasingPage() {
   );
 }
 
-function NewRollPoButton() {
+/** Sundry and stocked-product POs: the header here, then lines on the order's page. */
+function NewPoButton() {
   const [open, setOpen] = useState(false);
   if (!useAccess().canCall("createPurchaseOrder")) return null;
   return (
     <>
       <Button onClick={() => setOpen(true)}>
+        <PlusIcon />
+        New PO
+      </Button>
+      <ClientOnly>
+        <NewPurchaseOrderDialog open={open} onOpenChange={setOpen} />
+      </ClientOnly>
+    </>
+  );
+}
+
+function NewRollPoButton() {
+  const [open, setOpen] = useState(false);
+  if (!useAccess().canCall("createPurchaseOrder")) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
         <CylinderIcon />
         New roll PO
       </Button>

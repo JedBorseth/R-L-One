@@ -38,6 +38,7 @@ import {
 } from "@/components/suppliers/supplier-contacts";
 import { EditSupplierSheet } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
+import { SupplierPartPrices } from "@/components/suppliers/supplier-part-prices";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -126,6 +127,8 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
   const { can, canCall } = useAccess();
   // Board prices are supplier prices: costs.
   const showPrices = canCall("listSupplierMaterials") && can("costs.view");
+  // Product prices are supplier prices too: costs.
+  const showPartPrices = canCall("listSupplierPartPrices") && can("costs.view");
   const [editing, setEditing] = useState(false);
   const orders = useAtomValue(supplierPurchaseOrdersAtom(supplier.code));
   const lines = useAtomValue(outstandingLinesAtom);
@@ -195,6 +198,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
                 {addressCount !== undefined && <Count n={addressCount} />}
               </TabsTrigger>
               {showPrices && <TabsTrigger value="prices">Board prices</TabsTrigger>}
+              {showPartPrices && <TabsTrigger value="part-prices">Product prices</TabsTrigger>}
             </TabsList>
             <TabsContent value="orders">
               <OrdersPanel orders={orders} lines={lines} />
@@ -208,6 +212,11 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
             {showPrices && (
               <TabsContent value="prices">
                 <BoardPrices code={supplier.code} />
+              </TabsContent>
+            )}
+            {showPartPrices && (
+              <TabsContent value="part-prices">
+                <SupplierPartPrices supplierCode={supplier.code} currency={supplier.currencyCode} />
               </TabsContent>
             )}
           </Tabs>

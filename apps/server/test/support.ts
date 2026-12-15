@@ -174,10 +174,16 @@ export const fixtures = {
   /**
    * A spec (version 1) for a customer with quantity breaks 500 and 1000 priced 2.00 and
    * 1.50 each, and a route of `machines` at seq 20, 30, ... Status defaults to approved.
+   * A bought-in spec is bought in to receive to stock unless `boughtInType` says otherwise.
    */
   spec: (
     customerCode: string,
-    options: { machines?: ReadonlyArray<string>; status?: string; boughtIn?: boolean } = {},
+    options: {
+      machines?: ReadonlyArray<string>;
+      status?: string;
+      boughtIn?: boolean;
+      boughtInType?: "receive_to_stock" | "supplier_despatch";
+    } = {},
   ) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -188,9 +194,10 @@ export const fixtures = {
       const specVersionId = yield* firstId(sql`
         INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
                                    width_16ths, depth_16ths, blank_width_16ths,
-                                   blank_length_16ths, bought_in)
+                                   blank_length_16ths, bought_in, bought_in_type)
         VALUES (${specId}, 1, ${options.status ?? "approved"}, 'Test RSC', 192, 160, 128,
-                293, 736, ${options.boughtIn ?? false})
+                293, 736, ${options.boughtIn ?? false},
+                ${options.boughtIn ? (options.boughtInType ?? "receive_to_stock") : null})
         RETURNING id
       `);
       yield* sql`

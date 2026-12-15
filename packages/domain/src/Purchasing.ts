@@ -23,6 +23,9 @@ import { purchaseOrderTypes } from "./literals.ts";
  * their lines with the open / part received / complete states, and goods receipts (GRNs).
  */
 
+/** The currency RL Packaging keeps its books in; other POs can carry an exchange rate. */
+export const HOME_CURRENCY = "CAD";
+
 /** Sets the PO number series: board 70xxx, sundry 50xxx, the two bought-in types 40xxx. */
 export const PurchaseOrderType = Schema.Literals(purchaseOrderTypes);
 export type PurchaseOrderType = typeof PurchaseOrderType.Type;
@@ -193,6 +196,19 @@ const purchaseOrderLineFields = {
   completedAt: Schema.NullOr(Schema.Date),
   /** Line value after discount; `null` for staff without `costs.view`. */
   value: Schema.NullOr(Schema.Number),
+  /**
+   * Price and value in the home currency at the PO's exchange rate; `null` when the PO has no
+   * rate (a home-currency PO, or a rate not entered) or for staff without `costs.view`.
+   */
+  localPrice: Schema.NullOr(Schema.Number),
+  localValue: Schema.NullOr(Schema.Number),
+  /** Sundry lines: accounting codes the cost is charged to (free text, blank for none). */
+  expenseDepartment: Schema.String,
+  expenseCostCentre: Schema.String,
+  expenseNominal: Schema.String,
+  /** Bought-in lines: how many come in a pack, and the supplier's own part reference. */
+  packSize: Schema.NullOr(Schema.Number),
+  supplierRef: Schema.String,
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(
@@ -225,6 +241,8 @@ const purchaseOrderHeaderFields = {
   salesOrderNo: Schema.NullOr(Schema.Int),
   orderDate: IsoDate,
   currencyCode: Schema.String,
+  /** Home-currency value of one unit of `currencyCode`; `null` when not known or not needed. */
+  exchangeRate: Schema.NullOr(Schema.Number),
   notes: Schema.String,
   status: PurchaseOrderStatus,
   createdAt: Schema.Date,
@@ -320,6 +338,18 @@ export const NewPurchaseOrderLine = Schema.Struct({
   worksOrderNo: Schema.optionalKey(Schema.Int),
   /** Back-to-back lines: the sales order line being bought for. */
   salesOrderLineId: Schema.optionalKey(RowId),
+  /** Sundry lines only. The nominal defaults to the supplier's default nominal code. */
+  expenseDepartment: Schema.optionalKey(Schema.String),
+  expenseCostCentre: Schema.optionalKey(Schema.String),
+  expenseNominal: Schema.optionalKey(Schema.String),
+  /**
+   * Stocked-product and back-to-back lines only. Stocked-product lines default both, with the
+   * price and unit, from the supplier's price for the part (`supplier_part_prices`).
+   */
+  packSize: Schema.optionalKey(Positive),
+  supplierRef: Schema.optionalKey(Schema.String),
+  /** Stocked-product lines: order a spec version that is not the latest anyway. */
+  acceptOlderVersion: Schema.optionalKey(Schema.Boolean),
 });
 export type NewPurchaseOrderLine = typeof NewPurchaseOrderLine.Type;
 
@@ -350,6 +380,63 @@ export const GoodsReceiptLineInput = Schema.Struct({
   /** How the quantity is split over pallets (must add up to it); default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
 });
+
+/**
+ * A stocked-product line names a part whose spec version is not the latest: OrderlineBOX's
+ * "THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??". Pass `acceptOlderVersion` to order it
+ * anyway, or order `latestPartId` (null when the latest version has no part yet).
+ */
+export class NotLatestSpecVersion extends Schema.TaggedError<NotLatestSpecVersion>()(
+  "NotLatestSpecVersion",
+  {
+    partId: RowId,
+    partNo: Schema.String,
+    specNo: Schema.Int,
+    versionNo: Schema.Int,
+    latestVersionNo: Schema.Int,
+    latestPartId: Schema.NullOr(RowId),
+    latestPartNo: Schema.NullOr(Schema.String),
+    message: Schema.String,
+  },
+) {}
+
+/**
+ * A bought-in product a stocked-product PO can order: a finished part whose spec version is
+ * bought in to receive to stock, with what the given supplier charges for it, if anything.
+ */
+export class PurchasablePart extends Schema.Class<PurchasablePart>("PurchasablePart")({
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  latestVersionNo: Schema.Int,
+  /** The part's own stock unit. */
+  unitCode: Schema.String,
+  /** The supplier's price on file: `null` when none, or for staff without `costs.view`. */
+  supplierPrice: Schema.NullOr(Schema.Number),
+  /** Whether the supplier has a price on file (true even when the price itself is hidden). */
+  hasSupplierPrice: Schema.Boolean,
+  supplierUnitCode: Schema.NullOr(Schema.String),
+  packSize: Schema.NullOr(Schema.Number),
+  supplierRef: Schema.String,
+}) {}
+
+/** What a supplier charges for a bought-in product. */
+export class SupplierPartPrice extends Schema.Class<SupplierPartPrice>("SupplierPartPrice")({
+  id: RowId,
+  supplierCode: Schema.String,
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Per `unitCode`; `null` for staff without `costs.view`. */
+  price: Schema.NullOr(Schema.Number),
+  unitCode: Schema.String,
+  packSize: Schema.NullOr(Schema.Number),
+  supplierRef: Schema.String,
+  updatedAt: Schema.Date,
+}) {}
 
 /**
  * One roll a won chipboard partition needs (rl-erp CONTRACT-10 round 22): the engine's roll
@@ -582,11 +669,19 @@ export class PurchasingRpcs extends RpcGroup.make(
       orderDate: Schema.optionalKey(IsoDate),
       /** Defaults to the supplier's currency. */
       currencyCode: Schema.optionalKey(Code),
+      /** Foreign-currency POs only: home-currency value of one unit of the PO's currency. */
+      exchangeRate: Schema.optionalKey(Positive),
       notes: Schema.optionalKey(Schema.String),
       lines: Schema.optionalKey(Schema.Array(NewPurchaseOrderLine)),
     },
     success: PurchaseOrder,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      NotLatestSpecVersion,
+    ]),
   }),
   Rpc.make("updatePurchaseOrder", {
     payload: {
@@ -596,6 +691,8 @@ export class PurchasingRpcs extends RpcGroup.make(
       deliverTo: Schema.optionalKey(PurchaseDeliverTo),
       customerDeliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       salesOrderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+      /** Foreign-currency POs only; null clears it. */
+      exchangeRate: Schema.optionalKey(Schema.NullOr(Positive)),
     },
     success: PurchaseOrder,
     error: Schema.Union([NotFound, ValidationFailed]),
@@ -603,7 +700,13 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("addPurchaseOrderLine", {
     payload: { poNo: PositiveInt, line: NewPurchaseOrderLine },
     success: PurchaseOrderLine,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      NotLatestSpecVersion,
+    ]),
   }),
   Rpc.make("updatePurchaseOrderLine", {
     payload: {
@@ -617,6 +720,13 @@ export class PurchasingRpcs extends RpcGroup.make(
       discountPct: Schema.optionalKey(NonNegative),
       dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
       worksOrderNo: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+      /** Sundry lines only. */
+      expenseDepartment: Schema.optionalKey(Schema.String),
+      expenseCostCentre: Schema.optionalKey(Schema.String),
+      expenseNominal: Schema.optionalKey(Schema.String),
+      /** Stocked-product and back-to-back lines only. */
+      packSize: Schema.optionalKey(Schema.NullOr(Positive)),
+      supplierRef: Schema.optionalKey(Schema.String),
       /** Reopen a complete line by raising its quantity above what was received. */
       reopen: Schema.optionalKey(Schema.Boolean),
     },
@@ -650,6 +760,46 @@ export class PurchasingRpcs extends RpcGroup.make(
       ValidationFailed,
       OverReceiptRefused,
     ]),
+  }),
+  /**
+   * Bought-in products a stocked-product PO from this supplier can order (by part number),
+   * with the supplier's price on file. Matches part number or description.
+   */
+  Rpc.make("listPurchasableParts", {
+    payload: {
+      supplierCode: AccountCode,
+      search: Schema.optionalKey(Schema.String),
+      ...Paging,
+    },
+    success: Schema.Array(PurchasablePart),
+    error: NotFound,
+  }),
+  /** Supplier prices for bought-in products, by part number. */
+  Rpc.make("listSupplierPartPrices", {
+    payload: {
+      supplierCode: Schema.optionalKey(AccountCode),
+      partId: Schema.optionalKey(RowId),
+      ...Paging,
+    },
+    success: Schema.Array(SupplierPartPrice),
+  }),
+  /** Sets what a supplier charges for a bought-in product (one price per supplier and part). */
+  Rpc.make("upsertSupplierPartPrice", {
+    payload: {
+      supplierCode: AccountCode,
+      partId: RowId,
+      price: NonNegative,
+      /** Defaults to the part's unit. */
+      unitCode: Schema.optionalKey(Code),
+      packSize: Schema.optionalKey(Schema.NullOr(Positive)),
+      supplierRef: Schema.optionalKey(Schema.String),
+    },
+    success: SupplierPartPrice,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("deleteSupplierPartPrice", {
+    payload: { id: RowId },
+    error: NotFound,
   }),
   /** Supplier follow-ups raised by goods-in, newest first. */
   Rpc.make("listPurchaseFollowUps", {
