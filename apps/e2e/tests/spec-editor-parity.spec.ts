@@ -42,7 +42,8 @@ async function newItem(request: APIRequestContext) {
     forename: "Zed",
     surname: `ZZBuyer${code}`,
   });
-  const classification = `ZZC${code.slice(-5)}`;
+  // Nine characters, so it can never read as the eight-character customer code.
+  const classification = `ZZC${code.slice(-6)}`;
   await rpc(request, "upsertReferenceCode", {
     kind: "classification",
     code: classification,
@@ -142,7 +143,7 @@ test("keeps a second component's blank and number out, and each component's scor
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Components ${code}` });
   // A style of three pieces: a body, a lid and two pads.
-  const suffix = testCode("", 6).slice(2);
+  const suffix = testCode(6).slice(2);
   await rpc(request, "upsertFlute", { code: `ZZ${suffix}`, description: "ZZ e2e flute" });
   const style = await rpc<{ id: number }>(request, "createStyle", {
     styleNo: `ZZ${suffix}`,

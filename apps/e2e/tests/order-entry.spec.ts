@@ -321,7 +321,7 @@ test("offers a quoted charge at the amount for the line's quantity break", async
 
   await page.goto(`/orders/new?customer=${code}`);
   await expect(page.getByTestId("account-facts")).toContainText("Clear");
-  await addLine(page, title);
+  await addLine(page, specNo);
   const die = page.getByLabel("Charge 1 value", { exact: true });
   const plate = page.getByLabel("Charge 2 value", { exact: true });
   await fillLine(page, 1, 500, businessDaysFromToday(10));
