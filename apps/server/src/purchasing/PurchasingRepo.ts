@@ -6,10 +6,17 @@ import {
   GoodsReceiptSummary,
   InvalidState,
   type IsoDate,
+  isBeyondOverReceiptTolerance,
+  isOverReceived,
+  isShortBeyondTolerance,
   LB_PER_TON,
+  maxReceivableQty,
   type NewPurchaseOrderLine,
   NotFound,
+  OverReceiptRefused,
   type PurchaseDeliverTo,
+  PurchaseFollowUp,
+  type PurchaseFollowUpReason,
   PurchaseOrder,
   PurchaseOrderBookLine,
   type PurchaseOrderCategory,
@@ -19,6 +26,7 @@ import {
   PurchaseOrderSummary,
   type PurchaseOrderType,
   type PurchasePriceBasis,
+  RECEIPT_TOLERANCE_PCT,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -107,6 +115,9 @@ export interface ReceiveGoodsInput {
     readonly poLineId: number;
     readonly quantity: number;
     readonly markComplete?: boolean;
+    readonly acceptOverReceipt?: boolean;
+    readonly damagedQty?: number;
+    readonly damageNote?: string;
     readonly pallets?: ReadonlyArray<{
       readonly quantity: number;
       readonly palletTypeCode?: string;
@@ -121,6 +132,12 @@ export interface ListGoodsReceiptsInput extends Page {
   readonly partId?: number;
   readonly receivedFrom?: IsoDate;
   readonly receivedTo?: IsoDate;
+}
+
+export interface ListPurchaseFollowUpsInput extends Page {
+  readonly poNo?: number;
+  readonly supplierCode?: string;
+  readonly openOnly?: boolean;
 }
 
 type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
@@ -214,8 +231,12 @@ const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
 const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);
 const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
 const decodeReceiptLines = rowsOf(GoodsReceiptLine);
+const decodeFollowUps = rowsOf(PurchaseFollowUp);
+const decodeJsonFollowUps = decodeJsonRows(PurchaseFollowUp);
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
+/** A quantity to 2 decimals, as stored. */
+const qty = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Purchase orders, their lines and goods receipts. Line values are computed in SQL from
@@ -248,17 +269,24 @@ export class PurchasingRepo extends Context.Service<
     ) => Effect.Effect<PurchaseOrderLine, Errors>;
     readonly completePurchaseOrderLine: (
       id: number,
-    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
+    ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly cancelPurchaseOrderLine: (
       id: number,
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
     readonly receiveGoods: (
       input: ReceiveGoodsInput,
-    ) => Effect.Effect<GoodsReceipt, Errors, CurrentUser>;
+    ) => Effect.Effect<GoodsReceipt, Errors | OverReceiptRefused, CurrentUser>;
     readonly listGoodsReceipts: (
       input: ListGoodsReceiptsInput,
     ) => Effect.Effect<ReadonlyArray<GoodsReceiptSummary>>;
     readonly getGoodsReceipt: (grnNo: number) => Effect.Effect<GoodsReceipt, NotFound>;
+    readonly listPurchaseFollowUps: (
+      input: ListPurchaseFollowUpsInput,
+    ) => Effect.Effect<ReadonlyArray<PurchaseFollowUp>>;
+    readonly clearPurchaseFollowUp: (input: {
+      readonly id: number;
+      readonly note?: string;
+    }) => Effect.Effect<PurchaseFollowUp, NotFound | InvalidState, CurrentUser>;
   }
 >()("rl-one/purchasing/PurchasingRepo") {
   static readonly layer = Layer.effect(
@@ -309,7 +337,10 @@ export class PurchasingRepo extends Context.Service<
                po.sales_order_no AS "salesOrderNo", po.order_date::text AS "orderDate",
                po.currency_code AS "currencyCode", po.notes, po.status,
                po.created_at AS "createdAt", po.updated_at AS "updatedAt",
-               t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding
+               t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding,
+               (SELECT count(*)::int FROM purchase_follow_ups f
+                JOIN purchase_order_lines fl ON fl.id = f.po_line_id
+                WHERE fl.po_no = po.po_no AND f.cleared_at IS NULL) AS "openFollowUps"
         FROM purchase_orders po
         JOIN suppliers s ON s.code = po.supplier_code
         CROSS JOIN LATERAL (
@@ -331,6 +362,65 @@ export class PurchasingRepo extends Context.Service<
                  WHERE gl.grn_no = g.grn_no) AS "totalQuantity"
         FROM goods_receipts g JOIN purchase_orders po ON po.po_no = g.po_no
       `;
+
+      const followUpSelect = sql`
+        SELECT f.id, l.po_no AS "poNo", f.po_line_id AS "poLineId", l.line_no AS "lineNo",
+               po.supplier_code AS "supplierCode", s.name AS "supplierName",
+               pt.part_no AS "partNo", l.description, l.unit_code AS "unitCode",
+               l.price_basis AS "priceBasis", gl.grn_no AS "grnNo", f.reason,
+               (CASE WHEN f.reason = 'short' THEN 'ask_to_send_rest'
+                     ELSE 'ask_for_credit' END) AS action,
+               f.quantity::float8 AS quantity, f.note, f.raised_at AS "raisedAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = f.raised_by) AS "raisedBy",
+               f.cleared_at AS "clearedAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = f.cleared_by) AS "clearedBy",
+               f.clear_note AS "clearNote"
+        FROM purchase_follow_ups f
+        JOIN purchase_order_lines l ON l.id = f.po_line_id
+        JOIN purchase_orders po ON po.po_no = l.po_no
+        JOIN suppliers s ON s.code = po.supplier_code
+        LEFT JOIN parts pt ON pt.id = l.part_id
+        LEFT JOIN goods_receipt_lines gl ON gl.id = f.grn_line_id
+      `;
+      // Open follow-ups first, then by when they were raised.
+      const followUpOrder = sql`ORDER BY (f.cleared_at IS NULL) DESC, f.raised_at DESC, f.id DESC`;
+
+      const raiseFollowUp = Effect.fn("PurchasingRepo.raiseFollowUp")(function* (input: {
+        readonly poLineId: number;
+        readonly grnLineId: number | null;
+        readonly reason: PurchaseFollowUpReason;
+        readonly quantity: number;
+        readonly note?: string;
+      }) {
+        const quantity = Math.round(input.quantity * 100) / 100;
+        if (!(quantity > 0)) return;
+        // A line already flagged short and not yet cleared keeps the one flag.
+        yield* sql`
+          INSERT INTO purchase_follow_ups (po_line_id, grn_line_id, reason, quantity, note,
+                                           raised_by)
+          VALUES (${input.poLineId}, ${input.grnLineId}, ${input.reason},
+                  ${quantity}, ${input.note ?? ""},
+                  ${yield* actorId})
+          ON CONFLICT DO NOTHING
+        `.pipe(Effect.orDie);
+      });
+
+      /** Closing a line more than the tolerance short flags it to ask for the rest. */
+      const flagIfShort = (line: {
+        readonly id: number;
+        readonly quantity: number;
+        readonly receivedQty: number;
+        readonly grnLineId: number | null;
+      }) =>
+        isShortBeyondTolerance(line.quantity, line.receivedQty)
+          ? raiseFollowUp({
+              poLineId: line.id,
+              grnLineId: line.grnLineId,
+              reason: "short",
+              quantity: line.quantity - line.receivedQty,
+              note: `Closed with ${qty(line.receivedQty)} of ${line.quantity} received`,
+            })
+          : Effect.void;
 
       const findLine = (id: number) =>
         sql`SELECT ${lineColumns} ${lineFrom} WHERE l.id = ${id}`.pipe(
@@ -354,15 +444,19 @@ export class PurchasingRepo extends Context.Service<
                  ) x), '[]'::json) AS lines,
                  coalesce((SELECT json_agg(x ORDER BY x."grnNo") FROM (
                    ${receiptSelect} WHERE g.po_no = h."poNo"
-                 ) x), '[]'::json) AS receipts
+                 ) x), '[]'::json) AS receipts,
+                 coalesce((SELECT json_agg(x) FROM (
+                   ${followUpSelect} WHERE l.po_no = h."poNo" ${followUpOrder}
+                 ) x), '[]'::json) AS "followUps"
           FROM (${summarySelect} WHERE po.po_no = ${poNo}) h
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
         const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
         const lines = yield* decodeJsonLines(row.lines);
         const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
+        const followUps = yield* decodeJsonFollowUps(row.followUps);
         const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summary!;
-        return new PurchaseOrder({ ...header, lines, receipts });
+        return new PurchaseOrder({ ...header, lines, receipts, followUps });
       });
 
       const listPurchaseOrders = Effect.fn("PurchasingRepo.listPurchaseOrders")(function* (
@@ -911,6 +1005,7 @@ export class PurchasingRepo extends Context.Service<
               UPDATE purchase_order_lines SET status = 'complete', completed_at = now()
               WHERE id = ${id}
             `.pipe(Effect.orDie);
+            yield* flagIfShort({ ...line, grnLineId: null });
             yield* refreshStatus(line.poNo);
           }
           return yield* findLine(id).pipe(Effect.orDie);
@@ -953,7 +1048,8 @@ export class PurchasingRepo extends Context.Service<
         const lines = yield* sql`
           SELECT gl.id, gl.po_line_id AS "poLineId", l.line_no AS "lineNo",
                  l.part_id AS "partId", pt.part_no AS "partNo", l.description,
-                 gl.quantity::float8 AS quantity, gl.mark_complete AS "markComplete",
+                 gl.quantity::float8 AS quantity, gl.damaged_qty::float8 AS "damagedQty",
+                 gl.damage_note AS "damageNote", gl.mark_complete AS "markComplete",
                  coalesce((SELECT array_agg(pa.id ORDER BY pa.id) FROM pallets pa
                            WHERE pa.source_grn_line_id = gl.id), '{}') AS "palletIds"
           FROM goods_receipt_lines gl
@@ -1028,6 +1124,41 @@ export class PurchasingRepo extends Context.Service<
               message: `The line is ${line.status}`,
             });
           }
+          const total = line.receivedQty + request.quantity;
+          if (isBeyondOverReceiptTolerance(line.quantity, total)) {
+            const maxQuantity = maxReceivableQty(line.quantity);
+            return yield* new OverReceiptRefused({
+              poLineId: line.id,
+              lineNo: line.lineNo,
+              ordered: line.quantity,
+              alreadyReceived: line.receivedQty,
+              receiving: request.quantity,
+              maxQuantity,
+              tolerancePct: RECEIPT_TOLERANCE_PCT,
+              message:
+                `Line ${line.lineNo}: ${qty(total)} in total is more than ` +
+                `${RECEIPT_TOLERANCE_PCT}% over the ${line.quantity} ordered; at most ` +
+                `${qty(Math.max(maxQuantity - line.receivedQty, 0))} more can be received`,
+            });
+          }
+          if (isOverReceived(line.quantity, total) && request.acceptOverReceipt !== true) {
+            return yield* new ValidationFailed({
+              message:
+                `Line ${line.lineNo}: ${request.quantity} is more than the ` +
+                `${qty(Math.max(line.quantity - line.receivedQty, 0))} outstanding; ` +
+                "confirm the over-receipt to book it",
+            });
+          }
+          if (request.damagedQty !== undefined && request.damagedQty > request.quantity) {
+            return yield* new ValidationFailed({
+              message: `Line ${line.lineNo}: the damaged quantity is more than was received`,
+            });
+          }
+          if (request.damageNote?.trim() && request.damagedQty === undefined) {
+            return yield* new ValidationFailed({
+              message: `Line ${line.lineNo}: give the damaged quantity with the damage note`,
+            });
+          }
           if (request.pallets !== undefined) {
             if (line.partId === null) {
               return yield* new ValidationFailed({
@@ -1066,9 +1197,12 @@ export class PurchasingRepo extends Context.Service<
         const reference = `GRN ${grnNo} / PO ${input.poNo}`;
         for (const request of input.lines) {
           const line = byId.get(request.poLineId)!;
+          const damageNote = request.damageNote?.trim() ?? "";
           const [grnLine] = yield* sql`
-              INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity, mark_complete)
-              VALUES (${grnNo}, ${line.id}, ${request.quantity}, ${request.markComplete ?? false})
+              INSERT INTO goods_receipt_lines (grn_no, po_line_id, quantity, mark_complete,
+                                               damaged_qty, damage_note)
+              VALUES (${grnNo}, ${line.id}, ${request.quantity}, ${request.markComplete ?? false},
+                      ${request.damagedQty ?? 0}, ${damageNote})
               RETURNING id
             `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (line.partId !== null) {
@@ -1097,6 +1231,30 @@ export class PurchasingRepo extends Context.Service<
                   completed_at = ${complete ? new Date() : null}
               WHERE id = ${line.id}
             `.pipe(Effect.orDie);
+
+          const grnLineId = grnLine!.id;
+          if (request.damagedQty !== undefined) {
+            yield* raiseFollowUp({
+              poLineId: line.id,
+              grnLineId,
+              reason: "damaged",
+              quantity: request.damagedQty,
+              note: damageNote,
+            });
+          }
+          if (isOverReceived(line.quantity, received)) {
+            // Only the part of this receipt above the ordered quantity.
+            yield* raiseFollowUp({
+              poLineId: line.id,
+              grnLineId,
+              reason: "over_received",
+              quantity: received - Math.max(line.quantity, line.receivedQty),
+              note: `${qty(received)} received against ${line.quantity} ordered`,
+            });
+          }
+          if (complete) {
+            yield* flagIfShort({ ...line, receivedQty: received, grnLineId });
+          }
         }
         yield* refreshStatus(input.poNo);
         return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
@@ -1137,6 +1295,53 @@ export class PurchasingRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeReceiptSummaries), Effect.orDie);
       });
 
+      const findFollowUp = (id: number) =>
+        sql`${followUpSelect} WHERE f.id = ${id}`.pipe(
+          Effect.flatMap(decodeFollowUps),
+          Effect.orDie,
+          Effect.flatMap(([row]) =>
+            row
+              ? Effect.succeed(row)
+              : Effect.fail(new NotFound({ entity: "PurchaseFollowUp", key: String(id) })),
+          ),
+        );
+
+      const listPurchaseFollowUps = Effect.fn("PurchasingRepo.listPurchaseFollowUps")(function* (
+        input: ListPurchaseFollowUpsInput,
+      ) {
+        const { limit, offset } = pageOf(input);
+        const where = [
+          ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
+          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
+          ...(input.openOnly ? [sql`f.cleared_at IS NULL`] : []),
+        ];
+        return yield* sql`
+          ${followUpSelect} WHERE ${sql.and(where)}
+          ${followUpOrder} LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
+      });
+
+      const clearPurchaseFollowUp = Effect.fn("PurchasingRepo.clearPurchaseFollowUp")(
+        function* (input: { readonly id: number; readonly note?: string }) {
+          const cleared = yield* sql`
+            UPDATE purchase_follow_ups
+            SET cleared_at = now(), cleared_by = ${yield* actorId},
+                clear_note = ${input.note?.trim() ?? ""}
+            WHERE id = ${input.id} AND cleared_at IS NULL
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          const followUp = yield* findFollowUp(input.id);
+          if (cleared.length === 0) {
+            return yield* new InvalidState({
+              entity: "PurchaseFollowUp",
+              key: String(input.id),
+              message: "The follow-up has already been cleared",
+            });
+          }
+          return followUp;
+        },
+      );
+
       return PurchasingRepo.of({
         listPurchaseOrders,
         listPurchaseOrderLines,
@@ -1150,6 +1355,8 @@ export class PurchasingRepo extends Context.Service<
         receiveGoods,
         listGoodsReceipts,
         getGoodsReceipt,
+        listPurchaseFollowUps,
+        clearPurchaseFollowUp,
       });
     }),
   );

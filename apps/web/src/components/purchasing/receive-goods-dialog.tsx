@@ -1,11 +1,21 @@
 import { useAtomSet } from "@effect/atom-react";
-import { IsoDate, LB_PER_TON, type PurchaseOrder, type PurchaseOrderLine } from "@rl-one/domain";
+import {
+  IsoDate,
+  isBeyondOverReceiptTolerance,
+  isOverReceived,
+  isShortBeyondTolerance,
+  LB_PER_TON,
+  maxReceivableQty,
+  type PurchaseOrder,
+  type PurchaseOrderLine,
+  RECEIPT_TOLERANCE_PCT,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { CircleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
@@ -46,6 +56,13 @@ const ReceiveLine = Schema.Struct({
   markComplete: Schema.Boolean,
   /** Roll lines: each roll's weight in pounds, separated by spaces. */
   rollWeights: Schema.String,
+  /** How much of what arrived is damaged, and what was wrong. */
+  damagedQty: Schema.UndefinedOr(
+    Schema.Number.pipe(
+      Schema.check(Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" })),
+    ),
+  ),
+  damageNote: Schema.String,
 });
 
 const ReceiveGoodsForm = Schema.Struct({
@@ -87,11 +104,47 @@ const lineReceipt = (
 };
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
+/** A quantity in the line's terms: tons for a roll line, else the number and unit. */
+const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
+  isRoll(line)
+    ? formatTons(quantity / LB_PER_TON)
+    : `${formatNumber(quantity)}${line.unitCode ? ` ${line.unitCode}` : ""}`;
+
+/** How a line's receipt compares with what was ordered, before it is booked. */
+type LineCheck =
+  | { readonly kind: "ok" }
+  | { readonly kind: "over"; readonly extra: number }
+  | { readonly kind: "refused"; readonly mostMore: number }
+  | { readonly kind: "short"; readonly missing: number };
+
+const checkLine = (
+  line: PurchaseOrderLine,
+  receiving: number,
+  markComplete: boolean,
+): LineCheck => {
+  const total = line.receivedQty + receiving;
+  if (isBeyondOverReceiptTolerance(line.quantity, total)) {
+    return {
+      kind: "refused",
+      mostMore: Math.max(maxReceivableQty(line.quantity) - line.receivedQty, 0),
+    };
+  }
+  if (isOverReceived(line.quantity, total)) {
+    return { kind: "over", extra: total - Math.max(line.quantity, line.receivedQty) };
+  }
+  if (markComplete && isShortBeyondTolerance(line.quantity, total)) {
+    return { kind: "short", missing: line.quantity - total };
+  }
+  return { kind: "ok" };
+};
+
 const failureMessage = (cause: Cause.Cause<unknown>) => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
     | { readonly _tag: string; readonly message?: string; readonly field?: string }
     | undefined;
   switch (error?._tag) {
+    case "OverReceiptRefused":
+      return `Refused: ${error.message ?? `more than ${RECEIPT_TOLERANCE_PCT}% over the order`}.`;
     case "InvalidState":
     case "ValidationFailed":
       return error.message ?? "The receipt doesn't fit this order any more.";
@@ -133,6 +186,9 @@ function ReceiveGoodsBody({
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
+  // Lines over the outstanding quantity wait for a second click before they are booked.
+  const [overWarning, setOverWarning] = useState<ReadonlyArray<string> | null>(null);
+  const overConfirmed = useRef(false);
   // One key per dialog: a double submit returns the GRN already made instead of a second one.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const openLines = useMemo(
@@ -149,14 +205,19 @@ function ReceiveGoodsBody({
         quantity: isRoll(l) ? undefined : (l.outstandingQty as number | undefined),
         markComplete: false,
         rollWeights: "",
+        damagedQty: undefined,
+        damageNote: "",
       })),
     } satisfies ReceiveGoodsForm as ReceiveGoodsForm,
     validators: { onChange: validator },
     onSubmit: async ({ value }) => {
       setServerError(null);
       const lines = [];
+      const overs: Array<string> = [];
+      let refused = false;
       for (const [index, l] of value.lines.entries()) {
-        const roll = isRoll(openLines[index]!);
+        const poLine = openLines[index]!;
+        const roll = isRoll(poLine);
         const receipt = lineReceipt(l, roll);
         if (roll && l.rollWeights.trim() !== "" && receipt === null) {
           setServerError(
@@ -164,12 +225,46 @@ function ReceiveGoodsBody({
           );
           return;
         }
+        const damagedQty = l.damagedQty ?? 0;
+        if (!receipt && (damagedQty > 0 || l.damageNote.trim() !== "")) {
+          setServerError(`Enter what arrived on line ${poLine.lineNo} as well as the damage.`);
+          return;
+        }
         if (receipt) {
-          lines.push({ poLineId: l.poLineId, markComplete: l.markComplete, ...receipt });
+          if (damagedQty > receipt.quantity) {
+            setServerError(
+              `Line ${poLine.lineNo}: the damaged quantity is more than the quantity received.`,
+            );
+            return;
+          }
+          if (l.damageNote.trim() !== "" && damagedQty <= 0) {
+            setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
+            return;
+          }
+          const check = checkLine(poLine, receipt.quantity, l.markComplete);
+          if (check.kind === "refused") refused = true;
+          if (check.kind === "over") {
+            overs.push(
+              `Line ${poLine.lineNo}: ${lineQuantityText(poLine, check.extra)} over the order`,
+            );
+          }
+          lines.push({
+            poLineId: l.poLineId,
+            markComplete: l.markComplete,
+            ...receipt,
+            ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
+            ...(damagedQty > 0 ? { damagedQty } : {}),
+            ...(damagedQty > 0 && l.damageNote.trim() ? { damageNote: l.damageNote.trim() } : {}),
+          });
         }
       }
       if (lines.length === 0) {
         setServerError("Enter the quantity received on at least one line.");
+        return;
+      }
+      // A line beyond the tolerance goes to the server, which refuses the receipt and says why.
+      if (!refused && overs.length > 0 && !overConfirmed.current) {
+        setOverWarning(overs);
         return;
       }
       const exit = await receiveGoods({
@@ -190,6 +285,8 @@ function ReceiveGoodsBody({
         });
         onDone();
       } else {
+        overConfirmed.current = false;
+        setOverWarning(null);
         setServerError(failureMessage(exit.cause));
       }
     },
@@ -202,14 +299,19 @@ function ReceiveGoodsBody({
         e.preventDefault();
         form.handleSubmit();
       }}
-      onChange={() => serverError && setServerError(null)}
+      onChange={() => {
+        if (serverError) setServerError(null);
+        if (overWarning) setOverWarning(null);
+        overConfirmed.current = false;
+      }}
       className="grid min-w-0 gap-6"
     >
       <DialogHeader>
         <DialogTitle>Receive goods</DialogTitle>
         <DialogDescription>
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
-          arrived; tick “Close” to finish a line that came in short.
+          arrived; tick “Close” to finish a line that came in short. Up to {RECEIPT_TOLERANCE_PCT}%
+          over the ordered quantity can be received.
         </DialogDescription>
       </DialogHeader>
 
@@ -319,10 +421,92 @@ function ReceiveGoodsBody({
                   )}
                 </form.Field>
               )}
+              <div className="col-span-full -mt-1 flex gap-2 pl-[3rem]">
+                <form.Field name={`lines[${index}].damagedQty`}>
+                  {(field) => (
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      aria-label={`Damaged quantity on line ${line.lineNo}`}
+                      placeholder={isRoll(line) ? "Damaged lb" : "Damaged"}
+                      value={field.state.value ?? ""}
+                      onBlur={field.handleBlur}
+                      onChange={(e) =>
+                        field.handleChange(
+                          e.target.value === "" ? undefined : e.target.valueAsNumber,
+                        )
+                      }
+                      className="h-8 w-28 text-right tabular"
+                    />
+                  )}
+                </form.Field>
+                <form.Field name={`lines[${index}].damageNote`}>
+                  {(field) => (
+                    <Input
+                      aria-label={`Damage note for line ${line.lineNo}`}
+                      placeholder="What was damaged (flags the line to ask for credit)"
+                      value={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      className="h-8 min-w-0 flex-1"
+                    />
+                  )}
+                </form.Field>
+              </div>
+              <form.Subscribe selector={(s) => s.values.lines[index]}>
+                {(value) => {
+                  const receipt = value ? lineReceipt(value, isRoll(line)) : null;
+                  if (!value || !receipt) return null;
+                  return (
+                    <LineWarning
+                      line={line}
+                      check={checkLine(line, receipt.quantity, value.markComplete)}
+                      damaged={(value.damagedQty ?? 0) > 0}
+                    />
+                  );
+                }}
+              </form.Subscribe>
             </div>
           ))}
         </div>
       </div>
+
+      {overWarning && (
+        <div
+          role="alert"
+          className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <div className="flex items-start gap-2">
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <div className="grid gap-1">
+              <span className="font-medium">
+                More than ordered. Up to {RECEIPT_TOLERANCE_PCT}% over is allowed, and the line is
+                flagged to ask the supplier for credit.
+              </span>
+              <ul className="list-disc pl-4">
+                {overWarning.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                overConfirmed.current = true;
+                setOverWarning(null);
+                form.handleSubmit();
+              }}
+            >
+              Receive the extra
+            </Button>
+          </div>
+        </div>
+      )}
 
       {serverError && (
         <div
@@ -396,6 +580,58 @@ function RollWeightsInput({
             ? "Weigh each roll as it comes in; each one goes into stock on its own."
             : `${weights.length} ${weights.length === 1 ? "roll" : "rolls"}: ${rollQuantityText(lbs, line)}`}
       </span>
+    </div>
+  );
+}
+
+/** What booking this line will do beyond a plain receipt: warn, refuse or flag it. */
+function LineWarning({
+  line,
+  check,
+  damaged,
+}: {
+  readonly line: PurchaseOrderLine;
+  readonly check: LineCheck;
+  readonly damaged: boolean;
+}) {
+  const messages: Array<{ readonly tone: "warning" | "critical"; readonly text: string }> = [];
+  if (check.kind === "refused") {
+    messages.push({
+      tone: "critical",
+      text: `More than ${RECEIPT_TOLERANCE_PCT}% over the ${lineQuantityText(line, line.quantity)} ordered: this will be refused. At most ${lineQuantityText(line, check.mostMore)} more can be received.`,
+    });
+  } else if (check.kind === "over") {
+    messages.push({
+      tone: "warning",
+      text: `${lineQuantityText(line, check.extra)} over the order. Allowed up to ${RECEIPT_TOLERANCE_PCT}% over; the line is flagged to ask the supplier for credit.`,
+    });
+  } else if (check.kind === "short") {
+    messages.push({
+      tone: "warning",
+      text: `Closing ${lineQuantityText(line, check.missing)} short, more than ${RECEIPT_TOLERANCE_PCT}%: the line is flagged to ask the supplier to send the rest.`,
+    });
+  }
+  if (damaged) {
+    messages.push({
+      tone: "warning",
+      text: "Damage is recorded and the line is flagged to ask the supplier for credit.",
+    });
+  }
+  if (messages.length === 0) return null;
+  return (
+    <div className="col-span-full grid gap-1 pl-[3rem]">
+      {messages.map((m) => (
+        <p
+          key={m.text}
+          className={cn(
+            "flex items-start gap-1.5 text-xs",
+            m.tone === "critical" ? "text-critical-ink" : "text-warning-ink",
+          )}
+        >
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" />
+          {m.text}
+        </p>
+      ))}
     </div>
   );
 }

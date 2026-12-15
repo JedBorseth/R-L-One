@@ -58,3 +58,20 @@ export const jobBoardProposalsAtom = RlOneClient.query(
 );
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
+
+/** Supplier follow-ups raised at goods in: on one PO, or every open one. */
+export const purchaseFollowUpsAtom = (filter: {
+  readonly poNo?: number;
+  readonly openOnly?: boolean;
+}) =>
+  RlOneClient.query(
+    "listPurchaseFollowUps",
+    {
+      ...(filter.poNo === undefined ? {} : { poNo: filter.poNo }),
+      ...(filter.openOnly ? { openOnly: true } : {}),
+      limit: 500,
+    },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+export const clearPurchaseFollowUpAtom = RlOneClient.mutation("clearPurchaseFollowUp");

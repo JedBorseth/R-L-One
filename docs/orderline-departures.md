@@ -744,6 +744,29 @@ deliver-to price does not need the spec re-costed. Migration
 `20261220190000_call_offs_and_deliver_to_prices.sql`; `CustomerPriceRepo`,
 `SalesOrderRepo.priceFromBands`; [sales.md](sales.md).
 
+## Goods in holds to a tolerance and flags supplier follow-ups
+
+**OrderlineBOX** books any receive quantity against an open PO line, however far above the
+outstanding quantity, with no warning. Damage is not recorded at goods in, and nothing marks a
+line closed short or over-delivered as something to take up with the supplier; the only
+related tool is a return against a receipt (`PCKt001err`).
+
+**RL One** holds every receipt to `RECEIPT_TOLERANCE_PCT` (10%) of the ordered quantity. Above
+the outstanding quantity the receipt screen warns and the request must confirm it
+(`acceptOverReceipt`); beyond 10% over the order, `receiveGoods` refuses with
+`OverReceiptRefused`. A receipt line can record a damaged quantity and a note. Goods-in raises
+a supplier follow-up on the PO line for damage and for an over-receipt ("ask supplier for
+credit"), and when a line is closed more than 10% short ("ask supplier to send the rest"). The
+PO, the PO lists, goods received and each GRN show the open follow-ups; staff clear each one
+once it is resolved (`clearPurchaseFollowUp`), which records who and when, and keeps it as
+history.
+
+Why: the owner allows up to 10% over "with a warning so we can request credit" and asks the
+supplier to send the rest of a delivery more than the approved 10% short (go-live
+questionnaire U14 and U9, 2026-12-14). Damaged quantity stays in the received quantity and in
+stock; writing it off is a stock adjustment. Migration
+`20261220200000_receipt_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

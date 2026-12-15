@@ -57,6 +57,93 @@ export type PurchasePriceBasis = typeof PurchasePriceBasis.Type;
 export const PurchaseDeliverTo = Schema.Literals(["company", "customer"]);
 export type PurchaseDeliverTo = typeof PurchaseDeliverTo.Type;
 
+/**
+ * How far, in percent of the ordered quantity, a delivery may differ from a PO line before
+ * goods-in treats it as a problem (owner, go-live questionnaire U14 and U9, 2026-12-14).
+ * Over: up to this much over the ordered quantity is received after a warning; more is
+ * refused (`OverReceiptRefused`). Short: a line closed more than this short is flagged to ask
+ * the supplier to send the rest.
+ */
+export const RECEIPT_TOLERANCE_PCT = 10;
+
+/** Below this, a difference in quantity is rounding (quantities are kept to 2 decimals). */
+const QUANTITY_EPSILON = 0.005;
+
+/** The most a line of this ordered quantity may receive in total. */
+export const maxReceivableQty = (ordered: number) =>
+  Math.round(ordered * (100 + RECEIPT_TOLERANCE_PCT)) / 100;
+
+/** True when `received` in total is above what was ordered. */
+export const isOverReceived = (ordered: number, received: number) =>
+  received > ordered + QUANTITY_EPSILON;
+
+/** True when `received` in total is beyond the tolerance over what was ordered. */
+export const isBeyondOverReceiptTolerance = (ordered: number, received: number) =>
+  received > maxReceivableQty(ordered) + QUANTITY_EPSILON;
+
+/** True when a line closed at `received` is more than the tolerance short. */
+export const isShortBeyondTolerance = (ordered: number, received: number) =>
+  received < Math.round(ordered * (100 - RECEIPT_TOLERANCE_PCT)) / 100 - QUANTITY_EPSILON;
+
+/**
+ * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
+ * than was ordered, or the line was closed more than the tolerance short.
+ */
+export const PurchaseFollowUpReason = Schema.Literals(["damaged", "over_received", "short"]);
+export type PurchaseFollowUpReason = typeof PurchaseFollowUpReason.Type;
+
+/** What to ask the supplier: damaged and over-received goods for credit, short the rest. */
+export const PurchaseFollowUpAction = Schema.Literals(["ask_for_credit", "ask_to_send_rest"]);
+export type PurchaseFollowUpAction = typeof PurchaseFollowUpAction.Type;
+
+export const followUpActionOf = (reason: PurchaseFollowUpReason): PurchaseFollowUpAction =>
+  reason === "short" ? "ask_to_send_rest" : "ask_for_credit";
+
+/** Something to take up with the supplier about one PO line, open until staff clear it. */
+export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFollowUp")({
+  id: RowId,
+  poNo: PositiveInt,
+  poLineId: RowId,
+  lineNo: PositiveInt,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  unitCode: Schema.String,
+  /** Roll lines: quantities are pounds. */
+  priceBasis: PurchasePriceBasis,
+  /** The receipt that raised it; `null` when the line was closed from the order. */
+  grnNo: Schema.NullOr(PositiveInt),
+  reason: PurchaseFollowUpReason,
+  action: PurchaseFollowUpAction,
+  /** Damaged, over the ordered quantity, or still to come. */
+  quantity: Schema.Number,
+  note: Schema.String,
+  raisedAt: Schema.Date,
+  raisedBy: Schema.NullOr(Schema.String),
+  clearedAt: Schema.NullOr(Schema.Date),
+  /** Name of the member of staff who cleared it. */
+  clearedBy: Schema.NullOr(Schema.String),
+  clearNote: Schema.String,
+}) {}
+
+/** A receipt would take a line beyond `RECEIPT_TOLERANCE_PCT` over its ordered quantity. */
+export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()(
+  "OverReceiptRefused",
+  {
+    poLineId: RowId,
+    lineNo: PositiveInt,
+    ordered: Schema.Number,
+    /** Received before this receipt. */
+    alreadyReceived: Schema.Number,
+    receiving: Schema.Number,
+    /** The most the line may receive in total. */
+    maxQuantity: Schema.Number,
+    tolerancePct: Schema.Number,
+    message: Schema.String,
+  },
+) {}
+
 const purchaseOrderLineFields = {
   id: RowId,
   poNo: PositiveInt,
@@ -120,6 +207,8 @@ const purchaseOrderHeaderFields = {
   updatedAt: Schema.Date,
   /** Sum of the values of lines that are not cancelled. */
   totalValue: Schema.Number,
+  /** Supplier follow-ups on its lines not yet cleared. */
+  openFollowUps: Schema.Int,
 };
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -150,6 +239,9 @@ export class GoodsReceiptLine extends Schema.Class<GoodsReceiptLine>("GoodsRecei
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
   quantity: Schema.Number,
+  /** Part of `quantity` that arrived damaged. */
+  damagedQty: Schema.Number,
+  damageNote: Schema.String,
   markComplete: Schema.Boolean,
   /** Pallets the receipt put into stock (none for a non-stocked line). */
   palletIds: Schema.Array(RowId),
@@ -169,6 +261,8 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
   ...purchaseOrderHeaderFields,
   lines: Schema.Array(PurchaseOrderLine),
   receipts: Schema.Array(GoodsReceiptSummary),
+  /** Every supplier follow-up on its lines, open first, then cleared. */
+  followUps: Schema.Array(PurchaseFollowUp),
 }) {}
 
 /** A new PO line. Defaults come from the part (description, unit, sheet area). */
@@ -209,8 +303,20 @@ export const GoodsReceiptPalletInput = Schema.Struct({
 export const GoodsReceiptLineInput = Schema.Struct({
   poLineId: RowId,
   quantity: Positive,
-  /** Close the line even if less than the outstanding quantity arrived. */
+  /**
+   * Close the line even if less than the outstanding quantity arrived. Closing it more than
+   * `RECEIPT_TOLERANCE_PCT` short flags it to ask the supplier to send the rest.
+   */
   markComplete: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Confirms a quantity above what is outstanding. Needed whenever the line would receive
+   * more than ordered; up to `RECEIPT_TOLERANCE_PCT` over is allowed and flagged to ask the
+   * supplier for credit, more is refused.
+   */
+  acceptOverReceipt: Schema.optionalKey(Schema.Boolean),
+  /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
+  damagedQty: Schema.optionalKey(Positive),
+  damageNote: Schema.optionalKey(Schema.String),
   /** How the quantity is split over pallets (must add up to it); default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
 });
@@ -505,7 +611,30 @@ export class PurchasingRpcs extends RpcGroup.make(
       lines: Schema.Array(GoodsReceiptLineInput).pipe(Schema.check(Schema.isMinLength(1))),
     },
     success: GoodsReceipt,
-    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      OverReceiptRefused,
+    ]),
+  }),
+  /** Supplier follow-ups raised by goods-in, newest first. */
+  Rpc.make("listPurchaseFollowUps", {
+    payload: {
+      poNo: Schema.optionalKey(PositiveInt),
+      supplierCode: Schema.optionalKey(AccountCode),
+      /** Only follow-ups not yet cleared. */
+      openOnly: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(PurchaseFollowUp),
+  }),
+  /** Marks a follow-up resolved, recording who cleared it and when. */
+  Rpc.make("clearPurchaseFollowUp", {
+    payload: { id: RowId, note: Schema.optionalKey(Schema.String) },
+    success: PurchaseFollowUp,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("listGoodsReceipts", {
     payload: {

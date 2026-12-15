@@ -4,9 +4,11 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
 import { date, qty, text } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -50,6 +52,22 @@ function GoodsInPage() {
 
   return (
     <Page title="Goods received" description="Goods received against purchase orders.">
+      <Section
+        title="Supplier follow-ups"
+        description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."
+      >
+        <div className="-mx-6">
+          <QueryView atom={purchaseFollowUpsAtom({ openOnly: true })}>
+            {(followUps) => (
+              <FollowUpList
+                followUps={followUps}
+                showOrder
+                empty="Nothing open: every follow-up has been cleared."
+              />
+            )}
+          </QueryView>
+        </div>
+      </Section>
       <Section title="Receipts">
         <div className="space-y-4">
           <FilterBar>

@@ -4,8 +4,10 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { date, dateTime, qty, text } from "@/lib/format";
+import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({ component: GoodsReceiptPage });
@@ -18,6 +20,12 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  {
+    header: "Damaged",
+    cell: (l) => (l.damagedQty > 0 ? qty(l.damagedQty) : ""),
+    numeric: true,
+  },
+  { header: "Damage note", cell: (l) => l.damageNote, className: "max-w-xs truncate" },
   { header: "Closed the line", cell: (l) => (l.markComplete ? "Yes" : "") },
   {
     header: "Pallets",
@@ -62,6 +70,24 @@ function GoodsReceiptPage() {
               rowKey={(l) => l.id}
               empty="No lines."
             />
+          </Section>
+          <Section
+            title="Supplier follow-ups"
+            description="Open and cleared follow-ups on the purchase order lines this receipt booked."
+          >
+            <div className="-mx-6">
+              <QueryView atom={purchaseFollowUpsAtom({ poNo: grn.poNo })}>
+                {(followUps) => {
+                  const lineIds = new Set(grn.lines.map((l) => l.poLineId));
+                  return (
+                    <FollowUpList
+                      followUps={followUps.filter((f) => lineIds.has(f.poLineId))}
+                      empty="Nothing to follow up on these lines."
+                    />
+                  );
+                }}
+              </QueryView>
+            </div>
           </Section>
         </Page>
       )}

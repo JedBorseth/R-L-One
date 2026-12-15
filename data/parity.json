@@ -1681,7 +1681,9 @@
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
-        "getPurchaseOrder"
+        "getPurchaseOrder",
+        "listPurchaseFollowUps",
+        "clearPurchaseFollowUp"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1706,7 +1708,9 @@
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
-        "getPurchaseOrder"
+        "getPurchaseOrder",
+        "listPurchaseFollowUps",
+        "clearPurchaseFollowUp"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1716,7 +1720,6 @@
       ],
       "gaps": [
         "Cancelling a GRN (`PCKt006` Delete, \"CANCEL Receipt\"), which reverses its pallets and the line's received quantity, is not supported (left for later).",
-        "Receipts above the outstanding quantity are accepted with no limit or flag (no over-receipt handling).",
         "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
         "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
       ],
@@ -1733,7 +1736,9 @@
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
-        "getPurchaseOrder"
+        "getPurchaseOrder",
+        "listPurchaseFollowUps",
+        "clearPurchaseFollowUp"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
