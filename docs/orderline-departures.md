@@ -717,7 +717,7 @@ Why: the owner named these morning numbers in rl-erp (sales, on-time %, downtime
 quotes, efficiency, and a revenue-per-labour-hour target); RL One follows rl-erp's decisions.
 Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summary.ts`),
 `MorningNumbersRepo`, `components/dashboard/morning-numbers.tsx`; migration
-`*_revenue_target.sql`.
+`20261229010300_revenue_target.sql`.
 
 ## Job board is proposed, then confirmed
 
