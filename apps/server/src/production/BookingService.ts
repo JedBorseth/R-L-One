@@ -95,9 +95,11 @@ const IssueRow = Schema.Struct({
   partId: Schema.Int,
   unitCost: Schema.Number,
   reversalOf: Schema.NullOr(Schema.Int),
-  returnable: Schema.Number,
 });
 const decodeIssueRows = Schema.decodeUnknownEffect(Schema.Array(IssueRow));
+const decodeReturnable = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ returnable: Schema.Number })),
+);
 
 /** What a job needs in board, and what it has been given. */
 const JobBoard = Schema.Struct({
@@ -603,9 +605,7 @@ export class BookingService extends Context.Service<
         const id = yield* Effect.gen(function* () {
           const rows = yield* sql`
             SELECT i.id, i.wo_no AS "woNo", i.pallet_id AS "palletId", i.part_id AS "partId",
-                   i.unit_cost::float8 AS "unitCost", i.reversal_of AS "reversalOf",
-                   (i.quantity + coalesce((SELECT sum(r.quantity) FROM material_issues r
-                                           WHERE r.reversal_of = i.id), 0))::float8 AS returnable
+                   i.unit_cost::float8 AS "unitCost", i.reversal_of AS "reversalOf"
             FROM material_issues i WHERE i.id = ${input.issueId}
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeIssueRows));
@@ -616,17 +616,25 @@ export class BookingService extends Context.Service<
           if (original.reversalOf !== null) {
             return yield* new ValidationFailed({ message: "a return cannot itself be reversed" });
           }
-          if (original.returnable <= EPSILON) {
+          // What is left to return, read once the lock is held: read in the locking statement, a
+          // return committed while it waited would be missed and the board put back twice.
+          const [left] = yield* sql`
+            SELECT (i.quantity + coalesce((SELECT sum(r.quantity) FROM material_issues r
+                                           WHERE r.reversal_of = i.id), 0))::float8 AS returnable
+            FROM material_issues i WHERE i.id = ${original.id}
+          `.pipe(Effect.flatMap(decodeReturnable));
+          const returnable = left?.returnable ?? 0;
+          if (returnable <= EPSILON) {
             return yield* new InvalidState({
               entity: "MaterialIssue",
               key: String(original.id),
               message: "the issue has already been returned in full",
             });
           }
-          const quantity = input.quantity ?? original.returnable;
-          if (quantity > original.returnable + EPSILON) {
+          const quantity = input.quantity ?? returnable;
+          if (quantity > returnable + EPSILON) {
             return yield* new ValidationFailed({
-              message: `at most ${original.returnable} can be returned`,
+              message: `at most ${returnable} can be returned`,
             });
           }
           yield* ledger.addToPallet({

@@ -1,5 +1,12 @@
 import { expect, layer } from "@effect/vitest";
-import { type IsoDate, KitRpcs, OutworkRpcs, SalesOrderRpcs, SpecRpcs } from "@rl-one/domain";
+import {
+  type IsoDate,
+  KitRpcs,
+  OutworkRpcs,
+  ProductionRpcs,
+  SalesOrderRpcs,
+  SpecRpcs,
+} from "@rl-one/domain";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -32,8 +39,8 @@ const decodeStatus = decodeOne({ status: Schema.String });
 const decodeQuantity = decodeOne({ quantity: Schema.Number });
 const decodeIds = decodeOne({ id: Schema.Int });
 
-const whileLocked = <B, E, R>(
-  holder: Effect.Effect<unknown, unknown, SqlClient.SqlClient>,
+const whileLocked = <B, E, R, R2>(
+  holder: Effect.Effect<unknown, unknown, R2>,
   call: Effect.Effect<B, E, R>,
 ) =>
   Effect.gen(function* () {
@@ -79,7 +86,7 @@ const statusOf = (woNo: number) =>
     return row!.status;
   }).pipe(Effect.orDie);
 
-/** An order line for a 500-off job over two machines, and the job's operations. */
+/** An order line for a 500-off job over two machines and cut from a stock sheet. */
 const orderedJob = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
@@ -87,6 +94,10 @@ const orderedJob = Effect.gen(function* () {
   const m1 = yield* fixtures.machine();
   const m2 = yield* fixtures.machine();
   const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
+  const board = yield* fixtures.boardPart();
+  yield* sql`
+    UPDATE spec_versions SET stock_board_part_id = ${board.partId} WHERE id = ${spec.specVersionId}
+  `;
   const { line } = yield* orders.createOrderFromSpec({
     specNo: spec.specNo,
     quantity: 500,
@@ -97,7 +108,7 @@ const orderedJob = Effect.gen(function* () {
     SELECT id FROM job_operations WHERE wo_no = ${woNo} ORDER BY seq LIMIT 1
   `.pipe(Effect.flatMap(decodeIds));
   const operatorCode = yield* fixtures.referenceCode("operator", zz("O"));
-  return { sql, orders, customerCode, m1, spec, line, woNo, opId: op!.id, operatorCode };
+  return { sql, orders, customerCode, m1, spec, board, line, woNo, opId: op!.id, operatorCode };
 }).pipe(Effect.orDie);
 
 const booking = (opId: number, operatorCode: string) =>
@@ -244,6 +255,42 @@ layer(TestLive)("two members of staff at once", (it) => {
         SELECT sum(quantity)::float8 AS quantity FROM outwork_sends WHERE po_line_id = ${poLineId}
       `.pipe(Effect.flatMap(decodeQuantity));
       expect(sent!.quantity).toBe(0);
+    }).pipe(Effect.orDie),
+  );
+
+  it.effect("puts issued board back once when two people return it at once", () =>
+    Effect.gen(function* () {
+      const { sql, woNo, board } = yield* orderedJob;
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const ledger = yield* StockLedger;
+      const palletId = yield* ledger.receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 600,
+        unitCost: 3.22,
+        reference: "test board",
+      });
+      const issue = yield* production.issueMaterial({ woNo, palletId, quantity: 100 });
+      // The other return locks the issue, puts the 100 back and records it.
+      const result = yield* whileLocked(
+        sql`SELECT 1 FROM material_issues WHERE id = ${issue.id} FOR UPDATE`.pipe(
+          Effect.andThen(
+            ledger.addToPallet({
+              type: "material_return",
+              palletId,
+              quantity: 100,
+              reference: `WO ${woNo} material return`,
+            }),
+          ),
+          Effect.andThen(sql`
+            INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, reversal_of)
+            VALUES (${woNo}, ${palletId}, ${board.partId}, -100, ${issue.id})
+          `),
+        ),
+        production.reverseMaterialIssue({ issueId: issue.id }),
+      );
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
+      expect((yield* ledger.lockPallet(palletId)).quantity).toBe(600);
     }).pipe(Effect.orDie),
   );
 
