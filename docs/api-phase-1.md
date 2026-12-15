@@ -356,6 +356,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead and carrier; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
+| `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
 | `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
 | `rescheduleDeliveries` | Move several delivery requirements (order lines or call-off instalments) to one new due date; an order line moves as when amended. |
@@ -381,6 +382,15 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `setTruckActive` | Retire or reinstate a truck. |
 | `getTransportSettings` | The plant's location and how trips are timed. |
 | `updateTransportSettings` | Change them. |
+
+**Freight** (`FreightRpcs`, [transport.md](transport.md), "Freight"). Setup tables need
+`setup.view` to read and `setup.edit` to change; amounts are blank without `prices.view`.
+
+| RPC | What it does |
+| --- | --- |
+| `getFreightSettings`, `updateFreightSettings` | How freight is worked out (none, the default; delivery code; zone of the delivery post code; default delivery cost per pallet) and the default delivery costs (PCKm019: pallet cost and stack quantity for single and double wall, standard pallet size). |
+| `listDeliveryPostCodes`, `saveDeliveryPostCode`, `deleteDeliveryPostCode` | Post codes mapped to zones (PCKm020), one code or every code starting with it, with an optional price of their own and a schedule colour. |
+| `proposeDespatchFreight` | The freight the settings give for a despatch about to be made (needs `despatch.edit`), with how it was reached, or why there is none. |
 
 **Trips** (`TripRpcs`, [transport.md](transport.md)). Reading needs `despatch.view`, changing
 `despatch.edit`; without `contacts.view` a stop shows its address by name only and no location.
@@ -622,11 +632,11 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Despatch, transport and finance**
 
-- **Zones, post codes and collection trips** (`PCKm020`, `PCKm031`, `PCKe019`). The rest of
-  transport (drivers, trucks, delivery trips, driver mode) moved into phase 1 on 2026-12-15,
-  following the reference app rl-erp ([transport.md](transport.md)).
-- **Draft despatch** (`PCKt027`/`PCKt028`), **balance list** (`PCKt031`), despatch charges by
-  delivery code or zone.
+- **Collection trips** (`PCKm031`, `PCKe019`). The rest of transport (drivers, trucks,
+  delivery trips, driver mode) moved into phase 1 on 2026-12-15, following the reference app
+  rl-erp ([transport.md](transport.md)); post codes (`PCKm020`) and freight by delivery code,
+  zone or default delivery cost are built, off until the owner picks a method.
+- **Draft despatch** (`PCKt027`/`PCKt028`), **balance list** (`PCKt031`).
 - **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): accounting
   runs on QuickBooks Online and invoices are keyed into it by hand today (go-live questionnaire
   A1, A2); what RL One sends to QuickBooks and reads back is still open (A3, A4).

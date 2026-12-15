@@ -353,6 +353,16 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
+  // Freight (docs/transport.md): the shipper sees and changes the freight line before the
+  // invoice is issued; amounts are blanked without `prices.view`.
+  setDespatchFreight: "despatch.edit",
+  proposeDespatchFreight: "despatch.edit",
+  // The freight method, default delivery costs and post codes are setup tables.
+  getFreightSettings: "setup.view",
+  updateFreightSettings: "setup.edit",
+  listDeliveryPostCodes: "setup.view",
+  saveDeliveryPostCode: "setup.edit",
+  deleteDeliveryPostCode: "setup.edit",
   // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
   // the lists, so despatch staff can too.
   listDrivers: "signedIn",

@@ -25,6 +25,12 @@ import {
   termsOf,
 } from "@/components/delivery/delivery-terms";
 import { useAppForm } from "@/components/form";
+import {
+  DespatchFreightField,
+  type FreightChoice,
+  freightChoiceValid,
+  freightPayload,
+} from "@/components/freight/despatch-freight";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -124,6 +130,10 @@ function CreateDespatchBody({
   const creditStatus = customer?.creditStatus ?? null;
   const onStop = creditStatus === "on_stop";
   const [blind, setBlind] = useState(false);
+  // Freight: what the freight settings propose unless the shipper changes or removes it.
+  const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
+  const { can: canDo, canCall } = useAccess();
+  const showFreight = canCall("proposeDespatchFreight");
   // One key per dialog: a double submit or a retry returns the despatch already made.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const first = rows[0];
@@ -212,9 +222,14 @@ function CreateDespatchBody({
         );
         return;
       }
+      if (!freightChoiceValid(freight)) {
+        setServerError("Enter the freight amount, or remove the freight.");
+        return;
+      }
       const exit = await create({
         payload: {
           customerCode: first.customerCode,
+          ...freightPayload(freight),
           despatchDate: value.despatchDate as IsoDate,
           idempotencyKey,
           ...(blind && blindAllowed ? { blind: true } : {}),
@@ -609,6 +624,43 @@ function CreateDespatchBody({
             </p>
           )}
         </div>
+        {showFreight && first && (
+          <form.Subscribe
+            selector={(state) =>
+              [
+                state.values.quantities,
+                state.values.linePallets,
+                state.values.palletCount,
+                state.values.grossWeight,
+                state.values.volume,
+              ] as const
+            }
+          >
+            {([quantities, linePallets, palletCount, grossWeight, volume]) => (
+              <DespatchFreightField
+                prices={canDo("prices.view")}
+                value={freight}
+                onChange={setFreight}
+                request={{
+                  customerCode: first.customerCode,
+                  deliveryAddressId: shipTo,
+                  lines: rows.map((r, i) => ({
+                    salesOrderLineId: r.line.salesOrderLineId,
+                    quantity: Math.max(quantities[i] ?? 0, 0.01),
+                    ...(linePallets[i] !== undefined && linePallets[i]! >= 0
+                      ? { palletCount: Math.round(linePallets[i]!) }
+                      : {}),
+                  })),
+                  ...(palletCount !== undefined && palletCount >= 0
+                    ? { palletCount: Math.round(palletCount) }
+                    : {}),
+                  ...(grossWeight !== undefined && grossWeight >= 0 ? { grossWeight } : {}),
+                  ...(volume !== undefined && volume >= 0 ? { volume } : {}),
+                }}
+              />
+            )}
+          </form.Subscribe>
+        )}
         {customer?.deliveryInstructions && (
           <div className="text-sm">
             <p className="text-muted-foreground text-xs">

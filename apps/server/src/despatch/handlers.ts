@@ -10,6 +10,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
@@ -29,7 +30,13 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
   Effect.gen(function* () {
     const user = yield* CurrentUser;
     const despatch = withoutContactDetails(user, yield* effect);
-    return user.can("prices.view") ? despatch : { ...despatch, invoiceTotal: null };
+    return user.can("prices.view")
+      ? despatch
+      : {
+          ...despatch,
+          invoiceTotal: null,
+          freight: despatch.freight && { ...despatch.freight, amount: null },
+        };
   });
 
 /**
@@ -123,6 +130,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       getDespatch: ({ despatchNo }) => visible(despatches.get(despatchNo)),
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
       setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
+      setDespatchFreight: ({ despatchNo, freight }) =>
+        visible(despatches.setFreight(despatchNo, freight)),
       uploadProofOfDelivery: (input) => proofs.upload(input),
       /**
        * The signed scan shows the consignee's address and signature, which a file can't be
@@ -145,7 +154,10 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
 ).pipe(
   Layer.provide(
     Layer.mergeAll(
-      DespatchService.layer.pipe(Layer.provide(InvoiceStore.layer)),
+      DespatchService.layer.pipe(
+        Layer.provide(FreightService.layer),
+        Layer.provide(InvoiceStore.layer),
+      ),
       ProofOfDeliveryStore.layer,
       DespatchHistory.layer,
       DeliveryRequirements.layer.pipe(

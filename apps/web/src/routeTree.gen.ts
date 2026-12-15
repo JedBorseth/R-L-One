@@ -84,6 +84,7 @@ import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/ca
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
 import { Route as StaffSetupCompanyRouteImport } from './routes/_staff/setup/company'
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
+import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
@@ -516,6 +517,11 @@ const StaffSetupFlutesRoute = StaffSetupFlutesRouteImport.update({
   path: '/setup/flutes',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupFreightRoute = StaffSetupFreightRouteImport.update({
+  id: '/setup/freight',
+  path: '/setup/freight',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupMachinesRoute = StaffSetupMachinesRouteImport.update({
   id: '/setup/machines',
   path: '/setup/machines',
@@ -791,6 +797,7 @@ export interface FileRoutesByFullPath {
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
+  '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
@@ -907,6 +914,7 @@ export interface FileRoutesByTo {
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/company': typeof StaffSetupCompanyRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
+  '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
@@ -1025,6 +1033,7 @@ export interface FileRoutesById {
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
   '/_staff/setup/company': typeof StaffSetupCompanyRoute
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
+  '/_staff/setup/freight': typeof StaffSetupFreightRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
@@ -1143,6 +1152,7 @@ export interface FileRouteTypes {
     | '/setup/codes'
     | '/setup/company'
     | '/setup/flutes'
+    | '/setup/freight'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quoting-rates'
@@ -1259,6 +1269,7 @@ export interface FileRouteTypes {
     | '/setup/codes'
     | '/setup/company'
     | '/setup/flutes'
+    | '/setup/freight'
     | '/setup/machines'
     | '/setup/materials'
     | '/setup/quoting-rates'
@@ -1376,6 +1387,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/codes'
     | '/_staff/setup/company'
     | '/_staff/setup/flutes'
+    | '/_staff/setup/freight'
     | '/_staff/setup/machines'
     | '/_staff/setup/materials'
     | '/_staff/setup/quoting-rates'
@@ -1967,6 +1979,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupFlutesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/freight': {
+      id: '/_staff/setup/freight'
+      path: '/setup/freight'
+      fullPath: '/setup/freight'
+      preLoaderRoute: typeof StaffSetupFreightRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/machines': {
       id: '/_staff/setup/machines'
       path: '/setup/machines'
@@ -2309,6 +2328,7 @@ interface StaffRouteChildren {
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
   StaffSetupCompanyRoute: typeof StaffSetupCompanyRoute
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
+  StaffSetupFreightRoute: typeof StaffSetupFreightRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
@@ -2426,6 +2446,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupCodesRoute: StaffSetupCodesRoute,
   StaffSetupCompanyRoute: StaffSetupCompanyRoute,
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
+  StaffSetupFreightRoute: StaffSetupFreightRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,

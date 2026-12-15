@@ -18,6 +18,7 @@ import {
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
 import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput, StopDelivery } from "./Delivery.ts";
+import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { despatchStatuses } from "./literals.ts";
 
@@ -196,6 +197,11 @@ export const CreateDespatchPayload = Schema.Struct({
   palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** A retried request with the same key returns the despatch already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+  /**
+   * The freight line its invoice bills. Omit to add the freight the freight settings give
+   * (none while the method is "No automatic freight"); null adds none.
+   */
+  freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
   lines: Schema.Array(DespatchLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateDespatchPayload = typeof CreateDespatchPayload.Type;
@@ -349,6 +355,8 @@ export const DespatchDetail = Schema.Struct({
   proofOfDelivery: Schema.NullOr(ProofOfDelivery),
   /** The driver's record of the delivery, from driver mode; null until then. */
   delivery: Schema.NullOr(StopDelivery),
+  /** The freight line its invoice bills; null when there is none (docs/transport.md). */
+  freight: Schema.NullOr(FreightLine),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 
@@ -377,6 +385,16 @@ export const SetDespatchDeliveryPayload = Schema.Struct({
   haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
+
+/**
+ * Change or remove a despatch's freight line while its invoice is pending. Omit `freight` to
+ * work it out again from the freight settings; null removes it.
+ */
+export const SetDespatchFreightPayload = Schema.Struct({
+  despatchNo: RowId,
+  freight: Schema.optionalKey(Schema.NullOr(FreightLineInput)),
+});
+export type SetDespatchFreightPayload = typeof SetDespatchFreightPayload.Type;
 
 /** Despatched before, on or after the date it was due. */
 export const DespatchTiming = Schema.Literals(["early", "on_time", "late"]);
@@ -507,6 +525,11 @@ export class DespatchRpcs extends RpcGroup.make(
   }),
   Rpc.make("setDespatchDelivery", {
     payload: SetDespatchDeliveryPayload,
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("setDespatchFreight", {
+    payload: SetDespatchFreightPayload,
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
