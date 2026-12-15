@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
+import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
 import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
@@ -398,6 +399,14 @@ export class OrderLineAmendments extends Context.Service<
               ${Object.keys(priceColumns).length > 0 ? sql`, ${sql.update(priceColumns)}` : sql``}
           WHERE id = ${line.id}
         `.pipe(Effect.orDie);
+        // A back-to-back PO line follows the quantity it was bought for.
+        if (quantityChanged) {
+          yield* followSalesLineQuantity(sql, {
+            salesOrderLineId: line.id,
+            from: line.quantity,
+            to: quantity,
+          });
+        }
         let kitChanges: ReadonlyArray<KitChangeRecord> = [];
         if (job && (jobQuantity || jobDue)) {
           const follows = { quantity: jobQuantity?.to, dueOn: jobDue?.to };

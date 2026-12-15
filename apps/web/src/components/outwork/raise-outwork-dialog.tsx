@@ -57,6 +57,7 @@ const RaiseForm = Schema.Struct({
   processCode: Schema.String,
   supplierCode: required("Choose the supplier"),
   description: Schema.String,
+  supplierRef: Schema.String,
   quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
     Schema.isGreaterThan(0, { message: "Enter the quantity" }),
   ),
@@ -100,6 +101,7 @@ interface RaiseValues {
   processCode: string;
   supplierCode: string;
   description: string;
+  supplierRef: string;
   quantity: number | undefined;
   unitCode: string;
   price: number | undefined;
@@ -129,6 +131,7 @@ function RaiseOutworkForm({
     processCode: target.kind === "step" ? (target.processCode ?? "") : "",
     supplierCode: "",
     description: "",
+    supplierRef: "",
     quantity: target.quantity > 0 ? target.quantity : undefined,
     unitCode: "EAC",
     price: undefined,
@@ -160,7 +163,11 @@ function RaiseOutworkForm({
               reactivityKeys: outworkKeys,
             })
           : await raiseLine({
-              payload: { salesOrderLineId: target.salesOrderLineId, ...order },
+              payload: {
+                salesOrderLineId: target.salesOrderLineId,
+                ...order,
+                ...(value.supplierRef.trim() ? { supplierRef: value.supplierRef.trim() } : {}),
+              },
               reactivityKeys: outworkKeys,
             });
       if (Exit.isSuccess(exit)) {
@@ -278,6 +285,16 @@ function RaiseOutworkForm({
             />
           )}
         </form.AppField>
+        {!step && (
+          <form.AppField name="supplierRef">
+            {(f) => (
+              <f.TextField
+                label="Supplier's part ref."
+                description="The supplier's own code for the item, printed on the PO. Blank takes the one on file."
+              />
+            )}
+          </form.AppField>
+        )}
         <div className="grid grid-cols-3 gap-4">
           <form.AppField name="quantity">
             {(f) => <f.NumberField label="Quantity" min={0} step="any" />}

@@ -163,7 +163,8 @@ layer(TestLive)("chipboard rolls", (it) => {
         rollWidthIn: 42,
         lbPerMsf: 100,
       });
-      const { partId: sheet } = yield* fixtures.boardPart();
+      const { partId: sheet, materialId: sheetGrade } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, sheetGrade);
       const po = yield* client.createPurchaseOrder({
         type: "board",
         supplierCode,

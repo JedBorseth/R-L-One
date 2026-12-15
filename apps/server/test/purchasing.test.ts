@@ -107,8 +107,10 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const stock = yield* RpcTest.makeClient(StockRpcs);
       const supplierCode = yield* fixtures.supplier();
-      const { partId: stockBoard } = yield* fixtures.boardPart();
-      const { partId: jobBoard } = yield* fixtures.boardPart();
+      const { partId: stockBoard, materialId: stockGrade } = yield* fixtures.boardPart();
+      const { partId: jobBoard, materialId: jobGrade } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, stockGrade);
+      yield* fixtures.supplies(supplierCode, jobGrade);
       const woNo = yield* worksOrder(jobBoard);
 
       const po = yield* client.createPurchaseOrder({
@@ -329,7 +331,8 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplierCode = yield* fixtures.supplier();
       const order = yield* boughtInOrder;
-      const { partId: boardId } = yield* fixtures.boardPart();
+      const { partId: boardId, materialId: boardGrade } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, boardGrade);
 
       const notFinished = yield* client
         .createPurchaseOrder({
@@ -569,7 +572,8 @@ layer(TestLive)("purchasing RPCs", (it) => {
       const stock = yield* RpcTest.makeClient(StockRpcs);
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const supplierCode = yield* fixtures.supplier();
-      const { partId: board } = yield* fixtures.boardPart();
+      const { partId: board, materialId: boardGrade } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, boardGrade);
       const jobNo = yield* worksOrder(board);
       const otherJobNo = yield* worksOrder(board);
 

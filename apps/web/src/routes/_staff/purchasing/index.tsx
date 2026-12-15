@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
+  ArrowLeftRightIcon,
   CalendarClockIcon,
   CircleAlertIcon,
   ClipboardListIcon,
@@ -23,6 +24,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { tableSearch } from "@/components/data-table/url-state";
+import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
 import { outstandingValue } from "@/components/purchasing/po-meta";
@@ -59,6 +61,7 @@ function PurchasingPage() {
         actions={
           <>
             <NewRollPoButton />
+            <BackToBackButton />
             <NewPoButton />
           </>
         }
@@ -82,6 +85,24 @@ function NewPoButton() {
       </Button>
       <ClientOnly>
         <NewPurchaseOrderDialog open={open} onOpenChange={setOpen} />
+      </ClientOnly>
+    </>
+  );
+}
+
+/** A sales order and its supplier's PO together (OrderlineBOX Back to Back Order). */
+function BackToBackButton() {
+  const [open, setOpen] = useState(false);
+  const access = useAccess();
+  if (!access.canCall("enterBackToBackOrder") || !access.can("orders.edit")) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <ArrowLeftRightIcon />
+        Back-to-back order
+      </Button>
+      <ClientOnly>
+        <BackToBackOrderDialog open={open} onOpenChange={setOpen} />
       </ClientOnly>
     </>
   );

@@ -125,6 +125,8 @@ export function PurchaseOrderDocument({
           <SectionHeading>Deliver to</SectionHeading>
           {order.deliverTo === "customer" ? (
             <p>Our customer's address, as arranged with you{order.notes ? " (see notes)" : ""}.</p>
+          ) : order.deliverTo === "blank" ? (
+            <p>As arranged with you{order.notes ? " (see notes)" : ""}.</p>
           ) : (
             <AddressBlock address={from} />
           )}

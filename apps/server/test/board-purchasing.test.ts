@@ -345,7 +345,8 @@ layer(TestLive)("job board proposals", (it) => {
       // Board ordered by hand on a PO (within the supplier's tolerance of the 350 sheets the
       // job needs), or the job closed: no longer proposed.
       const ordered = yield* job(supplierMaterialIds[supplier]!, 700);
-      const { partId } = yield* fixtures.boardPart();
+      const { partId, materialId } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplier, materialId);
       yield* client.createPurchaseOrder({
         type: "board",
         supplierCode: supplier,

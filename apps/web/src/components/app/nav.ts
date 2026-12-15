@@ -266,6 +266,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: PackageOpenIcon,
         keywords: ["grn", "receipts"],
       },
+      {
+        title: "Collection schedule",
+        to: "/collection-schedule",
+        requires: "purchasing.view",
+        icon: CalendarDaysIcon,
+        keywords: ["purchase delivery schedule", "due in", "collections", "pallets"],
+      },
     ],
   },
   {
