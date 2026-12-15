@@ -344,6 +344,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   customerStockRetention: "stock.view",
   minimumStockList: "stock.view",
   locationStock: "stock.view",
+  customerLocationStock: "stock.view",
+  locatedStock: "stock.view",
+  transferCustomerLocationStock: "stock.edit",
 
   // Despatch
   listDespatchableLines: "despatch.view",

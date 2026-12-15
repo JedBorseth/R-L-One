@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 117 | 73% |
-| Has a screen | 117 | 73% |
-| Browser-tested | 117 | 73% |
-| Done | 78 | 48% |
+| Has an API | 120 | 75% |
+| Has a screen | 120 | 75% |
+| Browser-tested | 120 | 75% |
+| Done | 80 | 50% |
 
-Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
+Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -134,8 +134,8 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
 | `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
 | `PCKp046` | Location Stock | `phase-1` | `done` | 5 |  |
-| `PCKp048` | Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKp078` | Located Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKp048` | Customer Location Stock | `phase-1` | `done` | 1 |  |
+| `PCKp078` | Located Stock | `phase-1` | `done` | 1 |  |
 | `PCKp020` | Finished Parts Stocktake | `phase-1` | `done` | 3 |  |
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
@@ -144,7 +144,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 1 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
-| `PCKt019` | Transfer Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKt019` | Transfer Customer Location Stock | `phase-1` | `e2e` | 2 | Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand. |
 
 ## despatch
 
