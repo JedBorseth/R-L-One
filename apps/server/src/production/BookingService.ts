@@ -81,7 +81,7 @@ const ReceivingJob = Schema.Struct({
   partId: Schema.Int,
   costPrice: Schema.Number,
   isKit: Schema.Boolean,
-  /** Made for an order line or a kit: its stock is held for that, not free. */
+  /** Made for an order line or a kit still open: its stock is held for that, not free. */
   allocates: Schema.Boolean,
 });
 const decodeReceivingJobs = Schema.decodeUnknownEffect(Schema.Array(ReceivingJob));
@@ -664,7 +664,10 @@ export class BookingService extends Context.Service<
                    coalesce(l.cost_price, w.unit_cost, 0)::float8 AS "costPrice",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit",
-                   (w.sales_order_line_id IS NOT NULL OR w.kit_wo_no IS NOT NULL) AS allocates
+                   (w.sales_order_line_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM works_orders kw
+                               WHERE kw.wo_no = w.kit_wo_no
+                                 AND kw.status IN ('open', 'in_progress'))) AS allocates
             FROM works_orders w
             LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             WHERE w.wo_no = ${input.woNo}

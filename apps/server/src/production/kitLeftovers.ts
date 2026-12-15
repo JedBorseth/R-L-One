@@ -7,14 +7,15 @@ import { HELD_PALLETS } from "./kitRows.ts";
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
- * Puts components still held for a finished kit job (overs, or parts bought in round
- * quantities) back to free stock. Does nothing for any other job. Runs in the caller's
+ * Puts components still held for a finished or cancelled kit job (overs, or parts bought in
+ * round quantities) back to free stock. Does nothing for any other job. Runs in the caller's
  * transaction.
  */
-export const freeLeftoverComponents = Effect.fn("freeLeftoverComponents")(function* (
+export const freeHeldComponents = Effect.fn("freeHeldComponents")(function* (
   sql: SqlClient.SqlClient,
   ledger: StockLedger["Service"],
   woNo: number,
+  reference = `Kit job ${woNo} leftover component`,
 ) {
   const pallets = yield* sql`
     SELECT id FROM pallets
@@ -27,8 +28,6 @@ export const freeLeftoverComponents = Effect.fn("freeLeftoverComponents")(functi
     FOR UPDATE
   `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
   for (const pallet of pallets) {
-    yield* ledger
-      .allocate(pallet.id, null, `Kit job ${woNo} leftover component`)
-      .pipe(Effect.orDie);
+    yield* ledger.allocate(pallet.id, null, reference).pipe(Effect.orDie);
   }
 });

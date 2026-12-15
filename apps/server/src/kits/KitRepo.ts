@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
 import { componentsFor, costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
-import { freeLeftoverComponents } from "../production/kitLeftovers.ts";
+import { freeHeldComponents } from "../production/kitLeftovers.ts";
 import {
   HELD_QTY,
   ON_ORDER_QTY,
@@ -714,7 +714,7 @@ export class KitRepo extends Context.Service<
             UPDATE works_orders SET status = 'complete', completed_at = now()
             WHERE wo_no = ${kit.woNo}
           `;
-          yield* freeLeftoverComponents(sql, ledger, kit.woNo);
+          yield* freeHeldComponents(sql, ledger, kit.woNo);
         }).pipe(
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),

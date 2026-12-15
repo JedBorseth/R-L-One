@@ -14,6 +14,7 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
+import { freeHeldComponents } from "./kitLeftovers.ts";
 import { HELD_PALLETS, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
 
 const CostedBreaks = Schema.Array(
@@ -63,7 +64,6 @@ const decodePallets = Schema.decodeUnknownEffect(Schema.Array(StockPallet));
 const decodeJobs = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ woNo: Schema.Int, activity: Schema.Number })),
 );
-const decodePalletIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 const KitJobRow = Schema.Struct({ quantity: Schema.Number, dueOn: Schema.String });
 const decodeKitJobs = Schema.decodeUnknownEffect(Schema.Array(KitJobRow));
@@ -699,16 +699,8 @@ export class KitJobs extends Context.Service<
             );
           }
         }
-        // Stock held for the kit goes back to free stock.
-        const held = yield* sql`
-          SELECT id FROM pallets WHERE works_order_no = ${kitWoNo} AND quantity > 0
-          FOR UPDATE
-        `.pipe(Effect.flatMap(decodePalletIds), Effect.orDie);
-        for (const pallet of held) {
-          yield* ledger
-            .allocate(pallet.id, null, `Kit job ${kitWoNo} cancelled`)
-            .pipe(Effect.orDie);
-        }
+        // Stock held for the kit, or already made by its component jobs, is free stock again.
+        yield* freeHeldComponents(sql, ledger, kitWoNo, `Kit job ${kitWoNo} cancelled`);
         // Parts still on order for the kit come in as free stock; whether to cancel the PO is
         // the buyer's call.
         yield* sql`

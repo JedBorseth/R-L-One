@@ -1115,7 +1115,7 @@ per operator), and puts the kits on pallets allocated to the kit job. The crew l
 operator code and is required: every booking names its operator (P5), and for a crew that is
 whoever led it. The lead and crew size are also on the kits' stock receipt, so a kit with no
 assembly step keeps them. Crew bookings made before this rule keep their empty operator. A
-kit job's steps cannot be booked any other way, and once the kits assembled reach the job's
+kit job's steps cannot be booked or ticked complete any other way, and once the kits assembled reach the job's
 quantity the steps and the job are complete, as booking any job's last operation completes it.
 The kit line is then despatched and invoiced as one item like any other line. A kit costs its components (actual
 pallet costs when assembled; each component spec's costed break when estimated) plus the
@@ -1134,7 +1134,7 @@ carry their own design, route and stock, so making and stocking them works like 
 job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought-in
 components follow the owner's "RL One proposes POs and a buyer confirms" (U1), and amendments
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
-`20261222010000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
+`20261222300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
 ## Outwork
 

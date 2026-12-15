@@ -823,7 +823,8 @@ export const CompleteOperationInput = Schema.Struct({
   operationId: RowId,
   /**
    * `false` reopens the operation. Default true. Ticking the job's last operation complete
-   * completes the job and ticks every operation, as booking it complete does.
+   * completes the job and ticks every operation, as booking it complete does. Refused on a kit
+   * job, whose steps are done with `assembleKits`.
    */
   complete: Schema.optionalKey(Schema.Boolean),
 });

@@ -41,7 +41,7 @@ import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { completeJob } from "./jobCompletion.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
-import { freeLeftoverComponents } from "./kitLeftovers.ts";
+import { freeHeldComponents } from "./kitLeftovers.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -167,6 +167,8 @@ const OperationLockRow = Schema.Struct({
   outside: Schema.Boolean,
   /** Purchase orders for the step that are open or have had work received. */
   outworkPoNos: Schema.Array(Schema.Int),
+  /** The job assembles a kit from its components. */
+  isKit: Schema.Boolean,
 });
 const decodeOperationLocks = Schema.decodeUnknownEffect(Schema.Array(OperationLockRow));
 
@@ -402,7 +404,9 @@ export class WorksOrderRepo extends Context.Service<
                  ARRAY(SELECT DISTINCT pl.po_no FROM purchase_order_lines pl
                        WHERE pl.job_operation_id = o.id AND pl.status <> 'cancelled'
                          AND (pl.status <> 'complete' OR pl.received_qty > 0)
-                       ORDER BY pl.po_no) AS "outworkPoNos"
+                       ORDER BY pl.po_no) AS "outworkPoNos",
+                 EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+                   AS "isKit"
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${id}
           FOR UPDATE OF o, w
@@ -888,6 +892,10 @@ export class WorksOrderRepo extends Context.Service<
             yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           }
           if (input.complete ?? true) {
+            if (op.isKit && op.jobStatus !== "complete") {
+              // Ticking the last step would complete the job with no kits in stock.
+              return yield* opState(op.id, "a kit job's steps are completed with assembleKits");
+            }
             yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
             yield* sql`
               UPDATE job_operations SET completed_at = coalesce(completed_at, now())
@@ -1008,7 +1016,7 @@ export class WorksOrderRepo extends Context.Service<
                                 WHERE l.order_no = so.order_no AND l.status = 'open')
             `;
           }
-          yield* freeLeftoverComponents(sql, ledger, woNo);
+          yield* freeHeldComponents(sql, ledger, woNo);
           if (job.status === "complete") return;
           yield* sql`
             UPDATE works_orders SET status = 'complete', completed_at = now() WHERE wo_no = ${woNo}

@@ -219,6 +219,10 @@ layer(TestLive)("kit RPCs", (it) => {
         .bookProduction({ operationId: step.id, goodQty: 500, operatorCode: crewLead })
         .pipe(Effect.flip);
       expect(booked._tag).toBe("InvalidState");
+      const ticked = yield* production
+        .completeOperation({ operationId: step.id })
+        .pipe(Effect.flip);
+      expect(ticked._tag).toBe("InvalidState");
       const early = yield* kits
         .assembleKits({ woNo: kitWoNo, quantity: 10, crewLeadCode: crewLead, crewSize: 2 })
         .pipe(Effect.flip);
@@ -723,6 +727,31 @@ layer(TestLive)("kit RPCs", (it) => {
       `;
       yield* order;
       expect(yield* statuses).toEqual(["live", "live"]);
+    }),
+  );
+
+  it.effect("frees what a started component job made when its kit is cancelled", () =>
+    Effect.gen(function* () {
+      const { customerCode, box, kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const boxPart = yield* fixtures.finishedPart(box.specVersionId, customerCode);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      const boxJob = (yield* kits.getKitProgress({ woNo: kitWoNo }))!.components[0]!.jobs[0]!.woNo;
+      yield* production.bookToStock({ woNo: boxJob, quantity: 40 });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: boxJob, quantity: 40 }]);
+
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 40 }]);
+      // The started job carries on as a stock job: the rest is free stock too.
+      yield* production.bookToStock({ woNo: boxJob, quantity: 60 });
+      expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 100 }]);
     }),
   );
 });
