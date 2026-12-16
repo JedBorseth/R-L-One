@@ -431,7 +431,7 @@ export class BoardPurchasing extends Context.Service<
           SELECT id, part_no AS "partNo", material_id AS "materialId",
                  deckle_16ths AS "deckle16ths", chop_16ths AS "chop16ths"
           FROM parts
-          WHERE kind = 'board' AND material_id IN ${sql.in(materialIds)}
+          WHERE kind = 'board' AND NOT is_trim AND material_id IN ${sql.in(materialIds)}
           ORDER BY active DESC, is_stock_board, id
         `.pipe(Effect.flatMap(decodeBoardParts), Effect.orDie);
 

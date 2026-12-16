@@ -2484,6 +2484,34 @@ what the AI read is not approved until a person has checked it (2026-12-16). The
 itself is separate work; this is the flag it sets. `SpecRepo.setStatus`, `QuoteRepo`
 (`refuseUnchecked`), `ConvertQuote`.
 
+## Stock is split by the stock team's types, with Trim and Overrun
+
+**OrderlineBOX** lists stock by part type: finished (spec) stock, board and other material. It
+has no type for board offcuts kept to use again, and finished goods left over from a job are
+plain free stock once released.
+
+**RL One** splits the Stock list into the types Purchasing and Stock asked for (2026-12-16):
+Stock sheets, Finished, Rolls, Trim, Overrun, Custom sheets and Other (`stockCategories`). One
+SQL expression works a part's type out (`PART_CATEGORY` in `apps/server/src/stock/categories.ts`).
+Stock sheets and custom sheets are board with and without `is_stock_board`; "custom sheets" is
+the stock team's name for what the code calls job board. Two types are new:
+
+- **Trim** is reusable offcuts: a board part with `parts.is_trim`, never a stock sheet. It is
+  board everywhere else (issuing, booking, job costing), so nothing there changed; finding the
+  board part for a grade and size to order or import skips trim, and Board stock's re-order list
+  leaves it out (it is never bought). Its number is `TRIM ` and the board number.
+- **Overrun** is a job's leftover finished goods released to stock when it is closed out: the
+  pallets `job_leftovers` names with disposition `stock` (`OVERRUN_PALLET`), not a column. A
+  finished part with overrun is on two rows, its overrun pallets under Overrun and the rest
+  under Finished; the part itself stays one part.
+
+"Finished" may yet split into finished stock and customers' own product, once the stock team
+says where the line falls: that is a new literal in `stockCategories`, a `WHEN` in
+`PART_CATEGORY` and a label in the web model (`categoryLabels`).
+
+Why: the stock team works with these types, not with OrderlineBOX's part kinds. Migration
+`20270106000000_stock_categories.sql`; `StockRepo`, `apps/web/src/routes/_staff/stock/index.tsx`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is

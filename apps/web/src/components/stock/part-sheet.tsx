@@ -26,7 +26,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
-import { kindLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
+import { categoryLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
 import { isRoll, RollQuantity, type RollSpec } from "./roll-figures";
 
 /** What can be done to the part from its sheet; a missing action hides its button. */
@@ -75,7 +75,10 @@ function PartSheetBody({
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
         <div className="flex flex-wrap items-center gap-2 pr-8">
-          <StatusBadge tone="neutral">{kindLabels[row.kind]}</StatusBadge>
+          <StatusBadge tone="neutral">{categoryLabels[row.part.category]}</StatusBadge>
+          {row.part.overrun > 0 && (
+            <StatusBadge tone="info">{amount(row.part.overrun)} overrun</StatusBadge>
+          )}
           {row.level !== "ok" && (
             <StatusBadge tone={levelTones[row.level]}>{levelLabels[row.level]}</StatusBadge>
           )}
@@ -269,7 +272,10 @@ function PalletTable({
             <tr key={p.id} className="border-t [&>td]:h-10 [&>td]:px-3">
               <td>
                 <div className="flex flex-col">
-                  <Code>#{p.id}</Code>
+                  <span className="flex items-center gap-1.5">
+                    <Code>#{p.id}</Code>
+                    {p.overrun && <StatusBadge tone="neutral">Overrun</StatusBadge>}
+                  </span>
                   {p.reference && (
                     <span className="text-muted-foreground max-w-40 truncate text-xs">
                       {p.reference}

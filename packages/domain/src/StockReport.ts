@@ -5,7 +5,7 @@ import { Authentication } from "./Auth.ts";
 import { AccountCode, Code, IsoDate, RowId } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { materialKinds, materialStockShows, materialValuationIncludes } from "./literals.ts";
-import { PartRangeFields, StyleField } from "./Stock.ts";
+import { PartRangeFields, StockCategory, StyleField } from "./Stock.ts";
 
 /**
  * The stock reports people use (go-live questionnaire R1): material stock list, material and
@@ -37,6 +37,8 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
   partId: RowId,
   partNo: Schema.String,
   kind: MaterialKind,
+  /** The part's stock category (stock sheets, rolls, trim, custom sheets or other). */
+  category: StockCategory,
   description: Schema.String,
   grade: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
@@ -54,7 +56,7 @@ export class MaterialStockLine extends Schema.Class<MaterialStockLine>("Material
 
 // Valuations (PCKp017, PCKp016) ---------------------------------------------------------
 
-/** `stock` = stock board only, `bespoke` = board bought for one job. */
+/** `stock` = stock sheets only, `bespoke` = custom sheets (board bought for one job) only. */
 export const MaterialValuationInclude = Schema.Literals(materialValuationIncludes);
 export type MaterialValuationInclude = typeof MaterialValuationInclude.Type;
 
@@ -177,6 +179,7 @@ export class StockReportRpcs extends RpcGroup.make(
       /** `held` (default) = stock, on order or required; `required` = open job needs only. */
       show: Schema.optionalKey(MaterialStockShow),
       kind: Schema.optionalKey(MaterialKind),
+      /** Only stock sheets (stock-size board). */
       stockBoardOnly: Schema.optionalKey(Schema.Boolean),
       /** Part number or description contains. */
       search: Schema.optionalKey(Schema.String),

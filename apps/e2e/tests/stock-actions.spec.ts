@@ -163,7 +163,7 @@ test("adds a stocked item and a board size", async ({ page, request }) => {
   await page.getByRole("option", { name: new RegExp(`^${grade}`) }).click();
   await form.getByLabel("Width (in)").fill(inchText(deckle));
   await form.getByLabel("Length (in)").fill(inchText(chop));
-  await expect(form.getByLabel("Stock board size")).toBeChecked();
+  await expect(form.getByLabel("Stock sheet")).toBeChecked();
   await form.getByRole("button", { name: "Add part" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByText(`Added ${boardPartNo}`)).toBeVisible();

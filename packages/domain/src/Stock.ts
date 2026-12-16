@@ -20,7 +20,13 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { minimumStockModes, stockClasses, stockMovementTypes, stockPartKinds } from "./literals.ts";
+import {
+  minimumStockModes,
+  stockCategories,
+  stockClasses,
+  stockMovementTypes,
+  stockPartKinds,
+} from "./literals.ts";
 
 /**
  * Stock: parts (finished spec parts, board sheets, other stocked items), the pallets that
@@ -34,6 +40,10 @@ import { minimumStockModes, stockClasses, stockMovementTypes, stockPartKinds } f
  */
 export const StockPartKind = Schema.Literals(stockPartKinds);
 export type StockPartKind = typeof StockPartKind.Type;
+
+/** The Stock tabs (`stockCategories`). */
+export const StockCategory = Schema.Literals(stockCategories);
+export type StockCategory = typeof StockCategory.Type;
 
 export const StockMovementType = Schema.Literals(stockMovementTypes);
 export type StockMovementType = typeof StockMovementType.Type;
@@ -81,6 +91,10 @@ const stockPartFields = {
   lbPerMsf: Schema.NullOr(Schema.Number),
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
+  /** A board part that holds reusable offcuts (trim), not full sheets. */
+  isTrim: Schema.Boolean,
+  /** The part's stock category; never `overrun`, which is some of its pallets (`overrun`). */
+  category: StockCategory,
   /** Cost of one unit; `null` for staff without `costs.view`. */
   sheetCost: Schema.NullOr(Schema.Number),
   minStock: Schema.Number,
@@ -95,6 +109,10 @@ const stockPartFields = {
   free: Schema.Number,
   /** Outstanding quantity of open and part-received PO lines. */
   onOrder: Schema.Number,
+  /** Of `physical`, the stock on overrun pallets (a completed job's leftovers sent to stock). */
+  overrun: Schema.Number,
+  /** Of `allocated`, the stock on overrun pallets. */
+  overrunAllocated: Schema.Number,
 };
 
 /** A part with its stock figures. */
@@ -118,6 +136,8 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   unitCost: Schema.NullOr(Schema.Number),
   /** The job the pallet is allocated to; `null` = free stock. */
   worksOrderNo: Schema.NullOr(Schema.Int),
+  /** Overrun: a completed job's leftover finished goods released to stock on this pallet. */
+  overrun: Schema.Boolean,
   sourceGrnLineId: Schema.NullOr(RowId),
   createdAt: Schema.Date,
   closedAt: Schema.NullOr(Schema.Date),
@@ -176,6 +196,8 @@ export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumSto
   partId: RowId,
   partNo: Schema.String,
   kind: StockPartKind,
+  /** The part's stock category (never `overrun`). */
+  category: StockCategory,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   unitCode: Schema.String,
@@ -347,6 +369,8 @@ export class StockRpcs extends RpcGroup.make(
       /** Defaults to EAC, LB for a roll (its stock is weighed). */
       unitCode: Schema.optionalKey(Code),
       isStockBoard: Schema.optionalKey(Schema.Boolean),
+      /** Board parts: reusable offcuts (trim), never a stock sheet. */
+      isTrim: Schema.optionalKey(Schema.Boolean),
       /** Cost per unit: per sheet for board, per lb for a roll. */
       sheetCost: Schema.optionalKey(NonNegative),
       minStock: Schema.optionalKey(NonNegative),

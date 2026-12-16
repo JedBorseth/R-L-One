@@ -1,4 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { StockCategory } from "@rl-one/domain";
+import { stockCategories } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -30,14 +32,16 @@ import {
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
-import { tableSearch } from "@/components/data-table/url-state";
+import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { stockCsvColumns } from "@/components/exports/list-columns";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { BelowMinimumList } from "@/components/stock/below-minimum";
 import {
+  buildPartRows,
   buildStockRows,
-  kindLabels,
+  categoryLabels,
+  categoryOptions,
   levelLabels,
   levelTones,
   type StockRow,
@@ -49,6 +53,7 @@ import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import {
   formatInteger,
@@ -57,6 +62,7 @@ import {
   formatNumber,
   formatPercent,
 } from "@/lib/format";
+import { literal, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -67,10 +73,21 @@ import {
   stockValuationAtom,
 } from "@/rpc/stock";
 
+/** `type`: the tab, one kind of stock (`stockCategories`); none = every kind. */
+const typeSearch = searchParams({ type: literal(stockCategories) });
+
 export const Route = createFileRoute("/_staff/stock/")({
-  validateSearch: tableSearch,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...tableSearch(search),
+    ...typeSearch(search),
+  }),
   component: StockPage,
 });
+
+/** The tabs: every kind of stock, then each in the stock team's order. */
+const tabs = ["all", ...stockCategories] as const;
+type Tab = (typeof tabs)[number];
+const tabLabel = (tab: Tab) => (tab === "all" ? "All" : categoryLabels[tab]);
 
 function StockPage() {
   return (
@@ -91,7 +108,7 @@ function Header({
   return (
     <PageHeader
       title="Stock"
-      description="Finished goods, rolls and other stocked items on every open pallet. Board sheets have their own page."
+      description="Everything on every open pallet, by type: stock sheets, finished goods, rolls, trim, overrun, custom sheets and other items. Board stock re-orders stock sheets by size."
       actions={
         <>
           <Button variant="outline" asChild>
@@ -138,10 +155,6 @@ function StockSkeleton() {
 
 const columnHelper = createDataTableColumns<StockRow>();
 
-/** Board is on Board stock (`/stock/board`), so this list never shows it. */
-const kindOptions = (Object.keys(kindLabels) as Array<keyof typeof kindLabels>)
-  .filter((k) => k !== "board")
-  .map((k) => ({ value: k, label: kindLabels[k] }));
 const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
   value: l,
   label: levelLabels[l],
@@ -184,19 +197,19 @@ const columns = columnHelper.columns([
     enableHiding: false,
     meta: { label: "Part" },
   }),
-  columnHelper.accessor("kind", {
+  columnHelper.accessor("category", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
     cell: (info) => {
       const grade = info.row.original.grade;
       return (
         <span className="whitespace-nowrap">
-          {kindLabels[info.getValue()]}
+          {categoryLabels[info.getValue()]}
           {grade && <span className="text-muted-foreground"> · {grade}</span>}
         </span>
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: kindOptions } },
+    meta: { label: "Type", facet: { options: categoryOptions } },
   }),
   columnHelper.accessor((r) => r.customerName ?? r.customerCode, {
     id: "customer",
@@ -296,34 +309,48 @@ function StockScreen() {
   const palletsResult = useAtomValue(openPalletsAtom);
   const customersResult = useAtomValue(queryIf(canCall("listCustomers"), () => stockCustomersAtom));
 
-  // Board sheets are on Board stock: this screen is finished goods, rolls and other items.
-  const parts = AsyncResult.isSuccess(partsResult)
-    ? partsResult.value.filter((p) => p.kind !== "board")
-    : undefined;
+  const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
   const valuation = AsyncResult.isSuccess(valuationResult)
     ? (valuationResult.value ?? undefined)
     : undefined;
-  const minimum = AsyncResult.isSuccess(minimumResult)
-    ? minimumResult.value.filter((l) => l.kind !== "board")
-    : undefined;
-  const totalValue = valuation?.lines
-    .filter((l) => l.kind !== "board")
-    .reduce((sum, l) => sum + l.value, 0);
+  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
+  const totalValue = valuation?.lines.reduce((sum, l) => sum + l.value, 0);
   const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
   const customers = AsyncResult.isSuccess(customersResult)
     ? (customersResult.value ?? undefined)
     : undefined;
 
+  // One row a part for the figures, the sheet and the adjust dialog; the list splits a part's
+  // overrun from the rest of its stock.
+  const partRows = useMemo(
+    () => (parts ? buildPartRows(parts, valuation, customers) : undefined),
+    [parts, valuation, customers],
+  );
   const rows = useMemo(
     () => (parts ? buildStockRows(parts, valuation, customers) : undefined),
     [parts, valuation, customers],
   );
+  const search = Route.useSearch();
+  const tab: Tab = search.type ?? "all";
+  const navigate = Route.useNavigate();
+  const counts = useMemo(() => {
+    const c = Object.fromEntries(tabs.map((t) => [t, 0])) as Record<Tab, number>;
+    for (const r of rows ?? []) {
+      c.all += 1;
+      c[r.category] += 1;
+    }
+    return c;
+  }, [rows]);
+  const visible = useMemo(
+    () => (tab === "all" ? rows : rows?.filter((r) => r.category === tab)),
+    [rows, tab],
+  );
 
   const table = useDataTable({
     urlState: true,
-    data: rows,
+    data: visible,
     columns: showCosts ? columnsWithCosts : columns,
-    getRowId: (r) => String(r.id),
+    getRowId: (r) => r.key,
     initialState: {
       sorting: showCosts ? [{ id: "value", desc: true }] : [{ id: "physical", desc: true }],
     },
@@ -337,7 +364,7 @@ function StockScreen() {
   const tableRef = useRef<HTMLDivElement>(null);
 
   // Look the open part up in the latest rows, so the sheet shows fresh figures after an adjustment.
-  const openRow = rows?.find((r) => r.id === openPartId) ?? null;
+  const openRow = partRows?.find((r) => r.id === openPartId) ?? null;
 
   const showBelowMinimum = () => {
     table.setColumnFilters([{ id: "level", value: ["below"] }]);
@@ -347,12 +374,12 @@ function StockScreen() {
   return (
     <Page>
       <Header
-        onAdjust={rows ? () => setAdjusting({ part: null }) : undefined}
+        onAdjust={partRows ? () => setAdjusting({ part: null }) : undefined}
         onNewPart={() => setPartForm({ kind: "new" })}
       />
 
       <StockStats
-        rows={rows}
+        rows={partRows}
         showValue={showCosts}
         totalValue={totalValue}
         belowMinimum={minimum}
@@ -387,7 +414,7 @@ function StockScreen() {
             title="Top parts by value"
             description={valuation ? `Stock value as at today` : undefined}
           >
-            {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
+            {partRows ? <TopParts rows={partRows} /> : <ListSkeleton />}
           </Panel>
         )}
       </div>
@@ -399,8 +426,37 @@ function StockScreen() {
             .onFailure(() => <FailedMessage what="parts" />)
             .onSuccess(() => (
               <>
+                <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+                  <Tabs
+                    value={tab}
+                    onValueChange={(v) =>
+                      navigate({
+                        search: (prev) => ({
+                          ...keepTableFilters(prev),
+                          ...(v === "all" ? {} : { type: v as StockCategory }),
+                        }),
+                        replace: true,
+                      })
+                    }
+                  >
+                    <TabsList aria-label="Type of stock">
+                      {tabs.map((t) => (
+                        <TabsTrigger key={t} value={t} className="px-2.5 text-[13px]">
+                          {tabLabel(t)}
+                          <span className="text-muted-foreground font-mono text-[11px] tabular">
+                            {formatInteger(counts[t])}
+                          </span>
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                </div>
                 <DataTableToolbar table={table} searchPlaceholder="Search parts…">
-                  <ExportCsvButton table={table} columns={stockCsvColumns} filename="stock" />
+                  <ExportCsvButton
+                    table={table}
+                    columns={stockCsvColumns}
+                    filename={tab === "all" ? "stock" : `stock-${tab}`}
+                  />
                 </DataTableToolbar>
                 <DataTable
                   table={table}
@@ -435,7 +491,7 @@ function StockScreen() {
       <AdjustStockDialog
         open={adjusting !== null}
         onOpenChange={(open) => !open && setAdjusting(null)}
-        rows={rows ?? []}
+        rows={partRows ?? []}
         part={adjusting?.part ?? null}
       />
       <TransferStockDialog

@@ -2,7 +2,7 @@ import type { MinimumStockLine } from "@rl-one/domain";
 import { CircleCheckIcon } from "lucide-react";
 import { Code, EmptyMessage } from "@/components/app/page";
 import { formatInteger, formatNumber } from "@/lib/format";
-import { kindLabels } from "./model";
+import { categoryLabels } from "./model";
 
 /**
  * Parts short of their minimum, worst first: a bar of how much of the minimum is covered
@@ -44,7 +44,7 @@ export function BelowMinimumList({
               <div className="flex min-w-0 items-baseline gap-2">
                 <Code>{line.partNo}</Code>
                 <span className="text-muted-foreground truncate text-sm">
-                  {line.description || kindLabels[line.kind]}
+                  {line.description || categoryLabels[line.category]}
                 </span>
               </div>
               <div className="text-right text-sm">

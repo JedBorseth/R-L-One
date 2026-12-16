@@ -180,7 +180,7 @@ README: what the area is for, its screens and its words.
 
 - [Purchasing and stock](purchasing-stock/README.md): How board and bought-in goods are ordered, received and stocked, who does what, and the words the screens use.
 - [A purchase order's page](purchasing-stock/purchase-order-page.md): Read a PO's lines, receipts and follow-ups, and find every action on it: print, send, edit, receive, cancel.
-- [Add or edit a stock part](purchasing-stock/add-or-edit-a-stock-part.md): Add a board sheet size, a chipboard roll or another stocked item, or change a part's description, cost and stock levels.
+- [Add or edit a stock part](purchasing-stock/add-or-edit-a-stock-part.md): Add a board sheet size, trim (offcuts), a chipboard roll or another stocked item, or change a part's description, cost and stock levels.
 - [Add or edit a supplier](purchasing-stock/add-a-supplier.md): Set up a new supplier or outwork contractor, and change its details, buyer, tolerance or status.
 - [Adjust stock](purchasing-stock/adjust-stock.md): Correct the stock on a pallet, change several pallets at once, or add new pallets, with a reason for the audit.
 - [Board stock and re-ordering stock sheets](purchasing-stock/reorder-stock-sheets.md): See each stock sheet size against its minimum and re-order level, add sizes, and raise board POs to bring them back up.
@@ -211,7 +211,7 @@ README: what the area is for, its screens and its words.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
-- [Stock](purchasing-stock/stock.md): The stock list of finished goods, rolls and other items, and a part's page with its pallets and movements.
+- [Stock](purchasing-stock/stock.md): The stock list split by type (stock sheets, finished, rolls, trim, overrun, custom sheets, other), and a part's page with its pallets and movements.
 - [Stock audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Stock by location (Location stock and Located stock)](purchasing-stock/stock-by-location.md): Each part's stock summed per location, and stock per warehouse bin with the oldest pallet.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.

@@ -17,7 +17,8 @@ Reports → **Material stock valuation**. Board, rolls and bought-in material on
 of a day.
 
 1. Pick **As at**.
-2. Optionally **Kind**, and **Include**: All material or Stock board only.
+2. Optionally **Kind**, and **Include**: All material, Stock sheets only or Custom sheets only
+   (board bought for one job).
 3. Tick **List each pallet** for the detailed report (one row per pallet with its
    **Location**, **Reference** and **Unit cost**); otherwise each part shows its **Average cost**.
 4. Read **Total value** and **Parts** at the top; print or download CSV.

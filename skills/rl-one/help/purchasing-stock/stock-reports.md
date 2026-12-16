@@ -16,8 +16,9 @@ Board, rolls and other material: stock, on order and what open jobs still need. 
 stock + on order − required**; below zero is short.
 
 - **Show**: Stock, on order or required; Required by open jobs; or Every material part.
-- Filter by **Kind** and **Part**; tick **Stock board only**.
-- Columns: **Part**, **Kind**, **Grade**, **Unit**, **Stock board**, **Stock**, **Allocated**,
+- Filter by **Kind** and **Part**; tick **Stock sheets only**.
+- Columns: **Part**, **Type** (Stock sheets, Rolls, Trim, Custom sheets, Other), **Grade**,
+  **Unit**, **Stock**, **Allocated**,
   **Free**, **On order**, **Required**, **Available**, **Minimum**.
 - The same figures for board show in the **Board stock** panel on [Board to order](board-to-order.md).
 

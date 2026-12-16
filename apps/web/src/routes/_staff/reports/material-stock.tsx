@@ -14,6 +14,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { categoryLabels } from "@/components/stock/model";
 import { PartNo } from "@/components/stock/part-no";
 import { label } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
@@ -50,11 +51,10 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
       </PartLink>
     ),
   },
-  { header: "Kind", value: (l) => label(l.kind) },
+  { header: "Type", value: (l) => categoryLabels[l.category] },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
   { header: "Grade", value: (l) => l.grade },
   { header: "Unit", value: (l) => l.unitCode },
-  { header: "Stock board", value: (l) => (l.isStockBoard ? "Yes" : "No") },
   { header: "Stock", value: (l) => l.physical, format: "qty" },
   { header: "Allocated", value: (l) => l.allocated, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },
@@ -84,7 +84,7 @@ function MaterialStockPage() {
   const criteria = [
     showLabels[search.show ?? "held"],
     ...(search.kind ? [label(search.kind)] : []),
-    ...(search.stockBoard ? ["Stock board only"] : []),
+    ...(search.stockBoard ? ["Stock sheets only"] : []),
     ...(search.q ? [`Matching “${search.q}”`] : []),
     ...partRangeCriteria(search, false),
   ];
@@ -119,7 +119,7 @@ function MaterialStockPage() {
           />
           <PartRangeFilter value={search} onChange={setSearch} />
           <CheckboxFilter
-            label="Stock board only"
+            label="Stock sheets only"
             checked={search.stockBoard ?? false}
             onChange={(checked) => setSearch({ stockBoard: checked || undefined })}
           />

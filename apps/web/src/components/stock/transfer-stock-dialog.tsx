@@ -26,7 +26,7 @@ import {
   warehouseCodesAtom,
 } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
-import { kindLabels } from "./model";
+import { categoryLabels } from "./model";
 import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 
@@ -36,6 +36,14 @@ export interface TransferSource {
   readonly partNo: string;
   readonly kind: StockPartKind;
 }
+
+/** What a part's stock may be transferred to: any part of the same kind. */
+const kindScopes: Record<StockPartKind, string> = {
+  board: "stock sheets, custom sheets or trim",
+  roll: "rolls",
+  finished: "finished goods",
+  other: "other items",
+};
 
 const TransferForm = Schema.Struct({
   palletId: Schema.String.check(Schema.isMinLength(1, { message: "Choose a pallet" })),
@@ -92,7 +100,21 @@ function TransferFormBody({
   const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(part.id)), () => []);
   const freePallets = pallets.filter((p) => p.worksOrderNo === null && p.quantity > 0);
   const allParts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom(part.kind)), () => []);
-  const targets = useMemo(() => allParts.filter((p) => p.id !== part.id), [allParts, part.id]);
+  // Board may go to stock sheets, custom sheets or trim: each target says which it is.
+  const targets = useMemo(
+    () =>
+      allParts
+        .filter((p) => p.id !== part.id)
+        .map((p) => ({
+          id: p.id,
+          partNo: p.partNo,
+          description: p.description,
+          ...(part.kind === "board"
+            ? { note: categoryLabels[p.category] }
+            : { physical: p.physical }),
+        })),
+    [allParts, part.id, part.kind],
+  );
   const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
   const warehouses = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
 
@@ -155,7 +177,7 @@ function TransferFormBody({
         <DialogTitle>Transfer stock</DialogTitle>
         <DialogDescription>
           Moves free stock of <span className="font-mono">{part.partNo}</span> onto a new pallet of
-          another {kindLabels[part.kind].toLowerCase()} part. Stock allocated to a job stays put.
+          another part of its kind: {kindScopes[part.kind]}. Stock allocated to a job stays put.
         </DialogDescription>
       </DialogHeader>
 
@@ -213,7 +235,7 @@ function TransferFormBody({
               />
               {targets.length === 0 && (
                 <FieldDescription>
-                  There is no other {kindLabels[part.kind].toLowerCase()} part to move it to.
+                  There is no other part of its kind ({kindScopes[part.kind]}) to move it to.
                 </FieldDescription>
               )}
             </Field>

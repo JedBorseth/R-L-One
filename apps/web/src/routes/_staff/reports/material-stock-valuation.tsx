@@ -118,8 +118,8 @@ const valueColumns = (detailed: boolean): ReadonlyArray<StockReportColumn<Row>> 
 
 const includeLabels = {
   all: "All material",
-  stock: "Stock board only",
-  bespoke: "Bespoke (job) board only",
+  stock: "Stock sheets only",
+  bespoke: "Custom sheets only",
 };
 
 function MaterialValuationPage() {
