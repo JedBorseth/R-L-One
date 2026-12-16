@@ -27,6 +27,13 @@ sessions in our own Postgres (`auth_*` tables).
    (`packages/domain/src/Auth.ts`). The middleware (`apps/server/src/Authentication.ts`)
    decodes the header into `CurrentUser`, or fails the call with `Unauthorized`.
 
+## Claude connector
+
+Staff can connect RL One to Claude ([mcp.md](mcp.md)). Better Auth is then also an OAuth
+server: Claude sends the person through the same Microsoft sign-in, they approve the app, and
+Claude gets a token for `/mcp` only. Each `/mcp` request resolves that token to the user and
+looks up their roles as `/rpc` does, then calls the backend as them; the tools only read.
+
 ## Operators on the shop floor
 
 Operators sign in to a machine's tablet (`/floor`) with their own Microsoft 365 account
@@ -272,7 +279,8 @@ Server tests set the `x-rl-one-user` header directly
 
 ## Changing the auth tables
 
-`apps/server/migrations/20261212000000_auth.sql` matches the options in
+`apps/server/migrations/20261212000000_auth.sql` (and `20270105000000_mcp_oauth.sql` for the
+OAuth server's tables) matches the options in
 `apps/web/src/server/auth-options.ts`. If you change those options or add a Better Auth plugin
 that brings tables, add a new migration. `apps/web/test/auth-schema.test.ts` fails until the
 database matches what Better Auth expects.

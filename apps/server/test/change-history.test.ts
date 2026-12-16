@@ -1,12 +1,11 @@
 import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
-import { type CustomerCode, RlOneRpcs } from "@rl-one/domain";
+import { type CustomerCode, isWrite, RlOneRpcs } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { isWrite } from "../src/Authentication.ts";
 import { RpcHandlers } from "../src/handlers.ts";
 import { historySession } from "../src/history/session.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
