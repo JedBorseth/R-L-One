@@ -12,7 +12,7 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.version }}
-    # Both installs below run `apt-get update`, which fails the job when any package source
+    # The installs below run `apt-get update`, which fails the job when any package source
     # on the runner does not answer. Chromium's libraries all come from Ubuntu's own archive,
     # so drop the other sources the runner image ships with (Microsoft's has returned 403).
     - name: Keep only Ubuntu's own package sources
@@ -26,7 +26,17 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: pnpm --filter @rl-one/e2e exec playwright install --with-deps chromium
-    - name: Install system dependencies
+    # The runner image already has every library Chromium links against, and `install-deps`
+    # spent 15-40 s per job on fonts and upgrades. Run it only when one is missing.
+    - name: Install system dependencies if any are missing
       if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
-      run: pnpm --filter @rl-one/e2e exec playwright install-deps chromium
+      run: |
+        missing="$(find ~/.cache/ms-playwright -type f \( -name chrome -o -name headless_shell \) \
+          -exec ldd {} \; | grep 'not found' || true)"
+        if [[ -n "$missing" ]]; then
+          echo "$missing"
+          pnpm --filter @rl-one/e2e exec playwright install-deps chromium
+        else
+          echo "Chromium's libraries are all present."
+        fi

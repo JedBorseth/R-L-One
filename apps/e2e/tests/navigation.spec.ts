@@ -95,22 +95,40 @@ const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/purchase-orders", /\/purchasing$/],
 ];
 
-for (const [path, heading] of screens) {
-  test(`${path} loads without errors`, async ({ page }) => {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-    // Queries run in the browser: wait for every placeholder to resolve, then no RPC failed.
-    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
+/**
+ * Screens per test. Playwright splits the suite across CI shards by test count, so one test
+ * per screen put dozens of three-second tests in one shard and left the others to the long
+ * ones. Each screen is still its own step in the report.
+ */
+const SCREENS_PER_TEST = 10;
+
+for (let start = 0; start < screens.length; start += SCREENS_PER_TEST) {
+  const group = screens.slice(start, start + SCREENS_PER_TEST);
+  test(`${group[0]?.[0]} and the next ${group.length - 1} screens load without errors`, async ({
+    page,
+  }) => {
+    // A cold dev server compiles each page on its first visit.
+    test.setTimeout(group.length * 20_000);
+    for (const [path, heading] of group) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+        // Queries run in the browser: wait for every placeholder to resolve, then no RPC failed.
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        await expect(page.getByRole("alert")).toHaveCount(0);
+      });
+    }
   });
 }
 
-for (const [from, to] of moved) {
-  test(`${from} redirects to its new page`, async ({ page }) => {
-    await page.goto(from);
-    await expect(page).toHaveURL(to);
-  });
-}
+test("old addresses redirect to their new pages", async ({ page }) => {
+  for (const [from, to] of moved) {
+    await test.step(from, async () => {
+      await page.goto(from);
+      await expect(page).toHaveURL(to);
+    });
+  }
+});
 
 test("the sidebar reaches a screen", async ({ page }) => {
   await page.goto("/");

@@ -9,12 +9,13 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 | --- | --- | --- |
 | Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
 | Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 15 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 20-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
-| CI passed | every run | Passes only when every job above passed or was skipped, and fails if any failed or was cancelled |
-| Deploy staging | pushes to `main`, after CI passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
+| Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
-`CI passed` is the one check branch protection should require, so jobs can be added, split, or
-renamed without changing the rule. Rulesets need GitHub Pro (or a Team organization) for a
-private repository; until then no rule is set and agents check CI themselves before merging.
+No ruleset is set, so agents check every CI check themselves before merging. There used to
+be a `CI passed` job that passed only when every other job did, as the one check a ruleset
+would require; it was removed because it took a job slot on every run and then waited 2–3
+minutes in the queue for a 3-second job. Add it back (`needs` every check job, `if:
+!cancelled()`, fail on any `failure` or `cancelled` result) when a ruleset is turned on.
 
 A new push to a pull request cancels that pull request's older run. Every push to `main` gets
 its own run (the concurrency group is keyed on the commit), so each commit on `main` is tested
@@ -43,6 +44,13 @@ running. Each run therefore uses few jobs:
   install, Chromium and boot before its tests start, so fewer shards waste fewer slots, for
   a couple of minutes more per run.
 - The demo-data seed runs in the lint, typecheck and test job instead of a job of its own.
+- No `CI passed` gate job (above).
+- Each shard runs 4 Playwright workers instead of the default 2 (half the runner's 4 CPUs):
+  the tests mostly wait on the browser, workerd and Postgres.
+- `navigation.spec.ts` opens ten screens per test rather than one. Playwright splits the suite
+  across shards by test count, so 79 three-second tests used to land in one or two shards.
+- `playwright install-deps` runs only when Chromium is missing a library (`ldd`), not on
+  every job.
 
 ### Migration file names
 
@@ -142,9 +150,10 @@ set `ALCHEMY_STATE=local` and keep their state in `.alchemy/` instead.
 
 ## Merging
 
-Pull requests are squash-merged (the only method enabled) once `CI passed` succeeds, and the
+Pull requests are squash-merged (the only method enabled) once every check has passed, and the
 head branch is deleted. A passing pull request may merge while it is behind `main`, unless it
-conflicts, adds a migration, or `main` has since changed files it also changes (shared files
+conflicts, adds a migration that no longer sorts after every migration on `main`
+(`check-migrations.sh`), or `main` has since changed files it also changes (shared files
 under `docs/` and `data/parity.json` don't count); those are updated and tested again first.
 Several finished pull requests can be combined into one so they share a test run. The run on
 `main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break

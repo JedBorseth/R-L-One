@@ -7,12 +7,9 @@ name: CI
 # them. To run them against staging, use the Deploy workflow by hand.
 #
 # The account runs at most 20 jobs at once across every run, so each run keeps
-# its job count low: four browser-test shards, and the seed check rides in the
-# check job.
-#
-# The "CI passed" job is the one check branch protection requires: it passes
-# only when every other check job passed or was skipped, so jobs can be added,
-# split, or renamed without touching the rule.
+# its job count low: four browser-test shards, the seed check rides in the
+# check job, and there is no separate "CI passed" gate job until a ruleset
+# needs one (docs/ci.md).
 
 on:
   pull_request:
@@ -137,26 +134,11 @@ jobs:
             apps/e2e/test-results/results.json
           retention-days: 14
 
-  ci-passed:
-    name: CI passed
-    if: ${{ !cancelled() }}
-    needs: [check, e2e]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require every job to pass
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "Job results: $RESULTS"
-          if [[ " $RESULTS " == *" failure "* || " $RESULTS " == *" cancelled "* ]]; then
-            exit 1
-          fi
-
   deploy-staging:
     name: Deploy staging
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [ci-passed]
+    # Pushes to main run only the check job (the browser tests are skipped there).
+    needs: [check]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
