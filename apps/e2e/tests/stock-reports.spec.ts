@@ -47,7 +47,7 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^minimum-stock-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await file.path()) ?? "", "utf8");
-  expect(csv).toContain("Part,Kind,Description,Customer,Unit,Minimum");
+  expect(csv).toContain("Part,Type,Description,Customer,Unit,Minimum");
   expect(csv).toContain(`${partNo},Other,ZZ e2e report widget`);
 
   await page.goto(`/reports/material-stock?q=${partNo}`);

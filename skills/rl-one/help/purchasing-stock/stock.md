@@ -1,18 +1,40 @@
 ---
 title: Stock
-summary: The stock list of finished goods, rolls and other items, and a part's page with its pallets and movements.
+summary: The stock list split by type (stock sheets, finished, rolls, trim, overrun, custom sheets, other), and a part's page with its pallets and movements.
 screens: ["/stock", "/stock/$partId"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
 # Stock
 
-Finished goods, rolls and other stocked items on every open pallet. Board sheets have their own
-page, [Board stock](reorder-stock-sheets.md).
+Everything on every open pallet, split by the types of stock the stock team keeps. To re-order
+stock sheets by size, use [Board stock](reorder-stock-sheets.md).
 
 ## Where
 
 Stock → **Stock**. Needs `stock.view` (every role but Driver).
+
+## Types of stock
+
+Tabs above the list show one type at a time, each with its count. **All** shows every type.
+
+| Tab | What it holds |
+| --- | --- |
+| **Stock sheets** | Stock-size board, kept for any job. |
+| **Finished** | Customers' finished goods. |
+| **Rolls** | Chipboard rolls. |
+| **Trim** | Offcuts of board big enough to use again, kept by size like stock sheets. |
+| **Overrun** | Finished goods a job made beyond its order, sent to stock when the job was closed out. |
+| **Custom sheets** | Board bought for one job (not a stock size). |
+| **Other** | Tape, pallets, sundries and kit parts. |
+
+The tab is in the page's link (`/stock?type=overrun`), so a link opens on that tab. The search,
+filters and sort stay as you switch tabs.
+
+A finished part with overrun shows on both tabs: **Overrun** has only its overrun pallets, and
+**Finished** has the rest of its stock. Overrun stays overrun while it is on the same pallet,
+even when it is allocated to a new job. The part's sheet shows the whole part, with an
+**overrun** badge and **Overrun** against those pallets.
 
 ## The list
 
@@ -20,7 +42,7 @@ Stock → **Stock**. Needs `stock.view` (every role but Driver).
   hand**, **Free stock** (free against allocated).
 - **Below minimum** panel: free stock plus stock on order against each part's minimum. With
   costs, **Top parts by value**.
-- Table: **Part**, **Type** (Finished, Roll, Other), **Customer**, **Status** (In stock, No
+- Table: **Part**, **Type** (the tab names above), **Customer**, **Status** (In stock, No
   stock, Below min), **On hand**, **Allocated**, **Free**, **Min**, and with costs **Unit value**
   and **Value**. Rolls show tons, pounds, MSF and linear feet.
 - Search parts; filter by Type, Customer and Status.
@@ -33,7 +55,8 @@ Buttons: **Board stock**, **New part** (`stock.edit`), **Adjust stock** (`stock.
 
 - **Stock**: on hand, **Allocated to jobs**, free, **On order**.
 - **Part**: description, unit, cost, sheet size and area for board (width × length), roll width
-  and basis weight for rolls, **Stock board** yes/no, **Sheet cost** (costs only).
+  and basis weight for rolls, **Type** (the tab it is under), **Overrun** when some of its stock
+  is, **Sheet cost** (costs only).
 - **Open pallets**: **Location**, **Type**, **Reference**, quantity, **Unit cost** (costs only),
   **Job** (or Free), **Created**. **All pallets of this part** opens [Pallets](pallets.md).
 - **Recent movements**: **When**, **Type**, **Quantity**, **Reference**, **Reason**, **Stock
@@ -57,7 +80,8 @@ Buttons, each shown only to those allowed:
 
 ## Coming from OrderlineBOX
 
-Replaces spec stock (`PCKt001s`) and the stock enquiries.
+Replaces spec stock (`PCKt001s`) and the stock enquiries. OrderlineBOX has no Trim or Overrun
+types; RL One adds them at the stock team's request.
 
 ## Related
 

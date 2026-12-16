@@ -92,7 +92,10 @@ Estimating, Accounts, Manager, Admin). Others see quantities with the money colu
 - **Board**: corrugated sheets. A sheet size is **width × length** in inches (`48 × 96 in`).
 - **Board grade**: the board's make-up and test, like `ECT 32 C`.
 - **Stock sheet / stock board**: a sheet size RL keeps in stock for any job, re-ordered against a minimum.
-- **Job board / mill board**: board bought for one job, at the item's sheet size; held for that job when it arrives.
+- **Custom sheets** (job board, mill board): board bought for one job, at the item's sheet size; held for that job when it arrives.
+- **Trim**: offcuts of board big enough to use again, kept in stock by size like stock sheets.
+- **Overrun**: finished goods a job made beyond its order, sent to stock when the job is closed out.
+- **Types of stock**: the Stock tabs, Stock sheets, Finished, Rolls, Trim, Overrun, Custom sheets and Other.
 - **Roll**: chipboard on a roll, bought by the ton, stocked in pounds, shown as tons, pounds, MSF and linear feet.
 - **MSF**: thousand square feet. Board is priced per MSF from the supplier's price bands.
 - **Number up**: how many blanks one sheet gives.

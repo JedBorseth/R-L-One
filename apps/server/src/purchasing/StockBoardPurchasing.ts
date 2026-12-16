@@ -111,6 +111,8 @@ export class StockBoardPurchasing extends Context.Service<
           sql`p.deckle_16ths > 0`,
           sql`p.chop_16ths > 0`,
           ...(input.includeJobBoard || input.partIds ? [] : [sql`p.is_stock_board`]),
+          // Trim (offcuts) is never bought, so it has no place among sizes to re-order.
+          ...(input.partIds ? [] : [sql`NOT p.is_trim`]),
           ...(input.includeInactive || input.partIds ? [] : [sql`p.active`]),
           ...(input.partIds ? [sql`p.id IN ${sql.in(input.partIds)}`] : []),
         ];

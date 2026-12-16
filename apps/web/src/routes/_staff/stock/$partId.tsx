@@ -23,6 +23,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+import { categoryLabels } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { boardSize } from "@/components/stock/part-no";
 import {
@@ -44,7 +45,15 @@ export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartP
 
 /** Each roll is a pallet; its weight shows in tons, pounds, MSF and linear feet. */
 const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>> => [
-  { header: roll ? "Roll" : "Pallet", cell: (p) => <span className="font-mono">{p.id}</span> },
+  {
+    header: roll ? "Roll" : "Pallet",
+    cell: (p) => (
+      <span className="font-mono">
+        {p.id}
+        {p.overrun && <span className="text-muted-foreground font-sans"> · Overrun</span>}
+      </span>
+    ),
+  },
   {
     header: "Location",
     cell: (p) => text(p.warehouseCode ? `${p.locationCode} · ${p.warehouseCode}` : p.locationCode),
@@ -123,7 +132,7 @@ function PartDetail({ id }: { id: number }) {
                   {part.partNo}
                 </span>
                 <span className="text-muted-foreground text-base font-normal">
-                  {label(part.kind)}
+                  {categoryLabels[part.category]}
                 </span>
                 {!part.active && <StatusBadge status="inactive" />}
               </span>
@@ -174,7 +183,15 @@ function PartDetail({ id }: { id: number }) {
                   ],
                   ["Sheet area", part.sheetFt2 == null ? "—" : `${qty(part.sheetFt2)} ft²`],
                   ["Unit", part.unitCode],
-                  ["Stock board", part.isStockBoard ? "Yes" : "No"],
+                  ["Type", categoryLabels[part.category]],
+                  ...(part.overrun > 0
+                    ? [
+                        [
+                          "Overrun",
+                          `${amount(part.overrun)} (a closed-out job's leftovers)`,
+                        ] as const,
+                      ]
+                    : []),
                   ...(showCosts ? [["Sheet cost", money(part.sheetCost)] as const] : []),
                   ["Added", dateTime(part.createdAt)],
                 ]}

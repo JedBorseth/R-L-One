@@ -2,9 +2,9 @@ import type {
   CustomerSummary,
   QuoteSummary,
   SalesOrderSummary,
-  StockPartKind,
+  StockCategory,
 } from "@rl-one/domain";
-import { kindLabels, levelLabels, type StockLevel } from "@/components/stock/model";
+import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
 import { type CsvColumn, yesNo } from "@/lib/csv";
 import { label } from "@/lib/format";
 
@@ -101,7 +101,7 @@ export const quoteCsvColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
 interface StockListRow {
   readonly partNo: string;
   readonly description: string;
-  readonly kind: StockPartKind;
+  readonly category: StockCategory;
   readonly grade: string | null;
   readonly customerCode: string;
   readonly customerName: string | null;
@@ -118,7 +118,7 @@ interface StockListRow {
 export const stockCsvColumns: ReadonlyArray<CsvColumn<StockListRow>> = [
   { header: "Part", value: (r) => r.partNo },
   { header: "Description", value: (r) => r.description },
-  { header: "Kind", value: (r) => kindLabels[r.kind] },
+  { header: "Type", value: (r) => categoryLabels[r.category] },
   { header: "Grade or unit", value: (r) => r.grade },
   { header: "Customer code", value: (r) => r.customerCode },
   { header: "Customer", value: (r) => r.customerName },

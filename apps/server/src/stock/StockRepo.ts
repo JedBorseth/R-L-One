@@ -33,6 +33,7 @@ import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { OVERRUN_PALLET, PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
 export interface ListPartsInput {
@@ -59,6 +60,8 @@ export interface CreatePartInput {
   readonly lbPerMsf?: number;
   readonly unitCode?: string;
   readonly isStockBoard?: boolean;
+  /** Board parts: reusable offcuts (trim), never a stock sheet. */
+  readonly isTrim?: boolean;
   readonly sheetCost?: number;
   readonly minStock?: number;
   readonly reorderLevel?: number;
@@ -260,7 +263,11 @@ export class StockRepo extends Context.Service<
         LEFT JOIN materials m ON m.id = p.material_id
         CROSS JOIN LATERAL (
           SELECT coalesce(sum(pl.quantity), 0) AS physical,
-                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0) AS allocated
+                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0) AS allocated,
+                 coalesce(sum(pl.quantity) FILTER (WHERE ${sql.literal(OVERRUN_PALLET)}), 0) AS overrun,
+                 coalesce(sum(pl.quantity) FILTER (
+                   WHERE pl.works_order_no IS NOT NULL AND ${sql.literal(OVERRUN_PALLET)}), 0
+                 ) AS overrun_allocated
           FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
         ) s
         CROSS JOIN LATERAL (
@@ -277,10 +284,12 @@ export class StockRepo extends Context.Service<
                round(p.deckle_16ths::numeric * p.chop_16ths / 256 / 144, 4)::float8 AS "sheetFt2",
                p.roll_width_in::float8 AS "rollWidthIn", p.lb_per_msf::float8 AS "lbPerMsf",
                p.unit_code AS "unitCode", p.is_stock_board AS "isStockBoard",
+               p.is_trim AS "isTrim", ${sql.literal(PART_CATEGORY)} AS category,
                p.sheet_cost::float8 AS "sheetCost", p.min_stock::float8 AS "minStock",
                p.reorder_level::float8 AS "reorderLevel", p.active, p.created_at AS "createdAt",
                s.physical::float8 AS physical, s.allocated::float8 AS allocated,
-               (s.physical - s.allocated)::float8 AS free, o.on_order::float8 AS "onOrder"
+               (s.physical - s.allocated)::float8 AS free, o.on_order::float8 AS "onOrder",
+               s.overrun::float8 AS overrun, s.overrun_allocated::float8 AS "overrunAllocated"
         ${partFrom}
       `;
       const palletSelect = sql`
@@ -289,7 +298,8 @@ export class StockRepo extends Context.Service<
                p.kind AS "partKind", pl.location_code AS "locationCode",
                pl.warehouse_code AS "warehouseCode", pl.pallet_type_code AS "palletTypeCode",
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
-               pl.works_order_no AS "worksOrderNo", pl.source_grn_line_id AS "sourceGrnLineId",
+               pl.works_order_no AS "worksOrderNo", ${sql.literal(OVERRUN_PALLET)} AS overrun,
+               pl.source_grn_line_id AS "sourceGrnLineId",
                pl.created_at AS "createdAt", pl.closed_at AS "closedAt"
         FROM pallets pl JOIN parts p ON p.id = pl.part_id
         LEFT JOIN spec_versions pv ON pv.id = p.spec_version_id
@@ -392,6 +402,12 @@ export class StockRepo extends Context.Service<
           });
         }
         yield* references.check("unitCode", "unit", input.unitCode);
+        const isTrim = input.isTrim === true;
+        if (isTrim && (input.kind !== "board" || input.isStockBoard === true)) {
+          return yield* new ValidationFailed({
+            message: "Trim is board offcuts: a board part that is not a stock sheet",
+          });
+        }
         let partNo = input.partNo?.trim() ?? "";
         let description = input.description;
         if (input.kind === "board") {
@@ -407,11 +423,13 @@ export class StockRepo extends Context.Service<
             return yield* new NotFound({ entity: "Material", key: String(input.materialId) });
           }
           if (partNo === "") {
-            // One board part for a grade and size, whatever its number's form.
+            // One board part for a grade and size, whatever its number's form, and one trim
+            // part: offcuts of a size are kept apart from full sheets of it.
             const [same] = yield* sql`
               SELECT id, part_no AS "partNo" FROM parts
               WHERE kind = 'board' AND material_id = ${input.materialId}
                 AND deckle_16ths = ${input.deckle16ths} AND chop_16ths = ${input.chop16ths}
+                AND is_trim = ${isTrim}
               LIMIT 1
             `.pipe(Effect.flatMap(decodePartNoRows), Effect.orDie);
             if (same) return yield* new AlreadyExists({ entity: "Part", key: same.partNo });
@@ -420,8 +438,9 @@ export class StockRepo extends Context.Service<
               input.deckle16ths,
               input.chop16ths,
             );
+            if (isTrim) partNo = `TRIM ${partNo}`;
           }
-          description ??= `${material.grade}-${inches(input.deckle16ths)} x${inches(input.chop16ths)}`;
+          description ??= `${isTrim ? "Trim " : ""}${material.grade}-${inches(input.deckle16ths)} x${inches(input.chop16ths)}`;
         } else if (input.kind === "roll") {
           const grade = input.grade?.trim() ?? "";
           if (grade === "" || input.rollWidthIn === undefined || input.lbPerMsf === undefined) {
@@ -475,7 +494,9 @@ export class StockRepo extends Context.Service<
             roll_width_in: input.kind === "roll" ? (input.rollWidthIn ?? null) : null,
             lb_per_msf: input.kind === "roll" ? (input.lbPerMsf ?? null) : null,
             unit_code: input.unitCode ?? (input.kind === "roll" ? "LB" : "EAC"),
-            is_stock_board: input.isStockBoard ?? (input.kind === "board" || input.kind === "roll"),
+            is_stock_board:
+              !isTrim && (input.isStockBoard ?? (input.kind === "board" || input.kind === "roll")),
+            is_trim: isTrim,
             sheet_cost: input.sheetCost ?? 0,
             min_stock: input.minStock ?? 0,
             reorder_level: input.reorderLevel ?? 0,
@@ -504,7 +525,14 @@ export class StockRepo extends Context.Service<
         }
         if (input.description !== undefined) patch.description = input.description;
         if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
-        if (input.isStockBoard !== undefined) patch.is_stock_board = input.isStockBoard;
+        if (input.isStockBoard !== undefined) {
+          if (input.isStockBoard && part.isTrim) {
+            return yield* new ValidationFailed({
+              message: `${part.partNo} is trim (offcuts), not a stock sheet`,
+            });
+          }
+          patch.is_stock_board = input.isStockBoard;
+        }
         if (input.sheetCost !== undefined) patch.sheet_cost = input.sheetCost;
         if (input.minStock !== undefined) patch.min_stock = input.minStock;
         if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
@@ -866,6 +894,7 @@ export class StockRepo extends Context.Service<
         ];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
                  p.customer_code AS "customerCode", p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
@@ -900,6 +929,7 @@ export class StockRepo extends Context.Service<
         ];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 ${sql.literal(PART_CATEGORY)} AS category,
                  coalesce(nullif(p.description, ''), v.description, '') AS description,
                  p.customer_code AS "customerCode", p.unit_code AS "unitCode",
                  pl.location_code AS "locationCode", count(*)::int AS pallets,

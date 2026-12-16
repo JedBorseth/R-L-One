@@ -157,7 +157,7 @@ function BoardStockPage() {
           onChange={(reorder) => setSearch({ reorder: reorder || undefined })}
         />
         <CheckboxFilter
-          label="Include job board"
+          label="Include custom sheets"
           checked={search.job ?? false}
           onChange={(job) => setSearch({ job: job || undefined })}
         />
@@ -477,7 +477,7 @@ function BoardStockLoaded({
                           <span className="text-muted-foreground"> · {l.fluteCode} flute</span>
                         )}
                         {!l.isStockBoard && (
-                          <span className="text-muted-foreground"> · job board</span>
+                          <span className="text-muted-foreground"> · custom sheet</span>
                         )}
                         {!l.active && <span className="text-muted-foreground"> · inactive</span>}
                       </td>

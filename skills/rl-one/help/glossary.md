@@ -73,6 +73,7 @@ People who used OrderlineBOX may use its words. RL One says:
   stop blocks orders and despatches.
 - **Crew**: the operators on a machine for the week, or on a hand-work job.
 - **CRM task**: a follow-up for someone to do by a date.
+- **Custom sheets** (job board, mill board): board bought for one job at the item's sheet size.
 - **Customer / prospect**: an account that has ordered, or one being quoted that hasn't yet.
 - **Customer location**: a customer's own site where RL keeps that customer's stock.
 - **Customer PO**: the customer's purchase order number, shown before our order number.
@@ -103,7 +104,7 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Item letters**: the letters that start a customer's item and quote numbers.
 - **Item status**: Pending, Unapproved, Approved, Live, Dead.
 - **Job** (works order): one run of one item for an order line or for stock.
-- **Job board / mill board**: board bought for one job at the item's sheet size.
+- **Job board / mill board**: see **Custom sheets**.
 - **Job sheet / docket**: the printed sheet the floor works from.
 - **Lead time**: days added to today to propose a due date.
 - **Live updates**: screens refresh by themselves when anyone changes something.
@@ -124,6 +125,8 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Outstanding**: ordered but not yet despatched.
 - **Outwork**: a step a supplier does for us, on a purchase order.
 - **Over/under**: how far over the ordered quantity a line may ship.
+- **Overrun**: finished goods a job made beyond its order, sent to stock when the job is closed
+  out; a tab of its own on Stock.
 - **Pallet**: the unit of stock.
 - **Part shipment**: shipping less than a line owes; the rest stays outstanding.
 - **Pick list / drop list**: a trip's loading list and its stops list.
@@ -162,6 +165,7 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Supplier quote request**: asking a supplier to price an item.
 - **Timer**: the clock on the shop floor tablet; stopping it makes a booking.
 - **Top-up**: a proposal for the rest of a job's board.
+- **Trim**: offcuts of board big enough to use again, kept in stock by size.
 - **Trip**: one run of a truck with a driver and stops: Planned, Out, Done.
 - **Valuation**: stock value at each pallet's own cost, as at any date.
 - **Version**: an item's or quote's numbered revision (`ZZ1001.1`).

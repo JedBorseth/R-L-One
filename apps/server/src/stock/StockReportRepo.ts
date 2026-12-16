@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { nextDueOn } from "../sales/deliveries.ts";
+import { PART_CATEGORY } from "./categories.ts";
 import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
 export interface MaterialStockListInput extends PartRangeInput {
@@ -111,7 +112,7 @@ export class StockReportRepo extends Context.Service<
           sql`p.active`,
           sql`p.kind <> 'finished'`,
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
-          ...(input.stockBoardOnly ? [sql`p.is_stock_board`] : []),
+          ...(input.stockBoardOnly ? [sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`] : []),
           ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
           ...(input.search
             ? [
@@ -125,7 +126,8 @@ export class StockReportRepo extends Context.Service<
               : []),
         ];
         return yield* sql`
-          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 ${sql.literal(PART_CATEGORY)} AS category, p.description,
                  coalesce(m.grade, p.roll_grade) AS grade, p.unit_code AS "unitCode",
                  p.is_stock_board AS "isStockBoard", s.physical::float8 AS physical,
                  s.allocated::float8 AS allocated, (s.physical - s.allocated)::float8 AS free,
@@ -149,8 +151,8 @@ export class StockReportRepo extends Context.Service<
         const where = [
           sql`p.kind <> 'finished'`,
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
-          ...(include === "stock" ? [sql`p.is_stock_board`] : []),
-          ...(include === "bespoke" ? [sql`NOT p.is_stock_board`] : []),
+          ...(include === "stock" ? [sql`${sql.literal(PART_CATEGORY)} = 'stockSheets'`] : []),
+          ...(include === "bespoke" ? [sql`${sql.literal(PART_CATEGORY)} = 'customSheets'`] : []),
           ...partRangeWhere(sql, { partFrom: input.partFrom, partTo: input.partTo }),
         ];
         const pallets = input.detailed

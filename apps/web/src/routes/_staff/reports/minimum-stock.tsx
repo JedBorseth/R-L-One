@@ -17,6 +17,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { categoryLabels } from "@/components/stock/model";
 import { Badge } from "@/components/ui/badge";
 import { label } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -50,7 +51,7 @@ const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
     value: (l) => l.partNo,
     cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
   },
-  { header: "Kind", value: (l) => label(l.kind) },
+  { header: "Type", value: (l) => categoryLabels[l.category] },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
   {
     header: "Customer",

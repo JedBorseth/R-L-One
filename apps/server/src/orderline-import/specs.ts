@@ -89,7 +89,8 @@ export const loadSpecIds = (run: Run) =>
       run.ids.parts.set(r.key, r.id);
     for (const r of yield* sql`
       SELECT m.grade || '|' || p.deckle_16ths || '|' || p.chop_16ths AS key, p.id
-      FROM parts p JOIN materials m ON m.id = p.material_id WHERE p.kind = 'board'
+      FROM parts p JOIN materials m ON m.id = p.material_id
+      WHERE p.kind = 'board' AND NOT p.is_trim
     `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
       run.ids.boardParts.set(r.key, r.id);
   });

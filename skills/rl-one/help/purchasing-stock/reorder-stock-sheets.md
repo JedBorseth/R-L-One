@@ -23,8 +23,8 @@ Stock → **Board stock**. Needs `stock.view`. Raising POs needs `purchasing.edi
   **Available**, **Min**, **Re-order**, **Status** (Below min, Re-order, In stock).
 - **Available** = on hand less held for jobs, plus on order for stock. A size is **Below min**
   when available is under its minimum, and due a **Re-order** at or under its re-order level.
-- Filters: **Search** (grade or part), **Due a re-order only**, **Include job board** (adds
-  board bought for one job, which can't be ticked).
+- Filters: **Search** (grade or part), **Due a re-order only**, **Include custom sheets** (adds
+  board bought for one job, which can't be ticked). Trim is never listed: it is not bought.
 
 ## Re-order
 

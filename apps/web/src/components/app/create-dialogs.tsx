@@ -58,7 +58,7 @@ const PartFormDialog = lazy(() =>
   import("@/components/stock/part-form-dialog").then((m) => ({ default: m.PartFormDialog })),
 );
 const AdjustStockDialog = lazy(async () => {
-  const [{ AdjustStockDialog: Dialog }, { buildStockRows }] = await Promise.all([
+  const [{ AdjustStockDialog: Dialog }, { buildPartRows }] = await Promise.all([
     import("@/components/stock/adjust-stock-dialog"),
     import("@/components/stock/model"),
   ]);
@@ -67,7 +67,7 @@ const AdjustStockDialog = lazy(async () => {
       const result = useAtomValue(stockPartsAtom);
       const parts = AsyncResult.isSuccess(result) ? result.value : undefined;
       const rows = useMemo(
-        () => (parts ? buildStockRows(parts, undefined, undefined) : []),
+        () => (parts ? buildPartRows(parts, undefined, undefined) : []),
         [parts],
       );
       return <Dialog open={open} onOpenChange={onOpenChange} rows={rows} part={null} />;
