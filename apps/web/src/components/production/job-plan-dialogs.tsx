@@ -1,6 +1,8 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { IsoDate, WorksOrder } from "@rl-one/domain";
+import type { BoardOnOrder, CancelLineBoardPo, IsoDate, WorksOrder } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
@@ -15,8 +17,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatDate, todayIso } from "@/lib/format";
+import { useAccess } from "@/lib/access";
+import { formatDate, formatInteger, todayIso } from "@/lib/format";
 import { cancelWorksOrderAtom, productionKey, replanWorksOrderAtom } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
+import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
 /** Re-planning a job's dates and cancelling it from the job's page (OrderlineBOX `PCKt024`). */
@@ -153,7 +158,11 @@ function ReplanForm({ job, onDone }: { readonly job: WorksOrder; readonly onDone
   );
 }
 
-/** "Cancel job": takes a job nobody has worked on off production and planning. */
+/**
+ * "Cancel job": takes a job nobody has worked on off production and planning. Board held for
+ * it goes back to free stock. Board still on order for it is shown once the server names it
+ * (`BoardOnOrder`), to cancel with the job or to keep as free stock.
+ */
 export function CancelJobDialog({
   job,
   open,
@@ -164,27 +173,45 @@ export function CancelJobDialog({
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const cancel = useAtomSet(cancelWorksOrderAtom, { mode: "promiseExit" });
+  const mayCancelBoard = useAccess().can("purchasing.edit");
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [onOrder, setOnOrder] = useState<BoardOnOrder | null>(null);
 
-  const onConfirm = async () => {
+  const onConfirm = async (boardPo?: CancelLineBoardPo) => {
     setBusy(true);
     setServerError(null);
-    const exit = await cancel({ payload: { woNo: job.woNo }, reactivityKeys: [productionKey] });
+    const exit = await cancel({
+      payload: { woNo: job.woNo, ...(boardPo === undefined ? {} : { boardPo }) },
+      reactivityKeys: [productionKey, purchasingKey, stockKey],
+    });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Job ${job.woNo} cancelled`);
+      toast.success(`Job ${job.woNo} cancelled`, {
+        description:
+          boardPo === "cancel"
+            ? "Its board on order was cancelled where nothing had come in."
+            : boardPo === "keep"
+              ? "Its board on order will come in as free stock."
+              : undefined,
+      });
+      setOnOrder(null);
       onOpenChange(false);
-    } else {
-      setServerError(describeFailure(exit));
+      return;
     }
+    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    if (error?._tag === "BoardOnOrder") setOnOrder(error);
+    else setServerError(describeFailure(exit));
   };
+
+  const cancellable = onOrder?.lines.filter((l) => l.receivedQty === 0 && l.printedOn === null);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setServerError(null);
+        setOnOrder(null);
         onOpenChange(next);
       }}
     >
@@ -198,16 +225,75 @@ export function CancelJobDialog({
         <p className="text-sm">
           The job comes off production and the planning board, and can't be reopened. Nothing has
           been booked, issued or received on it.
+          {job.heldBoardQty > 0 && (
+            <> The board held for it ({formatInteger(job.heldBoardQty)}) goes back to free stock.</>
+          )}
         </p>
+        {onOrder && (
+          <div
+            role="alert"
+            className="bg-muted/40 grid gap-1.5 rounded-lg border px-4 py-3 text-sm"
+          >
+            <div className="font-medium">Board is on order for this job</div>
+            <ul className="grid gap-1">
+              {onOrder.lines.map((l) => (
+                <li key={`${l.poNo}/${l.lineNo}`}>
+                  PO {l.poNo} line {l.lineNo}: {formatInteger(l.quantity)} sheets
+                  {l.receivedQty > 0 ? (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {formatInteger(l.receivedQty)} received, so the rest comes in as free stock
+                    </span>
+                  ) : l.printedOn !== null ? (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · printed {formatDate(l.printedOn)} and locked, so it comes in as free stock
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {cancellable && cancellable.length > 0 && !mayCancelBoard && (
+              <p className="text-muted-foreground text-xs">
+                Cancelling board on a PO needs purchasing permission. Keep it as free stock, or ask
+                purchasing to cancel it first.
+              </p>
+            )}
+          </div>
+        )}
         <ServerError message={serverError} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Keep job
           </Button>
-          <Button type="button" variant="destructive" onClick={onConfirm} disabled={busy}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            Cancel job
-          </Button>
+          {onOrder ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onConfirm("keep")}
+                disabled={busy}
+              >
+                Cancel job, keep board
+              </Button>
+              {mayCancelBoard && cancellable && cancellable.length > 0 && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => onConfirm("cancel")}
+                  disabled={busy}
+                >
+                  {busy && <Loader2Icon className="animate-spin" />}
+                  Cancel job and board
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button type="button" variant="destructive" onClick={() => onConfirm()} disabled={busy}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              Cancel job
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

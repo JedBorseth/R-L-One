@@ -3,11 +3,13 @@ import {
   type AmendPriceOption,
   type BelowMinimumOrderValue,
   type CurrentUser,
+  type Forbidden,
   InvalidState,
   type IsoDate,
   NotFound,
   OrderLineAmendmentPreview,
   type PreviewOrderLineAmendmentInput,
+  type PurchaseLineChange,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -20,6 +22,7 @@ import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
 import { type KitChangeRecord, KitJobs } from "../production/KitJobs.ts";
 import { followSalesLineQuantity } from "../purchasing/backToBackQuantity.ts";
 import { actorId } from "../shared/Actor.ts";
+import { changeLinkedLines, linkedPurchaseLines, previewLines } from "./linkedPurchases.ts";
 import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
 const LineRow = Schema.Struct({
@@ -65,6 +68,11 @@ interface Options {
    * refusing the change.
    */
   readonly lenient?: boolean | undefined;
+  /**
+   * PO lines bought for the line to change with it; left out, a back-to-back line follows the
+   * quantity where it can (`followSalesLineQuantity`).
+   */
+  readonly purchaseLines?: ReadonlyArray<PurchaseLineChange> | undefined;
 }
 
 /** What re-pricing the line gives, or why nothing prices it. */
@@ -101,7 +109,7 @@ export class OrderLineAmendments extends Context.Service<
       input: AmendOrderLineInput,
     ) => Effect.Effect<
       number,
-      NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      Forbidden | NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
       CurrentUser
     >;
     /** Amends the line inside the caller's transaction. */
@@ -110,7 +118,7 @@ export class OrderLineAmendments extends Context.Service<
       options: Options,
     ) => Effect.Effect<
       void,
-      NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      Forbidden | NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
       CurrentUser
     >;
   }
@@ -232,6 +240,11 @@ export class OrderLineAmendments extends Context.Service<
                   job.quantityCanChange && quantity !== line.quantity ? quantity : undefined,
                 dueOn: job.dueCanMove && dueOn !== line.dueOn ? dueOn : undefined,
               });
+        const purchases = yield* linkedPurchaseLines(sql, {
+          lineId: line.id,
+          woNo: job?.woNo ?? null,
+          lock: false,
+        });
         return new OrderLineAmendmentPreview({
           lineId: line.id,
           quantity,
@@ -265,6 +278,17 @@ export class OrderLineAmendments extends Context.Service<
             ...(kit?.notes ?? []),
           ],
           kitChanges: kit?.changes ?? [],
+          purchaseLines: previewLines(purchases, {
+            from: line.quantity,
+            to: quantity,
+            job:
+              job === undefined
+                ? null
+                : {
+                    quantity: job.quantity,
+                    canFollow: job.quantityCanChange && !kit?.blocked,
+                  },
+          }),
         });
       });
 
@@ -399,8 +423,16 @@ export class OrderLineAmendments extends Context.Service<
               ${Object.keys(priceColumns).length > 0 ? sql`, ${sql.update(priceColumns)}` : sql``}
           WHERE id = ${line.id}
         `.pipe(Effect.orDie);
-        // A back-to-back PO line follows the quantity it was bought for.
-        if (quantityChanged) {
+        // PO lines bought for the line change with it as the caller confirmed; left unsaid, a
+        // back-to-back line follows the quantity it was bought for where it can.
+        if (options.purchaseLines !== undefined) {
+          const linked = yield* linkedPurchaseLines(sql, {
+            lineId: line.id,
+            woNo: job?.woNo ?? null,
+            lock: true,
+          });
+          yield* changeLinkedLines(sql, linked, options.purchaseLines);
+        } else if (quantityChanged) {
           yield* followSalesLineQuantity(sql, {
             salesOrderLineId: line.id,
             from: line.quantity,

@@ -488,6 +488,8 @@ export class KitRepo extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
                  w.quantity::float8 AS quantity,
+                 coalesce(v.pallet_qty, 0)::float8 AS "palletQty",
+                 v.pallet_type_code AS "palletTypeCode",
                  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
                    AS "assembledQty",
                  0::float8 AS "readyQty",

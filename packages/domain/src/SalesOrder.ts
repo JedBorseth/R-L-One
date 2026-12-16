@@ -96,8 +96,10 @@ export const OrderLineFlagsInput = {
 };
 
 /**
- * Cancelling an order line whose job has board still to come on a board PO
- * (`cancelOrderLine` without `boardPo`): say whether to cancel that board or keep it.
+ * Cancelling an order line, or a job, whose job has board still to come on a board PO
+ * (`cancelOrderLine` or `cancelWorksOrder` without `boardPo`): say whether to cancel that
+ * board or keep it. `printedOn` is set on a line whose PO was printed and is locked: it is
+ * kept, not cancelled.
  */
 export class BoardOnOrder extends Schema.TaggedError<BoardOnOrder>()("BoardOnOrder", {
   worksOrderNo: Schema.Int,
@@ -107,19 +109,63 @@ export class BoardOnOrder extends Schema.TaggedError<BoardOnOrder>()("BoardOnOrd
       lineNo: Schema.Int,
       quantity: Schema.Number,
       receivedQty: Schema.Number,
+      printedOn: Schema.NullOr(IsoDate),
     }),
   ),
   message: Schema.String,
 }) {}
 
 /**
- * What cancelling an order line does to board on order for its job: `cancel` cancels the
- * board PO lines nothing has been received on (needs `purchasing.edit`), `keep` leaves them
- * to come in as free stock. Either way a line part received is unlinked from the job, and
- * board already received for the job is freed.
+ * What cancelling an order line or a job does to board on order for the job: `cancel` cancels
+ * the board PO lines nothing has been received on (needs `purchasing.edit`), `keep` leaves them
+ * to come in as free stock. Either way a line part received, or on a PO printed and locked, is
+ * unlinked from the job, and board already received for the job is freed.
  */
 export const CancelLineBoardPo = Schema.Literals(["cancel", "keep"]);
 export type CancelLineBoardPo = typeof CancelLineBoardPo.Type;
+
+/**
+ * Cancelling an order line whose item is bought in on a back-to-back PO: `cancel` cancels the
+ * PO lines with it (needs `purchasing.edit`). Without it, or when a PO line has had goods
+ * received or its PO is printed and locked, the order line is not cancelled.
+ */
+export const CancelLineBoughtInPo = Schema.Literal("cancel");
+export type CancelLineBoughtInPo = typeof CancelLineBoughtInPo.Type;
+
+/**
+ * A PO line bought for an order line: its item bought in whole (`bought_in`, a back-to-back
+ * PO), or its job's board (`board`, a board PO raised for the job). Amending the order line can
+ * change it, and cancelling the line can cancel it, in the same action
+ * (`AmendOrderLineInput.purchaseLines`, `cancelOrderLine`'s `boughtInPo` and `boardPo`).
+ */
+export class LinkedPurchaseLine extends Schema.Class<LinkedPurchaseLine>("LinkedPurchaseLine")({
+  id: RowId,
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  kind: Schema.Literals(["bought_in", "board"]),
+  supplierName: Schema.String,
+  quantity: Schema.Number,
+  receivedQty: Schema.Number,
+  unitCode: Schema.String,
+  /** The PO was printed on this day and is locked until it is unlocked. */
+  printedOn: Schema.NullOr(IsoDate),
+  /**
+   * Why the line can be neither changed nor cancelled with the order line (goods received on
+   * it, or its PO locked); null when it can.
+   */
+  locked: Schema.NullOr(Schema.String),
+  /**
+   * What the previewed quantity makes it: the new order quantity for a bought-in line ordered
+   * in the order line's terms, the board scaled with the job's quantity for a board line. Null
+   * when it is locked or nothing works it out (`note` says why).
+   */
+  proposedQuantity: Schema.NullOr(Schema.Number),
+  note: Schema.String,
+}) {}
+
+/** A PO line to change with an order line's amendment: its new quantity. */
+export const PurchaseLineChange = Schema.Struct({ id: RowId, quantity: Positive });
+export type PurchaseLineChange = typeof PurchaseLineChange.Type;
 
 // ---------------------------------------------------------------------------------------
 // Outputs
@@ -330,6 +376,8 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   jobNotes: Schema.Array(Schema.String),
   /** A kit line: what its components would do if the job's quantity and due date followed. */
   kitChanges: Schema.Array(KitComponentChange),
+  /** PO lines bought for the line or its job's board, still to come. */
+  purchaseLines: Schema.Array(LinkedPurchaseLine),
 }) {}
 
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
@@ -602,6 +650,14 @@ export const AmendOrderLineInput = Schema.Struct({
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
+  /**
+   * PO lines bought for the line (`OrderLineAmendmentPreview.purchaseLines`) to change with it,
+   * in the same transaction; any other is left as it is. Changing one needs `purchasing.edit`
+   * (`Forbidden`); one with goods received or on a locked PO is refused (`InvalidState`).
+   * Left out, a back-to-back line ordered in the line's terms follows a new quantity when
+   * nothing has been received on it and its PO is not locked, as OrderlineBOX does.
+   */
+  purchaseLines: Schema.optionalKey(Schema.Array(PurchaseLineChange)),
 });
 export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
 
@@ -702,11 +758,16 @@ export class SalesOrderRpcs extends RpcGroup.make(
   }),
   /**
    * Cancels an open line and its unstarted job. Board still to come for the job is refused
-   * with `BoardOnOrder` unless `boardPo` says what to do with it; `cancel` needs
-   * `purchasing.edit` (`Forbidden`).
+   * with `BoardOnOrder` unless `boardPo` says what to do with it; an item bought in on a
+   * back-to-back PO is refused (`InvalidState`) unless `boughtInPo` cancels its PO lines too.
+   * Either `cancel` needs `purchasing.edit` (`Forbidden`).
    */
   Rpc.make("cancelOrderLine", {
-    payload: { lineId: RowId, boardPo: Schema.optionalKey(CancelLineBoardPo) },
+    payload: {
+      lineId: RowId,
+      boardPo: Schema.optionalKey(CancelLineBoardPo),
+      boughtInPo: Schema.optionalKey(CancelLineBoughtInPo),
+    },
     success: SalesOrderLine,
     error: Schema.Union([Forbidden, NotFound, InvalidState, BoardOnOrder]),
   }),

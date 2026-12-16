@@ -2,10 +2,13 @@ import {
   type AddJobOperationInput,
   AlreadyExists,
   type ApplyPlanMovesInput,
+  type BoardOnOrder,
+  type CancelLineBoardPo,
   type CompleteOperationInput,
   type CompleteWorksOrderInput,
   type CreateStockWorksOrderInput,
   type CurrentUser,
+  type Forbidden,
   InvalidState,
   type IsoDate,
   JobLeftover,
@@ -53,6 +56,7 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
@@ -422,7 +426,14 @@ export class WorksOrderRepo extends Context.Service<
       input: CompleteWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly reopen: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
-    readonly cancel: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
+    /**
+     * Cancels a job nothing was done on, freeing its board; board still on order for it is
+     * refused with `BoardOnOrder` unless `boardPo` says what to do with it (`settleJobBoard`).
+     */
+    readonly cancel: (
+      woNo: number,
+      boardPo?: CancelLineBoardPo,
+    ) => Effect.Effect<WorksOrder, NotFound | InvalidState | BoardOnOrder | Forbidden, CurrentUser>;
     /** The plan after some moves, none of them saved. */
     readonly whatIf: (
       input: PlanWhatIfInput,
@@ -1606,7 +1617,10 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(get(woNo));
       });
 
-      const cancel = Effect.fn("WorksOrderRepo.cancel")(function* (woNo: number) {
+      const cancel = Effect.fn("WorksOrderRepo.cancel")(function* (
+        woNo: number,
+        boardPo?: CancelLineBoardPo,
+      ) {
         yield* Effect.gen(function* () {
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") return;
@@ -1635,6 +1649,12 @@ export class WorksOrderRepo extends Context.Service<
               message: `the job is with a supplier on PO ${outwork.join(", ")}: cancel its line on the PO first`,
             });
           }
+          // Board held for the job goes back to free stock; board on order is cancelled or kept.
+          yield* settleJobBoard(sql, ledger, {
+            woNo,
+            boardPo,
+            reference: `WO ${woNo} cancelled`,
+          });
           yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`;
         }).pipe(
           sql.withTransaction,

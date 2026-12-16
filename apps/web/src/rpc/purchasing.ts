@@ -182,11 +182,3 @@ export const jobsWithoutBoardAtom = RlOneClient.query(
   {},
   { reactivityKeys: [purchasingKey] },
 );
-
-/** A job's board PO lines still to come, to change with its order line. */
-export const jobBoardLinesAtom = (worksOrderNo: number) =>
-  RlOneClient.query(
-    "listPurchaseOrderLines",
-    { worksOrderNo, type: "board", outstandingOnly: true, limit: 50 },
-    { reactivityKeys: [purchasingKey] },
-  );

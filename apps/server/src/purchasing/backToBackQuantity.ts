@@ -3,10 +3,11 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
  * A sales line's new quantity flows to its back-to-back PO line (OrderlineBOX copies the order
- * quantity to the PO): every open or part-received back-to-back line bought for it that still
- * orders the sales line's old quantity, and that the new quantity keeps open, takes the new
- * one. A line ordered in other terms (a LOT, a pack size) or already received past the new
- * quantity is left for the buyer. Joins the caller's transaction.
+ * quantity to the PO) when the caller did not say which PO lines to change: every open
+ * back-to-back line bought for it that still orders the sales line's old quantity takes the new
+ * one, unless goods have been received on it or its PO was printed and is locked. A line
+ * ordered in other terms (a LOT, a pack size) is left for the buyer. Joins the caller's
+ * transaction.
  */
 export const followSalesLineQuantity = Effect.fn("Purchasing.followSalesLineQuantity")(function* (
   sql: SqlClient.SqlClient,
@@ -19,8 +20,8 @@ export const followSalesLineQuantity = Effect.fn("Purchasing.followSalesLineQuan
         FROM purchase_orders po
         WHERE po.po_no = pl.po_no AND po.type = 'back_to_back'
           AND pl.sales_order_line_id = ${input.salesOrderLineId}
-          AND pl.status IN ('open', 'part_received')
-          AND pl.quantity = ${input.from} AND pl.received_qty < ${input.to}
+          AND pl.status = 'open' AND pl.received_qty = 0 AND po.printed_at IS NULL
+          AND pl.quantity = ${input.from}
         RETURNING pl.po_no
       )
       UPDATE purchase_orders SET updated_at = now()
