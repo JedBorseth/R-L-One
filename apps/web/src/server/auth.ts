@@ -60,6 +60,8 @@ export interface SessionUser {
   readonly previewRole?: Role;
   /** The hours a `restricted` user may use RL One. */
   readonly accessHours?: { readonly from: string; readonly until: string };
+  /** Whether this is the production deploy, which leaves out what is only for building RL One. */
+  readonly production: boolean;
 }
 
 /**
@@ -77,6 +79,6 @@ export const sessionUserFor = async (headers: Headers): Promise<SessionUser | nu
     if (!session) return null;
     const { id, email, name } = session.user;
     const access = await lookUpAccess(pool, { id, email }, previewRoleFrom(headers));
-    return { id, email, name, ...access };
+    return { id, email, name, ...access, production: env.STAGE === "prod" };
   });
 };

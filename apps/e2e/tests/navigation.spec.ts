@@ -136,6 +136,26 @@ test("the Setup group opens to show its screens", async ({ page }) => {
   await expect(page).toHaveURL(/\/setup\/codes$/);
 });
 
+test("a sidebar group folds, keeps the open screen in view and stays folded", async ({ page }) => {
+  await page.goto("/stock/pallets");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const stock = nav.getByRole("button", { name: "Stock", exact: true });
+  const stocktakes = nav.getByRole("link", { name: "Stocktakes" });
+  await expect(stocktakes).toBeVisible();
+  // The sidebar is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if ((await stock.getAttribute("aria-expanded")) !== "false") await stock.click();
+    await expect(stock).toHaveAttribute("aria-expanded", "false", { timeout: 1000 });
+  }).toPass();
+  await expect(stocktakes).toBeHidden();
+  await expect(nav.getByRole("link", { name: "Pallets" })).toBeVisible();
+
+  await page.reload();
+  await expect(nav.getByRole("link", { name: "Suppliers" })).toBeVisible();
+  await expect(stock).toHaveAttribute("aria-expanded", "false");
+  await expect(stocktakes).toBeHidden();
+});
+
 test("navigates immediately to skeletons without waiting on auth or RPCs", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();

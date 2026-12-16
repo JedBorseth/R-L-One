@@ -1,4 +1,4 @@
-import { createFileRoute, Link, type LinkProps } from "@tanstack/react-router";
+import { createFileRoute, Link, type LinkProps, redirect } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
@@ -53,6 +53,10 @@ const progressSearch = searchParams({
 
 export const Route = createFileRoute("/_staff/progress")({
   validateSearch: progressSearch,
+  // Not for staff using RL One: production has no link to it, and an old one goes home.
+  beforeLoad: ({ context }) => {
+    if (context.user.production) throw redirect({ to: "/" });
+  },
   component: ProgressPage,
 });
 
