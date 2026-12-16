@@ -215,6 +215,10 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   description: Schema.String,
   /** Kits on the job. */
   quantity: Schema.Number,
+  /** Kits on a full pallet, from the kit's spec; 0 when it gives none. */
+  palletQty: Schema.Number,
+  /** The pallet the spec packs the kits on, if it names one. */
+  palletTypeCode: Schema.NullOr(Code),
   /** Kits assembled into stock. */
   assembledQty: Schema.Number,
   /** Kits that can be assembled now from the components on hand. */
@@ -240,7 +244,10 @@ export const AssembleKitsInput = Schema.Struct({
    * not booked (P10): labour is costed from the route.
    */
   crewSize: PositiveInt,
-  /** How the kits are palletised (sum = quantity). Default one pallet. */
+  /**
+   * What goes on each pallet (sum = quantity), as staff entered it: by default full pallets of
+   * the spec's pallet quantity and a part pallet for the rest. Default one pallet.
+   */
   pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
   assembledAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),

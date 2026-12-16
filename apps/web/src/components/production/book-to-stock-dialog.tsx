@@ -3,13 +3,7 @@ import type { WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  AlertCircleIcon,
-  PackageCheckIcon,
-  PlusIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { AlertCircleIcon, PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
@@ -38,31 +32,8 @@ import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { bookToStockAtom, productionKey } from "@/rpc/production";
 import { locationCodesAtom } from "@/rpc/stock";
+import { PalletQuantities, usePalletSplit } from "./pallet-quantities";
 import { describeFailure } from "./status";
-
-/** At most this many pallets in one booking. */
-const MAX_PALLETS = 200;
-
-/**
- * `quantity` as full pallets of `perPallet` and a part pallet for the rest; one pallet when the
- * spec gives no pallet quantity. 1,000 at 300 a pallet is 300, 300, 300 and 100.
- */
-export const palletsFor = (quantity: number, perPallet: number): ReadonlyArray<number> => {
-  if (quantity <= 0) return [];
-  if (perPallet <= 0) return [quantity];
-  const full = Math.min(Math.floor(quantity / perPallet), MAX_PALLETS);
-  const rest = Math.round((quantity - full * perPallet) * 100) / 100;
-  return [...Array.from({ length: full }, () => perPallet), ...(rest > 0 ? [rest] : [])];
-};
-
-/** Split `quantity` over `count` pallets as evenly as whole units allow (assembling kits). */
-export const splitPallets = (quantity: number, count: number) => {
-  const base = Math.floor(quantity / count);
-  const extra = quantity - base * count;
-  return Array.from({ length: count }, (_, i) => ({ quantity: base + (i < extra ? 1 : 0) })).filter(
-    (p) => p.quantity > 0,
-  );
-};
 
 /**
  * Why booking `quantity` more needs a reason: more than the job has made, or nothing made or
@@ -162,11 +133,6 @@ function BookToStockFields({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const waiting = Math.max(0, job.madeQty - job.bookedToStockQty);
   const [quantity, setQuantity] = useState(waiting > 0 ? String(waiting) : "");
-  const [pallets, setPallets] = useState<ReadonlyArray<string>>(() =>
-    palletsFor(waiting, job.palletQty).map(String),
-  );
-  // Pallets follow the quantity until someone types one of their own.
-  const [ownPallets, setOwnPallets] = useState(false);
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
   // Starts at the user's default location, else the default cost centre's; empty is the main
@@ -191,39 +157,27 @@ function BookToStockFields({
   useEffect(() => {
     if (ownQuantity || waiting <= 0) return;
     setQuantity(String(waiting));
-    if (!ownPallets) setPallets(palletsFor(waiting, job.palletQty).map(String));
   }, [waiting]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const qty = toNumber(quantity);
-  const palletQtys = pallets.map(toNumber);
-  const palletTotal = palletQtys.reduce((sum, q) => sum + q, 0);
+  // Pallets follow the quantity until someone types one of their own.
+  const split = usePalletSplit(qty, job.palletQty);
   const warning = stockWarning(job, qty);
-  const balanced = Math.abs(palletTotal - qty) < 0.005;
-  const ready =
-    qty > 0 &&
-    pallets.length > 0 &&
-    palletQtys.every((q) => q > 0) &&
-    balanced &&
-    (warning === null || reason.trim() !== "");
+  const ready = split.valid && (warning === null || reason.trim() !== "");
 
   const changeQuantity = (text: string) => {
     setOwnQuantity(true);
     setQuantity(text);
-    if (!ownPallets) setPallets(palletsFor(toNumber(text), job.palletQty).map(String));
-  };
-  const changePallet = (index: number, text: string) => {
-    setOwnPallets(true);
-    setPallets(pallets.map((p, i) => (i === index ? text : p)));
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!ready) {
       setError(
-        !balanced
-          ? `The pallets add up to ${formatInteger(palletTotal)}, not ${formatInteger(qty)}.`
+        !split.balanced
+          ? `The pallets add up to ${formatInteger(split.total)}, not ${formatInteger(qty)}.`
           : warning !== null && reason.trim() === ""
             ? "Say why this stock is going in."
             : "Enter the quantity and what is on each pallet.",
@@ -236,7 +190,7 @@ function BookToStockFields({
       payload: {
         woNo: job.woNo,
         quantity: qty,
-        pallets: palletQtys.map((q) => ({
+        pallets: split.quantities.map((q) => ({
           quantity: q,
           ...(job.palletTypeCode ? { palletTypeCode: job.palletTypeCode } : {}),
         })),
@@ -259,7 +213,7 @@ function BookToStockFields({
         search: { pallets: exit.value.palletIds.join(",") },
       });
     toast.success(`Booked ${formatInteger(qty)} to stock`, {
-      description: `Job ${job.woNo} · ${pallets.length} ${pallets.length === 1 ? "pallet" : "pallets"}`,
+      description: `Job ${job.woNo} · ${split.pallets.length} ${split.pallets.length === 1 ? "pallet" : "pallets"}`,
       ...(printLabels ? {} : { action: { label: "Print labels", onClick: toLabels } }),
     });
     onDone();
@@ -315,81 +269,7 @@ function BookToStockFields({
         />
       </Field>
 
-      <fieldset className="grid gap-2">
-        <legend className="mb-2 text-sm font-medium">What goes on each pallet</legend>
-        <ol className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-          {pallets.map((value, index) => (
-            // The position is the pallet's number on the receipt, so it is the key.
-            <li key={index} className="flex items-center gap-1">
-              <span className="text-muted-foreground w-5 text-right text-xs tabular">
-                {index + 1}
-              </span>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step="1"
-                aria-label={`Pallet ${index + 1}`}
-                className="h-8 tabular"
-                value={value}
-                onChange={(e) => changePallet(index, e.target.value)}
-              />
-              {pallets.length > 1 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-7 shrink-0"
-                  aria-label={`Remove pallet ${index + 1}`}
-                  onClick={() => {
-                    setOwnPallets(true);
-                    setPallets(pallets.filter((_, i) => i !== index));
-                  }}
-                >
-                  <XIcon />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pallets.length >= MAX_PALLETS}
-            onClick={() => {
-              setOwnPallets(true);
-              setPallets([...pallets, String(Math.max(0, qty - palletTotal) || "")]);
-            }}
-          >
-            <PlusIcon />
-            Add pallet
-          </Button>
-          {ownPallets && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setOwnPallets(false);
-                setPallets(palletsFor(qty, job.palletQty).map(String));
-              }}
-            >
-              {job.palletQty > 0 ? "Refill full pallets" : "One pallet"}
-            </Button>
-          )}
-          <span
-            className={cn(
-              "ml-auto text-xs tabular",
-              balanced ? "text-muted-foreground" : "text-critical-ink font-medium",
-            )}
-          >
-            {pallets.length} {pallets.length === 1 ? "pallet" : "pallets"} ·{" "}
-            {formatInteger(palletTotal)} of {formatInteger(qty)}
-          </span>
-        </div>
-      </fieldset>
+      <PalletQuantities split={split} />
 
       {warning !== null && (
         <div className="grid gap-2">

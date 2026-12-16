@@ -96,11 +96,14 @@ export class DeliveryRequirements extends Context.Service<
               if (target.callOffId === undefined || target.callOffId === null) {
                 if (movedLines.has(target.salesOrderLineId)) continue;
                 movedLines.add(target.salesOrderLineId);
-                yield* amendments.apply(target.salesOrderLineId, {
-                  dueOn: input.dueOn,
-                  lenient: true,
-                  note: "Rescheduled from delivery requirements",
-                });
+                yield* amendments
+                  .apply(target.salesOrderLineId, {
+                    dueOn: input.dueOn,
+                    lenient: true,
+                    note: "Rescheduled from delivery requirements",
+                  })
+                  // Only changing PO lines needs a permission, and a new date changes none.
+                  .pipe(Effect.catchTag("Forbidden", Effect.die));
               } else {
                 const callOff = callOffs.find((c) => c.id === target.callOffId);
                 if (callOff?.lineId !== target.salesOrderLineId) {

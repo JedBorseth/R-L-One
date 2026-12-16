@@ -13,6 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { releaseJobBoard } from "./jobBoard.ts";
 import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { HELD_PALLETS, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
@@ -680,6 +681,7 @@ export class KitJobs extends Context.Service<
               yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`.pipe(
                 Effect.orDie,
               );
+              yield* releaseJobBoard(sql, ledger, woNo, `WO ${woNo} cancelled with its kit`);
             } else {
               const resized = step.to !== step.from;
               yield* jobs.follow({
@@ -749,6 +751,8 @@ export class KitJobs extends Context.Service<
             yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${job.woNo}`.pipe(
               Effect.orDie,
             );
+            // Its board is freed, and board on order for it comes in as free stock.
+            yield* releaseJobBoard(sql, ledger, job.woNo, `WO ${job.woNo} cancelled with its kit`);
           }
         }
         // Stock held for the kit, or already made by its component jobs, is free stock again.

@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
-import { isMaterialLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
+import { OUTWORK_PO_NOS } from "./outworkSql.ts";
 
 const RouteOp = Schema.Struct({
   seq: Schema.Int,
@@ -31,7 +31,6 @@ const JobProgressRow = Schema.Struct({
   bookings: Schema.Int,
   receipts: Schema.Int,
   issues: Schema.Int,
-  boardPoNos: Schema.Array(Schema.Int),
   outworkPoNos: Schema.Array(Schema.Int),
 });
 const decodeProgress = Schema.decodeUnknownEffect(Schema.Array(JobProgressRow));
@@ -45,8 +44,6 @@ export interface JobProgress {
   readonly bookings: number;
   readonly receipts: number;
   readonly issues: number;
-  /** Open purchase orders raised against the job (its board). */
-  readonly boardPoNos: ReadonlyArray<number>;
   /** Purchase orders for steps done outside, or for the whole item. */
   readonly outworkPoNos: ReadonlyArray<number>;
   /** Open or in progress with nothing booked, received or issued: its quantity can change. */
@@ -173,15 +170,6 @@ export class JobFactory extends Context.Service<
                     WHERE o.wo_no = w.wo_no)::int AS bookings,
                    (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)::int AS receipts,
                    (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::int AS issues,
-                   coalesce((SELECT array_agg(DISTINCT pl.po_no ORDER BY pl.po_no)
-                             FROM purchase_order_lines pl
-                             WHERE pl.works_order_no = w.wo_no
-                               AND pl.status IN ('open', 'part_received')
-                               AND ${sql.literal(isMaterialLine("pl"))}
-                               -- A kit job's other POs are for its bought-in parts (KitJobs).
-                               AND NOT EXISTS (SELECT 1 FROM kit_job_components k
-                                               WHERE k.kit_wo_no = w.wo_no)), '{}')
-                     AS "boardPoNos",
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
             WHERE w.sales_order_line_id = ${lineId}
@@ -201,11 +189,6 @@ export class JobFactory extends Context.Service<
           ].filter(Boolean);
           notes.push(
             `Job ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
-          );
-        }
-        if (live && row.boardPoNos.length > 0) {
-          notes.push(
-            `Board was ordered for job ${row.woNo} on PO ${row.boardPoNos.join(", ")}: check the PO quantity.`,
           );
         }
         if (live && row.outworkPoNos.length > 0) {

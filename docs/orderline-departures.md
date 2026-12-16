@@ -937,6 +937,11 @@ unticks every operation. Board bought for the job stays allocated to it after it
   job; a job completed or closed out by hand stays complete.
 - Completing a job by hand, or closing it out, puts board still held for it (on pallets
   allocated to the job) back to free stock, so another job can use it.
+- Cancelling a job, on its own, with its order line, or as a kit's component job nobody
+  started, frees its board the same way. Board still on order for it is shown first: staff
+  cancel it (the lines nothing came in on, on POs not printed and locked; needs purchasing
+  permission) or keep it to come in as free stock. A kit's component jobs keep theirs as free
+  stock without asking, as their kit's bought-in parts already do.
 
 Why: a job completed by mistake before its board was issued could take no board, production or
 stock after, and nothing reopened it (seen on 2026-12-15). Auto-completion stays, as the owner
@@ -1980,10 +1985,17 @@ changes to the sales line's quantity carried to the PO line.
   goods receipt per PO, each carrying the delivery note number. A GRN belongs to one PO
   everywhere else in RL One (cancelling a receipt, the supplier's credit flags, costing), so
   keeping that rule is simpler than a receipt that spans orders.
-- **Only an unchanged PO line follows.** A sales-line quantity change flows to its back-to-back
-  PO line only while the PO line still has the old sales quantity and has not received more
-  than the new one. A PO line the buyer has changed (another unit, a different quantity) is left
-  for the buyer, so a sales change never undoes a deal agreed with the supplier.
+- **Staff confirm what changes on the PO.** Amending a back-to-back line's quantity shows its PO
+  line at the new quantity, ticked, and changes it in the same save; unticked, only the sales
+  line changes. Board on order for the line's job is offered the same way, scaled with the job.
+  Cancelling the line cancels its back-to-back PO line with it once confirmed. Changing or
+  cancelling a PO line needs purchasing permission. A PO line with goods received on it, or on
+  a PO printed and locked, is never changed from the sales side: the dialog says why, and a
+  cancel is refused while it stands. Where nothing is asked (a quantity edited without the
+  amend dialog), only an open PO line with nothing received, on an unlocked PO, still ordering
+  the old sales quantity follows. A PO line the buyer has changed (another unit, a different
+  quantity) is left for the buyer, so a sales change never undoes a deal agreed with the
+  supplier, and a printed PO never differs from what the supplier holds.
 - **Foreign-currency costing uses the PO's rate.** Stock received on a foreign-currency PO is
   costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
   unconverted. Whether RL Packaging buys in US dollars at all is still an open question.

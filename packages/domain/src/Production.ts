@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -23,6 +23,7 @@ import {
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
+import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { SpecRoutePiece } from "./Spec.ts";
 
 /**
@@ -1487,9 +1488,15 @@ export class ProductionRpcs extends RpcGroup.make(
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Cancels a job nothing was done on. Board held for it goes back to free stock. Board still
+   * to come for it on a board PO is refused with `BoardOnOrder` unless `boardPo` says what to
+   * do with it, as when cancelling its order line; `cancel` needs `purchasing.edit`
+   * (`Forbidden`).
+   */
   Rpc.make("cancelWorksOrder", {
-    payload: WoNoPayload,
+    payload: { woNo: PositiveInt, boardPo: Schema.optionalKey(CancelLineBoardPo) },
     success: WorksOrder,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([Forbidden, NotFound, InvalidState, BoardOnOrder]),
   }),
 ).middleware(Authentication) {}
