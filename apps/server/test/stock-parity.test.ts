@@ -340,7 +340,12 @@ layer(testLayer(Layer.mergeAll(StockHandlers, StockReportHandlers, StocktakeHand
         const stock = yield* RpcTest.makeClient(StockRpcs);
         const grade = zz("G");
         const stockBoard = yield* fixtures.boardPart(grade, 768, 1280);
-        const jobBoard = yield* fixtures.boardPart(`${grade.slice(0, 9)}J`, 700, 1000);
+        const jobBoard = yield* fixtures.boardPart(
+          // A different last letter, so it never repeats the stock board's grade.
+          `${grade.slice(0, 9)}${grade.endsWith("J") ? "K" : "J"}`,
+          700,
+          1000,
+        );
         yield* sql`UPDATE parts SET is_stock_board = false WHERE id = ${jobBoard.partId}`.pipe(
           Effect.orDie,
         );

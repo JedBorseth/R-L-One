@@ -689,6 +689,21 @@ quotes, PO lines, stock) download the rows they show as CSV in the browser.
 | `exportSupplierContacts` | Export Supplier Contacts (`PCKs023`). |
 | `exportMarketingContacts` | Export Marketing Campaign Data (`PCKs027`): contacts to mail by account type, sector and lapsed accounts, leaving out contacts excluded from mailshots and accounts marked no further contact. |
 
+### Files on records: `AttachmentRpcs`
+
+Files attached to customers, quotes, specs, sales orders, jobs, purchase orders, suppliers and
+despatches ([attachments.md](attachments.md)). A record is named by its kind and the key its
+page address has. Every call is open to signed-in staff; the handlers refuse anyone without the
+kind's permissions (`ATTACHMENT_KIND_ACCESS`) with `Forbidden`.
+
+| RPC | Purpose |
+| --- | --- |
+| `listAttachments` | A record's files, newest first, without their content. |
+| `uploadAttachment` | Attach a file (base64 in the JSON), at most 10 MB, of a type in `ATTACHMENT_FILE_TYPES`; its extension decides the content type. |
+| `getAttachment` | One file with its content, to open or download. |
+| `updateAttachment` | Rename a file (keeping its type) or change its note. |
+| `deleteAttachment` | Delete a file for good. |
+
 ### Users and roles: `AccessRpcs`
 
 Who may use RL One and what they may do. Every RPC needs `users.manage`, except
@@ -722,7 +737,6 @@ the functional specs, or depends on something Phase 1 lays down.
   (`PCKp007`, both from `getJobSheet`), order acknowledgements (`getOrderAcknowledgement`),
   despatch notes (the bill of lading, from `getDespatch`) and invoices and credit notes
   (`getInvoice`) print from the browser.
-- **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens). The list RPCs cover the enquiry screens; the spec and
   contact exports (`SpecialExportRpcs`) and the invoice export (`PCKs013`,
   `exportInvoiceLines`) are built. The production reports people use

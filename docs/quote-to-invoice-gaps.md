@@ -185,8 +185,10 @@ batches, manual invoices, credit notes and marking as posted are built.
   invoices to post. It leaves out quotes and specs to approve, orders to acknowledge, board to
   order, late POs, board in but not issued, jobs to book to stock, lines ready to ship and
   missing proofs of delivery.
-- **No files.** Artwork, drawings and customer POs cannot be attached to a quote, spec, order
-  or job. Proof of delivery is the only document kept.
+- **No files.** Done: customers, quotes, specs, sales orders, jobs, purchase orders, suppliers
+  and despatches each have a Files panel where staff upload, open, download, rename, note and
+  delete artwork, drawings, customer POs, photos and PDFs, up to 10 MB each, kept in Postgres
+  like the proof of delivery ([attachments.md](attachments.md)).
 - **No record of changes.** Documents show who created them, not who changed them. This matters
   more once specs, bookings and invoices can be edited. (Now covered: every change to customers,
   suppliers, specs, quotes, orders, jobs and bookings, POs, despatches, invoices, stock and setup

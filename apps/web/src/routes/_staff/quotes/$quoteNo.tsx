@@ -4,6 +4,7 @@ import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/re
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
 import { EmptyMessage, Page, Panel } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { QuoteEditor } from "@/components/quotes/editor";
 import { QuoteOverview } from "@/components/quotes/quote-overview";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
@@ -46,6 +47,7 @@ function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
     .onSuccess((q) => (
       <Page>
         <QuoteOverview quote={q} />
+        <RecordFiles kind="quote" recordKey={String(q.quoteNo)} className="mt-6" />
       </Page>
     ))
     .render();
@@ -74,6 +76,7 @@ function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup:
   return (
     <Page>
       <QuoteEditor quote={quote} ctx={ctx} viewer={user} />
+      <RecordFiles kind="quote" recordKey={String(quote.quoteNo)} className="mt-6" />
     </Page>
   );
 }

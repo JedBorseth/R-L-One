@@ -33,6 +33,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
@@ -398,6 +399,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </Panel>
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
+          <RecordFiles kind="salesOrder" recordKey={String(order.orderNo)} />
           {canEdit && (
             <>
               <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />

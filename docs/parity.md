@@ -53,7 +53,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 40 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 45 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -104,7 +104,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
-| `POPm004` | Supplier Details | `phase-1` | `done` | 13 |  |
+| `POPm004` | Supplier Details | `phase-1` | `done` | 18 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 3 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 8 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 1 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |

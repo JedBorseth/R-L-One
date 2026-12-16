@@ -56,6 +56,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",
 
+  // Files on records: the handlers refuse anyone without the record kind's permissions
+  // (ATTACHMENT_KIND_ACCESS), so one set of calls serves every kind of record.
+  listAttachments: "signedIn",
+  uploadAttachment: "signedIn",
+  getAttachment: "signedIn",
+  updateAttachment: "signedIn",
+  deleteAttachment: "signedIn",
+
   // Special Routines exports, as the list each comes from. The customer contact exports
   // also need `contacts.view` (the handler refuses with `Forbidden`); spec prices are blank
   // without `prices.view`.

@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
 import { AccessHandlers } from "./access/handlers.ts";
+import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -129,6 +130,7 @@ const SeedHandlers = Layer.mergeAll(
   FinanceHandlers,
   SupplierRequestHandlers,
   ChangeHistoryHandlers,
+  AttachmentHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

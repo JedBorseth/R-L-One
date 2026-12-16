@@ -34,6 +34,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { OrderRef } from "@/components/links";
@@ -604,6 +605,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <LeftoversTable rows={job.leftovers} showCosts={showCosts} />
         </Panel>
       )}
+
+      <RecordFiles kind="job" recordKey={String(job.woNo)} />
 
       <BookProductionDialog
         job={job}
