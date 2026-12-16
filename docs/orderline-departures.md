@@ -2414,6 +2414,25 @@ when it goes to the customer's site or when the customer uses it is the owner's 
 "Waiting on a decision"). No migration: the customer is a `customerCode` attribute on the
 location code.
 
+## AI-converted items and quotes
+
+**OrderlineBOX** has only what staff keyed in. RL Packaging's older quotes and spec sheets
+live as Excel quote letters and PDFs in the shared drive, outside OrderlineBOX.
+
+**RL One** can take items and quotes an AI read from those files, marked as converted by AI
+(`aiConversion` on `createSpec` and `createQuote`): the file it came from, when, how sure the
+AI was, and its notes on what it guessed. Until someone compares one with its file and marks
+it checked (`markSpecAiReviewed`, `markQuoteAiReviewed`), an item cannot be approved (so it
+cannot be ordered), and a quote cannot be submitted, approved, sent, marked won or converted;
+the screens also hold back printing a quote for the customer. A copy of an unchecked record is
+unchecked too. Once checked, the record still says where it came from, and its history records
+who checked it. The notes can quote prices read from the file, so they need `prices.view`.
+
+Why: the owner wants years of quotes and specs in RL One without keying each one, and says
+what the AI read is not approved until a person has checked it (2026-12-16). The importer
+itself is separate work; this is the flag it sets. `SpecRepo.setStatus`, `QuoteRepo`
+(`refuseUnchecked`), `ConvertQuote`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is

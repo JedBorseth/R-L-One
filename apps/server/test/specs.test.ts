@@ -583,6 +583,78 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
+  it.effect("holds an item converted by AI back from approval until someone checks it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* rpc.createSpec({
+        customerCode,
+        description: "ZZ item read by AI",
+        aiConversion: {
+          sourceFile: "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx",
+          confidence: "low",
+          notes: " Board grade guessed from the 32C column ",
+        },
+      });
+      const specNo = spec.specNo;
+      expect(spec.status).toBe("pending");
+      expect(spec.aiConversion).toMatchObject({
+        sourceFile: "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx",
+        confidence: "low",
+        notes: "Board grade guessed from the 32C column",
+        reviewedAt: null,
+        reviewedByName: null,
+      });
+      // Its notes can quote prices read from the file.
+      const shopfloor = yield* rpc.getSpec({ specNo }).pipe(asRoles(["shopfloor"]));
+      expect(shopfloor.aiConversion).toMatchObject({ sourceFile: spec.aiConversion?.sourceFile });
+      expect(shopfloor.aiConversion?.notes).toBe("");
+
+      yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
+      const refused = yield* rpc.setSpecStatus({ specNo, status: "approved" }).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain("converted by AI");
+
+      // A copy of an item nobody has checked is no more checked.
+      const copy = yield* rpc.cloneSpec({ specNo });
+      expect(copy.aiConversion).toMatchObject({ sourceFile: "ZZ Quotes/ZZ1 RSC 12x10x8.xlsx" });
+      expect(copy.aiConversion?.reviewedAt).toBeNull();
+
+      const waiting = yield* rpc.pageSpecs({ customerCode, aiUnreviewed: true });
+      expect(waiting.rows.map((r) => r.specNo).sort()).toEqual([specNo, copy.specNo].sort());
+      expect(waiting.rows.every((r) => r.aiUnreviewed)).toBe(true);
+
+      const forbidden = yield* rpc
+        .markSpecAiReviewed({ specNo })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "estimating.edit" });
+      const checked = yield* rpc.markSpecAiReviewed({ specNo });
+      expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
+      expect(checked.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ1 RSC 12x10x8.xlsx");
+      const [event] = yield* rpc.listSpecEvents({ specNo });
+      expect(event).toMatchObject({
+        kind: "ai_reviewed",
+        note: "Checked against ZZ Quotes/ZZ1 RSC 12x10x8.xlsx",
+        byName: testUser.name,
+      });
+      const twice = yield* rpc.markSpecAiReviewed({ specNo }).pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState" });
+
+      const approved = yield* rpc.setSpecStatus({ specNo, status: "approved" });
+      expect(approved.status).toBe("approved");
+      const left = yield* rpc.pageSpecs({ customerCode, aiUnreviewed: true });
+      expect(left.rows.map((r) => r.specNo)).toEqual([copy.specNo]);
+      // A copy of a checked item copies clean.
+      expect((yield* rpc.cloneSpec({ specNo })).aiConversion).toBeNull();
+
+      // An item a person made has nothing to check.
+      const made = yield* fixtures.spec(customerCode);
+      expect((yield* rpc.getSpec({ specNo: made.specNo })).aiConversion).toBeNull();
+      const nothing = yield* rpc.markSpecAiReviewed({ specNo: made.specNo }).pipe(Effect.flip);
+      expect(nothing).toMatchObject({ _tag: "InvalidState" });
+    }),
+  );
+
   it.effect("keeps a potential value on the item, across versions", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

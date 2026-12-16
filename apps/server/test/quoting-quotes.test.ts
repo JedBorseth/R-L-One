@@ -1079,6 +1079,83 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(approvalBy([approver.email]))),
   );
 
+  it.effect("holds a quote converted by AI back until someone checks it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc
+        .createQuote({
+          quoteType: "custom",
+          customerCode,
+          title: "ZZ read by AI",
+          aiConversion: { sourceFile: "ZZ Quotes/ZZ2 Pads.pdf", confidence: "medium" },
+        })
+        .pipe(as(rep));
+      expect(quote.aiUnreviewed).toBe(true);
+      expect(quote.aiConversion).toMatchObject({
+        sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
+        confidence: "medium",
+        notes: "",
+        reviewedAt: null,
+      });
+      const q = { quoteNo: quote.quoteNo };
+      const refusal = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(as(rep), Effect.flip);
+
+      // Nothing takes it anywhere: approval, the customer or an item.
+      const refused = [
+        yield* refusal(rpc.submitQuote(q)),
+        yield* refusal(rpc.setQuoteStatus({ ...q, status: "sent" })),
+        yield* refusal(rpc.setQuoteStatus({ ...q, status: "won" })),
+        yield* refusal(rpc.sendQuote({ ...q, recipients: [] })),
+        yield* refusal(rpc.convertQuote(q)),
+        yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver), Effect.flip),
+      ];
+      for (const error of refused) {
+        expect(error).toMatchObject({ _tag: "InvalidState" });
+        expect((error as { message: string }).message).toContain("converted by AI");
+      }
+
+      // A copy is no more checked than the quote it copies.
+      const copy = yield* rpc.duplicateQuote(q).pipe(as(rep));
+      expect(copy.aiConversion?.sourceFile).toBe("ZZ Quotes/ZZ2 Pads.pdf");
+      expect(copy.aiUnreviewed).toBe(true);
+      const waiting = yield* rpc.listQuotes({ customerCode, aiUnreviewed: true });
+      expect(waiting.map((w) => w.quoteNo).sort()).toEqual([q.quoteNo, copy.quoteNo].sort());
+
+      const checked = yield* rpc.markQuoteAiReviewed(q).pipe(as(rep));
+      expect(checked.aiUnreviewed).toBe(false);
+      expect(checked.aiConversion).toMatchObject({
+        sourceFile: "ZZ Quotes/ZZ2 Pads.pdf",
+        reviewedByName: rep.name,
+      });
+      expect(checked.aiConversion?.reviewedAt).toBeInstanceOf(Date);
+      expect(checked.events.at(-1)).toMatchObject({
+        action: "ai_reviewed",
+        note: "Checked against ZZ Quotes/ZZ2 Pads.pdf",
+        createdByName: rep.name,
+      });
+      expect((yield* refusal(rpc.markQuoteAiReviewed(q)))._tag).toBe("InvalidState");
+      expect(
+        (yield* rpc.listQuotes({ customerCode, aiUnreviewed: true })).map((w) => w.quoteNo),
+      ).toEqual([copy.quoteNo]);
+
+      // Checked, it goes through approval as any other quote.
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      const sent = yield* rpc.setQuoteStatus({ ...q, status: "sent" }).pipe(as(rep));
+      expect(sent.status).toBe("sent");
+      // A copy of a checked quote copies clean.
+      expect((yield* rpc.duplicateQuote(q).pipe(as(rep))).aiConversion).toBeNull();
+
+      // A quote a person made has nothing to check.
+      const made = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
+      expect(made).toMatchObject({ aiConversion: null, aiUnreviewed: false });
+      const nothing = yield* refusal(rpc.markQuoteAiReviewed({ quoteNo: made.quoteNo }));
+      expect(nothing._tag).toBe("InvalidState");
+    }).pipe(withSettings(approvalBy([approver.email]))),
+  );
+
   it.effect("lets the author or an approver withdraw a submitted quote", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

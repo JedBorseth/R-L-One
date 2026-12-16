@@ -120,6 +120,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
           }
           return yield* visible(specs.setStatus(input));
         }),
+      markSpecAiReviewed: ({ specNo }) => visible(specs.markAiReviewed(specNo)),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
       moveSpec: (input) => visible(specs.move(input)),

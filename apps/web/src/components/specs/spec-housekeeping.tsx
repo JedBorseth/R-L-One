@@ -20,6 +20,7 @@ import {
   CopyIcon,
   HistoryIcon,
   type LucideIcon,
+  SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
@@ -403,6 +404,7 @@ const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
   moved: ArrowRightLeftIcon,
   archived: ArchiveIcon,
   restored: ArchiveRestoreIcon,
+  ai_reviewed: SparklesIcon,
 };
 
 function SpecLink({ specNo }: { readonly specNo: string | null }) {
@@ -443,10 +445,12 @@ function EventText({ event }: { readonly event: SpecEvent }) {
       return <>Archived</>;
     case "restored":
       return <>Restored</>;
+    case "ai_reviewed":
+      return <>AI conversion checked</>;
   }
 }
 
-/** Copies, moves, archiving and restoring, newest first. */
+/** Copies, moves, archiving and restoring, and an AI conversion checked, newest first. */
 export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;

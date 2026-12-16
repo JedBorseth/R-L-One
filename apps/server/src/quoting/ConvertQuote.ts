@@ -572,6 +572,11 @@ export class ConvertQuote extends Context.Service<
           if (row.customerCode === null) {
             return yield* refuse("Pick a customer before converting the quote");
           }
+          if (row.aiSourceFile !== null && row.aiReviewedAt === null) {
+            return yield* refuse(
+              "The quote was converted by AI and nobody has checked it; check it against its file and mark it checked before it is converted",
+            );
+          }
           if (locked.needsApproval) {
             return yield* refuse("The quote needs approval before it is converted");
           }

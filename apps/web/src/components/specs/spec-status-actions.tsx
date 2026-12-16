@@ -198,7 +198,7 @@ function ApproveForm({
         <DialogTitle>Approve item {itemNumber(spec.specNo, spec.versionNo)}?</DialogTitle>
         <DialogDescription>
           {blocked
-            ? "An item is approved at its prices. Set them first."
+            ? "It can't be approved until these are done:"
             : "It can be approved, but its jobs will be missing these:"}
         </DialogDescription>
       </DialogHeader>

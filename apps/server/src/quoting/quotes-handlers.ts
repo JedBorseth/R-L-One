@@ -64,6 +64,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "submitQuote"
     | "withdrawQuote"
     | "decideQuote"
+    | "markQuoteAiReviewed"
     | "previewQuoteConversion"
     | "convertQuote"
   > = {
@@ -116,6 +117,7 @@ export const quotesHandlers = Effect.gen(function* () {
     submitQuote: ({ quoteNo, note }) => visible(quotes.submit(quoteNo, note)),
     withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
     decideQuote: ({ quoteNo, decision, note }) => visible(quotes.decide(quoteNo, decision, note)),
+    markQuoteAiReviewed: ({ quoteNo }) => visible(quotes.markAiReviewed(quoteNo)),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
     previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
     convertQuote: (input) =>

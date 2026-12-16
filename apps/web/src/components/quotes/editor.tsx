@@ -89,6 +89,7 @@ import { QField } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { PriceTable } from "./price-table";
+import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteHeaderFields, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
 import { RequoteDialog } from "./requote-dialog";
@@ -361,8 +362,11 @@ export function QuoteEditor({
   const [railOpen, setRailOpen] = useRailOpen();
   const minMarginPct = ctx.settings.approval.minMarginPct;
   const expired = isExpired(saved);
-  const gated = saved.needsApproval;
-  const gateTitle = gated ? "Needs approval first" : undefined;
+  const gateTitle = saved.aiUnreviewed
+    ? "Converted by AI: check it and mark it checked first"
+    : saved.needsApproval
+      ? "Needs approval first"
+      : undefined;
   const unitWord = engine.unit === "boxes" ? "box" : "piece";
   const hasOrderSheets = run.result.columns.some((c) => c.orderSheets.length > 0);
   // One-time charges are prices: staff without `prices.view` don't see them.
@@ -678,6 +682,8 @@ export function QuoteEditor({
         )}
       </header>
 
+      <QuoteAiConversion quote={saved} onChanged={(q) => accept(q)} />
+
       <ApprovalBar
         quote={saved}
         onChanged={(q) => accept(q)}
@@ -936,7 +942,7 @@ function EditorActions({
   readonly dirty: boolean;
   readonly readOnly: boolean;
   readonly busy: string | null;
-  /** Why sending, printing and converting are blocked (approval), if they are. */
+  /** Why sending, printing and converting are blocked (AI conversion, approval), if they are. */
   readonly gateTitle: string | undefined;
   readonly onSave: () => void;
   readonly onDiscard: () => void;

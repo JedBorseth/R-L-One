@@ -10,6 +10,7 @@ import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { ApprovalBar } from "./approval-bar";
 import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./editor/badges";
 import { NotesEditor } from "./notes-editor";
+import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteTimeline } from "./quote-timeline";
 
 /**
@@ -67,6 +68,8 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
           />
         }
       />
+
+      <QuoteAiConversion quote={quote} onChanged={() => {}} />
 
       <ApprovalBar quote={quote} onChanged={() => {}} />
 

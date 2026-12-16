@@ -117,3 +117,6 @@ export const specDocumentsQuery = (specNo: string) =>
 export const addSpecDocumentMutation = RlOneClient.mutation("addSpecDocument");
 export const updateSpecDocumentMutation = RlOneClient.mutation("updateSpecDocument");
 export const removeSpecDocumentMutation = RlOneClient.mutation("removeSpecDocument");
+
+/** Marks an item converted by AI as checked. */
+export const markSpecAiReviewedMutation = RlOneClient.mutation("markSpecAiReviewed");

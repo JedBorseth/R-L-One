@@ -13,6 +13,7 @@ import {
   seesQuoteWorkings,
 } from "@rl-one/domain";
 import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
+import { redactAiConversion } from "../shared/AiConversions.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
@@ -106,6 +107,7 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     inputs: workings ? q.inputs : null,
     results: workings ? redactResults(q.results, sight) : null,
     priceOverrides: sight.prices ? q.priceOverrides : {},
+    aiConversion: redactAiConversion(q.aiConversion, sight.prices),
     sends: q.sends.map(
       (send) =>
         new QuoteSend({
