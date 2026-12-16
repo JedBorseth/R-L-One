@@ -214,7 +214,7 @@ describe("resolve", () => {
     expect(r.grade?.id).toBe("a48");
   });
 
-  it("warns when the sheet is under the grade's minimum deckle or chop (PCKm011)", () => {
+  it("warns when the sheet is under the grade's minimum width or length (PCKm011)", () => {
     const limited = book("ZZL", "ZZ Board L", "CAD", "2026-12-01", {
       ...ZZA.body,
       grades: ZZA.body.grades.map((g) =>
@@ -226,8 +226,8 @@ describe("resolve", () => {
     expect(small.ok).toBe(true);
     expect(small.perMSF).toBe(100);
     expect(small.warnings).toEqual([
-      "ZZ Board L: the ZZ 32 sheet is 18.5″ wide, under its minimum deckle of 20″.",
-      "ZZ Board L: the ZZ 32 sheet is 25″ long, under its minimum chop of 30″.",
+      "ZZ Board L: the ZZ 32 sheet is 18.5″ wide, under its minimum width of 20″.",
+      "ZZ Board L: the ZZ 32 sheet is 25″ long, under its minimum length of 30″.",
     ]);
     expect(p.resolve(spec({ supplier: "ZZL", sheetW: 20, sheetL: 40 }), 5).warnings).toEqual([]);
     // Without a sheet size there is nothing to check.

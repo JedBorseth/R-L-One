@@ -148,7 +148,7 @@ export const specFacts = (
   if (numberUp > 1 && !labour) {
     facts.push({
       key: "up",
-      label: "Number out",
+      label: "Number out (W × L)",
       value: `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`,
     });
   }

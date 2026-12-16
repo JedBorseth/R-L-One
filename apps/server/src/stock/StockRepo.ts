@@ -167,13 +167,26 @@ const decodeMaterials = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, grade: Schema.String })),
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodePartNoRows = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, partNo: Schema.String })),
+);
 const decodeWorksOrders = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ woNo: Schema.Int, status: Schema.String })),
 );
 const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
 
-const pad4 = (n: number) => String(n).padStart(4, "0");
 const inches = (sixteenths: number) => (sixteenths / 16).toFixed(4);
+/** Sixteenths as decimal inches for a part number: 768 → "48", 628 → "39.25". */
+const partNoInches = (sixteenths: number) => String(Number((sixteenths / 16).toFixed(4)));
+
+/**
+ * The part number a new board part gets when none is given: the grade and the sheet's width
+ * x length in inches, "ECT 32 C-48x96", "ECT 32 C-39.25x78.5". Board parts numbered before
+ * (and those imported from OrderlineBOX) keep their sixteenths, "ECT 32 C-0768x1536": four
+ * digits read as millimetres, so new numbers are in inches.
+ */
+export const newBoardPartNo = (grade: string, width16ths: number, length16ths: number) =>
+  `${grade}-${partNoInches(width16ths)}x${partNoInches(length16ths)}`;
 /** A roll width for a part number: 42 → "42", 42.5 → "42.5". */
 const widthText = (inches: number) => String(Math.round(inches * 1000) / 1000);
 
@@ -384,7 +397,7 @@ export class StockRepo extends Context.Service<
         if (input.kind === "board") {
           if (input.materialId === undefined || !input.deckle16ths || !input.chop16ths) {
             return yield* new ValidationFailed({
-              message: "A board part needs a material, a deckle and a chop",
+              message: "A board part needs a material, a width and a length",
             });
           }
           const [material] = yield* sql`
@@ -394,7 +407,19 @@ export class StockRepo extends Context.Service<
             return yield* new NotFound({ entity: "Material", key: String(input.materialId) });
           }
           if (partNo === "") {
-            partNo = `${material.grade.slice(0, 10)}-${pad4(input.deckle16ths)}x${pad4(input.chop16ths)}`;
+            // One board part for a grade and size, whatever its number's form.
+            const [same] = yield* sql`
+              SELECT id, part_no AS "partNo" FROM parts
+              WHERE kind = 'board' AND material_id = ${input.materialId}
+                AND deckle_16ths = ${input.deckle16ths} AND chop_16ths = ${input.chop16ths}
+              LIMIT 1
+            `.pipe(Effect.flatMap(decodePartNoRows), Effect.orDie);
+            if (same) return yield* new AlreadyExists({ entity: "Part", key: same.partNo });
+            partNo = newBoardPartNo(
+              material.grade.slice(0, 10),
+              input.deckle16ths,
+              input.chop16ths,
+            );
           }
           description ??= `${material.grade}-${inches(input.deckle16ths)} x${inches(input.chop16ths)}`;
         } else if (input.kind === "roll") {

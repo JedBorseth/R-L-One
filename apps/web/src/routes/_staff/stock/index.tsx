@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
-  Code,
   EmptyMessage,
   Page,
   PageHeader,
@@ -44,6 +43,7 @@ import {
   type StockRow,
 } from "@/components/stock/model";
 import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
+import { PartNo } from "@/components/stock/part-no";
 import { PartSheet } from "@/components/stock/part-sheet";
 import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
@@ -165,7 +165,11 @@ const columns = columnHelper.columns([
       const row = info.row.original;
       return (
         <div className="flex max-w-[20rem] flex-col py-1">
-          <Code>{row.partNo}</Code>
+          <PartNo
+            partNo={row.partNo}
+            width16ths={row.part.deckle16ths}
+            length16ths={row.part.chop16ths}
+          />
           <span className="text-muted-foreground truncate text-xs" title={row.description}>
             {row.description || "No description"}
           </span>

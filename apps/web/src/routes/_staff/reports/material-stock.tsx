@@ -14,6 +14,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { PartNo } from "@/components/stock/part-no";
 import { label } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
@@ -43,7 +44,11 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
   {
     header: "Part",
     value: (l) => l.partNo,
-    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+    cell: (l) => (
+      <PartLink partId={l.partId}>
+        <PartNo partNo={l.partNo} inline plain />
+      </PartLink>
+    ),
   },
   { header: "Kind", value: (l) => label(l.kind) },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },

@@ -16,9 +16,9 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Code } from "@/components/app/page";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
   isRoll,
@@ -402,7 +402,11 @@ function ReceiveGoodsBody({
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{line.description || "—"}</div>
                 {line.partNo && (
-                  <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
+                  <PartNo
+                    partNo={line.partNo}
+                    inline
+                    className="text-muted-foreground text-[11.5px]"
+                  />
                 )}
               </div>
               <span className="text-muted-foreground text-right text-sm tabular">

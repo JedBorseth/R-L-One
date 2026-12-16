@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDayMonth, formatDue, formatInteger } from "@/lib/format";
-import { parseBoardPartNo, sizeInches, sizeMm } from "@/lib/units";
+import { parseBoardPartNo, sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   jobPalletsQuery,
@@ -292,9 +292,7 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
   return (
     <Card title="Board" aside={board.fluteCode && `${board.fluteCode} flute`}>
       <dl className="space-y-4">
-        <Fact label="Sheet" detail={board.sheetDeckle16ths > 0 ? sizeMm(size) : undefined}>
-          {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
-        </Fact>
+        <Fact label="Sheet (W × L)">{board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}</Fact>
         <div className="grid grid-cols-2 gap-4">
           <Fact label="Grade">{board.grade}</Fact>
           <Fact

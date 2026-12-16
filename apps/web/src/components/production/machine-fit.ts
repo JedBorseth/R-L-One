@@ -59,7 +59,7 @@ export const misfitSentence = (
         break;
       case "chop":
         sheetWords.push(
-          `${m.limit === "max" ? "longer" : "shorter"} than its ${inches(m.limit16ths)} chop`,
+          `${m.limit === "max" ? "longer" : "shorter"} than its ${inches(m.limit16ths)} cut length`,
         );
         break;
       case "panel":

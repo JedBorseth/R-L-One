@@ -315,7 +315,7 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         .pipe(Effect.flip);
       expect(half).toMatchObject({
         _tag: "ValidationFailed",
-        message: "An ordered sheet has both a deckle and a chop, or neither",
+        message: "An ordered sheet has both a width and a length, or neither",
       });
       const cleared = yield* rpc.updateSpecVersion({
         specNo: spec.specNo,
