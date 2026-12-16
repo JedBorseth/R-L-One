@@ -112,7 +112,7 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   await expect(row).toBeVisible();
   await expect(row).toContainText(customer);
   // 250 at 100 to a pallet; 250 blanks of 18 5/16" x 46" are 1,462 ft².
-  await expect(row.getByRole("cell").nth(10)).toHaveText("3");
+  await expect(row.getByRole("cell").nth(11)).toHaveText("3");
   await expect(row).toContainText("1,462 ft²");
   await expect(page.getByTestId("collection-totals")).toContainText("3 pallets");
 });
