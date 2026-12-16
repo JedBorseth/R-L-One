@@ -20,7 +20,9 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
+import { historySession } from "./history/session.ts";
 import { type ImportReport, OrderlineImport } from "./orderline-import/Importer.ts";
+import { IMPORT_USER } from "./orderline-import/Run.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
@@ -172,7 +174,14 @@ const importOrderline = Command.make(
       s.run({ input: dir, dryRun, allowIncomplete }),
     ).pipe(
       Effect.provide(
-        OrderlineImport.layer.pipe(Layer.provide(PgClient.layer({ url: Redacted.make(url) }))),
+        OrderlineImport.layer.pipe(
+          Layer.provide(
+            PgClient.layer({
+              url: Redacted.make(url),
+              startupParameters: historySession(IMPORT_USER.id),
+            }),
+          ),
+        ),
       ),
     );
     if (json) yield* Console.log(JSON.stringify(report, null, 2));

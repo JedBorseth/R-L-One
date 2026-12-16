@@ -10,6 +10,7 @@ import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -92,37 +93,44 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </span>
             }
             actions={
-              d.status === "confirmed" && (
-                <div className="flex flex-wrap gap-2">
-                  {freightEditable && (
-                    <Button variant="outline" onClick={() => setChangingFreight(true)}>
-                      <ReceiptIcon />
-                      Change freight
+              <div className="flex flex-wrap gap-2">
+                <HistoryButton
+                  kind="despatch"
+                  recordKey={d.despatchNo}
+                  title={`BOL ${d.despatchNo}`}
+                />
+                {d.status === "confirmed" && (
+                  <>
+                    {freightEditable && (
+                      <Button variant="outline" onClick={() => setChangingFreight(true)}>
+                        <ReceiptIcon />
+                        Change freight
+                      </Button>
+                    )}
+                    {mayChangeDelivery && (
+                      <Button variant="outline" onClick={() => setChangingDelivery(true)}>
+                        <TruckIcon />
+                        Change delivery
+                      </Button>
+                    )}
+                    {mayCancel && (
+                      <Button variant="outline" onClick={() => setCancelling(true)}>
+                        <CircleSlashIcon />
+                        Cancel BOL
+                      </Button>
+                    )}
+                    <Button asChild>
+                      <Link
+                        to="/despatches/$despatchNo/print"
+                        params={{ despatchNo: String(d.despatchNo) }}
+                      >
+                        <PrinterIcon />
+                        Print BOL
+                      </Link>
                     </Button>
-                  )}
-                  {mayChangeDelivery && (
-                    <Button variant="outline" onClick={() => setChangingDelivery(true)}>
-                      <TruckIcon />
-                      Change delivery
-                    </Button>
-                  )}
-                  {mayCancel && (
-                    <Button variant="outline" onClick={() => setCancelling(true)}>
-                      <CircleSlashIcon />
-                      Cancel BOL
-                    </Button>
-                  )}
-                  <Button asChild>
-                    <Link
-                      to="/despatches/$despatchNo/print"
-                      params={{ despatchNo: String(d.despatchNo) }}
-                    >
-                      <PrinterIcon />
-                      Print BOL
-                    </Link>
-                  </Button>
-                </div>
-              )
+                  </>
+                )}
+              </div>
             }
           >
             {mayChangeDelivery && (

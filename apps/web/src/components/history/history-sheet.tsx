@@ -1,0 +1,211 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type ChangeHistoryEntry,
+  type FieldChange,
+  HISTORY_KIND_PERMISSIONS,
+  HISTORY_ROOT_TABLES,
+  type HistoryKind,
+  historyFieldLabel,
+  historyTableLabel,
+} from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowRightIcon, HistoryIcon } from "lucide-react";
+import { useState } from "react";
+import { EmptyMessage } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
+import { describeCause } from "@/lib/errors";
+import { recordHistoryAtom } from "@/rpc/history";
+
+const when = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/**
+ * "History" on a record's page: who changed it and its lines, when, and each field before
+ * and after (docs/change-history.md). Hidden from staff who can't open the record.
+ */
+export function HistoryButton({
+  kind,
+  recordKey,
+  title,
+}: {
+  readonly kind: HistoryKind;
+  /** The record as its page names it (a code, item number or document number). */
+  readonly recordKey: string | number;
+  /** The record's name, for the sheet's heading ("Order 1234"). */
+  readonly title: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const { can } = useAccess();
+  if (!can(HISTORY_KIND_PERMISSIONS[kind])) return null;
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button variant="outline" size="sm">
+          <HistoryIcon />
+          History
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        className="w-full gap-0 sm:max-w-xl"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <SheetHeader className="border-b px-6 py-5">
+          <SheetTitle>History</SheetTitle>
+          <SheetDescription>{title}: who changed what, newest first.</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          {open && <HistoryPage kind={kind} recordKey={String(recordKey)} before={undefined} />}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function HistoryPage({
+  kind,
+  recordKey,
+  before,
+}: {
+  readonly kind: HistoryKind;
+  readonly recordKey: string;
+  readonly before: number | undefined;
+}) {
+  const result = useAtomValue(recordHistoryAtom(kind, recordKey, before));
+  const [older, setOlder] = useState(false);
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <div className="grid gap-3">
+        <Skeleton className="h-14" />
+        <Skeleton className="h-14" />
+      </div>
+    ))
+    .onFailure((cause) => <p className="text-destructive text-sm">{describeCause(cause)}</p>)
+    .onSuccess((page) => {
+      if (page.entries.length === 0 && before === undefined) {
+        return (
+          <EmptyMessage
+            icon={HistoryIcon}
+            title="No changes recorded"
+            description="Changes made from now on show here."
+          />
+        );
+      }
+      return (
+        <>
+          <ol className="grid gap-3">
+            {page.entries.map((entry) => (
+              <HistoryEntry key={entry.id} entry={entry} rootTable={HISTORY_ROOT_TABLES[kind]} />
+            ))}
+          </ol>
+          {page.nextBefore !== null &&
+            (older ? (
+              <div className="mt-3">
+                <HistoryPage kind={kind} recordKey={recordKey} before={page.nextBefore} />
+              </div>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-3 w-full"
+                onClick={() => setOlder(true)}
+              >
+                Show older changes
+              </Button>
+            ))}
+        </>
+      );
+    })
+    .render();
+}
+
+const verbs = { insert: "Added", update: "Changed", delete: "Removed" } as const;
+
+/** "Changed order", "Added line 3", "Removed contact Smith". */
+const summary = (entry: ChangeHistoryEntry, rootTable: string) => {
+  const own = entry.table === rootTable;
+  const verb = own && entry.action === "insert" ? "Created" : verbs[entry.action];
+  const thing = historyTableLabel(entry.table).toLowerCase();
+  return own ? `${verb} ${thing}` : `${verb} ${thing}${entry.label ? ` ${entry.label}` : ""}`;
+};
+
+const actorOf = (entry: ChangeHistoryEntry) =>
+  entry.actorName ?? entry.actorId ?? "System (no one signed in)";
+
+function HistoryEntry({
+  entry,
+  rootTable,
+}: {
+  readonly entry: ChangeHistoryEntry;
+  readonly rootTable: string;
+}) {
+  const fields = entry.fields;
+  return (
+    <li className="rounded-md border px-3 py-2.5" data-testid="history-entry">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="text-sm font-medium">{summary(entry, rootTable)}</span>
+        <time
+          className="text-muted-foreground text-xs tabular-nums"
+          dateTime={entry.at.toISOString()}
+        >
+          {when.format(entry.at)}
+        </time>
+      </div>
+      <div className="text-muted-foreground text-xs">{actorOf(entry)}</div>
+      {fields.length > 0 &&
+        (entry.action === "update" ? (
+          <FieldList fields={fields} />
+        ) : (
+          <details className="mt-1.5 text-xs">
+            <summary className="text-muted-foreground cursor-pointer select-none">
+              {fields.length} {fields.length === 1 ? "field" : "fields"}
+            </summary>
+            <FieldList fields={fields} />
+          </details>
+        ))}
+    </li>
+  );
+}
+
+function FieldList({ fields }: { readonly fields: ReadonlyArray<FieldChange> }) {
+  return (
+    <dl className="mt-1.5 grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1 text-xs">
+      {fields.map((f) => (
+        <div key={f.field} className="contents">
+          <dt className="text-muted-foreground">{historyFieldLabel(f.field)}</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-words">
+            {f.hidden ? (
+              <span className="text-muted-foreground italic">changed (hidden)</span>
+            ) : (
+              <>
+                {f.before !== null && (
+                  <>
+                    <span className="text-muted-foreground line-through">{f.before}</span>
+                    {f.after !== null && (
+                      <ArrowRightIcon className="text-muted-foreground size-3" />
+                    )}
+                  </>
+                )}
+                {f.after !== null ? <span>{f.after}</span> : f.before === null && <span>—</span>}
+              </>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

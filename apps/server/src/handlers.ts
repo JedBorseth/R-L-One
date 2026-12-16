@@ -8,6 +8,7 @@ import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
+import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
@@ -46,6 +47,7 @@ import { TripHandlers } from "./transport/tripHandlers.ts";
  * middleware the contract declares. Requires a `SqlClient`.
  */
 export const RpcHandlers = Layer.mergeAll(
+  ChangeHistoryHandlers,
   ReferenceHandlers,
   CustomerHandlers,
   SupplierHandlers,

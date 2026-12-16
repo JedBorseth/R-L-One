@@ -30,6 +30,8 @@ import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
+import { ChangeHistoryHandlers } from "./history/handlers.ts";
+import { historySession } from "./history/session.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
@@ -126,6 +128,7 @@ const SeedHandlers = Layer.mergeAll(
   SpecDeletionHandlers,
   FinanceHandlers,
   SupplierRequestHandlers,
+  ChangeHistoryHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(
@@ -272,7 +275,11 @@ const SqlLive = Layer.unwrap(
       ? configured.value
       : Redacted.make(devDatabaseUrl(repoRoot));
     // A connection for each sales order loading at once, the sundries beside them, and spare.
-    return PgClient.layer({ url, maxConnections: ORDER_CONCURRENCY + 4 });
+    return PgClient.layer({
+      url,
+      maxConnections: ORDER_CONCURRENCY + 4,
+      startupParameters: historySession(seedUserId),
+    });
   }),
 );
 

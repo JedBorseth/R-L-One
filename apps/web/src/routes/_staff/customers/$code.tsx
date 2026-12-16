@@ -40,6 +40,7 @@ import {
 } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
 import { deliveryTermsText } from "@/components/delivery/delivery-terms";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -341,6 +342,7 @@ function RecordHeader({
           </Button>
         )}
         {actions}
+        <HistoryButton kind="customer" recordKey={customer.code} title={customer.name} />
         {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
         {customer.accountType === "prospect" && canCall("convertProspect") && (
           <ConvertProspectDialog customer={customer} />

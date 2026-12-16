@@ -36,6 +36,7 @@ import {
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
@@ -219,6 +220,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
               </Link>
             </Button>
+            <HistoryButton
+              kind="salesOrder"
+              recordKey={order.orderNo}
+              title={`Order ${order.orderNo}`}
+            />
           </>
         }
         title={

@@ -625,6 +625,16 @@ its numbers, names, references, customer POs and descriptions, never prices or n
 | --- | --- |
 | `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
 
+### Record of changes: `ChangeHistoryRpcs`
+
+Who changed a record, when, and each field before and after ([change-history.md](change-history.md)).
+Triggers on the business tables write `change_history` in the same transaction as the change;
+the server names the signed-in user for every call that can write.
+
+| RPC | What |
+| --- | --- |
+| `listRecordHistory` | A customer's, supplier's, spec's, quote's, sales order's, job's, PO's, despatch's or invoice's history with its child rows' (lines, contacts, versions, bookings), newest first, a page at a time. Needs the permission that opens the record; withholds price, cost and contact values from staff without `prices.view`, `costs.view` or `contacts.view`. |
+
 ### Queues: `QueueRpcs`
 
 Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait at

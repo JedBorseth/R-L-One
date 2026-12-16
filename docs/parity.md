@@ -24,7 +24,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm006` | Prospect Details | `phase-1` | `done` | 11 |  |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 14 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 15 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
 | `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |
@@ -257,6 +257,6 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 2 |  |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 9 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |
