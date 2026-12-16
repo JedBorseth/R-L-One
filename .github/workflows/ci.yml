@@ -71,7 +71,7 @@ jobs:
         run: pnpm test
 
   e2e:
-    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/4)
+    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-24.04
     # Checkout, install, Chromium and boot take 3-4 minutes; Playwright then stops itself at
     # E2E_GLOBAL_TIMEOUT_MINUTES, so it reports what it finished before the job is killed.
@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:18
@@ -105,7 +105,7 @@ jobs:
       - name: Boot the stack and run Playwright
         env:
           E2E_GLOBAL_TIMEOUT_MINUTES: 10
-        run: pnpm e2e --shard=${{ matrix.shard }}/4
+        run: pnpm e2e --shard=${{ matrix.shard }}/6
       - name: Flaky and slowest tests
         if: ${{ always() }}
         run: node .github/scripts/e2e-summary.mjs apps/e2e/test-results/results.json >>"$GITHUB_STEP_SUMMARY"
