@@ -12,7 +12,9 @@ import {
 import { allowedCreateCommands } from "../src/components/app/create-commands.ts";
 import { visibleNavSections } from "../src/components/app/nav.ts";
 
-const screens = visibleNavSections(PERMISSIONS).flatMap((section) => section.items);
+const screens = visibleNavSections({ permissions: PERMISSIONS, production: false }).flatMap(
+  (section) => section.items,
+);
 const titles = (typed: string) => matchScreens(typed, screens).map((s) => s.title);
 
 describe("matching the menu's screens", () => {

@@ -67,6 +67,7 @@ import {
   WarehouseIcon,
   WavesIcon,
 } from "lucide-react";
+import type { SessionUser } from "@/server/session";
 
 /** A staff route the sidebar and command palette link to. */
 export interface NavItem {
@@ -85,13 +86,15 @@ export interface NavItem {
    * under it). Without it, any active member of staff can.
    */
   readonly requires?: Permission;
+  /** For people building RL One, not for staff using it: left out on production. */
+  readonly hiddenOnProduction?: boolean;
 }
 
 export interface NavSection {
   readonly label: string;
   readonly items: ReadonlyArray<NavItem>;
-  /** Start folded in the sidebar (reference screens people rarely open). */
-  readonly collapsible?: boolean;
+  /** Folded in the sidebar until someone opens it (reference screens people rarely open). */
+  readonly startsFolded?: boolean;
 }
 
 /**
@@ -109,6 +112,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/progress",
         icon: ListChecksIcon,
         keywords: ["parity", "orderlinebox"],
+        hiddenOnProduction: true,
       },
     ],
   },
@@ -652,7 +656,7 @@ export const navSections: ReadonlyArray<NavSection> = [
   },
   {
     label: "Setup",
-    collapsible: true,
+    startsFolded: true,
     items: [
       {
         title: "Code tables",
@@ -739,15 +743,18 @@ export const navSections: ReadonlyArray<NavSection> = [
 
 export const allNavItems: ReadonlyArray<NavItem> = navSections.flatMap((s) => s.items);
 
-/** The sections and entries a user with `permissions` can open; empty sections drop out. */
-export const visibleNavSections = (
-  permissions: ReadonlyArray<Permission>,
-): ReadonlyArray<NavSection> =>
+/** The sections and entries `user` can open on this deploy; empty sections drop out. */
+export const visibleNavSections = ({
+  permissions,
+  production,
+}: Pick<SessionUser, "permissions" | "production">): ReadonlyArray<NavSection> =>
   navSections
     .map((section) => ({
       ...section,
       items: section.items.filter(
-        (item) => item.requires === undefined || permissions.includes(item.requires),
+        (item) =>
+          (item.requires === undefined || permissions.includes(item.requires)) &&
+          !(production && item.hiddenOnProduction),
       ),
     }))
     .filter((section) => section.items.length > 0);

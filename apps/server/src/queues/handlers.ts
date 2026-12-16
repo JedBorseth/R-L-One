@@ -33,7 +33,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          const counts = yield* repo.counts(asOf);
+          const counts = yield* repo.counts(asOf, user.email);
           // The quote list's own "needs my approval" rules, so the count matches its tab.
           const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
             ? (yield* quotes.list({ awaitingMyApproval: true })).length

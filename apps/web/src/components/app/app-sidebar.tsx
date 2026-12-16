@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/session";
 import { BrandMark } from "./brand";
 import { type NavSection, navItemFor, visibleNavSections } from "./nav";
+import { readNavFolds, rememberNavFold } from "./nav-folds";
 
 export function AppSidebar({
   user,
@@ -105,7 +106,7 @@ export function AppSidebar({
 
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
-          {visibleNavSections(user.permissions).map((section) => (
+          {visibleNavSections(user).map((section) => (
             <NavGroup key={section.label} section={section} activeTo={active?.to} />
           ))}
         </nav>
@@ -206,27 +207,35 @@ function NavGroup({
   readonly section: NavSection;
   readonly activeTo: string | undefined;
 }) {
-  const holdsActive = section.items.some((item) => item.to === activeTo);
-  const [open, setOpen] = useState(!section.collapsible || holdsActive);
-  const shown = open || holdsActive;
+  const foldable = section.label !== "Overview";
+  const [open, setOpen] = useState(
+    () => !foldable || (readNavFolds()[section.label] ?? !section.startsFolded),
+  );
+  // Folded, a group still shows the screen you are on.
+  const items = open ? section.items : section.items.filter((item) => item.to === activeTo);
+  const toggle = () => {
+    setOpen(!open);
+    rememberNavFold(section.label, !open);
+  };
   return (
     <SidebarGroup className="py-1.5">
-      {section.label !== "Overview" &&
-        (section.collapsible ? (
-          <SidebarGroupLabel asChild className={groupLabelClass}>
-            <button type="button" aria-expanded={shown} onClick={() => setOpen((o) => !o)}>
-              {section.label}
-              <ChevronRightIcon
-                className={cn("ml-auto size-3.5 transition-transform", shown && "rotate-90")}
-              />
-            </button>
-          </SidebarGroupLabel>
-        ) : (
-          <SidebarGroupLabel className={groupLabelClass}>{section.label}</SidebarGroupLabel>
-        ))}
-      {shown && (
+      {foldable && (
+        <SidebarGroupLabel
+          asChild
+          // Hidden on the icon rail, where it would otherwise lie unseen over the icon above.
+          className="text-muted-foreground/80 hover:text-foreground h-7 text-[11px] font-medium tracking-wide uppercase group-data-[collapsible=icon]:invisible"
+        >
+          <button type="button" aria-expanded={open} onClick={toggle}>
+            {section.label}
+            <ChevronRightIcon
+              className={cn("ml-auto size-3.5 transition-transform", open && "rotate-90")}
+            />
+          </button>
+        </SidebarGroupLabel>
+      )}
+      {items.length > 0 && (
         <SidebarMenu className="gap-0.5">
-          {section.items.map((item) => {
+          {items.map((item) => {
             const isActive = activeTo === item.to;
             return (
               <SidebarMenuItem key={item.to}>
@@ -249,6 +258,3 @@ function NavGroup({
     </SidebarGroup>
   );
 }
-
-const groupLabelClass =
-  "text-muted-foreground/80 h-7 text-[11px] font-medium tracking-wide uppercase";

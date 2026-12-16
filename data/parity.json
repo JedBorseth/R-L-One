@@ -928,6 +928,7 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/role-dashboards.spec.ts",
         "apps/e2e/tests/global-search.spec.ts",
         "apps/e2e/tests/command-actions.spec.ts",
         "apps/e2e/tests/morning-numbers.spec.ts",
@@ -1125,7 +1126,8 @@
         "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
       "gaps": [
-        "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
+        "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).",
+        "A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's."
       ],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A spec with a second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size."
     },

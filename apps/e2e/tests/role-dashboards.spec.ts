@@ -1,0 +1,149 @@
+import { expect, type Page, test } from "@playwright/test";
+import { pageAs, STAFF_STATE } from "./auth.ts";
+import { businessToday } from "./dates.ts";
+
+/**
+ * Each role's dashboard (docs/auth.md, "Dashboards"): the queues and panels that member of
+ * staff acts on, tabs for someone with several roles, and every dashboard for an admin.
+ */
+test.use({ storageState: STAFF_STATE, viewport: { width: 1600, height: 1000 } });
+
+const queues = (page: Page) => page.getByRole("list", { name: "Waiting on you" });
+
+test("accounts open on invoices to issue and post, the period and who's on stop", async ({
+  browser,
+}) => {
+  const page = await pageAs(browser, ["accounts"]);
+  try {
+    await page.goto("/");
+    await expect(queues(page).getByRole("link", { name: /^Invoices to issue: / })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(queues(page).getByRole("link", { name: /^Invoices to post: / })).toBeVisible();
+    await expect(
+      queues(page).getByRole("link", { name: /^Supplier invoices to post: / }),
+    ).toBeVisible();
+    for (const panel of ["Accounting period", "On stop", "Net sales", "Top customers"]) {
+      await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
+    }
+    await expect(page.getByText("Sales this month", { exact: true })).toBeVisible();
+    for (const panel of ["Production load", "Recent orders", "Morning numbers"]) {
+      await expect(page.getByRole("heading", { name: panel })).toHaveCount(0);
+    }
+    // One role, one dashboard: no tabs.
+    await expect(page.getByRole("tablist", { name: "Dashboards" })).toHaveCount(0);
+
+    await queues(page)
+      .getByRole("link", { name: /^Invoices to issue: / })
+      .click();
+    await expect(page).toHaveURL(/\/invoices\?view=issue$/);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("production open on the plan's arrears, late jobs, load and low stock", async ({
+  browser,
+}) => {
+  const page = await pageAs(browser, ["production"]);
+  try {
+    await page.goto("/");
+    await expect(queues(page).getByRole("link", { name: /^Plan arrears: / })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(queues(page).getByRole("link", { name: /^Jobs with no route: / })).toBeVisible();
+    // Raising board POs is purchasing's: not their queue.
+    await expect(queues(page).getByRole("link", { name: /^Jobs needing board: / })).toHaveCount(0);
+    for (const panel of ["Late", "Production load", "Below minimum stock", "Needs attention"]) {
+      await expect(page.getByRole("heading", { level: 2, name: panel })).toBeVisible();
+    }
+    await expect(page.getByRole("region", { name: "Morning numbers" })).toBeVisible();
+    for (const panel of ["Net sales", "Recent orders", "Accounting period"]) {
+      await expect(page.getByRole("heading", { name: panel })).toHaveCount(0);
+    }
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("purchasing sees the goods due in today and what to order", async ({ browser }) => {
+  const page = await pageAs(browser, ["purchasing"]);
+  try {
+    await page.goto("/");
+    const due = queues(page).getByRole("link", { name: /^Goods due in today: / });
+    await expect(due).toBeVisible({ timeout: 15_000 });
+    for (const queue of [/^Jobs needing board: /, /^Supplier follow-ups: /, /^Trips today: /]) {
+      await expect(queues(page).getByRole("link", { name: queue })).toBeVisible();
+    }
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Below minimum stock" }),
+    ).toBeVisible();
+
+    await due.click();
+    const today = businessToday();
+    await expect(page).toHaveURL(new RegExp(`/po-lines\\?dueFrom=${today}&dueTo=${today}$`));
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("someone in sales and production switches between their two dashboards", async ({
+  browser,
+}) => {
+  const page = await pageAs(browser, ["sales", "production"]);
+  try {
+    await page.goto("/");
+    const tabs = page.getByRole("tablist", { name: "Dashboards" });
+    await expect(tabs.getByRole("tab")).toHaveText(["Sales", "Production"]);
+    await expect(tabs.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
+    const followUps = queues(page).getByRole("link", { name: /^My follow-ups due: / });
+    await expect(followUps).toBeVisible({ timeout: 15_000 });
+    await expect(queues(page).getByRole("link", { name: /^Quotes out: / })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
+
+    // The tabs work once the page has hydrated: retry the click until it lands.
+    await expect(async () => {
+      await tabs.getByRole("tab", { name: "Production" }).click();
+      await expect(page).toHaveURL(/\?dashboard=production$/, { timeout: 1000 });
+    }).toPass();
+    await expect(queues(page).getByRole("link", { name: /^Plan arrears: / })).toBeVisible();
+    await expect(queues(page).getByRole("link", { name: /^My follow-ups due: / })).toHaveCount(0);
+
+    // A dashboard the user doesn't have falls back to their first.
+    await page.goto("/?dashboard=accounts");
+    await expect(tabs.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
+    await expect(followUps).toBeVisible();
+    await followUps.click();
+    await expect(page).toHaveURL(/\/crm\?.*assignedTo=/);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("an admin can open any role's dashboard", async ({ page }) => {
+  await page.goto("/");
+  const tabs = page.getByRole("tablist", { name: "Dashboards" });
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "Overview",
+    "Sales",
+    "Estimating",
+    "Production",
+    "Shop floor",
+    "Purchasing",
+    "Accounts",
+  ]);
+  await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
+
+  await page.goto("/?dashboard=estimating");
+  await expect(tabs.getByRole("tab", { name: "Estimating" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByText("Weighted pipeline", { exact: true })).toBeVisible();
+  await expect(queues(page).getByRole("link", { name: /^Samples pending: / })).toBeVisible();
+
+  await page.goto("/?dashboard=shopfloor");
+  await expect(
+    page.getByRole("list", { name: "Shortcuts" }).getByRole("link", { name: /Machine tablet/ }),
+  ).toBeVisible();
+});

@@ -26,6 +26,7 @@ import type {
   QuotingContext,
   RollOrder,
   SpecDraft,
+  SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
 import {
@@ -1225,13 +1226,18 @@ const partitionToSpec = (
   const { R, g, on, dw } = C;
   const M = R.machines;
   const route: Array<SpecRouteDraft> = [];
+  // Which piece each step makes, for a partition converted as a kit of its pieces: one piece
+  // ("long", "short"), the assembled partition ("unit"), or every piece cut from sheets (null).
+  const stepPiece: Array<"long" | "short" | "unit" | null> = [];
+  let forPiece: "long" | "short" | null = null;
   const op = (
     key: string,
     mc: PartitionMachine,
     label: string,
     basis: "sheets" | "pieces",
     setupMinutes = Math.round(num(mc.setupHrs) * 60),
-  ) =>
+  ) => {
+    stepPiece.push(forPiece);
     route.push({
       machineKey: key,
       label,
@@ -1241,6 +1247,7 @@ const partitionToSpec = (
       operators: 1,
       machineCode: mc.machineCode ?? null,
     });
+  };
   for (const k of ["sheeter", "guillotine", "slotter", "rotary", "flatbed"] as const) {
     const mc = M[k];
     if (!on[k] || !mc) continue;
@@ -1252,7 +1259,9 @@ const partitionToSpec = (
         ["short", g.short, g.W],
       ] as const) {
         if (!(n > 0)) continue;
+        forPiece = nm;
         op(k, mc, `${mc.label} — ${nm} pieces ${d3(g.H)} × ${d3(len)}, ${n}/partition`, basis);
+        forPiece = null;
       }
       continue;
     }
@@ -1269,6 +1278,7 @@ const partitionToSpec = (
       basis,
     );
     if ((k === "rotary" || k === "flatbed") && on.strip) {
+      stepPiece.push(null);
       route.push({
         machineKey: "strip",
         label: `Hand strip waste (difficulty ${Math.max(1, Math.round(numOr(I.stripDiff, 1)))})`,
@@ -1281,6 +1291,7 @@ const partitionToSpec = (
     }
   }
   if (I.assembly && num(g.cell.manual) > 0) {
+    stepPiece.push("unit");
     route.push({
       machineKey: "assembly",
       label: `Manual assembly (${g.cell.name})`,
@@ -1339,6 +1350,46 @@ const partitionToSpec = (
   const first = g.parts[0];
   const firstLine = C.lines[0];
   const desc = partitionDescribe(I, ctx);
+  const board = I.material === "board" ? clone(I.board) : null;
+  // Long and short pieces have their own size and sheet: each is an item of its own, and the
+  // partition a kit of them (docs/quoting.md, "Pieces"). A pad is one piece.
+  const pieces: Array<SpecPieceDraft> = g.parts.flatMap((p) => {
+    if (p.key === "pad" || !(p.ppu > 0)) return [];
+    const line = C.lines.find((l) => l.key === p.key);
+    const sheet = sheets.find((s) => s.key === p.key);
+    const sheetW = sheet?.sheetW ?? line?.sheetW ?? 0;
+    const sheetL = sheet?.sheetL ?? line?.sheetL ?? 0;
+    const up = Math.max(1, Math.round(sheet?.up ?? line?.up ?? 1));
+    const slots = p.key === "long" ? g.short : g.long;
+    return [
+      {
+        key: p.key,
+        label: p.label,
+        description: `${p.label} ${d3(p.w)} × ${d3(p.l)}, ${slots} slot${slots === 1 ? "" : "s"}, for ${desc.title}`,
+        perUnit: p.ppu,
+        blankWidthIn: d3n(p.w),
+        blankLengthIn: d3n(p.l),
+        numberUp: up,
+        ...(sheetW > 0 && sheetL > 0
+          ? { orderedSheet: { widthIn: sheetW, lengthIn: sheetL, custom: g.mode !== "stock" } }
+          : {}),
+        ...(g.mode === "stock" && I.sheet.stockW > 0 && I.sheet.stockL > 0
+          ? { stockSheet: { w: I.sheet.stockW, l: I.sheet.stockL } }
+          : {}),
+        dieCut: on.rotary || on.flatbed,
+        board,
+        boardLabel: material,
+        route: route.filter((_, i) => stepPiece[i] === null || stepPiece[i] === p.key),
+        jobNotes: [
+          `${p.label} for partition ${g.cell.name}: ${p.ppu} a partition`,
+          `Piece ${d3(p.w)} × ${d3(p.l)} in (H × length), ${slots} slot${slots === 1 ? "" : "s"} cut halfway ${p.key === "long" ? "down from the top" : "up from the bottom"}`,
+          ...(sheet && sheet.sheetW > 0
+            ? [`Sheet ${sizeText(sheet.sheetW, sheet.sheetL)} · ${upText(sheet.up)} · ${material}`]
+            : []),
+        ],
+      },
+    ];
+  });
   return {
     style: g.cell.pad ? "Pad" : `Partition ${g.cellsAlong} × ${g.cellsAcross}`,
     description: desc.lines[0] ?? desc.title,
@@ -1351,12 +1402,15 @@ const partitionToSpec = (
     dieCut: on.rotary || on.flatbed,
     printed: false,
     colours: 0,
-    board: I.material === "board" ? clone(I.board) : null,
+    board,
     boardLabel: material,
     route,
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
+    ...(pieces.length >= 2
+      ? { kit: { pieces, route: route.filter((_, i) => stepPiece[i] === "unit") } }
+      : {}),
     joint: "none",
     closure: "none",
     ...(g.mode === "stock" && I.sheet.stockW > 0 && I.sheet.stockL > 0

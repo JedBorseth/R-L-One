@@ -4,15 +4,25 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowRightIcon,
+  BookCheckIcon,
+  CalendarX2Icon,
   ClipboardCheckIcon,
+  ContactRoundIcon,
   FactoryIcon,
   FileCheckIcon,
+  FileClockIcon,
   FileSignatureIcon,
+  FlaskConicalIcon,
   InboxIcon,
   LayersIcon,
   type LucideIcon,
   MailCheckIcon,
+  MessageSquareWarningIcon,
+  PackageCheckIcon,
   PackageOpenIcon,
+  ReceiptTextIcon,
+  RouteOffIcon,
+  SendIcon,
   ShoppingBagIcon,
   TimerOffIcon,
   TruckIcon,
@@ -31,8 +41,11 @@ interface Queue {
   readonly link: LinkProps;
 }
 
-/** Every hand-off from quote to invoice, in the order a job meets them. */
-const queues = (today: string): ReadonlyArray<Queue> => [
+/**
+ * Every queue a dashboard can show (`DASHBOARDS` picks which, and in what order). `email` is
+ * the signed-in user's, whose CRM tasks "My follow-ups due" opens.
+ */
+const queues = (today: string, email: string): ReadonlyArray<Queue> => [
   {
     key: "customerRequests",
     label: "Customer requests",
@@ -110,22 +123,115 @@ const queues = (today: string): ReadonlyArray<Queue> => [
     icon: ClipboardCheckIcon,
     link: { to: "/despatches", search: { proof: "missing" } },
   },
+  {
+    key: "myCrmTasksDue",
+    label: "My follow-ups due",
+    detail: "CRM tasks due today or overdue",
+    icon: ContactRoundIcon,
+    link: { to: "/crm", search: { assignedTo: email, dueTo: today } },
+  },
+  {
+    key: "quotesAwaitingReply",
+    label: "Quotes out",
+    detail: "sent, waiting for the customer",
+    icon: FileClockIcon,
+    link: { to: "/quotes", search: { tab: "sent" } },
+  },
+  {
+    key: "samplesPending",
+    label: "Samples pending",
+    detail: "waiting for the customer's verdict",
+    icon: FlaskConicalIcon,
+    link: { to: "/samples", search: { status: "pending" } },
+  },
+  {
+    key: "planArrears",
+    label: "Plan arrears",
+    detail: "steps planned before today, not done",
+    icon: CalendarX2Icon,
+    link: { to: "/planning" },
+  },
+  {
+    key: "jobsWithoutRoute",
+    label: "Jobs with no route",
+    detail: "on no machine's plan",
+    icon: RouteOffIcon,
+    link: { to: "/planning" },
+  },
+  {
+    key: "goodsDueToday",
+    label: "Goods due in today",
+    detail: "PO lines due today",
+    icon: PackageCheckIcon,
+    link: { to: "/po-lines", search: { dueFrom: today, dueTo: today } },
+  },
+  {
+    key: "supplierFollowUps",
+    label: "Supplier follow-ups",
+    detail: "raised at goods in, not cleared",
+    icon: MessageSquareWarningIcon,
+    link: { to: "/goods-in" },
+  },
+  {
+    key: "tripsToday",
+    label: "Trips today",
+    detail: "planned or on the road",
+    icon: TruckIcon,
+    link: { to: "/trips", search: { date: today } },
+  },
+  {
+    key: "invoicesToIssue",
+    label: "Invoices to issue",
+    detail: "pending, not sent to the customer",
+    icon: SendIcon,
+    link: { to: "/invoices", search: { view: "issue" } },
+  },
+  {
+    key: "invoicesToPost",
+    label: "Invoices to post",
+    detail: "issued, not in QuickBooks yet",
+    icon: ReceiptTextIcon,
+    link: { to: "/invoices", search: { view: "post" } },
+  },
+  {
+    key: "supplierInvoicesToPost",
+    label: "Supplier invoices to post",
+    detail: "entered, not posted yet",
+    icon: BookCheckIcon,
+    link: { to: "/supplier-invoices", search: { status: "entered" } },
+  },
 ];
 
 /**
  * "Whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"): how many things
- * wait at each hand-off this user acts on, each opening the list behind it. The server leaves
- * out the queues a user does not act on, so each person sees only their own; the panel is
- * hidden when there are none.
+ * wait at each queue of the dashboard (`keys`) that this user acts on, each opening the list
+ * behind it. The server leaves out the queues a user does not act on, so each person sees
+ * only their own; the panel is hidden when there are none.
  */
-export function WorkQueuesPanel({ today }: { readonly today: string }) {
+export function WorkQueuesPanel({
+  today,
+  email,
+  keys,
+  description = "Work at each hand-off from quote to invoice",
+}: {
+  readonly today: string;
+  /** The signed-in user's. */
+  readonly email: string;
+  /** The queues to show, in order. */
+  readonly keys: ReadonlyArray<keyof WorkQueues>;
+  readonly description?: string;
+}) {
   const result = useAtomValue(workQueuesQuery(today));
   if (AsyncResult.isFailure(result)) return null;
   const counts = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const mine = queues(today).filter((q) => counts === undefined || counts[q.key] !== null);
+  const all = queues(today, email);
+  const mine = keys
+    .map((key) => all.find((q) => q.key === key))
+    .filter((q): q is Queue => q !== undefined)
+    .filter((q) => counts === undefined || counts[q.key] !== null);
   if (counts !== undefined && mine.length === 0) return null;
   return (
-    <Panel title="Waiting on you" description="Work at each hand-off from quote to invoice">
+    <Panel title="Waiting on you" description={description}>
       {counts === undefined ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {[0, 1, 2].map((i) => (

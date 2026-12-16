@@ -2,6 +2,7 @@ import { CurrentUser, Forbidden, type Quote } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
+import { KitRepo } from "../kits/KitRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
@@ -21,10 +22,13 @@ import {
  * The quote services over an engine registry (`QuoteEngines`), which the caller provides:
  * the live registry below, or a test's. Requires `SqlClient` and the shared services.
  */
+const SpecServices = SpecRepo.layer.pipe(Layer.provide(RouteOps.layer));
+
 export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provideMerge(QuoteRepo.layer),
   Layer.provideMerge(QuotingSetupRepo.layer),
-  Layer.provide(SpecRepo.layer.pipe(Layer.provide(RouteOps.layer))),
+  Layer.provide(KitRepo.layer.pipe(Layer.provide(SpecServices))),
+  Layer.provide(SpecServices),
   Layer.provide(SalesOrderLive),
 );
 

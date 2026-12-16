@@ -206,7 +206,7 @@ function CommandMenuBody({
   const { hits, approximate, searchKey, pending, failed } = useRecordSearch(
     isSearchable(query) ? { query, ...(kinds ? { kinds } : {}) } : null,
   );
-  const sections = visibleNavSections(user.permissions);
+  const sections = visibleNavSections(user);
   const allScreens = sections.flatMap((section) => section.items);
   const creates = allowedCreateCommands(user.permissions);
   const appActions = appActionsFor(user);

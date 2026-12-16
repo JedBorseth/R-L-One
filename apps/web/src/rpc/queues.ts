@@ -1,12 +1,16 @@
 import type { IsoDate } from "@rl-one/domain";
+import { collectionTripsKey } from "@/rpc/collection-trips";
+import { crmTasksKey } from "@/rpc/customers";
 import { despatchKey } from "@/rpc/despatch";
+import { invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { customerRequestsKey } from "@/rpc/portal-requests";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
-import { specsKey } from "@/rpc/specs";
+import { specSamplesKey, specsKey } from "@/rpc/specs";
 import { stockKey } from "@/rpc/stock";
+import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -31,6 +35,11 @@ export const workQueuesQuery = (today: string) =>
         purchasingKey,
         stockKey,
         despatchKey,
+        crmTasksKey,
+        specSamplesKey,
+        tripsKey,
+        collectionTripsKey,
+        invoicesKey,
       ],
     },
   );

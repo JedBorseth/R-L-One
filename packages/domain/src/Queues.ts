@@ -63,13 +63,37 @@ export const WorkQueues = Schema.Struct({
   despatchesMissingProof: Schema.NullOr(Schema.Int),
   /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
   customerRequests: Schema.NullOr(Schema.Int),
+  /** Open CRM tasks assigned to the signed-in user, due on or before `asOf` (`sales.edit`). */
+  myCrmTasksDue: Schema.NullOr(Schema.Int),
+  /** Quotes sent and not yet won or lost: the customer's answer to chase (`estimating.edit`). */
+  quotesAwaitingReply: Schema.NullOr(Schema.Int),
+  /** Sample requests still waiting for the customer's verdict (`estimating.edit`). */
+  samplesPending: Schema.NullOr(Schema.Int),
+  /** In-house steps of open jobs planned before `asOf` and not done (`production.edit`). */
+  planArrears: Schema.NullOr(Schema.Int),
+  /** Open jobs with no operations, so on no machine's plan (`production.edit`). */
+  jobsWithoutRoute: Schema.NullOr(Schema.Int),
+  /** Open PO lines due on `asOf`: what goods in expects today (`purchasing.edit`). */
+  goodsDueToday: Schema.NullOr(Schema.Int),
+  /** Supplier follow-ups raised at goods in and not cleared (`purchasing.edit`). */
+  supplierFollowUps: Schema.NullOr(Schema.Int),
+  /** Delivery and collection trips dated `asOf` that are not done (`despatch.edit`). */
+  tripsToday: Schema.NullOr(Schema.Int),
+  /** Pending invoices and credit notes, not issued yet (`invoices.issue`). */
+  invoicesToIssue: Schema.NullOr(Schema.Int),
+  /** Issued invoices and credit notes not yet posted to QuickBooks (`invoices.issue`). */
+  invoicesToPost: Schema.NullOr(Schema.Int),
+  /** Supplier invoices entered and not yet posted (`invoices.issue`). */
+  supplierInvoicesToPost: Schema.NullOr(Schema.Int),
 });
 export type WorkQueues = typeof WorkQueues.Type;
 
 /**
  * Who sees each queue: the permission of the action that clears it (deciding a quote,
  * approving a spec, marking the acknowledgement sent, raising a PO, issuing board, booking to
- * stock, despatching, uploading the proof of delivery).
+ * stock, despatching, uploading the proof of delivery, completing a CRM task, recording a
+ * quote's or sample's outcome, planning a job, receiving goods, running a trip, issuing and
+ * posting invoices).
  */
 export const QUEUE_PERMISSIONS = {
   quotesToApprove: "quotes.approve",
@@ -83,6 +107,17 @@ export const QUEUE_PERMISSIONS = {
   linesReadyToShip: "despatch.edit",
   despatchesMissingProof: "despatch.edit",
   customerRequests: "estimating.edit",
+  myCrmTasksDue: "sales.edit",
+  quotesAwaitingReply: "estimating.edit",
+  samplesPending: "estimating.edit",
+  planArrears: "production.edit",
+  jobsWithoutRoute: "production.edit",
+  goodsDueToday: "purchasing.edit",
+  supplierFollowUps: "purchasing.edit",
+  tripsToday: "despatch.edit",
+  invoicesToIssue: "invoices.issue",
+  invoicesToPost: "invoices.issue",
+  supplierInvoicesToPost: "invoices.issue",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
 // ---------------------------------------------------------------------------
