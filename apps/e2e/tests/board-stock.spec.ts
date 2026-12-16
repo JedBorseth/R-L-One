@@ -43,7 +43,7 @@ async function sheetBelowMinimum(request: APIRequestContext) {
     quantityDelta: 30,
     reasonText: "ZZ e2e board stock",
   });
-  return { grade, mill, partId: sheet.id };
+  return { grade, mill, materialId: material.id, partId: sheet.id };
 }
 
 test("shows a stock sheet below its minimum and raises the board PO for it", async ({
@@ -85,4 +85,32 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
   // The order counts towards the minimum: on order 70, available 100, no longer short.
   await expect(row.getByRole("cell").nth(6)).toHaveText("70");
   await expect(row).toContainText("In stock");
+});
+
+test("shows only the sizes with sheets on hand", async ({ page, request }) => {
+  const { grade, materialId, partId } = await sheetBelowMinimum(request);
+  // A second size of the grade with none on hand.
+  const empty = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId,
+    deckle16ths: 640,
+    chop16ths: 960,
+    isStockBoard: true,
+    sheetCost: 2,
+    minStock: 50,
+  });
+
+  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
+  const stocked = page.getByTestId(`board-${partId}`);
+  const none = page.getByTestId(`board-${empty.id}`);
+  await expect(stocked).toBeVisible({ timeout: 30_000 });
+  await expect(none).toBeVisible();
+
+  await page.getByLabel("On hand only").check();
+  await expect(page).toHaveURL(/onhand=true/);
+  await expect(stocked).toBeVisible();
+  await expect(none).toBeHidden();
+
+  await page.getByLabel("On hand only").uncheck();
+  await expect(none).toBeVisible();
 });
