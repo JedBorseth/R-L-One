@@ -26,7 +26,7 @@ Fixed by these pull requests:
 | #94 queues | the dashboard queues, 4.1, 4.8, 2.6, 3.8, credit status on the ready-to-ship list (6.7 in part) |
 | #95 quote conversion | 1.1, 1.2, 1.6, 1.8, 2.5 |
 | the whole-chain test | sales order lines link to their job; the invoice sheet shows the full Bill to address |
-| spec fields on screen | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
+| #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 
 Still open:
 
