@@ -21,6 +21,7 @@ import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { PurchaseInvoiceHandlers, SupplierReturnHandlers } from "./purchasing/invoiceHandlers.ts";
+import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
@@ -65,6 +66,7 @@ export const RpcHandlers = Layer.mergeAll(
   SupplierReturnHandlers,
   PurchaseInvoiceHandlers,
   StockHandlers,
+  StockBoardHandlers,
   StocktakeHandlers,
   StockReportHandlers,
   DespatchHandlers,

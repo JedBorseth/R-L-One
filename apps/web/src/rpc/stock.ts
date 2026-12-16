@@ -1,4 +1,5 @@
 import type { StockPartKind } from "@rl-one/domain";
+import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -66,3 +67,13 @@ export const transferStockAtom = RlOneClient.mutation("transferStock");
 export const allocatePalletAtom = RlOneClient.mutation("allocatePallet");
 export const createPartAtom = RlOneClient.mutation("createPart");
 export const updatePartAtom = RlOneClient.mutation("updatePart");
+
+/** Board stock: stock sheet sizes against their minimums (built in render; payloads share atoms). */
+export const stockBoardAtom = (query: {
+  readonly includeJobBoard?: boolean;
+  readonly includeInactive?: boolean;
+}) => RlOneClient.query("listStockBoard", query, { reactivityKeys: [stockKey, purchasingKey] });
+
+export const raiseStockBoardPurchaseOrdersAtom = RlOneClient.mutation(
+  "raiseStockBoardPurchaseOrders",
+);

@@ -106,7 +106,8 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 | `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height, board flutes, take-up and partition end cell difference. |
 | `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. |
 | `cloneStyle` | Copy a style with its components and route to a new style number or flute. |
-| `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
+| `listMaterials`, `createMaterial`, `updateMaterial` | Board grades, each with its ECT and Mullen burst test (read from the name when left out on create). |
+| `addStandardMaterials` | Add rl-erp's price-book grades (ECT and # test, by wall) in one flute, named as OrderlineBOX names them ("ECT 32 C"), leaving grades already set up alone. |
 | `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; deleted only while no spec uses it. |
 | `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew (and extra crew above a sheet size), rates, sheet, panel and chop limits, tooling and order limits, capabilities, planning resource. |
 | `applyMachineStandards` | Carry a machine's standards to spec routes that can still change and to open jobs' steps not yet started. |
@@ -368,6 +369,8 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `listStockMovements` | The stock audit. |
 | `stockValuation` | Quantity and value per part as at a date. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
+| `listStockBoard` | Board stock (`PCKm007`): each stock sheet size (and job board, if asked) with grade, ECT, width × length, on hand, allocated, on order for stock, required, available, minimum and re-order level, whether it is below its minimum or due a re-order, the sheets that bring it back up, and the suppliers that sell its grade priced for them. Costs and prices are blank without `costs.view`. |
+| `raiseStockBoardPurchaseOrders` | The stock sheet sizes a buyer ticked, as one board PO per supplier to general stock, at the supplier's band price unless one is typed. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlertTriangleIcon,
@@ -92,9 +92,15 @@ function Header({
   return (
     <PageHeader
       title="Stock"
-      description="Finished goods, board and stocked items on every open pallet."
+      description="Finished goods, rolls and other stocked items on every open pallet. Board sheets have their own page."
       actions={
         <>
+          <Button variant="outline" asChild>
+            <Link to="/stock/board">
+              <LayersIcon />
+              Board stock
+            </Link>
+          </Button>
           {canCall("createPart") && (
             <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
               <PlusIcon />
@@ -133,10 +139,10 @@ function StockSkeleton() {
 
 const columnHelper = createDataTableColumns<StockRow>();
 
-const kindOptions = (Object.keys(kindLabels) as Array<keyof typeof kindLabels>).map((k) => ({
-  value: k,
-  label: kindLabels[k],
-}));
+/** Board is on Board stock (`/stock/board`), so this list never shows it. */
+const kindOptions = (Object.keys(kindLabels) as Array<keyof typeof kindLabels>)
+  .filter((k) => k !== "board")
+  .map((k) => ({ value: k, label: kindLabels[k] }));
 const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
   value: l,
   label: levelLabels[l],
@@ -287,11 +293,19 @@ function StockScreen() {
   const palletsResult = useAtomValue(openPalletsAtom);
   const customersResult = useAtomValue(queryIf(canCall("listCustomers"), () => stockCustomersAtom));
 
-  const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
+  // Board sheets are on Board stock: this screen is finished goods, rolls and other items.
+  const parts = AsyncResult.isSuccess(partsResult)
+    ? partsResult.value.filter((p) => p.kind !== "board")
+    : undefined;
   const valuation = AsyncResult.isSuccess(valuationResult)
     ? (valuationResult.value ?? undefined)
     : undefined;
-  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
+  const minimum = AsyncResult.isSuccess(minimumResult)
+    ? minimumResult.value.filter((l) => l.kind !== "board")
+    : undefined;
+  const totalValue = valuation?.lines
+    .filter((l) => l.kind !== "board")
+    .reduce((sum, l) => sum + l.value, 0);
   const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
   const customers = AsyncResult.isSuccess(customersResult)
     ? (customersResult.value ?? undefined)
@@ -337,7 +351,7 @@ function StockScreen() {
       <StockStats
         rows={rows}
         showValue={showCosts}
-        totalValue={valuation?.totalValue}
+        totalValue={totalValue}
         belowMinimum={minimum}
         palletCount={pallets?.length}
         allocatedPallets={pallets?.filter((p) => p.worksOrderNo !== null).length}
@@ -359,8 +373,8 @@ function StockScreen() {
           {AsyncResult.builder(minimumResult)
             .onInitial(() => <ListSkeleton />)
             .onFailure(() => <FailedMessage what="the minimum stock list" />)
-            .onSuccess((lines) => (
-              <BelowMinimumList lines={lines} onSelect={(id) => setOpenPartId(id)} />
+            .onSuccess(() => (
+              <BelowMinimumList lines={minimum ?? []} onSelect={(id) => setOpenPartId(id)} />
             ))
             .render()}
         </Panel>
