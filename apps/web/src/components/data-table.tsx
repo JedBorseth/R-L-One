@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -8,6 +8,19 @@ export interface Column<T> {
   numeric?: boolean;
   className?: string;
 }
+
+/** Runs of rows with the same key, in order; one run of every row without a key. */
+const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefined) => {
+  if (!key) return [{ key: undefined, rows }];
+  const runs: Array<{ key: string; rows: Array<T> }> = [];
+  for (const row of rows) {
+    const k = key(row);
+    const last = runs[runs.length - 1];
+    if (last && last.key === k) last.rows.push(row);
+    else runs.push({ key: k, rows: [row] });
+  }
+  return runs;
+};
 
 /**
  * A read-only table of rows. `limit` is the page size the list RPC was called with: when the
@@ -19,12 +32,24 @@ export function DataTable<T>({
   rowKey,
   empty = "Nothing to show.",
   limit,
+  rowProps,
+  groupBy,
 }: {
   rows: ReadonlyArray<T>;
   columns: ReadonlyArray<Column<T>>;
   rowKey: (row: T) => string | number;
   empty?: ReactNode;
   limit?: number;
+  /** Extra props for a row: a highlight, a data attribute. */
+  rowProps?: (row: T) => { readonly className?: string };
+  /**
+   * Groups the rows, in the order given, under a heading row each time `key` changes: sort
+   * the rows by the same key first.
+   */
+  groupBy?: {
+    readonly key: (row: T) => string;
+    readonly label: (rows: ReadonlyArray<T>) => ReactNode;
+  };
 }) {
   if (rows.length === 0) {
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
@@ -50,21 +75,43 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={rowKey(row)} className="transition-colors hover:bg-muted/50">
-                {columns.map((column, i) => (
-                  <td
-                    key={i}
-                    className={cn(
-                      "border-border/70 h-11 border-b px-3 whitespace-nowrap first:pl-4 last:pr-4",
-                      column.numeric && "text-right tabular",
-                      column.className,
-                    )}
-                  >
-                    {column.cell(row)}
-                  </td>
-                ))}
-              </tr>
+            {groups(rows, groupBy?.key).map((group, g) => (
+              <Fragment key={g}>
+                {groupBy && (
+                  <tr>
+                    <th
+                      scope="rowgroup"
+                      colSpan={columns.length}
+                      className="border-border/70 bg-muted/30 h-9 border-b px-3 text-left font-semibold first:pl-4"
+                    >
+                      {groupBy.label(group.rows)}
+                    </th>
+                  </tr>
+                )}
+                {group.rows.map((row) => {
+                  const { className, ...props } = rowProps?.(row) ?? {};
+                  return (
+                    <tr
+                      key={rowKey(row)}
+                      {...props}
+                      className={cn("transition-colors hover:bg-muted/50", className)}
+                    >
+                      {columns.map((column, i) => (
+                        <td
+                          key={i}
+                          className={cn(
+                            "border-border/70 h-11 border-b px-3 whitespace-nowrap first:pl-4 last:pr-4",
+                            column.numeric && "text-right tabular",
+                            column.className,
+                          )}
+                        >
+                          {column.cell(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </Fragment>
             ))}
           </tbody>
         </table>

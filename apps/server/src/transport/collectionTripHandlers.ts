@@ -11,7 +11,7 @@ import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
 /** Staff without `contacts.view` see where a collection is by the supplier's name only. */
-const tripFor = (user: StaffUser, trip: CollectionTrip): CollectionTrip =>
+export const collectionTripFor = (user: StaffUser, trip: CollectionTrip): CollectionTrip =>
   seesContacts(user)
     ? trip
     : {
@@ -22,7 +22,7 @@ const tripFor = (user: StaffUser, trip: CollectionTrip): CollectionTrip =>
 const visible = <E, R>(effect: Effect.Effect<CollectionTrip, E, R>) =>
   Effect.gen(function* () {
     const user = yield* CurrentUser;
-    return tripFor(user, yield* effect);
+    return collectionTripFor(user, yield* effect);
   });
 
 export const CollectionTripHandlers = CollectionTripRpcs.toLayer(
@@ -32,7 +32,7 @@ export const CollectionTripHandlers = CollectionTripRpcs.toLayer(
       listCollectionTrips: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          return (yield* trips.list(input)).map((t) => tripFor(user, t));
+          return (yield* trips.list(input)).map((t) => collectionTripFor(user, t));
         }),
       getCollectionTrip: ({ tripNo }) => visible(trips.get(tripNo)),
       createCollectionTrip: (input) => visible(trips.create(input)),

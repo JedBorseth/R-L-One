@@ -1,6 +1,8 @@
 import { expect, layer } from "@effect/vitest";
 import {
   CollectionTripRpcs,
+  DriverRpcs,
+  FreightRpcs,
   type IsoDate,
   PurchasingRpcs,
   TransportSetupRpcs,
@@ -9,11 +11,14 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { FreightHandlers } from "../src/freight/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { CollectionTripHandlers } from "../src/transport/collectionTripHandlers.ts";
+import { DriverHandlers } from "../src/transport/driverHandlers.ts";
 import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
 import { TripHandlers } from "../src/transport/tripHandlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Collection trips (OrderlineBOX PCKm031) and the collection schedule's status and trip
@@ -65,6 +70,8 @@ layer(
       TripHandlers,
       TransportSetupHandlers,
       PurchasingHandlers,
+      DriverHandlers,
+      FreightHandlers,
     ),
   ),
 )("collection trips", (it) => {
@@ -239,5 +246,131 @@ layer(
         (yield* purchasing.listPurchaseOrderLines({ poNo: a.poNo })).map((l) => l.collectionStatus),
       ).toEqual(["ready", "late", "on_order"]);
     }),
+  );
+
+  it.effect("shows a driver their collections, which they confirm on the phone", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
+      const driver = yield* RpcTest.makeClient(DriverRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const date = testDate();
+      const lorry = yield* truck;
+      const a = yield* poLines(2, date);
+      const trip = yield* rpc.createCollectionTrip({
+        tripDate: date,
+        truckCode: lorry.code,
+        poLineIds: [a.ids[0]!, a.ids[1]!],
+      });
+
+      const day = yield* driver.getDriverDay({ date, driverCode: lorry.usualDriverCode! });
+      expect(day.trips).toEqual([]);
+      expect(day.collectionTrips.map((t) => [t.tripNo, t.collections.length])).toEqual([
+        [trip.tripNo, 2],
+      ]);
+
+      // The first pick-up puts the trip on the road; the last brings it home.
+      const first = yield* driver.confirmCollection({
+        tripNo: trip.tripNo,
+        poLineId: a.ids[0]!,
+        collected: true,
+      });
+      expect(first.status).toBe("dispatched");
+      expect(first.collections.map((c) => c.collectionStatus)).toEqual(["collected", "on_order"]);
+      const last = yield* driver.confirmCollection({
+        tripNo: trip.tripNo,
+        poLineId: a.ids[1]!,
+        collected: true,
+      });
+      expect(last.status).toBe("done");
+      expect(last.doneAt).not.toBeNull();
+
+      // Not collected after all: the line is ready again and the trip back on the road.
+      const undone = yield* driver.confirmCollection({
+        tripNo: trip.tripNo,
+        poLineId: a.ids[1]!,
+        collected: false,
+      });
+      expect(undone).toMatchObject({ status: "dispatched", doneAt: null });
+      expect(
+        (yield* purchasing.listPurchaseOrderLines({ poNo: a.poNo })).map((l) => l.collectionStatus),
+      ).toEqual(["collected", "ready"]);
+
+      // A line not on the trip is not found.
+      const other = yield* poLines(1, date);
+      const missing = yield* driver
+        .confirmCollection({ tripNo: trip.tripNo, poLineId: other.ids[0]!, collected: true })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("leaves a truck out collecting that day out of Plan the day", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
+        const delivery = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const settings = yield* setup.getTransportSettings();
+        yield* setup.updateTransportSettings({
+          ...settings,
+          plantLocation: { lat: 49.05, lng: -122.3 },
+        });
+        const date = testDate();
+        const lorry = yield* truck;
+        const a = yield* poLines(1, date);
+        const trip = yield* rpc.createCollectionTrip({
+          tripDate: date,
+          truckCode: lorry.code,
+          poLineIds: [a.ids[0]!],
+        });
+
+        const plan = yield* delivery.planTrips({ date });
+        expect(plan.collecting).toContainEqual({
+          truckCode: lorry.code,
+          truckName: lorry.name,
+          tripNo: trip.tripNo,
+        });
+        // Named, it plans with the truck anyway.
+        const named = yield* delivery.planTrips({ date, truckCodes: [lorry.code] });
+        expect(named.collecting.map((c) => c.truckCode)).toContain(lorry.code);
+
+        // Back from collecting, it runs again.
+        yield* rpc.setCollectionTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
+        yield* rpc.setCollectionTripStatus({ tripNo: trip.tripNo, status: "done" });
+        const after = yield* delivery.planTrips({ date });
+        expect(after.collecting.map((c) => c.truckCode)).not.toContain(lorry.code);
+      }),
+    ),
+  );
+
+  it.effect("shows the zone and colour of the collection address's post code", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const freight = yield* RpcTest.makeClient(FreightRpcs);
+        const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+        const date = testDate();
+        const a = yield* poLines(1, date);
+        const zone = yield* fixtures.referenceCode("zone", zz("Z"));
+        const prefix = zz("P").slice(0, 6);
+        yield* sql`
+          UPDATE suppliers SET postcode = ${`${prefix.slice(0, 3)} ${prefix.slice(3)}9`}
+          WHERE code = ${a.supplierCode}
+        `;
+        yield* freight.saveDeliveryPostCode({
+          postcode: prefix,
+          allCodes: true,
+          zoneCode: zone,
+          colour: "green",
+        });
+        const [line] = yield* purchasing.listPurchaseOrderLines({ poNo: a.poNo });
+        expect(line).toMatchObject({ zoneCode: zone, postcodeColour: "green" });
+
+        // A supplier whose post code no entry covers has neither.
+        const b = yield* poLines(1, date);
+        const [plain] = yield* purchasing.listPurchaseOrderLines({ poNo: b.poNo });
+        expect(plain).toMatchObject({ zoneCode: null, postcodeColour: null });
+      }),
+    ),
   );
 });

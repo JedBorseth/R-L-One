@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { PostCodeColour } from "./Freight.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
 
@@ -300,6 +301,13 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   /** The collection trip the line is on, and that trip's date; null when on none. */
   collectionTripNo: Schema.NullOr(Schema.Int),
   collectionTripDate: Schema.NullOr(IsoDate),
+  /**
+   * The zone its collection address's post code maps to (PCKm020) and the colour that post
+   * code highlights it in on the collection schedule: the PO's supplier address, else the
+   * supplier's own. null when no post code entry covers it.
+   */
+  zoneCode: Schema.NullOr(Schema.String),
+  postcodeColour: Schema.NullOr(PostCodeColour),
 }) {}
 
 /** How order-book lines sort: by due date (no due date last) or by the PO's order date. */

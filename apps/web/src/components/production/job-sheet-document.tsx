@@ -153,6 +153,7 @@ function DocketPage({
 
       {docket !== "labour" && <ToolingBands sheet={sheet} />}
       {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} />}
+      {sheet.secondComponent && <SecondComponentBand sheet={sheet} />}
       {inner && <LaminatedBand side="outer" inner={inner} />}
 
       <Box>
@@ -583,6 +584,33 @@ function TwoPieceBand({ sheet }: { readonly sheet: JobSheet }) {
         {formatInteger(sheet.quantity * sheet.piecesPerBox)}
       </BandFact>
       <BandFact label="Boxes">{formatInteger(sheet.quantity)}</BandFact>
+    </Band>
+  );
+}
+
+/**
+ * COMPONENT 2 for a style of two components with its own blank (OrderlineBOX `dimwidth2`,
+ * `nodecal2`): that blank, its number out and the sheets of it the job needs, besides the
+ * piece drawn below.
+ */
+function SecondComponentBand({ sheet }: { readonly sheet: JobSheet }) {
+  const second = sheet.secondComponent!;
+  const blank = [second.blankWidth16ths, second.blankLength16ths];
+  const sheetSize = [second.sheetDeckle16ths, second.sheetChop16ths];
+  return (
+    <Band
+      label="Component 2"
+      note={`Each box also takes ${second.piecesPerBox} of this blank, cut from its own sheets.`}
+    >
+      <BandFact label="Blank (W × L)">{sizeInches(blank)}</BandFact>
+      <BandFact label="Number out">
+        {second.numberOutDeckle} × {second.numberOutChop}
+      </BandFact>
+      <BandFact label="Sheet (W × L)">{sizeInches(sheetSize)}</BandFact>
+      <BandFact label="Pieces to make">
+        {formatInteger(sheet.quantity * second.piecesPerBox)}
+      </BandFact>
+      <BandFact label="Sheets">{formatInteger(second.sheetsRequired)}</BandFact>
     </Band>
   );
 }

@@ -461,6 +461,24 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
    * box (two half-blanks make one box), else 1.
    */
   piecesPerBox: PositiveInt,
+  /**
+   * The style's second component, when the spec records its blank (OrderlineBOX `dimwidth2`,
+   * `dimlength2`, `nodecal2`, `nochop2`): its blank and number out, its pieces a box (the
+   * component's quantity), the sheet that number out makes (no trim) and the sheets the job
+   * needs of it. Null for a one-component box or one without that blank.
+   */
+  secondComponent: Schema.NullOr(
+    Schema.Struct({
+      blankWidth16ths: Sixteenths,
+      blankLength16ths: Sixteenths,
+      numberOutDeckle: PositiveInt,
+      numberOutChop: PositiveInt,
+      piecesPerBox: PositiveInt,
+      sheetDeckle16ths: Sixteenths,
+      sheetChop16ths: Sixteenths,
+      sheetsRequired: NonNegativeInt,
+    }),
+  ),
   quantity: Schema.Number,
   dueOn: IsoDate,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),

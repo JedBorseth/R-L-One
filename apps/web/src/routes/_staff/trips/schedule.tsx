@@ -17,6 +17,7 @@ import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
+import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
 
@@ -152,6 +153,7 @@ function SchedulePage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
+                rowProps={(r) => postCodeRowProps(r.postcodeColour)}
                 empty="No order lines are due for delivery between these dates."
               />
               {rows.length >= SCHEDULE_LIMIT && (

@@ -242,7 +242,11 @@ how many stack on a pallet, and the standard pallet size; the costs are blank wi
 `prices.view`) and the **delivery post codes**: a Canadian postal code or US ZIP code, or the
 start of one ("V5A" with *every post code starting with it* covers V5A 1A1), mapped to a zone,
 with an optional price of its own and a colour for the schedules. Post codes are stored upper
-case without spaces; an exact code wins over a prefix, and a longer prefix over a shorter one.
+case without spaces; an exact code wins over a prefix, and a longer prefix over a shorter one. A
+post code's colour highlights its rows on the delivery schedule, the schedule by day and the
+collection schedule (a tint and a stripe down the row's left edge; on the schedule by day a
+row covered by stock keeps its own tint and shows the stripe alone). The delivery schedule's
+zone is the delivery address's, else the zone its post code maps to, else the account's.
 
 **On the despatch.** The despatch dialog shows the proposed freight line (description, amount
 and how it was worked out) before the shipper confirms; **Change freight** types another
@@ -277,8 +281,9 @@ Despatch and invoicing > Collection trips (`/trips/collections`, `listCollection
 OrderlineBOX's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
 lines from suppliers. A collection trip is a trip like a delivery trip, not a second
 transport system: the same trucks and drivers, numbered RT-… with the delivery trips, and
-planned, out or done. The delivery screens (day board, all trips, Plan the day, driver mode)
-show only delivery trips.
+planned, out or done. The delivery screens (day board, all trips) show only delivery trips;
+driver mode shows the driver's collection trips too, and Plan the day leaves out a truck on a
+collection trip that day.
 
 - **A collection trip** has a day, a truck, a driver (the truck's usual one unless changed), a
   departure time and notes. What it carries is PO lines in collection order, each from its
@@ -298,6 +303,19 @@ show only delivery trips.
   schedule.
 - **Booking in.** The goods come in on goods-in as before: once the trip has left, its page
   links to Receive by supplier for each supplier on it.
+- **Driver mode.** The driver's phone lists their collection trips for the day after their
+  delivery trips: each pick-up in order with the supplier's address, navigate and call, what
+  to fetch and its pallets. **Collected** marks the line collected; the first puts a planned
+  trip on the road and the last makes it done. "Not collected after all" takes one back (and
+  a done trip back on the road). Confirming needs signal, unlike a delivery, which waits on
+  the phone.
+- **Plan the day.** A truck on a collection trip that day that is not done is left out of
+  the plan, and the dialog says it is out collecting; ticking it plans deliveries on it
+  anyway. Collection trips have no clock (suppliers are not on the map), so the planner does
+  not fit deliveries around one.
+- **Zones and colours.** The collection schedule shows the zone the collection address's post
+  code maps to (Setup > Freight, PCKm020), sorts and groups by it, and highlights a row in
+  its post code's colour, as the delivery schedules do.
 - **Collection sheet.** Each trip prints a collection sheet for the driver, on one letter page
   (`/trips/collections/<trip>/print`, `?supplier=` for one supplier's): the suppliers in the
   order the truck calls, what to collect at each, its pallets, and a column for who handed

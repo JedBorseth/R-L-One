@@ -161,6 +161,32 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
+test("a second component's blank and its sheets print on the job sheet", async ({
+  page,
+  request,
+}) => {
+  // A tube and two ends: component 2 has a blank of its own (OrderlineBOX dimwidth2).
+  const style = await newStyle(request, [
+    { description: "Tube", quantity: 1 },
+    { description: "End", quantity: 2 },
+  ]);
+  const { woNo } = await newJob(request, {
+    styleId: style.id,
+    blank2Width16ths: 192,
+    blank2Length16ths: 320,
+    numberOutDeckle2: 2,
+  });
+  await page.goto(`/production/${woNo}/print`);
+  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
+  const band = sheet.getByRole("region", { name: "Component 2" });
+  await expect(band).toContainText("Blank (W × L)12″ × 20″", { timeout: 30_000 });
+  await expect(band).toContainText("Number out2 × 1");
+  await expect(band).toContainText("Sheet (W × L)24″ × 20″");
+  // Two ends a box, two up: 1,000 boxes take 2,000 ends on 1,000 sheets.
+  await expect(band).toContainText("Pieces to make2,000");
+  await expect(band).toContainText("Sheets1,000");
+});
+
 test("an item with its glue tab on a length panel is flagged on the docket", async ({
   page,
   request,

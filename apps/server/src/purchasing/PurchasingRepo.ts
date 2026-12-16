@@ -44,6 +44,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
   closedWholeItemJob,
   returnWholeItem,
@@ -782,10 +783,15 @@ export class PurchasingRepo extends Context.Service<
                      AS "areaFt2",
                    l.collection_status AS "collectionStatus",
                    ctr.trip_no AS "collectionTripNo",
-                   ctr.trip_date::text AS "collectionTripDate"
+                   ctr.trip_date::text AS "collectionTripDate",
+                   pc.zone_code AS "zoneCode", pc.colour AS "postcodeColour"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
+            LEFT JOIN supplier_addresses csa ON csa.id = po.supplier_address_id
+            LEFT JOIN LATERAL (
+              ${sql.literal(postCodeEntry("CASE WHEN csa.id IS NULL THEN s.postcode ELSE csa.postcode END"))}
+            ) pc ON true
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
             LEFT JOIN trip_collections tc ON tc.purchase_order_line_id = l.id
             LEFT JOIN trips ctr ON ctr.trip_no = tc.trip_no

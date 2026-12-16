@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -119,5 +120,38 @@ test("proposes freight from the delivery code, and the shipper changes or remove
       palletLengthIn: settings.palletLengthIn,
       palletWidthIn: settings.palletWidthIn,
     });
+  }
+});
+
+/**
+ * A post code's colour highlights its rows on the delivery schedules (PCKm020), and an
+ * account in no zone takes its post code's zone.
+ */
+test("highlights a post code's rows on the delivery schedules", async ({ page }) => {
+  const zone = testCode("Z", 8);
+  const postcode = testCode("", 6);
+  await rpc(page.request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ" });
+  const { code, orderNo } = await newJob(page.request);
+  await rpc(page.request, "updateCustomer", { code, postcode: `${postcode}7` });
+  await rpc(page.request, "saveDeliveryPostCode", {
+    postcode,
+    allCodes: true,
+    zoneCode: zone,
+    colour: "pink",
+  });
+  const due = businessDaysFromToday(10);
+  try {
+    await page.goto(`/trips/schedule?from=${due}&to=${due}`);
+    const row = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toHaveAttribute("data-postcode-colour", "pink");
+    await expect(row).toContainText(zone);
+
+    await page.goto(`/trips/by-day?from=${due}`);
+    const dayRow = page.getByRole("row").filter({ hasText: `${orderNo}/1` });
+    await expect(dayRow).toBeVisible({ timeout: 30_000 });
+    await expect(dayRow).toHaveAttribute("data-postcode-colour", "pink");
+  } finally {
+    await rpc(page.request, "deleteDeliveryPostCode", { postcode });
   }
 });

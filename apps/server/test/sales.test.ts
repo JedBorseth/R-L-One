@@ -770,4 +770,39 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(noRange._tag).toBe("ValidationFailed");
     }),
   );
+
+  it.effect("lists the spec documents to send with the acknowledgement", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specId, specNo } = yield* setup();
+      yield* sql`
+        INSERT INTO spec_documents (spec_id, reference, url, notes, remind_on_acknowledgement)
+        VALUES (${specId}, 'ZZ artwork proof', 'https://example.com/zz.pdf', 'Sign and return',
+                true),
+               (${specId}, 'ZZ quote sheet', '', '', false)
+      `;
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      yield* client.addOrderLine({
+        orderNo: order.orderNo,
+        partId: line.partId,
+        quantity: 500,
+        dueOn: day("2033-03-11"),
+      });
+      const ack = yield* client.getOrderAcknowledgement({ orderNo: order.orderNo });
+      // Once, with both lines it is for; the one not marked for it is left off.
+      expect(ack.documents).toEqual([
+        {
+          lineNos: [1, 2],
+          reference: "ZZ artwork proof",
+          url: "https://example.com/zz.pdf",
+          notes: "Sign and return",
+        },
+      ]);
+    }),
+  );
 });

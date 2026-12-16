@@ -167,6 +167,16 @@ export class CollectionTripService extends Context.Service<
     readonly setStatuses: (
       input: SetCollectionStatusesPayload,
     ) => Effect.Effect<void, NotFound, CurrentUser>;
+    /**
+     * The driver picked up a line of the trip (or did not after all): the line is collected
+     * (back to ready). The first pick-up puts a planned trip on the road and the last makes
+     * it done; taking one back from a done trip puts it back on the road.
+     */
+    readonly confirm: (
+      tripNo: number,
+      poLineId: number,
+      collected: boolean,
+    ) => Effect.Effect<CollectionTrip, NotFound, CurrentUser>;
   }
 >()("rl-one/transport/CollectionTripService") {
   static readonly layer = Layer.effect(
@@ -565,7 +575,57 @@ export class CollectionTripService extends Context.Service<
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });
 
+      const confirm = Effect.fn("CollectionTripService.confirm")(function* (
+        tripNo: number,
+        poLineId: number,
+        collected: boolean,
+      ) {
+        const by = yield* actorId;
+        const status = collected ? "collected" : "ready";
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* lockTrip(tripNo);
+              const rows = yield* sql`
+                UPDATE purchase_order_lines
+                SET collection_status = ${status},
+                    collection_status_at = CASE WHEN collection_status = ${status}
+                                                THEN collection_status_at ELSE now() END,
+                    collection_status_by = CASE WHEN collection_status = ${status}
+                                                THEN collection_status_by ELSE ${by} END
+                WHERE id = ${poLineId}
+                  AND id IN (SELECT purchase_order_line_id FROM trip_collections
+                             WHERE trip_no = ${tripNo})
+                RETURNING id
+              `.pipe(Effect.orDie);
+              if (rows.length === 0)
+                return yield* new NotFound({
+                  entity: "Collection",
+                  key: `${tripLabel(tripNo)} PO line ${poLineId}`,
+                });
+              const [left] = yield* sql<{ n: number }>`
+                SELECT count(*)::int AS n
+                FROM trip_collections tc
+                JOIN purchase_order_lines l ON l.id = tc.purchase_order_line_id
+                WHERE tc.trip_no = ${tripNo} AND l.collection_status <> 'collected'
+              `.pipe(Effect.orDie);
+              const allCollected = Number(left?.n ?? 0) === 0;
+              yield* sql`
+                UPDATE trips
+                SET status = CASE WHEN ${allCollected} THEN 'done' ELSE 'dispatched' END,
+                    dispatched_at = coalesce(dispatched_at, now()),
+                    done_at = CASE WHEN ${allCollected} THEN coalesce(done_at, now()) END,
+                    updated_at = now()
+                WHERE trip_no = ${tripNo}
+              `.pipe(Effect.orDie);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+        return yield* get(tripNo).pipe(Effect.orDie);
+      });
+
       return CollectionTripService.of({
+        confirm,
         list,
         get,
         create,

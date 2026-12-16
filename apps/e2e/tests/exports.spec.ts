@@ -48,9 +48,25 @@ async function customerWithContact(
 test("PCKs011: exports items one row per quantity break", async ({ page, request }) => {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Export Items ${code}` });
+  // A grade of 100 lb per 1,000 ft² and a 12" x 24" blank: the box weighs 0.2 lb.
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} C`,
+    description: "ZZ e2e board",
+    lbsPerMsf: 100,
+  });
+  const board = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ export carton",
+    supplierMaterialId: board.id,
+    blankWidth16ths: 192,
+    blankLength16ths: 384,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -72,6 +88,9 @@ test("PCKs011: exports items one row per quantity break", async ({ page, request
   expect(rows).toHaveLength(2);
   expect(rows[0]).toContain("ZZ export carton");
   expect(rows[0]).toContain(",500,1.25,");
+  // Blank width and length, then the unit weight.
+  expect(csv).toContain("Blank length (in),Unit weight (lb),Grade");
+  expect(rows[0]).toContain(",12,24,0.2,");
   expect(rows[1]).toContain(",1000,1,");
 });
 

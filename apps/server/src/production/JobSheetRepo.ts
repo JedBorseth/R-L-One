@@ -66,6 +66,11 @@ const Facts = Schema.Struct({
   numberOutDeckle: Schema.Int,
   numberOutChop: Schema.Int,
   piecesPerBox: Schema.Int,
+  blank2Width16ths: Schema.Int,
+  blank2Length16ths: Schema.Int,
+  numberOutDeckle2: Schema.Int,
+  numberOutChop2: Schema.Int,
+  pieces2PerBox: Schema.Int,
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
   quantity: Schema.Number,
@@ -204,6 +209,13 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
                  coalesce(v.number_out_chop, 1) AS "numberOutChop",
                  ${sql.literal(PIECES_PER_BOX)}::int AS "piecesPerBox",
+                 coalesce(v.blank2_width_16ths, 0) AS "blank2Width16ths",
+                 coalesce(v.blank2_length_16ths, 0) AS "blank2Length16ths",
+                 coalesce(v.number_out_deckle2, 1) AS "numberOutDeckle2",
+                 coalesce(v.number_out_chop2, 1) AS "numberOutChop2",
+                 coalesce((SELECT sc.quantity FROM style_components sc
+                           WHERE sc.style_id = v.style_id AND sc.component_no = 2), 1)::int
+                   AS "pieces2PerBox",
                  coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
                  coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
                  w.quantity::float8 AS quantity,
@@ -360,11 +372,30 @@ export class JobSheetRepo extends Context.Service<
         const innerFt2 = (innerDeckle * innerChop) / 256 / 144;
         const innerSheets = Math.ceil(facts.quantity);
 
+        // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
+        // over its own number up, on sheets of its blank times its number out.
+        const hasSecond = facts.blank2Width16ths > 0 && facts.blank2Length16ths > 0;
+        const numberUp2 = Math.max(1, facts.numberOutDeckle2 * facts.numberOutChop2);
+        const pieces2PerBox = Math.max(1, facts.pieces2PerBox);
+        const secondComponent = hasSecond
+          ? {
+              blankWidth16ths: facts.blank2Width16ths,
+              blankLength16ths: facts.blank2Length16ths,
+              numberOutDeckle: facts.numberOutDeckle2,
+              numberOutChop: facts.numberOutChop2,
+              piecesPerBox: pieces2PerBox,
+              sheetDeckle16ths: facts.blank2Width16ths * facts.numberOutDeckle2,
+              sheetChop16ths: facts.blank2Length16ths * facts.numberOutChop2,
+              sheetsRequired: Math.ceil((facts.quantity * pieces2PerBox) / numberUp2),
+            }
+          : null;
+
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
           docketType,
           piecesPerBox,
+          secondComponent,
           board: board
             ? {
                 source: board.source,

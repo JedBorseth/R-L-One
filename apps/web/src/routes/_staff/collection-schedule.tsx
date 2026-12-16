@@ -33,6 +33,7 @@ import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { date, formatNumber, qty, text } from "@/lib/format";
+import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
 import {
   collectionKeys,
@@ -59,7 +60,7 @@ const scheduleSearch = searchParams({
   supplier: string,
   type: literal(PurchaseOrderType.literals),
   /** Due date is the default order. */
-  sort: literal(["customer", "trip"] as const),
+  sort: literal(["customer", "zone", "trip"] as const),
   /** Collection statuses to show, comma separated; every status when unset. */
   show: string,
 });
@@ -84,6 +85,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     ),
   },
   { header: "Supplier", cell: (l) => <SupplierLink code={l.supplierCode} /> },
+  { header: "Zone", cell: (l) => text(l.zoneCode) },
   {
     header: "Sales order",
     cell: (l) =>
@@ -136,6 +138,7 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       "PO",
       "Line",
       "Supplier",
+      "Zone",
       "Sales order",
       "SO line",
       "Customer",
@@ -158,6 +161,7 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       l.poNo,
       l.lineNo,
       l.supplierCode,
+      l.zoneCode,
       l.linkedOrderNo,
       l.linkedOrderLineNo,
       l.customerCode,
@@ -187,6 +191,39 @@ const byTrip = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       a.poNo - b.poNo ||
       a.lineNo - b.lineNo,
   );
+
+const NO_ZONE = "￿";
+
+/** By zone (lines with no zone last), then due date: the order trips are planned in. */
+const byZone = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
+  [...rows].sort(
+    (a, b) =>
+      (a.zoneCode ?? NO_ZONE).localeCompare(b.zoneCode ?? NO_ZONE) ||
+      (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
+      a.poNo - b.poNo ||
+      a.lineNo - b.lineNo,
+  );
+
+/** A zone's heading: its lines, pallets and area. */
+const zoneHeading = (rows: ReadonlyArray<PurchaseOrderBookLine>) => {
+  const pallets = rows.reduce((n, l) => n + (l.pallets ?? 0), 0);
+  const ft2 = rows.reduce((n, l) => n + (l.areaFt2 ?? 0), 0);
+  return (
+    <span>
+      {rows[0]?.zoneCode ? `Zone ${rows[0].zoneCode}` : "No zone"}
+      <span className="text-muted-foreground font-normal">
+        {" "}
+        · {rows.length} {rows.length === 1 ? "line" : "lines"} · {formatNumber(pallets)}{" "}
+        {pallets === 1 ? "pallet" : "pallets"} · {area(ft2)}
+      </span>
+    </span>
+  );
+};
+
+const byZoneGroup = {
+  key: (l: PurchaseOrderBookLine) => l.zoneCode ?? "",
+  label: zoneHeading,
+};
 
 const byCustomer = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
   [...rows].sort(
@@ -378,6 +415,7 @@ function CollectionSchedulePage() {
               value={search.sort}
               options={[
                 ["customer", "Customer"],
+                ["zone", "Zone"],
                 ["trip", "Trip"],
               ]}
               allLabel="Due date"
@@ -405,9 +443,11 @@ function CollectionSchedulePage() {
               const sorted =
                 search.sort === "customer"
                   ? byCustomer(rows)
-                  : search.sort === "trip"
-                    ? byTrip(rows)
-                    : rows;
+                  : search.sort === "zone"
+                    ? byZone(rows)
+                    : search.sort === "trip"
+                      ? byTrip(rows)
+                      : rows;
               const amended = Object.keys(pending).length;
               const pallets = rows.reduce((n, l) => n + (l.pallets ?? 0), 0);
               const ft2 = rows.reduce((n, l) => n + (l.areaFt2 ?? 0), 0);
@@ -443,6 +483,8 @@ function CollectionSchedulePage() {
                     rows={sorted}
                     columns={columns}
                     rowKey={(l) => l.id}
+                    rowProps={(l) => postCodeRowProps(l.postcodeColour)}
+                    {...(search.sort === "zone" ? { groupBy: byZoneGroup } : {})}
                     limit={LIMIT}
                     empty="Nothing is due in from suppliers in this range."
                   />
