@@ -4,8 +4,11 @@ import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { KitRepo } from "../kits/KitRepo.ts";
 import { SalesOrderLive } from "../sales/handlers.ts";
+import { actorId } from "../shared/Actor.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
+import { BankOfCanada } from "./BankOfCanada.ts";
 import { ConvertQuote } from "./ConvertQuote.ts";
+import { FxRateRepo } from "./FxRateRepo.ts";
 import type { QuoteHandlerFns } from "./handler-types.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuoteRepo } from "./QuoteRepo.ts";
@@ -19,24 +22,30 @@ import {
 } from "./redact.ts";
 
 /**
- * The quote services over an engine registry (`QuoteEngines`), which the caller provides:
- * the live registry below, or a test's. Requires `SqlClient` and the shared services.
+ * The quote services over an engine registry (`QuoteEngines`) and the Bank of Canada
+ * (`BankOfCanada`), which the caller provides: the live ones below, or a test's. Requires
+ * `SqlClient` and the shared services.
  */
 const SpecServices = SpecRepo.layer.pipe(Layer.provide(RouteOps.layer));
 
 export const QuotesServices = ConvertQuote.layer.pipe(
   Layer.provideMerge(QuoteRepo.layer),
   Layer.provideMerge(QuotingSetupRepo.layer),
+  Layer.provideMerge(FxRateRepo.layer),
   Layer.provide(KitRepo.layer.pipe(Layer.provide(SpecServices))),
   Layer.provide(SpecServices),
   Layer.provide(SalesOrderLive),
 );
 
 /** Quotes, quoting settings and rate tables, priced by the real engines. */
-export const QuotesLive = QuotesServices.pipe(Layer.provide(QuoteEngines.layer));
+export const QuotesLive = QuotesServices.pipe(
+  Layer.provide(QuoteEngines.layer),
+  Layer.provide(BankOfCanada.layerLive),
+);
 
 export const quotesHandlers = Effect.gen(function* () {
   const setup = yield* QuotingSetupRepo;
+  const fx = yield* FxRateRepo;
   const quotes = yield* QuoteRepo;
   const converter = yield* ConvertQuote;
   /** Blanks the prices, costs and workings the caller may not see. */
@@ -49,6 +58,8 @@ export const quotesHandlers = Effect.gen(function* () {
     QuoteHandlerFns,
     | "getQuotingSetup"
     | "updateQuotingSettings"
+    | "latestFxRate"
+    | "refreshFxRate"
     | "setQuotingRates"
     | "listQuotes"
     | "summarizeQuotes"
@@ -76,6 +87,13 @@ export const quotesHandlers = Effect.gen(function* () {
     updateQuotingSettings: ({ settings }) =>
       Effect.gen(function* () {
         const s = yield* setup.updateSettings(settings);
+        return redactQuotingSetup(yield* CurrentUser, s);
+      }),
+    latestFxRate: () => fx.latest(),
+    refreshFxRate: () =>
+      Effect.gen(function* () {
+        yield* fx.refresh(yield* actorId);
+        const s = yield* setup.get();
         return redactQuotingSetup(yield* CurrentUser, s);
       }),
     setQuotingRates: ({ ratesKey, value }) =>

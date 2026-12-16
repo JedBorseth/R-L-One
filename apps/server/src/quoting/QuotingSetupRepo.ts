@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { latestFxRate } from "./FxRateRepo.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 
 /** Settings and rate tables as stored (raw JSON), the active price books, and today. */
@@ -130,8 +131,9 @@ export class QuotingSetupRepo extends Context.Service<
         const rates: Record<string, unknown> = {};
         for (const r of rateRows) rates[r.ratesKey] = r.value;
         const books = yield* readBooks;
+        const fx = yield* latestFxRate(sql);
         return {
-          setup: new QuotingSetup({ settings, rates, books }),
+          setup: new QuotingSetup({ settings, rates, books, fx }),
           rawSettings,
           today,
         } satisfies SetupSnapshot;
@@ -196,6 +198,20 @@ export class QuotingSetupRepo extends Context.Service<
                   : decoded;
               merged[key] = clean;
               stored[key] = clean;
+            }
+            // While the buying FX follows the Bank of Canada, it is the latest saved rate
+            // whatever the patch says (the settings form sends its whole draft), and turning
+            // `fxAuto` on applies that rate at once. Before the first fetch it stays as it was.
+            if (merged.fxAuto === true) {
+              const fx = yield* latestFxRate(sql);
+              if (fx !== null) {
+                merged.fxUSDCAD = fx.rate;
+                stored.fxUSDCAD = fx.rate;
+              } else {
+                merged.fxUSDCAD = currentSettings.fxUSDCAD;
+                if ("fxUSDCAD" in rawSettings) stored.fxUSDCAD = rawSettings.fxUSDCAD;
+                else delete stored.fxUSDCAD;
+              }
             }
             yield* decodeSettings(merged).pipe(
               Effect.mapError((error) => new ValidationFailed({ message: error.message })),

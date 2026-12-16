@@ -81,6 +81,7 @@ function QuotingRatesLoaded({ setup }: { readonly setup: QuotingSetup }) {
       <QuotingSettingsCard
         key={JSON.stringify(settings)}
         value={settings}
+        fx={setup.fx}
         readOnly={!access.canCall("updateQuotingSettings")}
       />
       {ratesKeys().map(({ key, types }) => (

@@ -102,6 +102,7 @@ export const BENEFIT_LABELS: Record<keyof Benefits, string> = {
 export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   benefits: DEFAULT_BENEFITS,
   fxUSDCAD: 1.38,
+  fxAuto: true,
   usdSell: 1.32,
   overheadPct: 0,
   // RL orders board for quantity ÷ number up, no extra: 0 at RL's request (rl-erp's 3% was

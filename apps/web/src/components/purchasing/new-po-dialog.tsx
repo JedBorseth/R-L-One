@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type FxRate,
   HOME_CURRENCY,
   type PurchaseOrderCategory,
   type Supplier,
@@ -30,7 +31,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { date } from "@/lib/format";
 import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
+import { latestFxRateAtom } from "@/rpc/quoting-setup";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { poCategoryLabels } from "./po-meta";
 
@@ -54,6 +57,15 @@ const defaultCategory: Record<EnteredPoType, PurchaseOrderCategory> = {
 
 const OWN_ADDRESS = "__own__";
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
+
+/** The Bank of Canada's latest rate, for a US$ supplier: its series is US dollars only. */
+export function useBankRateFor(currencyCode: string | undefined): FxRate | null {
+  const fx = AsyncResult.getOrElse(useAtomValue(latestFxRateAtom), () => null);
+  return currencyCode === "USD" ? fx : null;
+}
+
+/** Where a filled-in exchange rate came from. */
+export const bankRateHint = (fx: FxRate) => `Bank of Canada, ${date(fx.rateDate)}`;
 
 /**
  * Raises a sundry, stocked-product or stock-board purchase order: the header only. Lines are
@@ -96,12 +108,15 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
   const [category, setCategory] = useState<PurchaseOrderCategory>("sundries");
   const [supplierCode, setSupplierCode] = useState("");
   const [addressId, setAddressId] = useState(OWN_ADDRESS);
-  const [rate, setRate] = useState("");
+  // Null until typed in: a US$ supplier's rate then shows the bank's latest.
+  const [typedRate, setRate] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const supplier = suppliers.find((s) => s.code === supplierCode);
   const foreign = supplier !== undefined && supplier.currencyCode !== HOME_CURRENCY;
+  const bankRate = useBankRateFor(supplier?.currencyCode);
+  const rate = typedRate ?? (bankRate ? String(bankRate.rate) : "");
 
   const submit = async () => {
     setError(null);
@@ -171,7 +186,7 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
             onValueChange={(v) => {
               setSupplierCode(v);
               setAddressId(OWN_ADDRESS);
-              setRate("");
+              setRate(null);
             }}
           >
             <SelectTrigger id={ids.supplier} className="w-full">
@@ -224,6 +239,7 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
                 onChange={(e) => setRate(e.target.value)}
               />
               <FieldDescription>
+                {typedRate === null && bankRate ? `${bankRateHint(bankRate)}. ` : ""}
                 Optional; lines then show their value in {HOME_CURRENCY}.
               </FieldDescription>
             </Field>

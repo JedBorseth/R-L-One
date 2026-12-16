@@ -15,7 +15,8 @@ The PO's page. Needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
 
 Click **Edit** to change the **Order address**, **Deliver to** (Our works, Customer's address,
 or No address: arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
-Click **Save**.
+Click **Save**. On a US$ PO with no exchange rate, the Bank of Canada's latest rate is shown
+under the field: click **Use it** to fill it in.
 
 ## Change a line
 

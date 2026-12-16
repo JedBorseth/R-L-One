@@ -225,6 +225,21 @@ table per rates key; the engine merges it over `defaultRates()`, so a table only
 someone changed. A machine row can name an RL One machine (`machineCode`) so a won quote's route
 lands on real machines.
 
+**The buying FX follows the Bank of Canada.** `fxUSDCAD` (CA$ per US$, used to cost US$ price
+books) follows the bank's daily average rate (Valet series FXUSDCAD) while `fxAuto` is on, the
+default. The backend worker fetches the latest rate every day at 22:15 UTC (a Cron Trigger,
+`FX_REFRESH_CRON` in `apps/server/src/worker.ts`), after the bank publishes it by 16:30
+Eastern; staff with `setup.edit` can fetch it at once with `refreshFxRate`. Each business day's
+rate is saved in `fx_rates`, and the latest one is written to `fxUSDCAD` (`FxRateRepo`,
+`BankOfCanada`). While `fxAuto` is on, a `fxUSDCAD` sent with a settings save is ignored, and
+turning `fxAuto` on sets `fxUSDCAD` to the latest saved rate at once; off, staff type it as
+before and the daily fetch still saves the bank's rate without touching it. A rate more than
+10% from the last saved one (saved within two weeks) is refused as a bad read (logged; the refresh fails with a
+message), and a bank that can't be reached changes nothing. The US$ selling divisor
+(`usdSell`) is always set by hand. `latestFxRate` is open to all staff (purchasing can read
+the rate); the setup's `fx` is blanked, like the other costing settings, for staff who see
+neither costs nor the workings.
+
 **Overs default to 0, at RL's request.** RL orders board for quantity ÷ number up, with no extra
 on top. rl-erp's 3% was its own code default (`SO_DEFAULT_OVERS`), not RL's, so RL One's
 default `oversPct` is 0 and migration `20261229010500_quoting_overs_zero` set a stored 3 to 0

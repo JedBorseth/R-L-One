@@ -1922,7 +1922,8 @@
         "listPurchasableParts",
         "listSupplierPartPrices",
         "upsertSupplierPartPrice",
-        "deleteSupplierPartPrice"
+        "deleteSupplierPartPrice",
+        "latestFxRate"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1932,7 +1933,8 @@
       "gaps": [],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/po-entry.spec.ts"
+        "apps/e2e/tests/po-entry.spec.ts",
+        "apps/e2e/tests/fx-rate.spec.ts"
       ]
     },
     "POPt001": {
@@ -2219,7 +2221,9 @@
         "convertQuote",
         "listStockSheets",
         "suggestItemPrefix",
-        "markQuoteAiReviewed"
+        "markQuoteAiReviewed",
+        "latestFxRate",
+        "refreshFxRate"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -2232,6 +2236,7 @@
         "apps/e2e/tests/quotes.spec.ts",
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
+        "apps/e2e/tests/fx-rate.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",

@@ -144,7 +144,8 @@ export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): Con
 /**
  * The quoting setup as `user` may see it. The rate tables, price books and costing settings
  * are costs, which the engine also needs: staff who neither see costs nor see the workings
- * get no rate tables or books, and the engine's defaults for the costing settings.
+ * get no rate tables or books, the engine's defaults for the costing settings, and no Bank of
+ * Canada rate (it is the buying FX).
  */
 export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): QuotingSetup => {
   if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) return setup;
@@ -157,5 +158,6 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
     },
     rates: {},
     books: [],
+    fx: null,
   });
 };

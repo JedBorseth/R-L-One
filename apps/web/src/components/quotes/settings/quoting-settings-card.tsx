@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Benefits,
+  type FxRate,
   type QuotingSettingsValue,
   STAFF_EMAIL_DOMAIN,
   StaffEmail,
@@ -9,8 +10,8 @@ import { BENEFIT_LABELS, benefitsTotal, round } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { PlusIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { PlusIcon, RefreshCwIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import {
@@ -31,15 +32,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatMoney } from "@/lib/format";
+import { date, dateTime, formatDayMonth, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
-import { quotingSetupKey, updateQuotingSettingsMutation } from "@/rpc/quoting-setup";
+import {
+  quotingSetupKey,
+  refreshFxRateMutation,
+  updateQuotingSettingsMutation,
+} from "@/rpc/quoting-setup";
 
 const isStaffEmail = Schema.is(StaffEmail);
+
+/** A bank rate as the bank publishes it, to four decimals. */
+const showRate = (rate: number) => rate.toFixed(4);
 
 /** Fractions (0.0336) shown and typed as percents (3.36). */
 const toPct = (fraction: number) => round(fraction * 100, 4);
@@ -48,18 +57,24 @@ const toPct = (fraction: number) => round(fraction * 100, 4);
  * What every quote type shares (docs/quoting.md, "Rates and settings"): benefits on wages,
  * exchange rate, margins and allowances, validity and terms, and who approves quotes.
  * `value` is the saved settings merged over the defaults; the card keeps its own draft.
- * `readOnly` shows them without the save buttons, every field disabled.
+ * `readOnly` shows them without the save buttons, every field disabled. `fx` is the latest
+ * Bank of Canada rate saved, which the buying FX follows while `fxAuto` is on.
  */
 export function QuotingSettingsCard({
   value,
+  fx,
   readOnly = false,
 }: {
   readonly value: QuotingSettingsValue;
+  readonly fx: FxRate | null;
   readonly readOnly?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const fxAutoId = useId();
   const save = useAtomSet(updateQuotingSettingsMutation, { mode: "promiseExit" });
+  const refreshFx = useAtomSet(refreshFxRateMutation, { mode: "promiseExit" });
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   useHoldLiveUpdates(dirty);
 
@@ -88,6 +103,31 @@ export function QuotingSettingsCard({
     if (Exit.isSuccess(exit)) toast.success("Quoting settings saved");
     else toast.error(describeExit(exit) ?? "Couldn't save the settings");
   };
+
+  // Turning it back on drops a rate typed meanwhile: the server sets the bank's on save.
+  const setFxAuto = (on: boolean) =>
+    setDraft((d) => ({ ...d, fxAuto: on, ...(on ? { fxUSDCAD: value.fxUSDCAD } : {}) }));
+
+  const onCheckFx = async () => {
+    setChecking(true);
+    const exit = await refreshFx({
+      payload: undefined,
+      reactivityKeys: [quotingSetupKey, quotesKey],
+    });
+    setChecking(false);
+    if (Exit.isSuccess(exit)) {
+      const latest = exit.value.fx;
+      toast.success(
+        latest
+          ? `Bank of Canada rate ${showRate(latest.rate)} for ${date(latest.rateDate)}`
+          : "Bank of Canada rate checked",
+      );
+    } else toast.error(describeExit(exit) ?? "Couldn't reach the Bank of Canada");
+  };
+
+  const bankLine = fx
+    ? `Bank of Canada rate for ${date(fx.rateDate)} · updated ${dateTime(fx.fetchedAt)}`
+    : "No Bank of Canada rate fetched yet.";
 
   return (
     <Panel
@@ -135,16 +175,41 @@ export function QuotingSettingsCard({
         </QuoteSection>
 
         <QuoteSection title="Currency and costing">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Switch id={fxAutoId} checked={draft.fxAuto} onCheckedChange={setFxAuto} />
+              <label htmlFor={fxAutoId} className="text-sm">
+                Follow the Bank of Canada daily rate
+              </label>
+            </div>
+            {!readOnly && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={checking || dirty}
+                title={dirty ? "Save or discard your changes first" : undefined}
+                onClick={onCheckFx}
+              >
+                <RefreshCwIcon className={checking ? "animate-spin" : undefined} />
+                Check now
+              </Button>
+            )}
+          </div>
           <FieldGrid cols={2}>
             <NumberInput
               label="FX US$ → CA$"
-              hint="CA$ per US$ when buying from a US$ price book"
-              value={draft.fxUSDCAD}
+              hint={draft.fxAuto ? bankLine : "CA$ per US$ when buying from a US$ price book"}
+              value={draft.fxAuto ? (fx?.rate ?? draft.fxUSDCAD) : draft.fxUSDCAD}
               onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
+              disabled={draft.fxAuto}
             />
             <NumberInput
               label="US$ selling divisor"
-              hint="CA$ price ÷ this = the US$ price on a quote"
+              hint={
+                fx
+                  ? `CA$ price ÷ this = the US$ price on a quote. Bank of Canada, ${formatDayMonth(fx.rateDate)}: ${showRate(fx.rate)}`
+                  : "CA$ price ÷ this = the US$ price on a quote"
+              }
               value={draft.usdSell}
               onChange={(v) => v !== null && v > 0 && set("usdSell", v)}
             />
@@ -172,6 +237,11 @@ export function QuotingSettingsCard({
               min={0}
             />
           </FieldGrid>
+          <QuoteHint>
+            {draft.fxAuto
+              ? "The buying rate follows the Bank of Canada's daily US dollar rate, checked every business day. The selling divisor is always set by hand."
+              : "The buying rate is set by hand. Turn on the Bank of Canada rate to have it follow the bank's daily US dollar rate."}
+          </QuoteHint>
         </QuoteSection>
 
         <QuoteSection title="Customer's quote">

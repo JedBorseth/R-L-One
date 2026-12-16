@@ -26,7 +26,10 @@ Manager, Admin).
 3. **Supplier**, then **Order address** (the supplier's own address, or one of its order
    addresses).
 4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's
-   currency, like 1.36); lines then also show their value in CAD.
+   currency, like 1.36); lines then also show their value in CAD. For a US$ supplier it starts
+   filled in with the Bank of Canada's latest daily rate, with "Bank of Canada, *date*" under
+   it; change it or clear it if you bought at another rate. Other currencies start blank (the
+   bank rate RL One fetches is US dollars only).
 5. **Notes**, then **Raise PO**. The PO's page opens: add its lines next.
 6. Click **Add line** and fill in the form:
    - **Sundry**: **Description**, quantity, **Unit**, price, **Discount %**, **Due**, and
@@ -55,7 +58,8 @@ Manager, Admin).
 Replaces the sundry PO (`POPt001`, `POPt001b`), stocked-product PO (`PCKt016`, `PCKt016a`) and
 stock board orders (`PCKt005`) with one dialog. Department, cost centre and nominal are free
 text (the ledger is in QuickBooks). One optional exchange rate is held on the PO; there is no
-rate table.
+rate table. RL One fetches the Bank of Canada's daily US dollar rate (see
+[Quoting rates and settings](../estimating/quoting-rates.md)) and offers it on new US$ POs.
 
 ## Related
 
