@@ -1,0 +1,52 @@
+---
+title: Supplier price changes
+summary: Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
+screens: ["/setup/supplier-prices"]
+roles: [manager, admin, estimating, purchasing, accounts]
+---
+
+# Supplier price changes
+
+Change a supplier's board **purchase** prices (the area bands on Board grades) all at once, and
+see every price band before and after. Quotes and items do not cost from these: they cost from
+the price books on [Board prices](board-price-books.md).
+
+## Where
+
+Setup → **Supplier price changes**. Needs `costs.view` to open and preview (Estimating,
+Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Manager, Admin).
+
+## Steps
+
+1. Under **New change**, pick the **Supplier**.
+2. Pick the **Change**: **By a %** (e.g. `5` or `-2.5`) or **By an amount per MSF** (e.g.
+   `3.50`), and type it.
+3. Pick **Rounding**: No rounding, Nearest whole unit, Up to the next unit, or Down to the unit.
+4. Optionally limit it with **Grades containing** (text in the grade, e.g. `ECT 32`); blank means
+   every grade.
+5. Click **Preview**. Each matching grade is listed with its currency, its bands now (per MSF)
+   and the new ones.
+6. Give a **Reason** (kept with the old and new prices) and click **Apply change**.
+
+## Looking back
+
+- **Past changes**: each change with when, supplier, the change, how many grades, reason and who.
+  **Show** lists its grades.
+- **Price history**: every replacement of a supplier price's bands, by hand on Board grades or by
+  a change here, with before and after, reason and who. **Show all** to see more.
+
+## Good to know
+
+- Nothing on an item changes: items carry no supplier purchase price.
+- To raise the prices quotes use, update the supplier's [price book](update-board-prices.md) or
+  record a supplier increase on Sales → Price increases.
+
+## Coming from OrderlineBOX
+
+Replaces Supplier Prices - Global Change (`PCKs010`), which kept no old values. Its "Recalc Sell
+Price", "Raise Spec Version" and "Set as Unapproved" options have no counterpart.
+
+## Related
+
+- [Board grades and supplier prices](board-grades.md)
+- [Board price books](board-price-books.md)

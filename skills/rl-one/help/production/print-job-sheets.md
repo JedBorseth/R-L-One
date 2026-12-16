@@ -1,0 +1,61 @@
+---
+title: Print job sheets
+summary: Print the docket the floor works from, for one job or a batch, and mark it printed.
+screens: ["/production/$woNo/print", "/production/print", "/production/$woNo", "/production"]
+roles: [production, shopfloor, manager, admin]
+---
+
+# Print job sheets
+
+The job sheet (docket) is the printed sheet the operators work from. Printing it releases the
+job to the floor.
+
+## Where
+
+- One job: open the job → **Print job sheet** (or **Reprint job sheet**).
+- Many jobs: Production → Show **Job sheets to print** → tick jobs → **Print picked** (up to 50).
+
+Anyone who can see production can print. Only staff with `production.edit` (Production /
+Planning, Manager, Admin) record the print.
+
+## Steps
+
+1. Check the **Docket layout**. It starts on the job's own docket, picked from the item. You can
+   switch to Box docket, Laminated docket, Labour docket, Pad / die cut docket or Partition
+   docket.
+2. Tick **SEE CAD instead of the box drawing** when the CAD is the drawing to work from.
+3. Press **Print**. Each job prints on one letter page.
+
+## What the docket shows
+
+- Title and job barcode on the top line; customer and customer PO large under it. No logo.
+- A to-scale drawing of the finished product and its flat blank, with scores, in inches.
+- A **DIE CUT** band with the die number and where it is kept, and a **PRINTED** band with the
+  plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
+  PRINTED across its flat blank.
+- The board: grade, sheet size (width × length), number up, sheets needed, and a "Sheets
+  received" box to write in.
+- The machine route with write-ins for good quantity and initials; packing with pallet tallies;
+  notes only when there are any.
+
+## Good to know
+
+- A laminated box prints two pages: the outer box, then the inner sleeve.
+- A long docket prints scaled down to fit one page.
+- A reprint keeps the first print date and says "Reprint".
+- **Mark sheet printed** on the job records the print without printing (for a sheet printed
+  another way).
+- Cancelled jobs are left out of a batch.
+- The tablet can open a job by scanning the barcode on its sheet.
+- If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in
+  [Dies and plates](dies-and-plates.md).
+
+## Coming from OrderlineBOX
+
+Replaces the job sheet print on `PCKt001ej`. OrderlineBOX had one layout; RL One has five, and
+the floor's Excel docket workbooks are no longer needed.
+
+## Related
+
+- [The Production list](production-list.md)
+- [Issue board to a job](issue-board.md)

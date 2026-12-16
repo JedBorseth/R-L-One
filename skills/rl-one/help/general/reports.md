@@ -1,0 +1,52 @@
+---
+title: Reports
+summary: Every report under Reports in the sidebar, what it's for, who can open it, and how reports print and download.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
+---
+
+# Reports
+
+The **Reports** section of the sidebar holds the OrderlineBOX reports people still use, as
+screens. You see the ones your roles open.
+
+## How every report works
+
+1. Set the filters at the top (dates, customer or supplier range, sort). The report updates as you
+   change them, and the filters are kept in the address, so you can bookmark a report.
+2. **Print** prints the report landscape on Letter, with the filters you chose listed under the
+   title and the date printed. The filters themselves don't print.
+3. **Download CSV** saves the rows for Excel, without subtotals.
+
+Reports refresh themselves like every screen ([Screens update themselves](live-updates.md)).
+Values and costs are left out for staff who can't see them.
+
+## The reports
+
+| Report | For | Needs | Guide |
+| --- | --- | --- | --- |
+| Exports | Items, customer, marketing and supplier contact CSVs | see page | [Exports](exports.md) |
+| Outstanding orders | Open order lines still to despatch, with free stock | View sales orders | [Outstanding orders](../despatch-finance/outstanding-orders.md) |
+| Outstanding by customer | Open order lines, totalled per customer | View sales orders | [Outstanding orders by customer](../despatch-finance/outstanding-orders-by-customer.md) |
+| Orders due | What's due late, this week and by week, by customer, item or machine | View sales orders | [Orders due](../despatch-finance/orders-due.md) |
+| Outstanding purchase orders, Purchase orders by supplier, Supplier returns | What suppliers owe and what was ordered | View purchase orders | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |
+| Unallocated purchase receipts | Received, not invoiced | See costs | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |
+| Production report, Production efficiency, Downtime, OEE by machine, Waste | Bookings, hours, stoppages and scrap | View jobs | [Production reports](../production/production-reports.md) |
+| Production valuation | Labour and overhead value of production | See costs | [Production valuation](../production/report-production-valuation.md) |
+| Material stock list, Minimum stock list, Customer stock status, Customer stock retention | Board and parts on hand, on order and required; below minimum; customers' held and aged stock | View stock | [Stock reports](../purchasing-stock/stock-reports.md) |
+| Material stock valuation, Finished stock valuation | Stock values | See costs | [Stock valuation reports](../purchasing-stock/stock-valuation-reports.md) |
+
+## Good to know
+
+- Every list screen also has its own **Export CSV** ([Export a list to CSV](export-a-list-to-csv.md)).
+- The dashboard's panels are the quick view; the reports are the full lists behind them.
+- Invoice details for accounting are on Finance → **Invoice export**.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX had over 50 reports, spooled as PDFs. RL One has rebuilt the ones still in use as
+screens; the program code of each is a keyword in the command menu (type `pckp050`).
+
+## Related
+
+- [Exports](exports.md)

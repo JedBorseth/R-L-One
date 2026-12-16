@@ -1,0 +1,59 @@
+---
+title: Machines
+summary: Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
+screens: ["/setup/machines"]
+roles: [manager, admin, production, readonly]
+---
+
+# Machines
+
+Each machine (work centre) has its run speed, setup time, crew, the sheet sizes it takes, its
+hourly rates and what it can do. Quoting, the job's route, the planning board and the reports all
+use them.
+
+## Where
+
+Setup → **Machines**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
+Hourly rates show only to staff with `costs.view`.
+
+## Steps: add or change a machine
+
+1. Press **New machine**, or **Edit** on a row.
+2. **Code** (1–6 letters or digits), **Description**, **Operation**, **Cost centre**.
+3. **Speed and crew**: **Run speed (/h)** (pieces an hour), **Setup (min)**, **Crew**, and
+   **Extra operators** **On sheets wider than** / **Or longer than** (inches). **Day starts**.
+4. **Sheet sizes it takes**: Width from/to, Length from/to, Panel from/to, Cut length from/to,
+   Width trim, Length trim, in inches (e.g. 34 1/2). Blank is no limit.
+5. **Hourly rates**: Labour, Variable overheads, Fixed overheads.
+6. **Minimums and waste**: Minimum order quantity, Minimum order charge, Board waste (%), Least
+   board per order (ft²), Largest order quantity.
+7. **Tooling**: Most tools, Most knives, Most reverse tools.
+8. **Alternate machines**: up to five, in order, each with the widths it takes. **Add
+   alternate**.
+9. **Capabilities**: die cutter, slotter, slitter, gluer, stitcher, printer, case maker,
+   assembler, stripper, hand work, slit scorer, flute feed either way.
+10. **Planning board**: **Planned on** (Its own line on the board, Not on the board, or another
+    machine's line) and **Board sequence** (its place down the board).
+11. **Active**.
+12. Tick **Update spec routes and open jobs** to carry the setup, speed and crew to item routes
+    that can still change and to steps of open jobs not started yet.
+13. Press **Add machine** or **Save machine**.
+
+## Good to know
+
+- Working hours come from the [production calendar](production-calendar.md), not the machine.
+- A machine that only does assembly, stripping or hand work is booked by crew, with no hours,
+  and has no tablet. Set its run speed and labour rate so its labour is costed.
+- The sheet sizes are checked when a job is planned or moved onto the machine; RL One warns and
+  names the machines that fit.
+- **Recost** on a row (for staff who can) recosts the items that use the machine.
+- Use **Capability** and **Include inactive** to filter the list.
+
+## Coming from OrderlineBOX
+
+Replaces Maintain Machines (`WIPm002`) and its alternates (`WIPm002a`).
+
+## Related
+
+- [Production calendar](production-calendar.md)
+- [The planning board](planning-board.md)

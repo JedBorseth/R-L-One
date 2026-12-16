@@ -1,0 +1,64 @@
+---
+title: Stock lists (reports)
+summary: Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.
+screens: ["/reports/material-stock", "/reports/minimum-stock", "/reports/customer-stock-status", "/reports/customer-stock-retention"]
+roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
+---
+
+# Stock lists (reports)
+
+Quantity reports under **Reports**. Each needs `stock.view`, filters on screen, prints and
+downloads CSV.
+
+## Material stock list
+
+Board, rolls and other material: stock, on order and what open jobs still need. **Available =
+stock + on order − required**; below zero is short.
+
+- **Show**: Stock, on order or required; Required by open jobs; or Every material part.
+- Filter by **Kind** and **Part**; tick **Stock board only**.
+- Columns: **Part**, **Kind**, **Grade**, **Unit**, **Stock board**, **Stock**, **Allocated**,
+  **Free**, **On order**, **Required**, **Available**, **Minimum**.
+- The same figures for board show in the **Board stock** panel on [Board to order](board-to-order.md).
+
+## Minimum stock list
+
+The re-order list: stocked parts against their minimum and re-order levels. A part is flagged
+**Re-order** when it is below its minimum, or at or below its re-order level.
+
+- **Show**: Free + on order below minimum; Physical stock below minimum; Free + on order −
+  required below minimum; or Every part with a minimum.
+- Filter by **Kind**, customer, a part number range and style.
+- Columns: **Part**, **Kind**, **Customer**, **Unit**, **Minimum**, **Re-order level**,
+  **Physical**, **Free**, **On order**, **Required**, **Shortfall**, **Re-order**.
+- **Required** is open order lines for finished parts and open jobs' sheets for board.
+
+## Customer stock status
+
+Each customer's finished stock against their open order lines. **Balance = stock − ordered**;
+below zero the orders need more than is in stock.
+
+- Pick a customer (or every customer); tick **Only parts on order** and **Show each order line**.
+- Columns: **Customer**, **Customer name**, **Item**, **Stock**, **Allocated**, **Free**, **In
+  production**, **Ordered**, **Balance**, **Next due**; with order lines also **Customer PO**,
+  **Order**, **Due**, **Outstanding**.
+
+## Customer stock retention
+
+Customer pallets still held that were booked into stock on or before a date, oldest first: aged
+stock to talk to the customer about.
+
+- **Booked on or before** a date, and a customer.
+- Columns: **Customer**, **Part**, **Pallet**, **Location**, **Reference**, **Job**, **Booked**,
+  **Age (days)**, **Quantity**, and with costs **Unit cost** and **Value** (**Value held** in
+  the summary).
+
+## Coming from OrderlineBOX
+
+Replaces Material Stock List (`PCKp015`), Minimum Stock List (`PCKp042`), Customer Stock Status
+(`PCKp052`) and Customer Stock Retention (`PCKp043`).
+
+## Related
+
+- [Stock valuation reports](stock-valuation-reports.md)
+- [Set minimum stock](set-minimum-stock.md)

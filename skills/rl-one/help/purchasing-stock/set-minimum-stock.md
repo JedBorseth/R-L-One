@@ -1,0 +1,42 @@
+---
+title: Set minimum stock and re-order levels
+summary: Give a part or board size a minimum and re-order level, and see what has dropped below it.
+screens: ["/stock/$partId", "/stock/board", "/stock/valuation", "/reports/minimum-stock"]
+roles: [purchasing, production, manager, admin]
+---
+
+# Set minimum stock and re-order levels
+
+A **minimum** is the stock a part should not drop below; the **re-order level** is when to order
+more. Set them for stock sheet sizes, rolls, bought-in items and customers' stocked boxes.
+
+## Where
+
+On the part: **Edit part** (Stock, a part's page, or Board stock). Needs `stock.edit`.
+
+## Steps
+
+1. Open the part and click **Edit part**.
+2. Type **Minimum stock** and **Re-order level**.
+3. Click **Save part**.
+
+## Where it shows
+
+- **Stock**: a part is **Below min** when free stock plus stock on order is under its minimum.
+  The **Below minimum** panel and tile count them.
+- **Board stock**: a size is **Below min** when available (on hand less held, plus on order for
+  stock) is under the minimum, and **Re-order** at or under its re-order level. Tick them there
+  to [raise the board POs](reorder-stock-sheets.md).
+- **Valuation and minimums**: the **Below minimum** list with **Minimum**, **Re-order**,
+  **Physical**, **Free**, **On order** and **Shortfall** ([Valuation and minimums](valuation-and-minimums.md)).
+- **Minimum stock list** report: the printable re-order list ([Stock lists](stock-reports.md)).
+
+## Good to know
+
+- Board on order for a job does not count towards a board size's minimum.
+- Nothing is ordered automatically: for board, Board stock proposes the order; for other items,
+  [raise a PO](raise-a-purchase-order.md).
+
+## Related
+
+- [Add or edit a stock part](add-or-edit-a-stock-part.md)

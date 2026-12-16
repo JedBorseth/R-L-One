@@ -1,0 +1,65 @@
+---
+title: Change or cancel a purchase order
+summary: Edit a PO's header or lines, complete a line short, cancel a line or the whole PO, and unlock a printed PO.
+screens: ["/purchasing/$poNo"]
+roles: [purchasing, manager, admin]
+---
+
+# Change or cancel a purchase order
+
+## Where
+
+The PO's page. Needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
+
+## Change the header
+
+Click **Edit** to change the **Order address**, **Deliver to** (Our works, Customer's address,
+or No address: arranged with the supplier), the exchange rate (foreign POs) and **Notes**.
+Click **Save**.
+
+## Change a line
+
+1. Open the line's menu (**Line actions**) and choose **Edit**.
+2. Change the quantity, price, discount, due date or other fields, and **Save**.
+
+Saving a complete line keeps it complete, unless you raise its quantity above what was
+received, which reopens it.
+
+## Complete or cancel a line
+
+- **Complete**: closes a line that will get no more, for example one that came in short and the
+  rest is not wanted. Confirm with **Complete line**.
+- **Cancel line**: cancels a line. Confirm with **Cancel line**.
+
+## Cancel the whole PO
+
+**Cancel PO** appears only while nothing has been received on it. Confirm with **Cancel PO**
+(or **Keep PO**). Every line is cancelled; the PO stays on record, marked Cancelled.
+
+## Unlock a printed PO
+
+A PO that has been printed or marked sent is locked: **Edit** and **Add line** disappear and
+lines can't be edited (they can still be completed or cancelled, and goods can still be
+received).
+
+1. Click **Unlock** on the locked banner.
+2. Confirm with **Unlock PO** (or **Keep locked**).
+3. Make your changes, then print or send it again: it locks again.
+
+The PO records who unlocked it and when.
+
+## Good to know
+
+- Changing a back-to-back sales line can change its PO line too, when you confirm it on the
+  sales side; a PO line with goods received, or on a locked PO, is never changed from there.
+- To clear out many old board lines at once, use [Delete board orders](delete-board-orders.md).
+
+## Coming from OrderlineBOX
+
+Unlock replaces Unlock Printed PO (`PCKs016`): anyone who can edit POs can unlock, and it is
+recorded.
+
+## Related
+
+- [A purchase order's page](purchase-order-page.md)
+- [Send a PO](send-a-purchase-order.md)

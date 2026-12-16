@@ -1,0 +1,46 @@
+---
+title: Supplier follow-ups
+summary: Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
+screens: ["/goods-in", "/goods-in/$grnNo", "/purchasing/$poNo"]
+roles: [purchasing, manager, admin]
+---
+
+# Supplier follow-ups
+
+Goods in raises a follow-up on a PO line whenever there is something to take up with the
+supplier. They stay open until someone clears them.
+
+## What raises one
+
+| Reason | Ask the supplier |
+| --- | --- |
+| Damaged goods recorded at goods in | **Ask supplier for credit** |
+| Received over the ordered quantity | **Ask supplier for credit** |
+| Goods returned to the supplier for credit | **Ask supplier for credit** |
+| Line closed short by more than the tolerance | **Ask supplier to send the rest** |
+
+## Where they show
+
+On Goods received (**Supplier follow-ups**, across all POs), on the PO's page, on each GRN, and
+as a **Follow up** flag on the PO and its line.
+
+## Clear one
+
+Needs `purchasing.edit`.
+
+1. Take it up with the supplier.
+2. Click **Clear** on the follow-up.
+3. Optionally say **How it was resolved** (for example "Credit note received, or the rest
+   arrives Friday").
+4. Click **Clear follow-up**.
+
+A cleared follow-up stays in the list as history, with who cleared it and when.
+
+## Coming from OrderlineBOX
+
+New in RL One. OrderlineBOX did not record damage or flag over- and short deliveries.
+
+## Related
+
+- [Receive goods](receive-goods.md)
+- [Return goods to a supplier](return-goods-to-supplier.md)

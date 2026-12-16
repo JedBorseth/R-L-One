@@ -1,0 +1,59 @@
+---
+title: Complete, close out or reopen a job
+summary: Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
+screens: ["/production/$woNo"]
+roles: [production, manager, admin]
+---
+
+# Complete, close out or reopen a job
+
+A job usually completes itself when its last step is done. Complete it by hand when it is
+finished another way, close it out to clear leftover stock, or reopen it to book overs.
+
+## Where
+
+On the job → **Complete job**, **Close out** or **Reopen job**. Needs `production.edit`
+(Production / Planning, Manager, Admin).
+
+## Complete a job
+
+1. Press **Complete job**.
+2. If the board was never issued or nothing was booked, say **Why is it complete?** (e.g.
+   "Customer cancelled, made on another job").
+3. If the order needs nothing more but stock is left on the job's pallets, choose for **The
+   leftover stock**: **Write off to waste** (its cost is charged to the order) or **Put to
+   stock** (free for any order of this part).
+4. Press **Complete job**. Every step is ticked complete.
+
+## Close out a complete job
+
+When the page says "The order has everything it needs, with … still on the job's pallets",
+press **Close out** and choose waste or stock as above.
+
+## Reopen a job
+
+Press **Reopen job** → **Reopen job**. The job goes back in progress so overs can be booked. Its
+last step (and any step completing it ticked) is unticked. Leftover stock already cleared, and
+an order line already closed, stay as they are.
+
+## Good to know
+
+- The last step completes by itself when ticked **Operation complete**, or when its good reaches
+  the planned quantity. Stock can still be booked on a complete job.
+- Completing does not close the order line or touch its stock. The line closes once nothing is
+  left to ship. Stock a line is still owed (call-offs) is not leftover.
+- Completing or closing out puts board still held for the job back to free stock.
+- If the order shipped in full but the job is open, the page says so: complete it so it leaves
+  Production and Planning.
+- A stock job keeps its stock.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX's Complete toggled the job with no questions and closed the order line with
+whatever stock was on hand. RL One asks for a reason when nothing was done, and clears leftovers
+only when the order needs nothing more.
+
+## Related
+
+- [Edit, re-plan or cancel a job](edit-replan-cancel-a-job.md)
+- [Book finished goods to stock](book-to-stock.md)

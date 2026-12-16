@@ -1,0 +1,67 @@
+---
+title: Approve an item
+summary: Work through an item's Before approval checklist and approve it so it can be ordered; the Items to approve queue.
+screens: ["/specs/$specNo", "/specs"]
+roles: [estimating, manager, admin]
+---
+
+# Approve an item
+
+An item is approved at its prices: approving says the customer has agreed them and the item can
+be ordered. Only approved and live items can go on an order.
+
+## Where
+
+On the item page, **Approve**. Shown on the latest version of a pending or unapproved item to
+staff with `quotes.approve` and `estimating.edit` (Estimating, Manager, Admin). Sales / CSR can't
+approve.
+
+The queue: the dashboard's **Items to approve** card opens Items filtered to Pending and
+Unapproved, with each blank size shown.
+
+## The checklist
+
+While an item can still change, the **Before approval** panel lists:
+
+| Check | If missing |
+| --- | --- |
+| Checked after AI conversion (AI-read items only) | **Blocks approval.** Check it against its file and mark it checked. |
+| A price at every quantity break | **Blocks approval.** An item is approved at its prices. |
+| Board | Warning: its jobs never show on Board to order. |
+| Route | Warning: its jobs have no steps, so Planning never sees them. |
+| Pallet quantity | Warning: stock and labels can't be split into pallets. |
+
+A bought-in item has no board or route checks.
+
+## Steps
+
+1. Open the item and read **Before approval**.
+2. Fix what you can: prices ([Set prices](set-item-prices.md) or [Cost it](cost-an-item.md)),
+   board and pallet quantity (**Edit**), route ([Set the route](set-an-item-route.md)).
+3. Click **Approve**. With everything ticked it is approved at once. Otherwise a dialog lists what
+   is missing: blockers must be fixed; with only warnings, **Approve anyway**.
+
+The status becomes **Approved** and the **New order** button appears.
+
+## Other status moves
+
+**Change status** offers what the status allows: a pending item can be **Mark unapproved**; an
+unapproved one **Back to pending**; an approved one with no orders **Back to unapproved** (to
+rework it). Any can be **Mark dead (lost)** with a lost reason: a dead item can't be ordered
+and can be **Revive as pending** later. The first order makes an item **Live**.
+
+## Good to know
+
+- Once approved, the item's design, prices, route and charges are frozen; change them with a
+  [new version](change-an-approved-item.md).
+- Converting a quote with an order approves the item for you.
+
+## Coming from OrderlineBOX
+
+Replaces Approve Prices (`PCKt015`). OrderlineBOX let a Pending spec be ordered; RL One orders
+only approved and live items.
+
+## Related
+
+- [Item page](item-page.md)
+- [Check an AI-converted item or quote](check-an-ai-conversion.md)

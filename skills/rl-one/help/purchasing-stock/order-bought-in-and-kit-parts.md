@@ -1,0 +1,45 @@
+---
+title: Order bought-in order lines and kit parts
+summary: Raise POs for sales order lines of bought-in products, and for bought-in parts that kit jobs are short of.
+screens: ["/board-to-order"]
+roles: [purchasing, manager, admin]
+---
+
+# Order bought-in order lines and kit parts
+
+Two panels below the board on Board to order list other things waiting to be bought. Each
+hides while there is nothing to order.
+
+## Where
+
+Purchasing → **Board to order**, scroll down. Opening the page needs `costs.view`; raising
+needs `purchasing.edit`.
+
+## Bought-in order lines
+
+Order lines for products bought from a supplier, less what is already on order or shipped.
+
+1. Each line starts with the cheapest supplier that has a price on file for the item, and that
+   price. "No supplier price on file for this item" means you must choose one and type a price.
+2. Check **Supplier**, **Quantity**, **Price** and **Due** for each line you want.
+3. Tick them and click **Order bought-in lines**. One back-to-back PO is raised per supplier and
+   order; the numbers show under **Raised:**.
+
+What arrives goes to stock for the order.
+
+## Bought-in parts for kits
+
+Kit components that are bought rather than made, less what is in stock or on order for the kit.
+Each shows the part's buying terms where it has them (minimum order, overs, set-up charge).
+
+1. Check **Supplier**, **Quantity**, price and **Due**. The price follows the quantity (set-up
+   spread over it) unless you type one.
+2. Tick the lines and click **Order kit parts**.
+
+What arrives is held for the kit.
+
+## Related
+
+- [Order board for jobs](board-to-order.md)
+- [Back-to-back order](back-to-back-order.md)
+- [Supplier prices](supplier-prices.md)

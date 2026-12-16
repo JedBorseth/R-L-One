@@ -1,0 +1,59 @@
+---
+title: Users and roles
+summary: The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
+screens: ["/setup/users"]
+roles: [admin]
+---
+
+# Users and roles
+
+"Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until
+you give them a role; their roles' permissions add up."
+
+## Where
+
+Setup → **Users and roles**. Admins only.
+
+## The Users tab
+
+- A yellow note at the top says how many people "have signed in and are waiting for a role".
+  They're listed first.
+- Each row: **Name** and email ("You" marks yourself), **Roles**, **Status** and **Last seen**.
+  - **Live**: has a role and can use RL One.
+  - **Pending**: signed in, no role yet; sees "Waiting for access".
+  - **Disabled**: turned off; can't sign in.
+  - **Restricted**: outside their access hours right now.
+- Buttons on each row:
+  - **Give a role** / **Edit roles** (or click the row): [Give someone a role](give-someone-a-role.md)
+  - **Preferences**: [User preferences](user-preferences.md) and [Access hours](access-hours.md)
+  - **Disable** / **Enable**: [Disable or enable a user](disable-a-user.md) (not on your own row)
+
+## The Roles tab
+
+One card per role with its description and every permission it grants, in plain words, and a
+**Preview** button to see RL One as that role ([Preview as a role](preview-as-a-role.md)).
+
+## The Activity tab
+
+"Every role given or taken away, and every account disabled or enabled":
+[Access activity log](access-activity-log.md).
+
+## Good to know
+
+- People appear here only after they've signed in once. You can't add someone in advance: ask
+  them to sign in, then give them a role.
+- Nobody can lock everyone out: you can't take away your own Admin role or disable yourself, and
+  the last active admin can't be removed.
+- Changes apply on the person's next click; they don't need to sign out.
+- Some staff are admins by configuration on each copy of RL One: if they lose the role, they get
+  it back the next time they sign in (the Activity tab shows "Configuration (ADMIN_EMAILS)").
+
+## Coming from OrderlineBOX
+
+Replaces Users (`UTLm001`) and Programs (`UTLm002`) security: no passwords to set, and fixed roles
+in place of 12 security groups ticked per user and per program.
+
+## Related
+
+- [Roles and permissions](roles-and-permissions.md)
+- [Day one: admin](day-one-admin.md)

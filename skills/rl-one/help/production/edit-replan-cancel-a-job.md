@@ -1,0 +1,58 @@
+---
+title: Edit, re-plan or cancel a job
+summary: Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
+screens: ["/production/$woNo"]
+roles: [production, manager, admin]
+---
+
+# Edit, re-plan or cancel a job
+
+## Where
+
+On the job → **Edit job**, **Re-plan dates** or **Cancel job**. Needs `production.edit`
+(Production / Planning, Manager, Admin).
+
+## Edit a job
+
+1. Press **Edit job**.
+2. Change **Quantity** (steps not yet complete plan for this many), **Due**, **Special
+   requirements** or **Job notes**.
+3. Press **Save**.
+
+Special requirements show in a yellow box on the job and on the tablet.
+
+## Re-plan dates
+
+1. Press **Re-plan dates**.
+2. **Start on**: the day to start.
+3. Press **Re-plan**. Every step still to do is planned in order from that day. RL One says the
+   day of the last step.
+
+Offered while the job is open or running with in-house steps still to do. To plan step by step,
+use the [planning board](plan-the-week.md).
+
+## Cancel a job
+
+Offered only while nothing was done on the job: no bookings, no board issued, no stock received.
+
+1. Press **Cancel job**. It comes off Production and the planning board and can't be reopened.
+2. Board held for it goes back to free stock.
+3. If board is on order for it, choose **Cancel job and board** (cancels board lines nothing came
+   in on; needs purchasing permission) or **Cancel job, keep board** (it comes in as free
+   stock). **Keep job** backs out.
+
+## Good to know
+
+- A job whose whole item is bought from a supplier can't be re-planned.
+- A job with a supplier on it is refused for cancelling.
+- To cancel the order line too, cancel it on the sales order (see the Sales help).
+
+## Coming from OrderlineBOX
+
+Re-plan dates replaces reschedule on Job Status (`PCKt024`). OrderlineBOX hid works order
+cancel.
+
+## Related
+
+- [Complete, close out or reopen a job](complete-a-job.md)
+- [Change a job's route](change-a-job-route.md)

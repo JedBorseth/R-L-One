@@ -1,0 +1,43 @@
+---
+title: Supplier prices
+summary: A supplier's board prices by grade and area band, and its prices for bought-in products.
+screens: ["/suppliers/$code"]
+roles: [purchasing, manager, admin, estimating, accounts]
+---
+
+# Supplier prices
+
+What a supplier charges is a cost, so these tabs show only to people with `costs.view`.
+
+## Where
+
+A supplier's page → **Board prices** or **Product prices** tab.
+
+## Board prices
+
+Grades this supplier sells, with area price bands: **Grade**, **Supplier ref**, **Currency**,
+**Contract**, **Transport** and **Price per MSF by ft² band**. **Add grade price** and **Edit**
+add or change a grade's bands; they need `setup.edit` (Manager, Admin), since board prices are
+setup data.
+
+Board POs take the price for the order's area from these bands by default, on
+[Board to order](board-to-order.md), [Board stock](reorder-stock-sheets.md) and when a board line
+is added by hand. Price books across all suppliers are on Setup › **Board prices**.
+
+## Product prices
+
+Bought-in products this supplier sells, and what it charges.
+
+1. Click **Add price**.
+2. Choose the product, then the price, **Per** (the unit), **Pack size** and **Supplier ref**.
+3. Click **Save price**. Use the row's menu to **Edit** or **Delete** it.
+
+A new stocked-product PO line takes the price, unit, pack size and supplier ref on file for any
+field you leave blank (the price only when its unit matches the line's). Changing the quantity
+never resets the price. With no price on file the line starts at 0.00.
+
+## Related
+
+- [Suppliers](suppliers.md)
+- [Raise a purchase order](raise-a-purchase-order.md)
+- [Estimating area](../estimating/README.md) for board price books

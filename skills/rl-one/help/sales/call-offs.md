@@ -1,0 +1,69 @@
+---
+title: Schedule call-offs
+summary: Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and despatched and invoiced on its own.
+screens: ["/orders/$orderNo", "/orders/new"]
+roles: [sales, manager, admin]
+---
+
+# Schedule call-offs
+
+A customer orders 10,000 boxes but wants them 2,000 at a time. Enter one line for the whole
+quantity and give it a **call-off schedule**: the job makes everything up front, the pallets are
+held for the customer, and each instalment (call-off) ships and invoices on its own date.
+
+## Where
+
+- While entering an order: on the line, **Call-offs, line PO, board and job options** →
+  **Call-offs**.
+- On a saved order: Sales → Sales orders → the order → **Call-off schedules** panel → **Schedule
+  call-offs**, or **Edit schedule** beside a line already scheduled.
+
+Needs `orders.edit` (Sales / CSR, Manager, Admin).
+
+## Steps
+
+1. Pick the **Line** (when the order has more than one open line).
+2. **Add instalment** for each call-off and fill in its **Due** date, **Quantity** and **Customer
+   reference** (their release or call-off number).
+3. Check "n of m scheduled" under the rows.
+4. Press **Save schedule** (or **Enter order** when entering the order).
+
+## What you see afterwards
+
+For each scheduled line: **Ordered**, **Scheduled**, **Unscheduled**, **Despatched** and
+**Remaining**, and each instalment with its due date, reference, quantity, despatched, to deliver
+and status (To deliver, Part despatched, Despatched).
+
+## Rules
+
+- The instalments together can't exceed the line's quantity. What isn't scheduled is the
+  **unscheduled** balance, still to be called off.
+- An instalment can't be cut below what has been despatched against it, or removed once anything
+  has.
+- The line's quantity can't be cut below its schedule.
+- Instalments are numbered in date order.
+- The job is for the line's whole quantity, due on the line's due date. Set the line's due date
+  to the first instalment's when the stock is needed by then.
+- The despatch list shows one row per instalment on its date, plus one for the unscheduled
+  balance ("Not scheduled").
+- The line is **late** when its next unshipped instalment's date has passed.
+- The invoice line reads "… (call-off REF)" so the customer can match it.
+- The customer's status page lists the instalments with their progress and ETA.
+
+## Good to know
+
+- If the customer wants a separate production run per delivery, enter each run as its own line
+  instead.
+- Reports → **Customer stock status** shows stock held for customers
+  ([Stock reports](../purchasing-stock/stock-reports.md)).
+
+## Coming from OrderlineBOX
+
+OrderlineBOX's delivery slots on a line (`PCKt001es`) were switched off at RL Packaging. RL One's
+call-offs work the same way: one job for the whole quantity.
+
+## Related
+
+- [Enter a sales order](enter-a-sales-order.md)
+- [A sales order](sales-order-record.md)
+- [Despatch](../despatch-finance/despatch-screen.md)

@@ -1,0 +1,60 @@
+---
+title: A purchase order's page
+summary: Read a PO's lines, receipts and follow-ups, and find every action on it: print, send, edit, receive, cancel.
+screens: ["/purchasing/$poNo"]
+roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
+---
+
+# A purchase order's page
+
+Everything about one PO in one place.
+
+## Where
+
+Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasing/<PO no.>`.
+
+## What it shows
+
+- **Header**: the PO number, its status (Open, Part received, Complete, Cancelled), a send badge
+  (**Sent** with the date, **Printed** with the date, or **Not sent**), a follow-up flag, then
+  the supplier (linked), the type and the order date.
+- **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
+  order or its lines. Goods can still be received."
+- **Supplier follow-ups**: what to take up with the supplier. See [Supplier follow-ups](supplier-follow-ups.md).
+- **Lines**: item (part number, the job and step it is for), discounts, supplier ref, pack
+  size, expense coding, **Due**, **Received** against ordered with a bar, the price (per MSF
+  for board, per ton for rolls, per unit otherwise) and value, and the line status.
+- **Goods received**: every GRN booked against the PO, with **Cancel receipt** on each.
+- **Summary**: value, **Received**, **Outstanding**, currency (costs only; others see lines
+  received and to come).
+- **Details**: Supplier, Type, Category, **Deliver to**, Exchange rate (foreign POs), Sales
+  order (back-to-back), Ordered, **Raised by**, Last changed. Files can be attached below.
+
+## Buttons
+
+| Button | Does | Shown when |
+| --- | --- | --- |
+| **History** | Every change to the PO | Always |
+| **Print** | Opens the printable PO | Not cancelled |
+| **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
+| **Cancel PO** | Cancels every line | Nothing received yet |
+| **Edit** | Order address, deliver to, exchange rate, notes | Not locked |
+| **Add line** | Adds a sundry, product or board line | Sundry, stocked-product or board PO, not locked |
+| **Receive goods** | Books a receipt | Lines still to come |
+| **Unlock** | Unlocks a printed or sent PO | Locked |
+
+Each line has a menu (**Line actions**) with **Edit**, **Complete** and **Cancel line**. An
+outwork or back-to-back line also has **Send out**, to record work going out to the supplier.
+
+## Good to know
+
+- Job board lines come from Board to order and back-to-back lines from the sales order, but any
+  line of any PO can be edited, completed or cancelled here.
+- Values and prices show only with `costs.view`.
+
+## Related
+
+- [Send a PO](send-a-purchase-order.md)
+- [Change or cancel a PO](change-or-cancel-a-po.md)
+- [Receive goods](receive-goods.md)
+- [Cancel a goods receipt](cancel-a-goods-receipt.md)

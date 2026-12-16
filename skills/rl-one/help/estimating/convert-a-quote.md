@@ -1,0 +1,71 @@
+---
+title: Turn a won quote into an item and order
+summary: Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
+screens: ["/quotes/$quoteNo"]
+roles: [sales, estimating, manager, admin]
+---
+
+# Turn a won quote into an item and order
+
+When the customer accepts, convert the quote. That marks it **Won**, makes the item the factory
+works to, and can raise the customer's order in the same step.
+
+## Where
+
+On the quote, **Convert to order**. Needs `estimating.edit`; raising the order also needs
+`orders.edit`. Not offered on a lost quote, a quote already converted, or one replaced by a
+requote. Greyed while the quote still needs approval or AI checking.
+
+## Steps
+
+1. Click **Convert to order**. The **Convert quote … to an item** dialog reads the quote.
+2. **Price breaks for the item**: tick the quantities that become the item's price breaks (at
+   least one). Their prices are pinned, so a later recost keeps them.
+3. **The job**:
+   - **Supply**: Make it here, Buy it in, receive into stock, or Buy it in, the supplier ships it.
+     A bought-in item has no board or route and its order line goes to purchasing.
+   - **Board**: the board the job is cut from. Matches for the quoted board are listed first.
+     If "No RL One board matches it", pick one: without it the job can't reach Board to order.
+   - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
+     **Pallet quantity** and **Die number** (blank = new die). Change any of them.
+   - A quote made of pieces (partition long and short pieces, a custom quote with several board
+     lines) becomes a kit with one item per piece; pick each piece's board.
+   - **Kit components** (kitted quotes): list the items and bought-in parts in one kit.
+   - Route steps whose quoting rate names no RL One machine are listed, with a link to Setup ›
+     Quoting rates. They still reach the job notes.
+4. **Customer** shows the credit status; pick the **Delivery address**.
+5. **Also raise a sales order** (ticked for staff who can enter orders): pick the **Price break**,
+   the **Quantity**, **Required by** and the **Customer PO / reference**.
+6. Click **Create item and order** (or **Create item**).
+
+The quote shows "Converted to item … with order …" with links to both.
+
+## What the item gets
+
+Description, style, box and blank sizes, scores, glue flap, number up and the ordered sheet, die
+and print (one placeholder colour per quoted colour, `Colour 1`…, to name on the item), packing,
+the route, the chosen price breaks, one-time charges as item charges, the requirements page as
+special requirements, and the internal notes, sheets to order and layout in the job notes.
+
+## Good to know
+
+- With an order, the item is approved with it, and the quote's one-time charges (plates, dies)
+  go on that order to bill on its first invoice.
+- Without an order, the item starts **Pending**: approve it on the item page
+  ([Approve an item](approve-an-item.md)), then enter the order from the item. One-time charges
+  stay on the item; add them to the order by hand.
+- A prospect must become a customer first; the dialog offers that. An account on stop gets the
+  item but no order.
+- Overs are never carried to the job: board is ordered for quantity ÷ number up.
+- A won partition shows its chipboard rolls with **Raise roll PO**.
+
+## Coming from OrderlineBOX
+
+In OrderlineBOX the quotation already was the spec, and Create Order raised the order. In RL One
+the quote stays as the record of how it was priced, and the item is made from it.
+
+## Related
+
+- [Item page](item-page.md)
+- [Approve an item](approve-an-item.md)
+- [Make an item a kit](make-a-kit.md)

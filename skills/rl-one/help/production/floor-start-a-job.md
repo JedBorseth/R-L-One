@@ -1,0 +1,60 @@
+---
+title: Start a job on the tablet
+summary: Find your next job on the machine's tablet, read what to make, and start setup or run.
+screens: ["/floor"]
+roles: [shopfloor, production, manager, admin]
+---
+
+# Start a job on the tablet
+
+## Find the job
+
+The left side shows **Jobs**: today's work for this machine in run order. Late work is first.
+The next two weeks are underneath, by day.
+
+Open a job one of three ways:
+
+- **Press** the job.
+- **Scan** the barcode on its job sheet.
+- Press **Job number**, type it, press **Open job**.
+
+## Read the job
+
+The job shows, most needed first:
+
+- How many **to run**, and any notes (read them).
+- **What to make**: the drawing and its sizes in inches. Press the drawing to make it big.
+- **Board**: sheet size (W × L), grade, sheets needed, and where the board is.
+- **Packing**: how many on a pallet, bundles.
+- **Route**: where the job has been and goes next. "This machine" is yours.
+- **Booked here**: what is already booked, so you don't count it twice.
+
+## Start
+
+On the right (or at the bottom) it says **Ready to start**. Press one:
+
+- **Start setup**
+- **Start run**
+- **Start downtime**
+
+The clock starts. Its colour tells you what it is timing.
+
+## Flags on a job
+
+- **No board issued**: you can't start. Issue it, or ask the office.
+- **Board due …**, **Board late**, **Board in, not issued**: where the board is.
+- **After ZZM1**: that machine runs first.
+- **Behind, from 12 Dec**: it should have run already.
+- **Kit**, **Hand work**, **Time by hand**: not timed here. The office books it.
+
+## Good to know
+
+- Setup shows minutes left of the planned setup. Run shows how many should be made by now. It
+  is a guide only.
+- One timer runs on a machine at a time (except multi-op work, timed together).
+- Started the wrong one? See [Pause or stop](floor-pause-and-stop.md): **Started by mistake?**
+
+## Related
+
+- [Pause or stop the clock](floor-pause-and-stop.md)
+- [Record downtime](floor-downtime.md)

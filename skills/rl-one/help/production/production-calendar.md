@@ -1,0 +1,67 @@
+---
+title: Production calendar
+summary: Set the working week, holidays, closed days, short days and overtime for the plant or one machine, and the planning buffer.
+screens: ["/setup/calendar"]
+roles: [production, manager, admin]
+---
+
+# Production calendar
+
+The production calendar says how many hours each machine works each day. Planning, suggested
+dates and the reports use it.
+
+## Where
+
+Setup → **Production calendar**. Needs `setup.view` to open; `production.edit` (Production /
+Planning, Manager, Admin) to change.
+
+## The working week
+
+**Working week** lists the company's hours for each weekday. Press **Change** on a day to set
+its **Hours** (working hours less breaks; 0 closes it) and tick **Catch-up day** if it can be
+planned by hand but not counted when RL One suggests dates.
+
+Type a machine code in the **Machine** box (under **Days that differ**; blank is the whole plant)
+to see and change that machine's own hours on a weekday. **Use company hours** puts it back.
+
+## A day that differs
+
+1. Press **Set a day**.
+2. **For**: The whole plant, or one machine.
+3. **Day**, **Hours** (0 closes the day), **Note** (e.g. "Christmas Day").
+4. **Kind of day**: Closed, Holiday, Short day, Normal working day, Catch-up or overtime.
+5. Press **Save day**.
+
+**Change** or **Remove** a day in **Days that differ**. A machine's day overrides the plant's.
+
+## Many days at once
+
+Press **Set a range**: **For**, **From**, **To** (or **Whole year**), the **Weekdays**, **Kind of
+day**, **Hours**, **Note**. Press **Set days**, or **Clear these days** to put them back to the
+working week. E.g. a summer shutdown.
+
+## Copy to every machine
+
+Type a machine code in **Machine**, then press **Copy to every machine** (top right): every other active machine gets its weekday
+hours and its days from the start date on.
+
+## Suggested dates (planning buffer)
+
+**Buffer (working days before due)**: how many working days before the due date suggested plans
+finish. Press **Save buffer**.
+
+## Good to know
+
+- The normal week is Tuesday to Friday. Monday is a catch-up day.
+- You can't plan work on a closed day.
+- Catch-up days count in OEE only when the machine ran.
+
+## Coming from OrderlineBOX
+
+Replaces Maintain Prod Calendar (`WIPm016`) and the resource calendar (`PCKm023`). RL One keeps
+one working week and only the days that differ, not every day of the year.
+
+## Related
+
+- [Plan the week](plan-the-week.md)
+- [Machines](machines.md)

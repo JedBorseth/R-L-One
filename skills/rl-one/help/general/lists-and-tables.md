@@ -1,0 +1,72 @@
+---
+title: Lists and tables
+summary: Search, filter, sort, page through and open rows in any list; the view is kept in the address so Back and shared links keep it.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
+---
+
+# Lists and tables
+
+Most screens are a list: sales orders, jobs, purchase orders, stock. They all work the same way.
+
+## Search and filter
+
+- **Search…** box at the top: type part of a number, code, name or reference. The list narrows as
+  you type.
+- **Filter buttons** (dashed outline, such as **Status**): click one, tick the values you want
+  (you can tick several), click away. The button shows what you picked. Untick to remove.
+- **Reset** clears the search and every filter at once.
+- Some screens have their own extra filters above the list (a date range, a customer). They work
+  the same way.
+
+## Sort
+
+Click a column heading to sort by it; click again to reverse; a third time to stop sorting by
+it. An arrow shows which way it's sorted.
+
+## Choose columns
+
+**View → Columns** shows or hides columns. Useful on a narrow screen.
+
+## Page through, or load more
+
+- A short list has pages: **Rows** sets how many a page shows (10, 25, 50 or 100), and the
+  arrows go to the first, previous, next and last page.
+- A long list (sales orders, invoices, stock audit) loads more as you scroll down, and says how
+  many rows are loaded. Search, filters and sort still cover the whole list, not just what's
+  loaded.
+- How many rows a page starts with can be set for you by an admin
+  ([Your preferences](your-preferences.md)).
+
+## Open a row
+
+- Click anywhere on a row to open the record. The first column is a real link: Ctrl-click or
+  middle-click opens it in a new tab, and Tab then Enter opens it from the keyboard.
+- Some rows open a side panel instead of a new page; Enter or Space opens the focused one.
+
+## The address keeps your view
+
+A main list keeps its search, filters, sort and page in the browser's address. So:
+
+- Open a record, press **Back**, and you're on the same filtered, sorted page.
+- Copy the address (or ⌘K → **Copy link to this page**) to send someone the same view.
+- Bookmark a view you use every day, such as your own open orders.
+
+## Good to know
+
+- Lists refresh by themselves when anyone changes something ([Screens update
+  themselves](live-updates.md)). Rows can move while you look; your selection stays on the same
+  record.
+- Prices, costs and contact details are blank in a list when your roles don't show them
+  ([Who sees prices, costs and contact details](prices-costs-and-contact-details.md)).
+- Most lists have an **Export CSV** button ([Export a list to CSV](export-a-list-to-csv.md)).
+
+## Coming from OrderlineBOX
+
+OrderlineBOX enquiries had a "Max Search Results" setting per user. RL One loads long lists
+without a cap; the admin-set **Rows per page** only sets where a paged list starts.
+
+## Related
+
+- [Export a list to CSV](export-a-list-to-csv.md)
+- [Keyboard shortcuts](keyboard-shortcuts.md)

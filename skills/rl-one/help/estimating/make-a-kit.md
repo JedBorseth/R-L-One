@@ -1,0 +1,51 @@
+---
+title: Make an item a kit
+summary: List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
+screens: ["/specs/$specNo"]
+roles: [estimating, sales, manager, admin]
+---
+
+# Make an item a kit
+
+A kit is sold as one item and made of other items and bought-in parts: a box with its
+partitions and pads, or boxes packed together. Ordering the kit raises a job for each component
+you make, proposes the bought-in parts to the buyer, and a kit job to assemble them.
+
+## Where
+
+On the item page, the **Kit components** panel → **Add components** (or **Edit components** on a
+kit). Needs `estimating.edit`, on the latest version while pending or unapproved.
+
+## Steps
+
+1. Click **Add components**.
+2. For each item in the kit, **Add component**: pick the item and set how many go in one kit
+   (**Per kit**), with optional **Notes**. A component must already be an item (convert its own
+   quote first).
+3. For something you buy rather than make, **Add bought-in part**: pick the part, how many per
+   kit, its cost (**$ each**), its usual supplier (or **No usual supplier**), and buying terms
+   (**Min. order**, **Overs %**, **$ set-up**).
+4. Click **Save components**.
+
+The panel then lists each component with its quantity per kit and free stock, and (with
+`costs.view`) a **Kit cost** table: components and assembly labour per kit at each break.
+
+## Good to know
+
+- A kit item still needs its own price breaks and approval; an order takes only approved
+  components.
+- A kitted quote converts into a kit: the convert dialog asks for the components. A partition or
+  multi-line custom quote converts into a kit of one item per piece.
+- An item used in a kit shows "A component of …" on its own page.
+- When the kit is ordered, free stock of a component is held for the kit job first; the rest is
+  made or proposed to buy. The kit job assembles the kits into stock.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX listed a spec's components on the spec (`PCKt001db`) and offered component orders at
+Create Order. RL One makes each component its own job, tied to the kit job.
+
+## Related
+
+- [Turn a won quote into an item and order](convert-a-quote.md)
+- [Item page](item-page.md)

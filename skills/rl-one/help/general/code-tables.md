@@ -1,0 +1,78 @@
+---
+title: Code tables
+summary: Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
+screens: ["/setup/codes"]
+roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
+---
+
+# Code tables
+
+The small code lists other records pick from: reps, sales coordinators, areas, units, tax codes,
+downtime reasons, stock locations and so on. "Codes are never deleted: retire them instead."
+
+## Where
+
+Setup → **Code tables** (Setup starts folded in the sidebar: click its heading). Anyone who can
+view setup can look; only Admin and Manager can add, change, retire or restore.
+
+## The tables
+
+| For | Code tables |
+| --- | --- |
+| Customers and CRM | Reps, Sales coordinators, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types |
+| Delivery | Delivery codes, Zones |
+| Pricing and invoicing | Units, Currencies, Tax codes, Charge types |
+| Production | Operation codes, Cost centres, Outside processes, Operators, Reasons, Downtime reasons, Waste reasons |
+| Stock and purchasing | Warehouses, Stock locations, Pallet types, Standard PO notes, Buyers |
+
+## Steps
+
+1. Pick the table in **Code table**. Tick **Include retired** to see retired codes too.
+2. To add a code, fill in **Add or change a code** at the top: **Code** (1–20 letters, digits,
+   spaces and `_ . / -`), **Description**, **Sort order** (a whole number; lower comes first in
+   pick lists), and any details the table has. Click **Save**.
+3. To change a code, click its row or **Edit**: it loads into the form. Change the description,
+   sort order or details and **Save**. **Clear** empties the form.
+4. To stop a code being offered, click **Retire**. **Restore** brings it back.
+
+## Details some tables have
+
+- **Units**: the kind of unit (Quantity, Measure, Weight, Volume, Pallet, Percent) and how many
+  one price covers (0 for a lot price).
+- **Tax codes**: the rate, optionally split into named parts (such as GST and PST), and a
+  registration number that prints for that tax.
+- **Classifications**: a margin range (from % to %) and a nominal code.
+- **Pallet types**: what an empty pallet weighs (kg).
+- **Warehouses**: which one is the **Default warehouse** (exactly one).
+- **Stock locations**: **Customer site of** a customer's account code, for stock held at a
+  customer.
+- **Cost centres**: a default stock location, material/overhead/subcontract percentages, daily
+  order intake and despatch budgets, and which is the **Default cost centre**.
+- **Operation codes**: Manual time, Multi-op, Outside process.
+- **Outside processes**: expense codes, and below the list, **Supplier contracts**: who does
+  each process, at what cost, any blanket PO, and the preferred supplier that fills in a new
+  outwork PO.
+- **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
+- **Delivery codes** and **Zones**: a delivery price and what it's per.
+- **Reps, Sales coordinators, Operators, Buyers**: the description is the person's name; it
+  suggests staff names as you type.
+- **Operators**: below the list, **Operator accounts** link each operator to a Microsoft 365
+  account ([Operator accounts](operator-accounts.md)).
+
+## Good to know
+
+- Codes can't be renamed: add the new code and retire the old one.
+- A retired code stays on every record that already uses it; it just isn't offered for new ones.
+- Changes are kept in History like any record.
+
+## Coming from OrderlineBOX
+
+Each table was its own maintenance program in OrderlineBOX (Classification Types `PCKm018`,
+Market Codes `SLPm003`, Delivery Codes `PCKm017`, Operation Codes `WIPm003`, Reasons `WIPm004`
+and others). Operation codes no longer need a password. Flutes, styles, board grades, machines,
+transport and freight have their own Setup screens.
+
+## Related
+
+- [Operator accounts](operator-accounts.md)
+- [Company details](company-details.md)

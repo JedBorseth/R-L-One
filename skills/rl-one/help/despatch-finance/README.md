@@ -1,0 +1,140 @@
+---
+title: Despatch, invoicing and finance
+summary: How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
+screens: []
+roles: [admin, manager, purchasing, accounts, sales, driver, readonly]
+---
+
+# Despatch, invoicing and finance
+
+This area covers everything after the boxes are made: shipping them on a BOL, getting them to
+the customer on our own truck or a carrier, invoicing them, and the accounts work that follows
+(issuing, posting to QuickBooks, credit notes, period end).
+
+## How goods go from ready-to-ship to posted
+
+1. **Ready.** A job books finished goods onto pallets. The order line shows on
+   **Despatch** under "Ready to despatch" once stock is on a pallet.
+2. **Despatch.** Despatch staff tick the lines for one customer and one delivery address and
+   **Create despatch…**. **Despatch and invoice** makes the BOL, takes the stock off its
+   pallets and raises the invoice, which waits as *To issue*. (Or **Save as draft** first to
+   print a picking note, and confirm it once loaded.)
+3. **Trip.** A BOL going on our own truck waits for a trip on **Trips**. Despatch staff build
+   the day's trips (by hand or with **Plan the day**), print the pick and drop lists and
+   **Send out** the truck.
+4. **Delivery.** The driver opens **Driver mode** on their phone, and at each stop records who
+   received it, any problem and a signature. That becomes the BOL's proof of delivery. Goods
+   going by carrier get a signed BOL scanned in instead.
+5. **Issue.** Accounts check the invoice (correct it with **Edit** while it is pending), print
+   it, and **Issue** it. It goes into the current accounting period.
+6. **Post.** Once keyed into QuickBooks, accounts **Mark posted**, optionally downloading the
+   export file. After that it is corrected only by a credit note.
+7. **Period end.** Accounts close the period on **Accounting periods**.
+
+Goods that come back are recorded as a **customer return** on their BOL, and credited.
+
+## Who does what
+
+| Who | Does |
+| --- | --- |
+| Purchasing / Stores, Manager, Admin (`despatch.edit`) | Despatch, drafts, BOL changes, returns, trips, proof of delivery |
+| Driver (`deliveries.drive`) | Driver mode only: their own trips, recording deliveries |
+| Accounts, Manager, Admin | Manual invoices, issue, post, credit notes, voids, amendments, periods, credit overrides |
+| Admin, Manager (`setup.edit`) | Transport and freight setup |
+| Everyone else with a view role | Look at despatches, trips, invoices and reports (prices only with `prices.view`) |
+
+Sales / CSR can see despatches and invoices but cannot despatch.
+
+## Pages in this area
+
+Despatch:
+
+- [Despatch screen](despatch-screen.md): lines ready to ship, drafts, recent BOLs.
+- [Despatch order lines](despatch-order-lines.md): make a BOL and its invoice.
+- [Part shipments and over/under](part-shipments-and-over-under.md): ship less or more.
+- [Draft despatch notes](draft-despatch-notes.md): print a picking note, confirm later.
+- [Ship direct from the supplier](ship-direct-from-supplier.md): back-to-back drop-ship.
+- [BOLs](bols.md) and [a BOL's page](bol-page.md): find and open despatches.
+- [Print a BOL](print-a-bol.md) and [send a blind BOL](blind-bol.md).
+- [Change delivery or freight](change-delivery-or-freight.md) and [cancel a BOL](cancel-a-bol.md).
+- [Proof of delivery](proof-of-delivery.md): the signed BOL or driver's receipt.
+- [Customer returns](customer-returns.md), [record one](record-a-customer-return.md),
+  [credit one](credit-a-return.md).
+- [Delivery requirements](delivery-requirements.md): what's due; reschedule and note.
+- [Balance list](balance-list.md): what goes and what is still owed.
+- [Despatch history](despatch-history.md): shipped lines, early, on time or late.
+
+Trips and drivers:
+
+- [Trips day board](trips-day-board.md), [build a trip](build-a-trip.md),
+  [plan the day](plan-the-day.md), [send out and finish](trip-status.md).
+- [Pick and drop lists](trip-pick-and-drop-lists.md) and [all trips](all-trips.md).
+- [Despatch a trip's drops](despatch-a-trips-drops.md).
+- [Delivery schedule](delivery-schedule.md), [by day](delivery-schedule-by-day.md),
+  [plan a line onto a trip](plan-an-order-line-onto-a-trip.md).
+- [Collection trips](collection-trips.md) and [a collection trip](collection-trip-page.md).
+- [Driver mode](driver-mode.md), [record a delivery](record-a-delivery.md),
+  [no signal](driver-mode-offline.md), [collections](driver-collections.md),
+  [cover for a driver](cover-for-a-driver.md).
+
+Invoicing and finance:
+
+- [Invoices](invoices.md) and [an invoice's page](invoice-page.md).
+- [Issue and post](issue-and-post-invoices.md) and [print invoices](print-invoices.md).
+- [Which correction?](which-correction.md): [edit](correct-a-pending-invoice.md),
+  [amend](amend-an-issued-invoice.md), [credit note](raise-a-credit-note.md),
+  [void](void-an-invoice.md).
+- [Raise a manual invoice](raise-a-manual-invoice.md).
+- [Accounting periods](accounting-periods.md) and [close a period](close-a-period.md).
+- [Invoice export](invoice-export.md) and [credit overrides](credit-overrides.md).
+
+Setup and reports:
+
+- [Transport setup](transport-setup.md), [set up a driver](set-up-a-driver.md),
+  [freight setup](freight-setup.md).
+- [Outstanding orders](outstanding-orders.md), [by customer](outstanding-orders-by-customer.md),
+  [orders due](orders-due.md).
+
+## Words
+
+- **BOL** (bill of lading, packing slip, despatch note): the document goods ship on. Numbered
+  in its own series (600001 on), apart from invoices (500xxx); each prints the other's number.
+- **Despatch**: shipping order lines on a BOL. Confirmed or Cancelled.
+- **Draft note** (D1, D2…): a BOL prepared for picking; nothing moves until it is confirmed.
+- **Part shipment**: shipping less than a line still owes; the rest stays outstanding.
+- **Over/under**: how far over the order quantity a line may ship, the over/under % (10%).
+- **Balance**: what a line still owes after a despatch. The **balance list** prints it.
+- **Outstanding**: ordered quantity not yet despatched.
+- **Call-off**: an order line delivered in dated instalments; each ships on its own.
+- **Delivery terms**: method (Our truck, Carrier, Customer pickup), window, freight terms
+  (Prepaid, Collect, Third party) and call ahead. Copied from the customer onto each BOL.
+- **Haulier / carrier**: the freight company, when a carrier takes it.
+- **Blind BOL**: a packing slip with no RL Packaging name, logo or address.
+- **Drop-ship / direct**: a back-to-back line the supplier ships straight to the customer.
+- **Trip** (RT-101…): one run of a truck, with a driver and stops. **Planned**, **Out** or **Done**.
+- **Stop / drop**: one BOL on a trip, in driving order.
+- **Floor spots**: pallets a truck takes on its floor; times **stacked high** gives its pallets.
+- **Load check**: a trip's pallets and weight against its truck's; red when over.
+- **Planned order line**: an open order line put on a trip before it ships.
+- **Pick list / drop list**: a trip's loading list and its stops list for the driver.
+- **Collection trip**: a trip that fetches PO lines from suppliers.
+- **Driver**: a setup record with the work email the driver signs in with.
+- **Driver mode**: the phone screen drivers use for their day.
+- **Proof of delivery (POD)**: the signed receipt or scan kept on the BOL.
+- **Outcome**: All good, Short, Damaged or Refused, recorded at the door.
+- **Customer return**: goods sent back against a BOL, restocked or scrapped.
+- **Invoice statuses**: **To issue** (pending, still correctable), **Issued** (sent to the
+  customer, waiting for QuickBooks), **Posted** (keyed into QuickBooks), **Void**.
+- **Issue vs post**: issuing records accounts have sent it; posting records it is in QuickBooks.
+- **Manual invoice**: an invoice not raised by a despatch (tooling, one-off charges).
+- **Credit note**: a negative invoice against an issued or posted one.
+- **Price credit**: a credit line with its own price, for an overcharge.
+- **Void**: cancelling a pending manual invoice or credit note. It keeps its number.
+- **Amendment**: a change to an issued, unposted invoice, with a reason, kept on record.
+- **Account year** (2627 = 2026-27) and **accounting period** (03/2627): what an invoice is
+  issued into.
+- **Period end**: closing the current period; the next becomes current.
+- **On stop**: a customer whose orders and despatches are refused.
+- **Credit override**: lets one order or one despatch through for an account on stop.
+- **Freight**: a delivery charge line on the despatch's invoice. Off until the owner picks how.
+- **Zone**: a delivery area; post codes map to zones.

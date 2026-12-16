@@ -1,0 +1,45 @@
+---
+title: Print or send a purchase order
+summary: Print a PO or save it as PDF for the supplier, and record that it was sent and how.
+screens: ["/purchasing/$poNo", "/purchasing/$poNo/print"]
+roles: [purchasing, manager, admin]
+---
+
+# Print or send a purchase order
+
+RL One sends no email itself. Print the PO or save it as PDF, send it your usual way, then
+record that it went.
+
+## Where
+
+The PO's page → **Print** and **Mark as sent**. Marking sent needs `purchasing.edit`.
+
+## Steps
+
+1. On the PO's page click **Print**. The PO opens as a page ready to print or save as PDF (a
+   board order fits on one page).
+2. Print it, or save as PDF and email it to the supplier's **PO email**.
+3. Click **Mark as sent** (on the print page or the PO's page).
+4. Choose **Sent by**: Email, Phone, Post or Other; enter the email address or the name or
+   number it went to, and an optional **Note**.
+5. Click **Mark as sent**. The header now shows **Sent** with the date.
+
+## Good to know
+
+- Marking a PO sent (or marking it printed on [Print board orders](print-board-orders.md))
+  **locks** it, because the supplier now has a copy. See
+  [Change or cancel a PO](change-or-cancel-a-po.md) to unlock it.
+- Printing alone records nothing.
+- A PO can be sent again after a change (**Mark as sent again**); each send is kept.
+- A cancelled PO can't be printed.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX locked a board order when it was printed (`PCKp005`) and emailed from `POPt001e`.
+RL One keeps a send log instead and locks on the first send or on Mark printed.
+
+## Related
+
+- [A purchase order's page](purchase-order-page.md)
+- [Print board orders](print-board-orders.md)
+- [PO order book](po-order-book.md): tick Ack when the supplier confirms

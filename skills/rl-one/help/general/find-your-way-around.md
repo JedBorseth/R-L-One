@@ -1,0 +1,58 @@
+---
+title: Find your way around
+summary: The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, and RL One on a phone.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
+---
+
+# Find your way around
+
+Every screen has the same frame: the sidebar on the left, a top bar with breadcrumbs and search,
+and the screen itself in the middle.
+
+## The sidebar
+
+- **RL One** at the top takes you to your [dashboard](dashboard.md).
+- **Search…** (⌘K) opens the [command menu](command-menu.md).
+- The screens come in sections: Overview, Sales, Production, Purchasing, Stock, Despatch and
+  invoicing, Finance, Reports and Setup. You only see the screens your roles open; a section
+  with none of them is left out.
+- **Fold a section** by clicking its heading; click again to open it. Your browser remembers
+  which you folded. **Setup** starts folded, because it is opened rarely. A folded section still
+  shows the screen you are on. Overview never folds.
+- **Hide the sidebar** with the button at the left of the top bar, or ⌘B (Ctrl+B). It shrinks
+  to a strip of icons; hover an icon for its name.
+- **Your name** at the bottom opens the user menu: **Theme** (Light, Dark or System),
+  **Preview as role** (admins only, see [Preview as a role](preview-as-a-role.md)) and
+  **Sign out**.
+
+## The top bar
+
+- **Breadcrumbs** show where you are: section › screen › record › sub-page, for example
+  Sales › Sales orders › Order 300123 › Add lines. Click any part to go back up to it. The
+  browser tab shows the same trail, most specific first, so tabs are easy to tell apart.
+- **Jump to…** (⌘K) opens the command menu.
+- The **sun/moon** button switches between light and dark.
+
+## On a phone or tablet
+
+The sidebar becomes a menu behind the button at the top left and closes itself when you pick a
+screen. Lists scroll sideways when they're wider than the screen.
+
+## Good to know
+
+- Every screen has its own address. Copy it from the browser, or use ⌘K → **Copy link to this
+  page**, to send someone exactly what you're looking at, filters included. They see it only
+  if their roles open it.
+- Back and Forward in the browser work as you'd expect; a list keeps its search, filters and
+  page when you come back to it ([Lists and tables](lists-and-tables.md)).
+
+## Coming from OrderlineBOX
+
+OrderlineBOX's left menu had nine sections and over 200 entries, and showed entries by security
+group. RL One's sidebar is built from your roles, and the same screen is never listed twice.
+
+## Related
+
+- [Command menu](command-menu.md)
+- [Keyboard shortcuts](keyboard-shortcuts.md)

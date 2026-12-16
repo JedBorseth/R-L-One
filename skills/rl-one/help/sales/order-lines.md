@@ -1,0 +1,58 @@
+---
+title: Order lines
+summary: Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
+screens: ["/order-lines"]
+roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+---
+
+# Order lines
+
+Every order line, not grouped by order. Use it to answer "what is outstanding for ZZACME",
+"what is due next week" or "what did we take last month".
+
+## Where
+
+Sales → **Order lines**. Needs `orders.view` (every role but Driver).
+
+## What it shows
+
+Up to 200 lines:
+
+| Column | What it is |
+| --- | --- |
+| PO / order | The customer's PO, our order number and line number; click to open the order. |
+| Customer | The account. |
+| Item | The item (with its version), or the part. |
+| Description | What it is. |
+| Qty, Despatched, Outstanding | Ordered, shipped so far, still to ship. |
+| Value | Hidden without `prices.view`. |
+| Due | The next date to ship (the next call-off's, for a line with call-offs). |
+| Job | Its works order. |
+| Status | Open, Complete or Cancelled. |
+
+## Filters
+
+- **Customer code**.
+- **Status**: Open, Complete, Cancelled.
+- **Due from** / **Due to**.
+- **Ordered from** / **Ordered to**.
+- **Outstanding only**: on by default; untick to list every line.
+- **Converted quotes only**: lines that came from a quote converted to an order.
+
+The filters are kept in the page address, so a view can be bookmarked or shared.
+
+## Good to know
+
+- Narrow the filters if the list stops at 200 lines.
+- For printable outstanding-orders reports with totals by customer, use Reports →
+  **Outstanding orders** or **Outstanding by customer**.
+
+## Coming from OrderlineBOX
+
+Covers OrderlineBOX's outstanding orders, orders by date and outstanding orders by customer
+enquiries.
+
+## Related
+
+- [Sales orders](sales-orders.md)
+- [A sales order](sales-order-record.md)

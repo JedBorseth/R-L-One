@@ -1,0 +1,45 @@
+---
+title: Production efficiency
+summary: Standard setup and run time from each job's route against the time booked, and how much of each machine's working hours were used.
+screens: ["/reports/production-efficiency"]
+roles: [production, manager, admin, readonly]
+---
+
+# Production efficiency
+
+Compares the time each job should have taken (from its route) with the time booked, and shows
+how much of each machine's working hours were used.
+
+## Where
+
+Reports → **Production efficiency**. Needs `production.view`.
+
+## Steps
+
+1. Set **From**, **To**, **Machine** and **Cost centre**.
+2. **By**: Machine (the default) or Operator.
+3. Each machine's heading shows its hours available and the share used, e.g. "ZZM1 · 168.00 h
+   available · 72% used".
+
+## The columns
+
+Machine, Date, Hrs avail, Operator, Job, Operation, Std setup, Act setup, Std run, Act run,
+Down, Efficiency %.
+
+**Efficiency %** = standard time ÷ time booked (setup and run). Over 100% means faster than
+standard.
+
+## Good to know
+
+- An operation's standard setup counts once, on its first booking.
+- Hours available come from the [production calendar](production-calendar.md).
+- Hand work booked by crew has no hours, so it is left out.
+
+## Coming from OrderlineBOX
+
+Replaces Production Efficiency (`WIPp028`).
+
+## Related
+
+- [Using the production reports](production-reports.md)
+- [OEE by machine](report-oee.md)

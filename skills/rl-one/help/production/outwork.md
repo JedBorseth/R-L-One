@@ -1,0 +1,58 @@
+---
+title: Send work out (outwork)
+summary: Have a supplier do one step of a job, or make the whole item, on a purchase order that books the work when it comes back.
+screens: ["/production/$woNo", "/planning"]
+roles: [production, purchasing, manager, admin]
+---
+
+# Send work out (outwork)
+
+Outwork is work a supplier does for us: one step (for example outside printing) or the whole
+item. RL One ties the purchase order to the job, so receiving the goods books the step.
+
+## Where
+
+- On the job: the step's **…** menu → **Send to a supplier**, or **Raise PO** on a step already
+  marked as a supplier's.
+- The **Outwork** panel on the job, and on Planning (every open outwork job).
+
+Raising the PO, sending out and receiving need `purchasing.edit` (Purchasing / Stores, Manager,
+Admin). Anyone with `production.view` sees the panel.
+
+## Steps: send a step out
+
+1. Step menu → **Send to a supplier**. The **Purchase order for outwork** dialog opens.
+2. **What they do**: the process. **Supplier**: who does it. The supplier's price fills in from
+   their contract when there is one.
+3. Check **Quantity**, **Price**, **Priced** (Each, Per 1,000, Whole lot) and **Due back**.
+4. **Raise purchase order**. RL One says "PO … raised" (or "Called off on PO …" against a
+   supplier's open order).
+
+## Steps: track it
+
+1. On the **Outwork** panel press **Send out** and record **Quantity sent** and **Sent on** when
+   it goes.
+2. When it comes back, press **Receive**. It opens the purchase order: receive it as usual (see
+   the Purchasing help). The step is booked, and is complete when the PO line is.
+
+Progress shows as No PO yet, On order, With supplier, Part back, Back.
+
+## Good to know
+
+- A step done outside is never planned, suggested, timed or booked on our machines.
+- Step menu → **Do it in-house on …** brings it back (before a PO is raised).
+- Buying the whole item from a supplier is done from the sales order line (see the Sales help).
+  The job then comes off the plan and completes when the goods are received.
+- Due back shows on the job, the order and Planning. Suggested dates for the following steps
+  start no earlier.
+- Outwork received shows on the job's **Cost so far** (for staff who see costs).
+
+## Coming from OrderlineBOX
+
+OrderlineBOX used a pretend work centre (`OP1`) and an unlinked sundry PO, so someone booked
+the step by hand. Now the PO and the step are linked.
+
+## Related
+
+- [Change a job's route](change-a-job-route.md)
+- [The planning board](planning-board.md)

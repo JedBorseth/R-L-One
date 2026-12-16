@@ -1,0 +1,42 @@
+---
+title: Goods received
+summary: Find receipts (GRNs) and open follow-ups, and read a goods received note.
+screens: ["/goods-in", "/goods-in/$grnNo"]
+roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
+---
+
+# Goods received
+
+Goods received against purchase orders, and what to take up with suppliers.
+
+## Where
+
+Purchasing → **Goods received**. Needs `purchasing.view`.
+
+## The list
+
+- **Supplier follow-ups**: damaged or over-received goods to ask credit for, and lines closed
+  short to ask the supplier to send the rest. See [Supplier follow-ups](supplier-follow-ups.md).
+- **Receipts**: filter by **Supplier code**, **PO no.**, **Received from** / **Received to**.
+  Columns: **GRN**, **PO**, **Supplier**, **Received on**, **Advice no.**, **Lines**,
+  **Quantity**. Click a GRN to open it.
+- **Receive by supplier** books one delivery note across several POs
+  ([Receive by supplier](receive-by-supplier.md)).
+
+## A goods received note
+
+- **Receipt**: the purchase order, **Received on**, **Supplier advice no.**
+- **Lines**: **PO line**, **Part**, **Quantity**, **Damaged**, **Closed the line**, and the
+  **Pallets** it made. Each line has **Return** to send goods back to the supplier.
+- **Returns to supplier** from this receipt, with their returns notes.
+- **Supplier follow-ups** on the lines it booked.
+- **Cancel receipt** for a receipt booked by mistake.
+
+A cancelled GRN says who cancelled it, when and why: "It counts for nothing."
+
+## Related
+
+- [Receive goods](receive-goods.md)
+- [Cancel a goods receipt](cancel-a-goods-receipt.md)
+- [Return goods to a supplier](return-goods-to-supplier.md)
+- [Unallocated purchase receipts](purchasing-reports.md)

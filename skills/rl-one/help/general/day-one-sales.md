@@ -1,0 +1,56 @@
+---
+title: "Day one: Sales / CSR"
+summary: For customer service and sales staff, what your dashboard shows and the things you'll do most in RL One.
+screens: []
+roles: [sales]
+---
+
+# Day one: Sales / CSR
+
+With **Sales / CSR** you can edit customers, CRM, items, quotes and sales orders, see selling
+prices, and view every other area (no costs).
+
+## Your dashboard
+
+The **Sales** dashboard: "Your follow-ups, the orders to confirm and what customers are waiting
+for."
+
+- **Waiting on you**: Customer requests, My follow-ups due, Quotes out, Items to approve, Orders
+  to acknowledge, Board decisions sent back.
+- Orders taken, Late, quote figures, Order intake, late orders and customers on stop, Recent
+  orders.
+- Buttons for **CRM** and **Order book**.
+
+## What you'll do most
+
+1. **Find a customer or order fast**: ⌘K, type `c zzacme` or `o 300123`
+   ([Command menu](command-menu.md)).
+2. **Enter a sales order** ([Enter a sales order](../sales/enter-a-sales-order.md)), and add,
+   amend or cancel lines ([Add lines](../sales/add-lines-to-an-order.md),
+   [Amend a line](../sales/amend-an-order-line.md)).
+3. **Acknowledge orders** from the Orders to acknowledge queue
+   ([Sales orders](../sales/sales-orders.md)).
+4. **Answer customer requests** from their order-status links
+   ([Customer requests](../sales/customer-requests.md)).
+5. **Quote a new box** and send it ([Quote a new box](../estimating/quote-a-new-box.md),
+   [Send a quote](../estimating/send-a-quote.md)).
+6. **Follow up** with CRM tasks and log calls ([CRM tasks](../sales/crm-tasks.md),
+   [Log customer contact](../sales/log-customer-contact.md)).
+7. **Add or edit a customer** and its contacts and delivery addresses
+   ([Add a customer](../sales/add-a-customer.md)).
+8. **Answer a board decision sent back** to you (Board decisions sent back queue).
+9. **Check where an order is**: the order's page shows its jobs, despatches and invoices
+   ([Sales order record](../sales/sales-order-record.md)).
+10. **Attach the customer's PO** to the order ([Files on a record](files-on-records.md)).
+
+## Good to know
+
+- You don't approve quotes (Estimating does), but you can approve items.
+- Customer prices and price increases are edited by Estimating; you can see them.
+- An account on stop needs a credit override from Accounts before its order or despatch goes
+  through.
+
+## Related
+
+- [Sales](../sales/README.md)
+- [Roles and permissions](roles-and-permissions.md)

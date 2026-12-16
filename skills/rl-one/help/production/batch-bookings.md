@@ -1,0 +1,41 @@
+---
+title: Batch bookings
+summary: Book good, scrap and hours on many jobs and machines at once from one screen.
+screens: ["/bookings/batch"]
+roles: [production, shopfloor, manager, admin]
+---
+
+# Batch bookings
+
+Book a whole shift's figures from the floor sheets in one go: many jobs, many machines.
+
+## Where
+
+Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `production.book`.
+
+## Steps
+
+1. Under **Add lines**:
+   - Type a **Machine** and **Planned through** day, press **Add its jobs**; and/or
+   - type a **Job no.** and press **Add job**.
+2. Pick the batch's **Operator** (who ran it).
+3. On each line type **Good**, **Scrap**, **Setup h**, **Run h**, **Down h**. Change the line's
+   **Operator** if someone else ran it. Tick **Complete** when the step is done.
+4. Press **Book 5 lines** (it counts the lines with figures).
+
+## Good to know
+
+- Lines with no figures are not booked.
+- Each line is booked on its own, with the same rules as one booking. A refused line stays on
+  the screen with the reason; the rest are booked.
+- Board must be issued to each job first.
+- Remove a line with its remove button.
+
+## Coming from OrderlineBOX
+
+Replaces Batch Production Bookings (`PCKt033`).
+
+## Related
+
+- [Bookings](bookings.md)
+- [Book production in the office](book-production.md)

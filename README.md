@@ -25,7 +25,8 @@ Hyperdrive ──► Postgres (Neon branch per stage; local Postgres under `alch
 ```
 
 Claude can call RL One too, read-only and as the person who connected it: the website's `/mcp`
-endpoint turns MCP tool calls into the same RPCs ([docs/mcp.md](docs/mcp.md)).
+endpoint turns MCP tool calls into the same RPCs ([docs/mcp.md](docs/mcp.md)). The RL One skill
+in [skills/](skills/README.md) is the user guide Claude answers "how do I…?" questions from.
 
 ## Layout
 

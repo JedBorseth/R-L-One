@@ -1,0 +1,45 @@
+---
+title: Plan the day
+summary: Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
+screens: ["/trips"]
+roles: [purchasing, manager, admin]
+---
+
+# Plan the day
+
+RL One packs the day's deliveries onto the trucks for you, the way the reference app rl-erp
+does.
+
+## Where
+
+Despatch and invoicing → **Trips** → **Plan the day**. Needs `despatch.edit`.
+
+## Steps
+
+1. Go to the day and click **Plan the day**.
+2. Under **Trucks running**, untick any truck that isn't going out. A truck out on a
+   collection trip that day starts unticked ("out collecting, RT-…"); tick it to plan
+   deliveries on it anyway.
+3. Read the plan: each trip's truck and its stops in order. **Not planned** lists stops left
+   out and why.
+4. Click **Use this plan**. RL One says "Planned … trips".
+
+## How it plans
+
+- It takes the day's waiting BOLs and those already on planned trips.
+- The fewest trips by floor spots and weight; trip 1 on truck 1 and so on, round the trucks.
+- Morning deliveries (a window ending by noon) go on the first round of trips.
+- Each trip is ordered for the shortest drive, morning stops first.
+- A truck's next trip leaves when its last one is back plus the reload time.
+
+## Good to know
+
+- Using it **replaces the day's planned trips**. Trips already Out or Done stay.
+- Stops not on the map, or bigger than every truck, are left out.
+- "Nothing to plan for this day" means no BOLs are waiting.
+- Check and adjust the result by hand ([build a trip](build-a-trip.md)) before sending trips
+  out.
+
+## Related
+
+- [Transport setup](transport-setup.md) (trucks, trip settings, the plant on the map)

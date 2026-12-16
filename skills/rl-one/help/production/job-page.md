@@ -1,0 +1,67 @@
+---
+title: A job's page
+summary: Everything about one job, its route, board, bookings, stock and pallets, and the buttons to work on it.
+screens: ["/production/$woNo", "/jobs/$woNo"]
+roles: [production, shopfloor, manager, admin, readonly]
+---
+
+# A job's page
+
+Each job has one page with everything about it: what it is, where it is on its route, what has
+been booked, and what is in stock.
+
+## Where
+
+Production → **Production**, then press a job. Or type the job number in the search menu (⌘K or Ctrl+K) from any screen.
+
+## What is on it
+
+- **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
+  ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
+  the customer and item.
+- **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job"), Job sheet
+  (printed or "To print").
+- **Running now**: any tablet timer on this job.
+- **Route**: material issued at the top, each step in order, then stock received. Each step
+  shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
+  how much is booked. A lock means the planned day is locked.
+- **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
+  against issued.
+- **Special requirements** and **Job notes**.
+- **Outwork**: work suppliers do for this job.
+- **Bookings**, **Material issued**, **Stock received**, **Pallets**, and **Leftover stock**
+  once the job is closed.
+- Files attached to the job, and **History** (every change, who and when).
+
+## The buttons
+
+What you see depends on your permissions and the job's state.
+
+| Button | What it does | Page |
+| --- | --- | --- |
+| Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
+| Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
+| Issue material | Board off a pallet to the job | [Issue board](issue-board.md) |
+| Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
+| Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
+| Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
+| Complete job / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
+| Add step, step menu | Change the route | [Change a job's route](change-a-job-route.md) |
+| Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
+
+## Good to know
+
+- A yellow note says when board has not been issued: production and stock can't be booked yet.
+- A note says how many made are waiting to go to stock, with a **Book to stock** button.
+- If the whole item is bought from a supplier, the page says so: there is nothing to plan or
+  book, and the job completes when the goods are received.
+- Costs show only to staff with `costs.view`.
+
+## Coming from OrderlineBOX
+
+Replaces the job screen (`PCKt001ej`) and Job Status (`PCKt024`).
+
+## Related
+
+- [The Production list](production-list.md)
+- [Change a job's route](change-a-job-route.md)

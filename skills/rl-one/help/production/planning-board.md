@@ -1,0 +1,68 @@
+---
+title: The planning board
+summary: The week by machine and day; what each card, colour, flag and button on Planning means.
+screens: ["/planning", "/schedule"]
+roles: [production, manager, admin, readonly]
+---
+
+# The planning board
+
+Planning shows each machine's work by day for the week, the jobs nobody has planned yet, and
+each machine's crew. Planners drag jobs onto machines and days here.
+
+## Where
+
+Production → **Planning**. Needs `production.view` to look; `production.edit` (Production /
+Planning, Manager, Admin) to move anything. Old links to the machine schedule open it.
+
+## What is on it
+
+- **Running now**: timers going on the tablets.
+- Tiles: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
+- The board: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
+  holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
+  **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
+- The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**.
+- Under the board: **Jobs with no route** (they can't go on the board until they have steps)
+  and **Outwork** (work with suppliers, still to order first).
+
+## The cards
+
+A card is one step of a job: job number, quantity left, customer. Its edge is:
+
+- **red** when something is wrong, **blue** once it has started, **amber** when planned.
+
+Flags on a card: **Behind** (planned before today), **Overdue** (job past due), **After due**
+(planned after the due date), **Before previous op** (planned before the job's step before it),
+**Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
+whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock date**, or
+**Unschedule**.
+
+## The toolbar
+
+| Control | What it does |
+| --- | --- |
+| All machines | Show every machine, not just planning machines and those with work |
+| Ten days | Show two weeks |
+| Arrears | Steps planned before today, not done ([Reschedule arrears](reschedule-arrears.md)) |
+| What if | Try moves without saving ([What if](what-if.md)) |
+| Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
+| Plan morning | The morning sheet ([Morning plan](morning-plan.md)) |
+| CSV | Download the board |
+| ‹ This week › | Move between weeks |
+
+## Good to know
+
+- New jobs are not planned for you: they wait in the drawer, earliest due first.
+- A machine that shares a line (a **planning resource**) shows on that machine's row.
+- The board updates by itself when someone else plans or books.
+
+## Coming from OrderlineBOX
+
+Replaces the Works Order Plan (`PCKt020`) and Machine View (`PCKt020x`). Each drop saves one
+step, so two planners never overwrite each other.
+
+## Related
+
+- [Plan the week](plan-the-week.md)
+- [Crew the machines](crew-the-week.md)

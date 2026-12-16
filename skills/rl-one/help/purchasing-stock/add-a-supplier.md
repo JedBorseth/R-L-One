@@ -1,0 +1,52 @@
+---
+title: Add or edit a supplier
+summary: Set up a new supplier or outwork contractor, and change its details, buyer, tolerance or status.
+screens: ["/suppliers", "/suppliers/$code"]
+roles: [purchasing, manager, admin]
+---
+
+# Add or edit a supplier
+
+Add a supplier before raising its first PO. Only the code, name and currency are needed; fill
+in the rest later.
+
+## Where
+
+Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. Needs
+`purchasing.edit` (Purchasing / Stores, Manager, Admin).
+
+## Steps
+
+1. Click **New supplier**.
+2. **Code**: 1–10 capital letters or digits, like `ZZBOARD`. It can't be changed later.
+3. **Name**, **Type** (Supplier or Outworker) and **Currency**.
+4. Optional: **Phone**, **Email**, **PO email** (where purchase orders are sent).
+5. Board terms:
+   - **Board minimum (MSF)**: the smallest board order without a premium.
+   - **Small-order premium ($)**: charged per order under the minimum; blank if not known.
+   - **Shipping tolerance (±%)**: how far a delivery may be over or under before goods in
+     queries it.
+6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),
+   **Postal code**.
+7. Click **Create supplier**. Its page opens.
+
+When editing you also get **Purchase tax code**, **Status** (Active / Inactive), **Buyer**
+(from Setup › Code tables), **Home or import**, **Default nominal code** (the ledger account its
+purchases usually go to) and **Notes**. Click **Save changes**.
+
+## Good to know
+
+- Making a supplier **Inactive** drops it off the default list; its POs stay.
+- The default nominal is free text: a sundry PO line takes it when its own nominal is left blank.
+- The tolerance is used at goods in: deliveries more than this over the order are refused, and
+  lines closed more than this short are flagged to ask for the rest.
+
+## Coming from OrderlineBOX
+
+Replaces Supplier Details (`POPm004`). The buyer is checked against the active buyer codes.
+
+## Related
+
+- [Suppliers](suppliers.md)
+- [Contacts and addresses](supplier-contacts-and-addresses.md)
+- [Supplier prices](supplier-prices.md)

@@ -1,0 +1,59 @@
+---
+title: Waiting on you
+summary: The dashboard's work queues, what each count means, and the list each one opens.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
+---
+
+# Waiting on you
+
+The **Waiting on you** panel at the top of the dashboard counts the work that is your turn at
+each hand-off from quote to invoice. Click a count to open the list behind it, already filtered.
+Clear the work there and the count drops by itself.
+
+## The queues
+
+"Held by" is who gets the queue besides Admin and Manager: the roles that can do the work that
+clears it. A queue listed on your dashboard but not held by your role isn't shown to you.
+
+| Queue | Means | Opens | On dashboards | Held by |
+| --- | --- | --- | --- | --- |
+| Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Estimating | Sales, Estimating |
+| My follow-ups due | your CRM tasks due today or overdue | CRM tasks, yours | Sales | Sales |
+| Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Estimating | Sales, Estimating |
+| Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Estimating | Estimating |
+| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Estimating | Sales, Estimating |
+| Samples pending | waiting for the customer's verdict | Samples, pending | Estimating | Sales, Estimating |
+| Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales |
+| Plan arrears | steps planned before today, not done | Planning | Production | Production |
+| Jobs with no route | on no machine's plan | Planning | Production | Production |
+| Board decisions | stock sheets or order: yours to decide | Board decisions, decide | Overview, Production, Purchasing | Purchasing |
+| Board decisions sent back | the decider has a question | Board decisions, returned | Overview, Sales, Purchasing | Sales |
+| Board decisions to process | decided: raise the PO or print | Board decisions, process | Overview, Purchasing | Purchasing |
+| Jobs needing board | no board ordered yet | Board to order | Overview, Production, Purchasing | Purchasing |
+| Stock board below min | sheet sizes to re-order | Board stock, to re-order | Purchasing | Purchasing |
+| Bought-in lines to order | order lines bought from suppliers | Board to order, bought-in | Overview, Purchasing | Purchasing |
+| Goods due in today | PO lines due today | PO order book, today | Purchasing | Purchasing |
+| PO lines overdue | due date passed, not received | PO order book, overdue | Overview, Purchasing | Purchasing |
+| Supplier follow-ups | raised at goods in, not cleared | Goods received | Purchasing | Purchasing |
+| Board in, not issued | jobs with board waiting for them | Pallets, board to issue | Overview, Production, Shop floor | Production, Shop floor |
+| Jobs to book to stock | finished, nothing in stock yet | Production, to stock | Overview, Production, Shop floor | Production, Shop floor |
+| Lines ready to ship | open order lines with stock | Despatch | Overview, Production, Purchasing | Purchasing |
+| Trips today | planned or on the road | Trips, today | Purchasing | Purchasing |
+| Proofs of delivery missing | despatched, not signed for | BOLs, proof missing | Overview, Purchasing | Purchasing |
+| Invoices to issue | pending, not sent to the customer | Invoices, to issue | Accounts | Accounts |
+| Invoices to post | issued, not in QuickBooks yet | Invoices, to post | Accounts | Accounts |
+| Supplier invoices to post | entered, not posted yet | Supplier invoices, entered | Accounts | Accounts |
+
+## Good to know
+
+- You only see a queue if you can do the work that clears it. A production planner sees
+  **Board decisions** only if they also hold Purchasing / Stores. Read-only users act on
+  nothing, so they don't get the panel; admins and managers see every queue on Overview.
+- The panel is hidden when none of its queues apply to you.
+- Counts update by themselves as work moves on.
+
+## Related
+
+- [Your dashboard](dashboard.md)
+- [Dashboard panels](dashboard-panels.md)

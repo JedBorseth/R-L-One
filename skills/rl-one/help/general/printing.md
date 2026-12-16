@@ -1,0 +1,44 @@
+---
+title: Printing
+summary: How documents print from RL One (quotes, acknowledgements, job sheets, labels, POs, BOLs, invoices), save as PDF, and print as soon as they're ready.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
+---
+
+# Printing
+
+Every document RL One makes (quotes, order acknowledgements, job sheets and pallet labels,
+purchase orders, BOLs, invoices and credit notes, return notes, trip sheets, price increase
+letters) prints from your browser. There is no print server.
+
+## Steps
+
+1. On the record, click its print button (**Print**, **Job sheet**, **Labels**,
+   **Acknowledgement** and so on). A print page opens: the document as it will look, with a
+   toolbar above it.
+2. Click **Print** in the toolbar (or press ⌘P / Ctrl+P). Your browser's print dialog opens.
+3. Pick the printer, or choose **Save as PDF** to email it yourself.
+
+To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
+(for example Purchasing → Print board orders), tick what you want and print once.
+
+## Good to know
+
+- Documents print on US Letter, portrait unless the document says otherwise. Labels print one to
+  a page on an ordinary office printer.
+- The sidebar, top bar and dark mode never print: the page prints on white.
+- RL One doesn't store the printed copy; printing again prints the record as it is now. Some
+  documents record that they were printed, and a reprint can be marked "Copy" when asked.
+- **Print immediately**: an admin can set your preferences so the print dialog opens by itself
+  as soon as a document is ready ([Your preferences](your-preferences.md)).
+- RL One sends no email. Save as PDF and attach it to your own email.
+- Prices print only for staff who can see them.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX spooled PDFs and CSVs through its own print server and output pop-up (print, email,
+EDI). RL One uses the browser's print dialog.
+
+## Related
+
+- [Your preferences](your-preferences.md)

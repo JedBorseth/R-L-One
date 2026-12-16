@@ -1,0 +1,48 @@
+---
+title: An invoice's page
+summary: One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
+screens: ["/invoices/$invoiceNo"]
+roles: [accounts, manager, admin, sales, purchasing, readonly]
+---
+
+# An invoice's page
+
+## Where
+
+Click an invoice number anywhere, or **Open full page** in the register's side sheet. Needs
+`invoicing.view`.
+
+## What's on it
+
+- **Totals**: Goods, each tax on its own line, Total and currency (with `prices.view`).
+- **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
+  BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,
+  **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice
+  only (manual invoices) and Created, and the BOL's shipping details (Despatched on, Haulier,
+  weights, volume, stillages).
+- **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
+  Goods and Tax code.
+- **Amendments**: each change made after issue, with when, who, what, old and new value and
+  the reason.
+- **Credit notes against this invoice**, **Returns it credits** and **Goods returned against
+  its BOL**.
+
+## Buttons
+
+Shown only where they apply:
+
+| Button | When | Needs |
+| --- | --- | --- |
+| **Edit** | To issue | `invoicing.edit`, `prices.view` |
+| **Amend** | Issued, not a credit note | `invoices.amend`, `prices.view` |
+| **Raise credit note** | Issued or Posted, not a credit note | `invoices.credit` |
+| **Void** | A manual invoice or credit note, To issue | `invoices.credit` |
+| **Print invoice** / **Print credit note** | Always | `invoicing.view` |
+
+The side sheet also has **Issue** and **Mark posted** for one document.
+
+## Related
+
+- [Correct a pending invoice](correct-a-pending-invoice.md)
+- [Amend an issued invoice](amend-an-issued-invoice.md)
+- [Raise a credit note](raise-a-credit-note.md)

@@ -1,0 +1,68 @@
+---
+title: Put an account on stop, or lift it
+summary: Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and despatches.
+screens: ["/customers", "/customers/$code"]
+roles: [sales, accounts, manager, admin]
+---
+
+# Put an account on stop, or lift it
+
+An account's **credit status** tells everyone how it stands with credit control. Only **On
+stop** blocks anything: an account on stop can't take a new order or a despatch.
+
+## Where
+
+Sales → Customers → the account → **Edit** → **Credit and terms** → **Credit status**. Changing
+it needs `sales.edit` (Sales / CSR, Manager, Admin).
+
+## Steps
+
+1. Open the account and press **Edit**.
+2. Under **Credit and terms**, pick the **Credit status**. Set the **Credit limit** too if it has
+   changed.
+3. Press **Save**.
+
+To lift a stop, set the status back to **Clear** (or whatever applies) the same way.
+
+## What each status means
+
+| Status | Meaning | What RL One does |
+| --- | --- | --- |
+| Clear | Trading normally | Nothing. |
+| Refer | Check with accounts before accepting orders | Shown in order entry; does not block. |
+| Over limit | Balance is over the credit limit | Shown in order entry; does not block. |
+| Pro forma | Pays before goods are despatched | Shown; does not block. |
+| New / closed | No credit account open | Shown; does not block. |
+| On stop | Orders and despatch are refused | New orders, added lines and despatches are refused. |
+
+## Letting one order or despatch through
+
+When an account on stop must have one order or one shipment, someone with `credit.override`
+(Accounts, Manager, Admin) adds a **credit override** in Finance → **Credit overrides**: the
+customer, **Lets through** One order or One despatch, and a **Reason**. The next order or
+despatch uses it up and is recorded with it. Order entry says when an override is waiting. See
+[Credit overrides](../despatch-finance/credit-overrides.md).
+
+## Good to know
+
+- The Customers list's **Credit attention** figure counts accounts on stop, over limit or on
+  Refer; filter the **Credit** column to find them.
+- An order already entered is not cancelled when the account goes on stop, but nothing on it
+  can be despatched until the stop is lifted or an override is given.
+- A customer request for a repeat order can't be turned into an order while the account is on
+  stop ([Handle a customer request](handle-a-customer-request.md)).
+- Payment terms and the credit limit are shown on the record and in order entry; RL One holds no
+  account balance (that stays in the accounting system).
+
+## Coming from OrderlineBOX
+
+The credit status is the one on Customer Details (`SLPm010`, and `PCKm008`). Override Credit
+Check (`PCKs017`) kept a standing, password-protected override per customer; RL One's override
+lets one order or one despatch through and keeps who gave it and why
+([departures](../../../../docs/orderline-departures.md), "A credit override lets one order or one
+despatch through").
+
+## Related
+
+- [Edit a customer's details](edit-a-customer.md)
+- [Enter a sales order](enter-a-sales-order.md)
