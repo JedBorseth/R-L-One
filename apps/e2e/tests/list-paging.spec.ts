@@ -24,17 +24,16 @@ test("a list loads more rows as you scroll, and searches, sorts and exports on t
   request,
 }) => {
   const tag = Date.now().toString(36).toUpperCase().slice(-5);
-  // Made one after another (a few at a time) so the newest-first order is the index order.
-  for (let from = 0; from < COUNT; from += 15) {
-    await Promise.all(
-      Array.from({ length: Math.min(15, COUNT - from) }, (_, k) => {
-        const i = from + k;
-        return rpc(request, "createCustomer", {
-          code: codeOf(tag, i),
-          name: `ZZ Paging ${tag} ${String(i).padStart(3, "0")}`,
-        });
-      }),
-    );
+  // The first one alone, so it is the oldest and off the first (newest-first) page; the rest a
+  // few at a time.
+  const make = (i: number) =>
+    rpc(request, "createCustomer", {
+      code: codeOf(tag, i),
+      name: `ZZ Paging ${tag} ${String(i).padStart(3, "0")}`,
+    });
+  await make(0);
+  for (let from = 1; from < COUNT; from += 15) {
+    await Promise.all(Array.from({ length: Math.min(15, COUNT - from) }, (_, k) => make(from + k)));
   }
 
   await page.goto(`/customers?q=${tag}`);
