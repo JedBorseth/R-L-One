@@ -18,6 +18,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
+import { boardSize } from "@/components/stock/part-no";
 import { formatDate, formatNumber } from "@/lib/format";
 import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 import { formatAmount } from "./po-meta";
@@ -161,7 +162,10 @@ export function PurchaseOrderDocument({
             <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
               <td className="py-1.5 pr-2 font-mono">{l.lineNo}</td>
               <td className="py-1.5 pr-2">
-                <div className="font-medium">{l.description || l.partNo || "—"}</div>
+                <div className="font-medium">
+                  {[boardSize(l.partNo), l.description || l.partNo].filter(Boolean).join(" · ") ||
+                    "—"}
+                </div>
                 <div className="text-muted-foreground text-[11px]">
                   {[
                     l.partNo && l.description ? l.partNo : null,

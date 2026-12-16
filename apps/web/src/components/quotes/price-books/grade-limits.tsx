@@ -9,8 +9,8 @@ const LIMITS: ReadonlyArray<{
   readonly label: string;
   readonly int?: true;
 }> = [
-  { key: "minDeckle", label: "Min deckle (in)" },
-  { key: "minChop", label: "Min chop (in)" },
+  { key: "minDeckle", label: "Min width (in)" },
+  { key: "minChop", label: "Min length (in)" },
   { key: "maxScores", label: "Max scores", int: true },
   { key: "minScoreGap", label: "Min score gap (in)" },
 ];

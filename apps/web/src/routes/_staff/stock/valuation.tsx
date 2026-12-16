@@ -11,6 +11,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { PartNo } from "@/components/stock/part-no";
 import { useAccess } from "@/lib/access";
 import { date, label, money, qty, text, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
@@ -27,7 +28,14 @@ export const Route = createFileRoute("/_staff/stock/valuation")({
 });
 
 const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  {
+    header: "Part",
+    cell: (l) => (
+      <PartLink partId={l.partId}>
+        <PartNo partNo={l.partNo} inline plain />
+      </PartLink>
+    ),
+  },
   { header: "Kind", cell: (l) => label(l.kind) },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-sm truncate" },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
@@ -35,7 +43,14 @@ const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
 ];
 
 const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  {
+    header: "Part",
+    cell: (l) => (
+      <PartLink partId={l.partId}>
+        <PartNo partNo={l.partNo} inline plain />
+      </PartLink>
+    ),
+  },
   { header: "Kind", cell: (l) => label(l.kind) },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Minimum", cell: (l) => qty(l.minStock), numeric: true },

@@ -120,14 +120,14 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
       )}
       {(spec.trimDeckle16ths > 0 || spec.trimChop16ths > 0) && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Trim {formatSixteenths(spec.trimDeckle16ths)} across ·{" "}
-          {formatSixteenths(spec.trimChop16ths)} along
+          Width trim {formatSixteenths(spec.trimDeckle16ths)} · length trim{" "}
+          {formatSixteenths(spec.trimChop16ths)}
         </div>
       )}
       {spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0 && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
-          Ordered sheet {formatSixteenths(spec.sheetDeckle16ths)} deckle ×{" "}
-          {formatSixteenths(spec.sheetChop16ths)} chop
+          Ordered sheet {formatSixteenths(spec.sheetDeckle16ths)} ×{" "}
+          {formatSixteenths(spec.sheetChop16ths)} (W × L)
           {spec.sheetCustom && <> · custom size</>}
         </div>
       )}

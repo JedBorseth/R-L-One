@@ -104,7 +104,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
 
   // Exactly the sheets the job needs, from the spec's mill, at its price for that area.
   await expect(line).toContainText("Needs 350 sheets");
-  await expect(line).toContainText(/37 5\/8" × 46"/);
+  await expect(line).toContainText("37 5/8 × 46 in");
   await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("350");
   await expect(line.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
     millA.name,

@@ -148,20 +148,21 @@ test("adds a stocked item and a board size", async ({ page, request }) => {
   for (const p of created) partsToRetire.push(p.id);
   await page.keyboard.press("Escape");
 
-  // A board size is numbered from its grade and size, in sixteenths.
+  // A board size is numbered from its grade and its width x length in inches.
   const grade = "ZZ E2E BRD";
   await material(request, grade);
   const deckle = 320 + Math.floor(Math.random() * 1200);
   const chop = 320 + Math.floor(Math.random() * 1200);
   const inchText = (s: number) => `${Math.floor(s / 16)} ${s % 16}/16`;
-  const boardPartNo = `${grade}-${String(deckle).padStart(4, "0")}x${String(chop).padStart(4, "0")}`;
+  const decimal = (s: number) => String(Number((s / 16).toFixed(4)));
+  const boardPartNo = `${grade}-${decimal(deckle)}x${decimal(chop)}`;
 
   await page.getByRole("button", { name: "New part" }).click();
   await form.getByRole("radio", { name: "Board" }).click();
   await form.getByRole("combobox", { name: "Grade" }).click();
   await page.getByRole("option", { name: new RegExp(`^${grade}`) }).click();
-  await form.getByLabel("Deckle (in)").fill(inchText(deckle));
-  await form.getByLabel("Chop (in)").fill(inchText(chop));
+  await form.getByLabel("Width (in)").fill(inchText(deckle));
+  await form.getByLabel("Length (in)").fill(inchText(chop));
   await expect(form.getByLabel("Stock board size")).toBeChecked();
   await form.getByRole("button", { name: "Add part" }).click();
   await expect(form).toBeHidden();

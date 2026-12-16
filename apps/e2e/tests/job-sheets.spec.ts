@@ -180,7 +180,7 @@ test("a second component's blank and its sheets print on the job sheet", async (
   const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
   const band = sheet.getByRole("region", { name: "Component 2" });
   await expect(band).toContainText("Blank (W × L)12″ × 20″", { timeout: 30_000 });
-  await expect(band).toContainText("Number out2 × 1");
+  await expect(band).toContainText("Number out (W × L)2 × 1");
   await expect(band).toContainText("Sheet (W × L)24″ × 20″");
   // Two ends a box, two up: 1,000 boxes take 2,000 ends on 1,000 sheets.
   await expect(band).toContainText("Pieces to make2,000");

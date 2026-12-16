@@ -67,6 +67,11 @@ under `apps/web/src/routes/_staff/`.
 - **Names**: say item, job and BOL, never spec, works order or despatch note. Name an order with
   `OrderRef` (`components/links.tsx`), or `orderText` (`lib/order-ref.ts`) in a sentence: the
   customer's PO first, then our number. In a table with both columns, Customer PO comes first.
+  A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never
+  deckle and chop, written width × length in inches with fractions: `sheetSizeText` in
+  `lib/units.ts` ("39 1/4 × 78 1/2 in"). Show a board part with `PartNo`
+  (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
+  are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
   (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and

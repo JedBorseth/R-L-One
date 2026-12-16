@@ -24,6 +24,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
+import { boardSize } from "@/components/stock/part-no";
 import {
   formatRollWidth,
   isRoll,
@@ -35,7 +36,8 @@ import {
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { dateTime, inches, label, money, price, qty, text } from "@/lib/format";
+import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { sheetSizeText } from "@/lib/units";
 import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
 export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartPage });
@@ -111,11 +113,15 @@ function PartDetail({ id }: { id: number }) {
         const roll = isRoll(part) ? part : null;
         const amount = (value: number) =>
           roll && value !== 0 ? rollQuantityText(value, roll) : qty(value);
+        const size = boardSize(part.partNo, part.deckle16ths, part.chop16ths);
         return (
           <Page
             title={
               <span className="flex flex-wrap items-center gap-2">
-                <span className="font-mono">{part.partNo}</span>
+                {size && <span className="tabular">{size}</span>}
+                <span className={size ? "text-muted-foreground font-mono text-base" : "font-mono"}>
+                  {part.partNo}
+                </span>
                 <span className="text-muted-foreground text-base font-normal">
                   {label(part.kind)}
                 </span>
@@ -163,7 +169,7 @@ function PartDetail({ id }: { id: number }) {
                   [
                     "Sheet size",
                     part.deckle16ths != null && part.chop16ths != null
-                      ? `${inches(part.deckle16ths)} × ${inches(part.chop16ths)}`
+                      ? `${sheetSizeText(part.deckle16ths, part.chop16ths)} (W × L)`
                       : "—",
                   ],
                   ["Sheet area", part.sheetFt2 == null ? "—" : `${qty(part.sheetFt2)} ft²`],

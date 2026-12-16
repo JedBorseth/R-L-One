@@ -603,7 +603,7 @@ function SecondComponentBand({ sheet }: { readonly sheet: JobSheet }) {
       note={`Each box also takes ${second.piecesPerBox} of this blank, cut from its own sheets.`}
     >
       <BandFact label="Blank (W × L)">{sizeInches(blank)}</BandFact>
-      <BandFact label="Number out">
+      <BandFact label="Number out (W × L)">
         {second.numberOutDeckle} × {second.numberOutChop}
       </BandFact>
       <BandFact label="Sheet (W × L)">{sizeInches(sheetSize)}</BandFact>
@@ -686,9 +686,7 @@ function BoardBlock({
             ? (board.partNo ?? "—")
             : (board.supplierName ?? board.supplierCode ?? "—")}
         </Row>
-        <Row label="Sheet" metric={board.sheetDeckle16ths > 0 ? sizeMm(size) : ""}>
-          {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
-        </Row>
+        <Row label="Sheet (W × L)">{board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}</Row>
         <Row label="Sheets needed">
           {formatInteger(board.sheetsRequired)}
           {board.numberUp > 1 && (
@@ -774,23 +772,12 @@ function WriteIn({ label }: { readonly label: string }) {
   );
 }
 
-/** Label and value on one row, with an optional metric size after the value. */
-function Row({
-  label,
-  children,
-  metric,
-}: {
-  readonly label: string;
-  readonly children: ReactNode;
-  readonly metric?: string;
-}) {
+/** Label and value on one row. */
+function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div className="contents">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium tabular">
-        {children}
-        {metric && <span className="text-muted-foreground ml-2 font-normal">{metric}</span>}
-      </dd>
+      <dd className="font-medium tabular">{children}</dd>
     </div>
   );
 }

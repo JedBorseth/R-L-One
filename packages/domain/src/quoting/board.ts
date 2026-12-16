@@ -631,11 +631,11 @@ export const gradeLimitWarnings = (
   const l = Number(sheetL);
   if (isNum(limits.minDeckle) && limits.minDeckle > 0 && isNum(w) && w > 0 && w < limits.minDeckle)
     out.push(
-      `${bookName}: the ${g.label} sheet is ${round3(w)}″ wide, under its minimum deckle of ${round3(limits.minDeckle)}″.`,
+      `${bookName}: the ${g.label} sheet is ${round3(w)}″ wide, under its minimum width of ${round3(limits.minDeckle)}″.`,
     );
   if (isNum(limits.minChop) && limits.minChop > 0 && isNum(l) && l > 0 && l < limits.minChop)
     out.push(
-      `${bookName}: the ${g.label} sheet is ${round3(l)}″ long, under its minimum chop of ${round3(limits.minChop)}″.`,
+      `${bookName}: the ${g.label} sheet is ${round3(l)}″ long, under its minimum length of ${round3(limits.minChop)}″.`,
     );
   return out;
 };

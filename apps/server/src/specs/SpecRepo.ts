@@ -744,7 +744,7 @@ export class SpecRepo extends Context.Service<
         `.pipe(Effect.orDie);
         if (halfSheet.length > 0) {
           return yield* new ValidationFailed({
-            message: "An ordered sheet has both a deckle and a chop, or neither",
+            message: "An ordered sheet has both a width and a length, or neither",
           });
         }
         // Component 2's and 3's sizes and scores belong to a style with that many components.

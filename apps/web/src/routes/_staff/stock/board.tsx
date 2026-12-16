@@ -49,8 +49,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatInteger, formatMoney, formatNumber, inches } from "@/lib/format";
+import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
+import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { purchasingKey } from "@/rpc/purchasing";
 import { raiseStockBoardPurchaseOrdersAtom, stockBoardAtom, stockKey } from "@/rpc/stock";
@@ -85,9 +86,9 @@ const levelTone: Record<StockBoardLevel, Tone> = {
   ok: "success",
 };
 
-/** "48 × 80 1/2" in inches, fractions to the 16th: width (across the corrugator) × length. */
+/** "48 × 80 1/2 in", fractions to the 16th: width (across the corrugator) × length. */
 const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
-  `${inches(l.width16ths)} × ${inches(l.length16ths)}`;
+  sheetSizeText(l.width16ths, l.length16ths);
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -579,7 +580,7 @@ function ReorderRow({
       <div className="grid gap-0.5 text-sm">
         <span className="font-medium">{l.grade}</span>
         <span className="text-muted-foreground tabular">
-          {sizeText(l)} in · {formatNumber(l.available)} available
+          {sizeText(l)} · {formatNumber(l.available)} available
           {l.minStock > 0 && ` of ${formatNumber(l.minStock)} min`}
         </span>
       </div>

@@ -39,7 +39,7 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
         chop16ths: 1280,
         sheetCost: 2.5,
       });
-      expect(part.partNo).toBe(`${grade}-0768x1280`);
+      expect(part.partNo).toBe(`${grade}-48x80`);
       expect(part.kind).toBe("board");
       expect(part.sheetFt2).toBeCloseTo(26.6667, 3);
       expect(part.isStockBoard).toBe(true);
