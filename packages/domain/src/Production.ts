@@ -1183,19 +1183,27 @@ export const ListBookingsInput = Schema.Struct({
 });
 export type ListBookingsInput = typeof ListBookingsInput.Type;
 
+/**
+ * Material to a job. Give `partId` to issue from the part's stock as a whole: the sheets come
+ * off the pallets allocated to the job first, then free pallets oldest first. Give `palletId`
+ * to take them off one pallet. Exactly one of the two.
+ */
 export const IssueMaterialInput = Schema.Struct({
   woNo: PositiveInt,
-  palletId: RowId,
-  /** Sheets taken off the pallet to the job. */
+  /** The board (or other part) to issue, from its stock. */
+  partId: Schema.optionalKey(RowId),
+  /** One pallet to issue from. */
+  palletId: Schema.optionalKey(RowId),
+  /** Sheets issued to the job. */
   quantity: Positive,
   /** Of those, sheets found damaged (at most `quantity`). */
   damagedQty: Schema.optionalKey(NonNegative),
-  /** Sheets the pallet was short of what it should hold. */
+  /** Sheets short of what the stock should have held. */
   shortQty: Schema.optionalKey(NonNegative),
   notes: Schema.optionalKey(Schema.String),
   /**
    * Issue board other than the board the job's spec names; it is what the job is then
-   * costed with. Required for a board pallet that does not hold the spec's board.
+   * costed with. Required for board that is not the spec's.
    */
   substitute: Schema.optionalKey(Schema.Boolean),
   /** When the board went to the job; default now. Not in the future. */
@@ -1500,7 +1508,8 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   Rpc.make("issueMaterial", {
     payload: IssueMaterialInput,
-    success: MaterialIssue,
+    /** One issue per pallet the material came off; damaged, short and notes on the first. */
+    success: Schema.Array(MaterialIssue),
     error: Schema.Union([NotFound, InvalidState, InsufficientStock, ValidationFailed]),
   }),
   Rpc.make("reverseMaterialIssue", {

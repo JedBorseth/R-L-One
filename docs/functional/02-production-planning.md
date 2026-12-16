@@ -235,8 +235,10 @@ side effects; traps; connector coverage; **rebuild** (what to build, complexity 
   unused. Board issued vs boxes converted feeds Material Conversion Efficiency (waste %).
   `autoissue` (backflush on the final op) is off at RL.
 - **Coverage.** `issue_material` (needs `confirm_shared_stock`).
-- **Rebuild.** Issue (and **return**) material against a job, by pallet, with damaged/short,
-  substitute board, audit. **M**.
+- **Rebuild.** Issue (and **return**) material against a job, by board from its stock as one
+  (several boards in one issue; the pallets are taken for staff, the job's own first, then the
+  oldest), with damaged/short, substitute board, audit. **M**. See "Board is issued from its
+  stock as one" in [the departures](../orderline-departures.md).
 
 ### 2.7 Production bookings
 

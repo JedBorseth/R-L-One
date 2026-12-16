@@ -93,7 +93,7 @@ layer(testLayer(ProductionHandlers))("job board costing", (it) => {
         quantity: 300,
       });
       const other = yield* fixtures.boardPart();
-      const substitute = yield* client.issueMaterial({
+      const [substitute] = yield* client.issueMaterial({
         woNo,
         palletId: yield* pallet(other.partId, 4.1),
         quantity: 200,
@@ -120,7 +120,7 @@ layer(testLayer(ProductionHandlers))("job board costing", (it) => {
       expect(completed.leftovers).toMatchObject([{ quantity: 100, unitCost: 4.176 }]);
 
       // Returning the substitute takes its cost back off stock booked after.
-      yield* client.reverseMaterialIssue({ issueId: substitute.id });
+      yield* client.reverseMaterialIssue({ issueId: substitute!.id });
       job = yield* client.getWorksOrder({ woNo });
       expect(job.costs?.board).toMatchObject({
         issuedSheets: 300,

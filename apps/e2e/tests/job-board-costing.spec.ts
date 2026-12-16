@@ -78,9 +78,11 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
   await page.getByRole("button", { name: "Issue material" }).first().click();
   const issue = page.getByRole("dialog");
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
-  await issue.getByRole("spinbutton", { name: "Pallet" }).fill(String(other.palletId));
-  await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("50");
-  await issue.getByRole("checkbox", { name: "Substitute board" }).check();
+  // Swapping the first line's board for another makes it a substitute, shown on the line.
+  await issue.getByRole("combobox", { name: "Board 1" }).click();
+  await page.getByRole("option", { name: new RegExp(other.partNo) }).click();
+  await expect(issue.getByText("Substitute", { exact: true })).toBeVisible();
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("50");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ item board ran out");
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue).toBeHidden();

@@ -175,8 +175,8 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   // A correction is edited through its booking: one Edit button still.
   await expect(page.getByRole("button", { name: /^Edit booking of/ })).toHaveCount(1);
 
-  // 20 sheets were not needed: back onto their pallet.
-  await page.getByRole("button", { name: `Return pallet #${palletId} issue to stock` }).click();
+  // 20 sheets were not needed: back to stock.
+  await page.getByRole("button", { name: /^Return 120 of .*30 × 60 in to stock$/ }).click();
   const back = page.getByRole("dialog");
   await expect(back.getByRole("heading", { name: "Return to stock" })).toBeVisible();
   await expect(back.getByRole("spinbutton", { name: "Sheets returned" })).toHaveValue("120");

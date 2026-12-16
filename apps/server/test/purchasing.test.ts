@@ -602,12 +602,12 @@ layer(TestLive)("purchasing RPCs", (it) => {
         .issueMaterial({ woNo: otherJobNo, palletId: palletId!, quantity: 10 })
         .pipe(Effect.flip);
       expect(borrowed._tag).toBe("InvalidState");
-      const issued = yield* production.issueMaterial({
+      const [issued] = yield* production.issueMaterial({
         woNo: jobNo,
         palletId: palletId!,
         quantity: 10,
       });
-      expect(issued.quantity).toBe(10);
+      expect(issued!.quantity).toBe(10);
     }),
   );
 });

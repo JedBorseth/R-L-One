@@ -335,10 +335,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     // The board that came in for the job is offered first.
     await page.getByRole("button", { name: "Issue material" }).first().click();
     const issue = page.getByRole("dialog", { name: "Issue material" });
-    await issue
-      .getByRole("button", { name: /^#\d+ · / })
-      .first()
-      .click();
+    await expect(issue.getByText("Held for this job").first()).toBeVisible();
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
 

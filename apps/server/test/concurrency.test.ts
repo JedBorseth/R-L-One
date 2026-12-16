@@ -270,10 +270,10 @@ layer(TestLive)("two members of staff at once", (it) => {
         unitCost: 3.22,
         reference: "test board",
       });
-      const issue = yield* production.issueMaterial({ woNo, palletId, quantity: 100 });
+      const [issue] = yield* production.issueMaterial({ woNo, palletId, quantity: 100 });
       // The other return locks the issue, puts the 100 back and records it.
       const result = yield* whileLocked(
-        sql`SELECT 1 FROM material_issues WHERE id = ${issue.id} FOR UPDATE`.pipe(
+        sql`SELECT 1 FROM material_issues WHERE id = ${issue!.id} FOR UPDATE`.pipe(
           Effect.andThen(
             ledger.addToPallet({
               type: "material_return",
@@ -284,10 +284,10 @@ layer(TestLive)("two members of staff at once", (it) => {
           ),
           Effect.andThen(sql`
             INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity, reversal_of)
-            VALUES (${woNo}, ${palletId}, ${board.partId}, -100, ${issue.id})
+            VALUES (${woNo}, ${palletId}, ${board.partId}, -100, ${issue!.id})
           `),
         ),
-        production.reverseMaterialIssue({ issueId: issue.id }),
+        production.reverseMaterialIssue({ issueId: issue!.id }),
       );
       expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
       expect((yield* ledger.lockPallet(palletId)).quantity).toBe(600);

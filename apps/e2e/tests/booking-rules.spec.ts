@@ -113,7 +113,7 @@ test("issues board before booking, books with an operator and reason, and closes
   page,
   request,
 }) => {
-  const { code, woNo, lineId, machineCode, palletId, sheetNo, operator } = await boardJob(request);
+  const { code, woNo, lineId, machineCode, sheetNo, operator } = await boardJob(request);
   await openJob(page, woNo);
 
   // No booking until the board is issued.
@@ -122,10 +122,10 @@ test("issues board before booking, books with an operator and reason, and closes
   await notice.getByRole("button", { name: "Issue material" }).click();
   const issue = page.getByRole("dialog");
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
-  // The spec's stock sheet is offered; picking it fills the pallet and its quantity.
-  await issue.getByRole("button", { name: `#${palletId} · ${sheetNo} · 300` }).click();
-  await expect(issue.getByRole("spinbutton", { name: "Pallet" })).toHaveValue(String(palletId));
-  await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("120");
+  // The spec's stock sheet is the first line, by its size in inches, from its stock as one.
+  await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
+  await expect(issue.getByText("Job's board")).toBeVisible();
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("120");
   await issue.getByRole("spinbutton", { name: "Damaged" }).fill("3");
   await issue.getByRole("spinbutton", { name: "Short" }).fill("2");
   await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ crushed corner");

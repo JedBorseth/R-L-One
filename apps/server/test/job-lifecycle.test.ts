@@ -269,10 +269,10 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
       let job = yield* client.getWorksOrder({ woNo });
       expect(job.heldBoardQty).toBe(800);
 
-      const issue = yield* client.issueMaterial({ woNo, palletId: held, quantity: 500 });
+      const [issue] = yield* client.issueMaterial({ woNo, palletId: held, quantity: 500 });
       yield* client.bookProduction({ operationId: op(m1).id, goodQty: 450, operatorCode });
       // 50 sheets go back to their pallet.
-      yield* client.reverseMaterialIssue({ issueId: issue.id, quantity: 50 });
+      yield* client.reverseMaterialIssue({ issueId: issue!.id, quantity: 50 });
       job = yield* client.getWorksOrder({ woNo });
       expect([job.heldBoardQty, job.boardIssuedQty]).toEqual([350, 450]);
 
@@ -287,7 +287,7 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
       const next = yield* newJob();
       yield* next.client.issueMaterial({ woNo: next.woNo, palletId: spare, quantity: 200 });
       // Board returned from a complete job goes back to its pallet, which is free.
-      yield* client.reverseMaterialIssue({ issueId: issue.id });
+      yield* client.reverseMaterialIssue({ issueId: issue!.id });
       expect((yield* ledger.lockPallet(held)).quantity).toBe(600);
     }),
   );

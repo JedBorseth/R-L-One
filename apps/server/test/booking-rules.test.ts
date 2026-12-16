@@ -195,12 +195,12 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
       expect(early).toMatchObject({ _tag: "InvalidState", entity: "WorksOrder" });
 
       const palletId = yield* boardPallet(board.partId);
-      const issue = yield* client.issueMaterial({ woNo, palletId, quantity: 500 });
-      expect(issue.substitute).toBe(false);
+      const [issue] = yield* client.issueMaterial({ woNo, palletId, quantity: 500 });
+      expect(issue!.substitute).toBe(false);
       yield* client.bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode });
 
       // Returning all the board stops booking again.
-      yield* client.reverseMaterialIssue({ issueId: issue.id });
+      yield* client.reverseMaterialIssue({ issueId: issue!.id });
       const returned = yield* client
         .bookProduction({ operationId: op(m1).id, goodQty: 100, operatorCode })
         .pipe(Effect.flip);
@@ -330,7 +330,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     Effect.gen(function* () {
       const { client, woNo, board } = yield* newJob({ board: true });
       const right = yield* boardPallet(board.partId);
-      const issued = yield* client.issueMaterial({
+      const [issued] = yield* client.issueMaterial({
         woNo,
         palletId: right,
         quantity: 480,
@@ -365,7 +365,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
         .issueMaterial({ woNo, palletId: otherPallet, quantity: 50 })
         .pipe(Effect.flip);
       expect(refused).toMatchObject({ _tag: "InvalidState", entity: "Pallet" });
-      const substitute = yield* client.issueMaterial({
+      const [substitute] = yield* client.issueMaterial({
         woNo,
         palletId: otherPallet,
         quantity: 50,
@@ -379,6 +379,70 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
       });
       const job = yield* client.getWorksOrder({ woNo });
       expect(job.boardIssuedQty).toBe(530);
+    }),
+  );
+
+  it.effect("issues board from its stock as one, whatever pallet it sits on", () =>
+    Effect.gen(function* () {
+      const ledger = yield* StockLedger;
+      const { client, woNo, board } = yield* newJob({ board: true });
+      const other = yield* newJob();
+      const older = yield* boardPallet(board.partId, 100);
+      const newer = yield* boardPallet(board.partId, 400);
+      const held = yield* boardPallet(board.partId, 50);
+      yield* ledger.allocate(held, woNo, "test");
+      const elsewhere = yield* boardPallet(board.partId, 900);
+      yield* ledger.allocate(elsewhere, other.woNo, "test");
+
+      // The job's own board first, then free board oldest first; never another job's.
+      const key = `zz-${crypto.randomUUID()}`;
+      const issued = yield* client.issueMaterial({
+        woNo,
+        partId: board.partId,
+        quantity: 250,
+        damagedQty: 5,
+        notes: "Two pallets",
+        idempotencyKey: key,
+      });
+      expect(issued.map((i) => [i.palletId, i.quantity, i.damagedQty, i.substitute])).toEqual([
+        [held, 50, 5, false],
+        [older, 100, 0, false],
+        [newer, 100, 0, false],
+      ]);
+      expect(issued.map((i) => i.notes)).toEqual(["Two pallets", "", ""]);
+      const retry = yield* client.issueMaterial({
+        woNo,
+        partId: board.partId,
+        quantity: 250,
+        idempotencyKey: key,
+      });
+      expect(retry.map((i) => i.id)).toEqual(issued.map((i) => i.id));
+      expect((yield* ledger.lockPallet(newer)).quantity).toBe(300);
+      expect((yield* client.getWorksOrder({ woNo })).boardIssuedQty).toBe(250);
+
+      const short = yield* client
+        .issueMaterial({ woNo, partId: board.partId, quantity: 301 })
+        .pipe(Effect.flip);
+      expect(short).toMatchObject({ _tag: "InsufficientStock", requested: 301, available: 300 });
+      const both = yield* client
+        .issueMaterial({ woNo, partId: board.partId, palletId: newer, quantity: 1 })
+        .pipe(Effect.flip);
+      expect(both._tag).toBe("ValidationFailed");
+
+      // Other board is a substitute, and the job is costed with it.
+      const swap = yield* fixtures.boardPart();
+      yield* boardPallet(swap.partId, 100);
+      const refused = yield* client
+        .issueMaterial({ woNo, partId: swap.partId, quantity: 20 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", entity: "Part" });
+      const [substitute] = yield* client.issueMaterial({
+        woNo,
+        partId: swap.partId,
+        quantity: 20,
+        substitute: true,
+      });
+      expect(substitute).toMatchObject({ partId: swap.partId, quantity: 20, substitute: true });
     }),
   );
 

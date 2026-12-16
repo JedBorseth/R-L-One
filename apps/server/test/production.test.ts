@@ -190,7 +190,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         operatorCode,
         idempotencyKey: key,
       });
-      expect(retry.id).toBe(booking.id);
+      expect(retry!.id).toBe(booking.id);
       let current = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(current.status).toBe("in_progress");
       const m1Op = current.operations.find((o) => o.machineCode === m1)!;
@@ -300,20 +300,20 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       const key = `zz-${zz()}`;
 
-      const issued = yield* client.issueMaterial({
+      const [issued] = yield* client.issueMaterial({
         woNo: job.woNo,
         palletId,
         quantity: 150,
         idempotencyKey: key,
       });
       expect(issued).toMatchObject({ quantity: 150, unitCost: 3.22, returnableQty: 150 });
-      const retry = yield* client.issueMaterial({
+      const [retry] = yield* client.issueMaterial({
         woNo: job.woNo,
         palletId,
         quantity: 150,
         idempotencyKey: key,
       });
-      expect(retry.id).toBe(issued.id);
+      expect(retry!.id).toBe(issued!.id);
       expect((yield* ledger.lockPallet(palletId)).quantity).toBe(250);
 
       const tooMuch = yield* client
@@ -325,15 +325,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(current.issuedQty).toBe(150);
       expect(current.status).toBe("in_progress");
 
-      const returned = yield* client.reverseMaterialIssue({ issueId: issued.id, quantity: 50 });
-      expect(returned).toMatchObject({ quantity: -50, reversalOf: issued.id });
+      const returned = yield* client.reverseMaterialIssue({ issueId: issued!.id, quantity: 50 });
+      expect(returned).toMatchObject({ quantity: -50, reversalOf: issued!.id });
       expect((yield* ledger.lockPallet(palletId)).quantity).toBe(300);
       const overReturn = yield* client
-        .reverseMaterialIssue({ issueId: issued.id, quantity: 200 })
+        .reverseMaterialIssue({ issueId: issued!.id, quantity: 200 })
         .pipe(Effect.flip);
       expect(overReturn._tag).toBe("ValidationFailed");
-      yield* client.reverseMaterialIssue({ issueId: issued.id });
-      const done = yield* client.reverseMaterialIssue({ issueId: issued.id }).pipe(Effect.flip);
+      yield* client.reverseMaterialIssue({ issueId: issued!.id });
+      const done = yield* client.reverseMaterialIssue({ issueId: issued!.id }).pipe(Effect.flip);
       expect(done._tag).toBe("InvalidState");
 
       current = yield* client.getWorksOrder({ woNo: job.woNo });
@@ -434,12 +434,12 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       const shopfloor = asRoles(["shopfloor"]);
 
-      const issued = yield* client
+      const [issued] = yield* client
         .issueMaterial({ woNo: job.woNo, palletId, quantity: 40 })
         .pipe(shopfloor);
       expect(issued).toMatchObject({ quantity: 40, unitCost: null });
       const returned = yield* client
-        .reverseMaterialIssue({ issueId: issued.id, quantity: 10 })
+        .reverseMaterialIssue({ issueId: issued!.id, quantity: 10 })
         .pipe(shopfloor);
       expect(returned).toMatchObject({ quantity: -10, unitCost: null });
       const receipt = yield* client.bookToStock({ woNo: job.woNo, quantity: 200 }).pipe(shopfloor);
