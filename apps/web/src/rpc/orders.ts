@@ -1,4 +1,5 @@
-import type { IsoDate, ListOrderAcknowledgementsInput, ListSalesOrdersInput } from "@rl-one/domain";
+import type { IsoDate, ListOrderAcknowledgementsInput, SalesOrderSummary } from "@rl-one/domain";
+import { firstPageAtom, type PagedPayload } from "@/lib/paged-list";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
@@ -8,12 +9,15 @@ export const salesOrdersKey = "salesOrders";
 /** The server caps a list page at 500 rows. */
 export const ORDER_PAGE_LIMIT = 500;
 
-export const salesOrdersQuery = (payload: ListSalesOrdersInput) =>
-  RlOneClient.query(
-    "listSalesOrders",
-    { limit: ORDER_PAGE_LIMIT, ...payload },
-    { reactivityKeys: [salesOrdersKey] },
-  );
+/** How the order book pages (`useInfiniteList("pageSalesOrders", …)`). */
+export const orderBookPaging = {
+  reactivityKeys: [salesOrdersKey],
+  rowKey: (order: SalesOrderSummary) => order.orderNo,
+};
+
+/** The order book's first page, for a hover prefetch. */
+export const orderBookFirstPage = (payload: PagedPayload<"pageSalesOrders">) =>
+  firstPageAtom("pageSalesOrders", payload, orderBookPaging);
 
 /**
  * Order intake by month and the open book (counts, values, late and overdue), worked out

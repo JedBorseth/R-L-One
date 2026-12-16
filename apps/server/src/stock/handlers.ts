@@ -1,6 +1,7 @@
 import { StockReportRpcs, StockRpcs, StocktakeRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { offsetPage } from "../shared/Paging.ts";
 import { CustomerLocationRepo } from "./CustomerLocationRepo.ts";
 import {
   blankCountResult,
@@ -13,6 +14,7 @@ import {
   blankStocktakeDetail,
   blankTransfer,
   eachOf,
+  eachRowOf,
   withCosts,
 } from "./redact.ts";
 import { StockRepo } from "./StockRepo.ts";
@@ -25,6 +27,7 @@ export const StockHandlers = StockRpcs.toLayer(
     const customerLocations = yield* CustomerLocationRepo;
     return {
       listParts: (input) => repo.listParts(input).pipe(withCosts(eachOf(blankPart))),
+      pageParts: (input) => offsetPage(repo.listParts, input).pipe(withCosts(eachRowOf(blankPart))),
       getPart: ({ id }) => repo.getPart(id).pipe(withCosts(blankPartDetail)),
       createPart: (input) => repo.createPart(input).pipe(withCosts(blankPart)),
       updatePart: (input) => repo.updatePart(input).pipe(withCosts(blankPart)),

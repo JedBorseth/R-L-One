@@ -96,6 +96,8 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
 
     return {
       listCustomers: (input) => customers.list(input),
+      pageCustomers: (input) => customers.page(input),
+      customerListSummary: () => customers.summary(),
       getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
       createCustomer: (input) => customers.create(input).pipe(visible(redactCustomer)),
       updateCustomer: (input) => customers.update(input).pipe(visible(redactCustomer)),

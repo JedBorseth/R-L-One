@@ -26,19 +26,19 @@ test("hovering a sidebar link loads the page's data before the click", async ({ 
   // The supplier list renders in the browser only: once it shows, React has hydrated.
   await expect(page.getByRole("table").first()).toBeVisible({ timeout: 15_000 });
 
-  const listCustomers = countCalls(page, "listCustomers");
+  const pageCustomers = countCalls(page, "pageCustomers");
   const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", {
     name: "Customers",
   });
-  const answered = listCustomers.answered();
+  const answered = pageCustomers.answered();
   await link.hover();
   await answered;
-  expect(listCustomers.count()).toBe(1);
+  expect(pageCustomers.count()).toBe(1);
 
   await link.click();
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
   // The page used the prefetched list instead of asking again.
-  expect(listCustomers.count()).toBe(1);
+  expect(pageCustomers.count()).toBe(1);
 });
 
 test("hovering a record link loads the record before the click", async ({ page, request }) => {
@@ -79,11 +79,11 @@ test("hovering with an expired session stays put; following the link signs in", 
 
   // The session goes (cookies dropped in this browser only), then a link is hovered.
   await page.context().clearCookies();
-  const listCustomers = countCalls(page, "listCustomers");
+  const pageCustomers = countCalls(page, "pageCustomers");
   const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", {
     name: "Customers",
   });
-  const answered = listCustomers.answered();
+  const answered = pageCustomers.answered();
   await link.hover();
   expect((await (await answered).text()).includes("Unauthorized")).toBe(true);
 
@@ -102,8 +102,8 @@ test("signing out drops what was prefetched", async ({ page }) => {
   await page.goto("/suppliers");
   await expect(page.getByRole("table").first()).toBeVisible({ timeout: 15_000 });
 
-  const listCustomers = countCalls(page, "listCustomers");
-  const answered = listCustomers.answered();
+  const pageCustomers = countCalls(page, "pageCustomers");
+  const answered = pageCustomers.answered();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Customers" })
@@ -126,5 +126,5 @@ test("signing out drops what was prefetched", async ({ page }) => {
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
     timeout: 15_000,
   });
-  expect(listCustomers.count()).toBeGreaterThan(1);
+  expect(pageCustomers.count()).toBeGreaterThan(1);
 });

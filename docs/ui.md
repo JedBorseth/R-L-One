@@ -101,7 +101,8 @@ under `apps/web/src/routes/_staff/`.
 ### Tables (TanStack Table v9)
 
 Every list uses one feature set (`dataTableFeatures`: sorting, global search, faceted filters,
-column visibility, pagination), processed in the browser over the rows the RPC returned.
+column visibility, pagination). A short list processes them in the browser over the rows the
+RPC returned; a big one hands them to the server (see "Server-paged lists" below).
 
 ```tsx
 const columnHelper = createDataTableColumns<SalesOrderSummary>(); // module scope
@@ -138,7 +139,7 @@ function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
         table={table}
         getRowLink={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
       />
-      <DataTablePagination table={table} truncated={{ at: ORDER_PAGE_LIMIT, noun: "orders" }} />
+      <DataTablePagination table={table} />
     </Panel>
   );
 }
@@ -154,8 +155,30 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
   filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
   and pressing Back returns to the same view. Keep it to one such table per page.
-- **Capped lists say so**: pass `truncated` to `DataTablePagination` when the RPC asks for a
-  fixed number of rows, so users know an older record is missing rather than nonexistent.
+- **Server-paged lists.** A list that can grow past a few hundred rows calls a `page*` RPC
+  ([api-phase-1.md](api-phase-1.md#paged-lists)) and loads more as the user scrolls, with no
+  cap. `useServerListQuery()` reads the table's search, filters and sort from the URL (or
+  `useTableStateQuery()` for a table that keeps them in component state); turn them into the
+  RPC's payload, pass it to `useInfiniteList(tag, payload, paging)` (`lib/paged-list.ts`), and
+  give the table `server: { sorts }` so it stops filtering and sorting in the browser and only
+  offers the sorts the server has. `DataTableLoadMore` goes under the table in place of
+  `DataTablePagination`: it loads the next page as it scrolls into view, and says how many rows
+  are loaded. Give `ExportCsvButton` the list's `fetchAll` so the export covers every matching
+  row, not just the loaded ones. Each page is its own query, so live updates refresh every page
+  already loaded.
+
+  ```tsx
+  const query = useServerListQuery();
+  const payload = useMemo(() => ({ ...(query.search ? { search: query.search } : {}) }), [query]);
+  const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
+  const table = useDataTable({ urlState: true, server: { sorts: salesOrderSorts }, data: list.rows, columns });
+  // ...
+  <DataTable table={table} />
+  <DataTableLoadMore list={list} noun="orders" />
+  ```
+
+  A screen that computes over every row (totals, Print all, a picker) uses
+  `wholeListAtom(tag, payload)` instead, which loads every page in turn.
 
 Some record and setup screens (CRM tasks, setup code tables, progress) still use the simpler
 view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column list),

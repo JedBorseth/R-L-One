@@ -8,8 +8,10 @@ import {
   InsufficientStock,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -298,22 +300,28 @@ export class StockTransferResult extends Schema.Class<StockTransferResult>("Stoc
 }) {}
 
 /** Stock and pallets. */
+const partFilters = {
+  kind: Schema.optionalKey(StockPartKind),
+  /** Part number or description contains. */
+  search: Schema.optionalKey(Schema.String),
+  customerCode: Schema.optionalKey(Schema.String),
+  materialId: Schema.optionalKey(RowId),
+  includeInactive: Schema.optionalKey(Schema.Boolean),
+  /** Only parts with physical stock. */
+  inStockOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only stock-board sizes, leaving out board bought for one job. */
+  stockBoardOnly: Schema.optionalKey(Schema.Boolean),
+};
+
 export class StockRpcs extends RpcGroup.make(
   Rpc.make("listParts", {
-    payload: {
-      kind: Schema.optionalKey(StockPartKind),
-      /** Part number or description contains. */
-      search: Schema.optionalKey(Schema.String),
-      customerCode: Schema.optionalKey(Schema.String),
-      materialId: Schema.optionalKey(RowId),
-      includeInactive: Schema.optionalKey(Schema.Boolean),
-      /** Only parts with physical stock. */
-      inStockOnly: Schema.optionalKey(Schema.Boolean),
-      /** Only stock-board sizes, leaving out board bought for one job. */
-      stockBoardOnly: Schema.optionalKey(Schema.Boolean),
-      ...Paging,
-    },
+    payload: { ...partFilters, ...Paging },
     success: Schema.Array(StockPart),
+  }),
+  /** `listParts` a page at a time, with no cap. */
+  Rpc.make("pageParts", {
+    payload: { ...partFilters, ...PageRequest },
+    success: ListPage(StockPart),
   }),
   Rpc.make("getPart", {
     payload: { id: RowId },

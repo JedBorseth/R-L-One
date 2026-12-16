@@ -33,7 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
+import { outstandingLinesAtom, outstandingPurchaseOrdersAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 
 export const Route = createFileRoute("/_staff/suppliers/")({
@@ -214,7 +214,7 @@ function LoadingState() {
 
 function SuppliersContent({ onCreate }: { readonly onCreate: (() => void) | undefined }) {
   const suppliers = useAtomValue(suppliersAtom);
-  const orders = useAtomValue(purchaseOrdersAtom);
+  const orders = useAtomValue(outstandingPurchaseOrdersAtom);
   const lines = useAtomValue(outstandingLinesAtom);
 
   return AsyncResult.builder(AsyncResult.all([suppliers, orders, lines]))

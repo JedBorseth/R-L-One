@@ -1,6 +1,7 @@
-import type { CustomerCode, SalesOrderLine } from "@rl-one/domain";
+import type { CustomerCode, DespatchSummary, IsoDate, SalesOrderLine } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -11,18 +12,27 @@ export const despatchKey = "despatch";
 
 const keys = { reactivityKeys: [despatchKey] };
 
-/** Open order lines with stock that can ship against them. */
-export const despatchableLinesAtom = RlOneClient.query(
-  "listDespatchableLines",
-  { limit: 500 },
-  keys,
+/** A despatchable line's key: an order line, or one call-off instalment of it. */
+const despatchableKey = (line: {
+  readonly salesOrderLineId: number;
+  readonly callOffId: number | null;
+}) => `${line.salesOrderLineId}:${line.callOffId ?? ""}`;
+
+/** Every open order line with stock that can ship against it, page by page. */
+export const despatchableLinesAtom = wholeListAtom(
+  "pageDespatchableLines",
+  {},
+  {
+    ...keys,
+    rowKey: despatchableKey,
+  },
 );
 
-/** Open order lines, for the value of what is ready to ship (price per unit). */
-export const outstandingOrderLinesAtom = RlOneClient.query(
-  "listOrderLines",
-  { outstandingOnly: true, limit: 500 },
-  keys,
+/** Every open order line, page by page, for the value of what is ready to ship. */
+export const outstandingOrderLinesAtom = wholeListAtom(
+  "pageOrderLines",
+  { outstandingOnly: true },
+  { ...keys, rowKey: (line) => line.id },
 );
 
 /** Stands in for `outstandingOrderLinesAtom` for staff who can't see prices: no request. */
@@ -30,8 +40,19 @@ export const noOrderLinesAtom: Atom.Atom<
   AsyncResult.AsyncResult<ReadonlyArray<SalesOrderLine>, never>
 > = Atom.make(AsyncResult.success([]));
 
-/** Despatch notes, newest first. */
-export const despatchesAtom = RlOneClient.query("listDespatches", { limit: 500 }, keys);
+/** How the despatch history pages (`useInfiniteList("pageDespatches", …)`). */
+export const despatchHistoryPaging = {
+  ...keys,
+  rowKey: (despatch: DespatchSummary) => despatch.despatchNo,
+};
+
+/** Every confirmed despatch from `from` on, page by page: the week's figures. */
+export const confirmedDespatchesFromAtom = (from: string) =>
+  wholeListAtom(
+    "pageDespatches",
+    { from: from as IsoDate, statuses: ["confirmed"] },
+    despatchHistoryPaging,
+  );
 
 /** One despatch note with its lines and delivery address. */
 export const despatchAtom = (despatchNo: number) =>
@@ -73,10 +94,10 @@ export const proofOfDeliveryAtom = (despatchNo: number) =>
 
 /** Open order lines planned on one trip for one customer, to despatch the trip's drops. */
 export const tripDespatchableLinesAtom = (tripNo: number, customerCode: string) =>
-  RlOneClient.query(
-    "listDespatchableLines",
-    { tripNo, customerCode: customerCode as CustomerCode, limit: 500 },
-    keys,
+  wholeListAtom(
+    "pageDespatchableLines",
+    { tripNo, customerCode: customerCode as CustomerCode },
+    { ...keys, rowKey: despatchableKey },
   );
 
 /** Draft despatch notes still to confirm, by date. */

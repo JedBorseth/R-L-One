@@ -32,6 +32,14 @@ export const eachOf =
   (values: ReadonlyArray<A>): ReadonlyArray<A> =>
     values.map(blank);
 
+/** Blanks every row of one page of a paged list (`ListPage`) with `blank`. */
+export const eachRowOf =
+  <A>(blank: (value: A) => A) =>
+  <P extends { readonly rows: ReadonlyArray<A> }>(page: P): P => ({
+    ...page,
+    rows: page.rows.map(blank),
+  });
+
 export const blankPart = (part: StockPart) => new StockPart({ ...part, sheetCost: null });
 
 export const blankPallet = (pallet: StockPallet) => new StockPallet({ ...pallet, unitCost: null });

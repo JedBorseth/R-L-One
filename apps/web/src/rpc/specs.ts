@@ -1,21 +1,15 @@
-import type { SpecSampleStatus } from "@rl-one/domain";
+import type { SpecSampleStatus, SpecSummary } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 
 /** Mutations that change specs pass this key so every spec query refetches. */
 export const specsKey = "specs";
 
-export const SPEC_PAGE_LIMIT = 500;
-
-/** The catalogue; `stockedOnly` keeps specs with finished stock on hand. */
-export const specsQuery = (archived: boolean, stockedOnly = false) =>
-  RlOneClient.query(
-    "listSpecs",
-    stockedOnly
-      ? { archived, stockedOnly, limit: SPEC_PAGE_LIMIT }
-      : { archived, limit: SPEC_PAGE_LIMIT },
-    { reactivityKeys: [specsKey] },
-  );
+/** How the catalogue pages (`useInfiniteList("pageSpecs", …)`). */
+export const specCataloguePaging = {
+  reactivityKeys: [specsKey],
+  rowKey: (spec: SpecSummary) => spec.specNo,
+};
 
 export const specQuery = (specNo: string, versionNo?: number) =>
   RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {

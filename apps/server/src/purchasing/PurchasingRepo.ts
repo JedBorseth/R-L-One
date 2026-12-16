@@ -19,6 +19,7 @@ import {
   NotFound,
   NotLatestSpecVersion,
   OverReceiptRefused,
+  type PagePurchaseOrdersInput,
   type PurchaseDeliverTo,
   PurchaseFollowUp,
   type PurchaseFollowUpReason,
@@ -34,6 +35,7 @@ import {
   PurchaseOrderSummary,
   type PurchaseOrderType,
   PurchasePriceBasis,
+  type purchaseOrderSorts,
   refusesBeyondOverReceiptTolerance,
   type UnknownReference,
   ValidationFailed,
@@ -44,6 +46,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
   closedWholeItemJob,
@@ -53,6 +56,7 @@ import {
 } from "../outwork/returns.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -220,6 +224,22 @@ const takesPackDetails = (type: string) => type === "stocked_product" || type ==
 /** Raised inside the receipt transaction when another request already used the key. */
 class IdempotentReplay extends Data.TaggedError("IdempotentReplay")<{ readonly key: string }> {}
 
+/** How `pagePurchaseOrders` orders each sort; the PO number makes every order unique. */
+const poNoKey: SortKey<PurchaseOrderSummary> = {
+  sql: "po.po_no",
+  type: "int",
+  value: (o) => o.poNo,
+};
+const poSortKeys: Record<
+  (typeof purchaseOrderSorts)[number],
+  ReadonlyArray<SortKey<PurchaseOrderSummary>>
+> = {
+  poNo: [poNoKey],
+  supplier: [{ sql: "s.name", type: "text", value: (o) => o.supplierName }, poNoKey],
+  type: [{ sql: "po.type", type: "text", value: (o) => o.type }, poNoKey],
+  orderDate: [{ sql: "po.order_date", type: "date", value: (o) => o.orderDate }, poNoKey],
+};
+
 const pageOf = (input: Page) => ({
   limit: Math.min(input.limit ?? 100, 500),
   offset: input.offset ?? 0,
@@ -381,6 +401,9 @@ export class PurchasingRepo extends Context.Service<
     readonly listPurchaseOrders: (
       input: ListPurchaseOrdersInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrderSummary>>;
+    readonly pagePurchaseOrders: (
+      input: PagePurchaseOrdersInput,
+    ) => Effect.Effect<ListPageOf<PurchaseOrderSummary>>;
     readonly listPurchaseOrderLines: (
       input: ListPurchaseOrderLinesInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>>;
@@ -697,6 +720,51 @@ export class PurchasingRepo extends Context.Service<
           ${summarySelect} WHERE ${sql.and(where)}
           ORDER BY po.order_date DESC, po.po_no DESC LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+      });
+
+      const pagePurchaseOrders = Effect.fn("PurchasingRepo.pagePurchaseOrders")(function* (
+        input: PagePurchaseOrdersInput,
+      ) {
+        // Open with goods in: some line received or completed.
+        const partReceived = sql`EXISTS (
+          SELECT 1 FROM purchase_order_lines r
+          WHERE r.po_no = po.po_no AND (r.received_qty > 0 OR r.status = 'complete')
+        )`;
+        const statuses = input.statuses ?? [];
+        const statusConditions = [
+          ...(statuses.includes("open") ? [sql`(po.status = 'open' AND NOT ${partReceived})`] : []),
+          ...(statuses.includes("part_received")
+            ? [sql`(po.status = 'open' AND ${partReceived})`]
+            : []),
+          ...(statuses.includes("complete") ? [sql`po.status = 'complete'`] : []),
+          ...(statuses.includes("cancelled") ? [sql`po.status = 'cancelled'`] : []),
+        ];
+        const search = input.search?.trim();
+        const sort = input.sort ?? { by: "poNo", desc: true };
+        const paging = keysetPage(sql, poSortKeys[sort.by], {
+          after: input.after,
+          limit: input.limit,
+          flip: sort.desc,
+        });
+        const where = [
+          ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
+          ...(input.types?.length ? [sql`po.type IN ${sql.in(input.types)}`] : []),
+          ...(statusConditions.length > 0 ? [sql.or(statusConditions)] : []),
+          ...(input.outstandingOnly ? [sql`t.outstanding`] : []),
+          ...(search
+            ? [
+                sql`(po.po_no::text ILIKE ${containsPattern(search)}
+                     OR po.supplier_code ILIKE ${containsPattern(search)}
+                     OR s.name ILIKE ${containsPattern(search)})`,
+              ]
+            : []),
+          ...(paging.where ? [paging.where] : []),
+        ];
+        const rows = yield* sql`
+          ${summarySelect} WHERE ${sql.and(where)}
+          ORDER BY ${paging.orderBy} LIMIT ${paging.limit}
+        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        return paging.page(rows);
       });
 
       const listPurchaseOrderLines = Effect.fn("PurchasingRepo.listPurchaseOrderLines")(function* (
@@ -2392,6 +2460,7 @@ export class PurchasingRepo extends Context.Service<
         cancelLines,
         addCallOffLine,
         listPurchaseOrders,
+        pagePurchaseOrders,
         listPurchaseOrderLines,
         getBookLine,
         setLineAcknowledged,

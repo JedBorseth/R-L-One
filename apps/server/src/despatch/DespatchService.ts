@@ -7,6 +7,7 @@ import {
   type DespatchDetail,
   DespatchLine,
   DespatchSummary,
+  type despatchSorts,
   type FreightLineInput,
   FreightLineMethod,
   InsufficientStock,
@@ -15,6 +16,7 @@ import {
   type ListDespatchesPayload,
   NotFound,
   OverShipment,
+  type PageDespatchesPayload,
   PrintedAddress,
   ProofContentType,
   type SetDespatchDeliveryPayload,
@@ -26,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
@@ -35,6 +38,7 @@ import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import {
@@ -69,6 +73,24 @@ const SUMMARY_FROM = `
     SELECT sum(quantity) AS qty, count(*) AS lines
     FROM despatch_lines WHERE despatch_no = d.despatch_no
   ) t ON true`;
+
+/** How `pageDespatches` orders each sort; the despatch number makes every note unique. */
+const despatchNoKey: SortKey<DespatchSummary> = {
+  sql: "d.despatch_no",
+  type: "int",
+  value: (d) => d.despatchNo,
+};
+const despatchSortKeys: Record<
+  (typeof despatchSorts)[number],
+  ReadonlyArray<SortKey<DespatchSummary>>
+> = {
+  despatchNo: [despatchNoKey],
+  despatchDate: [
+    { sql: "d.despatch_date", type: "date", value: (d) => d.despatchDate },
+    despatchNoKey,
+  ],
+  customer: [{ sql: "c.name", type: "text", value: (d) => d.customerName }, despatchNoKey],
+};
 
 /** A despatch line with its order line, part and pallets (`dl`). */
 const LINE_SELECT = `
@@ -281,6 +303,7 @@ export class DespatchService extends Context.Service<
       reason: string,
     ) => Effect.Effect<DespatchDetail, NotFound | InvalidState, CurrentUser>;
     readonly list: (input: ListDespatchesPayload) => Effect.Effect<ReadonlyArray<DespatchSummary>>;
+    readonly page: (input: PageDespatchesPayload) => Effect.Effect<ListPageOf<DespatchSummary>>;
     readonly get: (despatchNo: number) => Effect.Effect<DespatchDetail, NotFound>;
     readonly setBlind: (
       despatchNo: number,
@@ -460,6 +483,43 @@ export class DespatchService extends Context.Service<
           Effect.flatMap(decodeSummaries),
           Effect.orDie,
           Effect.withSpan("DespatchService.list"),
+        );
+      };
+
+      const page = (input: PageDespatchesPayload) => {
+        const search = input.search?.trim();
+        const sort = input.sort ?? { by: "despatchDate", desc: true };
+        const paging = keysetPage(sql, despatchSortKeys[sort.by], {
+          after: input.after,
+          limit: input.limit,
+          flip: sort.desc,
+        });
+        const pattern = containsPattern(search ?? "");
+        const filters = [
+          ...(input.customerCode === undefined
+            ? []
+            : [sql`d.customer_code = ${input.customerCode}`]),
+          ...(input.statuses?.length ? [sql`d.status IN ${sql.in(input.statuses)}`] : []),
+          ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
+          ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
+          ...(search
+            ? [
+                sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}
+                     OR d.customer_code ILIKE ${pattern} OR c.name ILIKE ${pattern})`,
+              ]
+            : []),
+          ...(paging.where ? [paging.where] : []),
+        ];
+        return sql`
+          ${summarySelect}
+          WHERE ${sql.and(filters)}
+          ORDER BY ${paging.orderBy}
+          LIMIT ${paging.limit}
+        `.pipe(
+          Effect.flatMap(decodeSummaries),
+          Effect.orDie,
+          Effect.map(paging.page),
+          Effect.withSpan("DespatchService.page"),
         );
       };
 
@@ -1434,6 +1494,7 @@ export class DespatchService extends Context.Service<
         create,
         cancel,
         list,
+        page,
         get,
         setBlind,
         setDelivery,

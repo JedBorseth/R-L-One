@@ -86,6 +86,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listParts",
+        "pageParts",
         "getPart",
         "createPart",
         "updatePart",
@@ -130,6 +131,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listCustomers",
+        "pageCustomers",
+        "customerListSummary",
         "getCustomer",
         "createCustomer",
         "updateCustomer",
@@ -149,7 +152,8 @@
       "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/data-table.spec.ts"
+        "apps/e2e/tests/data-table.spec.ts",
+        "apps/e2e/tests/list-paging.spec.ts"
       ]
     },
     "SLPm010": {
@@ -157,6 +161,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listCustomers",
+        "pageCustomers",
+        "customerListSummary",
         "getCustomer",
         "createCustomer",
         "updateCustomer",
@@ -717,6 +723,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSpecs",
+        "pageSpecs",
         "getSpec",
         "createSpec",
         "updateSpecVersion",
@@ -792,7 +799,8 @@
       "area": "estimating",
       "plan": "phase-1",
       "rpcs": [
-        "listSpecs"
+        "listSpecs",
+        "pageSpecs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -912,8 +920,11 @@
       "plan": "phase-1",
       "rpcs": [
         "listSalesOrders",
+        "pageSalesOrders",
         "listOrderLines",
+        "pageOrderLines",
         "listParts",
+        "pageParts",
         "getPart",
         "orderBookSummary",
         "dashboardSummary",
@@ -944,7 +955,8 @@
       "area": "sales",
       "plan": "phase-1",
       "rpcs": [
-        "listOrderLines"
+        "listOrderLines",
+        "pageOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/order-lines.tsx",
@@ -961,6 +973,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatches",
+        "pageDespatches",
         "getDespatch",
         "listDespatchHistory"
       ],
@@ -998,6 +1011,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "updateOrderLine",
         "rescheduleDeliveries",
         "listOrderNotes",
@@ -1027,8 +1041,11 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "listDespatches",
-        "listPurchaseOrderLines"
+        "pageDespatches",
+        "listPurchaseOrderLines",
+        "pagePurchaseOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
@@ -1090,7 +1107,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "globalSearch"
       ],
       "screens": [
@@ -1141,6 +1160,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listParts",
+        "pageParts",
         "getPart",
         "listPallets",
         "listStockMovements",
@@ -1166,6 +1186,7 @@
         "updateCrmTask",
         "completeCrmTask",
         "listSpecs",
+        "pageSpecs",
         "logCustomerActivity",
         "setSpecPotentialValue",
         "sendQuote",
@@ -1190,7 +1211,8 @@
       "area": "purchasing",
       "plan": "phase-1",
       "rpcs": [
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "pagePurchaseOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/chase.tsx"
@@ -1266,6 +1288,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSpecs",
+        "pageSpecs",
         "setSpecStatus",
         "setSpecQtyBreaks"
       ],
@@ -1378,18 +1401,17 @@
         "reverseMaterialIssue",
         "allocatePallet"
       ],
-      "gaps": [
-        "Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost)."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/job-board-costing.spec.ts",
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with; for now the substitute is recorded on the issue at its pallet cost and the job's stock keeps the order line's cost price (see gaps). A board pallet that does not hold the spec's board is refused unless issued as a substitute."
+      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. A board pallet that does not hold the spec's board is refused unless issued as a substitute. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/orderline-departures.md, \"Board issued costs the job\")."
     },
     "PCKt003": {
       "area": "production",
@@ -1493,6 +1515,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSalesOrders",
+        "pageSalesOrders",
         "getSalesOrder",
         "addOrderLine",
         "updateSalesOrder",
@@ -1545,6 +1568,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1561,6 +1585,7 @@
         "cancelPurchaseOrder",
         "enterBackToBackOrder",
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch"
       ],
       "gaps": [],
@@ -1582,10 +1607,12 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch",
         "cancelDespatch",
         "getDespatch",
         "listDespatches",
+        "pageDespatches",
         "getSalesOrder",
         "setDespatchBlind",
         "setDespatchDelivery",
@@ -1621,6 +1648,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch",
         "cancelDespatch",
         "getDespatch",
@@ -1652,6 +1680,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDraftDespatch",
         "listDraftDespatches",
         "getDraftDespatch",
@@ -1691,6 +1720,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "listDeliveryAddresses"
       ],
       "screens": [
@@ -1821,6 +1851,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1863,6 +1894,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1891,6 +1923,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1926,6 +1959,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -1952,6 +1986,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -1980,6 +2015,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -2005,6 +2041,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "setPurchaseOrderLineAcknowledged",
         "setPurchaseOrderLineExpectedValue",
         "listPurchaseInvoices"
@@ -2076,7 +2113,8 @@
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx",
-        "apps/web/src/routes/_staff/planning_.work-to.tsx"
+        "apps/web/src/routes/_staff/planning_.work-to.tsx",
+        "apps/web/src/routes/_staff/planning_.morning.tsx"
       ],
       "gaps": [],
       "e2e": [
@@ -2086,9 +2124,10 @@
         "apps/e2e/tests/floor.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/planning-morning.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (PCKt020c) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Arrears lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears)."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (PCKt020c) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Arrears lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears). Plan morning (/planning/morning) is RL One's own printable sheet of where each operator starts the day: operator, machine and the machine's run order, filled from the week's crew and the day's plan, every line free text, machines dragged between operators; it is kept in the browser and never changes the plan or the crew."
     },
     "PCKt022": {
       "area": "sales",
@@ -2360,6 +2399,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "outstandingOrdersReport"
       ],
       "screens": [
@@ -2376,7 +2416,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "listDespatchableLines",
+        "pageDespatchableLines",
         "outstandingOrdersReport"
       ],
       "screens": [
@@ -2403,7 +2445,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "purchaseOrderReport"
       ],
       "screens": [
@@ -2425,6 +2469,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "purchaseOrderReport"
       ],
       "screens": [
@@ -2973,6 +3018,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "setCollectionStatuses",
         "planCollections",
         "listCollectionTrips"
@@ -3161,6 +3207,7 @@
         "listPallets",
         "listStockMovements",
         "listParts",
+        "pageParts",
         "getPart",
         "allocatePallet",
         "adjustPalletStock"
@@ -3457,7 +3504,8 @@
         "previewSpecArchive",
         "archiveOldSpecs",
         "archiveSpec",
-        "listSpecs"
+        "listSpecs",
+        "pageSpecs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx"

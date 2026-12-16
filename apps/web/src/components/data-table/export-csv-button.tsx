@@ -1,5 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, Loader2Icon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { type CsvColumn, csvOf, downloadCsv } from "@/lib/csv";
 import { todayIso } from "@/lib/format";
@@ -8,37 +10,47 @@ import type { DataTableInstance } from "./data-table";
 /**
  * Downloads a list as a CSV file Excel opens: the rows the table shows after its search,
  * filters and sort, on every page, with every column in `columns` (hidden ones included).
- * The rows are the ones the server already sent, blanked as the user may see them, so an
- * export never shows more than the screen does. Put it in the list's `DataTableToolbar`.
+ * The rows are the ones the server sends, blanked as the user may see them, so an export
+ * never shows more than the screen does. Put it in the list's `DataTableToolbar`.
+ *
+ * A list the server pages (`useInfiniteList`) passes its `fetchAll`, so the file holds every
+ * row that matches, not only the pages scrolled to.
  */
 export function ExportCsvButton<TData extends RowData>({
   table,
   columns,
   filename,
+  fetchAll,
 }: {
   readonly table: DataTableInstance<TData>;
   readonly columns: ReadonlyArray<CsvColumn<TData>>;
   /** The file's name without date or extension: "customers" saves customers-2026-12-15.csv. */
   readonly filename: string;
+  readonly fetchAll?: () => Promise<ReadonlyArray<TData>>;
 }) {
+  const [busy, setBusy] = useState(false);
   const rows = table.getPrePaginatedRowModel().rows;
+  const save = (data: ReadonlyArray<TData>) =>
+    downloadCsv(`${filename}-${todayIso()}.csv`, csvOf(columns, data));
+  const exportAll = async (fetch: () => Promise<ReadonlyArray<TData>>) => {
+    setBusy(true);
+    try {
+      save(await fetch());
+    } catch {
+      toast.error("Couldn't export the list. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Button
       variant="outline"
       size="sm"
       className="h-8"
-      disabled={rows.length === 0}
-      onClick={() =>
-        downloadCsv(
-          `${filename}-${todayIso()}.csv`,
-          csvOf(
-            columns,
-            rows.map((row) => row.original),
-          ),
-        )
-      }
+      disabled={rows.length === 0 || busy}
+      onClick={() => (fetchAll ? void exportAll(fetchAll) : save(rows.map((row) => row.original)))}
     >
-      <DownloadIcon />
+      {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
       Export CSV
     </Button>
   );

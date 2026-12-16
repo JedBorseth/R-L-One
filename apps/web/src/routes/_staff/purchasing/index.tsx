@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { PurchaseOrderBookLine, PurchaseOrderSummary } from "@rl-one/domain";
+import {
+  type PurchaseOrderBookLine,
+  type PurchaseOrderListStatus,
+  type PurchaseOrderSummary,
+  type PurchaseOrderType,
+  purchaseOrderSorts,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -18,11 +24,11 @@ import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/ap
 import { ColumnChart, RankChart } from "@/components/charts/charts";
 import {
   DataTable,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { BackToBackOrderDialog } from "@/components/purchasing/back-to-back-dialog";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
@@ -40,11 +46,12 @@ import {
   formatMoneyCompact,
   todayIso,
 } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
 import {
   outstandingLinesAtom,
-  PURCHASE_ORDER_PAGE_LIMIT,
-  purchaseOrdersAtom,
+  outstandingPurchaseOrdersAtom,
+  purchaseOrderListPaging,
 } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/purchasing/")({
@@ -140,7 +147,7 @@ function LoadingState() {
 }
 
 function PurchasingContent() {
-  const orders = useAtomValue(purchaseOrdersAtom);
+  const orders = useAtomValue(outstandingPurchaseOrdersAtom);
   const lines = useAtomValue(outstandingLinesAtom);
   return AsyncResult.builder(AsyncResult.all([orders, lines]))
     .onInitial(() => <LoadingState />)
@@ -153,7 +160,7 @@ function PurchasingContent() {
         />
       </Panel>
     ))
-    .onSuccess(([o, l]) => <PurchasingLoaded orders={o} lines={l} />)
+    .onSuccess(([o, l]) => <PurchasingLoaded outstanding={o} lines={l} />)
     .render();
 }
 
@@ -180,31 +187,52 @@ const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) 
   return buckets;
 };
 
+/** The purchase order list's columns the server can sort by. */
+const serverSorts: ReadonlyArray<string> = purchaseOrderSorts;
+/** The list opens on what is still to come. */
+const startFilters = [{ id: "status", value: ["open", "part_received"] }];
+
 function PurchasingLoaded({
-  orders,
+  outstanding,
   lines,
 }: {
-  readonly orders: ReadonlyArray<PurchaseOrderSummary>;
+  /** Every purchase order still to come in, for the figures. */
+  readonly outstanding: ReadonlyArray<PurchaseOrderSummary>;
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
 }) {
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
   const today = todayIso();
-  const rows = useMemo(() => buildPoRows(orders, lines, today), [orders, lines, today]);
+  const query = useServerListQuery({ columnFilters: startFilters, sorting: [] });
+  const payload = useMemo((): PagedPayload<"pagePurchaseOrders"> => {
+    const { type, status } = query.filters;
+    return {
+      ...(query.search ? { search: query.search } : {}),
+      ...(type ? { types: type as ReadonlyArray<PurchaseOrderType> } : {}),
+      ...(status ? { statuses: status as ReadonlyArray<PurchaseOrderListStatus> } : {}),
+      ...(query.sort && serverSorts.includes(query.sort.by)
+        ? { sort: query.sort as { by: (typeof purchaseOrderSorts)[number]; desc: boolean } }
+        : {}),
+    };
+  }, [query]);
+  const list = useInfiniteList("pagePurchaseOrders", payload, purchaseOrderListPaging);
+  const rows = useMemo(
+    () => (list.rows ? buildPoRows(list.rows, lines, today) : undefined),
+    [list.rows, lines, today],
+  );
   const table = useDataTable({
     urlState: true,
+    server: { sorts: serverSorts },
     data: rows,
-    columns: poColumns(showCosts),
+    columns: useMemo(() => poColumns(showCosts), [showCosts]),
     getRowId: (r) => String(r.poNo),
     initialState: {
-      sorting: [{ id: "poNo", desc: true }],
       columnVisibility: { supplierCode: false },
-      // Start on what is still to come, unless nothing is.
-      columnFilters: rows.some((r) => r.status === "open" || r.status === "part_received")
-        ? [{ id: "status", value: ["open", "part_received"] }]
-        : [],
+      columnFilters: startFilters,
     },
   });
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  const orders = outstanding;
 
   const weekEnd = addDays(today, 7);
   const openPos = orders.filter((o) => o.outstanding).length;
@@ -303,28 +331,42 @@ function PurchasingLoaded({
 
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…" />
-        <DataTable
-          table={table}
-          getRowLink={(row) => ({ to: "/purchasing/$poNo", params: { poNo: String(row.poNo) } })}
-          emptyState={
-            rows.length === 0 ? (
-              <EmptyMessage
-                icon={PackageOpenIcon}
-                title="No purchase orders yet"
-                description="Purchase orders raised for board, sundries and bought-in work show here."
+        {AsyncResult.builder(list.result)
+          .onInitial(() => <DataTableSkeleton columns={8} />)
+          .onFailure(() => (
+            <EmptyMessage
+              icon={CircleAlertIcon}
+              title="Couldn't load purchase orders"
+              description="Check your connection and reload the page."
+            />
+          ))
+          .onSuccess(() => (
+            <>
+              <DataTable
+                table={table}
+                getRowLink={(row) => ({
+                  to: "/purchasing/$poNo",
+                  params: { poNo: String(row.poNo) },
+                })}
+                emptyState={
+                  !filtered ? (
+                    <EmptyMessage
+                      icon={PackageOpenIcon}
+                      title="No purchase orders yet"
+                      description="Purchase orders raised for board, sundries and bought-in work show here."
+                    />
+                  ) : (
+                    <EmptyMessage
+                      title="No matching purchase orders"
+                      description="Try a different search or clear the filters."
+                    />
+                  )
+                }
               />
-            ) : (
-              <EmptyMessage
-                title="No matching purchase orders"
-                description="Try a different search or clear the filters."
-              />
-            )
-          }
-        />
-        <DataTablePagination
-          table={table}
-          truncated={{ at: PURCHASE_ORDER_PAGE_LIMIT, noun: "purchase orders" }}
-        />
+              <DataTableLoadMore list={list} noun="purchase orders" />
+            </>
+          ))
+          .render()}
       </Panel>
     </>
   );

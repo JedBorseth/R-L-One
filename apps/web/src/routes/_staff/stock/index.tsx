@@ -62,7 +62,6 @@ import { queryIf } from "@/rpc/allowed";
 import {
   minimumStockAtom,
   openPalletsAtom,
-  PART_PAGE_LIMIT,
   stockCustomersAtom,
   stockPartsAtom,
   stockValuationAtom,
@@ -414,10 +413,7 @@ function StockScreen() {
                     />
                   }
                 />
-                <DataTablePagination
-                  table={table}
-                  truncated={{ at: PART_PAGE_LIMIT, noun: "parts by part number", order: "first" }}
-                />
+                <DataTablePagination table={table} />
               </>
             ))
             .render()}

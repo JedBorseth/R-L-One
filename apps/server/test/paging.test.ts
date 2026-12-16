@@ -1,0 +1,249 @@
+import { describe, expect, layer, it as test } from "@effect/vitest";
+import {
+  CustomerRpcs,
+  type IsoDate,
+  PurchasingRpcs,
+  SalesOrderRpcs,
+  SpecRpcs,
+  StockRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { decodeCursor, encodeCursor } from "../src/shared/Paging.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+const day = (s: string) => s as IsoDate;
+
+/** Every page of a `page*` RPC, following `next` until the last. */
+const allPages = <Row, E, R>(
+  page: (
+    after: string | undefined,
+  ) => Effect.Effect<{ rows: ReadonlyArray<Row>; next: string | null }, E, R>,
+) =>
+  Effect.gen(function* () {
+    const rows: Array<Row> = [];
+    const sizes: Array<number> = [];
+    let after: string | undefined;
+    for (let i = 0; i < 50; i++) {
+      const result = yield* page(after);
+      rows.push(...result.rows);
+      sizes.push(result.rows.length);
+      if (result.next === null) break;
+      after = result.next;
+    }
+    return { rows, sizes };
+  });
+
+describe("cursors", () => {
+  test("round-trip keys and offsets, and ignore what this server did not write", () => {
+    const keys = { k: ["2033-02-01", 42, "ZZ Café"] };
+    expect(decodeCursor(encodeCursor(keys))).toEqual(keys);
+    expect(decodeCursor(encodeCursor({ o: 300 }))).toEqual({ o: 300 });
+    expect(decodeCursor("not a cursor")).toBeUndefined();
+    expect(decodeCursor(undefined)).toBeUndefined();
+  });
+});
+
+const TestLive = testLayer(
+  Layer.mergeAll(
+    SalesOrderHandlers,
+    CustomerHandlers,
+    SpecHandlers,
+    PurchasingHandlers,
+    StockHandlers,
+  ),
+);
+
+layer(TestLive)("paged lists", (it) => {
+  it.effect("pages the order book past any cap, with search, filters and sort", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+      // Seven orders over four days, so several share a date.
+      const dates = [
+        "2033-02-01",
+        "2033-02-01",
+        "2033-02-02",
+        "2033-02-03",
+        "2033-02-03",
+        "2033-02-03",
+        "2033-02-04",
+      ];
+      const placed: Array<number> = [];
+      for (const [i, date] of dates.entries()) {
+        const { order } = yield* client.createOrderFromSpec({
+          specNo: spec.specNo,
+          quantity: 1000,
+          dueOn: day("2033-03-04"),
+          customerPo: `ZZPO-${i}`,
+          orderDate: day(date),
+        });
+        placed.push(order.orderNo);
+      }
+      const newestFirst = [...placed].sort((a, b) => {
+        const byDate = dates[placed.indexOf(b)]!.localeCompare(dates[placed.indexOf(a)]!);
+        return byDate !== 0 ? byDate : b - a;
+      });
+
+      // Pages of two: every order once, newest first, and the last page says so.
+      const { rows, sizes } = yield* allPages((after) =>
+        client.pageSalesOrders({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(rows.map((o) => o.orderNo)).toEqual(newestFirst);
+      expect(sizes).toEqual([2, 2, 2, 1]);
+
+      // Sorted by order number, ascending.
+      const byNo = yield* allPages((after) =>
+        client.pageSalesOrders({
+          customerCode,
+          limit: 3,
+          sort: { by: "orderNo", desc: false },
+          ...(after ? { after } : {}),
+        }),
+      );
+      expect(byNo.rows.map((o) => o.orderNo)).toEqual([...placed].sort((a, b) => a - b));
+
+      // Search and a status filter run on the server.
+      const found = yield* client.pageSalesOrders({ customerCode, search: "zzpo-3" });
+      expect(found.rows.map((o) => o.orderNo)).toEqual([placed[3]]);
+      expect(found.next).toBeNull();
+      const cancelled = yield* client.pageSalesOrders({ customerCode, statuses: ["cancelled"] });
+      expect(cancelled.rows).toEqual([]);
+      const notSent = yield* client.pageSalesOrders({
+        customerCode,
+        acknowledgements: ["not_sent"],
+        limit: 500,
+      });
+      expect(notSent.rows).toHaveLength(dates.length);
+
+      // An order placed while paging neither repeats a row nor pushes one past the cursor.
+      const first = yield* client.pageSalesOrders({ customerCode, limit: 3 });
+      yield* client.createOrderFromSpec({
+        specNo: spec.specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+        orderDate: day("2033-02-05"),
+      });
+      const second = yield* client.pageSalesOrders({ customerCode, limit: 3, after: first.next! });
+      expect([...first.rows, ...second.rows].map((o) => o.orderNo)).toEqual(
+        newestFirst.slice(0, 6),
+      );
+
+      // Prices are blanked on a page as on the list.
+      const blank = yield* client
+        .pageSalesOrders({ customerCode, limit: 1 })
+        .pipe(asRoles(["readonly"]));
+      expect(blank.rows[0]).toMatchObject({ orderValue: null, outstandingValue: null });
+    }),
+  );
+
+  it.effect("pages customers by any sort, with the list's filters on the server", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const tag = zz("N");
+      const names = ["Delta", "alpha", "Charlie", "Bravo", "Echo"];
+      const codes: Array<string> = [];
+      for (const name of names) {
+        codes.push(yield* fixtures.customer(zz("C"), { name: `${tag} ${name}` }));
+      }
+      yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${codes[0]!}`;
+
+      const byName = yield* allPages((after) =>
+        client.pageCustomers({
+          search: tag,
+          limit: 2,
+          sort: { by: "name", desc: false },
+          ...(after ? { after } : {}),
+        }),
+      );
+      const sorted = yield* sql<{ name: string }>`
+        SELECT name FROM customers WHERE name LIKE ${`${tag}%`} ORDER BY name
+      `;
+      expect(byName.rows.map((c) => c.name)).toEqual(sorted.map((r) => r.name));
+      expect(byName.sizes).toEqual([2, 2, 1]);
+
+      const byNewest = yield* allPages((after) =>
+        client.pageCustomers({ search: tag, limit: 3, ...(after ? { after } : {}) }),
+      );
+      expect(new Set(byNewest.rows.map((c) => c.code))).toEqual(new Set(codes));
+
+      const prospects = yield* client.pageCustomers({ search: tag, accountTypes: ["prospect"] });
+      expect(prospects.rows.map((c) => c.code)).toEqual([codes[0]]);
+
+      const summary = yield* client.customerListSummary({});
+      expect(summary.newByMonth).toHaveLength(12);
+      expect(summary.prospects).toBeGreaterThanOrEqual(1);
+    }),
+  );
+
+  it.effect("pages specs, purchase orders and parts", () =>
+    Effect.gen(function* () {
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const customerCode = yield* fixtures.customer();
+      const made = [
+        yield* fixtures.spec(customerCode),
+        yield* fixtures.spec(customerCode),
+        yield* fixtures.spec(customerCode),
+      ];
+      const pagedSpecs = yield* allPages((after) =>
+        specs.pageSpecs({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(new Set(pagedSpecs.rows.map((s) => s.specNo))).toEqual(
+        new Set(made.map((s) => s.specNo)),
+      );
+      expect(pagedSpecs.rows).toHaveLength(3);
+
+      // Parts page by offset: every part once, and the last page says there is no more.
+      for (const spec of made) yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const parts = yield* allPages((after) =>
+        stock.pageParts({ customerCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(parts.rows).toHaveLength(3);
+      expect(new Set(parts.rows.map((p) => p.id)).size).toBe(3);
+
+      const supplierCode = yield* fixtures.supplier();
+      const placed: Array<number> = [];
+      for (let i = 0; i < 3; i++) {
+        const po = yield* purchasing.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+        });
+        placed.push(po.poNo);
+      }
+      const pos = yield* allPages((after) =>
+        purchasing.pagePurchaseOrders({ supplierCode, limit: 2, ...(after ? { after } : {}) }),
+      );
+      expect(pos.rows.map((po) => po.poNo)).toEqual([...placed].sort((a, b) => b - a));
+      const open = yield* purchasing.pagePurchaseOrders({ supplierCode, statuses: ["open"] });
+      expect(open.rows).toHaveLength(3);
+      const received = yield* purchasing.pagePurchaseOrders({
+        supplierCode,
+        statuses: ["part_received"],
+      });
+      expect(received.rows).toEqual([]);
+      const found = yield* purchasing.pagePurchaseOrders({ search: String(placed[1]) });
+      expect(found.rows.map((po) => po.poNo)).toContain(placed[1]);
+      const lines = yield* allPages((after) =>
+        purchasing.pagePurchaseOrderLines({
+          supplierCode,
+          outstandingOnly: true,
+          limit: 2,
+          ...(after ? { after } : {}),
+        }),
+      );
+      expect(lines.rows).toHaveLength(3);
+    }),
+  );
+});

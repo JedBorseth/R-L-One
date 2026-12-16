@@ -16,6 +16,7 @@ import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
+import { offsetPage } from "../shared/Paging.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
@@ -80,6 +81,14 @@ const each =
   (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
     rows.map((row) => redact(user, row));
 
+/** `each` over the rows of one page of a paged list. */
+const eachRow =
+  <A>(redact: (user: StaffUser, a: A) => A) =>
+  <P extends { readonly rows: ReadonlyArray<A> }>(user: StaffUser, page: P): P => ({
+    ...page,
+    rows: page.rows.map((row) => redact(user, row)),
+  });
+
 export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
   Effect.gen(function* () {
     const orders = yield* SalesOrderRepo;
@@ -87,7 +96,10 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
     const acknowledgements = yield* AcknowledgementRepo;
     return {
       listSalesOrders: (input) => orders.list(input).pipe(visible(each(redactOrderSummary))),
+      pageSalesOrders: (input) => orders.page(input).pipe(visible(eachRow(redactOrderSummary))),
       listOrderLines: (input) => orders.listLines(input).pipe(visible(each(redactOrderLine))),
+      pageOrderLines: (input) =>
+        offsetPage(orders.listLines, input).pipe(visible(eachRow(redactOrderLine))),
       getSalesOrder: ({ orderNo }) => orders.get(orderNo).pipe(visible(redactOrder)),
       createOrderFromSpec: (input) => orders.createFromSpec(input).pipe(visible(redactLineCreated)),
       addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),

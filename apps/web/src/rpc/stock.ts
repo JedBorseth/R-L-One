@@ -1,4 +1,5 @@
 import type { StockPartKind } from "@rl-one/domain";
+import { wholeListAtom } from "@/lib/paged-list";
 import { purchasingKey } from "@/rpc/purchasing";
 import { RlOneClient } from "@/rpc-client";
 
@@ -10,15 +11,12 @@ export const stockKey = "stock";
 
 const keys = { reactivityKeys: [stockKey] };
 
-/** The server caps a page at 500 rows. */
-export const PART_PAGE_LIMIT = 500;
+/** Every active part by part number, with its stock figures, page by page. */
+export const stockPartsAtom = wholeListAtom("pageParts", {}, { ...keys, rowKey: (p) => p.id });
 
-/** Active parts by part number, with their stock figures (one page covers RL's parts list). */
-export const stockPartsAtom = RlOneClient.query("listParts", { limit: PART_PAGE_LIMIT }, keys);
-
-/** Active parts of one kind, for choosing where to transfer stock. */
+/** Every active part of one kind, for choosing where to transfer stock. */
 export const partsOfKindAtom = (kind: StockPartKind) =>
-  RlOneClient.query("listParts", { kind, limit: 500 }, keys);
+  wholeListAtom("pageParts", { kind }, { ...keys, rowKey: (p) => p.id });
 
 /** Today's valuation, for the value of each part and the total. */
 export const stockValuationAtom = RlOneClient.query("stockValuation", {}, keys);
