@@ -536,7 +536,11 @@ and shows the hours and flags they would give (`planWhatIf` applies them in a tr
 rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
 drops them. **Arrears** lists the steps still to do planned before today and moves the ones
 ticked to one working day, at the end of its run order, pushing each job's later steps after,
-rather than re-planning the whole factory.
+rather than re-planning the whole factory. **Plan morning** prints where each operator starts
+a day: operator, then machine, then the machine's jobs in run order. It is filled in from the
+week's crew and the day's plan, and every line can be typed over or have its machine dragged
+to another operator; the sheet is kept in the browser, one per day, and never changes the
+plan or the crew (OrderlineBOX has nothing like it).
 
 Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
 ([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set

@@ -17,6 +17,7 @@ import {
   DownloadIcon,
   FlaskConicalIcon,
   PrinterIcon,
+  SunriseIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -217,6 +218,12 @@ function PlanningView() {
         <Link to="/planning/work-to" search={{ day: today }}>
           <PrinterIcon />
           Work-to
+        </Link>
+      </Button>
+      <Button variant="outline" size="sm" className="h-8" asChild>
+        <Link to="/planning/morning">
+          <SunriseIcon />
+          Plan morning
         </Link>
       </Button>
       <Button
