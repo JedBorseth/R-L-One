@@ -350,6 +350,14 @@ export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
+  /** The delivery address named by `deliveryAddressId`: its number and name; null for none. */
+  deliveryAddressNumber: Schema.NullOr(Schema.Int),
+  deliveryAddressName: Schema.NullOr(Schema.String),
+  /**
+   * The contact named by `contactId`, forename and surname; null for none, and for callers
+   * without `contacts.view`.
+   */
+  contactName: Schema.NullOr(Schema.String),
   /** Where the die named by `dieRef` is kept, from the tool locations; null if not recorded. */
   dieLocation: Schema.NullOr(Schema.String),
   /** Where the plate named by `printRef` is kept; null if not recorded. */

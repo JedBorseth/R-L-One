@@ -477,6 +477,9 @@ export class SpecRepo extends Context.Service<
                    s.spec_no AS "orderlineSpecNo", ${designSelect},
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
+                   da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
+                   CASE WHEN ct.id IS NULL THEN NULL
+                        ELSE btrim(ct.forename || ' ' || ct.surname) END AS "contactName",
                    (SELECT nullif(t.location, '') FROM tooling t
                     WHERE t.kind = 'die' AND t.condition <> 'retired'
                       AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieLocation",
@@ -487,6 +490,8 @@ export class SpecRepo extends Context.Service<
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
             JOIN customers c ON c.code = s.customer_code
+            LEFT JOIN delivery_addresses da ON da.id = v.delivery_address_id
+            LEFT JOIN contacts ct ON ct.id = v.contact_id
             WHERE ${where}
           `.pipe(Effect.orDie);
           if (!row) return undefined;
@@ -730,6 +735,16 @@ export class SpecRepo extends Context.Service<
         if (inner && !inner.innerSleeve && (inner.material !== null || inner.part !== null)) {
           return yield* new ValidationFailed({
             message: "Only a laminated item with an inner sleeve has an inner board",
+          });
+        }
+        // The job sheet and board purchasing use an ordered sheet only with both sizes.
+        const halfSheet = yield* sql`
+          SELECT 1 FROM spec_versions
+          WHERE id = ${versionId} AND (sheet_deckle_16ths = 0) <> (sheet_chop_16ths = 0)
+        `.pipe(Effect.orDie);
+        if (halfSheet.length > 0) {
+          return yield* new ValidationFailed({
+            message: "An ordered sheet has both a deckle and a chop, or neither",
           });
         }
         // Component 2's and 3's sizes and scores belong to a style with that many components.

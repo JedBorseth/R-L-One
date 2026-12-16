@@ -90,6 +90,9 @@ const SpecDesignForm = Schema.Struct({
   numberOutChop: WholeNumber(1, "At least 1"),
   trimDeckle: InchesField,
   trimChop: InchesField,
+  sheetDeckle: InchesField,
+  sheetChop: InchesField,
+  sheetCustom: Schema.Boolean,
   millScores: ScoresField,
   crossScores: ScoresField,
   blank2Width: InchesField,
@@ -216,6 +219,9 @@ function SpecDesignFields({
       numberOutChop: spec.numberOutChop as number | undefined,
       trimDeckle: sixteenthsText(spec.trimDeckle16ths),
       trimChop: sixteenthsText(spec.trimChop16ths),
+      sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
+      sheetChop: sixteenthsText(spec.sheetChop16ths),
+      sheetCustom: spec.sheetCustom,
       millScores: scoresText(spec.millScores16ths),
       crossScores: scoresText(spec.crossScores16ths),
       blank2Width: sixteenthsText(spec.blank2Width16ths),
@@ -271,6 +277,12 @@ function SpecDesignFields({
       }
       if (value.boardSource === "stock" && board.stockBoardPartId === null) {
         setFormError("Choose the stock board, or set Board from to No board yet.");
+        return;
+      }
+      const sheetDeckle = sixteenths(value.sheetDeckle);
+      const sheetChop = sixteenths(value.sheetChop);
+      if ((sheetDeckle === 0) !== (sheetChop === 0)) {
+        setFormError("Give the ordered sheet both a deckle and a chop, or leave both blank.");
         return;
       }
       const millScores = parseScores(value.millScores) ?? [];
@@ -339,6 +351,9 @@ function SpecDesignFields({
           numberOutChop: value.numberOutChop ?? 1,
           trimDeckle16ths: sixteenths(value.trimDeckle),
           trimChop16ths: sixteenths(value.trimChop),
+          sheetDeckle16ths: sheetDeckle,
+          sheetChop16ths: sheetChop,
+          sheetCustom: sheetDeckle > 0 && value.sheetCustom,
           millScores16ths: millScores,
           crossScores16ths: crossScores,
           ...(count === null
@@ -573,7 +588,21 @@ function SpecDesignFields({
             <form.AppField name="trimChop">
               {(f) => <f.TextField label="Trim along, chop (in)" />}
             </form.AppField>
+            <form.AppField name="sheetDeckle">
+              {(f) => <f.TextField label="Ordered sheet deckle (in)" />}
+            </form.AppField>
+            <form.AppField name="sheetChop">
+              {(f) => <f.TextField label="Ordered sheet chop (in)" />}
+            </form.AppField>
           </div>
+          <form.AppField name="sheetCustom">
+            {(f) => (
+              <f.CheckboxField
+                label="Custom sheet size"
+                description="The sheet bought for the job is cut to fit, not a stock size. Leave its sizes blank to use the stock board's."
+              />
+            )}
+          </form.AppField>
           <form.AppField name="millScores">
             {(f) => (
               <f.TextField

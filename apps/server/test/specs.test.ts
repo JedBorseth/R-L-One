@@ -263,6 +263,70 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
+  it.effect("names the delivery address and contact, and keeps an ordered sheet whole", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const addressId = yield* deliveryAddress(customerCode);
+      const contactId = one(
+        yield* sql<{ id: number }>`
+          INSERT INTO contacts (customer_code, forename, surname)
+          VALUES (${customerCode}, 'Zed', 'ZZBuyer') RETURNING id
+        `.pipe(Effect.orDie),
+      ).id;
+      const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+
+      const before = yield* rpc.getSpec({ specNo: spec.specNo });
+      expect([before.deliveryAddressName, before.contactName]).toEqual([null, null]);
+      const saved = yield* rpc.updateSpecVersion({
+        specNo: spec.specNo,
+        deliveryAddressId: addressId,
+        contactId,
+        trimDeckle16ths: 8,
+        trimChop16ths: 16,
+        sheetDeckle16ths: 640,
+        sheetChop16ths: 1056,
+        sheetCustom: true,
+      });
+      expect(saved).toMatchObject({
+        deliveryAddressId: addressId,
+        deliveryAddressNumber: 1,
+        deliveryAddressName: "Dock",
+        contactId,
+        contactName: "Zed ZZBuyer",
+        trimDeckle16ths: 8,
+        trimChop16ths: 16,
+        sheetDeckle16ths: 640,
+        sheetChop16ths: 1056,
+        sheetCustom: true,
+      });
+
+      // The shop floor sees where it goes, not who the customer's buyer is.
+      const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+      expect([shopfloor.deliveryAddressName, shopfloor.contactId, shopfloor.contactName]).toEqual([
+        "Dock",
+        contactId,
+        null,
+      ]);
+
+      const half = yield* rpc
+        .updateSpecVersion({ specNo: spec.specNo, sheetChop16ths: 0 })
+        .pipe(Effect.flip);
+      expect(half).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "An ordered sheet has both a deckle and a chop, or neither",
+      });
+      const cleared = yield* rpc.updateSpecVersion({
+        specNo: spec.specNo,
+        sheetDeckle16ths: 0,
+        sheetChop16ths: 0,
+        sheetCustom: false,
+      });
+      expect([cleared.sheetDeckle16ths, cleared.sheetChop16ths]).toEqual([0, 0]);
+    }),
+  );
+
   it.effect("keeps a laminated item's inner sleeve and its board, and copies them", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
