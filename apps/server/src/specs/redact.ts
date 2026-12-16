@@ -6,6 +6,7 @@ import {
   SpecSummary,
   type StaffUser,
 } from "@rl-one/domain";
+import { redactLastOrder } from "../sales/lastOrder.ts";
 import { redactAiConversion } from "../shared/AiConversions.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
@@ -35,6 +36,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
     // The estimated value of the spec's business a year is a selling value.
     potentialValue: prices ? spec.potentialValue : null,
     aiConversion: redactAiConversion(spec.aiConversion, prices),
+    lastOrder: prices ? spec.lastOrder : redactLastOrder(spec.lastOrder),
     charges: prices
       ? spec.charges
       : spec.charges.map((c) => new SpecCharge({ ...c, price: null, amounts: [] })),

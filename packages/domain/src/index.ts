@@ -28,6 +28,7 @@ export * from "./ItemNumber.ts";
 export * from "./JobBoard.ts";
 export * from "./Kit.ts";
 export * from "./Lamination.ts";
+export * from "./LastOrder.ts";
 export * from "./OrderEntry.ts";
 export * from "./OrderReport.ts";
 export * from "./Outwork.ts";

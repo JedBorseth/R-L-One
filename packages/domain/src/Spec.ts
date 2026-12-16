@@ -24,6 +24,7 @@ import {
 import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricing.ts";
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { LastOrder } from "./LastOrder.ts";
 import { specSampleStatuses } from "./literals.ts";
 
 /**
@@ -375,6 +376,8 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
   versions: Schema.Array(SpecVersionSummary),
+  /** The customer's last order of the item (any version), with the increases since. */
+  lastOrder: Schema.NullOr(LastOrder),
 }) {}
 
 /** A row of the spec catalogue (latest version). */

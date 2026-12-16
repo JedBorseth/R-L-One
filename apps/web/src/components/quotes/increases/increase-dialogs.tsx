@@ -305,6 +305,7 @@ function NewCustomerIncreaseForm({
   const [name, setName] = useState(`${today.slice(0, 4)} general increase`);
   const [effectiveDate, setEffectiveDate] = useState(addDays(today, 30));
   const [pct, setPct] = useState<number | null>(null);
+  const [recordOnly, setRecordOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim() !== "" && effectiveDate !== "" && pctOk(pct);
@@ -319,6 +320,7 @@ function NewCustomerIncreaseForm({
         name: name.trim(),
         effectiveDate: effectiveDate as IsoDate,
         defaultPct: pct,
+        recordOnly,
         customers: [],
       },
       reactivityKeys: [priceIncreasesKey],
@@ -367,6 +369,18 @@ function NewCustomerIncreaseForm({
             allowBlank
           />
         </FieldGrid>
+        <ChipRow>
+          <CheckChip checked={recordOnly} onChange={setRecordOnly}>
+            Already in the prices (record only)
+          </CheckChip>
+        </ChipRow>
+        {recordOnly && (
+          <QuoteHint>
+            Record only: no price changes and no letters. Use it for an increase the prices already
+            include, such as one from before RL One, so quotes and reorders dated before it show the
+            increase since.
+          </QuoteHint>
+        )}
         {error && <p className="text-critical-ink text-sm">{error}</p>}
       </div>
       <DialogFooter>

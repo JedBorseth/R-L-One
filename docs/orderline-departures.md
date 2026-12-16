@@ -287,6 +287,10 @@ repeats follow the same rule and undo still puts it back.
   the date, and each of their prices before and after (their price list where a part has one,
   else the spec's quoted breaks). It prints from the increase (Letters) with the letterhead,
   or copies as text for an email. RL One sends nothing itself yet.
+- **Past increases.** OrderlineBOX keeps no record of a global change once it has run. RL One
+  records each increase with its date and %s, and one from before go-live can be entered as
+  record-only (no price changes), so a reorder years later shows the last order's price and
+  every increase since (docs/sales.md, "The last order and the increases since").
 - **Exceptions.** `rollBackOrderLinePrices` puts open order lines, of one order or several,
   back to the price before the increase they carry, with a reason; who, when, why and the
   price it replaced show on the line. The price list and other orders keep the new price. It

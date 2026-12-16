@@ -102,6 +102,25 @@ when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and 
 the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
 as rolled back.
 
+## The last order and the increases since
+
+A reorder can come years after the last one, so order entry and the item page show when the
+customer last ordered the item and what it cost them (`lastOrderOf`, on `previewOrderLine`'s
+`lastOrder` and `getSpec`'s): the order, its date, the version, the quantity and the price per
+its unit. Under it, every customer increase that has taken effect since: approved increases for
+that customer with an effective date after the last order's date and on or before the order
+being entered (today on the item page), each at that customer's %, compounded, and the last
+price raised by them, rounded once as a unit price, as a requote with the increase does. On a
+line priced in the same unit, **Use $x** puts that price on the line (a typed price: the price
+list is not changed). It is a reference, not the proposed price, which still comes from the
+breaks and bands ("How a line is priced").
+
+Only orders the spec's customer placed count, of any version, cancelled lines excepted.
+Increases from before RL One are entered as **record-only** customer increases (docs/quoting.md,
+"Price increases"): they change no price, since the prices already include them, but count
+here. Staff without `prices.view` see the date, order and quantity, without prices or
+increases.
+
 ## Order entry
 
 Staff enter an order at `/orders/new`, from the order book, the customer's record or a spec page

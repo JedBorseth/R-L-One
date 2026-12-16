@@ -679,6 +679,12 @@ one style, corrugated or non-corrugated products (the style's flag), live or pen
 follows its part's spec, and with any limit a list for a part with no spec is left alone.
 Prospects can be covered only when the increase includes them (`includeProspects`).
 
+A customer increase can also be **recorded only** (`recordOnly`), for one the prices already
+include, such as an increase from before RL One: recording it changes no price and sends no
+letter, takes no part in the date order approved increases keep, and undo just makes it a draft
+again. It counts wherever increases since a date count: a quote's banner and requote with the
+increase, and an item's last order (docs/sales.md, "The last order and the increases since").
+
 ## Working on quoting
 
 - Engine tests: `cd packages/domain && npx vitest run test/quoting/`. `fuzz.test.ts` prices

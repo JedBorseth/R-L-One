@@ -82,10 +82,10 @@ export function IncreaseActionDialog({
     if (Exit.isSuccess(exit)) {
       toast.success(
         action === "apply"
-          ? increase.kind === "customer"
-            ? `Price increase approved; it takes effect ${longDate(increase.effectiveDate)}`
-            : increase.recordOnly
-              ? "Increase recorded"
+          ? increase.recordOnly
+            ? "Increase recorded"
+            : increase.kind === "customer"
+              ? `Price increase approved; it takes effect ${longDate(increase.effectiveDate)}`
               : "Price increase applied"
           : action === "undo"
             ? "Price increase undone; it is a draft again"
@@ -100,10 +100,10 @@ export function IncreaseActionDialog({
 
   const title =
     action === "apply"
-      ? increase.kind === "customer"
-        ? `Approve "${increase.name}"?`
-        : increase.recordOnly
-          ? `Record "${increase.name}"?`
+      ? increase.recordOnly
+        ? `Record "${increase.name}"?`
+        : increase.kind === "customer"
+          ? `Approve "${increase.name}"?`
           : `Apply "${increase.name}"?`
       : action === "undo"
         ? `Undo "${increase.name}"?`
@@ -207,6 +207,17 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
     : null;
   const covered = increase.customers.filter((c) => c.pct !== 0);
   const exceptions = increase.customers.filter((c) => differs(c.pct, increase.defaultPct));
+  if (increase.recordOnly) {
+    return (
+      <List
+        items={[
+          `Records a ${pctText(increase.defaultPct)} increase for ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"} (${formatInteger(exceptions.length)} at a different %), effective ${longDate(increase.effectiveDate)}, that their prices already include.`,
+          "No price changes and no letters.",
+          "It counts in the increases since a quote and since an item's last order, so a reorder shows the last price raised by it.",
+        ]}
+      />
+    );
+  }
   return (
     <List
       items={[
@@ -221,7 +232,7 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
 }
 
 function UndoText({ increase }: { readonly increase: PriceIncrease }) {
-  if (increase.kind === "supplier") {
+  if (increase.kind === "supplier" || increase.recordOnly) {
     return (
       <List
         items={

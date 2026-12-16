@@ -28,6 +28,7 @@ import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
+import { lastOrderOf } from "./lastOrder.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
 
@@ -272,6 +273,7 @@ export class OrderEntry extends Context.Service<
           lineValue,
           minimum,
           belowMinimum: minimum !== null && lineValue !== null && lineValue < minimum.minOrderValue,
+          lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf),
         });
       });
 
