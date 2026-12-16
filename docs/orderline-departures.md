@@ -2061,7 +2061,7 @@ four, set by staff; Late is not worked out from the due date.
 Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
 already follows rl-erp's three trip statuses. Keeping booking in on goods-in means one way to
 receive goods. Migrations `20270101080000_collection_trips.sql` and
-`20270103010000_collection_trip_quantities.sql`.
+`20270104200000_collection_trip_quantities.sql`.
 
 ## Delivery notes over several POs, and back-to-back orders
 
