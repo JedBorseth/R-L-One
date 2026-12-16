@@ -34,8 +34,7 @@ Fixed by these pull requests:
 Still open:
 
 - **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), US dollars (6.3),
-  stock board reorder rules and reserving board (3.4), tax by
-  province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
+  tax by province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** balances and statements (6.7).
 - **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
@@ -223,7 +222,8 @@ buttons. It fails today, and each step gets it further.
    OrderlineBOX's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
 3. **US dollars**: do any customers get billed in US dollars?
 4. **Deliveries**: answered 2026-12-15: build trucks, trips and driver mode, following rl-erp ([transport.md](transport.md)).
-5. **Stock board** (U3, U4): when is it reordered, and is it reserved for a job?
+5. **Stock board** (U3, U4): answered 2026-12-14: stock sheets are re-ordered, and board
+   bought for a job is reserved for it.
 6. **Spec approval**: who may approve a spec? Today the server allows anyone in Sales or
    Estimating.
 7. **Cancelling a despatch**: who may do it? Today the server allows Purchasing / Stores, managers
