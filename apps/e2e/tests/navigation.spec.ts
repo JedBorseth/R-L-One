@@ -13,6 +13,7 @@ const RPC = /\/rpc\/?(\?.*)?$/;
 const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> = [
   ["/", /^Good (morning|afternoon|evening)/],
   ["/progress", "Progress vs OrderlineBOX"],
+  ["/connect-claude", "Connect Claude"],
   ["/customers", "Customers"],
   ["/crm", "CRM tasks"],
   ["/quotes", "Quotes"],

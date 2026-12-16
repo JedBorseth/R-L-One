@@ -1,5 +1,8 @@
+import { type OAuthOptions, oauthProvider, type Scope } from "@better-auth/oauth-provider";
 import { isStaffEmail, STAFF_EMAIL_DOMAIN } from "@rl-one/domain";
-import { APIError, type BetterAuthOptions } from "better-auth";
+import { APIError, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
+import { jwt } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import type { Pool } from "pg";
 
@@ -18,6 +21,131 @@ export interface AuthConfig {
   readonly microsoft: MicrosoftConfig | undefined;
 }
 
+/**
+ * The MCP endpoint (docs/mcp.md) on the site at `baseURL`: the one resource OAuth access
+ * tokens are issued for. Written the way MCP clients send it in `resource` (no trailing
+ * slash), since a token's audience must match it exactly.
+ */
+export const mcpResourceUrl = (baseURL: string): string => `${new URL(baseURL).origin}/mcp`;
+
+/** Where Claude sends staff back after they approve the connector on claude.ai. */
+const CLAUDE_CALLBACKS: ReadonlySet<string> = new Set([
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+]);
+
+/**
+ * Redirect URIs an OAuth client may use: Claude's own callback, or a loopback address on
+ * the user's own machine (Claude Code and other local MCP clients). Anyone may register a
+ * client, so this is what stops a registered client sending a staff member's sign-in
+ * anywhere else.
+ */
+export const isAllowedOAuthRedirect = (uri: string): boolean => {
+  if (CLAUDE_CALLBACKS.has(uri)) return true;
+  try {
+    const url = new URL(uri);
+    return (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]")
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Refuses a client registration (RFC 7591) with a redirect URI `isAllowedOAuthRedirect`
+ * doesn't allow. The OAuth provider only checks redirect URIs when a client asks to authorize
+ * (`validateRedirectUri`), which already stops such a client getting a code; refusing it here
+ * too tells its developer straight away, and keeps useless clients out of the table.
+ */
+const allowedRedirectsOnly = (): BetterAuthPlugin => ({
+  id: "rl-one-oauth-redirects",
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) => ctx.path === "/oauth2/register",
+        handler: createAuthMiddleware(async (ctx) => {
+          const uris: unknown = (ctx.body as { redirect_uris?: unknown } | undefined)
+            ?.redirect_uris;
+          const refused = Array.isArray(uris)
+            ? uris.filter((uri) => typeof uri !== "string" || !isAllowedOAuthRedirect(uri))
+            : [];
+          if (refused.length > 0) {
+            throw new APIError("BAD_REQUEST", {
+              error: "invalid_redirect_uri",
+              error_description:
+                "RL One only sends sign-ins back to Claude or to this computer (http://localhost).",
+            });
+          }
+        }),
+      },
+    ],
+  },
+});
+
+/** `clientId` → `client_id`, `requirePKCE` → `require_pkce`. */
+const snakeCase = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
+    .toLowerCase();
+
+type SnakeCaseSchema<S> = {
+  [Model in keyof S]: {
+    modelName: string;
+    fields: { [Field in keyof (S[Model] extends { fields: infer F } ? F : never)]: string };
+  };
+};
+
+/** A plugin's tables as `auth_<model>` with snake_case columns, like Better Auth's own. */
+const snakeCaseSchema = <S extends Record<string, { readonly fields: object }>>(
+  schema: S,
+): SnakeCaseSchema<S> =>
+  Object.fromEntries(
+    Object.entries(schema).map(([model, { fields }]) => [
+      model,
+      {
+        modelName: `auth_${snakeCase(model)}`,
+        fields: Object.fromEntries(Object.keys(fields).map((f) => [f, snakeCase(f)])),
+      },
+    ]),
+  ) as SnakeCaseSchema<S>;
+
+/**
+ * Better Auth as an OAuth 2.1 authorization server for the MCP endpoint, so staff can connect
+ * RL One to Claude (docs/mcp.md). Claude registers itself (dynamic client registration, PKCE
+ * required) and sends the member of staff here to sign in with Microsoft as usual and
+ * approve it; it then gets a JWT access token for `/mcp` only, and a refresh token.
+ */
+const mcpOAuthPlugins = (baseURL: string) => {
+  const resource = mcpResourceUrl(baseURL);
+  const options: OAuthOptions<Scope[]> = {
+    loginPage: "/oauth/sign-in",
+    consentPage: "/oauth/consent",
+    // Plain OAuth: no OpenID Connect, no ID tokens. `offline_access` gets a refresh token.
+    scopes: ["offline_access"],
+    clientRegistrationDefaultScopes: ["offline_access"],
+    grantTypes: ["authorization_code", "refresh_token"],
+    allowDynamicClientRegistration: true,
+    // Claude registers without credentials. What a client can do with its registration is
+    // limited by `isAllowedOAuthRedirect` and the staff member's consent.
+    allowUnauthenticatedClientRegistration: true,
+    clientRegistrationDefaultApplicationType: "infer",
+    validateRedirectUri: (uri, _registered, matches) => matches && isAllowedOAuthRedirect(uri),
+    resources: [{ identifier: resource, name: "RL One" }],
+    clientRegistrationDefaultResources: [resource],
+    // Better Auth is built per request on Workers; seed the resource once per isolate.
+    resourceSeedScope: "process",
+  };
+  return [
+    // Signs access tokens; its `/token` endpoint (a JWT for the session) is turned off.
+    jwt({ disableSettingJwtHeader: true, schema: snakeCaseSchema(jwt().schema) }),
+    oauthProvider({ ...options, schema: snakeCaseSchema(oauthProvider(options).schema) }),
+    allowedRedirectsOnly(),
+  ];
+};
+
 const disabledAccount = () =>
   new APIError("FORBIDDEN", {
     message: "Your RL One account is disabled. Ask an admin to turn it back on.",
@@ -33,8 +161,10 @@ const notStaff = () =>
  * @rlpackaging.ca. There are no passwords and no other providers. A user an admin
  * has disabled can't start a session.
  *
- * Tables are `auth_*` with snake_case columns, created by the
- * `*_auth.sql` migration in `apps/server/migrations`.
+ * Tables are `auth_*` with snake_case columns, created by the `*_auth.sql` and
+ * `*_mcp_oauth.sql` migrations in `apps/server/migrations`.
+ *
+ * With a `baseURL` it is also the OAuth server for the MCP endpoint (`mcpOAuthPlugins`).
  */
 export const authOptions = ({
   pool,
@@ -45,6 +175,8 @@ export const authOptions = ({
   database: pool,
   secret,
   baseURL,
+  // The JWT plugin's session-token endpoint; RL One uses session cookies and OAuth tokens only.
+  disabledPaths: ["/token"],
   socialProviders: microsoft
     ? { microsoft: { ...microsoft, prompt: "select_account", disableProfilePhoto: true } }
     : {},
@@ -131,6 +263,9 @@ export const authOptions = ({
       validateSchema: false,
     },
   },
-  // Last, so it can set the cookies of every other endpoint.
-  plugins: [tanstackStartCookies()],
+  plugins: [
+    ...(baseURL ? mcpOAuthPlugins(baseURL) : []),
+    // Last, so it can set the cookies of every other endpoint.
+    tanstackStartCookies(),
+  ],
 });

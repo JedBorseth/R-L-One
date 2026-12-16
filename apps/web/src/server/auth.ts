@@ -1,10 +1,19 @@
 import { env, waitUntil } from "cloudflare:workers";
-import type { AccessStatus, Permission, Role } from "@rl-one/domain";
 import { betterAuth } from "better-auth";
 import { getSessionCookie } from "better-auth/cookies";
 import { Pool } from "pg";
-import { lookUpAccess, previewRoleFrom } from "./access.ts";
-import { authOptions, type MicrosoftConfig } from "./auth-options.ts";
+import { configuredAdmins, lookUpAccess, previewRoleFrom } from "./access.ts";
+import { authOptions, type MicrosoftConfig, mcpResourceUrl } from "./auth-options.ts";
+import {
+  type BearerAuth,
+  bearerChallenge,
+  hasAccessToken,
+  staffUserFromAccessToken,
+} from "./bearer.ts";
+import type { SessionUser } from "./staff-access.ts";
+
+export type { BearerAuth } from "./bearer.ts";
+export { type SessionUser, staffUserHeaderValue } from "./staff-access.ts";
 
 /**
  * Microsoft sign-in is on when all three Entra values are set. Until then (and
@@ -47,23 +56,6 @@ export const withAuth = async <A>(use: (auth: Auth, pool: Pool) => Promise<A>): 
   }
 };
 
-export interface SessionUser {
-  readonly id: string;
-  readonly email: string;
-  readonly name: string;
-  readonly status: AccessStatus;
-  /** The roles they hold (their own, even while previewing). */
-  readonly roles: ReadonlyArray<Role>;
-  /** What they may do now: their roles' permissions, or the previewed role's. */
-  readonly permissions: ReadonlyArray<Permission>;
-  /** Set while an admin previews RL One as this role. */
-  readonly previewRole?: Role;
-  /** The hours a `restricted` user may use RL One. */
-  readonly accessHours?: { readonly from: string; readonly until: string };
-  /** Whether this is the production deploy, which leaves out what is only for building RL One. */
-  readonly production: boolean;
-}
-
 /**
  * The signed-in user for these request headers, with what they may do, or `null`.
  * Without a session cookie there is nothing to check, so it answers without
@@ -81,4 +73,31 @@ export const sessionUserFor = async (headers: Headers): Promise<SessionUser | nu
     const access = await lookUpAccess(pool, { id, email }, previewRoleFrom(headers));
     return { id, email, name, ...access, production: env.STAGE === "prod" };
   });
+};
+
+/**
+ * The MCP endpoint's resource URL (`mcpResourceUrl`): this deploy's, or, where
+ * BETTER_AUTH_URL isn't set and OAuth is off, the request's own.
+ */
+export const mcpResource = (request: Request): string =>
+  mcpResourceUrl(env.BETTER_AUTH_URL || request.url);
+
+/**
+ * The member of staff a request's OAuth access token (`Authorization: Bearer`) was issued
+ * to, with what they may do now (`staffUserFromAccessToken`), or the 401 to answer with.
+ * Never reads the admin preview-role cookie. Without a token it answers without building
+ * Better Auth or touching the database.
+ */
+export const staffUserForBearer = async (request: Request): Promise<BearerAuth> => {
+  const resource = mcpResource(request);
+  if (!env.BETTER_AUTH_URL || !hasAccessToken(request)) {
+    return { ok: false, response: bearerChallenge(resource) };
+  }
+  return withAuth((auth, pool) =>
+    staffUserFromAccessToken(auth, pool, request, {
+      resource,
+      admins: configuredAdmins(),
+      production: env.STAGE === "prod",
+    }),
+  );
 };

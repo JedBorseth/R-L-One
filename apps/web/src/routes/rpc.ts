@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { STAFF_USER_HEADER } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { sessionUserFor } from "@/server/auth";
+import { sessionUserFor, staffUserHeaderValue } from "@/server/auth";
 
 /**
  * Same-origin proxy for the browser's AtomRpc client. Browsers can't use a
@@ -26,13 +26,7 @@ export const Route = createFileRoute("/rpc")({
         headers.delete("cookie");
 
         const user = await sessionUserFor(request.headers);
-        if (user) {
-          const { id, email, name, roles, permissions, previewRole } = user;
-          headers.set(
-            STAFF_USER_HEADER,
-            JSON.stringify({ id, email, name, roles, permissions, previewRole }),
-          );
-        }
+        if (user) headers.set(STAFF_USER_HEADER, staffUserHeaderValue(user));
         return env.BACKEND.fetch(new Request(request, { headers }));
       },
     },

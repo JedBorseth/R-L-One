@@ -3,6 +3,7 @@ import {
   CurrentUser,
   canCall,
   Forbidden,
+  isWrite,
   RPC_PERMISSIONS,
   type RpcName,
   STAFF_USER_HEADER,
@@ -17,28 +18,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
-
-/**
- * RPCs that write although anyone who may read their area may call them: a driver's
- * deliveries, and a salesperson turning down a customer's request.
- */
-const WRITES_ON_READ_PERMISSION: ReadonlySet<string> = new Set<RpcName>([
-  "declineCustomerRequest",
-  "recordDelivery",
-  "markStopCalled",
-]);
-
-/**
- * Whether a call may change records: anything needing more than an area's `view` (or just
- * being signed in), and the few writes listed above.
- */
-export const isWrite = (name: RpcName): boolean => {
-  const permission = RPC_PERMISSIONS[name];
-  return (
-    WRITES_ON_READ_PERMISSION.has(name) ||
-    !(permission === "signedIn" || permission.endsWith(".view"))
-  );
-};
 
 /**
  * Runs a write call as `user` for the record of changes (docs/change-history.md): in one

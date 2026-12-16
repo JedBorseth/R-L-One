@@ -10,14 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as StaffRouteImport } from './routes/_staff'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as RpcRouteImport } from './routes/rpc'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as StaffIndexRouteImport } from './routes/_staff/index'
 import { Route as StaffSplatRouteImport } from './routes/_staff/$'
 import { Route as StaffBoardDecisionsRouteImport } from './routes/_staff/board-decisions'
 import { Route as StaffBoardToOrderRouteImport } from './routes/_staff/board-to-order'
 import { Route as StaffBookingsRouteImport } from './routes/_staff/bookings'
 import { Route as StaffCollectionScheduleRouteImport } from './routes/_staff/collection-schedule'
+import { Route as StaffConnectClaudeRouteImport } from './routes/_staff/connect-claude'
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
 import { Route as StaffDriverRouteImport } from './routes/_staff/driver'
 import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
@@ -29,6 +32,8 @@ import { Route as StaffProgressRouteImport } from './routes/_staff/progress'
 import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
+import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
+import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
 import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffBookingsBatchRouteImport } from './routes/_staff/bookings_.batch'
 import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
@@ -165,6 +170,11 @@ const StaffRoute = StaffRouteImport.update({
   id: '/_staff',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RpcRoute = RpcRouteImport.update({
   id: '/rpc',
   path: '/rpc',
@@ -173,6 +183,11 @@ const RpcRoute = RpcRouteImport.update({
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StaffIndexRoute = StaffIndexRouteImport.update({
@@ -203,6 +218,11 @@ const StaffBookingsRoute = StaffBookingsRouteImport.update({
 const StaffCollectionScheduleRoute = StaffCollectionScheduleRouteImport.update({
   id: '/collection-schedule',
   path: '/collection-schedule',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffConnectClaudeRoute = StaffConnectClaudeRouteImport.update({
+  id: '/connect-claude',
+  path: '/connect-claude',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffCrmRoute = StaffCrmRouteImport.update({
@@ -258,6 +278,16 @@ const StaffScheduleRoute = StaffScheduleRouteImport.update({
 const ApiLiveRoute = ApiLiveRouteImport.update({
   id: '/api/live',
   path: '/api/live',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthSignInRoute = OauthSignInRouteImport.update({
+  id: '/oauth/sign-in',
+  path: '/oauth/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const STokenRoute = STokenRouteImport.update({
@@ -965,13 +995,16 @@ const StaffTripsCollectionsTripNoPrintRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof StaffIndexRoute
+  '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/$': typeof StaffSplatRoute
   '/board-decisions': typeof StaffBoardDecisionsRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/collection-schedule': typeof StaffCollectionScheduleRoute
+  '/connect-claude': typeof StaffConnectClaudeRoute
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
@@ -983,6 +1016,8 @@ export interface FileRoutesByFullPath {
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
@@ -1116,13 +1151,16 @@ export interface FileRoutesByFullPath {
   '/trips/collections/$tripNo/print': typeof StaffTripsCollectionsTripNoPrintRoute
 }
 export interface FileRoutesByTo {
+  '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/$': typeof StaffSplatRoute
   '/board-decisions': typeof StaffBoardDecisionsRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
   '/collection-schedule': typeof StaffCollectionScheduleRoute
+  '/connect-claude': typeof StaffConnectClaudeRoute
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
@@ -1134,6 +1172,8 @@ export interface FileRoutesByTo {
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
@@ -1270,13 +1310,16 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_staff': typeof StaffRouteWithChildren
+  '/mcp': typeof McpRoute
   '/rpc': typeof RpcRoute
   '/sign-in': typeof SignInRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_staff/$': typeof StaffSplatRoute
   '/_staff/board-decisions': typeof StaffBoardDecisionsRoute
   '/_staff/board-to-order': typeof StaffBoardToOrderRoute
   '/_staff/bookings': typeof StaffBookingsRoute
   '/_staff/collection-schedule': typeof StaffCollectionScheduleRoute
+  '/_staff/connect-claude': typeof StaffConnectClaudeRoute
   '/_staff/crm': typeof StaffCrmRoute
   '/_staff/driver': typeof StaffDriverRoute
   '/_staff/floor': typeof StaffFloorRoute
@@ -1288,6 +1331,8 @@ export interface FileRoutesById {
   '/_staff/samples': typeof StaffSamplesRoute
   '/_staff/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/oauth/consent': typeof OauthConsentRoute
+  '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/bookings_/batch': typeof StaffBookingsBatchRoute
@@ -1425,13 +1470,16 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/.well-known/$'
     | '/$'
     | '/board-decisions'
     | '/board-to-order'
     | '/bookings'
     | '/collection-schedule'
+    | '/connect-claude'
     | '/crm'
     | '/driver'
     | '/floor'
@@ -1443,6 +1491,8 @@ export interface FileRouteTypes {
     | '/samples'
     | '/schedule'
     | '/api/live'
+    | '/oauth/consent'
+    | '/oauth/sign-in'
     | '/s/$token'
     | '/bookings/batch'
     | '/customer-requests/$id'
@@ -1576,13 +1626,16 @@ export interface FileRouteTypes {
     | '/trips/collections/$tripNo/print'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/.well-known/$'
     | '/$'
     | '/board-decisions'
     | '/board-to-order'
     | '/bookings'
     | '/collection-schedule'
+    | '/connect-claude'
     | '/crm'
     | '/driver'
     | '/floor'
@@ -1594,6 +1647,8 @@ export interface FileRouteTypes {
     | '/samples'
     | '/schedule'
     | '/api/live'
+    | '/oauth/consent'
+    | '/oauth/sign-in'
     | '/s/$token'
     | '/'
     | '/bookings/batch'
@@ -1729,13 +1784,16 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_staff'
+    | '/mcp'
     | '/rpc'
     | '/sign-in'
+    | '/.well-known/$'
     | '/_staff/$'
     | '/_staff/board-decisions'
     | '/_staff/board-to-order'
     | '/_staff/bookings'
     | '/_staff/collection-schedule'
+    | '/_staff/connect-claude'
     | '/_staff/crm'
     | '/_staff/driver'
     | '/_staff/floor'
@@ -1747,6 +1805,8 @@ export interface FileRouteTypes {
     | '/_staff/samples'
     | '/_staff/schedule'
     | '/api/live'
+    | '/oauth/consent'
+    | '/oauth/sign-in'
     | '/s/$token'
     | '/_staff/'
     | '/_staff/bookings_/batch'
@@ -1883,9 +1943,13 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   StaffRoute: typeof StaffRouteWithChildren
+  McpRoute: typeof McpRoute
   RpcRoute: typeof RpcRoute
   SignInRoute: typeof SignInRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiLiveRoute: typeof ApiLiveRoute
+  OauthConsentRoute: typeof OauthConsentRoute
+  OauthSignInRoute: typeof OauthSignInRoute
   STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
@@ -1900,6 +1964,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rpc': {
       id: '/rpc'
       path: '/rpc'
@@ -1912,6 +1983,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-in'
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_staff/': {
@@ -1954,6 +2032,13 @@ declare module '@tanstack/react-router' {
       path: '/collection-schedule'
       fullPath: '/collection-schedule'
       preLoaderRoute: typeof StaffCollectionScheduleRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/connect-claude': {
+      id: '/_staff/connect-claude'
+      path: '/connect-claude'
+      fullPath: '/connect-claude'
+      preLoaderRoute: typeof StaffConnectClaudeRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/crm': {
@@ -2031,6 +2116,20 @@ declare module '@tanstack/react-router' {
       path: '/api/live'
       fullPath: '/api/live'
       preLoaderRoute: typeof ApiLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/sign-in': {
+      id: '/oauth/sign-in'
+      path: '/oauth/sign-in'
+      fullPath: '/oauth/sign-in'
+      preLoaderRoute: typeof OauthSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$token': {
@@ -2959,6 +3058,7 @@ interface StaffRouteChildren {
   StaffBoardToOrderRoute: typeof StaffBoardToOrderRoute
   StaffBookingsRoute: typeof StaffBookingsRoute
   StaffCollectionScheduleRoute: typeof StaffCollectionScheduleRoute
+  StaffConnectClaudeRoute: typeof StaffConnectClaudeRoute
   StaffCrmRoute: typeof StaffCrmRoute
   StaffDriverRoute: typeof StaffDriverRoute
   StaffFloorRoute: typeof StaffFloorRoute
@@ -3106,6 +3206,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffBoardToOrderRoute: StaffBoardToOrderRoute,
   StaffBookingsRoute: StaffBookingsRoute,
   StaffCollectionScheduleRoute: StaffCollectionScheduleRoute,
+  StaffConnectClaudeRoute: StaffConnectClaudeRoute,
   StaffCrmRoute: StaffCrmRoute,
   StaffDriverRoute: StaffDriverRoute,
   StaffFloorRoute: StaffFloorRoute,
@@ -3264,9 +3365,13 @@ const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   StaffRoute: StaffRouteWithChildren,
+  McpRoute: McpRoute,
   RpcRoute: RpcRoute,
   SignInRoute: SignInRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiLiveRoute: ApiLiveRoute,
+  OauthConsentRoute: OauthConsentRoute,
+  OauthSignInRoute: OauthSignInRoute,
   STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,

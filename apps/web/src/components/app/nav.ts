@@ -40,6 +40,7 @@ import {
   PackageSearchIcon,
   PercentIcon,
   PhoneCallIcon,
+  PlugZapIcon,
   PrinterIcon,
   ReceiptIcon,
   ReceiptTextIcon,
@@ -89,6 +90,8 @@ export interface NavItem {
   readonly requires?: Permission;
   /** For people building RL One, not for staff using it: left out on production. */
   readonly hiddenOnProduction?: boolean;
+  /** Only for the real RL One: left out on staging, so nobody uses it there by mistake. */
+  readonly hiddenOnStaging?: boolean;
 }
 
 export interface NavSection {
@@ -114,6 +117,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: ListChecksIcon,
         keywords: ["parity", "orderlinebox"],
         hiddenOnProduction: true,
+      },
+      {
+        title: "Connect Claude",
+        to: "/connect-claude",
+        icon: PlugZapIcon,
+        keywords: ["mcp", "connector", "ai", "assistant", "claude code"],
+        hiddenOnStaging: true,
       },
     ],
   },
@@ -776,14 +786,17 @@ export const allNavItems: ReadonlyArray<NavItem> = navSections.flatMap((s) => s.
 export const visibleNavSections = ({
   permissions,
   production,
-}: Pick<SessionUser, "permissions" | "production">): ReadonlyArray<NavSection> =>
+  staging = false,
+}: Pick<SessionUser, "permissions" | "production"> &
+  Partial<Pick<SessionUser, "staging">>): ReadonlyArray<NavSection> =>
   navSections
     .map((section) => ({
       ...section,
       items: section.items.filter(
         (item) =>
           (item.requires === undefined || permissions.includes(item.requires)) &&
-          !(production && item.hiddenOnProduction),
+          !(production && item.hiddenOnProduction) &&
+          !(staging && item.hiddenOnStaging),
       ),
     }))
     .filter((section) => section.items.length > 0);

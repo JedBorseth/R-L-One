@@ -28,7 +28,7 @@ export type RpcPermission = Permission | "signedIn";
  * Reading prices or costs needs only the area's `view`; handlers blank selling prices for
  * users without `prices.view` and costs for users without `costs.view`.
  */
-export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
+export const RPC_PERMISSIONS = {
   // Reference: code tables and document numbers
   listReferenceCodes: "signedIn",
   upsertReferenceCode: "setup.edit",
@@ -635,10 +635,47 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setStaffPreferences: "users.manage",
   getMyPreferences: "signedIn",
   listAccessAudit: "users.manage",
-};
+} as const satisfies { readonly [Name in RpcName]: RpcPermission };
 
 /** True when `permissions` allow calling `rpc`. */
 export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): boolean => {
   const needed = RPC_PERMISSIONS[rpc];
   return needed === "signedIn" ? permissions.length > 0 : permissions.includes(needed);
+};
+
+/**
+ * RPCs that write although anyone who may read their area may call them: a driver's
+ * deliveries, and a salesperson turning down a customer's request.
+ */
+const WRITES_ON_READ_PERMISSION = [
+  "declineCustomerRequest",
+  "recordDelivery",
+  "markStopCalled",
+] as const;
+
+/**
+ * The RPCs that only read: those needing an area's `view` (or just being signed in), less the
+ * few writes in `WRITES_ON_READ_PERMISSION`. A type, so code that must never write (the MCP
+ * tools, docs/mcp.md) can't name anything else.
+ */
+export type ReadRpcName = Exclude<
+  {
+    [Name in RpcName]: (typeof RPC_PERMISSIONS)[Name] extends `${string}.view` | "signedIn"
+      ? Name
+      : never;
+  }[RpcName],
+  (typeof WRITES_ON_READ_PERMISSION)[number]
+>;
+
+/**
+ * Whether a call may change records: anything needing more than an area's `view` (or just
+ * being signed in), and the few writes in `WRITES_ON_READ_PERMISSION`. The backend runs these
+ * as the user for the record of changes (docs/change-history.md).
+ */
+export const isWrite = (name: RpcName): boolean => {
+  const permission: RpcPermission = RPC_PERMISSIONS[name];
+  return (
+    (WRITES_ON_READ_PERMISSION as ReadonlyArray<string>).includes(name) ||
+    !(permission === "signedIn" || permission.endsWith(".view"))
+  );
 };
