@@ -55,6 +55,7 @@ import { Route as StaffOrdersIndexRouteImport } from './routes/_staff/orders/ind
 import { Route as StaffOrdersOrderNoRouteImport } from './routes/_staff/orders/$orderNo'
 import { Route as StaffOrdersAcknowledgementsRouteImport } from './routes/_staff/orders/acknowledgements'
 import { Route as StaffOrdersNewRouteImport } from './routes/_staff/orders/new'
+import { Route as StaffPlanningMorningRouteImport } from './routes/_staff/planning_.morning'
 import { Route as StaffPlanningWorkToRouteImport } from './routes/_staff/planning_.work-to'
 import { Route as StaffPriceIncreasesIndexRouteImport } from './routes/_staff/price-increases/index'
 import { Route as StaffPriceIncreasesIdRouteImport } from './routes/_staff/price-increases/$id'
@@ -392,6 +393,11 @@ const StaffOrdersAcknowledgementsRoute =
 const StaffOrdersNewRoute = StaffOrdersNewRouteImport.update({
   id: '/orders/new',
   path: '/orders/new',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffPlanningMorningRoute = StaffPlanningMorningRouteImport.update({
+  id: '/planning_/morning',
+  path: '/planning/morning',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffPlanningWorkToRoute = StaffPlanningWorkToRouteImport.update({
@@ -989,6 +995,7 @@ export interface FileRoutesByFullPath {
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/orders/acknowledgements': typeof StaffOrdersAcknowledgementsRoute
   '/orders/new': typeof StaffOrdersNewRoute
+  '/planning/morning': typeof StaffPlanningMorningRoute
   '/planning/work-to': typeof StaffPlanningWorkToRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
@@ -1139,6 +1146,7 @@ export interface FileRoutesByTo {
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/orders/acknowledgements': typeof StaffOrdersAcknowledgementsRoute
   '/orders/new': typeof StaffOrdersNewRoute
+  '/planning/morning': typeof StaffPlanningMorningRoute
   '/planning/work-to': typeof StaffPlanningWorkToRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
@@ -1291,6 +1299,7 @@ export interface FileRoutesById {
   '/_staff/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/_staff/orders/acknowledgements': typeof StaffOrdersAcknowledgementsRoute
   '/_staff/orders/new': typeof StaffOrdersNewRoute
+  '/_staff/planning_/morning': typeof StaffPlanningMorningRoute
   '/_staff/planning_/work-to': typeof StaffPlanningWorkToRoute
   '/_staff/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/_staff/production/$woNo': typeof StaffProductionWoNoRoute
@@ -1443,6 +1452,7 @@ export interface FileRouteTypes {
     | '/orders/$orderNo'
     | '/orders/acknowledgements'
     | '/orders/new'
+    | '/planning/morning'
     | '/planning/work-to'
     | '/price-increases/$id'
     | '/production/$woNo'
@@ -1593,6 +1603,7 @@ export interface FileRouteTypes {
     | '/orders/$orderNo'
     | '/orders/acknowledgements'
     | '/orders/new'
+    | '/planning/morning'
     | '/planning/work-to'
     | '/price-increases/$id'
     | '/production/$woNo'
@@ -1744,6 +1755,7 @@ export interface FileRouteTypes {
     | '/_staff/orders/$orderNo'
     | '/_staff/orders/acknowledgements'
     | '/_staff/orders/new'
+    | '/_staff/planning_/morning'
     | '/_staff/planning_/work-to'
     | '/_staff/price-increases/$id'
     | '/_staff/production/$woNo'
@@ -2189,6 +2201,13 @@ declare module '@tanstack/react-router' {
       path: '/orders/new'
       fullPath: '/orders/new'
       preLoaderRoute: typeof StaffOrdersNewRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/planning_/morning': {
+      id: '/_staff/planning_/morning'
+      path: '/planning/morning'
+      fullPath: '/planning/morning'
+      preLoaderRoute: typeof StaffPlanningMorningRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/planning_/work-to': {
@@ -2949,6 +2968,7 @@ interface StaffRouteChildren {
   StaffOrdersOrderNoRoute: typeof StaffOrdersOrderNoRoute
   StaffOrdersAcknowledgementsRoute: typeof StaffOrdersAcknowledgementsRoute
   StaffOrdersNewRoute: typeof StaffOrdersNewRoute
+  StaffPlanningMorningRoute: typeof StaffPlanningMorningRoute
   StaffPlanningWorkToRoute: typeof StaffPlanningWorkToRoute
   StaffPriceIncreasesIdRoute: typeof StaffPriceIncreasesIdRoute
   StaffProductionWoNoRoute: typeof StaffProductionWoNoRoute
@@ -3094,6 +3114,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffOrdersOrderNoRoute: StaffOrdersOrderNoRoute,
   StaffOrdersAcknowledgementsRoute: StaffOrdersAcknowledgementsRoute,
   StaffOrdersNewRoute: StaffOrdersNewRoute,
+  StaffPlanningMorningRoute: StaffPlanningMorningRoute,
   StaffPlanningWorkToRoute: StaffPlanningWorkToRoute,
   StaffPriceIncreasesIdRoute: StaffPriceIncreasesIdRoute,
   StaffProductionWoNoRoute: StaffProductionWoNoRoute,
