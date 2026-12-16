@@ -1,0 +1,37 @@
+import { type CustomerReturn, CustomerReturnRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { InvoiceService } from "../invoicing/InvoiceService.ts";
+import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { OrderPricing } from "../sales/OrderPricing.ts";
+import { eachOf, withCosts } from "../stock/redact.ts";
+import { CustomerReturns } from "./CustomerReturns.ts";
+
+/** What the goods cost is for staff with `costs.view`. */
+const blankReturn = (r: CustomerReturn): CustomerReturn => ({
+  ...r,
+  scrappedValue: null,
+  lines: r.lines.map((l) => ({ ...l, unitCost: null, value: null })),
+});
+
+export const CustomerReturnHandlers = CustomerReturnRpcs.toLayer(
+  Effect.gen(function* () {
+    const returns = yield* CustomerReturns;
+    return {
+      recordCustomerReturn: (input) => returns.record(input).pipe(withCosts(blankReturn)),
+      listCustomerReturns: (input) => returns.list(input).pipe(withCosts(eachOf(blankReturn))),
+      getCustomerReturn: ({ returnNo }) => returns.get(returnNo).pipe(withCosts(blankReturn)),
+      creditCustomerReturn: (input) => returns.credit(input).pipe(withCosts(blankReturn)),
+      linkCustomerReturnCredit: ({ returnNo, creditNoteNo }) =>
+        returns.linkCredit(returnNo, creditNoteNo).pipe(withCosts(blankReturn)),
+    };
+  }),
+).pipe(
+  Layer.provide(
+    CustomerReturns.layer.pipe(
+      Layer.provide(InvoiceService.layer),
+      Layer.provide(InvoiceStore.layer),
+      Layer.provide(OrderPricing.layer),
+    ),
+  ),
+);

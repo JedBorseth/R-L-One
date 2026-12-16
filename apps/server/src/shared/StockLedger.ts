@@ -13,7 +13,9 @@ export type InboundType =
   | "material_return"
   | "adjustment"
   | "transfer_in"
-  | "stocktake";
+  | "stocktake"
+  /** Goods a customer sent back against a despatch, restocked (`recordCustomerReturn`). */
+  | "customer_return";
 
 /**
  * Movement types that remove stock (`take`). `goods_receipt` here takes back a receipt that

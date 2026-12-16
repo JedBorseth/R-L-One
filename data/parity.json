@@ -1784,18 +1784,27 @@
       "plan": "phase-1",
       "rpcs": [
         "createCreditNote",
-        "voidInvoice"
+        "voidInvoice",
+        "recordCustomerReturn",
+        "listCustomerReturns",
+        "getCustomerReturn",
+        "creditCustomerReturn",
+        "linkCustomerReturnCredit"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
-        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx",
+        "apps/web/src/routes/_staff/returns/index.tsx",
+        "apps/web/src/routes/_staff/returns/$returnNo.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/customer-returns.spec.ts"
       ],
-      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone."
+      "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/orderline-departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again, and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it."
     },
     "SAGESOPs008": {
       "area": "finance",

@@ -105,6 +105,7 @@ export const movementLabels: Record<StockMovementType, string> = {
   transfer_out: "Transfer out",
   transfer_in: "Transfer in",
   supplier_return: "Returned to supplier",
+  customer_return: "Returned by customer",
   allocation: "Allocation",
   stocktake: "Stocktake",
 };

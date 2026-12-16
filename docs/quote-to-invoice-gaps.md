@@ -29,6 +29,7 @@ Fixed by these pull requests:
 | the whole-chain test | sales order lines link to their job; the invoice sheet shows the full Bill to address |
 | #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 | what is on order when a line or job changes | 3.9 for cancelled jobs (board freed, board on order cancelled or kept); 3.7 for back-to-back lines and in one action (amend and cancel change the PO line as confirmed, never one received on or locked); 5.6 for kit assembly |
+| customer returns | 5.10: a return on the BOL restocks (new labelled pallets at the despatched cost) or scraps each line, can reopen the order lines, and raises or links its credit note |
 
 Still open:
 
@@ -36,7 +37,7 @@ Still open:
   stock board reorder rules and reserving board (3.4), tax by
   province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
-- **Not built yet:** drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records.
+- **Not built yet:** balances and statements (6.7).
 - **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
   screen's part list.
 
