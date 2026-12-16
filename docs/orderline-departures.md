@@ -887,7 +887,8 @@ off the general Stock list, which keeps finished goods, rolls and other items. E
 its grade and ECT, width × length in inches (fractions to the 16th), sheets on hand, held for
 jobs, on order for stock and needed by open jobs, and available (on hand less held, plus on
 order for stock) against its minimum and re-order level. A size is below its minimum when
-available is under it, and due a re-order at or under its re-order level. The buyer ticks the
+available is under it, and due a re-order at or under its re-order level. Filters narrow the
+list to sizes with sheets on hand or due a re-order, or add board bought for one job. The buyer ticks the
 sizes (or all that are due), RL One proposes the sheets that bring each back up to the higher of
 its minimum and re-order level, from the supplier it was last ordered from (else the cheapest
 that sells the grade) at that supplier's band price, and raises one board PO per supplier to

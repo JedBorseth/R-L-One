@@ -108,7 +108,7 @@
         "apps/e2e/tests/price-changes.spec.ts",
         "apps/e2e/tests/board-stock.spec.ts"
       ],
-      "notes": "Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/orderline-departures.md, \"Bulk price changes and recosts\"). Board stock (/stock/board) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade."
+      "notes": "Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/orderline-departures.md, \"Bulk price changes and recosts\"). Board stock (/stock/board) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level, filtered to sizes on hand or due a re-order, or with job board added. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade."
     },
     "PCKm013": {
       "area": "purchasing",

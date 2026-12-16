@@ -64,6 +64,8 @@ import { raiseStockBoardPurchaseOrdersAtom, stockBoardAtom, stockKey } from "@/r
  */
 const boardStockSearch = searchParams({
   q: string,
+  /** Only sizes with sheets on hand. */
+  onhand: boolean,
   /** Only sizes due a re-order. */
   reorder: boolean,
   /** Also board bought for one job. */
@@ -145,6 +147,11 @@ function BoardStockPage() {
           onChange={(q) => setSearch({ q: q || undefined })}
         />
         <CheckboxFilter
+          label="On hand only"
+          checked={search.onhand ?? false}
+          onChange={(onhand) => setSearch({ onhand: onhand || undefined })}
+        />
+        <CheckboxFilter
           label="Due a re-order only"
           checked={search.reorder ?? false}
           onChange={(reorder) => setSearch({ reorder: reorder || undefined })}
@@ -158,6 +165,7 @@ function BoardStockPage() {
       <ClientOnly fallback={<LoadingState />}>
         <BoardStockContent
           q={search.q ?? ""}
+          onHandOnly={search.onhand ?? false}
           reorderOnly={search.reorder ?? false}
           includeJobBoard={search.job ?? false}
         />
@@ -185,10 +193,12 @@ function LoadingState() {
 
 function BoardStockContent({
   q,
+  onHandOnly,
   reorderOnly,
   includeJobBoard,
 }: {
   readonly q: string;
+  readonly onHandOnly: boolean;
   readonly reorderOnly: boolean;
   readonly includeJobBoard: boolean;
 }) {
@@ -204,17 +214,21 @@ function BoardStockContent({
         />
       </Panel>
     ))
-    .onSuccess((lines) => <BoardStockLoaded lines={lines} q={q} reorderOnly={reorderOnly} />)
+    .onSuccess((lines) => (
+      <BoardStockLoaded lines={lines} q={q} onHandOnly={onHandOnly} reorderOnly={reorderOnly} />
+    ))
     .render();
 }
 
 function BoardStockLoaded({
   lines,
   q,
+  onHandOnly,
   reorderOnly,
 }: {
   readonly lines: ReadonlyArray<StockBoardLine>;
   readonly q: string;
+  readonly onHandOnly: boolean;
   readonly reorderOnly: boolean;
 }) {
   const { can, canCall } = useAccess();
@@ -229,13 +243,14 @@ function BoardStockLoaded({
     const needle = q.trim().toUpperCase();
     return lines.filter(
       (l) =>
+        (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
         (needle === "" ||
           l.grade.toUpperCase().includes(needle) ||
           l.partNo.toUpperCase().includes(needle) ||
           l.description.toUpperCase().includes(needle)),
     );
-  }, [lines, q, reorderOnly]);
+  }, [lines, q, onHandOnly, reorderOnly]);
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
   const orderable = (l: StockBoardLine) => l.isStockBoard && l.active;
   const due = lines.filter((l) => l.level !== "ok" && orderable(l));
