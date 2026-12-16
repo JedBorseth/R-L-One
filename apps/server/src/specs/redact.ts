@@ -10,14 +10,17 @@ import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
  * A spec as `user` may see it: break prices and charge prices blanked without
- * `prices.view`, break costs and markups without `costs.view`.
+ * `prices.view`, break costs and markups without `costs.view`, the contact's name without
+ * `contacts.view`.
  */
 export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
   const prices = user.can("prices.view");
   const costs = user.can("costs.view");
-  if (prices && costs) return spec;
+  const contacts = seesContacts(user);
+  if (prices && costs && contacts) return spec;
   return new SpecDetail({
     ...spec,
+    contactName: contacts ? spec.contactName : null,
     qtyBreaks: spec.qtyBreaks.map(
       (b) =>
         new SpecQtyBreak({

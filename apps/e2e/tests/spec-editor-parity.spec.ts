@@ -4,7 +4,8 @@ import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * The spec editor's OrderlineBOX fields (PCKt001): delivery address, contact, classification,
- * price unit, trims and scores, hand holes and packing on the edit sheet; an additional
+ * price unit, trims, the ordered sheet, scores, hand holes and packing on the edit sheet, and
+ * on the page once saved; an additional
  * charge's amount per quantity break; and a kit's bought-in part costed per break from its
  * minimum order and set-up. Made-up ZZ data only. The sizes and scores are the quoting
  * engine's score layout for an 18 5/16 x 12 1/2 x 10 1/2 RSC.
@@ -18,6 +19,9 @@ interface SpecDetail {
   readonly classificationCode: string | null;
   readonly priceUnitCode: string;
   readonly trimDeckle16ths: number;
+  readonly sheetDeckle16ths: number;
+  readonly sheetChop16ths: number;
+  readonly sheetCustom: boolean;
   readonly millScores16ths: ReadonlyArray<number>;
   readonly crossScores16ths: ReadonlyArray<number>;
   readonly handHoles: string;
@@ -90,6 +94,9 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await choose(page, "Selling price unit", "THO · Per thousand");
   await sheet.getByLabel("Trim across, deckle (in)").fill("1");
   await sheet.getByLabel("Trim along, chop (in)").fill("1");
+  // An ordered sheet needs both sizes.
+  await sheet.getByLabel("Ordered sheet deckle (in)").fill("48");
+  await sheet.getByLabel("Custom sheet size").check();
   // Scores divide the blank, so they must add up to it.
   await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 3/8");
   await sheet.getByLabel("Cross scores (in)").fill("1 5/8, 12 11/16, 18 1/2, 12 11/16, 18 3/8");
@@ -101,6 +108,9 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByLabel("Max pallet height (in)").fill("60");
   await sheet.getByLabel("Shrink wrap").check();
   await choose(page, "Shroud", "Base and top");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("both a deckle and a chop");
+  await sheet.getByLabel("Ordered sheet chop (in)").fill("66");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
   await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 5/16");
@@ -115,6 +125,12 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
     ),
   ).toBeVisible();
   await expect(page.getByText(classification, { exact: true })).toBeVisible();
+  // The page shows every field the sheet set.
+  await expect(page.getByText(`1 · ZZ Dock ${code}`)).toBeVisible();
+  await expect(page.getByText(`Zed ZZBuyer${code}`)).toBeVisible();
+  await expect(page.getByText("· per thousand", { exact: true })).toBeVisible();
+  await expect(page.getByText("Trim 1″ across · 1″ along")).toBeVisible();
+  await expect(page.getByText("Ordered sheet 48″ deckle × 66″ chop · custom size")).toBeVisible();
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
   expect(saved).toMatchObject({
     deliveryAddressId: address.id,
@@ -122,6 +138,9 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
     classificationCode: classification,
     priceUnitCode: "THO",
     trimDeckle16ths: 16,
+    sheetDeckle16ths: 768,
+    sheetChop16ths: 1056,
+    sheetCustom: true,
     millScores16ths: [102, 174, 101],
     crossScores16ths: [26, 203, 296, 203, 294],
     handHoles: "slits",

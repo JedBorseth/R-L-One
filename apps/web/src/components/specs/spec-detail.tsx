@@ -87,6 +87,13 @@ export const packingText = (p: {
     .filter(Boolean)
     .join(" · ");
 
+/** What the common selling price units mean; others show their code alone. */
+const priceUnitLabel: Partial<Record<string, string>> = {
+  EAC: "each",
+  THO: "per thousand",
+  LOT: "per order",
+};
+
 export const printLabel = {
   flexo: "Flexo",
   screen: "Screen",
@@ -109,6 +116,19 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
           {spec.numberOutDeckle * spec.numberOutChop > 1 && (
             <> · {spec.numberOutDeckle * spec.numberOutChop} out</>
           )}
+        </div>
+      )}
+      {(spec.trimDeckle16ths > 0 || spec.trimChop16ths > 0) && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Trim {formatSixteenths(spec.trimDeckle16ths)} across ·{" "}
+          {formatSixteenths(spec.trimChop16ths)} along
+        </div>
+      )}
+      {spec.sheetDeckle16ths > 0 && spec.sheetChop16ths > 0 && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Ordered sheet {formatSixteenths(spec.sheetDeckle16ths)} deckle ×{" "}
+          {formatSixteenths(spec.sheetChop16ths)} chop
+          {spec.sheetCustom && <> · custom size</>}
         </div>
       )}
       {spec.millScores16ths.length > 0 && (
@@ -213,11 +233,27 @@ export function SpecFacts({
           {packingText(spec)}
         </Fact>
       )}
-      {spec.classificationCode && (
-        <Fact label="Classification">
-          <Code>{spec.classificationCode}</Code>
-        </Fact>
-      )}
+      <Fact label="Classification">
+        {spec.classificationCode ? <Code>{spec.classificationCode}</Code> : <None />}
+      </Fact>
+      <Fact label="Price unit">
+        <Code>{spec.priceUnitCode}</Code>
+        {priceUnitLabel[spec.priceUnitCode] && (
+          <span className="text-muted-foreground"> · {priceUnitLabel[spec.priceUnitCode]}</span>
+        )}
+      </Fact>
+      <Fact label="Deliver to">
+        {spec.deliveryAddressId === null ? (
+          <None>Invoice address</None>
+        ) : (
+          [spec.deliveryAddressNumber, spec.deliveryAddressName]
+            .filter((p) => p !== null && p !== "")
+            .join(" · ") || `Address ${spec.deliveryAddressId}`
+        )}
+      </Fact>
+      <Fact label="Contact">
+        {spec.contactId === null ? <None /> : (spec.contactName ?? <None>Hidden</None>)}
+      </Fact>
       {spec.customerRef && <Fact label="Customer ref">{spec.customerRef}</Fact>}
       {spec.altRef && <Fact label="Alt ref">{spec.altRef}</Fact>}
       {spec.boughtIn && (
