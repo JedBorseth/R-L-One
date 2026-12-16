@@ -89,6 +89,37 @@ export const Paging = {
   offset: Schema.optionalKey(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),
 };
 
+/**
+ * Where the next page of a paged list starts: opaque, as the server's `next` gave it. The
+ * server picks keyset (the last row's sort keys) where the list's order allows, else an
+ * offset; callers only hand it back.
+ */
+export const PageCursor = Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)));
+export type PageCursor = typeof PageCursor.Type;
+
+/** The most rows one page of a paged list (`page*` RPCs) holds. */
+export const MAX_PAGE_SIZE = 500;
+
+/**
+ * Options for the `page*` RPCs, which page a list with no cap: `after` is the `next` of the
+ * previous page (omit it for the first), and `limit` the rows a page holds (100 by default,
+ * at most `MAX_PAGE_SIZE`).
+ */
+export const PageRequest = {
+  after: Schema.optionalKey(PageCursor),
+  limit: Schema.optionalKey(
+    PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(MAX_PAGE_SIZE))),
+  ),
+};
+
+/** One page of a list: its rows, and the cursor of the next page (null on the last). */
+export const ListPage = <Row extends Schema.Top>(row: Row) =>
+  Schema.Struct({ rows: Schema.Array(row), next: Schema.NullOr(PageCursor) });
+
+/** The order a paged list is sorted in: one of the columns it can sort by, and the way. */
+export const ListSort = <const By extends ReadonlyArray<string>>(by: By) =>
+  Schema.Struct({ by: Schema.Literals(by), desc: Schema.Boolean });
+
 /** A record the request names does not exist. */
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   entity: Schema.String,

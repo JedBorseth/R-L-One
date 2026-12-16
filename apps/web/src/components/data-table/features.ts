@@ -38,7 +38,8 @@ export const filterFn_oneOf = constructFilterFn({
 /**
  * The one feature set every staff list uses: client-side sorting, a global search box,
  * faceted column filters, column visibility and pagination. Lists load at most a few
- * hundred rows (the RPC page cap is 500), so the browser does the processing.
+ * hundred rows, so the browser does the processing; a longer list is paged on the server
+ * (`useDataTable({ server })`), and these only say what to ask it for.
  */
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,

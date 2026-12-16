@@ -5,13 +5,16 @@ import {
   Customer,
   type CustomerCode,
   CustomerCodeTaken,
+  CustomerListSummary,
   CustomerNotFound,
   CustomerOnboarding,
   CustomerSummary,
+  type customerSorts,
   InvalidState,
   type ItemPrefixTaken,
   type ListCustomersInput,
   type OnboardingCheck,
+  type PageCustomersInput,
   ProspectChecksMissing,
   type RecordOnboardingCheckInput,
   type RenameCustomerInput,
@@ -24,8 +27,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
 /** A customer row: the conversion time comes out of `json_build_object` as text. */
@@ -41,6 +46,31 @@ const decodeCustomers = (rows: unknown) =>
     Effect.map((decoded) => decoded.map((row) => new Customer(row))),
   );
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(CustomerSummary));
+const decodeListSummary = Schema.decodeUnknownEffect(CustomerListSummary);
+
+/** How `pageCustomers` orders each sort; the code makes every account unique. */
+const codeKey: SortKey<CustomerSummary> = { sql: "code", type: "text", value: (c) => c.code };
+const customerSortKeys: Record<
+  (typeof customerSorts)[number],
+  ReadonlyArray<SortKey<CustomerSummary>>
+> = {
+  code: [codeKey],
+  name: [{ sql: "name", type: "text", value: (c) => c.name }, codeKey],
+  accountType: [{ sql: "account_type", type: "text", value: (c) => c.accountType }, codeKey],
+  rep: [{ sql: "coalesce(rep_code, '')", type: "text", value: (c) => c.repCode ?? "" }, codeKey],
+  creditStatus: [{ sql: "credit_status", type: "text", value: (c) => c.creditStatus }, codeKey],
+  postcode: [{ sql: "postcode", type: "text", value: (c) => c.postcode }, codeKey],
+  status: [{ sql: "inactive", type: "boolean", value: (c) => c.inactive }, codeKey],
+  // To the millisecond, as the row carries it.
+  createdAt: [
+    {
+      sql: "date_trunc('milliseconds', created_at)",
+      type: "timestamptz",
+      value: (c) => c.createdAt.toISOString(),
+    },
+    codeKey,
+  ],
+};
 const decodeProspects = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -67,6 +97,8 @@ export class CustomerRepo extends Context.Service<
   CustomerRepo,
   {
     readonly list: (input: ListCustomersInput) => Effect.Effect<ReadonlyArray<CustomerSummary>>;
+    readonly page: (input: PageCustomersInput) => Effect.Effect<ListPageOf<CustomerSummary>>;
+    readonly summary: () => Effect.Effect<CustomerListSummary>;
     readonly get: (code: CustomerCode) => Effect.Effect<Customer, CustomerNotFound>;
     readonly create: (
       input: CreateCustomerInput,
@@ -228,6 +260,69 @@ export class CustomerRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
       });
 
+      const page = Effect.fn("CustomerRepo.page")(function* (input: PageCustomersInput) {
+        const where: Array<Statement.Fragment> = [];
+        if (input.search?.trim()) {
+          const pattern = containsPattern(input.search);
+          where.push(
+            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern} OR postcode ILIKE ${pattern})`,
+          );
+        }
+        if (input.accountTypes?.length) {
+          where.push(sql`account_type IN ${sql.in(input.accountTypes)}`);
+        }
+        if (input.repCodes?.length) {
+          where.push(sql`coalesce(rep_code, '') IN ${sql.in(input.repCodes)}`);
+        }
+        if (input.creditStatuses?.length) {
+          where.push(sql`credit_status IN ${sql.in(input.creditStatuses)}`);
+        }
+        if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+        const sort = input.sort ?? { by: "createdAt", desc: true };
+        const paging = keysetPage(sql, customerSortKeys[sort.by], {
+          after: input.after,
+          limit: input.limit,
+          flip: sort.desc,
+        });
+        if (paging.where) where.push(paging.where);
+        const rows = yield* sql`
+          SELECT code, name, account_type AS "accountType", postcode, phone,
+                 rep_code AS "repCode", credit_status AS "creditStatus",
+                 cash_account AS "cashAccount", inactive, created_at AS "createdAt"
+          FROM customers
+          WHERE ${sql.and(where)}
+          ORDER BY ${paging.orderBy}
+          LIMIT ${paging.limit}
+        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        return paging.page(rows);
+      });
+
+      const summary = Effect.fn("CustomerRepo.summary")(function* () {
+        const [row] = yield* sql`
+          WITH months AS (
+            SELECT to_char(date_trunc('month', now()) - make_interval(months => n), 'YYYY-MM')
+                     AS month
+            FROM generate_series(0, 11) AS n
+          )
+          SELECT
+            count(*) FILTER (WHERE NOT inactive AND account_type <> 'prospect')::int AS active,
+            count(*) FILTER (WHERE inactive)::int AS inactive,
+            count(*) FILTER (WHERE NOT inactive AND account_type = 'prospect')::int
+              AS prospects,
+            count(*) FILTER (
+              WHERE NOT inactive AND credit_status IN ('on_stop', 'limit_exceeded', 'refer')
+            )::int AS attention,
+            count(*) FILTER (WHERE NOT inactive AND credit_status = 'on_stop')::int AS "onStop",
+            (SELECT json_agg(json_build_object('month', m.month, 'count', (
+                      SELECT count(*)::int FROM customers n
+                      WHERE to_char(n.created_at, 'YYYY-MM') = m.month
+                    )) ORDER BY m.month)
+             FROM months m) AS "newByMonth"
+          FROM customers
+        `.pipe(Effect.orDie);
+        return yield* decodeListSummary(row).pipe(Effect.orDie);
+      });
+
       const get = Effect.fn("CustomerRepo.get")(function* (code: CustomerCode) {
         const customer = yield* find(code);
         if (!customer) return yield* new CustomerNotFound({ code });
@@ -386,6 +481,8 @@ export class CustomerRepo extends Context.Service<
 
       return CustomerRepo.of({
         list,
+        page,
+        summary,
         get,
         create,
         update,

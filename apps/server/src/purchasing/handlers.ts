@@ -6,7 +6,8 @@ import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { CallOffRepo } from "../sales/CallOffRepo.ts";
 import { OrderEntryLive, SalesOrderLive } from "../sales/handlers.ts";
-import { eachOf, withCosts } from "../stock/redact.ts";
+import { offsetPage } from "../shared/Paging.ts";
+import { eachOf, eachRowOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BackToBackOrders } from "./BackToBackOrders.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
@@ -55,8 +56,12 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
+      pagePurchaseOrders: (input) =>
+        repo.pagePurchaseOrders(input).pipe(withCosts(eachRowOf(blankSummary))),
       listPurchaseOrderLines: (input) =>
         repo.listPurchaseOrderLines(input).pipe(withCosts(eachOf(blankBookLine))),
+      pagePurchaseOrderLines: (input) =>
+        offsetPage(repo.listPurchaseOrderLines, input).pipe(withCosts(eachRowOf(blankBookLine))),
       setPurchaseOrderLineAcknowledged: (input) =>
         repo.setLineAcknowledged(input).pipe(withCosts(blankBookLine)),
       // An expected value is a cost: only staff who can see costs may enter one.

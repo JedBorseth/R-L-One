@@ -58,7 +58,6 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
 import {
@@ -92,13 +91,20 @@ const emptyRows: never[] = [];
 /** A list's page size when it names none and the user has no "Rows per page" preference. */
 const DEFAULT_PAGE_SIZE = 25;
 
+/** A column definition's id, as TanStack Table works it out. */
+const columnId = (column: object): string => {
+  const def = column as { readonly id?: string; readonly accessorKey?: string };
+  return def.id ?? def.accessorKey ?? "";
+};
+
 export function useDataTable<TData extends RowData>({
   data,
-  columns,
+  columns: allColumns,
   pageSize: ownPageSize,
   initialState,
   getRowId,
   urlState = false,
+  server,
 }: {
   readonly data: ReadonlyArray<TData> | undefined;
   readonly columns: DataTableColumns<TData>;
@@ -106,7 +112,25 @@ export function useDataTable<TData extends RowData>({
   readonly initialState?: Partial<TableState<DataTableFeatures>>;
   readonly getRowId?: (row: TData) => string;
   readonly urlState?: boolean;
+  /**
+   * The server searches, filters and sorts the list and sends it a page at a time
+   * (`useInfiniteList`): the table shows every row loaded, in the order they came, and its
+   * search box, faceted filters and sort only say what to ask for (`useServerListQuery`).
+   * `sorts` names the columns the server can sort by; the others can't be sorted.
+   */
+  readonly server?: { readonly sorts: ReadonlyArray<string> };
 }): DataTableInstance<TData> {
+  const sortKey = server?.sorts.join(",");
+  const columns = useMemo(
+    () =>
+      server === undefined
+        ? allColumns
+        : allColumns.map((column) =>
+            server.sorts.includes(columnId(column)) ? column : { ...column, enableSorting: false },
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allColumns, sortKey],
+  );
   const rows = (data ?? emptyRows) as Array<TData>;
   // A list with its own page size keeps it; the others start at the user's "Rows per page"
   // (Setup › Users and roles, OrderlineBOX "Max Search Results").
@@ -140,12 +164,13 @@ export function useDataTable<TData extends RowData>({
     data: rows,
     initialState: initial,
     globalFilterFn: "includesString",
+    ...(server ? { manualFiltering: true, manualSorting: true, manualPagination: true } : {}),
     // Rows arriving after the page was restored from the URL must not send it back to page 1;
     // the sync below goes to page 1 when the search, a filter or the sort changes instead.
     ...(urlState ? { autoResetPageIndex: false } : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });
-  useUrlSync(table, urlState, search, defaults, data !== undefined);
+  useUrlSync(table, urlState, search, defaults, data !== undefined, server !== undefined);
   // The preference can arrive after the table first renders: move to it once, unless the
   // list has a size of its own or the user has picked one.
   const adopted = useRef(false);
@@ -191,12 +216,14 @@ function useUrlSync<TData extends RowData>(
   search: TableSearch,
   defaults: { readonly f: string; readonly sort: string },
   loaded: boolean,
+  /** A server-paged list has no pages to keep: it loads more as the user scrolls. */
+  infinite: boolean,
 ) {
   const navigate = useNavigate();
   const globalFilter = (table.state.globalFilter as string | undefined) ?? "";
   const f = encodeFilters(table.state.columnFilters);
   const sort = encodeSorting(table.state.sorting);
-  const { pageIndex } = table.state.pagination;
+  const pageIndex = infinite ? 0 : table.state.pagination.pageIndex;
   const current: TableSearch = {
     ...(globalFilter ? { q: globalFilter } : {}),
     ...(f !== defaults.f ? { f } : {}),
@@ -207,7 +234,7 @@ function useUrlSync<TData extends RowData>(
     ...(search.q ? { q: search.q } : {}),
     ...(search.f !== undefined && search.f !== defaults.f ? { f: search.f } : {}),
     ...(search.sort !== undefined && search.sort !== defaults.sort ? { sort: search.sort } : {}),
-    ...(search.page !== undefined && search.page > 1 ? { page: search.page } : {}),
+    ...(!infinite && search.page !== undefined && search.page > 1 ? { page: search.page } : {}),
   };
   const tableKey = stateKey(current);
   const urlKey = stateKey(fromUrl);
@@ -271,7 +298,7 @@ function useUrlSync<TData extends RowData>(
   // A page restored from the URL may be past the end once the rows arrive.
   const pageCount = table.getPageCount();
   useEffect(() => {
-    if (enabled && loaded && pageIndex > 0 && pageIndex >= pageCount) {
+    if (enabled && !infinite && loaded && pageIndex > 0 && pageIndex >= pageCount) {
       table.setPageIndex(Math.max(0, pageCount - 1));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -499,7 +526,12 @@ export function DataTableToolbar<TData extends RowData>({
   readonly children?: ReactNode;
 }) {
   const globalFilter = (table.state.globalFilter as string | undefined) ?? "";
-  const facetColumns = table.getAllLeafColumns().filter((c) => c.columnDef.meta?.facet);
+  const server = table.options.manualFiltering === true;
+  // A list the server filters offers only facets with fixed options: the rest would list
+  // only the values of the rows loaded so far.
+  const facetColumns = table
+    .getAllLeafColumns()
+    .filter((c) => c.columnDef.meta?.facet && (!server || c.columnDef.meta.facet.options));
   const filtered = table.state.columnFilters.length > 0 || globalFilter !== "";
 
   return (
@@ -521,6 +553,7 @@ export function DataTableToolbar<TData extends RowData>({
           column={column}
           title={column.columnDef.meta?.label ?? column.id}
           options={column.columnDef.meta?.facet?.options}
+          counted={!server}
         />
       ))}
       {filtered && (
@@ -549,10 +582,13 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
   column,
   title,
   options,
+  counted,
 }: {
   readonly column: Column<DataTableFeatures, TData, TValue>;
   readonly title: string;
   readonly options: ReadonlyArray<FacetOption> | undefined;
+  /** Show how many rows hold each option (not for a list the server filters). */
+  readonly counted: boolean;
 }) {
   const facets = column.getFacetedUniqueValues();
   const selected = new Set((column.getFilterValue() as Array<string> | undefined) ?? []);
@@ -623,7 +659,7 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
             title={title}
             choices={choices}
             selected={selected}
-            counts={facets}
+            counts={counted ? facets : undefined}
             onToggle={toggle}
             onClear={() => column.setFilterValue(undefined)}
           />
@@ -670,31 +706,19 @@ function DataTableViewOptions<TData extends RowData>({
 /* -------------------------------------------------------------------------------------------- */
 
 /**
- * A list the server capped: the RPC returned `at` rows, so there may be more it did not
- * send, and search and filters see only these. `noun` names the rows ("orders"); `order`
- * says which ones came ("newest" by default); `hint` says how to see the rest.
+ * The pager of a list held in the browser. A list the server pages (`useDataTable({ server })`)
+ * takes `DataTableLoadMore` instead.
  */
-export interface DataTableTruncation {
-  readonly at: number;
-  readonly noun: string;
-  readonly order?: "newest" | "first";
-  readonly hint?: string;
-}
-
 export function DataTablePagination<TData extends RowData>({
   table,
-  truncated,
 }: {
   readonly table: DataTableInstance<TData>;
-  /** Say so under the pager when the list holds as many rows as the server sends. */
-  readonly truncated?: DataTableTruncation;
 }) {
   const { pageIndex, pageSize } = table.state.pagination;
   const total = table.getFilteredRowModel().rows.length;
   const from = total === 0 ? 0 : pageIndex * pageSize + 1;
   const to = Math.min(total, (pageIndex + 1) * pageSize);
-  const capped = truncated !== undefined && table.getCoreRowModel().rows.length >= truncated.at;
-  const pager = (
+  return (
     <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm">
       <span className="tabular">
         {from}–{to} of {total.toLocaleString()}
@@ -761,18 +785,6 @@ export function DataTablePagination<TData extends RowData>({
           </Button>
         </div>
       </div>
-    </div>
-  );
-  if (!capped) return pager;
-  const order = truncated.order ?? "newest";
-  return (
-    <div className="space-y-2">
-      {pager}
-      <p className="text-muted-foreground text-xs">
-        Showing the {order} {formatInteger(truncated.at)} {truncated.noun}.{" "}
-        {truncated.hint ??
-          `${order === "newest" ? "Older" : "Later"} ones are not listed or searched.`}
-      </p>
     </div>
   );
 }

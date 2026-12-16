@@ -86,6 +86,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listParts",
+        "pageParts",
         "getPart",
         "createPart",
         "updatePart",
@@ -130,6 +131,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listCustomers",
+        "pageCustomers",
+        "customerListSummary",
         "getCustomer",
         "createCustomer",
         "updateCustomer",
@@ -149,7 +152,8 @@
       "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/data-table.spec.ts"
+        "apps/e2e/tests/data-table.spec.ts",
+        "apps/e2e/tests/list-paging.spec.ts"
       ]
     },
     "SLPm010": {
@@ -157,6 +161,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listCustomers",
+        "pageCustomers",
+        "customerListSummary",
         "getCustomer",
         "createCustomer",
         "updateCustomer",
@@ -717,6 +723,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSpecs",
+        "pageSpecs",
         "getSpec",
         "createSpec",
         "updateSpecVersion",
@@ -792,7 +799,8 @@
       "area": "estimating",
       "plan": "phase-1",
       "rpcs": [
-        "listSpecs"
+        "listSpecs",
+        "pageSpecs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -912,8 +920,11 @@
       "plan": "phase-1",
       "rpcs": [
         "listSalesOrders",
+        "pageSalesOrders",
         "listOrderLines",
+        "pageOrderLines",
         "listParts",
+        "pageParts",
         "getPart",
         "orderBookSummary",
         "dashboardSummary",
@@ -944,7 +955,8 @@
       "area": "sales",
       "plan": "phase-1",
       "rpcs": [
-        "listOrderLines"
+        "listOrderLines",
+        "pageOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/order-lines.tsx",
@@ -961,6 +973,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatches",
+        "pageDespatches",
         "getDespatch",
         "listDespatchHistory"
       ],
@@ -998,6 +1011,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "updateOrderLine",
         "rescheduleDeliveries",
         "listOrderNotes",
@@ -1027,8 +1041,11 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "listDespatches",
-        "listPurchaseOrderLines"
+        "pageDespatches",
+        "listPurchaseOrderLines",
+        "pagePurchaseOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
@@ -1090,7 +1107,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "globalSearch"
       ],
       "screens": [
@@ -1141,6 +1160,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listParts",
+        "pageParts",
         "getPart",
         "listPallets",
         "listStockMovements",
@@ -1166,6 +1186,7 @@
         "updateCrmTask",
         "completeCrmTask",
         "listSpecs",
+        "pageSpecs",
         "logCustomerActivity",
         "setSpecPotentialValue",
         "sendQuote",
@@ -1190,7 +1211,8 @@
       "area": "purchasing",
       "plan": "phase-1",
       "rpcs": [
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "pagePurchaseOrderLines"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/chase.tsx"
@@ -1266,6 +1288,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSpecs",
+        "pageSpecs",
         "setSpecStatus",
         "setSpecQtyBreaks"
       ],
@@ -1493,6 +1516,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSalesOrders",
+        "pageSalesOrders",
         "getSalesOrder",
         "addOrderLine",
         "updateSalesOrder",
@@ -1545,6 +1569,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1561,6 +1586,7 @@
         "cancelPurchaseOrder",
         "enterBackToBackOrder",
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch"
       ],
       "gaps": [],
@@ -1582,10 +1608,12 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch",
         "cancelDespatch",
         "getDespatch",
         "listDespatches",
+        "pageDespatches",
         "getSalesOrder",
         "setDespatchBlind",
         "setDespatchDelivery",
@@ -1621,6 +1649,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDespatch",
         "cancelDespatch",
         "getDespatch",
@@ -1652,6 +1681,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "createDraftDespatch",
         "listDraftDespatches",
         "getDraftDespatch",
@@ -1691,6 +1721,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
+        "pageDespatchableLines",
         "listDeliveryAddresses"
       ],
       "screens": [
@@ -1821,6 +1852,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1863,6 +1895,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1891,6 +1924,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "getPurchaseOrder",
         "createPurchaseOrder",
         "updatePurchaseOrder",
@@ -1926,6 +1960,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -1952,6 +1987,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -1980,6 +2016,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "receiveGoods",
         "listGoodsReceipts",
         "getGoodsReceipt",
@@ -2005,6 +2042,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "setPurchaseOrderLineAcknowledged",
         "setPurchaseOrderLineExpectedValue",
         "listPurchaseInvoices"
@@ -2362,6 +2400,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "outstandingOrdersReport"
       ],
       "screens": [
@@ -2378,7 +2417,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines",
+        "pageOrderLines",
         "listDespatchableLines",
+        "pageDespatchableLines",
         "outstandingOrdersReport"
       ],
       "screens": [
@@ -2405,7 +2446,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "listPurchaseOrders",
+        "pagePurchaseOrders",
         "purchaseOrderReport"
       ],
       "screens": [
@@ -2427,6 +2470,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "purchaseOrderReport"
       ],
       "screens": [
@@ -2975,6 +3019,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines",
+        "pagePurchaseOrderLines",
         "setCollectionStatuses",
         "planCollections",
         "listCollectionTrips"
@@ -3166,6 +3211,7 @@
         "listPallets",
         "listStockMovements",
         "listParts",
+        "pageParts",
         "getPart",
         "allocatePallet",
         "adjustPalletStock"
@@ -3462,7 +3508,8 @@
         "previewSpecArchive",
         "archiveOldSpecs",
         "archiveSpec",
-        "listSpecs"
+        "listSpecs",
+        "pageSpecs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx"

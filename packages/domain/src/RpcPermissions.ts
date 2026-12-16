@@ -74,6 +74,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Customers and CRM
   listCustomers: "sales.view",
+  pageCustomers: "sales.view",
+  customerListSummary: "sales.view",
   getCustomer: "sales.view",
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
@@ -140,6 +142,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Specifications, samples, customer prices
   listSpecs: "estimating.view",
+  pageSpecs: "estimating.view",
   searchSpecsBySize: "estimating.view",
   getSpec: "estimating.view",
   createSpec: "estimating.edit",
@@ -185,6 +188,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Sales orders
   listSalesOrders: "orders.view",
+  pageSalesOrders: "orders.view",
   // Money in the order book summary is zero for staff without `prices.view`.
   orderBookSummary: "orders.view",
   // Its job and order figures are left out for staff without production.view / orders.view.
@@ -193,6 +197,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // `prices.view`.
   morningNumbers: "production.view",
   listOrderLines: "orders.view",
+  pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",
   // Amending a line: quantity and due date are order entry; re-pricing or typing a price
   // also needs `prices.edit`, checked in the handler.
@@ -320,7 +325,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   raiseLineOrder: "purchasing.edit",
   recordOutworkSend: "purchasing.edit",
   listPurchaseOrders: "purchasing.view",
+  pagePurchaseOrders: "purchasing.view",
   listPurchaseOrderLines: "purchasing.view",
+  pagePurchaseOrderLines: "purchasing.view",
   // PO order book entries; an expected value is a cost, so the handler also needs `costs.view`.
   setPurchaseOrderLineAcknowledged: "purchasing.edit",
   setPurchaseOrderLineExpectedValue: "purchasing.edit",
@@ -388,6 +395,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Stock
   listParts: "stock.view",
+  pageParts: "stock.view",
   getPart: "stock.view",
   createPart: "stock.edit",
   updatePart: "stock.edit",
@@ -424,9 +432,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Despatch
   listDespatchableLines: "despatch.view",
+  pageDespatchableLines: "despatch.view",
   createDespatch: "despatch.edit",
   cancelDespatch: "despatch.edit",
   listDespatches: "despatch.view",
+  pageDespatches: "despatch.view",
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",

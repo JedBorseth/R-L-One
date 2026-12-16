@@ -1,4 +1,5 @@
-import type { CustomerCode } from "@rl-one/domain";
+import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
+import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { salesOrdersKey } from "@/rpc/orders";
 import { RlOneClient } from "@/rpc-client";
 
@@ -23,13 +24,26 @@ export const customerKeys = (code: string) => ({
   activities: `customer:${code}:activities`,
 });
 
-/** The server caps a page at 500 rows. */
-export const CUSTOMER_PAGE_LIMIT = 500;
+/** Every account, newest first, loaded page by page (`wholeListAtom`). */
+export const customerListAtom = wholeListAtom(
+  "pageCustomers",
+  {},
+  { reactivityKeys: [customersListKey], rowKey: (c) => c.code },
+);
 
-/** Every account, newest first, up to `CUSTOMER_PAGE_LIMIT`. */
-export const customerListAtom = RlOneClient.query(
-  "listCustomers",
-  { limit: CUSTOMER_PAGE_LIMIT },
+/** How the customer list pages (`useInfiniteList("pageCustomers", …)`). */
+export const customerListPaging = {
+  reactivityKeys: [customersListKey],
+  rowKey: (customer: CustomerSummary) => customer.code,
+};
+
+/** The customer list's first page, for a hover prefetch. */
+export const customerListFirstPage = firstPageAtom("pageCustomers", {}, customerListPaging);
+
+/** The customer list's headline numbers, over every account. */
+export const customerListSummaryAtom = RlOneClient.query(
+  "customerListSummary",
+  {},
   { reactivityKeys: [customersListKey] },
 );
 

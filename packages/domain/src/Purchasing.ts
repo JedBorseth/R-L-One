@@ -8,8 +8,11 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -913,6 +916,59 @@ export const ConfirmedKitPartLine = Schema.Struct({
 });
 export type ConfirmedKitPartLine = typeof ConfirmedKitPartLine.Type;
 
+/** Where a purchase order stands on the list: `part_received` is open with goods in. */
+export const PurchaseOrderListStatus = Schema.Literals([
+  "open",
+  "part_received",
+  "complete",
+  "cancelled",
+]);
+export type PurchaseOrderListStatus = typeof PurchaseOrderListStatus.Type;
+
+/** The columns the purchase order list can be sorted by on the server. */
+export const purchaseOrderSorts = ["poNo", "supplier", "type", "orderDate"] as const;
+
+/**
+ * One page of the purchase order list (`pagePurchaseOrders`), searched, filtered and sorted
+ * on the server. Newest order number first unless `sort` says otherwise.
+ */
+export const PagePurchaseOrdersInput = Schema.Struct({
+  supplierCode: Schema.optionalKey(AccountCode),
+  /** PO number, supplier code or name contains it. */
+  search: Schema.optionalKey(Schema.String),
+  types: Schema.optionalKey(Schema.Array(PurchaseOrderType)),
+  statuses: Schema.optionalKey(Schema.Array(PurchaseOrderListStatus)),
+  /** Only POs with an open or part-received line. */
+  outstandingOnly: Schema.optionalKey(Schema.Boolean),
+  sort: Schema.optionalKey(ListSort(purchaseOrderSorts)),
+  ...PageRequest,
+});
+export type PagePurchaseOrdersInput = typeof PagePurchaseOrdersInput.Type;
+
+const purchaseOrderLineFilters = {
+  supplierCode: Schema.optionalKey(AccountCode),
+  /** Only lines of suppliers this buyer looks after. */
+  buyerCode: Schema.optionalKey(Code),
+  poNo: Schema.optionalKey(PositiveInt),
+  type: Schema.optionalKey(PurchaseOrderType),
+  category: Schema.optionalKey(PurchaseOrderCategory),
+  partId: Schema.optionalKey(RowId),
+  worksOrderNo: Schema.optionalKey(Schema.Int),
+  status: Schema.optionalKey(PurchaseOrderLineStatus),
+  /** Only open and part-received lines. */
+  outstandingOnly: Schema.optionalKey(Schema.Boolean),
+  dueFrom: Schema.optionalKey(IsoDate),
+  dueTo: Schema.optionalKey(IsoDate),
+  orderedFrom: Schema.optionalKey(IsoDate),
+  orderedTo: Schema.optionalKey(IsoDate),
+  /** Only open and part-received lines the supplier has not acknowledged. */
+  unacknowledgedOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only lines with one of these collection statuses (the collection schedule). */
+  collectionStatuses: Schema.optionalKey(Schema.Array(CollectionStatus)),
+  /** Default `due`. */
+  sortBy: Schema.optionalKey(PurchaseOrderLineSort),
+};
+
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrders", {
@@ -930,32 +986,18 @@ export class PurchasingRpcs extends RpcGroup.make(
     },
     success: Schema.Array(PurchaseOrderSummary),
   }),
+  Rpc.make("pagePurchaseOrders", {
+    payload: PagePurchaseOrdersInput,
+    success: ListPage(PurchaseOrderSummary),
+  }),
   Rpc.make("listPurchaseOrderLines", {
-    payload: {
-      supplierCode: Schema.optionalKey(AccountCode),
-      /** Only lines of suppliers this buyer looks after. */
-      buyerCode: Schema.optionalKey(Code),
-      poNo: Schema.optionalKey(PositiveInt),
-      type: Schema.optionalKey(PurchaseOrderType),
-      category: Schema.optionalKey(PurchaseOrderCategory),
-      partId: Schema.optionalKey(RowId),
-      worksOrderNo: Schema.optionalKey(Schema.Int),
-      status: Schema.optionalKey(PurchaseOrderLineStatus),
-      /** Only open and part-received lines. */
-      outstandingOnly: Schema.optionalKey(Schema.Boolean),
-      dueFrom: Schema.optionalKey(IsoDate),
-      dueTo: Schema.optionalKey(IsoDate),
-      orderedFrom: Schema.optionalKey(IsoDate),
-      orderedTo: Schema.optionalKey(IsoDate),
-      /** Only open and part-received lines the supplier has not acknowledged. */
-      unacknowledgedOnly: Schema.optionalKey(Schema.Boolean),
-      /** Only lines with one of these collection statuses (the collection schedule). */
-      collectionStatuses: Schema.optionalKey(Schema.Array(CollectionStatus)),
-      /** Default `due`. */
-      sortBy: Schema.optionalKey(PurchaseOrderLineSort),
-      ...Paging,
-    },
+    payload: { ...purchaseOrderLineFilters, ...Paging },
     success: Schema.Array(PurchaseOrderBookLine),
+  }),
+  /** `listPurchaseOrderLines` a page at a time, with no cap. */
+  Rpc.make("pagePurchaseOrderLines", {
+    payload: { ...purchaseOrderLineFilters, ...PageRequest },
+    success: ListPage(PurchaseOrderBookLine),
   }),
   /** Record or clear the supplier's acknowledgement of a line (order book, `OrderAckn`). */
   Rpc.make("setPurchaseOrderLineAcknowledged", {

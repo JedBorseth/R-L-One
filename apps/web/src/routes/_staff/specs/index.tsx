@@ -1,20 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { SpecSummary } from "@rl-one/domain";
+import { type SpecStatus, type SpecSummary, specSorts } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
@@ -51,8 +51,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { itemNo } from "@/lib/search-params";
-import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
+import { specCataloguePaging, specQuery } from "@/rpc/specs";
 
 interface SpecsSearch extends TableSearch {
   /** The spec open in the quick-look sheet. */
@@ -246,28 +247,46 @@ const columns = columnHelper.columns([
   }),
 ]);
 
+/** The catalogue's columns the server can sort by. */
+const serverSorts: ReadonlyArray<string> = specSorts;
+
 function SpecCatalogue() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const archived = search.archived === true;
   const stocked = search.stocked === true;
-  const result = useAtomValue(specsQuery(archived, stocked));
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  // The blank size is for the approval queue (OrderlineBOX Approve Prices, PCKt015).
+  const startFilters =
+    search.status === "awaiting" ? [{ id: "status", value: ["pending", "unapproved"] }] : [];
+  const query = useServerListQuery({ columnFilters: startFilters });
+  const payload = useMemo((): PagedPayload<"pageSpecs"> => {
+    const { status } = query.filters;
+    return {
+      archived,
+      ...(stocked ? { stockedOnly: true } : {}),
+      ...(query.search ? { search: query.search } : {}),
+      ...(status ? { statuses: status as ReadonlyArray<SpecStatus> } : {}),
+      ...(query.sort && serverSorts.includes(query.sort.by)
+        ? { sort: query.sort as { by: (typeof specSorts)[number]; desc: boolean } }
+        : {}),
+    };
+  }, [archived, stocked, query]);
+  const list = useInfiniteList("pageSpecs", payload, specCataloguePaging);
+  const { result, rows } = list;
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
   const table = useDataTable({
     urlState: true,
+    server: { sorts: serverSorts },
     data: rows,
     columns,
     getRowId: (r) => String(r.specNo),
     initialState: {
-      // The blank size is for the approval queue (OrderlineBOX Approve Prices, PCKt015).
       columnVisibility: { potentialValue: showPrices, blank: search.status === "awaiting" },
-      ...(search.status === "awaiting"
-        ? { columnFilters: [{ id: "status", value: ["pending", "unapproved"] }] }
-        : {}),
+      columnFilters: startFilters,
     },
   });
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
   const openSummary = rows?.find((r) => r.specNo === search.spec);
 
   return (
@@ -327,14 +346,10 @@ function SpecCatalogue() {
                   <EmptyMessage
                     icon={RulerIcon}
                     title={
-                      rows?.length
-                        ? "No items match"
-                        : archived
-                          ? "Nothing archived"
-                          : "No items yet"
+                      filtered ? "No items match" : archived ? "Nothing archived" : "No items yet"
                     }
                     description={
-                      rows?.length
+                      filtered
                         ? "Try another search or clear the filters."
                         : archived
                           ? "Archived items show here."
@@ -343,10 +358,7 @@ function SpecCatalogue() {
                   />
                 }
               />
-              <DataTablePagination
-                table={table}
-                truncated={{ at: SPEC_PAGE_LIMIT, noun: "items" }}
-              />
+              <DataTableLoadMore list={list} noun="items" />
             </>
           ))
           .render()}

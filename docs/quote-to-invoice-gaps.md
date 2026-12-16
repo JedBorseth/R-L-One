@@ -30,6 +30,7 @@ Fixed by these pull requests:
 | #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 | what is on order when a line or job changes | 3.9 for cancelled jobs (board freed, board on order cancelled or kept); 3.7 for back-to-back lines and in one action (amend and cancel change the PO line as confirmed, never one received on or locked); 5.6 for kit assembly |
 | customer returns | 5.10: a return on the BOL restocks (new labelled pallets at the despatched cost) or scraps each line, can reopen the order lines, and raises or links its credit note |
+| paged staff lists | these lists no longer stop at 500 rows: the order book, customers, specs, purchase orders and despatch history page on the server as you scroll, with search, filters and sort on the server; outstanding PO lines, lines ready to ship and the stock screen's part list load every page. The Production list (4.3) already paged on the server. |
 
 Still open:
 
@@ -37,8 +38,6 @@ Still open:
   tax by province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** balances and statements (6.7).
-- **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
-  screen's part list.
 
 The tables below are the findings as they were checked on the day; the status above says which
 are closed.

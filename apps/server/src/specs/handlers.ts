@@ -57,6 +57,12 @@ export const SpecHandlers = SpecRpcs.toLayer(
           const user = yield* CurrentUser;
           return rows.map((row) => redactSpecSummary(user, row));
         }),
+      pageSpecs: (query) =>
+        Effect.gen(function* () {
+          const page = yield* specs.page(query);
+          const user = yield* CurrentUser;
+          return { ...page, rows: page.rows.map((row) => redactSpecSummary(user, row)) };
+        }),
       searchSpecsBySize: (query) =>
         Effect.gen(function* () {
           const rows = yield* specs.searchBySize(query);

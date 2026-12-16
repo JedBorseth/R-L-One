@@ -7,8 +7,11 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -504,6 +507,31 @@ export const ListSalesOrdersInput = Schema.Struct({
 });
 export type ListSalesOrdersInput = typeof ListSalesOrdersInput.Type;
 
+/** The columns the order book can be sorted by on the server. */
+export const salesOrderSorts = ["orderDate", "orderNo", "customer", "customerPo"] as const;
+
+/**
+ * One page of the order book (`pageSalesOrders`): the filters of `listSalesOrders`, plus a
+ * search and the order book's faceted filters, all applied on the server. Newest first unless
+ * `sort` says otherwise.
+ */
+export const PageSalesOrdersInput = Schema.Struct({
+  customerCode: Schema.optionalKey(AccountCode),
+  status: Schema.optionalKey(SalesOrderStatus),
+  fromDate: Schema.optionalKey(IsoDate),
+  toDate: Schema.optionalKey(IsoDate),
+  awaitingAcknowledgement: Schema.optionalKey(Schema.Boolean),
+  /** Order number, customer PO, customer code or name contains it. */
+  search: Schema.optionalKey(Schema.String),
+  /** Any of these statuses. */
+  statuses: Schema.optionalKey(Schema.Array(SalesOrderStatus)),
+  /** Any of these acknowledgement states. */
+  acknowledgements: Schema.optionalKey(Schema.Array(AcknowledgementState)),
+  sort: Schema.optionalKey(ListSort(salesOrderSorts)),
+  ...PageRequest,
+});
+export type PageSalesOrdersInput = typeof PageSalesOrdersInput.Type;
+
 export const ListOrderLinesInput = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   partId: Schema.optionalKey(RowId),
@@ -527,6 +555,9 @@ export const ListOrderLinesInput = Schema.Struct({
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
+
+/** `listOrderLines` a page at a time, with no cap (`pageOrderLines`). */
+export const PageOrderLinesInput = Schema.Struct({ ...ListOrderLinesInput.fields, ...PageRequest });
 
 export const CreateOrderFromSpecInput = Schema.Struct({
   specNo: ItemNo,
@@ -726,9 +757,17 @@ export class SalesOrderRpcs extends RpcGroup.make(
     payload: ListSalesOrdersInput,
     success: Schema.Array(SalesOrderSummary),
   }),
+  Rpc.make("pageSalesOrders", {
+    payload: PageSalesOrdersInput,
+    success: ListPage(SalesOrderSummary),
+  }),
   Rpc.make("listOrderLines", {
     payload: ListOrderLinesInput,
     success: Schema.Array(SalesOrderLine),
+  }),
+  Rpc.make("pageOrderLines", {
+    payload: PageOrderLinesInput,
+    success: ListPage(SalesOrderLine),
   }),
   Rpc.make("getSalesOrder", {
     payload: { orderNo: PositiveInt },
