@@ -737,13 +737,12 @@ quotes, PO lines, stock) download the rows they show as CSV in the browser.
 Files attached to customers, quotes, specs, sales orders, jobs, purchase orders, suppliers and
 despatches ([attachments.md](attachments.md)). A record is named by its kind and the key its
 page address has. Every call is open to signed-in staff; the handlers refuse anyone without the
-kind's permissions (`ATTACHMENT_KIND_ACCESS`) with `Forbidden`.
+kind's permissions (`ATTACHMENT_KIND_ACCESS`) with `Forbidden`. A file's content is not sent
+over RPC: it is streamed over plain HTTP under `/files/attachments`, with the same checks.
 
 | RPC | Purpose |
 | --- | --- |
 | `listAttachments` | A record's files, newest first, without their content. |
-| `uploadAttachment` | Attach a file (base64 in the JSON), at most 10 MB, of a type in `ATTACHMENT_FILE_TYPES`; its extension decides the content type. |
-| `getAttachment` | One file with its content, to open or download. |
 | `updateAttachment` | Rename a file (keeping its type) or change its note. |
 | `deleteAttachment` | Delete a file for good. |
 

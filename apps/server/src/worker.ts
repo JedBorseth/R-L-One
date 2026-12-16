@@ -2,17 +2,23 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
 import { RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Layer from "effect/Layer";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import * as Scope from "effect/Scope";
 import { DatabasePlacement, Hyperdrive } from "../../../infra/database.ts";
+import { Files } from "../../../infra/files.ts";
 import { staticResourceName } from "../../../infra/names.ts";
+import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
+import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
 
 /**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to
- * Postgres through Hyperdrive with `@effect/sql-pg`. It has no public URL;
- * the web app reaches it over a private service binding.
+ * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
+ * in an R2 bucket. It has no public URL; the web app reaches it over a private
+ * service binding. Besides RPC it streams file content (`/files/…`,
+ * `attachments/routes.ts`).
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
@@ -26,6 +32,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   Effect.gen(function* () {
     const hd = yield* Cloudflare.Hyperdrive.Connect(Hyperdrive);
     const SqlLive = SQL.PostgresLayer({ url: hd.connectionString });
+    const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
 
     // Build every handler group, service and the SqlClient once per isolate,
     // not on every request: the returned Effect runs for each request, and an
@@ -42,7 +49,23 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     );
 
     // The RPC server itself stays per request: it forks into the request's
-    // Scope and must not outlive it.
-    return RpcServer.toHttpEffect(RlOneRpcs).pipe(Effect.provideContext(services));
-  }).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding)),
+    // Scope and must not outlive it. File storage is made per request too, as
+    // the bucket binding is read from the running request's environment, and
+    // given both to the server and to the request it handles: handlers run in
+    // a context built from both.
+    return Effect.gen(function* () {
+      const files = FileStorage.r2((yield* bucket.raw) as unknown as R2Bucket);
+      const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
+        Effect.provideService(FileStorage, files),
+      );
+      return Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = new URL(request.url, "http://backend");
+        return isAttachmentRoute(url) ? yield* attachmentRoutes(request, url) : yield* rpc;
+      }).pipe(Effect.provideService(FileStorage, files), Effect.provideContext(services));
+    }).pipe(Effect.provideContext(services));
+  }).pipe(
+    Effect.provide(Cloudflare.Hyperdrive.ConnectBinding),
+    Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
+  ),
 ) {}

@@ -1,15 +1,87 @@
 import { expect, layer } from "@effect/vitest";
-import { ATTACHMENT_MAX_BYTES, AttachmentRpcs } from "@rl-one/domain";
+import {
+  ATTACHMENT_MAX_BYTES,
+  AttachmentJson,
+  AttachmentRpcs,
+  AttachmentUploadErrorJson,
+  attachmentUploadUrl,
+  attachmentUrl,
+  type Role,
+  STAFF_USER_HEADER,
+  type StaffUser,
+  staffUserWithRoles,
+  type UploadAttachmentParams,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { AttachmentHandlers } from "../src/attachments/handlers.ts";
+import { attachmentRoutes } from "../src/attachments/routes.ts";
+import { FileStorage } from "../src/files/FileStorage.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { asRoles, fixtures, testLayer, testUser } from "./support.ts";
 
 /** Files on records (docs/attachments.md): upload, list, download, rename, note, delete. */
 
 const TestLive = testLayer(AttachmentHandlers);
+
+const decodeAttachment = Schema.decodeUnknownSync(AttachmentJson);
+const decodeError = Schema.decodeUnknownSync(AttachmentUploadErrorJson);
+
+/** `testUser` holding only `roles`. */
+const withRoles = (roles: ReadonlyArray<Role>) =>
+  staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, roles);
+
+/** Sends `request` to the file routes as `user` (none: signed out), the way the website does. */
+const send = (request: Request, user: StaffUser | null = testUser) =>
+  Effect.gen(function* () {
+    const headers = new Headers(request.headers);
+    if (user) headers.set(STAFF_USER_HEADER, JSON.stringify(user));
+    const signed = new Request(request, { headers });
+    const response = yield* attachmentRoutes(
+      HttpServerRequest.fromWeb(signed),
+      new URL(signed.url),
+    );
+    return HttpServerResponse.toWeb(response);
+  });
+
+const site = "http://website.test";
+
+/** Uploads `data` as the browser does, failing with the refusal like an RPC would. */
+const upload = (
+  params: UploadAttachmentParams & { readonly data: Uint8Array },
+  user?: StaffUser | null,
+  contentLength = params.data.byteLength,
+) =>
+  Effect.gen(function* () {
+    const { data, ...rest } = params;
+    const response = yield* send(
+      new Request(`${site}${attachmentUploadUrl(rest)}`, {
+        method: "POST",
+        body: data,
+        headers: { "content-length": String(contentLength) },
+      }),
+      user,
+    );
+    const body = yield* Effect.promise(() => response.json());
+    if (response.status === 201) return decodeAttachment(body);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    return yield* Effect.fail(decodeError(body));
+  });
+
+/** Opens file `id`: its bytes and how they are sent; a refusal fails like an RPC would. */
+const open = (id: number, user?: StaffUser | null, options?: { readonly download?: boolean }) =>
+  Effect.gen(function* () {
+    const response = yield* send(new Request(`${site}${attachmentUrl(id, options)}`), user);
+    if (response.status !== 200) {
+      return yield* Effect.fail(decodeError(yield* Effect.promise(() => response.json())));
+    }
+    const data = new Uint8Array(yield* Effect.promise(() => response.arrayBuffer()));
+    return { data, headers: response.headers };
+  });
 
 const pdf = new TextEncoder().encode("%PDF-1.4 ZZ test drawing");
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -46,7 +118,7 @@ layer(TestLive)("attachments", (it) => {
       const code = yield* fixtures.customer();
 
       expect(yield* client.listAttachments({ kind: "customer", key: code })).toEqual([]);
-      const first = yield* client.uploadAttachment({
+      const first = yield* upload({
         kind: "customer",
         // Keys are matched as staff type them, upper case or not.
         key: code.toLowerCase(),
@@ -65,7 +137,7 @@ layer(TestLive)("attachments", (it) => {
         updatedBy: null,
         updatedAt: null,
       });
-      const second = yield* client.uploadAttachment({
+      const second = yield* upload({
         kind: "customer",
         key: code,
         fileName: "logo.PNG",
@@ -78,9 +150,17 @@ layer(TestLive)("attachments", (it) => {
       expect(listed.map((a) => a.id)).toEqual([second.id, first.id]);
       expect(listed[0]).not.toHaveProperty("data");
 
-      const file = yield* client.getAttachment({ id: first.id });
+      // A PDF opens in place, as itself; asked to, or any other type, it is downloaded.
+      const file = yield* open(first.id);
       expect(Array.from(file.data)).toEqual(Array.from(pdf));
-      expect(file.fileName).toBe("Customer PO.pdf");
+      expect(file.headers.get("content-type")).toBe("application/pdf");
+      expect(file.headers.get("content-disposition")).toBe(
+        `inline; filename="Customer PO.pdf"; filename*=UTF-8''Customer%20PO.pdf`,
+      );
+      expect(file.headers.get("x-content-type-options")).toBe("nosniff");
+      const saved = yield* open(first.id, testUser, { download: true });
+      expect(saved.headers.get("content-type")).toBe("application/octet-stream");
+      expect(saved.headers.get("content-disposition")).toMatch(/^attachment; /);
 
       const renamed = yield* client.updateAttachment({
         id: first.id,
@@ -102,9 +182,7 @@ layer(TestLive)("attachments", (it) => {
       yield* client.deleteAttachment({ id: first.id });
       const left = yield* client.listAttachments({ kind: "customer", key: code });
       expect(left.map((a) => a.id)).toEqual([second.id]);
-      expect((yield* client.getAttachment({ id: first.id }).pipe(Effect.flip))._tag).toBe(
-        "NotFound",
-      );
+      expect((yield* open(first.id).pipe(Effect.flip))._tag).toBe("NotFound");
       expect((yield* client.deleteAttachment({ id: first.id }).pipe(Effect.flip))._tag).toBe(
         "NotFound",
       );
@@ -126,7 +204,7 @@ layer(TestLive)("attachments", (it) => {
         { kind: "purchaseOrder", key: String(poNo) },
       ] as const;
       for (const record of records) {
-        yield* client.uploadAttachment({ ...record, fileName: `${record.kind}.dxf`, data: dxf });
+        yield* upload({ ...record, fileName: `${record.kind}.dxf`, data: dxf });
       }
       for (const record of records) {
         const files = yield* client.listAttachments(record);
@@ -151,9 +229,9 @@ layer(TestLive)("attachments", (it) => {
       ] as const) {
         const listed = yield* client.listAttachments(record).pipe(Effect.flip);
         expect(listed._tag).toBe("NotFound");
-        const uploaded = yield* client
-          .uploadAttachment({ ...record, fileName: "x.pdf", data: pdf })
-          .pipe(Effect.flip);
+        const uploaded = yield* upload({ ...record, fileName: "x.pdf", data: pdf }).pipe(
+          Effect.flip,
+        );
         expect(uploaded._tag).toBe("NotFound");
       }
     }),
@@ -163,24 +241,23 @@ layer(TestLive)("attachments", (it) => {
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(AttachmentRpcs);
       const key = yield* fixtures.customer();
-      const upload = (fileName: string, data: Uint8Array) =>
-        client.uploadAttachment({ kind: "customer", key, fileName, data }).pipe(
+      const refused = (fileName: string, data: Uint8Array, contentLength?: number) =>
+        upload({ kind: "customer", key, fileName, data }, testUser, contentLength).pipe(
           Effect.flip,
           Effect.map((e) => e._tag),
         );
-      expect(yield* upload("setup.exe", pdf)).toBe("ValidationFailed");
-      expect(yield* upload("no-extension", pdf)).toBe("ValidationFailed");
-      expect(yield* upload("empty.pdf", new Uint8Array())).toBe("ValidationFailed");
+      expect(yield* refused("setup.exe", pdf)).toBe("ValidationFailed");
+      expect(yield* refused("no-extension", pdf)).toBe("ValidationFailed");
+      expect(yield* refused("empty.pdf", new Uint8Array())).toBe("ValidationFailed");
       // A picture or PDF shows in the browser, so it must really be one.
-      expect(yield* upload("drawing.pdf", png)).toBe("ValidationFailed");
-      expect(yield* upload("photo.jpg", pdf)).toBe("ValidationFailed");
-      const big = new Uint8Array(ATTACHMENT_MAX_BYTES + 1);
-      big.set(pdf);
-      expect(yield* upload("big.pdf", big)).toBe("ValidationFailed");
+      expect(yield* refused("drawing.pdf", png)).toBe("ValidationFailed");
+      expect(yield* refused("photo.jpg", pdf)).toBe("ValidationFailed");
+      // Too big is refused from the length the browser announces, before anything is read.
+      expect(yield* refused("big.pdf", pdf, ATTACHMENT_MAX_BYTES + 1)).toBe("ValidationFailed");
       expect(yield* client.listAttachments({ kind: "customer", key })).toEqual([]);
 
       // Artwork types a browser reports no type for are kept as named.
-      const art = yield* client.uploadAttachment({
+      const art = yield* upload({
         kind: "customer",
         key,
         fileName: "dieline.ARD",
@@ -195,13 +272,13 @@ layer(TestLive)("attachments", (it) => {
       const client = yield* RpcTest.makeClient(AttachmentRpcs);
       const customerCode = yield* fixtures.customer();
       const { specNo } = yield* fixtures.spec(customerCode);
-      const onCustomer = yield* client.uploadAttachment({
+      const onCustomer = yield* upload({
         kind: "customer",
         key: customerCode,
         fileName: "po.pdf",
         data: pdf,
       });
-      const onSpec = yield* client.uploadAttachment({
+      const onSpec = yield* upload({
         kind: "spec",
         key: specNo,
         fileName: "artwork.pdf",
@@ -210,27 +287,38 @@ layer(TestLive)("attachments", (it) => {
 
       // The shop floor reads an item's artwork, but not a customer's paperwork.
       const floor = asRoles(["shopfloor"]);
+      const floorUser = withRoles(["shopfloor"]);
       expect(yield* client.listAttachments({ kind: "spec", key: specNo }).pipe(floor)).toHaveLength(
         1,
       );
-      const file = yield* client.getAttachment({ id: onSpec.id }).pipe(floor);
+      const file = yield* open(onSpec.id, floorUser);
       expect(file.data.byteLength).toBe(pdf.byteLength);
       const refused = yield* client
         .listAttachments({ kind: "customer", key: customerCode })
         .pipe(floor, Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "sales.view" });
-      expect(
-        (yield* client.getAttachment({ id: onCustomer.id }).pipe(floor, Effect.flip))._tag,
-      ).toBe("Forbidden");
+      expect((yield* open(onCustomer.id, floorUser).pipe(Effect.flip))._tag).toBe("Forbidden");
       // ... and changes nothing.
+      const noUpload = yield* upload(
+        { kind: "spec", key: specNo, fileName: "x.pdf", data: pdf },
+        floorUser,
+      ).pipe(Effect.flip);
+      expect(noUpload).toMatchObject({ _tag: "Forbidden", permission: "estimating.edit" });
       for (const call of [
-        client.uploadAttachment({ kind: "spec", key: specNo, fileName: "x.pdf", data: pdf }),
         client.updateAttachment({ id: onSpec.id, note: "ZZ" }),
         client.deleteAttachment({ id: onSpec.id }),
       ]) {
         const error = yield* call.pipe(floor, Effect.flip);
         expect(error).toMatchObject({ _tag: "Forbidden", permission: "estimating.edit" });
       }
+
+      // Signed out, nothing is sent or saved.
+      expect((yield* open(onSpec.id, null).pipe(Effect.flip))._tag).toBe("Unauthorized");
+      const signedOut = yield* upload(
+        { kind: "spec", key: specNo, fileName: "x.pdf", data: pdf },
+        null,
+      ).pipe(Effect.flip);
+      expect(signedOut._tag).toBe("Unauthorized");
 
       // Read-only staff see both and change neither.
       const readonly = asRoles(["readonly"]);
@@ -244,6 +332,70 @@ layer(TestLive)("attachments", (it) => {
       expect(yield* client.listAttachments({ kind: "customer", key: customerCode })).toHaveLength(
         1,
       );
+    }),
+  );
+
+  it.effect("keeps content in storage, and deletes it from there 30 days after the row", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(AttachmentRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const storage = yield* FileStorage;
+      const key = yield* fixtures.customer();
+      const file = yield* upload({ kind: "customer", key, fileName: "po.pdf", data: pdf });
+      const [row] = yield* sql<{ storageKey: string | null; inRow: boolean }>`
+        SELECT storage_key AS "storageKey", content IS NOT NULL AS "inRow"
+        FROM attachments WHERE id = ${file.id}
+      `;
+      expect(row).toMatchObject({
+        inRow: false,
+        storageKey: expect.stringMatching(/^attachments\//),
+      });
+      const storageKey = row!.storageKey!;
+      expect(yield* storage.get(storageKey)).toMatchObject({ size: pdf.byteLength });
+
+      // Deleting the file queues its content; it stays in storage for now.
+      yield* client.deleteAttachment({ id: file.id });
+      const queued = yield* sql<{ days: number }>`
+        SELECT round(extract(epoch FROM purge_after - now()) / 86400)::int AS days
+        FROM file_purges WHERE storage_key = ${storageKey}
+      `;
+      expect(queued).toEqual([{ days: 30 }]);
+      expect(yield* storage.get(storageKey)).toBeDefined();
+
+      // Once due, the next upload or delete deletes it.
+      yield* sql`
+        UPDATE file_purges SET purge_after = now() - interval '1 minute'
+        WHERE storage_key = ${storageKey}
+      `;
+      const next = yield* upload({ kind: "customer", key, fileName: "next.pdf", data: pdf });
+      expect(yield* storage.get(storageKey)).toBeUndefined();
+      expect(yield* sql`SELECT 1 FROM file_purges WHERE storage_key = ${storageKey}`).toHaveLength(
+        0,
+      );
+
+      // A deleted record takes its files with it, and their content is queued too.
+      const [nextRow] = yield* sql<{ storageKey: string }>`
+        SELECT storage_key AS "storageKey" FROM attachments WHERE id = ${next.id}
+      `;
+      yield* sql`DELETE FROM attachments WHERE customer_code = ${key}`;
+      expect(
+        yield* sql`SELECT 1 FROM file_purges WHERE storage_key = ${nextRow!.storageKey}`,
+      ).toHaveLength(1);
+    }),
+  );
+
+  it.effect("still opens a file kept in its row, from before storage", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const key = yield* fixtures.customer();
+      const [row] = yield* sql<{ id: number }>`
+        INSERT INTO attachments (customer_code, file_name, content_type, size_bytes, content)
+        VALUES (${key}, 'old.pdf', 'application/pdf', ${pdf.byteLength}, ${pdf})
+        RETURNING id
+      `;
+      const file = yield* open(row!.id);
+      expect(Array.from(file.data)).toEqual(Array.from(pdf));
+      expect(file.headers.get("content-length")).toBe(String(pdf.byteLength));
     }),
   );
 });

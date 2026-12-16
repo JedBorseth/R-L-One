@@ -1,15 +1,16 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication, Forbidden } from "./Auth.ts";
+import { Authentication, Forbidden, Unauthorized } from "./Auth.ts";
 import { NotFound, RowId, ValidationFailed } from "./Common.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
  * Files attached to records (docs/attachments.md): artwork, drawings, customer POs, photos and
  * PDFs that staff upload against a customer, quote, spec, sales order, job, purchase order,
- * supplier or despatch. The file is kept in Postgres, so it is capped at
- * `ATTACHMENT_MAX_BYTES` and must be one of `ATTACHMENT_FILE_TYPES`.
+ * supplier or despatch. The file is kept in object storage, capped at `ATTACHMENT_MAX_BYTES`,
+ * and must be one of `ATTACHMENT_FILE_TYPES`. Its content travels over plain HTTP
+ * (`attachmentUploadUrl`, `attachmentUrl`), streamed rather than inside an RPC.
  */
 
 /** The kinds of record a file can be attached to. */
@@ -66,8 +67,11 @@ export const canEditAttachments = (
   can: (permission: Permission) => boolean,
 ): boolean => canViewAttachments(kind, can) && can(ATTACHMENT_KIND_ACCESS[kind].edit);
 
-/** The largest file, in bytes (10 MB): docs/attachments.md says why. */
-export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * The largest file, in bytes (90 MB): under the 100 MB a request to a Worker may carry
+ * (docs/attachments.md).
+ */
+export const ATTACHMENT_MAX_BYTES = 90 * 1024 * 1024;
 
 /** How the browser may show a file in place: a PDF, a picture, or not at all (download it). */
 export type AttachmentPreview = "pdf" | "image" | null;
@@ -173,22 +177,54 @@ export const Attachment = Schema.Struct({
 });
 export type Attachment = typeof Attachment.Type;
 
-/** A file with its content, to open or download. */
-export const AttachmentFile = Schema.Struct({
-  ...Attachment.fields,
-  data: Schema.Uint8ArrayFromBase64,
-});
-export type AttachmentFile = typeof AttachmentFile.Type;
+/**
+ * Where a file's content is read and written. The website forwards these paths to the
+ * backend with the signed-in user, as it does `/rpc`.
+ */
+export const ATTACHMENT_FILES_PATH = "/files/attachments";
 
-export const UploadAttachmentPayload = Schema.Struct({
+/**
+ * Uploading a file: a POST of the raw bytes (no form encoding) to `attachmentUploadUrl`, with
+ * its `Content-Length`. The answer is the saved `Attachment` as JSON, or an
+ * `AttachmentUploadError` as JSON with a 4xx status.
+ */
+export const UploadAttachmentParams = Schema.Struct({
   ...AttachmentRecord,
   /** Its extension must be one of `ATTACHMENT_FILE_TYPES`; it decides the content type. */
   fileName: FileName,
   note: Schema.optionalKey(Note),
-  /** The file's bytes (base64 on the wire), at most `ATTACHMENT_MAX_BYTES`. */
-  data: Schema.Uint8ArrayFromBase64,
 });
-export type UploadAttachmentPayload = typeof UploadAttachmentPayload.Type;
+export type UploadAttachmentParams = typeof UploadAttachmentParams.Type;
+
+/** Why an upload was refused. */
+export const AttachmentUploadError = Schema.Union([
+  NotFound,
+  ValidationFailed,
+  Forbidden,
+  Unauthorized,
+]);
+export type AttachmentUploadError = typeof AttachmentUploadError.Type;
+
+/** An `Attachment` and an `AttachmentUploadError` as JSON, for the file routes' answers. */
+export const AttachmentJson = Schema.toCodecJson(Attachment);
+export const AttachmentUploadErrorJson = Schema.toCodecJson(AttachmentUploadError);
+
+/** The address to POST a new file's bytes to. */
+export const attachmentUploadUrl = (params: UploadAttachmentParams): string => {
+  const query = Object.entries(params)
+    .filter(([, value]) => value !== undefined)
+    .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+    .join("&");
+  return `${ATTACHMENT_FILES_PATH}?${query}`;
+};
+
+/**
+ * The address of file `id`'s content. PDFs and pictures that open in place are served as
+ * themselves; with `download`, and for every other type, the browser saves the file under its
+ * name.
+ */
+export const attachmentUrl = (id: number, options?: { readonly download?: boolean }): string =>
+  `${ATTACHMENT_FILES_PATH}/${id}${options?.download ? "?download" : ""}`;
 
 export const UpdateAttachmentPayload = Schema.Struct({
   id: RowId,
@@ -199,7 +235,7 @@ export const UpdateAttachmentPayload = Schema.Struct({
 export type UpdateAttachmentPayload = typeof UpdateAttachmentPayload.Type;
 
 /**
- * Files on records. Every call is open to any signed-in member of staff in RPC_PERMISSIONS;
+ * Files on records; uploads and downloads go over `ATTACHMENT_FILES_PATH`. Every call is open to any signed-in member of staff in RPC_PERMISSIONS;
  * the handlers then refuse (`Forbidden`) anyone without the record kind's permissions
  * (`ATTACHMENT_KIND_ACCESS`).
  */
@@ -208,17 +244,6 @@ export class AttachmentRpcs extends RpcGroup.make(
   Rpc.make("listAttachments", {
     payload: AttachmentRecord,
     success: Schema.Array(Attachment),
-    error: Schema.Union([NotFound, Forbidden]),
-  }),
-  Rpc.make("uploadAttachment", {
-    payload: UploadAttachmentPayload,
-    success: Attachment,
-    error: Schema.Union([NotFound, ValidationFailed, Forbidden]),
-  }),
-  /** The file with its content. */
-  Rpc.make("getAttachment", {
-    payload: { id: RowId },
-    success: AttachmentFile,
     error: Schema.Union([NotFound, Forbidden]),
   }),
   /** Rename the file or change its note. */

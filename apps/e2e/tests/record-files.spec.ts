@@ -81,7 +81,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
 
   // Download saves the file as uploaded.
   const downloading = page.waitForEvent("download");
-  await panel.getByRole("button", { name: "Download dieline.pdf" }).click();
+  await panel.getByRole("link", { name: "Download dieline.pdf" }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("dieline.pdf");
   expect(await readFile(await download.path())).toEqual(pdf);
@@ -109,4 +109,32 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(
     page.getByRole("list", { name: "Files" }).getByRole("listitem").filter({ hasText: "die.dxf" }),
   ).toBeVisible({ timeout: 30_000 });
+});
+
+test("keeps a file bigger than a database row could hold", async ({ page, request }) => {
+  const code = testCode("F");
+  await rpc(request, "createSupplier", { code, name: "ZZ Big Files Supplier" });
+  await page.goto(`/suppliers/${code}`);
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Files", exact: true }),
+  });
+  await expect(panel.getByText("No files yet")).toBeVisible({ timeout: 30_000 });
+
+  // 12 MB: over the 10 MB a file could be when it was kept in Postgres.
+  const big = Buffer.alloc(12 * 1024 * 1024, 0x20);
+  pdf.copy(big);
+  await panel.getByLabel("Files to upload").setInputFiles({
+    name: "print-ready.pdf",
+    mimeType: "application/pdf",
+    buffer: big,
+  });
+  await expect(page.getByText("File uploaded")).toBeVisible({ timeout: 60_000 });
+  const files = panel.getByRole("list", { name: "Files" });
+  await expect(files.getByRole("listitem")).toContainText("12.0 MB");
+
+  const downloading = page.waitForEvent("download");
+  await panel.getByRole("link", { name: "Download print-ready.pdf" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("print-ready.pdf");
+  expect((await readFile(await download.path())).equals(big)).toBe(true);
 });

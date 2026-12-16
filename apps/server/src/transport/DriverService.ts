@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { forgetOnError, keepBytes } from "../files/FileStorage.ts";
 import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
@@ -201,16 +202,19 @@ export class DriverService extends Context.Service<
                 WHERE despatch_no = ${input.despatchNo}
               `.pipe(Effect.flatMap(decodeProofNames), Effect.orDie);
               if (!proof || proof.fileName === receiptName(input.despatchNo)) {
+                const kept = yield* keepBytes("proofs", input.receipt);
                 yield* sql`
                   INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes,
-                                               content, uploaded_by)
+                                               content, storage_key, uploaded_by)
                   VALUES (${input.despatchNo}, ${receiptName(input.despatchNo)}, 'image/jpeg',
-                          ${input.receipt.length}, ${input.receipt}, ${user.id})
+                          ${input.receipt.length}, ${kept.content}, ${kept.storage_key},
+                          ${user.id})
                   ON CONFLICT (despatch_no) DO UPDATE SET
                     file_name = excluded.file_name, content_type = excluded.content_type,
                     size_bytes = excluded.size_bytes, content = excluded.content,
+                    storage_key = excluded.storage_key,
                     uploaded_by = excluded.uploaded_by, uploaded_at = now()
-                `.pipe(Effect.orDie);
+                `.pipe(Effect.orDie, forgetOnError(kept));
               }
 
               // The first delivery puts a trip on the road; the last brings it home.

@@ -14,11 +14,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { forgetOnError, keepBytes, purgeDueFiles, readBytes } from "../files/FileStorage.ts";
 import { actorId } from "../shared/Actor.ts";
 
 const decodeProofs = Schema.decodeUnknownEffect(Schema.Array(ProofOfDelivery));
 const decodeFiles = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...ProofOfDelivery.fields, data: Schema.Uint8Array })),
+  Schema.Array(
+    Schema.Struct({
+      ...ProofOfDelivery.fields,
+      storageKey: Schema.NullOr(Schema.String),
+      content: Schema.NullOr(Schema.Uint8Array),
+    }),
+  ),
 );
 const decodeStatus = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ status: Schema.String })),
@@ -52,8 +59,9 @@ const PROOF_COLUMNS = `
 
 /**
  * Signed proof of delivery (go-live questionnaire D6): one scan or photo per despatch note,
- * uploaded after delivery and replaced by a later upload. The file lives in Postgres, capped
- * at `PROOF_MAX_BYTES`; only `get` reads its content.
+ * uploaded after delivery and replaced by a later upload. The file goes to `FileStorage` (the
+ * R2 bucket; in the row without one), capped at `PROOF_MAX_BYTES`; only `get` reads its
+ * content.
  */
 export class ProofOfDeliveryStore extends Context.Service<
   ProofOfDeliveryStore,
@@ -107,30 +115,37 @@ export class ProofOfDeliveryStore extends Context.Service<
           });
         }
         const uploadedBy = yield* actorId;
+        const kept = yield* keepBytes("proofs", input.data);
+        // A replaced proof's old file is queued for deletion by the table's trigger.
         yield* sql`
           INSERT INTO despatch_proofs (despatch_no, file_name, content_type, size_bytes, content,
-                                       uploaded_by)
+                                       storage_key, uploaded_by)
           VALUES (${input.despatchNo}, ${input.fileName.trim() || "proof-of-delivery"},
-                  ${input.contentType}, ${size}, ${input.data}, ${uploadedBy})
+                  ${input.contentType}, ${size}, ${kept.content}, ${kept.storage_key},
+                  ${uploadedBy})
           ON CONFLICT (despatch_no) DO UPDATE
           SET file_name = excluded.file_name, content_type = excluded.content_type,
               size_bytes = excluded.size_bytes, content = excluded.content,
+              storage_key = excluded.storage_key,
               uploaded_by = excluded.uploaded_by, uploaded_at = now()
-        `.pipe(Effect.orDie);
+        `.pipe(Effect.orDie, forgetOnError(kept));
+        yield* purgeDueFiles(sql);
         const [proof] = yield* read(input.despatchNo);
         return proof!;
       });
 
       const get = Effect.fn("ProofOfDeliveryStore.get")(function* (despatchNo: number) {
         const [file] = yield* sql`
-          SELECT ${sql.literal(PROOF_COLUMNS)}, p.content AS data
+          SELECT ${sql.literal(PROOF_COLUMNS)}, p.storage_key AS "storageKey", p.content
           FROM despatch_proofs p LEFT JOIN auth_user u ON u.id = p.uploaded_by
           WHERE p.despatch_no = ${despatchNo}
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
-        if (!file) {
+        const data = file ? yield* readBytes(file) : undefined;
+        if (!file || !data) {
           return yield* new NotFound({ entity: "ProofOfDelivery", key: String(despatchNo) });
         }
-        return file;
+        const { storageKey: _, content: __, ...proof } = file;
+        return { ...proof, data };
       });
 
       return ProofOfDeliveryStore.of({ upload, get });
