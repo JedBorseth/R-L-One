@@ -1,6 +1,7 @@
 export * from "./Access.ts";
 export * from "./Attachment.ts";
 export * from "./Auth.ts";
+export * from "./BoardDecision.ts";
 export * from "./BoardGrades.ts";
 export * from "./BoardOrder.ts";
 export * from "./CallOff.ts";

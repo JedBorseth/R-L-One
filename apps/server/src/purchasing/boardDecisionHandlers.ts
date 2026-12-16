@@ -1,0 +1,79 @@
+import {
+  BOARD_DECISION_OFFICE,
+  BoardDecision,
+  BoardDecisionOptions,
+  BoardDecisionRpcs,
+  BoardProposal,
+  BoardStockOption,
+  BoardSupplierOption,
+  CurrentUser,
+  canSendForBoardDecision,
+  Forbidden,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { eachOf, withCosts } from "../stock/redact.ts";
+import { StockRepo } from "../stock/StockRepo.ts";
+import { BoardDecisions } from "./BoardDecisions.ts";
+import { BoardPurchasing } from "./BoardPurchasing.ts";
+import { PurchasingRepo } from "./PurchasingRepo.ts";
+import { blankOrder } from "./redact.ts";
+
+/** An order decision's price is a cost. */
+const blankDecision = (d: BoardDecision) => new BoardDecision({ ...d, pricePerMsf: null });
+
+/** Supplier prices and stock costs are costs; so are the hints that quote money. */
+const blankProposal = (p: BoardProposal) =>
+  new BoardProposal({
+    ...p,
+    pricePerMsf: null,
+    value: null,
+    suppliers: p.suppliers.map(
+      (s) => new BoardSupplierOption({ ...s, bands: [], pricePerMsf: null, value: null }),
+    ),
+    stockSheets: p.stockSheets.map((s) => new BoardStockOption({ ...s, unitCost: 0 })),
+    hints: p.hints.filter((h) => h.kind === "tolerance"),
+  });
+
+const blankOptions = (o: BoardDecisionOptions) =>
+  new BoardDecisionOptions({
+    ...o,
+    decision: blankDecision(o.decision),
+    proposal: o.proposal === null ? null : blankProposal(o.proposal),
+  });
+
+/** Sending, sending again and cancelling are the office's (`BOARD_DECISION_OFFICE`). */
+const office = Effect.gen(function* () {
+  const user = yield* CurrentUser;
+  if (!canSendForBoardDecision(user.permissions)) {
+    return yield* new Forbidden({ permission: BOARD_DECISION_OFFICE.join(" or ") });
+  }
+});
+
+export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
+  Effect.gen(function* () {
+    const decisions = yield* BoardDecisions;
+    return {
+      listBoardDecisions: (input) => decisions.list(input).pipe(withCosts(eachOf(blankDecision))),
+      sendForBoardDecision: (input) =>
+        office.pipe(Effect.andThen(decisions.send(input)), withCosts(blankDecision)),
+      getBoardDecisionOptions: ({ id }) => decisions.options(id).pipe(withCosts(blankOptions)),
+      decideBoardSourcing: (input) => decisions.decide(input).pipe(withCosts(blankDecision)),
+      returnBoardDecision: (input) => decisions.sendBack(input).pipe(withCosts(blankDecision)),
+      processBoardDecision: ({ id }) =>
+        decisions.process(id).pipe(
+          withCosts((r) => ({
+            decision: blankDecision(r.decision),
+            purchaseOrder: r.purchaseOrder === null ? null : blankOrder(r.purchaseOrder),
+          })),
+        ),
+      cancelBoardDecision: (input) =>
+        office.pipe(Effect.andThen(decisions.cancel(input)), withCosts(blankDecision)),
+    };
+  }),
+).pipe(
+  Layer.provide(BoardDecisions.layer),
+  Layer.provide(
+    BoardPurchasing.layer.pipe(Layer.provide(PurchasingRepo.layer), Layer.provide(StockRepo.layer)),
+  ),
+);

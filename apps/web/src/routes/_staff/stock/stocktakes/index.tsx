@@ -97,6 +97,7 @@ function StocktakesPage() {
               rows={rows}
               columns={columnsFor(can("costs.view"))}
               rowKey={(s) => s.id}
+              linkRows
               empty="No stocktakes yet. Start one to freeze a count list."
             />
           )}

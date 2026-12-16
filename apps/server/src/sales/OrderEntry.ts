@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
@@ -119,6 +120,7 @@ export class OrderEntry extends Context.Service<
       const callOffs = yield* CallOffRepo;
       const prices = yield* OrderPricing;
       const board = yield* BoardPurchasing;
+      const decisions = yield* BoardDecisions;
       const queues = yield* QueueRepo;
       const boughtIn = yield* BoughtInPurchasing;
 
@@ -333,6 +335,7 @@ export class OrderEntry extends Context.Service<
             price: _,
             boardRequiredOn: _boardOn,
             orderBoard: _orderBoard,
+            sendForBoardDecision: _sendForDecision,
             buy: _buy,
             ...rest
           } = line;
@@ -383,7 +386,8 @@ export class OrderEntry extends Context.Service<
        * What the lines ask to be bought with the order, inside its transaction: each job's
        * board required date, the jobs' board PO (OrderlineBOX's Create Order board section, one
        * PO per supplier as Board to order raises them) and bought-in lines' supplier POs
-       * (PCKt001ebp). The caller checks `purchasing.edit`.
+       * (PCKt001ebp), and the jobs sent for a board decision. The caller checks
+       * `purchasing.edit` for what is bought.
        */
       const purchase = Effect.fn("OrderEntry.purchase")(function* (
         lines: ReadonlyArray<NewOrderLineInput>,
@@ -403,6 +407,30 @@ export class OrderEntry extends Context.Service<
           yield* sql`
             UPDATE works_orders SET board_required_on = ${on}::date WHERE wo_no = ${woNo}
           `.pipe(Effect.orDie);
+        }
+
+        // Jobs sent to whoever decides where their board comes from, instead of ordered now.
+        for (const [index, line] of lines.entries()) {
+          if (!line.sendForBoardDecision) continue;
+          if (line.orderBoard) {
+            return yield* refuse(
+              index + 1,
+              "ValidationFailed",
+              "Order the board now or send it for a board decision, not both",
+            );
+          }
+          const woNo = jobOf.get(lineIds[index]!);
+          // Sales only, bought in, on stock board or a kit: no board to decide on.
+          if (woNo === undefined || (yield* board.forDecision(woNo)) === null) continue;
+          yield* decisions.send({ woNo }).pipe(
+            Effect.catchTags({
+              NotFound: (e) =>
+                Effect.fail(
+                  refuse(index + 1, "InvalidState", `${e.entity} ${e.key} was not found`),
+                ),
+              InvalidState: (e) => Effect.fail(refuse(index + 1, "InvalidState", e.message)),
+            }),
+          );
         }
 
         const boardJobs = lines.flatMap((line, index) => {

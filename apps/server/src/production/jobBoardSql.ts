@@ -6,6 +6,7 @@ import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
 /**
  * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
  * its part `p` and spec version `v` (`WORKS_ORDER_JOINS`). Null when the spec names no board.
+ * A board decision's stock sheet counts as the job's stock sheet.
  * Shared by the Production Plan, the machine schedule and the machines' tablets, so all three
  * agree with each other and with the board status (`boardSql.ts`).
  */
@@ -25,7 +26,7 @@ const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
 export const JOB_BOARD_JSON = `(
   SELECT json_build_object(
     'state', ${boardState("CURRENT_DATE")},
-    'source', CASE WHEN v.stock_board_part_id IS NOT NULL THEN 'stock' ELSE 'mill' END,
+    'source', CASE WHEN jsb.part_id IS NOT NULL THEN 'stock' ELSE 'mill' END,
     'grade', coalesce(jbm.grade, jmm.grade, ''),
     'fluteCode', coalesce(jbm.flute_code, jmm.flute_code),
     'partNo', jbp.part_no,
@@ -33,13 +34,25 @@ export const JOB_BOARD_JSON = `(
     'supplierName', coalesce(jpo.supplier_name, jsu.name),
     'poNo', jpo.po_no,
     'dueOn', CASE WHEN b.on_order > 0 THEN b.due_on::text END,
-    'sheetsRequired', jr.sheets,
+    'sheetsRequired', coalesce(jsb.sheets, jr.sheets),
     'onOrderQty', b.on_order, 'heldQty', b.held, 'issuedQty', b.issued,
     'stockQty', jfs.qty,
     'locations', coalesce(CASE WHEN b.held > 0 THEN jhl.locs ELSE jfs.locs END, '{}'),
-    'inStock', NOT ${NEEDS_BOARD} OR b.issued > 0 OR b.held + jfs.qty >= greatest(jr.sheets, 1))
+    'inStock', NOT ${NEEDS_BOARD} OR b.issued > 0
+               OR b.held + jfs.qty >= greatest(coalesce(jsb.sheets, jr.sheets), 1))
   FROM (SELECT ${SHEETS_REQUIRED} AS sheets) jr
-  LEFT JOIN parts jbp ON jbp.id = v.stock_board_part_id
+  -- The item's stock sheet, else one a board decision chose (with its sheets).
+  CROSS JOIN LATERAL (
+    SELECT coalesce(v.stock_board_part_id, jbd.stock_part_id) AS part_id,
+           CASE WHEN v.stock_board_part_id IS NULL THEN jbd.sheets END AS sheets
+    FROM (SELECT NULL) one
+    LEFT JOIN LATERAL (
+      SELECT bdd.stock_part_id, bdd.sheets FROM board_decisions bdd
+      WHERE bdd.wo_no = w.wo_no AND bdd.choice = 'stock'
+        AND bdd.status IN ('decided', 'processed')
+      ORDER BY bdd.id DESC LIMIT 1) jbd ON true
+  ) jsb
+  LEFT JOIN parts jbp ON jbp.id = jsb.part_id
   LEFT JOIN materials jbm ON jbm.id = jbp.material_id
   LEFT JOIN supplier_materials jsm ON jsm.id = v.supplier_material_id
   LEFT JOIN materials jmm ON jmm.id = jsm.material_id
@@ -57,7 +70,7 @@ export const JOB_BOARD_JSON = `(
     SELECT coalesce(sum(g.q), 0)::float8 AS qty,
            array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
     FROM (SELECT fp.location_code AS loc, sum(fp.quantity) AS q FROM pallets fp
-          WHERE fp.part_id = v.stock_board_part_id AND fp.works_order_no IS NULL
+          WHERE fp.part_id = jsb.part_id AND fp.works_order_no IS NULL
             AND fp.quantity > 0
           GROUP BY fp.location_code) g
   ) jfs

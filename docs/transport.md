@@ -346,7 +346,7 @@ Code: `packages/domain/src/CollectionTrip.ts` (contract),
 `apps/server/src/transport/CollectionTripService.ts`,
 `apps/web/src/routes/_staff/trips/collections/`, `apps/web/src/components/trips/collection-trip.tsx`,
 migrations `20270101080000_collection_trips.sql` and
-`20270104200000_collection_trip_quantities.sql`.
+`20270104300000_collection_trip_quantities.sql`.
 
 ## Decisions still open
 

@@ -110,6 +110,7 @@ function CustomerRequestsPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(r) => r.id}
+                linkRows
                 limit={LIMIT}
                 empty="No requests match."
               />

@@ -35,6 +35,7 @@ import {
   SECOND_SHEET_CHOP,
   SECOND_SHEET_DECKLE,
 } from "../production/pieces.ts";
+import { DECIDED_STOCK_PART } from "../queues/boardSql.ts";
 import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -286,6 +287,11 @@ export class BoardPurchasing extends Context.Service<
     readonly proposals: (range?: DueRange) => Effect.Effect<ReadonlyArray<BoardProposal>>;
     /** The proposals for the given jobs: none for a job that is not short of mill board. */
     readonly forJobs: (woNos: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    /**
+     * The proposal for an open job on mill board even when its board is covered (then for 0
+     * sheets), for a board decision; null for a job on no mill board.
+     */
+    readonly forDecision: (woNo: number) => Effect.Effect<BoardProposal | null>;
     /** Open jobs on mill board whose spec names no board, so none can be proposed. */
     readonly withoutBoard: (range?: DueRange) => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
     readonly raise: (
@@ -345,10 +351,15 @@ export class BoardPurchasing extends Context.Service<
       const andDueIn = (range: DueRange | undefined) =>
         dueIn(range).length === 0 ? sql`` : sql`AND ${sql.and(dueIn(range))}`;
 
-      /** Proposals for open jobs short of board, or for the given jobs only. */
+      /**
+       * Proposals for open jobs short of board, or for the given jobs only. A job a board
+       * decision put on stock sheets is not short of mill board. `includeCovered` proposes for
+       * the given jobs whatever covers their board, and whatever was decided.
+       */
       const build = Effect.fn("BoardPurchasing.build")(function* (
         woNos?: ReadonlyArray<number>,
         range?: DueRange,
+        includeCovered = false,
       ) {
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -394,6 +405,7 @@ export class BoardPurchasing extends Context.Service<
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
             ${andDueIn(range)}
             AND ${notBoughtWhole}
+            ${includeCovered ? sql`` : sql`AND ${sql.literal(DECIDED_STOCK_PART)} IS NULL`}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
@@ -454,11 +466,15 @@ export class BoardPurchasing extends Context.Service<
                 (s) =>
                   s.materialId === job.materialId && s.supplierCode === job.preferredSupplierCode,
               )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
-            if (covered > 0 && !isShortBeyondTolerance(neededSheets, covered, tolerancePct)) {
+            if (
+              !includeCovered &&
+              covered > 0 &&
+              !isShortBeyondTolerance(neededSheets, covered, tolerancePct)
+            ) {
               return [];
             }
             const sheets = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
-            if (sheets <= 0) return [];
+            if (sheets <= 0 && !includeCovered) return [];
             // Hints about stock sheets cover what is still short, not the whole job.
             const shortQuantity = Math.min(blanks, sheets * numberUp);
             const hasBlank = c.blankWidth16ths > 0 && c.blankLength16ths > 0;
@@ -769,7 +785,13 @@ export class BoardPurchasing extends Context.Service<
         return woNos.length === 0 ? [] : yield* build(woNos);
       });
 
-      return BoardPurchasing.of({ proposals, forJobs, withoutBoard, raise });
+      const forDecision = Effect.fn("BoardPurchasing.forDecision")(function* (woNo: number) {
+        // The decision is the job's: its first component's sheet.
+        const proposals = yield* build([woNo], undefined, true);
+        return proposals.find((p) => p.component === 1) ?? proposals[0] ?? null;
+      });
+
+      return BoardPurchasing.of({ proposals, forJobs, forDecision, withoutBoard, raise });
     }),
   );
 }

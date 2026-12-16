@@ -135,6 +135,23 @@ export function EditPricesButton({ price }: { readonly price: CustomerPrice }) {
   );
 }
 
+/** The same Edit prices dialog, opened by its owner: from a click on the price's row. */
+export function EditPricesDialog({
+  price,
+  onClose,
+}: {
+  readonly price: CustomerPrice | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={price !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+        {price && <EditPricesFormBody price={price} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * The price list form. With `deliverTo`, `price` is the default list to start from and the
  * form saves a deliver-to list for an address: the one given, or one picked here.

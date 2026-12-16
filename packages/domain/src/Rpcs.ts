@@ -1,5 +1,6 @@
 import { AccessRpcs } from "./Access.ts";
 import { AttachmentRpcs } from "./Attachment.ts";
+import { BoardDecisionRpcs } from "./BoardDecision.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
@@ -105,4 +106,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   FinanceRpcs,
   SupplierRequestRpcs,
   AttachmentRpcs,
+  BoardDecisionRpcs,
 );

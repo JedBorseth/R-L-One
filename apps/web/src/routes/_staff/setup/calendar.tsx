@@ -146,6 +146,7 @@ function CalendarPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(d) => d.id}
+                onRowClick={canSet ? (day) => setDialog({ day }) : undefined}
                 empty="No exceptions in this range: every day follows the working week."
               />
             )}

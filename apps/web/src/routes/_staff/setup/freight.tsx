@@ -140,6 +140,7 @@ function FreightSetupPage() {
               rows={rows}
               columns={columns}
               rowKey={(p) => p.postcode}
+              onRowClick={canEdit ? (row) => setTarget({ kind: "edit", row }) : undefined}
               empty="No post codes yet."
             />
           )}

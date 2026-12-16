@@ -231,4 +231,47 @@ layer(TestLive)("buying with the order", (it) => {
       expect(sales).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
     }),
   );
+
+  it.effect("sends a job for a board decision instead of ordering its board", () =>
+    Effect.gen(function* () {
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const s = yield* setup;
+      const both = yield* entry
+        .enterSalesOrder({
+          customerCode: s.customerCode,
+          lines: [
+            {
+              specNo: s.made.specNo,
+              quantity: 100,
+              price: 1.5,
+              dueOn: DUE,
+              orderBoard: true,
+              sendForBoardDecision: true,
+            },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(both).toMatchObject({ _tag: "OrderLineRefused", line: 1 });
+
+      const order = yield* entry.enterSalesOrder({
+        customerCode: s.customerCode,
+        lines: [
+          {
+            specNo: s.made.specNo,
+            quantity: 1000,
+            price: 1.5,
+            dueOn: DUE,
+            sendForBoardDecision: true,
+          },
+        ],
+      });
+      const job = yield* jobOf(order.lines[0]!.id);
+      expect(yield* poLines("wo", job!.woNo)).toEqual([]);
+      const rows = yield* sql`
+        SELECT status FROM board_decisions WHERE wo_no = ${job!.woNo}
+      `.pipe(Effect.orDie);
+      expect(rows).toEqual([{ status: "awaiting_decision" }]);
+    }),
+  );
 });

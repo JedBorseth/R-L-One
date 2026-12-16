@@ -49,6 +49,12 @@ export const WorkQueues = Schema.Struct({
   ordersToAcknowledge: Schema.NullOr(Schema.Int),
   /** Outstanding jobs whose board is still to order (`purchasing.edit`). */
   jobsNeedingBoard: Schema.NullOr(Schema.Int),
+  /** Jobs sent for a board decision, waiting for it (`purchasing.decide`). */
+  boardDecisionsAwaiting: Schema.NullOr(Schema.Int),
+  /** Board decisions made, waiting for the PO or the job sheet (`purchasing.edit`). */
+  boardDecisionsToProcess: Schema.NullOr(Schema.Int),
+  /** Board decisions sent back to the office with a question (`orders.edit`). */
+  boardDecisionsReturned: Schema.NullOr(Schema.Int),
   /** Open bought-in order lines with something still to order (`purchasing.edit`). */
   boughtInToOrder: Schema.NullOr(Schema.Int),
   /**
@@ -95,7 +101,8 @@ export type WorkQueues = typeof WorkQueues.Type;
 
 /**
  * Who sees each queue: the permission of the action that clears it (deciding a quote,
- * approving a spec, marking the acknowledgement sent, raising a PO, issuing board, booking to
+ * approving a spec, marking the acknowledgement sent, raising a PO, deciding where a job's
+ * board comes from, answering a decision sent back, issuing board, booking to
  * stock, despatching, uploading the proof of delivery, completing a CRM task, recording a
  * quote's or sample's outcome, planning a job, receiving goods, running a trip, issuing and
  * posting invoices).
@@ -105,6 +112,9 @@ export const QUEUE_PERMISSIONS = {
   specsToApprove: "estimating.edit",
   ordersToAcknowledge: "orders.edit",
   jobsNeedingBoard: "purchasing.edit",
+  boardDecisionsAwaiting: "purchasing.decide",
+  boardDecisionsToProcess: "purchasing.edit",
+  boardDecisionsReturned: "orders.edit",
   boughtInToOrder: "purchasing.edit",
   stockBoardToReorder: "purchasing.edit",
   latePurchaseOrderLines: "purchasing.edit",

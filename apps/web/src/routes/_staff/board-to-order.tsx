@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type BoardDecision,
   type BoardHint,
   type BoardProposal,
   bandPrice,
@@ -30,6 +31,7 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { BoardDecisionStatusBadge, decisionText } from "@/components/purchasing/board-decisions";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { PartNo } from "@/components/stock/part-no";
@@ -50,6 +52,7 @@ import { date, formatMoney, formatNumber, qty } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { openBoardDecisionsAtom } from "@/rpc/board-decisions";
 import {
   jobBoardProposalsInRangeAtom,
   jobsWithoutBoardInRangeAtom,
@@ -320,6 +323,18 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
+  // Jobs sent for a board decision: the buyer sees it before ordering over it.
+  const decisionsResult = useAtomValue(openBoardDecisionsAtom);
+  const decisions = useMemo(
+    () =>
+      new Map(
+        (AsyncResult.isSuccess(decisionsResult) ? decisionsResult.value : []).map((d) => [
+          d.woNo,
+          d,
+        ]),
+      ),
+    [decisionsResult],
+  );
 
   const draft = (p: BoardProposal) => drafts.get(keyOf(p)) ?? draftOf(p);
   const setDraft = (p: BoardProposal, patch: Partial<Draft>) =>
@@ -493,6 +508,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                   value={l.value}
                   msf={l.msf}
                   otherMsf={l.draft.ticked ? otherMsf : 0}
+                  decision={decisions.get(l.proposal.worksOrderNo)}
                   onChange={(patch) => setDraft(l.proposal, patch)}
                 />
               );
@@ -558,9 +574,12 @@ function ProposalCard({
   value,
   msf,
   otherMsf,
+  decision,
   onChange,
 }: {
   readonly proposal: BoardProposal;
+  /** The job's open board decision, if it was sent for one. */
+  readonly decision?: BoardDecision | undefined;
   readonly draft: Draft;
   readonly price: number | null;
   readonly value: number | null;
@@ -654,6 +673,19 @@ function ProposalCard({
           </div>
         </div>
 
+        {decision && (
+          <div className="bg-info-soft text-info-ink flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
+            <BoardDecisionStatusBadge status={decision.status} />
+            <span className="min-w-0 flex-1">
+              {decision.choice !== null
+                ? decisionText(decision)
+                : "Sent for a board decision: wait for it rather than ordering here."}
+            </span>
+            <Link to="/board-decisions" className="font-medium underline underline-offset-2">
+              Board decisions
+            </Link>
+          </div>
+        )}
         {p.problem !== null ? (
           <p className="text-critical-ink flex items-start gap-2 text-sm">
             <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />

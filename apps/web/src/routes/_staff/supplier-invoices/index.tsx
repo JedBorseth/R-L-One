@@ -150,6 +150,7 @@ function SupplierInvoicesPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(i) => i.id}
+                linkRows
                 limit={LIMIT}
                 empty="No supplier invoices match."
               />

@@ -310,6 +310,22 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
+### Board sourcing decisions: `BoardDecisionRpcs`
+
+No OrderlineBOX program: the office sends a job for a board decision, whoever holds
+`purchasing.decide` chooses stock sheets or an order and from which supplier, and the office
+processes it ([departures](orderline-departures.md#board-sourcing-is-decided-then-processed)).
+
+| RPC | What |
+| --- | --- |
+| `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
+| `sendForBoardDecision` | Sends an open job on mill board for a decision, with a note; one sent back goes again on the same decision. Needs `orders.edit` or `purchasing.edit`. Order entry offers it per line. |
+| `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade. |
+| `decideBoardSourcing` | Stock sheets (a stock sheet of the grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
+| `returnBoardDecision` | Sends a decision back to the office with a question. |
+| `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. |
+| `cancelBoardDecision` | Cancels an open decision with a reason; cancelling or completing the job cancels it too. Needs `orders.edit` or `purchasing.edit`. |
+
 ### Supplier returns and invoices: `SupplierReturnRpcs`, `PurchaseInvoiceRpcs`
 
 Old programs: `PCKt001err` (Return), `PCKp062`, `PCKt017` (with `PCKt017d`, `PCKt017s`),
