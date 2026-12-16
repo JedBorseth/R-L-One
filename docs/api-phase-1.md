@@ -262,7 +262,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `bookProductionBatch` | Batch production bookings (`PCKt033`): up to 100 bookings in one call, each through `bookProduction`'s rules; each line is booked or refused with the reason. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
-| `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
+| `issueMaterial`, `reverseMaterialIssue` | Issue board to a job from its stock as a whole (the job's own pallets first, then free ones oldest first; one issue row per pallet it came off) or from one named pallet; or return an issue to its pallet. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
 
 ### Production plan: `ProductionPlanRpcs`

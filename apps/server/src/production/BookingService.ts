@@ -5,7 +5,7 @@ import {
   type BookToStockInput,
   type CorrectBookingInput,
   type CurrentUser,
-  type InsufficientStock,
+  InsufficientStock,
   InvalidState,
   type IssueMaterialInput,
   type JobReceipt,
@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { JOB_STOCK_UNIT_COST } from "./jobBoardCosting.ts";
@@ -120,6 +121,16 @@ const PalletPart = Schema.Struct({
   partNo: Schema.String,
 });
 const decodePalletParts = Schema.decodeUnknownEffect(Schema.Array(PalletPart));
+const decodePartNos = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ partNo: Schema.String })),
+);
+/** Pallets of a part that can be issued, in the order they are taken from. */
+const decodeCandidates = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
+);
+
+/** A quantity (stored to 2 decimals) in whole hundredths, so sums do not drift. */
+const cents = (quantity: number) => Math.round(quantity * 100);
 
 /** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
@@ -164,7 +175,7 @@ export class BookingService extends Context.Service<
     readonly issue: (
       input: IssueMaterialInput,
     ) => Effect.Effect<
-      MaterialIssue,
+      ReadonlyArray<MaterialIssue>,
       NotFound | InvalidState | InsufficientStock | ValidationFailed,
       CurrentUser
     >;
@@ -564,12 +575,21 @@ export class BookingService extends Context.Service<
       });
 
       const issue = Effect.fn("BookingService.issue")(function* (input: IssueMaterialInput) {
-        const id = yield* Effect.gen(function* () {
+        const ids = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
+            // The first issue carries the key; the rest of one request carry "<key>#2", ...
             const existing = yield* sql`
-              SELECT id FROM material_issues WHERE idempotency_key = ${input.idempotencyKey}
+              SELECT id FROM material_issues
+              WHERE idempotency_key = ${input.idempotencyKey}
+                 OR starts_with(idempotency_key, ${`${input.idempotencyKey}#`})
+              ORDER BY id
             `.pipe(Effect.flatMap(decodeIds));
-            if (existing[0]) return existing[0].id;
+            if (existing.length > 0) return existing.map((r) => r.id);
+          }
+          if ((input.partId === undefined) === (input.palletId === undefined)) {
+            return yield* new ValidationFailed({
+              message: "issue either a part from its stock or one pallet",
+            });
           }
           const jobs = yield* sql`
             SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
@@ -578,14 +598,6 @@ export class BookingService extends Context.Service<
           if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
           if (job.status === "complete" || job.status === "cancelled") {
             return yield* jobState(job.woNo, `job is ${job.status}`);
-          }
-          const pallet = yield* ledger.lockPallet(input.palletId);
-          if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== job.woNo) {
-            return yield* new InvalidState({
-              entity: "Pallet",
-              key: String(pallet.id),
-              message: `pallet is allocated to job ${pallet.worksOrderNo}`,
-            });
           }
           if (
             input.issuedAt !== undefined &&
@@ -600,55 +612,115 @@ export class BookingService extends Context.Service<
               message: "damaged sheets cannot be more than the quantity issued",
             });
           }
-          // A board pallet must hold the spec's board, or be issued as a substitute.
+
+          // The pallets to take from, and how much off each.
+          const takes: Array<{ readonly palletId: number; readonly quantity: number }> = [];
+          let partId: number;
+          if (input.palletId !== undefined) {
+            const pallet = yield* ledger.lockPallet(input.palletId);
+            if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== job.woNo) {
+              return yield* new InvalidState({
+                entity: "Pallet",
+                key: String(pallet.id),
+                message: `pallet is allocated to job ${pallet.worksOrderNo}`,
+              });
+            }
+            partId = pallet.partId;
+            takes.push({ palletId: pallet.id, quantity: input.quantity });
+          } else {
+            partId = input.partId!;
+            // The part's stock as one: board held for this job first, then free board, oldest
+            // pallet first. Board held for another job, or at a customer, is not offered.
+            const candidates = yield* sql`
+              SELECT pa.id, pa.quantity::float8 AS quantity FROM pallets pa
+              WHERE pa.part_id = ${partId} AND pa.quantity > 0
+                AND (pa.works_order_no IS NULL OR pa.works_order_no = ${job.woNo})
+                AND NOT ${atCustomerLocation(sql, "pa")}
+              ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id
+              FOR UPDATE OF pa
+            `.pipe(Effect.flatMap(decodeCandidates));
+            let remaining = cents(input.quantity);
+            for (const pallet of candidates) {
+              if (remaining === 0) break;
+              const take = Math.min(remaining, cents(pallet.quantity));
+              takes.push({ palletId: pallet.id, quantity: take / 100 });
+              remaining -= take;
+            }
+            if (remaining > 0) {
+              const [named] = yield* sql`
+                SELECT part_no AS "partNo" FROM parts WHERE id = ${partId}
+              `.pipe(Effect.flatMap(decodePartNos));
+              if (!named) return yield* new NotFound({ entity: "Part", key: String(partId) });
+              return yield* new InsufficientStock({
+                partNo: named.partNo,
+                requested: input.quantity,
+                available: candidates.reduce((sum, p) => sum + cents(p.quantity), 0) / 100,
+              });
+            }
+          }
+
+          // Board must be the spec's, or be issued as a substitute.
           const [part] = yield* sql`
             SELECT kind, material_id AS "materialId", part_no AS "partNo"
-            FROM parts WHERE id = ${pallet.partId}
+            FROM parts WHERE id = ${partId}
           `.pipe(Effect.flatMap(decodePalletParts));
+          if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
           const board = yield* jobBoard(job.woNo);
           const substitute =
-            part!.kind === "board" &&
+            part.kind === "board" &&
             board.needsBoard &&
-            pallet.partId !== board.boardPartId &&
-            (board.millMaterialId === null || part!.materialId !== board.millMaterialId);
+            partId !== board.boardPartId &&
+            (board.millMaterialId === null || part.materialId !== board.millMaterialId);
           if (substitute && input.substitute !== true) {
             return yield* new InvalidState({
-              entity: "Pallet",
-              key: String(pallet.id),
-              message: `pallet holds ${part!.partNo}, not the job's board; issue it as a substitute`,
+              entity: input.palletId !== undefined ? "Pallet" : "Part",
+              key: String(input.palletId ?? partId),
+              message: `${part.partNo} is not the job's board; issue it as a substitute`,
             });
           }
-          yield* ledger.take({
-            type: "material_issue",
-            palletId: pallet.id,
-            quantity: input.quantity,
-            reference: `WO ${job.woNo} material issue`,
-          });
-          const inserted = yield* sql`
-            INSERT INTO material_issues ${sql.insert({
-              wo_no: job.woNo,
-              pallet_id: pallet.id,
-              part_id: pallet.partId,
-              quantity: input.quantity,
-              unit_cost: pallet.unitCost,
-              damaged_qty: input.damagedQty ?? 0,
-              short_qty: input.shortQty ?? 0,
-              notes: input.notes?.trim() ?? "",
-              substitute,
-              ...(input.issuedAt !== undefined ? { issued_at: input.issuedAt } : {}),
-              idempotency_key: input.idempotencyKey ?? null,
-              created_by: yield* actorId,
-            })}
-            RETURNING id
-          `.pipe(Effect.flatMap(decodeIds));
+
+          const createdBy = yield* actorId;
+          const ids: Array<number> = [];
+          for (const [n, take] of takes.entries()) {
+            const pallet = yield* ledger.take({
+              type: "material_issue",
+              palletId: take.palletId,
+              quantity: take.quantity,
+              reference: `WO ${job.woNo} material issue`,
+            });
+            const first = n === 0;
+            const inserted = yield* sql`
+              INSERT INTO material_issues ${sql.insert({
+                wo_no: job.woNo,
+                pallet_id: pallet.id,
+                part_id: pallet.partId,
+                quantity: take.quantity,
+                unit_cost: pallet.unitCost,
+                damaged_qty: first ? (input.damagedQty ?? 0) : 0,
+                short_qty: first ? (input.shortQty ?? 0) : 0,
+                notes: first ? (input.notes?.trim() ?? "") : "",
+                substitute,
+                ...(input.issuedAt !== undefined ? { issued_at: input.issuedAt } : {}),
+                idempotency_key:
+                  input.idempotencyKey === undefined
+                    ? null
+                    : first
+                      ? input.idempotencyKey
+                      : `${input.idempotencyKey}#${n + 1}`,
+                created_by: createdBy,
+              })}
+              RETURNING id
+            `.pipe(Effect.flatMap(decodeIds));
+            ids.push(inserted[0]!.id);
+          }
           yield* markStarted(job.woNo);
-          return inserted[0]!.id;
+          return ids;
         }).pipe(
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),
           Effect.catchTag("SchemaError", Effect.die),
         );
-        return yield* readIssue(id);
+        return yield* Effect.forEach(ids, readIssue);
       });
 
       const reverseIssue = Effect.fn("BookingService.reverseIssue")(function* (

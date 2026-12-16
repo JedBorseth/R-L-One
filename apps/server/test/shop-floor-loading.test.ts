@@ -165,8 +165,8 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         reference: "test board",
       });
       const issuedAt = new Date("2026-12-10T14:00:00Z");
-      const issue = yield* client.issueMaterial({ woNo, palletId, quantity: 300, issuedAt });
-      expect(issue.issuedAt.toISOString()).toBe(issuedAt.toISOString());
+      const [issue] = yield* client.issueMaterial({ woNo, palletId, quantity: 300, issuedAt });
+      expect(issue!.issuedAt.toISOString()).toBe(issuedAt.toISOString());
       const after = yield* client.getWorksOrder({ woNo });
       expect([after.boardRequiredQty, after.boardIssuedQty]).toEqual([500, 300]);
 

@@ -1,12 +1,15 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { StockPallet, WorksOrder } from "@rl-one/domain";
+import type { StockPartKind, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { AlertCircleIcon, CheckIcon, PlusIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
+import { PartNo } from "@/components/stock/part-no";
+import { PartPicker } from "@/components/stock/part-picker";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,14 +19,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatInteger, todayIso } from "@/lib/format";
-import { boardSizeOf } from "@/lib/units";
-import {
-  issueMaterialAtom,
-  jobPalletsQuery,
-  partPalletsQuery,
-  productionKey,
-} from "@/rpc/production";
+import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
+import { formatInteger, formatNumber, todayIso } from "@/lib/format";
+import { boardSizeOf, describePartNo, sheetSizeText } from "@/lib/units";
+import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import { issueMaterialAtom, jobPalletsQuery, productionKey } from "@/rpc/production";
+import { partsOfKindAtom, stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
 const nonNegative = (message: string) =>
@@ -31,27 +34,17 @@ const nonNegative = (message: string) =>
     Schema.Number.annotate({ message }).check(Schema.isGreaterThanOrEqualTo(0, { message })),
   );
 
+/** What applies to the whole issue; the boards and their sheets are its lines. */
 const IssueFormSchema = Schema.Struct({
-  palletId: Schema.Number.annotate({ message: "Enter the pallet number" }).check(
-    Schema.isInt({ message: "Enter the pallet number" }),
-    Schema.isGreaterThan(0, { message: "Enter the pallet number" }),
-  ),
-  quantity: Schema.Number.annotate({ message: "Enter the sheets issued" }).check(
-    Schema.isGreaterThan(0, { message: "Enter a quantity above 0" }),
-  ),
   damagedQty: nonNegative("Damaged can't be negative"),
   shortQty: nonNegative("Short can't be negative"),
-  substitute: Schema.Boolean,
   notes: Schema.String,
   issuedOn: Schema.String.check(Schema.isMinLength(1, { message: "Enter the issue date" })),
 });
 
 interface IssueValues {
-  palletId: number | undefined;
-  quantity: number | undefined;
   damagedQty: number | undefined;
   shortQty: number | undefined;
-  substitute: boolean;
   notes: string;
   /** ISO date; today issues it now. */
   issuedOn: string;
@@ -112,7 +105,10 @@ export function BoardRequirement({
   );
 }
 
-/** "Issue material" on a job: board off a pallet to the job, with damaged or short sheets. */
+/**
+ * "Issue material" on a job: one or more boards, each from its stock as a whole. The server
+ * picks the pallets (the job's own first, then the oldest free ones); staff never choose one.
+ */
 export function IssueMaterialDialog({
   job,
   open,
@@ -124,54 +120,130 @@ export function IssueMaterialDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         {open && <IssueMaterialForm job={job} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-type Pick = (pallet: StockPallet) => void;
+/** A board (or roll) the job can be issued, with what it can have of it. */
+interface BoardChoice {
+  readonly id: number;
+  readonly partNo: string;
+  readonly description: string;
+  readonly kind: StockPartKind;
+  readonly width16ths: number | null;
+  readonly length16ths: number | null;
+  /** Free stock plus what is held for this job. */
+  readonly available: number;
+  /** Held for this job (bought or received for it). */
+  readonly held: number;
+  readonly isJobBoard: boolean;
+}
 
-/** Pallets worth offering: board allocated to the job, and free pallets of its stock sheet. */
-function PalletSuggestions({ job, onPick }: { readonly job: WorksOrder; readonly onPick: Pick }) {
-  const allocated = AsyncResult.getOrElse(useAtomValue(jobPalletsQuery(job.woNo)), () => []);
-  const board = allocated.filter((p) => p.partId !== job.partId && p.quantity > 0);
-  return (
-    <div className="grid gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">Board for this job</span>
-      <div className="flex flex-wrap gap-1.5">
-        {board.map((p) => (
-          <PalletButton key={p.id} pallet={p} onPick={onPick} />
-        ))}
-        {job.boardPartId !== null && <SheetPallets partId={job.boardPartId} onPick={onPick} />}
-      </div>
-    </div>
+/**
+ * What the job can be issued: board parts with stock (and the job's own board), and anything
+ * held for the job. `choices` is null when the user can't read stock (the dialog then offers
+ * only the job's own board); `loaded` once both lists have come back.
+ */
+function useBoardChoices(job: WorksOrder): {
+  readonly choices: ReadonlyArray<BoardChoice> | null;
+  readonly loaded: boolean;
+} {
+  const { canCall } = useAccess();
+  const partsResult = useAtomValue(queryIf(canCall("pageParts"), () => partsOfKindAtom("board")));
+  const palletsResult = useAtomValue(
+    queryIf(canCall("listPallets"), () => jobPalletsQuery(job.woNo)),
   );
+  const loaded = AsyncResult.isNotInitial(partsResult) && AsyncResult.isNotInitial(palletsResult);
+  const parts = AsyncResult.getOrElse(partsResult, () => null);
+  const pallets = AsyncResult.getOrElse(palletsResult, () => null);
+  if (parts === null) return { choices: null, loaded };
+
+  const held = new Map<
+    number,
+    { qty: number; partNo: string; description: string; kind: StockPartKind }
+  >();
+  for (const p of pallets ?? []) {
+    if (p.partId === job.partId || p.partKind === "finished" || p.quantity <= 0) continue;
+    const prev = held.get(p.partId);
+    held.set(p.partId, {
+      qty: (prev?.qty ?? 0) + p.quantity,
+      partNo: p.partNo,
+      description: p.partDescription,
+      kind: p.partKind,
+    });
+  }
+
+  const choices: Array<BoardChoice> = [];
+  for (const p of parts) {
+    const heldQty = held.get(p.id)?.qty ?? 0;
+    const available = p.free + heldQty;
+    const isJobBoard = p.id === job.boardPartId;
+    if (available <= 0 && !isJobBoard) continue;
+    choices.push({
+      id: p.id,
+      partNo: p.partNo,
+      description: p.description,
+      kind: p.kind,
+      width16ths: p.deckle16ths,
+      length16ths: p.chop16ths,
+      available,
+      held: heldQty,
+      isJobBoard,
+    });
+  }
+  for (const [id, h] of held) {
+    if (choices.some((c) => c.id === id)) continue;
+    choices.push({
+      id,
+      partNo: h.partNo,
+      description: h.description,
+      kind: h.kind,
+      width16ths: null,
+      length16ths: null,
+      available: h.qty,
+      held: h.qty,
+      isJobBoard: false,
+    });
+  }
+  // The job's board, then what is held for it, then the rest by part number.
+  const rank = (c: BoardChoice) => (c.isJobBoard ? 0 : c.held > 0 ? 1 : 2);
+  choices.sort((a, b) => rank(a) - rank(b) || a.partNo.localeCompare(b.partNo));
+  return { choices, loaded };
 }
 
-function SheetPallets({ partId, onPick }: { readonly partId: number; readonly onPick: Pick }) {
-  const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsQuery(partId)), () => []);
-  return pallets
-    .filter((p) => p.worksOrderNo === null && p.quantity > 0)
-    .map((p) => <PalletButton key={p.id} pallet={p} onPick={onPick} />);
+/**
+ * Board that stands in for the board the job's spec names: the job is then costed with it.
+ * On a job whose spec names a mill grade, the board bought for it (held for the job) is its own.
+ */
+const isSubstitute = (job: WorksOrder, choice: BoardChoice) =>
+  job.needsBoard &&
+  choice.kind === "board" &&
+  !choice.isJobBoard &&
+  !(job.boardPartId === null && choice.held > 0);
+
+/** Same sheet size as the job's, either way round. */
+const sameSize = (job: WorksOrder, c: BoardChoice) => {
+  const w = job.sheetWidth16ths;
+  const l = job.sheetLength16ths;
+  if (w === null || l === null || c.width16ths === null || c.length16ths === null) return false;
+  return (c.width16ths === w && c.length16ths === l) || (c.width16ths === l && c.length16ths === w);
+};
+
+interface Line {
+  /** Also the line's idempotency key: a retry issues it once. */
+  readonly key: string;
+  readonly partId: number | null;
+  readonly quantity: number | undefined;
 }
 
-function PalletButton({ pallet, onPick }: { readonly pallet: StockPallet; readonly onPick: Pick }) {
-  const size = boardSizeOf(pallet.partNo);
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="h-7 font-mono text-xs"
-      onClick={() => onPick(pallet)}
-    >
-      #{pallet.id} · {pallet.partNo} · {formatInteger(pallet.quantity)}
-      {size && <span className="font-sans">· {size}</span>}
-    </Button>
-  );
-}
+const newLine = (partId: number | null, quantity: number | undefined): Line => ({
+  key: crypto.randomUUID(),
+  partId,
+  quantity,
+});
 
 function IssueMaterialForm({
   job,
@@ -182,15 +254,83 @@ function IssueMaterialForm({
 }) {
   const issue = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
-  // One key per dialog: a double submit or a retry after a timeout issues once.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const toIssue = boardRequirement(job)?.toIssue ?? 0;
+  const { choices, loaded } = useBoardChoices(job);
+  const choiceOf = (partId: number | null) =>
+    partId === null ? undefined : choices?.find((c) => c.id === partId);
+
+  const [lines, setLines] = useState<ReadonlyArray<Line>>(() => [
+    newLine(job.boardPartId, toIssue > 0 ? toIssue : undefined),
+  ]);
+  // Lines issued by an earlier submit that then failed on a later line: kept, not resent.
+  const [issued, setIssued] = useState<ReadonlyMap<string, string>>(new Map());
+
+  // Once stock has loaded, the first line starts as the job's board (or the board held for
+  // it), with what is still to issue up to what there is.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current || !loaded || choices === null) return;
+    touched.current = true;
+    const first =
+      choices.find((c) => c.isJobBoard) ??
+      choices.find((c) => c.held > 0 && c.kind === "board") ??
+      null;
+    setLines((current) =>
+      current.length === 1 && current[0]
+        ? [
+            {
+              ...current[0],
+              partId: first?.id ?? current[0].partId,
+              quantity:
+                first && toIssue > 0 && first.available > 0
+                  ? Math.min(toIssue, first.available)
+                  : current[0].quantity,
+            },
+          ]
+        : current,
+    );
+  }, [choices, loaded, toIssue]);
+
+  const edit = (key: string, patch: Partial<Omit<Line, "key">>) => {
+    touched.current = true;
+    setLines((current) => current.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+  const remove = (key: string) => {
+    touched.current = true;
+    setLines((current) =>
+      current.length > 1
+        ? current.filter((l) => l.key !== key)
+        : current.map((l) => ({ ...l, partId: null })),
+    );
+  };
+  const stillToIssue = (exceptKey?: string) =>
+    Math.max(
+      0,
+      toIssue -
+        lines.filter((l) => l.key !== exceptKey).reduce((sum, l) => sum + (l.quantity ?? 0), 0),
+    );
+
+  /** A quick pick: adds the board as a line, or takes it off again. */
+  const toggle = (choice: BoardChoice) => {
+    touched.current = true;
+    const existing = lines.find((l) => l.partId === choice.id);
+    if (existing) {
+      if (!issued.has(existing.key)) remove(existing.key);
+      return;
+    }
+    const blank = lines.find((l) => l.partId === null && !issued.has(l.key));
+    const left = stillToIssue(blank?.key);
+    const quantity =
+      blank?.quantity ?? (left > 0 ? Math.min(left, Math.max(choice.available, 0)) : undefined);
+    if (blank) edit(blank.key, { partId: choice.id, quantity: quantity || undefined });
+    else setLines((current) => [...current, newLine(choice.id, quantity || undefined)]);
+  };
+
+  const [lineError, setLineError] = useState<string | null>(null);
 
   const defaultValues: IssueValues = {
-    palletId: undefined,
-    quantity: undefined,
     damagedQty: undefined,
     shortQty: undefined,
-    substitute: false,
     notes: "",
     issuedOn: todayIso(),
   };
@@ -200,33 +340,78 @@ function IssueMaterialForm({
     validators: { onChange: Schema.toStandardSchemaV1(IssueFormSchema) },
     onSubmit: async ({ value }) => {
       setServerError(null);
+      setLineError(null);
+      if (lines.some((l) => l.partId === null && !issued.has(l.key))) {
+        setLineError("Choose a board for every line, or take the empty line off.");
+        return;
+      }
+      if (lines.some((l) => !((l.quantity ?? 0) > 0))) {
+        setLineError("Enter the sheets issued for every board.");
+        return;
+      }
+      const total = lines.reduce((sum, l) => sum + (l.quantity ?? 0), 0);
+      if ((value.damagedQty ?? 0) > total) {
+        setLineError("Damaged can't be more than the sheets issued.");
+        return;
+      }
       // A day before today is issued at midday that day; today is issued now.
       const backdated = value.issuedOn !== todayIso();
-      const exit = await issue({
-        payload: {
-          woNo: job.woNo,
-          palletId: value.palletId ?? 0,
-          quantity: value.quantity ?? 0,
-          idempotencyKey,
-          ...(value.damagedQty ? { damagedQty: value.damagedQty } : {}),
-          ...(value.shortQty ? { shortQty: value.shortQty } : {}),
-          ...(value.substitute ? { substitute: true } : {}),
-          ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
-          ...(backdated ? { issuedAt: new Date(`${value.issuedOn}T12:00:00`) } : {}),
-        },
-        reactivityKeys: [productionKey],
-      });
-      if (Exit.isSuccess(exit)) {
-        toast.success(
-          `Issued ${formatInteger(value.quantity ?? 0)} from pallet #${value.palletId}`,
-          { description: `Job ${job.woNo}` },
-        );
-        onDone();
-      } else {
-        setServerError(describeFailure(exit));
+      // Damaged sheets go against the lines in order, short and notes on the first.
+      let damagedLeft = value.damagedQty ?? 0;
+      const done = new Map(issued);
+      for (const [n, line] of lines.entries()) {
+        const quantity = line.quantity ?? 0;
+        const damaged = Math.min(damagedLeft, quantity);
+        damagedLeft -= damaged;
+        if (done.has(line.key) || line.partId === null) continue;
+        const choice = choiceOf(line.partId);
+        const exit = await issue({
+          payload: {
+            woNo: job.woNo,
+            partId: line.partId,
+            quantity,
+            idempotencyKey: line.key,
+            ...(damaged > 0 ? { damagedQty: damaged } : {}),
+            ...(n === 0 && value.shortQty ? { shortQty: value.shortQty } : {}),
+            ...(n === 0 && value.notes.trim() ? { notes: value.notes.trim() } : {}),
+            // Any board but the spec's own goes as a substitute (the server decides which are).
+            ...(line.partId !== job.boardPartId && (choice?.kind ?? "board") === "board"
+              ? { substitute: true }
+              : {}),
+            ...(backdated ? { issuedAt: new Date(`${value.issuedOn}T12:00:00`) } : {}),
+          },
+          reactivityKeys: [productionKey, stockKey],
+        });
+        if (Exit.isFailure(exit)) {
+          setIssued(done);
+          setServerError(
+            done.size > 0
+              ? `${describeFailure(exit)} The boards marked issued went to the job.`
+              : describeFailure(exit),
+          );
+          return;
+        }
+        const partNo = exit.value[0]?.partNo ?? choice?.partNo ?? "";
+        done.set(line.key, `${formatNumber(quantity)} of ${describePartNo(partNo)}`);
       }
+      toast.success(`Issued ${formatNumber(total)} to job ${job.woNo}`, {
+        description: [...done.values()].join(" · "),
+      });
+      onDone();
     },
   });
+
+  const canChoose = choices !== null;
+  const quickPicks = (choices ?? [])
+    .filter((c) => c.isJobBoard || c.held > 0 || sameSize(job, c))
+    .filter((c) => c.available > 0 || lines.some((l) => l.partId === c.id))
+    .slice(0, 8);
+  const pickable = (choices ?? []).map((c) => ({
+    id: c.id,
+    partNo: c.partNo,
+    description: c.description,
+    note: `${formatNumber(c.available)} available`,
+  }));
 
   return (
     <form
@@ -248,23 +433,80 @@ function IssueMaterialForm({
           job={job}
           className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs"
         />
-        {job.needsBoard && (
-          <PalletSuggestions
-            job={job}
-            onPick={(p) => {
-              form.setFieldValue("palletId", p.id);
-              form.setFieldValue("quantity", p.quantity);
-            }}
-          />
+
+        {quickPicks.length > 0 && (
+          <div className="grid gap-1.5">
+            <span className="text-muted-foreground text-xs font-medium">
+              Board for this job · click to add or take off
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {quickPicks.map((c) => {
+                const picked = lines.some((l) => l.partId === c.id);
+                return (
+                  <Button
+                    key={c.id}
+                    type="button"
+                    variant={picked ? "secondary" : "outline"}
+                    size="sm"
+                    aria-pressed={picked}
+                    className="h-auto min-h-8 gap-1.5 py-1 text-xs"
+                    onClick={() => toggle(c)}
+                  >
+                    {picked && <CheckIcon className="size-3.5" />}
+                    <BoardName choice={c} />
+                    <span className="text-muted-foreground tabular">
+                      {formatNumber(c.available)}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
         )}
-        <div className="grid grid-cols-2 gap-4">
-          <form.AppField name="palletId">
-            {(f) => <f.NumberField label="Pallet" min={1} step={1} placeholder="Pallet number" />}
-          </form.AppField>
-          <form.AppField name="quantity">
-            {(f) => <f.NumberField label="Sheets issued" min={0} step="any" placeholder="0" />}
-          </form.AppField>
+
+        <div className="grid gap-2">
+          <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_7rem_2rem] gap-2 text-xs font-medium">
+            <span>Board</span>
+            <span>Sheets</span>
+          </div>
+          {lines.map((line, n) => (
+            <LineRow
+              key={line.key}
+              job={job}
+              n={n + 1}
+              line={line}
+              choice={choiceOf(line.partId)}
+              canChoose={canChoose}
+              pickable={pickable}
+              issuedAs={issued.get(line.key)}
+              removable={lines.length > 1 || line.partId !== null}
+              onChange={(patch) => edit(line.key, patch)}
+              onRemove={() => remove(line.key)}
+            />
+          ))}
+          {canChoose && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="justify-self-start"
+              onClick={() => {
+                touched.current = true;
+                const left = stillToIssue();
+                setLines((current) => [...current, newLine(null, left > 0 ? left : undefined)]);
+              }}
+            >
+              <PlusIcon />
+              Add board
+            </Button>
+          )}
+          {lineError && (
+            <p role="alert" className="text-critical-ink text-sm">
+              {lineError}
+            </p>
+          )}
         </div>
+
         <div className="grid grid-cols-2 gap-4">
           <form.AppField name="damagedQty">
             {(f) => <f.NumberField label="Damaged" min={0} step="any" placeholder="0" />}
@@ -275,14 +517,6 @@ function IssueMaterialForm({
         </div>
         <form.AppField name="issuedOn">
           {(f) => <f.TextField label="Issue date" type="date" max={todayIso()} className="w-44" />}
-        </form.AppField>
-        <form.AppField name="substitute">
-          {(f) => (
-            <f.CheckboxField
-              label="Substitute board"
-              description="Issue board other than the item's; the job is costed with what is issued."
-            />
-          )}
         </form.AppField>
         <form.AppField name="notes">
           {(f) => (
@@ -314,5 +548,158 @@ function IssueMaterialForm({
         </form.AppForm>
       </DialogFooter>
     </form>
+  );
+}
+
+/** A board by its size in inches and grade ("48 × 96 in · ECT 32 C"), else its part number. */
+function BoardName({ choice }: { readonly choice: BoardChoice }) {
+  const size =
+    choice.width16ths && choice.length16ths
+      ? sheetSizeText(choice.width16ths, choice.length16ths)
+      : boardSizeOf(choice.partNo);
+  if (size === null) return <span className="font-mono">{choice.partNo}</span>;
+  const grade = describePartNo(choice.partNo).split(" · ")[0];
+  return (
+    <span>
+      <span className="font-medium tabular">{size}</span>
+      {grade && grade !== choice.partNo && (
+        <span className="text-muted-foreground"> · {grade}</span>
+      )}
+    </span>
+  );
+}
+
+function LineRow({
+  job,
+  n,
+  line,
+  choice,
+  canChoose,
+  pickable,
+  issuedAs,
+  removable,
+  onChange,
+  onRemove,
+}: {
+  readonly job: WorksOrder;
+  readonly n: number;
+  readonly line: Line;
+  readonly choice: BoardChoice | undefined;
+  readonly canChoose: boolean;
+  readonly pickable: ReadonlyArray<{
+    id: number;
+    partNo: string;
+    description: string;
+    note: string;
+  }>;
+  /** Set once the line went to the job. */
+  readonly issuedAs: string | undefined;
+  readonly removable: boolean;
+  readonly onChange: (patch: { partId?: number | null; quantity?: number | undefined }) => void;
+  readonly onRemove: () => void;
+}) {
+  const id = `issue-board-${line.key}`;
+  const done = issuedAs !== undefined;
+  const substitute = choice !== undefined && isSubstitute(job, choice);
+  const short = choice !== undefined && (line.quantity ?? 0) > choice.available;
+  return (
+    <div
+      className={cn(
+        "grid gap-1.5 rounded-lg border px-3 py-2",
+        substitute && "border-warning/60 bg-warning-soft/40",
+      )}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem_2rem] items-center gap-2">
+        <label htmlFor={id} className="sr-only">
+          Board {n}
+        </label>
+        {canChoose && !done ? (
+          <PartPicker
+            id={id}
+            parts={pickable}
+            value={line.partId ?? 0}
+            onChange={(partId) => onChange({ partId })}
+            placeholder="Choose a board…"
+            searchPlaceholder="Search board grade or size…"
+            emptyText="No board in stock matches."
+          />
+        ) : (
+          <span id={id} className="py-1.5 text-sm">
+            {choice ? (
+              <PartNo
+                partNo={choice.partNo}
+                width16ths={choice.width16ths}
+                length16ths={choice.length16ths}
+                inline
+              />
+            ) : line.partId === job.boardPartId &&
+              job.sheetWidth16ths !== null &&
+              job.sheetLength16ths !== null ? (
+              <span className="font-medium tabular">
+                {sheetSizeText(job.sheetWidth16ths, job.sheetLength16ths)}
+              </span>
+            ) : line.partId === null ? (
+              <span className="text-muted-foreground">Ask stores which board to issue</span>
+            ) : (
+              <span className="text-muted-foreground">The job's board</span>
+            )}
+          </span>
+        )}
+        <Input
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          placeholder="0"
+          aria-label={`Sheets ${n}`}
+          className="tabular"
+          disabled={done}
+          value={line.quantity ?? ""}
+          onChange={(e) =>
+            onChange({
+              quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
+            })
+          }
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label={`Take board ${n} off`}
+          disabled={done || !removable}
+          onClick={onRemove}
+        >
+          <XIcon />
+        </Button>
+      </div>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        {done && (
+          <Badge variant="secondary" className="gap-1">
+            <CheckIcon className="size-3" /> Issued
+          </Badge>
+        )}
+        {choice?.isJobBoard && <Badge variant="outline">Job's board</Badge>}
+        {choice && !choice.isJobBoard && choice.held > 0 && (
+          <Badge variant="outline">Held for this job</Badge>
+        )}
+        {substitute && (
+          <Badge className="bg-warning-soft text-warning-ink border-warning/60">Substitute</Badge>
+        )}
+        {choice && (
+          <span className={cn("tabular", short && "text-warning-ink font-medium")}>
+            {short
+              ? `Only ${formatNumber(choice.available)} available`
+              : `${formatNumber(choice.available)} available`}
+            {choice.held > 0 && ` · ${formatNumber(choice.held)} held for this job`}
+          </span>
+        )}
+        {substitute && (
+          <span className="text-warning-ink basis-full">
+            Not the job's board: the job is costed with this board.
+          </span>
+        )}
+      </div>
+    </div>
   );
 }

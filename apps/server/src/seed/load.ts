@@ -1050,10 +1050,10 @@ export const loadSeed = Effect.gen(function* () {
     quantity: number,
     when: Date,
   ) {
-    const issue = yield* stamped(when, client.issueMaterial({ woNo, palletId, quantity }), () =>
+    const [issue] = yield* stamped(when, client.issueMaterial({ woNo, palletId, quantity }), () =>
       sql.and([byPallet(palletId), byReference(`WO ${woNo} material issue`)]),
     );
-    yield* sql`UPDATE material_issues SET issued_at = ${when} WHERE id = ${issue.id}`.pipe(
+    yield* sql`UPDATE material_issues SET issued_at = ${when} WHERE id = ${issue!.id}`.pipe(
       Effect.orDie,
     );
   });
@@ -1169,7 +1169,7 @@ export const loadSeed = Effect.gen(function* () {
     let day = jobStart(from, to);
     if (spec.stockBoard && options.boardIssues) {
       for (const issue of options.boardIssues) {
-        yield* issueBoard(woNo, issue.palletId, issue.quantity, at(day, 6.5));
+        yield* issueBoard(woNo, issue.palletId, issue!.quantity, at(day, 6.5));
       }
     } else if (spec.stockBoard) {
       const board = boardParts[spec.stockBoard.index]!;
@@ -1506,7 +1506,7 @@ export const loadSeed = Effect.gen(function* () {
     const boardIssues = (k: number) =>
       lineDecisions[k]!.boardIssues?.map((issue) => ({
         palletId: boardPallets.get(issue.palletRef)!,
-        quantity: issue.quantity,
+        quantity: issue!.quantity,
       }));
     let orderNo: number | undefined;
     let deliveryAddressId: number | null = null;

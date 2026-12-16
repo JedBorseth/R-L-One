@@ -73,7 +73,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
     chop16ths: 960,
     sheetCost: 1.25,
   });
-  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+  await rpc(request, "adjustStock", {
     partId: sheet.id,
     quantityDelta: 300,
     reasonText: "ZZ e2e board",
@@ -104,8 +104,8 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await page.getByRole("button", { name: "Issue", exact: true }).first().click();
   const issue = page.getByRole("dialog");
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
-  await issue.getByRole("spinbutton", { name: "Pallet" }).fill(String(pallet.id));
-  await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("200");
+  // No pallet to choose: the job's board is the first line, issued from its stock as one.
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("200");
   const issuedOn = businessDaysFromToday(-2);
   await issue.getByLabel("Issue date").fill(issuedOn);
   await issue.getByRole("button", { name: "Issue", exact: true }).click();

@@ -980,9 +980,10 @@ a separate, unused screen.
   owed stock stays open and keeps it. The job screen offers the close-out only once the order
   needs nothing more. A stock job keeps its stock.
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
-  quantity issued) and can be a substitute board. A board pallet that does not hold the spec's
-  board is refused unless issued as a substitute. The issue records the substitute at its own
-  pallet cost, and the job is costed with it (see "Board issued costs the job").
+  quantity issued) and can be a substitute board. Board other than the spec's is refused
+  unless issued as a substitute. The issue records the substitute at its own pallet cost, and
+  the job is costed with it (see "Board issued costs the job"). Board is issued by board, not
+  by pallet (see "Board is issued from its stock as one").
 
 Why: the owner's answers to the go-live questionnaire (2026-12-14): reasons to pick from, "not
 always needed" (P4); every booking names the operator (P5); record damaged or short sheets and
@@ -1029,6 +1030,36 @@ Why: the owner wants a job given a substitute board costed with it (go-live ques
 is issued at a sound cost, and needs no labour or waste model. Only the cost the job's own stock
 carries changes: selling prices, quotes and the month-end valuation method (A17, still open) do
 not. `jobBoardCosting.ts`, `BookingService.bookToStock`.
+
+## Board is issued from its stock as one
+
+**OrderlineBOX** issues material (`PCKt011`) against the job's material line and, for it, a list
+of stock bins (pallets): staff type a quantity against each bin, or the issue runs down the bins
+in their order. Replace Material (`PCKt011a`) swaps in a substitute board first. Sheet sizes show
+as the stock code, its zero-padded sizes reading like millimetres.
+
+**RL One** issues by board. Staff choose boards, never pallets: a board's stock is one, however
+many pallets it sits on.
+
+- One issue can take several boards, each a line with its sheets. The job's board starts as the
+  first line with what is still to issue; the job's board, board held for the job and board of
+  the job's sheet size are one click to add (or take off); any other board in stock is chosen
+  from a list.
+- Each board shows as its sheet size in inches, width × length ("30 × 60 in"), with its grade;
+  the part number is secondary.
+- The server takes the sheets off the board's pallets: those held for the job first, then free
+  pallets oldest first. Pallets held for another job or at a customer's location are not used.
+  Short of stock, the issue is refused with what there is. A pallet can still be named through
+  the API (the demo seed does).
+- A line whose board is not the job's is a substitute, marked on the line with what it means
+  (the job is costed with it); there is no separate substitute switch or Replace Material step.
+- The issue is recorded per pallet it came off, so a return still goes back onto the pallet it
+  came from and costing keeps each pallet's cost; the job page lists the boards issued by size,
+  not by pallet.
+
+Why: the owner (2026-12-16): "we just want it all one stock. It doesn't matter the pallet that
+we're gonna use", sheet sizes in inches, several boards in one issue, and a substitute that
+does something. `BookingService.issue`, `issue-material-dialog.tsx`.
 
 ## Completing and reopening jobs
 

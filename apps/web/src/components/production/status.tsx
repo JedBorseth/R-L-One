@@ -6,6 +6,7 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { entityName } from "@/lib/errors";
 import { daysBetween, formatDue, todayIso } from "@/lib/format";
+import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 export const worksOrderStatusLabel: Record<WorksOrderStatus, string> = {
@@ -132,7 +133,7 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
           .replace(/([A-Z])/g, " $1")
           .toLowerCase()} “${String(e.value)}”.`;
       case "InsufficientStock":
-        return `Only ${String(e.available)} of ${String(e.partNo)} is free (asked for ${String(e.requested)}).`;
+        return `Only ${String(e.available)} of ${describePartNo(String(e.partNo))} is free (asked for ${String(e.requested)}).`;
     }
   }
   return "Something went wrong saving that. Check your connection and try again.";

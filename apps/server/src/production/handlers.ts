@@ -78,7 +78,12 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       bookProductionBatch: (input) => bookings.bookBatch(input),
       correctBooking: (input) => bookings.correct(input),
       listBookings: (input) => bookings.list(input),
-      issueMaterial: (input) => issue(bookings.issue(input)),
+      issueMaterial: (input) =>
+        Effect.gen(function* () {
+          const rows = yield* bookings.issue(input);
+          const user = yield* CurrentUser;
+          return rows.map((row) => redactIssue(user, row));
+        }),
       reverseMaterialIssue: (input) => issue(bookings.reverseIssue(input)),
       bookToStock: (input) => receipt(bookings.bookToStock(input)),
       reverseJobReceipt: (input) => receipt(stockReceipts.reverse(input)),

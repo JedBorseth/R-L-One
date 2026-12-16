@@ -323,8 +323,7 @@ test.describe("at the tablet", () => {
     request,
   }) => {
     test.slow();
-    const { woNo, machineCode, operationId, operatorCode, palletId, sheetNo } =
-      await boardJob(request);
+    const { woNo, machineCode, operationId, operatorCode } = await boardJob(request);
     await page.goto(`/floor?machine=${machineCode}`);
     // The first visit to the tablet compiles the page on a cold dev server.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode, {
@@ -338,8 +337,9 @@ test.describe("at the tablet", () => {
     // The board is issued at the machine, with the office's dialog.
     await job.getByRole("button", { name: "Issue board" }).click();
     const issue = page.getByRole("dialog");
-    await issue.getByRole("button", { name: `#${palletId} · ${sheetNo} · 300` }).click();
-    await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("120");
+    // The job's board is the first line, by its size in inches; no pallet to choose.
+    await expect(issue.getByRole("combobox", { name: "Board 1" })).toContainText("30 × 60 in");
+    await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("120");
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
     await expect(job).toContainText("100 sheets needed · 120 issued · 20 over");

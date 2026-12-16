@@ -10,9 +10,11 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { AmendReceiptDialog, ReverseReceiptDialog } from "./reverse-receipt-dialog";
 
@@ -230,7 +232,7 @@ function ReturnIssueButton({ issue }: { readonly issue: MaterialIssue }) {
       size="sm"
       className="h-7 whitespace-nowrap"
       onClick={() => onReturn(issue)}
-      aria-label={`Return pallet #${issue.palletId} issue to stock`}
+      aria-label={`Return ${formatInteger(issue.returnableQty)} of ${describePartNo(issue.partNo)} to stock`}
     >
       <Undo2Icon />
       Return
@@ -250,18 +252,11 @@ const issueColumns = issueHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Material" />,
     cell: ({ row }) => (
       <span className="inline-flex items-center gap-1.5">
-        <Code>{row.original.partNo}</Code>
+        <PartNo partNo={row.original.partNo} inline />
         {row.original.substitute && <StatusBadge tone="warning">Substitute</StatusBadge>}
       </span>
     ),
     meta: { label: "Material" },
-  }),
-  issueHelper.accessor("palletId", {
-    header: "Pallet",
-    cell: (info) => (
-      <span className="text-muted-foreground font-mono text-xs">#{info.getValue()}</span>
-    ),
-    meta: { label: "Pallet" },
   }),
   issueHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,

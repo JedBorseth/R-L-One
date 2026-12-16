@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
 import { orderText } from "@/lib/order-ref";
+import { describePartNo } from "@/lib/units";
 import {
   correctBookingAtom,
   productionKey,
@@ -430,7 +431,7 @@ function EditBookingForm({
 
 /* Return to stock ---------------------------------------------------------------------------- */
 
-/** "Return to stock": board issued to the job goes back onto the pallet it came from. */
+/** "Return to stock": board issued to the job goes back to stock (onto the pallet it came off). */
 export function ReturnIssueDialog({
   job,
   issue,
@@ -481,9 +482,12 @@ function ReturnIssueForm({
         reactivityKeys: [productionKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Returned ${formatInteger(quantity)} to pallet #${issue.palletId}`, {
-          description: `Job ${job.woNo}`,
-        });
+        toast.success(
+          `Returned ${formatInteger(quantity)} of ${describePartNo(issue.partNo)} to stock`,
+          {
+            description: `Job ${job.woNo}`,
+          },
+        );
         onDone();
       } else {
         setServerError(describeFailure(exit));
@@ -502,7 +506,7 @@ function ReturnIssueForm({
       <DialogHeader>
         <DialogTitle>Return to stock</DialogTitle>
         <DialogDescription>
-          {issue.partNo} from pallet #{issue.palletId}, issued {formatDateTime(issue.issuedAt)}
+          {describePartNo(issue.partNo)}, issued {formatDateTime(issue.issuedAt)}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-3">
@@ -513,7 +517,7 @@ function ReturnIssueForm({
               min={0}
               max={most}
               step="any"
-              description={`Up to ${formatInteger(most)}. They go back onto pallet #${issue.palletId}.`}
+              description={`Up to ${formatInteger(most)}. They go back to stock.`}
             />
           )}
         </form.AppField>
