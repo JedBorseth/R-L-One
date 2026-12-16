@@ -422,8 +422,6 @@
         "renameSupplier",
         "deleteSupplierAddress",
         "listAttachments",
-        "uploadAttachment",
-        "getAttachment",
         "updateAttachment",
         "deleteAttachment"
       ],
@@ -764,8 +762,6 @@
         "getDeliverToPricing",
         "approveDeliverToPrices",
         "listAttachments",
-        "uploadAttachment",
-        "getAttachment",
         "updateAttachment",
         "deleteAttachment",
         "markSpecAiReviewed"

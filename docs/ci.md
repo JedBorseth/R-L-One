@@ -136,7 +136,7 @@ server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 
 
 | Name | Kind | Used for |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive and Secrets Store (edit), Account Settings (read) |
+| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
 | `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |

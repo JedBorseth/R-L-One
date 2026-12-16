@@ -2,7 +2,6 @@ import {
   ATTACHMENT_KIND_ACCESS,
   ATTACHMENT_MAX_BYTES,
   Attachment,
-  type AttachmentFile,
   AttachmentKind,
   attachmentFileType,
   CurrentUser,
@@ -11,7 +10,7 @@ import {
   Forbidden,
   NotFound,
   type UpdateAttachmentPayload,
-  type UploadAttachmentPayload,
+  type UploadAttachmentParams,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -19,11 +18,25 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  type FileBody,
+  FileStorage,
+  newStorageKey,
+  purgeDueFiles,
+  readAll,
+  type StoredFile,
+} from "../files/FileStorage.ts";
 import { actorId } from "../shared/Actor.ts";
 
 const decodeAttachments = Schema.decodeUnknownEffect(Schema.Array(Attachment));
 const decodeFiles = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...Attachment.fields, data: Schema.Uint8Array })),
+  Schema.Array(
+    Schema.Struct({
+      ...Attachment.fields,
+      storageKey: Schema.NullOr(Schema.String),
+      content: Schema.NullOr(Schema.Uint8Array),
+    }),
+  ),
 );
 const decodeKeys = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Union([Schema.String, Schema.Int]) })),
@@ -149,9 +162,37 @@ const cleanName = (fileName: string) =>
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /**
+ * The largest file kept in its row, where there is no object storage (the demo seed): the
+ * limit from before the bucket.
+ */
+const ROW_MAX_BYTES = 10 * 1024 * 1024;
+
+/** How many of a file's first bytes `looksLike` reads. */
+const SIGNATURE_BYTES = 12;
+
+/** A new file: where it goes and what it is called, and its content (exactly `size` bytes). */
+export interface AttachmentUpload extends UploadAttachmentParams {
+  readonly size: number;
+  readonly body: FileBody;
+}
+
+/** A file to send to the browser: what it is, and its content. */
+export interface OpenedAttachment {
+  readonly file: Attachment;
+  readonly content: StoredFile;
+}
+
+/** A file kept in its row, as a stream like one from storage. */
+const fromRow = (content: Uint8Array): StoredFile => ({
+  size: content.byteLength,
+  body: new Blob([content as Uint8Array<ArrayBuffer>]).stream(),
+});
+
+/**
  * Files attached to records (docs/attachments.md). Every call checks the signed-in user holds
  * the record kind's permissions (`ATTACHMENT_KIND_ACCESS`), and fails with `Forbidden` if
- * not. Only `get` reads a file's content.
+ * not. Only `open` reads a file's content. The content goes to `FileStorage` (the R2
+ * bucket); without one, as in the demo seed, it is kept in the row, up to 10 MB.
  */
 export class AttachmentStore extends Context.Service<
   AttachmentStore,
@@ -161,9 +202,11 @@ export class AttachmentStore extends Context.Service<
       key: string,
     ) => Effect.Effect<ReadonlyArray<Attachment>, NotFound | Forbidden, CurrentUser>;
     readonly upload: (
-      input: UploadAttachmentPayload,
+      input: AttachmentUpload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
-    readonly get: (id: number) => Effect.Effect<AttachmentFile, NotFound | Forbidden, CurrentUser>;
+    readonly open: (
+      id: number,
+    ) => Effect.Effect<OpenedAttachment, NotFound | Forbidden, CurrentUser>;
     readonly update: (
       input: UpdateAttachmentPayload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
@@ -234,10 +277,9 @@ export class AttachmentStore extends Context.Service<
         `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
       });
 
-      const upload = Effect.fn("AttachmentStore.upload")(function* (
-        input: UploadAttachmentPayload,
-      ) {
+      const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
         yield* allowed(input.kind, "edit");
+        const storage = yield* Effect.serviceOption(FileStorage);
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);
         if (fileName === "" || !type) {
@@ -245,19 +287,42 @@ export class AttachmentStore extends Context.Service<
             message: `${fileName || "The file"} is not a kind of file RL One keeps: use a PDF, a picture, an office document, artwork (DXF, AI, EPS, SVG, ArtiosCAD) or a ZIP`,
           });
         }
-        const size = input.data.byteLength;
+        const size = input.size;
         if (size === 0) return yield* new ValidationFailed({ message: "The file is empty" });
-        if (size > ATTACHMENT_MAX_BYTES) {
+        const limit = storage._tag === "Some" ? ATTACHMENT_MAX_BYTES : ROW_MAX_BYTES;
+        if (size > limit) {
           return yield* new ValidationFailed({
-            message: `${fileName} is ${megabytes(size)}; a file can be at most ${megabytes(ATTACHMENT_MAX_BYTES)}`,
-          });
-        }
-        if (!looksLike(type.contentType, input.data)) {
-          return yield* new ValidationFailed({
-            message: `${fileName} is not the kind of file its name says it is`,
+            message: `${fileName} is ${megabytes(size)}; a file can be at most ${megabytes(limit)}`,
           });
         }
         const { column, value } = yield* record(input.kind, input.key);
+        const notWhatItSays = new ValidationFailed({
+          message: `${fileName} is not the kind of file its name says it is`,
+        });
+
+        // Where the content goes: a new object in storage, or the row itself.
+        let stored: { readonly storage_key: string } | { readonly content: Uint8Array };
+        if (storage._tag === "Some") {
+          const key = newStorageKey("attachments");
+          yield* storage.value.put(key, input.body, size);
+          const start = yield* storage.value.head(key, SIGNATURE_BYTES);
+          if (!looksLike(type.contentType, start)) {
+            yield* storage.value.remove([key]);
+            return yield* notWhatItSays;
+          }
+          stored = { storage_key: key };
+        } else {
+          const content =
+            input.body instanceof Uint8Array
+              ? input.body
+              : yield* readAll({ size, body: input.body });
+          if (content.byteLength !== size) {
+            return yield* new ValidationFailed({ message: `${fileName} did not arrive whole` });
+          }
+          if (!looksLike(type.contentType, content)) return yield* notWhatItSays;
+          stored = { content };
+        }
+
         const uploadedBy = yield* actorId;
         const [row] = yield* sql`
           INSERT INTO attachments ${sql.insert({
@@ -265,24 +330,41 @@ export class AttachmentStore extends Context.Service<
             file_name: fileName,
             content_type: type.contentType,
             size_bytes: size,
-            content: input.data,
+            ...stored,
             note: input.note?.trim() ?? "",
             uploaded_by: uploadedBy,
           })}
           RETURNING id
-        `.pipe(Effect.orDie);
+        `.pipe(
+          Effect.orDie,
+          // A file nothing names is deleted at once.
+          Effect.onError(() =>
+            storage._tag === "Some" && "storage_key" in stored
+              ? storage.value.remove([stored.storage_key])
+              : Effect.void,
+          ),
+        );
         const [saved] = yield* read((row as { id: number }).id);
+        yield* purgeDueFiles(sql);
         return saved!;
       });
 
-      const get = Effect.fn("AttachmentStore.get")(function* (id: number) {
+      const open = Effect.fn("AttachmentStore.open")(function* (id: number) {
         yield* authorise(id, "view");
-        const [file] = yield* sql`
-          SELECT ${sql.literal(COLUMNS)}, a.content AS data FROM ${sql.literal(FROM)}
+        const [found] = yield* sql`
+          SELECT ${sql.literal(COLUMNS)}, a.storage_key AS "storageKey", a.content
+          FROM ${sql.literal(FROM)}
           WHERE a.id = ${id}
         `.pipe(Effect.flatMap(decodeFiles), Effect.orDie);
-        if (!file) return yield* new NotFound({ entity: "File", key: String(id) });
-        return file;
+        const missing = new NotFound({ entity: "File", key: String(id) });
+        if (!found) return yield* missing;
+        const { storageKey, content, ...file } = found;
+        if (content !== null) return { file, content: fromRow(content) };
+        const storage = yield* Effect.serviceOption(FileStorage);
+        if (storage._tag === "None" || storageKey === null) return yield* missing;
+        const stored = yield* storage.value.get(storageKey);
+        if (!stored) return yield* missing;
+        return { file, content: stored };
       });
 
       const update = Effect.fn("AttachmentStore.update")(function* (
@@ -318,10 +400,12 @@ export class AttachmentStore extends Context.Service<
 
       const remove = Effect.fn("AttachmentStore.remove")(function* (id: number) {
         yield* authorise(id, "edit");
+        // The trigger queues its content to be deleted from storage in 30 days.
         yield* sql`DELETE FROM attachments WHERE id = ${id}`.pipe(Effect.orDie);
+        yield* purgeDueFiles(sql);
       });
 
-      return AttachmentStore.of({ list, upload, get, update, remove });
+      return AttachmentStore.of({ list, upload, open, update, remove });
     }),
   );
 }

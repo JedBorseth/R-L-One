@@ -1,13 +1,13 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_KIND_ACCESS,
   ATTACHMENT_MAX_BYTES,
   type Attachment,
-  type AttachmentFile,
   type AttachmentKind,
   attachmentFileType,
   attachmentPreview,
+  attachmentUrl,
   canEditAttachments,
   canViewAttachments,
 } from "@rl-one/domain";
@@ -24,7 +24,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { type DragEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import { ConfirmDialog } from "@/components/confirm";
@@ -50,9 +50,8 @@ import {
   attachmentsKey,
   attachmentsQuery,
   deleteAttachmentMutation,
-  getAttachmentLookup,
   updateAttachmentMutation,
-  uploadAttachmentMutation,
+  uploadAttachmentFile,
 } from "@/rpc/attachments";
 
 /**
@@ -100,24 +99,6 @@ const refusal = (file: File): string | null => {
   return null;
 };
 
-/** The browser's object URL for a downloaded file; only PDFs and pictures keep their type. */
-const blobOf = (file: AttachmentFile) =>
-  new Blob([file.data as Uint8Array<ArrayBuffer>], {
-    type: attachmentPreview(file.contentType) ? file.contentType : "application/octet-stream",
-  });
-
-/** Saves `file` to the user's downloads under its name. */
-const saveFile = (file: AttachmentFile) => {
-  const url = URL.createObjectURL(blobOf(file));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-};
-
 function FilesPanel({
   kind,
   recordKey,
@@ -129,9 +110,15 @@ function FilesPanel({
   readonly canEdit: boolean;
   readonly className?: string | undefined;
 }) {
-  const upload = useAtomSet(uploadAttachmentMutation, { mode: "promiseExit" });
+  const files = attachmentsQuery(kind, recordKey);
+  const refresh = useAtomRefresh(files);
   const input = useRef<HTMLInputElement>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{
+    readonly done: number;
+    readonly total: number;
+    /** The share of the current file sent, 0 to 1. */
+    readonly sent: number;
+  } | null>(null);
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
   const [dragging, setDragging] = useState(false);
   const label = ATTACHMENT_KIND_ACCESS[kind].label;
@@ -148,20 +135,17 @@ function FilesPanel({
     let saved = 0;
     try {
       for (const [i, file] of accepted.entries()) {
-        setProgress({ done: i, total: accepted.length });
-        const exit = await upload({
-          payload: {
-            kind,
-            key: recordKey,
-            fileName: file.name.slice(-200),
-            data: new Uint8Array(await file.arrayBuffer()),
-          },
-          reactivityKeys: [attachmentsKey],
-        });
-        if (Exit.isSuccess(exit)) saved += 1;
-        else problems.push(`${file.name}: ${describeExit(exit) ?? "the upload failed."}`);
+        setProgress({ done: i, total: accepted.length, sent: 0 });
+        const result = await uploadAttachmentFile(
+          { kind, key: recordKey, fileName: file.name.slice(-200) },
+          file,
+          (sent) => setProgress({ done: i, total: accepted.length, sent }),
+        );
+        if (result.ok) saved += 1;
+        else problems.push(`${file.name}: ${result.message}`);
       }
     } finally {
+      if (saved > 0) refresh();
       setProgress(null);
       setErrors([...problems]);
       if (input.current) input.current.value = "";
@@ -224,7 +208,8 @@ function FilesPanel({
           {progress && (
             <p role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
               <Loader2Icon className="size-4 animate-spin" />
-              Uploading {progress.total > 1 ? `${progress.done + 1} of ${progress.total}` : ""}…
+              Uploading {progress.total > 1 ? `${progress.done + 1} of ${progress.total} ` : ""}
+              {Math.round(progress.sent * 100)}%…
             </p>
           )}
           {errors.length > 0 && (
@@ -240,10 +225,7 @@ function FilesPanel({
               </div>
             </div>
           )}
-          <QueryView
-            atom={attachmentsQuery(kind, recordKey)}
-            loading={<Skeleton className="h-16" />}
-          >
+          <QueryView atom={files} loading={<Skeleton className="h-16" />}>
             {(files) =>
               files.length === 0 ? (
                 <p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
@@ -282,24 +264,11 @@ function FileTypeIcon({ contentType }: { readonly contentType: string }) {
 }
 
 function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdit: boolean }) {
-  const fetchFile = useAtomSet(getAttachmentLookup, { mode: "promiseExit" });
   const remove = useAtomSet(deleteAttachmentMutation, { mode: "promiseExit" });
   const [viewing, setViewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const previewable = attachmentPreview(file.contentType) !== null;
-
-  const download = async () => {
-    setDownloading(true);
-    try {
-      const exit = await fetchFile({ payload: { id: file.id } });
-      if (Exit.isSuccess(exit)) saveFile(exit.value);
-      else toast.error(describeExit(exit) ?? "Couldn't download the file.");
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   return (
     <li className="flex flex-wrap items-start gap-3 py-2.5 first:pt-0 last:pb-0">
@@ -324,15 +293,14 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
             <EyeIcon />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7"
-          aria-label={`Download ${file.fileName}`}
-          disabled={downloading}
-          onClick={() => void download()}
-        >
-          {downloading ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+        <Button asChild variant="ghost" size="icon" className="size-7">
+          <a
+            href={attachmentUrl(file.id, { download: true })}
+            download={file.fileName}
+            aria-label={`Download ${file.fileName}`}
+          >
+            <DownloadIcon />
+          </a>
         </Button>
         {canEdit && (
           <>
@@ -367,7 +335,7 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
                 {dateTime(file.uploadedAt)}
               </DialogDescription>
             </DialogHeader>
-            {viewing && <FileViewer id={file.id} />}
+            {viewing && <FileViewer file={file} />}
           </DialogContent>
         </Dialog>
       )}
@@ -399,43 +367,40 @@ function FileRow({ file, canEdit }: { readonly file: Attachment; readonly canEdi
   );
 }
 
-/** Fetches the file once the viewer opens and shows it: a PDF in a frame, a picture as is. */
-function FileViewer({ id }: { readonly id: number }) {
-  const fetchFile = useAtomSet(getAttachmentLookup, { mode: "promiseExit" });
-  const [state, setState] = useState<AttachmentFile | "failed" | null>(null);
-  useEffect(() => {
-    let live = true;
-    void fetchFile({ payload: { id } }).then((exit) => {
-      if (live) setState(Exit.isSuccess(exit) ? exit.value : "failed");
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetchFile, id]);
-  if (state === "failed") {
-    return <p className="text-critical-ink text-sm">Couldn't load the file.</p>;
-  }
-  if (state === null) return <Skeleton className="h-[60vh] w-full" />;
-  return <FilePreview file={state} />;
-}
-
-function FilePreview({ file }: { readonly file: AttachmentFile }) {
-  const url = useMemo(() => URL.createObjectURL(blobOf(file)), [file]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+/** Shows the file in place, straight from its address: a PDF in a frame, a picture as is. */
+function FileViewer({ file }: { readonly file: Attachment }) {
+  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  const url = attachmentUrl(file.id);
+  const onLoad = () => setState("shown");
+  const onError = () => setState("failed");
   return (
     <>
-      {attachmentPreview(file.contentType) === "pdf" ? (
-        <iframe title={file.fileName} src={url} className="h-[60vh] w-full rounded-md border" />
+      {state === "failed" ? (
+        <p className="text-critical-ink text-sm">Couldn't load the file.</p>
       ) : (
-        <img
-          src={url}
-          alt={file.fileName}
-          className="max-h-[60vh] w-full rounded-md border object-contain"
-        />
+        <div className="relative">
+          {state === "loading" && <Skeleton className="absolute inset-0" />}
+          {attachmentPreview(file.contentType) === "pdf" ? (
+            <iframe
+              title={file.fileName}
+              src={url}
+              onLoad={onLoad}
+              className="h-[60vh] w-full rounded-md border"
+            />
+          ) : (
+            <img
+              src={url}
+              alt={file.fileName}
+              onLoad={onLoad}
+              onError={onError}
+              className="max-h-[60vh] min-h-24 w-full rounded-md border object-contain"
+            />
+          )}
+        </div>
       )}
       <DialogFooter>
         <Button asChild variant="outline">
-          <a href={url} download={file.fileName}>
+          <a href={attachmentUrl(file.id, { download: true })} download={file.fileName}>
             <DownloadIcon />
             Download
           </a>

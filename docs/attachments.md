@@ -41,29 +41,53 @@ need only the area's `view`, because operators read them at the machine.
 
 ## Storage
 
-Files are kept in Postgres, in one `attachments` table
-(`apps/server/migrations/20270102300000_attachments.sql`). The proof of delivery is stored the
-same way. Each row names exactly one record through its own foreign key (`customer_code`,
-`quote_id`, `spec_id`, `order_no`, `wo_no`, `po_no`, `supplier_code`, `despatch_no`; a CHECK
-allows one). A renamed customer or supplier code carries its files along, and a deleted
-record takes its files with it. The content is a `bytea` column stored out of line
-(`STORAGE EXTERNAL`) and not compressed again. Lists never read it: only opening or
-downloading a file does (`getAttachment`).
+A file's content is kept in a private Cloudflare R2 bucket (`infra/files.ts`,
+`rl-one-files` in production and `rl-one-files-staging` on staging), and its row in Postgres
+keeps everything else. The proof of delivery is stored the same way. R2 storage is cheap (about
+$0.015 per GB a month, the first 10 GB free), downloads from it are free, and it keeps file
+content out of the database, its backups and its restore history.
 
-The file travels inside the ordinary JSON RPC as base64, both ways. No extra route or binding
-is needed, and `/rpc` checks the session as it does for every call.
+**Rows.** Files are listed in one `attachments` table
+(`apps/server/migrations/20270102300000_attachments.sql`). Each row names exactly one record
+through its own foreign key (`customer_code`, `quote_id`, `spec_id`, `order_no`, `wo_no`,
+`po_no`, `supplier_code`, `despatch_no`; a CHECK allows one). A renamed customer or supplier
+code carries its files along, and a deleted record takes its files with it. `storage_key` names
+the object in the bucket (`attachments/<uuid>`, `proofs/<uuid>`); a new upload always gets a
+new key, so an object never changes once written.
 
-**Limit: 10 MB per file** (`ATTACHMENT_MAX_BYTES`, and a CHECK on the table). A 10 MB file is
-about 13.4 MB of JSON. That is far below the Workers request limit (100 MB). The bound that
-matters is the backend worker's 128 MB of memory, which holds the request text, the decoded
-bytes and the query parameter at once, and the file also passes through Hyperdrive. There is
-no per-record or total quota.
+**Files kept in the row.** Files saved before the bucket existed keep their content in the
+row's `content` column, and still open. Where the server runs without a bucket, as the demo
+seed does from Node, new files go in the row too, capped at the old 10 MB. A row has its file
+one way or the other, never both (`attachments_one_copy`).
 
-**When to move to object storage.** If staff need bigger files (large print-ready PDFs, video),
-or the database grows mostly from files, move the content to an R2 bucket. Keep the
-`attachments` rows as they are, replace `content` with an object key, and stream uploads and
-downloads through a route on the website worker. That adds a bucket to the stack
-(`alchemy.run.ts`), so it is the owner's decision. It has not been made.
+**Uploads and downloads** don't go through RPC, whose JSON would hold the whole file in memory.
+The browser posts the file's bytes to `/files/attachments?kind=&key=&fileName=&note=`
+(`attachmentUploadUrl`) and opens or downloads it from `/files/attachments/<id>`
+(`attachmentUrl`). The website forwards both to the backend exactly as it forwards `/rpc`: it
+checks the session and passes the user on (`apps/web/src/server/backend.ts`). The backend
+streams the body into the bucket and back out (`apps/server/src/attachments/routes.ts`), so a
+file is never held whole in a Worker's 128 MB of memory. Listing, renaming, notes and deleting
+stay RPCs. The proof of delivery is at most 5 MB and still travels inside its RPCs.
+
+**Limit: 90 MB per file** (`ATTACHMENT_MAX_BYTES`, and a CHECK on the table). A request to a
+Worker can carry at most 100 MB on Cloudflare's Free and Pro plans (200 MB on Business); the
+Workers Paid plan doesn't change it. A bigger file would have to go straight to R2 from the
+browser with a signed upload address, which RL One doesn't do. There is no per-record or total
+quota.
+
+**Deleting.** A file's object is not deleted with its row but 30 days later, so a database
+restored to before the delete (Neon keeps 7 days of history) still finds every file it names.
+Triggers on both tables queue an object in `file_purges` whenever a row stops naming it,
+whatever removed the row: a delete, a cascade from its record, a replaced proof of delivery.
+The backend works through up to 50 due objects after each upload and delete. An upload whose
+row then fails to save deletes its object at once. A file uploaded in a transaction that is
+later rolled back (a driver's receipt) can be left in the bucket unnamed; that is rare and
+costs nothing to speak of.
+
+**Stages.** Each stage has its own bucket. A pull request's preview copies staging's database
+but not its bucket, so files uploaded on staging don't open there; its own uploads do. The
+preview bucket is emptied and deleted with the preview. `alchemy dev` and the browser tests use
+a bucket that Alchemy emulates on the machine.
 
 ## Accepted files
 

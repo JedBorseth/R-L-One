@@ -32,6 +32,7 @@ import { Route as StaffProgressRouteImport } from './routes/_staff/progress'
 import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
+import { Route as FilesSplatRouteImport } from './routes/files/$'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
 import { Route as STokenRouteImport } from './routes/s/$token'
@@ -278,6 +279,11 @@ const StaffScheduleRoute = StaffScheduleRouteImport.update({
 const ApiLiveRoute = ApiLiveRouteImport.update({
   id: '/api/live',
   path: '/api/live',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilesSplatRoute = FilesSplatRouteImport.update({
+  id: '/files/$',
+  path: '/files/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthConsentRoute = OauthConsentRouteImport.update({
@@ -1016,6 +1022,7 @@ export interface FileRoutesByFullPath {
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
@@ -1172,6 +1179,7 @@ export interface FileRoutesByTo {
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
@@ -1331,6 +1339,7 @@ export interface FileRoutesById {
   '/_staff/samples': typeof StaffSamplesRoute
   '/_staff/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
+  '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/s/$token': typeof STokenRoute
@@ -1491,6 +1500,7 @@ export interface FileRouteTypes {
     | '/samples'
     | '/schedule'
     | '/api/live'
+    | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/s/$token'
@@ -1647,6 +1657,7 @@ export interface FileRouteTypes {
     | '/samples'
     | '/schedule'
     | '/api/live'
+    | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/s/$token'
@@ -1805,6 +1816,7 @@ export interface FileRouteTypes {
     | '/_staff/samples'
     | '/_staff/schedule'
     | '/api/live'
+    | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/s/$token'
@@ -1948,6 +1960,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiLiveRoute: typeof ApiLiveRoute
+  FilesSplatRoute: typeof FilesSplatRoute
   OauthConsentRoute: typeof OauthConsentRoute
   OauthSignInRoute: typeof OauthSignInRoute
   STokenRoute: typeof STokenRoute
@@ -2116,6 +2129,13 @@ declare module '@tanstack/react-router' {
       path: '/api/live'
       fullPath: '/api/live'
       preLoaderRoute: typeof ApiLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/files/$': {
+      id: '/files/$'
+      path: '/files/$'
+      fullPath: '/files/$'
+      preLoaderRoute: typeof FilesSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/consent': {
@@ -3370,6 +3390,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiLiveRoute: ApiLiveRoute,
+  FilesSplatRoute: FilesSplatRoute,
   OauthConsentRoute: OauthConsentRoute,
   OauthSignInRoute: OauthSignInRoute,
   STokenRoute: STokenRoute,

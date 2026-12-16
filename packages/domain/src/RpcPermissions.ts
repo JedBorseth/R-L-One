@@ -59,8 +59,6 @@ export const RPC_PERMISSIONS = {
   // Files on records: the handlers refuse anyone without the record kind's permissions
   // (ATTACHMENT_KIND_ACCESS), so one set of calls serves every kind of record.
   listAttachments: "signedIn",
-  uploadAttachment: "signedIn",
-  getAttachment: "signedIn",
   updateAttachment: "signedIn",
   deleteAttachment: "signedIn",
 
