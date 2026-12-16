@@ -481,16 +481,24 @@ function CollectionStops({
 }) {
   const confirm = useAtomSet(confirmCollectionMutation, { mode: "promiseExit" });
   const [busy, setBusy] = useState<number | null>(null);
-  const left = trip.collections.filter((c) => c.collectionStatus !== "collected").length;
-  const toggle = async (c: TripCollection, collected: boolean) => {
+  // The line whose "only part" quantity is being typed, and what has been typed.
+  const [part, setPart] = useState<{ poLineId: number; value: string } | null>(null);
+  const left = trip.collections.filter((c) => c.collectedQty === null).length;
+  const toggle = async (c: TripCollection, collected: boolean, quantity?: number) => {
     setBusy(c.poLineId);
     const exit = await confirm({
-      payload: { tripNo: trip.tripNo, poLineId: c.poLineId, collected },
+      payload: {
+        tripNo: trip.tripNo,
+        poLineId: c.poLineId,
+        collected,
+        ...(quantity === undefined ? {} : { quantity }),
+      },
       reactivityKeys: [driverKey, tripsKey, ...collectionKeys],
     });
     setBusy(null);
     if (Exit.isFailure(exit))
       toast.error(describeExit(exit) ?? "Couldn't record it: try again when there is signal");
+    else setPart(null);
   };
   return (
     <section aria-label={`Collections ${tripLabel(trip.tripNo)}`} className="grid gap-3">
@@ -507,7 +515,8 @@ function CollectionStops({
       {trip.notes && <p className="bg-muted rounded-md p-2 text-sm">{trip.notes}</p>}
       <ol className="grid gap-3">
         {trip.collections.map((c) => {
-          const done = c.collectionStatus === "collected";
+          const done = c.collectedQty !== null;
+          const partQty = part?.poLineId === c.poLineId ? Number(part.value) : Number.NaN;
           const address = [...c.collectFrom.lines, ...formatPlace(c.collectFrom)];
           const place = address.join(", ").trim();
           return (
@@ -537,11 +546,12 @@ function CollectionStops({
                       PO {c.poNo}/{c.lineNo}
                     </span>
                     <span>
-                      {formatNumber(c.outstandingQty > 0 ? c.outstandingQty : c.quantity)}{" "}
-                      {c.unitCode}
+                      {formatNumber(c.tripQty)} {c.unitCode}
                     </span>
                     <span>
                       {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
+                      {c.palletTypes.length > 0 &&
+                        ` (${c.palletTypes.map((t) => `${t.pallets} ${t.palletTypeCode}`).join(", ")})`}
                     </span>
                   </p>
                 </div>
@@ -550,7 +560,7 @@ function CollectionStops({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="flex items-center gap-2">
                     <CheckCircle2Icon className="text-success size-4" />
-                    Collected
+                    Collected {formatNumber(c.collectedQty ?? 0)} {c.unitCode}
                   </span>
                   <Button
                     variant="ghost"
@@ -588,6 +598,54 @@ function CollectionStops({
                   >
                     {busy === c.poLineId ? "Saving…" : "Collected"}
                   </Button>
+                  {part?.poLineId === c.poLineId ? (
+                    <form
+                      className="col-span-2 flex gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (partQty > 0) void toggle(c, true, partQty);
+                      }}
+                    >
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        autoFocus
+                        className="h-12"
+                        aria-label={`Quantity collected, PO ${c.poNo}/${c.lineNo}`}
+                        value={part.value}
+                        onChange={(e) => setPart({ poLineId: c.poLineId, value: e.target.value })}
+                      />
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="h-12"
+                        disabled={!(partQty > 0) || busy !== null || offline}
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="lg"
+                        className="h-12"
+                        onClick={() => setPart(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="col-span-2"
+                      disabled={busy !== null || offline}
+                      onClick={() => setPart({ poLineId: c.poLineId, value: "" })}
+                    >
+                      Collected only part
+                    </Button>
+                  )}
                 </div>
               )}
             </li>

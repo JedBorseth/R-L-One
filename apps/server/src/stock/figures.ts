@@ -1,5 +1,11 @@
 import type * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
+import {
+  HAS_SECOND_COMPONENT,
+  PIECES_PER_BOX,
+  SECOND_COMPONENT_SHEETS,
+  SECOND_SHEET_CHOP,
+  SECOND_SHEET_DECKLE,
+} from "../production/pieces.ts";
 
 /**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
@@ -9,7 +15,9 @@ import { PIECES_PER_BOX } from "../production/pieces.ts";
  * `r.required`: the open requirement, which for a finished part is the outstanding quantity of
  * its open order lines and for a board part the sheets open jobs still need (sheets for the
  * job quantity, times the blanks a box takes (two for a two-piece box), at the spec's number
- * out, less sheets already issued to the job).
+ * out, less sheets of the part already issued to the job). A job on a stock sheet counts
+ * against that sheet; its spec's second component, if any, counts against the board part of
+ * the stock sheet's grade at the second component's sheet size (blank times number out).
  */
 export const partFigures = (sql: SqlClient.SqlClient) => sql`
   CROSS JOIN LATERAL (
@@ -30,15 +38,26 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
       ), 0)
       WHEN p.kind = 'board' THEN coalesce((
         SELECT sum(greatest(
-                 ceil(w.quantity * ${sql.literal(PIECES_PER_BOX)}
-                      / (v.number_out_deckle * v.number_out_chop))
+                 (CASE WHEN v.stock_board_part_id = p.id
+                       THEN ceil(w.quantity * ${sql.literal(PIECES_PER_BOX)}
+                                 / (v.number_out_deckle * v.number_out_chop))
+                       ELSE 0 END)
+                 + (CASE WHEN c2.on_part THEN ${sql.literal(SECOND_COMPONENT_SHEETS)} ELSE 0 END)
                  - coalesce((SELECT sum(i.quantity) FROM material_issues i
                              WHERE i.wo_no = w.wo_no AND i.part_id = p.id), 0),
                  0))
         FROM works_orders w
         JOIN parts fp ON fp.id = w.part_id
         JOIN spec_versions v ON v.id = fp.spec_version_id
-        WHERE v.stock_board_part_id = p.id AND w.status IN ('open', 'in_progress')
+        JOIN parts sbp ON sbp.id = v.stock_board_part_id
+        CROSS JOIN LATERAL (
+          SELECT ${sql.literal(HAS_SECOND_COMPONENT)}
+                 AND sbp.material_id = p.material_id
+                 AND p.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
+                 AND p.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)} AS on_part
+        ) c2
+        WHERE (v.stock_board_part_id = p.id OR c2.on_part)
+          AND w.status IN ('open', 'in_progress')
       ), 0)
       ELSE 0
     END AS required

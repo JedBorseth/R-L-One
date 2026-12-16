@@ -24,6 +24,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { toCollectSql } from "./collectionSql.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
 /**
@@ -57,12 +58,24 @@ const LineRow = Schema.Struct({
   id: Schema.Int,
   poNo: Schema.Int,
   lineNo: Schema.Int,
-  outstanding: Schema.Boolean,
-  tripNo: Schema.NullOr(Schema.Int),
-  tripStatus: Schema.NullOr(Schema.String),
-  pallets: Schema.NullOr(Schema.Int),
+  /** What is left to collect, not counting what the trip being changed collected. */
+  toCollect: Schema.Number,
 });
 const decodeLineRows = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+
+/** A trip a PO line is on. */
+const LineTripRow = Schema.Struct({
+  poLineId: Schema.Int,
+  tripNo: Schema.Int,
+  tripStatus: TripStatus,
+  collected: Schema.Boolean,
+  quantity: Schema.NullOr(Schema.Number),
+  pallets: Schema.NullOr(Schema.Int),
+});
+type LineTripRow = typeof LineTripRow.Type;
+const decodeLineTrips = Schema.decodeUnknownEffect(Schema.Array(LineTripRow));
+
+type LockedLine = typeof LineRow.Type & { readonly trips: ReadonlyArray<LineTripRow> };
 
 const TRIP_SELECT = `
   SELECT r.trip_no AS "tripNo", r.trip_date::text AS "tripDate", r.status,
@@ -79,11 +92,15 @@ const TRIP_SELECT = `
 const OUTSTANDING = `(CASE WHEN l.status IN ('open', 'part_received')
                           THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
+/** What trip `tc` collects of line `l` (`TripCollection.tripQty`). */
+const TRIP_QTY = `coalesce(tc.collected_qty, tc.quantity,
+                           nullif(${toCollectSql("tc.trip_no")}, 0), l.quantity)`;
+
 /**
  * A PO line on a trip. It is collected from the PO's supplier address, else the supplier's
- * own. Its pallets are set by hand, else the quantity still to come (the whole line once it
- * is received) over the bought item's pallet quantity, at least one; its area the same
- * quantity times the sheet area (board) or the item's blank area.
+ * own. Its pallets are its pallet types' total, else set by hand, else the trip's quantity
+ * over the bought item's pallet quantity, at least one; its area the same quantity times the
+ * sheet area (board) or the item's blank area.
  */
 const COLLECTION_SELECT = `
   SELECT tc.trip_no AS "tripNo", tc.seq, l.id AS "poLineId", l.po_no AS "poNo",
@@ -100,19 +117,25 @@ const COLLECTION_SELECT = `
          END AS "collectFrom",
          pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
          ${OUTSTANDING}::float8 AS "outstandingQty", l.received_qty::float8 AS "receivedQty",
+         q.qty::float8 AS "tripQty", tc.quantity IS NOT NULL AS "tripQtySet",
+         tc.collected_qty::float8 AS "collectedQty",
          l.unit_code AS "unitCode", l.due_on::text AS "dueOn",
          coalesce(sol.order_no, wsol.order_no, po.sales_order_no) AS "linkedOrderNo",
          lc.code AS "customerCode", lc.name AS "customerName",
-         coalesce(tc.pallets,
+         coalesce(ptp.total, tc.pallets,
                   greatest(CASE WHEN pv.pallet_qty > 0
                                 THEN ceil(q.qty / pv.pallet_qty) END, 1))::int AS pallets,
-         tc.pallets IS NOT NULL AS "palletsSet",
+         (ptp.total IS NOT NULL OR tc.pallets IS NOT NULL) AS "palletsSet",
+         coalesce(ptp.types, '[]'::json) AS "palletTypes",
          (CASE WHEN l.price_basis = 'per_msf' AND l.sheet_ft2 IS NOT NULL
                  THEN round(q.qty * l.sheet_ft2, 2)
                WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
                  THEN round(q.qty * pv.blank_width_16ths * pv.blank_length_16ths / 256.0 / 144, 2)
           END)::float8 AS "areaFt2",
-         l.collection_status AS "collectionStatus"
+         l.collection_status AS "collectionStatus",
+         ARRAY(SELECT oc.trip_no FROM trip_collections oc JOIN trips otr ON otr.trip_no = oc.trip_no
+               WHERE oc.purchase_order_line_id = l.id AND oc.trip_no <> tc.trip_no
+               ORDER BY otr.trip_date, oc.trip_no) AS "otherTripNos"
   FROM trip_collections tc
   JOIN purchase_order_lines l ON l.id = tc.purchase_order_line_id
   JOIN purchase_orders po ON po.po_no = l.po_no
@@ -125,9 +148,18 @@ const COLLECTION_SELECT = `
   LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
   LEFT JOIN sales_orders lso ON lso.order_no = coalesce(sol.order_no, wsol.order_no, po.sales_order_no)
   LEFT JOIN customers lc ON lc.code = lso.customer_code
-  CROSS JOIN LATERAL (
-    SELECT CASE WHEN ${OUTSTANDING} > 0 THEN ${OUTSTANDING} ELSE l.quantity END AS qty
-  ) q`;
+  CROSS JOIN LATERAL (SELECT ${TRIP_QTY} AS qty) q
+  LEFT JOIN LATERAL (
+    SELECT sum(tp.pallets) AS total,
+           json_agg(json_build_object('palletTypeCode', tp.pallet_type_code,
+                                      'description', coalesce(rc.description, ''),
+                                      'pallets', tp.pallets)
+                    ORDER BY rc.sort_order, tp.pallet_type_code) AS types
+    FROM trip_collection_pallets tp
+    LEFT JOIN reference_codes rc ON rc.kind = 'pallet_type' AND rc.code = tp.pallet_type_code
+    WHERE tp.trip_no = tc.trip_no AND tp.purchase_order_line_id = tc.purchase_order_line_id
+    HAVING count(*) > 0
+  ) ptp ON true`;
 
 const buildTrip = (row: TripRow, collections: ReadonlyArray<TripCollection>): CollectionTrip => ({
   ...row,
@@ -168,14 +200,16 @@ export class CollectionTripService extends Context.Service<
       input: SetCollectionStatusesPayload,
     ) => Effect.Effect<void, NotFound, CurrentUser>;
     /**
-     * The driver picked up a line of the trip (or did not after all): the line is collected
-     * (back to ready). The first pick-up puts a planned trip on the road and the last makes
-     * it done; taking one back from a done trip puts it back on the road.
+     * The driver picked up a line of the trip, all the trip was to collect or `quantity` of it
+     * (or did not after all: back to ready). The line is Collected once nothing is left to
+     * collect. The first pick-up puts a planned trip on the road and the last makes it done;
+     * taking one back from a done trip puts it back on the road.
      */
     readonly confirm: (
       tripNo: number,
       poLineId: number,
       collected: boolean,
+      quantity?: number,
     ) => Effect.Effect<CollectionTrip, NotFound, CurrentUser>;
   }
 >()("rl-one/transport/CollectionTripService") {
@@ -253,50 +287,120 @@ export class CollectionTripService extends Context.Service<
         return driver;
       });
 
-      /** The lines, locked, with the trip each is on. */
-      const lockLines = (ids: ReadonlyArray<number>) =>
-        sql`
+      /**
+       * The lines, locked, with what is left to collect (not counting `tripNo`'s collection)
+       * and the trips each is on.
+       */
+      const lockLines = Effect.fn("CollectionTripService.lockLines")(function* (
+        tripNo: number | null,
+        ids: ReadonlyArray<number>,
+      ) {
+        if (ids.length === 0) return new Map<number, LockedLine>();
+        const lines = yield* sql`
           SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo",
-                 (l.status IN ('open', 'part_received') AND l.quantity > l.received_qty)
-                   AS outstanding,
-                 tc.trip_no AS "tripNo", tr.status AS "tripStatus", tc.pallets
+                 ${sql.literal(toCollectSql(tripNo === null ? null : String(tripNo)))}::float8
+                   AS "toCollect"
           FROM purchase_order_lines l
-          LEFT JOIN trip_collections tc ON tc.purchase_order_line_id = l.id
-          LEFT JOIN trips tr ON tr.trip_no = tc.trip_no
           WHERE l.id IN ${sql.in(ids)}
+          ORDER BY l.id
           FOR UPDATE OF l
-        `.pipe(
-          Effect.flatMap(decodeLineRows),
-          Effect.orDie,
-          Effect.map((rows) => new Map(rows.map((r) => [r.id, r]))),
+        `.pipe(Effect.flatMap(decodeLineRows), Effect.orDie);
+        const trips = yield* sql`
+          SELECT tc.purchase_order_line_id AS "poLineId", tc.trip_no AS "tripNo",
+                 tr.status AS "tripStatus", tc.collected_qty IS NOT NULL AS collected,
+                 tc.quantity::float8 AS quantity, tc.pallets
+          FROM trip_collections tc
+          JOIN trips tr ON tr.trip_no = tc.trip_no
+          WHERE tc.purchase_order_line_id IN ${sql.in(ids)}
+          ORDER BY tr.trip_date, tc.trip_no
+        `.pipe(Effect.flatMap(decodeLineTrips), Effect.orDie);
+        return new Map(
+          lines.map((l) => [l.id, { ...l, trips: trips.filter((t) => t.poLineId === l.id) }]),
         );
+      });
+
+      /** A trip that has left with the line and not collected it yet: the line stays there. */
+      const outOnTrip = (line: LockedLine) =>
+        line.trips.find((t) => t.tripStatus !== "planned" && !t.collected);
 
       /**
-       * Check the lines can go on `tripNo`: each exists, is still to come (unless already on
-       * this trip), and is on no trip that has left. Inside the caller's transaction.
+       * Check the lines can go on `tripNo`: each exists, has something left to collect
+       * (unless already on this trip), and is on no trip that has left without collecting it.
+       * Inside the caller's transaction.
        */
       const checkLines = Effect.fn("CollectionTripService.checkLines")(function* (
         tripNo: number,
         ids: ReadonlyArray<number>,
       ) {
-        const byId = ids.length === 0 ? new Map() : yield* lockLines(ids);
+        const byId = yield* lockLines(tripNo, ids);
         for (const id of ids) {
           const line = byId.get(id);
           if (!line) return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
-          if (line.tripNo === tripNo) continue;
-          if (line.tripNo !== null && line.tripStatus !== "planned")
+          if (line.trips.some((t) => t.tripNo === tripNo)) continue;
+          const out = outOnTrip(line);
+          if (out)
             return yield* tripState(
               tripNo,
-              `${lineName(line)} is on ${tripLabel(line.tripNo)}, which has left`,
+              `${lineName(line)} is on ${tripLabel(out.tripNo)}, which has left`,
             );
-          if (!line.outstanding)
+          if (line.toCollect <= 0)
             return yield* tripState(tripNo, `${lineName(line)} has nothing left to collect`);
         }
-        return byId as Map<number, typeof LineRow.Type>;
+        return byId;
       });
+
+      /** Take lines off the planned trips (other than `tripNo`) that have not collected them. */
+      const offPlannedTrips = (ids: ReadonlyArray<number>, tripNo: number | null) =>
+        ids.length === 0
+          ? Effect.void
+          : sql`
+              DELETE FROM trip_collections tc
+              USING trips tr
+              WHERE tr.trip_no = tc.trip_no AND tr.status = 'planned'
+                AND tc.collected_qty IS NULL
+                AND tc.purchase_order_line_id IN ${sql.in(ids)}
+                ${tripNo === null ? sql`` : sql`AND tc.trip_no <> ${tripNo}`}
+            `.pipe(Effect.asVoid, Effect.orDie);
 
       const touch = (tripNo: number) =>
         sql`UPDATE trips SET updated_at = now() WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
+
+      /** The pallet types given are active codes, each once, at most a truck's worth in all. */
+      const checkPalletTypes = Effect.fn("CollectionTripService.checkPalletTypes")(function* (
+        collections: SetTripCollectionsPayload["collections"],
+      ) {
+        const codes = new Set<string>();
+        for (const c of collections) {
+          const types = c.palletTypes ?? [];
+          const seen = new Set<string>();
+          for (const t of types) {
+            if (seen.has(t.palletTypeCode))
+              return yield* new ValidationFailed({
+                message: `Pallet type ${t.palletTypeCode} is on PO line ${c.poLineId} twice`,
+              });
+            seen.add(t.palletTypeCode);
+            codes.add(t.palletTypeCode);
+          }
+          const total = types.reduce((n, t) => n + t.pallets, 0);
+          if (total > 60)
+            return yield* new ValidationFailed({
+              message: `PO line ${c.poLineId} has ${total} pallets; at most 60`,
+            });
+          if (types.length > 0 && c.pallets != null && c.pallets !== total)
+            return yield* new ValidationFailed({
+              message: `PO line ${c.poLineId}'s pallets (${c.pallets}) are not its pallet types' total (${total})`,
+            });
+        }
+        if (codes.size === 0) return;
+        const found = yield* sql<{ code: string }>`
+          SELECT code FROM reference_codes
+          WHERE kind = 'pallet_type' AND active AND code IN ${sql.in([...codes])}
+        `.pipe(Effect.orDie);
+        const known = new Set(found.map((r) => r.code));
+        const unknown = [...codes].find((c) => !known.has(c));
+        if (unknown !== undefined)
+          return yield* new ValidationFailed({ message: `${unknown} is not a pallet type` });
+      });
 
       const writeCollections = Effect.fn("CollectionTripService.writeCollections")(function* (
         tripNo: number,
@@ -306,25 +410,44 @@ export class CollectionTripService extends Context.Service<
         const twice = ids.find((id, i) => ids.indexOf(id) !== i);
         if (twice !== undefined)
           return yield* new ValidationFailed({ message: `PO line ${twice} is on the trip twice` });
+        yield* checkPalletTypes(collections);
         const byId = yield* checkLines(tripNo, ids);
-        yield* sql`DELETE FROM trip_collections WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
-        if (ids.length > 0)
-          yield* sql`DELETE FROM trip_collections WHERE purchase_order_line_id IN ${sql.in(ids)}`.pipe(
-            Effect.orDie,
-          );
+        yield* sql`
+          DELETE FROM trip_collections
+          WHERE trip_no = ${tripNo}
+            ${ids.length === 0 ? sql`` : sql`AND purchase_order_line_id NOT IN ${sql.in(ids)}`}
+        `.pipe(Effect.orDie);
+        yield* offPlannedTrips(ids, tripNo);
         let seq = 0;
         for (const c of collections) {
-          const before = byId.get(c.poLineId)!;
+          const here = byId.get(c.poLineId)!.trips.find((t) => t.tripNo === tripNo);
+          const quantity = c.quantity === undefined ? (here?.quantity ?? null) : c.quantity;
+          const types = c.palletTypes;
           const pallets =
-            c.pallets === undefined
-              ? before.tripNo === tripNo
-                ? before.pallets
-                : null
-              : c.pallets;
+            types && types.length > 0
+              ? types.reduce((n, t) => n + t.pallets, 0)
+              : c.pallets === undefined
+                ? (here?.pallets ?? null)
+                : c.pallets;
           yield* sql`
-            INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, pallets)
-            VALUES (${tripNo}, ${c.poLineId}, ${++seq}, ${pallets})
+            INSERT INTO trip_collections (trip_no, purchase_order_line_id, seq, quantity, pallets)
+            VALUES (${tripNo}, ${c.poLineId}, ${++seq}, ${quantity}, ${pallets})
+            ON CONFLICT (trip_no, purchase_order_line_id)
+            DO UPDATE SET seq = EXCLUDED.seq, quantity = EXCLUDED.quantity,
+                          pallets = EXCLUDED.pallets
           `.pipe(Effect.orDie);
+          // Pallets set by hand without types (or cleared) drop the types they had.
+          if (types !== undefined || c.pallets !== undefined)
+            yield* sql`
+              DELETE FROM trip_collection_pallets
+              WHERE trip_no = ${tripNo} AND purchase_order_line_id = ${c.poLineId}
+            `.pipe(Effect.orDie);
+          for (const t of types ?? [])
+            yield* sql`
+              INSERT INTO trip_collection_pallets
+                (trip_no, purchase_order_line_id, pallet_type_code, pallets)
+              VALUES (${tripNo}, ${c.poLineId}, ${t.palletTypeCode}, ${t.pallets})
+            `.pipe(Effect.orDie);
         }
       });
 
@@ -470,15 +593,16 @@ export class CollectionTripService extends Context.Service<
               `.pipe(Effect.orDie);
               // Back at the plant: what it fetched is collected (OrderlineBOX's Collections
               // Made). Booking it in is goods-in on each PO, as before.
-              if (status === "done")
+              if (status === "done") {
                 yield* sql`
-                  UPDATE purchase_order_lines
-                  SET collection_status = 'collected', collection_status_at = now(),
-                      collection_status_by = ${by}
-                  WHERE id IN (SELECT purchase_order_line_id FROM trip_collections
-                               WHERE trip_no = ${tripNo})
-                    AND collection_status <> 'collected'
+                  UPDATE trip_collections tc
+                  SET collected_qty = ${sql.literal(TRIP_QTY)}
+                  FROM purchase_order_lines l
+                  WHERE l.id = tc.purchase_order_line_id AND tc.trip_no = ${tripNo}
+                    AND tc.collected_qty IS NULL
                 `.pipe(Effect.orDie);
+                yield* markCollected(tripNo, null, by);
+              }
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
@@ -506,30 +630,29 @@ export class CollectionTripService extends Context.Service<
           .withTransaction(
             Effect.gen(function* () {
               if (input.tripNo === null) {
-                const byId = yield* lockLines(ids);
+                const byId = yield* lockLines(null, ids);
                 for (const id of ids) {
                   const line = byId.get(id);
                   if (!line)
                     return yield* new NotFound({ entity: "PurchaseOrderLine", key: String(id) });
-                  if (line.tripNo !== null && line.tripStatus !== "planned")
+                  const out = outOnTrip(line);
+                  if (out)
                     return yield* tripState(
-                      line.tripNo,
-                      `${lineName(line)} is on ${tripLabel(line.tripNo)}, which has left`,
+                      out.tripNo,
+                      `${lineName(line)} is on ${tripLabel(out.tripNo)}, which has left`,
                     );
                 }
-                yield* sql`
-                  DELETE FROM trip_collections WHERE purchase_order_line_id IN ${sql.in(ids)}
-                `.pipe(Effect.orDie);
+                yield* offPlannedTrips(ids, null);
                 return;
               }
               const tripNo = input.tripNo;
               yield* lockPlanned(tripNo, "add to it");
               const byId = yield* checkLines(tripNo, ids);
-              const moving = ids.filter((id) => byId.get(id)!.tripNo !== tripNo);
+              const moving = ids.filter(
+                (id) => !byId.get(id)!.trips.some((t) => t.tripNo === tripNo),
+              );
               if (moving.length === 0) return;
-              yield* sql`
-                DELETE FROM trip_collections WHERE purchase_order_line_id IN ${sql.in(moving)}
-              `.pipe(Effect.orDie);
+              yield* offPlannedTrips(moving, tripNo);
               const [last] = yield* sql<{ seq: number }>`
                 SELECT coalesce(max(seq), 0)::int AS seq FROM trip_collections
                 WHERE trip_no = ${tripNo}
@@ -575,39 +698,65 @@ export class CollectionTripService extends Context.Service<
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
       });
 
+      /**
+       * Lines of `tripNo` (one, or all) that have nothing left to collect are Collected on the
+       * schedule. One collected in part keeps its status: the rest is still to come.
+       */
+      const markCollected = (tripNo: number, poLineId: number | null, by: string) =>
+        sql`
+          UPDATE purchase_order_lines l
+          SET collection_status = 'collected', collection_status_at = now(),
+              collection_status_by = ${by}
+          WHERE l.id IN (SELECT purchase_order_line_id FROM trip_collections
+                         WHERE trip_no = ${tripNo})
+            ${poLineId === null ? sql`` : sql`AND l.id = ${poLineId}`}
+            AND l.collection_status <> 'collected'
+            AND ${sql.literal(toCollectSql(null))} <= 0
+        `.pipe(Effect.orDie);
+
       const confirm = Effect.fn("CollectionTripService.confirm")(function* (
         tripNo: number,
         poLineId: number,
         collected: boolean,
+        quantity?: number,
       ) {
         const by = yield* actorId;
-        const status = collected ? "collected" : "ready";
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
               yield* lockTrip(tripNo);
-              const rows = yield* sql`
-                UPDATE purchase_order_lines
-                SET collection_status = ${status},
-                    collection_status_at = CASE WHEN collection_status = ${status}
-                                                THEN collection_status_at ELSE now() END,
-                    collection_status_by = CASE WHEN collection_status = ${status}
-                                                THEN collection_status_by ELSE ${by} END
-                WHERE id = ${poLineId}
-                  AND id IN (SELECT purchase_order_line_id FROM trip_collections
-                             WHERE trip_no = ${tripNo})
-                RETURNING id
-              `.pipe(Effect.orDie);
+              yield* lockLines(tripNo, [poLineId]);
+              const rows = collected
+                ? yield* sql`
+                    UPDATE trip_collections tc
+                    SET collected_qty = coalesce(${quantity ?? null}::numeric, tc.collected_qty,
+                                                 ${sql.literal(TRIP_QTY)})
+                    FROM purchase_order_lines l
+                    WHERE l.id = tc.purchase_order_line_id
+                      AND tc.trip_no = ${tripNo} AND tc.purchase_order_line_id = ${poLineId}
+                    RETURNING tc.trip_no
+                  `.pipe(Effect.orDie)
+                : yield* sql`
+                    UPDATE trip_collections SET collected_qty = NULL
+                    WHERE trip_no = ${tripNo} AND purchase_order_line_id = ${poLineId}
+                    RETURNING trip_no
+                  `.pipe(Effect.orDie);
               if (rows.length === 0)
                 return yield* new NotFound({
                   entity: "Collection",
                   key: `${tripLabel(tripNo)} PO line ${poLineId}`,
                 });
+              if (collected) yield* markCollected(tripNo, poLineId, by);
+              else
+                yield* sql`
+                  UPDATE purchase_order_lines
+                  SET collection_status = 'ready', collection_status_at = now(),
+                      collection_status_by = ${by}
+                  WHERE id = ${poLineId} AND collection_status = 'collected'
+                `.pipe(Effect.orDie);
               const [left] = yield* sql<{ n: number }>`
-                SELECT count(*)::int AS n
-                FROM trip_collections tc
-                JOIN purchase_order_lines l ON l.id = tc.purchase_order_line_id
-                WHERE tc.trip_no = ${tripNo} AND l.collection_status <> 'collected'
+                SELECT count(*)::int AS n FROM trip_collections
+                WHERE trip_no = ${tripNo} AND collected_qty IS NULL
               `.pipe(Effect.orDie);
               const allCollected = Number(left?.n ?? 0) === 0;
               yield* sql`

@@ -32,6 +32,15 @@ export const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> = {
   late: "Late",
 };
 
+/** Pallets of one type on a collection trip's line. */
+export const TripCollectionPallets = Schema.Struct({
+  palletTypeCode: Schema.String,
+  /** The pallet type's description. */
+  description: Schema.String,
+  pallets: Schema.Int,
+});
+export type TripCollectionPallets = typeof TripCollectionPallets.Type;
+
 /** A purchase order line on a collection trip, in collection order. */
 export const TripCollection = Schema.Struct({
   seq: Schema.Int,
@@ -54,12 +63,29 @@ export const TripCollection = Schema.Struct({
   linkedOrderNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  /** Pallets it takes: set by hand, else its quantity over the item's pallet quantity, at least one. */
+  /**
+   * What this trip collects of the line: what it collected once it has, else what was set by
+   * hand, else all that is still to collect (the line's quantity less what it has received or
+   * other trips have collected, whichever is more), else the whole line.
+   */
+  tripQty: Schema.Number,
+  /** The trip's quantity was set by hand. */
+  tripQtySet: Schema.Boolean,
+  /** What the trip collected, recorded by the driver or when the trip was done. */
+  collectedQty: Schema.NullOr(Schema.Number),
+  /**
+   * Pallets it takes: the total of its pallet types when it has any, else set by hand, else the
+   * trip's quantity over the item's pallet quantity, at least one.
+   */
   pallets: Schema.Int,
   palletsSet: Schema.Boolean,
-  /** Area, ft²: the line's quantity times its sheet or blank area; null when unknown. */
+  /** Its pallets by type (OrderlineBOX PCKm031p); empty when none were given. */
+  palletTypes: Schema.Array(TripCollectionPallets),
+  /** Area, ft²: the trip's quantity times its sheet or blank area; null when unknown. */
   areaFt2: Schema.NullOr(Schema.Number),
   collectionStatus: CollectionStatus,
+  /** Other trips this line is on, as RT numbers: those that collected part of it, or the next. */
+  otherTripNos: Schema.Array(RowId),
 });
 export type TripCollection = typeof TripCollection.Type;
 
@@ -130,17 +156,27 @@ export const UpdateCollectionTripPayload = Schema.Struct({
 });
 export type UpdateCollectionTripPayload = typeof UpdateCollectionTripPayload.Type;
 
+const PalletCount = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }));
+
 /**
- * The trip's collections in order, replacing those it had: each an outstanding PO line on no
- * other trip. Pallets set by hand stay unless given (null goes back to the estimate).
+ * The trip's collections in order, replacing those it had: each a PO line with something left
+ * to collect, on no other trip that has yet to collect it (one on another planned trip moves
+ * here). A quantity, pallets or pallet types set by hand stay unless given; null goes back to
+ * the estimate. Pallet types given set the pallets to their total.
  */
 export const SetTripCollectionsPayload = Schema.Struct({
   tripNo: RowId,
   collections: Schema.Array(
     Schema.Struct({
       poLineId: RowId,
-      pallets: Schema.optionalKey(
-        Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }))),
+      quantity: Schema.optionalKey(Schema.NullOr(Schema.Number.check(Schema.isGreaterThan(0)))),
+      pallets: Schema.optionalKey(Schema.NullOr(PalletCount)),
+      palletTypes: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Array(
+            Schema.Struct({ palletTypeCode: Schema.String, pallets: PalletCount }),
+          ).check(Schema.isMaxLength(12)),
+        ),
       ),
     }),
   ).check(Schema.isMaxLength(200)),
@@ -149,8 +185,9 @@ export type SetTripCollectionsPayload = typeof SetTripCollectionsPayload.Type;
 
 /**
  * Put PO lines on a planned collection trip from the schedule, at its end (OrderlineBOX's
- * PCKm031s), or take them off (null). A line moves from another planned trip; one on a trip
- * that has left stays there.
+ * PCKm031s), or take them off their planned trip (null). A line moves from another planned
+ * trip; one on a trip that has left and not collected it stays there. A line a trip has
+ * collected part of goes on another for the rest.
  */
 export const PlanCollectionsPayload = Schema.Struct({
   tripNo: Schema.NullOr(RowId),

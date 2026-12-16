@@ -10,7 +10,7 @@ import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { dueBack, placeOf, WHOLE_ITEM_PO } from "./outworkSql.ts";
-import { PIECES_PER_BOX } from "./pieces.ts";
+import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 
 /**
  * SQL select lists and row decoders shared by the production services. Each select list
@@ -170,14 +170,16 @@ export const BOARD_ISSUED = `coalesce((
 
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
- * per box over the number up, rounded up, with no overs (RL orders no extra board), plus one
- * inner-sleeve sheet a box on a laminated job, as the job sheet works them out
- * (`JobSheetRepo`, `PIECES_PER_BOX`). Null when the job needs no board.
+ * per box over the number up, rounded up, with no overs (RL orders no extra board), plus the
+ * second component's sheets when the spec has one, plus one inner-sleeve sheet a box on a
+ * laminated job, as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
+ * `SECOND_COMPONENT_SHEETS`). Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
     ceil(w.quantity
          * ${PIECES_PER_BOX}
          / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
+    + ${SECOND_COMPONENT_SHEETS}
     + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
   END)::int`;
 

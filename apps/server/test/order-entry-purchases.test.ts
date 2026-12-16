@@ -148,6 +148,33 @@ layer(TestLive)("buying with the order", (it) => {
     }),
   );
 
+  it.effect("orders a second component's sheet with the order, on the same board PO", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const entry = yield* RpcTest.makeClient(OrderEntryRpcs);
+      const s = yield* setup;
+      // A second blank of 12 1/2" x 18 3/4", 3 x 2 out (no style: one piece a box).
+      yield* sql`
+        UPDATE spec_versions
+        SET blank2_width_16ths = 200, blank2_length_16ths = 300,
+            number_out_deckle2 = 3, number_out_chop2 = 2
+        WHERE id = ${s.made.specVersionId}
+      `.pipe(Effect.orDie);
+      const order = yield* entry.enterSalesOrder({
+        customerCode: s.customerCode,
+        boardRequiredOn: BOARD_ON,
+        lines: [
+          { specNo: s.made.specNo, quantity: 1000, price: 1.5, dueOn: DUE, orderBoard: true },
+        ],
+      });
+      const job = yield* jobOf(order.lines[0]!.id);
+      // 500 sheets for the box two up, 167 of the second blank's sheet six up, one PO.
+      const board = yield* poLines("wo", job!.woNo);
+      expect(board.map((l) => l.quantity).sort((a, b) => a - b)).toEqual([167, 500]);
+      expect(new Set(board.map((l) => l.poNo)).size).toBe(1);
+    }),
+  );
+
   it.effect("buys from the supplier and at the price given; keeps the date without a PO", () =>
     Effect.gen(function* () {
       const entry = yield* RpcTest.makeClient(OrderEntryRpcs);

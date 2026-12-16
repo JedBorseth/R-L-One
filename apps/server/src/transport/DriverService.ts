@@ -68,6 +68,7 @@ export class DriverService extends Context.Service<
       tripNo: number,
       poLineId: number,
       collected: boolean,
+      quantity?: number,
     ) => Effect.Effect<CollectionTrip, NotFound | Forbidden, CurrentUser>;
   }
 >()("rl-one/transport/DriverService") {
@@ -251,6 +252,7 @@ export class DriverService extends Context.Service<
         tripNo: number,
         poLineId: number,
         collected: boolean,
+        quantity?: number,
       ) {
         const [trip] = yield* sql`
           SELECT trip_no AS "tripNo", status, driver_code AS "driverCode"
@@ -259,7 +261,7 @@ export class DriverService extends Context.Service<
         if (!trip)
           return yield* new NotFound({ entity: "Collection trip", key: tripLabel(tripNo) });
         yield* mayDrive(trip.driverCode);
-        return yield* collections.confirm(tripNo, poLineId, collected);
+        return yield* collections.confirm(tripNo, poLineId, collected, quantity);
       });
 
       return DriverService.of({ day, record, markCalled, confirmCollection });

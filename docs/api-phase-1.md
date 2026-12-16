@@ -304,9 +304,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listPurchaseFollowUps`, `clearPurchaseFollowUp` | What to take up with suppliers: damaged or over-received goods (ask for credit) and lines closed more than 10% short (ask them to send the rest); cleared by staff, recording who and when. |
 | `rollNeeds` | The chipboard rolls a won partition quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
-| `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
+| `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). A spec with a second component's blank gets a second line (`component` 2) for that component's sheet, covered only by board of that size. |
 | `listJobsWithoutBoard` | Open jobs on mill board whose spec names no board, and nothing ordered, held or issued for them: Board to order cannot propose them. Both lists take a job due-date range. |
-| `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
+| `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job and component, at that component's sheet size (adding the board part of the grade and size when missing). |
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
@@ -542,7 +542,7 @@ purchasing's (`purchasing.edit`).
 | `getCollectionTrip` | One collection trip with its PO lines in collection order, pallets, suppliers and area. |
 | `createCollectionTrip` | A collection trip on a truck, with the truck's usual driver unless another is given, and PO lines if given. |
 | `updateCollectionTrip` | Change a planned collection trip's day, truck, driver, departure time or notes. |
-| `setTripCollections` | A planned trip's PO lines in order, with pallets set by hand; replaces those it had. |
+| `setTripCollections` | A planned trip's PO lines in order, with the quantity to collect, pallets or pallets by type set by hand; replaces those it had. A line a trip has collected part of goes on another for the rest. |
 | `setCollectionTripStatus` | Planned, out or done; done marks its lines collected. |
 | `deleteCollectionTrip` | Delete a planned collection trip; its lines can go on another. |
 | `planCollections` | Put outstanding PO lines on a planned collection trip from the collection schedule, or take them off. |
@@ -565,7 +565,7 @@ reaches any driver's.
 | `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
 | `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
-| `confirmCollection` | A collection picked up at the supplier, or not after all, from the driver's phone: the PO line is collected; the first puts a planned collection trip on the road and the last makes it done. |
+| `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |
 
 ### Quoting: `QuoteRpcs`
 

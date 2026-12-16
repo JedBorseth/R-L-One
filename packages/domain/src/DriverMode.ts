@@ -86,10 +86,17 @@ export class DriverRpcs extends RpcGroup.make(
   }),
   /**
    * A collection picked up at the supplier (or not after all), from the driver's phone. The
-   * first on a planned trip marks it out; the last of its collections marks it done.
+   * first on a planned trip marks it out; the last of its collections marks it done. The
+   * quantity is what was picked up when it was not all the trip was to collect; the rest can
+   * go on another trip.
    */
   Rpc.make("confirmCollection", {
-    payload: { tripNo: TripNo, poLineId: RowId, collected: Schema.Boolean },
+    payload: {
+      tripNo: TripNo,
+      poLineId: RowId,
+      collected: Schema.Boolean,
+      quantity: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThan(0))),
+    },
     success: CollectionTrip,
     error: NotFound,
   }),

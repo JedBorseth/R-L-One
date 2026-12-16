@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX } from "./pieces.ts";
+import { PIECES_PER_BOX, PIECES2_PER_BOX } from "./pieces.ts";
 import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 
 /**
@@ -225,9 +225,7 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.blank2_length_16ths, 0) AS "blank2Length16ths",
                  coalesce(v.number_out_deckle2, 1) AS "numberOutDeckle2",
                  coalesce(v.number_out_chop2, 1) AS "numberOutChop2",
-                 coalesce((SELECT sc.quantity FROM style_components sc
-                           WHERE sc.style_id = v.style_id AND sc.component_no = 2), 1)::int
-                   AS "pieces2PerBox",
+                 ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
                  coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
                  coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
                  w.quantity::float8 AS quantity,

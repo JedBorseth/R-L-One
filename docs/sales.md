@@ -121,7 +121,8 @@ editor.
 - **Board and buying.** A job line can carry a board required date, which Board to order and
   the board PO use as the date the board is wanted. With `purchasing.edit`, "Order the board
   now" raises the job's board PO with the order, from its Board to order proposal (the
-  spec's supplier, the sheets the job needs, the supplier's price). A bought-in item can raise
+  spec's supplier, the sheets the job needs, the supplier's price; a spec with a second
+  component's blank orders that component's sheet too). A bought-in item can raise
   its supplier PO the same way ("Raise the supplier PO now"), from the cheapest supplier with a
   price on file. Either is refused, with the order, when there is nothing to buy it from.
 - **Price.** `previewOrderLine` proposes the price and says where it came from. Between breaks

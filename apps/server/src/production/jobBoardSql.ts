@@ -1,6 +1,6 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
 import { placeOf } from "./outworkSql.ts";
-import { PIECES_PER_BOX } from "./pieces.ts";
+import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
 import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
 
 /**
@@ -11,9 +11,13 @@ import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
  * agree with each other and with the board status (`boardSql.ts`).
  */
 
-/** Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs. */
-export const SHEETS_REQUIRED = `ceil(w.quantity * ${PIECES_PER_BOX}
-    / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))::int`;
+/**
+ * Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs, plus the
+ * second component's sheets when the spec has one (`SECOND_COMPONENT_SHEETS`).
+ */
+export const SHEETS_REQUIRED = `(ceil(w.quantity * ${PIECES_PER_BOX}
+    / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
+  + ${SECOND_COMPONENT_SHEETS})::int`;
 
 /** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
 const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in

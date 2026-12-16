@@ -210,6 +210,225 @@ layer(
     }),
   );
 
+  it.effect("collects a line in part, and puts the rest on a second trip", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const date = testDate();
+      const lorry = yield* truck;
+      const a = yield* poLines(1, date);
+      const id = a.ids[0]!;
+      const schedule = () =>
+        purchasing
+          .listPurchaseOrderLines({ poNo: a.poNo })
+          .pipe(Effect.map((lines) => lines.find((l) => l.id === id)!));
+
+      // The first trip is to fetch 6 of the 10.
+      const first = yield* rpc.createCollectionTrip({
+        tripDate: date,
+        truckCode: lorry.code,
+        poLineIds: [id],
+      });
+      expect(first.collections[0]).toMatchObject({ tripQty: 10, tripQtySet: false });
+      const six = yield* rpc.setTripCollections({
+        tripNo: first.tripNo,
+        collections: [{ poLineId: id, quantity: 6 }],
+      });
+      expect(six.collections[0]).toMatchObject({
+        tripQty: 6,
+        tripQtySet: true,
+        collectedQty: null,
+      });
+
+      // While it is out, the line can't go on another trip.
+      yield* rpc.setCollectionTripStatus({ tripNo: first.tripNo, status: "dispatched" });
+      const second = yield* rpc.createCollectionTrip({ tripDate: date, truckCode: lorry.code });
+      const waiting = yield* rpc
+        .planCollections({ tripNo: second.tripNo, poLineIds: [id] })
+        .pipe(Effect.flip);
+      expect((waiting as { message: string }).message).toContain("which has left");
+
+      // Done: it collected 6. The line is not Collected, and 4 are left to collect.
+      const done = yield* rpc.setCollectionTripStatus({ tripNo: first.tripNo, status: "done" });
+      expect(done.collections[0]).toMatchObject({ collectedQty: 6, tripQty: 6 });
+      expect(yield* schedule()).toMatchObject({
+        collectionStatus: "on_order",
+        collectionTripNo: first.tripNo,
+        collectionTripCollected: true,
+        toCollectQty: 4,
+      });
+
+      // The rest goes on the second trip; the first keeps the line and what it collected.
+      yield* rpc.planCollections({ tripNo: second.tripNo, poLineIds: [id] });
+      const rest = yield* rpc.getCollectionTrip({ tripNo: second.tripNo });
+      expect(rest.collections[0]).toMatchObject({
+        tripQty: 4,
+        collectedQty: null,
+        otherTripNos: [first.tripNo],
+      });
+      expect(yield* schedule()).toMatchObject({
+        collectionTripNo: second.tripNo,
+        collectionTripCollected: false,
+      });
+      expect((yield* rpc.getCollectionTrip({ tripNo: first.tripNo })).collections[0]).toMatchObject(
+        { tripQty: 6, collectedQty: 6, otherTripNos: [second.tripNo] },
+      );
+
+      // Booking in the 6 collected does not change what is left to fetch.
+      yield* purchasing.receiveGoods({ poNo: a.poNo, lines: [{ poLineId: id, quantity: 6 }] });
+      expect(
+        (yield* rpc.getCollectionTrip({ tripNo: second.tripNo })).collections[0]!.tripQty,
+      ).toBe(4);
+
+      // Taking it off the second trip leaves the first alone.
+      yield* rpc.planCollections({ tripNo: null, poLineIds: [id] });
+      expect((yield* rpc.getCollectionTrip({ tripNo: second.tripNo })).collections).toEqual([]);
+      expect((yield* rpc.getCollectionTrip({ tripNo: first.tripNo })).collections).toHaveLength(1);
+
+      // Back on it and done: nothing is left, and the line is Collected.
+      yield* rpc.planCollections({ tripNo: second.tripNo, poLineIds: [id] });
+      yield* rpc.setCollectionTripStatus({ tripNo: second.tripNo, status: "dispatched" });
+      yield* rpc.setCollectionTripStatus({ tripNo: second.tripNo, status: "done" });
+      expect(yield* schedule()).toMatchObject({
+        collectionStatus: "collected",
+        collectionTripNo: second.tripNo,
+        toCollectQty: 0,
+      });
+      const third = yield* rpc.createCollectionTrip({ tripDate: date, truckCode: lorry.code });
+      const nothing = yield* rpc
+        .planCollections({ tripNo: third.tripNo, poLineIds: [id] })
+        .pipe(Effect.flip);
+      expect((nothing as { message: string }).message).toContain("nothing left to collect");
+    }),
+  );
+
+  it.effect("records what a driver collected when it was only part", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
+      const driver = yield* RpcTest.makeClient(DriverRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const date = testDate();
+      const lorry = yield* truck;
+      const a = yield* poLines(1, date);
+      yield* rpc.setCollectionStatuses({ changes: [{ poLineId: a.ids[0]!, status: "ready" }] });
+      const trip = yield* rpc.createCollectionTrip({
+        tripDate: date,
+        truckCode: lorry.code,
+        poLineIds: [a.ids[0]!],
+      });
+      const part = yield* driver.confirmCollection({
+        tripNo: trip.tripNo,
+        poLineId: a.ids[0]!,
+        collected: true,
+        quantity: 3,
+      });
+      // Its only line is picked up, so the trip is done; the line is still ready for the rest.
+      expect(part.status).toBe("done");
+      expect(part.collections[0]).toMatchObject({
+        collectedQty: 3,
+        tripQty: 3,
+        collectionStatus: "ready",
+      });
+      const [line] = yield* purchasing.listPurchaseOrderLines({ poNo: a.poNo });
+      expect(line).toMatchObject({ toCollectQty: 7, collectionTripCollected: true });
+
+      // Not collected after all: nothing recorded, and the trip is back on the road.
+      const undone = yield* driver.confirmCollection({
+        tripNo: trip.tripNo,
+        poLineId: a.ids[0]!,
+        collected: false,
+      });
+      expect(undone.status).toBe("dispatched");
+      expect(undone.collections[0]).toMatchObject({ collectedQty: null, tripQty: 10 });
+    }),
+  );
+
+  it.effect("keeps a line's pallets by pallet type", () =>
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);
+      const date = testDate();
+      const lorry = yield* truck;
+      const a = yield* poLines(2, date);
+      const std = yield* fixtures.referenceCode("pallet_type", zz("PS").slice(0, 20));
+      const half = yield* fixtures.referenceCode("pallet_type", zz("PH").slice(0, 20));
+      const trip = yield* rpc.createCollectionTrip({
+        tripDate: date,
+        truckCode: lorry.code,
+        poLineIds: a.ids,
+      });
+
+      const typed = yield* rpc.setTripCollections({
+        tripNo: trip.tripNo,
+        collections: [
+          {
+            poLineId: a.ids[0]!,
+            palletTypes: [
+              { palletTypeCode: std, pallets: 2 },
+              { palletTypeCode: half, pallets: 1 },
+            ],
+          },
+          { poLineId: a.ids[1]! },
+        ],
+      });
+      expect(typed.collections[0]).toMatchObject({ pallets: 3, palletsSet: true });
+      expect(
+        [...typed.collections[0]!.palletTypes]
+          .map((t) => [t.palletTypeCode, t.pallets, t.description])
+          .sort(),
+      ).toEqual(
+        [
+          [std, 2, "Test pallet_type"],
+          [half, 1, "Test pallet_type"],
+        ].sort(),
+      );
+      expect(typed.pallets).toBe(4);
+
+      // Reordering keeps them.
+      const reordered = yield* rpc.setTripCollections({
+        tripNo: trip.tripNo,
+        collections: [{ poLineId: a.ids[1]! }, { poLineId: a.ids[0]! }],
+      });
+      expect(reordered.collections[1]).toMatchObject({ poLineId: a.ids[0], pallets: 3 });
+      expect(reordered.collections[1]!.palletTypes).toHaveLength(2);
+
+      // Refused: pallets that are not the types' total, a code that is no pallet type, one twice.
+      for (const palletTypes of [
+        { pallets: 5, palletTypes: [{ palletTypeCode: std, pallets: 2 }] },
+        { palletTypes: [{ palletTypeCode: zz("NOPE").slice(0, 20), pallets: 1 }] },
+        {
+          palletTypes: [
+            { palletTypeCode: std, pallets: 1 },
+            { palletTypeCode: std, pallets: 1 },
+          ],
+        },
+      ]) {
+        const refused = yield* rpc
+          .setTripCollections({
+            tripNo: trip.tripNo,
+            collections: [{ poLineId: a.ids[0]!, ...palletTypes }],
+          })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("ValidationFailed");
+      }
+
+      // A count by hand drops the types; null goes back to the estimate.
+      const counted = yield* rpc.setTripCollections({
+        tripNo: trip.tripNo,
+        collections: [{ poLineId: a.ids[0]!, pallets: 2 }],
+      });
+      expect(counted.collections[0]).toMatchObject({
+        pallets: 2,
+        palletsSet: true,
+        palletTypes: [],
+      });
+      const cleared = yield* rpc.setTripCollections({
+        tripNo: trip.tripNo,
+        collections: [{ poLineId: a.ids[0]!, pallets: null }],
+      });
+      expect(cleared.collections[0]).toMatchObject({ pallets: 1, palletsSet: false });
+    }),
+  );
+
   it.effect("records the collection schedule's statuses and filters on them", () =>
     Effect.gen(function* () {
       const rpc = yield* RpcTest.makeClient(CollectionTripRpcs);

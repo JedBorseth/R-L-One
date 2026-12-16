@@ -791,8 +791,8 @@
         "apps/e2e/tests/job-sheets.spec.ts",
         "apps/e2e/tests/styles-costing.spec.ts",
         "apps/e2e/tests/production-batch.spec.ts",
-        "apps/e2e/tests/record-files.spec.ts",
-        "apps/e2e/tests/order-acknowledgement.spec.ts"
+        "apps/e2e/tests/order-acknowledgement.spec.ts",
+        "apps/e2e/tests/record-files.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1162,7 +1162,7 @@
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).",
         "A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's."
       ],
-      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/orderline-departures.md, \"Board sourcing is decided, then processed\")."
+      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/orderline-departures.md, \"Board sourcing is decided, then processed\"). A spec with a second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size."
     },
     "PCKp046": {
       "area": "stock",
@@ -1349,8 +1349,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job sheet prints from the browser; no PDF is stored with the job.",
-        "A second component's blank (`dimwidth2`/`nodecal2`) is printed on the job sheet with its own sheets, but Board to order and the stock screen's board demand count only the first component's blanks: the second component's sheet size would need its own board proposal and cover."
+        "The job sheet prints from the browser; no PDF is stored with the job."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1364,9 +1363,10 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/machine-limits.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/board-to-order.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page. Cancelling a job frees the board held for it and asks whether to cancel or keep board on order for it, as cancelling its order line does; kit assembly puts the kits on the pallets staff enter, full pallets and a part pallet by default (docs/orderline-departures.md, \"Completing and reopening jobs\"). A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) prints on the job sheet as a Component 2 band: its blank, number out, sheet, pieces to make and sheets."
+      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page. Cancelling a job frees the board held for it and asks whether to cancel or keep board on order for it, as cancelling its order line does; kit assembly puts the kits on the pallets staff enter, full pallets and a part pallet by default (docs/orderline-departures.md, \"Completing and reopening jobs\"). A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) prints on the job sheet as a Component 2 band: its blank, number out, sheet, pieces to make and sheets. The job's board (sheets needed, the Production Plan's sheets) counts both components' sheets; Board to order proposes the second component's sheet as its own line with its own cover (board of that sheet size), and the stock screen counts it as demand on the board part of the stock sheet's grade and that size (PCKe009)."
     },
     "PCKt037": {
       "area": "production",
@@ -3045,7 +3045,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/orderline-departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it.",
+      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/orderline-departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens (day board, all trips) show only delivery trips. Driver mode lists the driver's collection trips too: Collected on each line (confirmCollection) marks it collected, the first puts the trip on the road and the last makes it done. Plan the day leaves out a truck on a collection trip that day that is not done, unless staff tick it. A line on a trip has a quantity to collect (all that is left unless set by hand) and records what the trip collected (Collected only part in driver mode); the rest of a line collected in part goes on another trip from the schedule, and the line is Collected once nothing is left. A line's pallets can be given by pallet type (PCKm031p, on the trip's page), and are then their total.",
       "rpcs": [
         "listCollectionTrips",
         "getCollectionTrip",
@@ -3066,10 +3066,7 @@
       "e2e": [
         "apps/e2e/tests/collection-trips.spec.ts"
       ],
-      "gaps": [
-        "A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.",
-        "The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types."
-      ]
+      "gaps": []
     },
     "PCKs001": {
       "area": "admin",

@@ -95,6 +95,13 @@ interface Draft {
   readonly dueOn: string;
 }
 
+/** A proposal's key: its job, and its component (a spec's second component has its own). */
+const keyOf = (p: BoardProposal) => `${p.worksOrderNo}/${p.component}`;
+
+/** How a proposal is named in labels: "job 123", or "job 123 component 2". */
+const nameOf = (p: BoardProposal) =>
+  p.component === 1 ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} component ${p.component}`;
+
 const draftOf = (p: BoardProposal): Draft => ({
   ticked: false,
   supplierCode: p.supplierCode ?? "",
@@ -108,7 +115,7 @@ function BoardToOrderPage() {
     <Page>
       <PageHeader
         title="Board to order"
-        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
+        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
       <DueRangeFilter />
       <ClientOnly fallback={<LoadingState />}>
@@ -312,7 +319,7 @@ function BoardToOrderContent() {
 function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<BoardProposal> }) {
   const raise = useAtomSet(raiseJobBoardPurchaseOrdersAtom, { mode: "promiseExit" });
   const canRaise = useAccess().canCall("raiseJobBoardPurchaseOrders");
-  const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
@@ -329,9 +336,10 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     [decisionsResult],
   );
 
-  const draft = (p: BoardProposal) => drafts.get(p.worksOrderNo) ?? draftOf(p);
+  const draft = (p: BoardProposal) => drafts.get(keyOf(p)) ?? draftOf(p);
   const setDraft = (p: BoardProposal, patch: Partial<Draft>) =>
-    setDrafts((m) => new Map(m).set(p.worksOrderNo, { ...draft(p), ...patch }));
+    setDrafts((m) => new Map(m).set(keyOf(p), { ...draft(p), ...patch }));
+  const jobCount = new Set(proposals.map((p) => p.worksOrderNo)).size;
 
   const orderable = proposals.filter((p) => p.problem === null);
   const ticked = orderable.filter((p) => draft(p).ticked);
@@ -340,7 +348,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   const lines = useMemo(
     () =>
       proposals.map((p) => {
-        const d = drafts.get(p.worksOrderNo) ?? draftOf(p);
+        const d = drafts.get(keyOf(p)) ?? draftOf(p);
         const sheets = d.sheets ?? 0;
         const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
         const listPrice = option ? bandPrice(option.bands, sheets * p.sheetFt2) : null;
@@ -383,13 +391,14 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
     for (const l of lines) {
       const p = l.proposal;
       if (!l.draft.ticked || p.problem !== null) continue;
-      if (!l.option) return setError(`Choose a supplier for job ${p.worksOrderNo}.`);
+      if (!l.option) return setError(`Choose a supplier for ${nameOf(p)}.`);
       const sheets = l.draft.sheets;
       if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
-        return setError(`Enter a whole number of sheets for job ${p.worksOrderNo}.`);
+        return setError(`Enter a whole number of sheets for ${nameOf(p)}.`);
       }
       payload.push({
         worksOrderNo: p.worksOrderNo,
+        component: p.component,
         supplierCode: l.option.supplierCode,
         quantity: sheets,
         ...(l.draft.price === undefined ? {} : { pricePerMsf: l.draft.price }),
@@ -443,8 +452,8 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-sm">
-              {qty(proposals.length)} {proposals.length === 1 ? "job" : "jobs"} need board, by when
-              it is wanted. Nothing is ordered until you raise the POs.
+              {qty(jobCount)} {jobCount === 1 ? "job" : "jobs"} need board, by when it is wanted.
+              Nothing is ordered until you raise the POs.
             </p>
             <div className="flex gap-2">
               <Button
@@ -455,8 +464,8 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                     (m) =>
                       new Map(
                         orderable.map((p) => [
-                          p.worksOrderNo,
-                          { ...(m.get(p.worksOrderNo) ?? draftOf(p)), ticked: true },
+                          keyOf(p),
+                          { ...(m.get(keyOf(p)) ?? draftOf(p)), ticked: true },
                         ]),
                       ),
                   )
@@ -492,7 +501,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
                 .reduce((s, o) => s + o.msf, 0);
               return (
                 <ProposalCard
-                  key={l.proposal.worksOrderNo}
+                  key={keyOf(l.proposal)}
                   proposal={l.proposal}
                   draft={l.draft}
                   price={l.price}
@@ -597,6 +606,9 @@ function ProposalCard({
         })
       : [];
   const job = p.worksOrderNo;
+  // Labels and test ids name the component when it is the second: "job 123 component 2".
+  const name = nameOf(p);
+  const tag = p.component === 1 ? `${job}` : `${job}-${p.component}`;
   const id = useId();
   return (
     <li>
@@ -606,7 +618,7 @@ function ProposalCard({
             className="mt-1"
             checked={d.ticked}
             disabled={p.problem !== null}
-            aria-label={`Order board for job ${job}`}
+            aria-label={`Order board for ${name}`}
             onCheckedChange={(v) => onChange({ ticked: v === true })}
           />
           <div className="grid min-w-0 flex-1 gap-1">
@@ -614,6 +626,11 @@ function ProposalCard({
               <span className="font-semibold">
                 Job <JobLink woNo={job}>{job}</JobLink>
               </span>
+              {p.component !== 1 && (
+                <span className="bg-muted text-foreground rounded px-1.5 text-xs font-medium">
+                  Component {p.component}
+                </span>
+              )}
               {covered(p) > 0 && (
                 <span className="bg-warning-soft text-warning-ink rounded px-1.5 text-xs font-medium">
                   Top-up
@@ -642,7 +659,7 @@ function ProposalCard({
                 {formatNumber(p.sheetFt2)} ft²)
               </span>
               {covered(p) > 0 ? (
-                <span data-testid={`cover-${job}`}>
+                <span data-testid={`cover-${tag}`}>
                   Needs {qty(p.neededSheets)} sheets
                   {p.orderedSheets > 0 && `, ${qty(p.orderedSheets)} on order`}
                   {p.heldSheets > 0 && `, ${qty(p.heldSheets)} held`}
@@ -690,7 +707,7 @@ function ProposalCard({
                 >
                   <SelectTrigger
                     id={`${id}-supplier`}
-                    aria-label={`Supplier for job ${job}`}
+                    aria-label={`Supplier for ${name}`}
                     className="w-full"
                   >
                     <SelectValue placeholder="Choose a supplier" />
@@ -719,7 +736,7 @@ function ProposalCard({
                   step={1}
                   className="tabular"
                   id={`${id}-sheets`}
-                  aria-label={`Sheets for job ${job}`}
+                  aria-label={`Sheets for ${name}`}
                   value={d.sheets ?? ""}
                   onChange={(e) =>
                     onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
@@ -740,7 +757,7 @@ function ProposalCard({
                   step="any"
                   className="tabular"
                   id={`${id}-price`}
-                  aria-label={`Price per MSF for job ${job}`}
+                  aria-label={`Price per MSF for ${name}`}
                   placeholder={price === null ? "No price" : String(price)}
                   value={d.price ?? ""}
                   onChange={(e) =>
@@ -758,7 +775,7 @@ function ProposalCard({
                 <Input
                   type="date"
                   id={`${id}-due`}
-                  aria-label={`Due date for job ${job}`}
+                  aria-label={`Due date for ${name}`}
                   value={d.dueOn}
                   onChange={(e) => onChange({ dueOn: e.target.value })}
                 />
@@ -767,14 +784,14 @@ function ProposalCard({
                 <span className="text-muted-foreground text-xs">
                   {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
                 </span>
-                <span className="font-semibold" data-testid={`value-${job}`}>
+                <span className="font-semibold" data-testid={`value-${tag}`}>
                   {value === null ? "No price" : formatMoney(value)}
                 </span>
               </div>
             </div>
 
             {hints.length > 0 && (
-              <ul className="grid gap-1.5 text-sm" aria-label={`Hints for job ${job}`}>
+              <ul className="grid gap-1.5 text-sm" aria-label={`Hints for ${name}`}>
                 {hints.map((h) => (
                   <li key={h.kind} className={cn("flex items-start gap-2", hintTone[h.kind])}>
                     {h.kind === "tolerance" ? (

@@ -109,9 +109,19 @@ export function CollectionSheetDocument({
                   )}
                 </Td>
                 <Td className="tabular text-right">
-                  {qty(l.outstandingQty > 0 ? l.outstandingQty : l.quantity)} {l.unitCode}
+                  {qty(l.tripQty)} {l.unitCode}
+                  {l.tripQty < l.quantity && (
+                    <div className="text-muted-foreground">of {qty(l.quantity)}</div>
+                  )}
                 </Td>
-                <Td className="tabular text-right">{l.pallets}</Td>
+                <Td className="tabular text-right">
+                  {l.pallets}
+                  {l.palletTypes.map((t) => (
+                    <div key={t.palletTypeCode} className="text-muted-foreground">
+                      {t.pallets} × {t.palletTypeCode}
+                    </div>
+                  ))}
+                </Td>
                 <Td />
               </tr>
             )),
