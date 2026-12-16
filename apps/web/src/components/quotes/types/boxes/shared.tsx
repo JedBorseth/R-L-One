@@ -6,10 +6,10 @@ import {
   boxGeometry,
   boxMachineCost,
   boxStockPieces,
+  breakGp,
   type CalcResult,
   defaultBoxesRates,
   frac,
-  gpOptions,
   intText,
   type QuotingContext,
   round16,
@@ -32,6 +32,7 @@ import {
   SelectInput,
   TextInput,
 } from "../../fields.tsx";
+import { gpChoices, withBreakGp } from "../../price-table.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
 import { PalletCard } from "./pallet-card.tsx";
@@ -516,9 +517,8 @@ export function MarginSection({
   readonly ctx: QuotingContext;
   readonly result: CalcResult;
 }) {
-  const opts = gpOptions(80, 2.5).map((v) => ({ value: String(v), label: `${v}%` }));
+  const gpOpts = (v: number) => gpChoices(v).map((x) => ({ value: String(x), label: `${x}%` }));
   const cur = String(inputs.gpPct);
-  if (!opts.some((o) => o.value === cur)) opts.push({ value: cur, label: `${cur}%` });
   const freightPc = result.columns[0]?.values.freightPc;
   const R = ratesFor(ctx);
   // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
@@ -533,10 +533,10 @@ export function MarginSection({
     <QuoteSection title="Margin & freight">
       <FieldGrid cols={4}>
         <SelectInput
-          label="Gross profit"
+          label="Gross profit, all breaks"
           value={cur}
-          options={opts}
-          onChange={(v) => set({ gpPct: Number(v) })}
+          options={gpOpts(inputs.gpPct)}
+          onChange={(v) => set({ gpPct: Number(v), gpByCol: {} })}
           hint={
             placeholderGp ? (
               <span className="text-warning-ink">
@@ -545,6 +545,23 @@ export function MarginSection({
             ) : undefined
           }
         />
+        {result.columns.map((c) => {
+          const gp = breakGp(inputs.gpByCol, c.key, inputs.gpPct);
+          return (
+            <SelectInput
+              key={c.key}
+              label={`Gross profit, ${c.label}`}
+              value={String(gp)}
+              options={gpOpts(gp)}
+              onChange={(v) =>
+                set({ gpByCol: withBreakGp(inputs.gpByCol, result.columns, c.key, Number(v)) })
+              }
+              hint={inputs.gpByCol?.[c.key] !== undefined ? "This break only" : undefined}
+            />
+          );
+        })}
+      </FieldGrid>
+      <FieldGrid cols={4}>
         <NumberInput
           label="Truck freight"
           prefix="$"

@@ -88,7 +88,7 @@ import { QuoteVersions, SentLog } from "./editor/versions";
 import { QField } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
-import { PriceTable } from "./price-table";
+import { PriceTable, withBreakGp } from "./price-table";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { QuoteHeaderFields, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
@@ -450,6 +450,15 @@ export function QuoteEditor({
             unit={engine.unit}
             readOnly={readOnly}
             showCosts={seeCosts}
+            onGpChange={(colKey, gp) =>
+              edit((d) => ({
+                ...d,
+                inputs: {
+                  ...d.inputs,
+                  gpByCol: withBreakGp(d.inputs.gpByCol, run.result.columns, colKey, gp),
+                },
+              }))
+            }
           />
         ) : (
           <p className="text-muted-foreground text-sm">Prices are not shown for your role.</p>

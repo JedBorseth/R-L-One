@@ -381,6 +381,24 @@ describe("a full price column", () => {
     const g = slottedEngine.calc({ ...inp, machines: { gluing: true }, difficulty: 3 }, ctx);
     expect(g.columns[1]?.values.m_gluing).toBeCloseTo((60 / 600) * 3, 9);
   });
+  it("a break can have its own gross profit; the others keep the quote's", () => {
+    const g = slottedEngine.calc({ ...inp, gpByCol: { q1000: 40 } }, ctx);
+    const [s, b] = g.columns;
+    expect(b?.values.gp).toBe(40);
+    expect(b?.pricePerPc).toBeCloseTo(7.81 / 0.6, 9);
+    expect(b?.marginPct).toBeCloseTo(40, 9);
+    expect(s?.values.gp).toBe(30);
+    expect(s?.pricePerPc).toBeCloseTo(11.593 / 0.7, 9);
+    expect(g.rows.find((r) => r.key === "gp")?.perBreakGp).toBe(true);
+  });
+  it("per-break gross profits survive a save and are clamped like the quote's", () => {
+    const n = slottedEngine.normalize(
+      { ...inp, gpByCol: { q100: "35", q1000: 120, x: "no" } },
+      ctx,
+    );
+    expect(n.gpByCol).toEqual({ q100: 35, q1000: 95 });
+    expect(slottedEngine.normalize({ ...inp, gpByCol: undefined }, ctx).gpByCol).toEqual({});
+  });
 });
 
 describe("board", () => {

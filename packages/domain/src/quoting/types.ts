@@ -26,6 +26,11 @@ export interface CalcRow {
   /** Section heading this row starts, e.g. "Material", "Labour", "Price". */
   readonly section?: string;
   readonly hint?: string;
+  /**
+   * The cells are each break's gross profit %, which staff may choose per break in the
+   * price table: the editor writes the choice to `inputs.gpByCol` (`BaseInputs`).
+   */
+  readonly perBreakGp?: boolean;
 }
 
 /** A sheet to buy from the board supplier for one column's quantity. */
@@ -302,6 +307,12 @@ export interface ColumnsInput {
 /** The fields every quote type's inputs have. */
 export interface BaseInputs {
   readonly columns: ColumnsInput;
+  /**
+   * Gross profit % chosen for single price breaks, by column key (`CalcColumn.key`). A break
+   * not listed takes the quote's own gross profit. Only engines that flag a row
+   * `perBreakGp` read it.
+   */
+  readonly gpByCol?: Readonly<Record<string, number>>;
 }
 
 export interface QuoteEngine<I extends BaseInputs = BaseInputs> {

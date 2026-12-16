@@ -188,6 +188,31 @@ export const gpOptions = (max = 80, step = 2.5): ReadonlyArray<number> => {
   return out;
 };
 
+/**
+ * Reads stored per-break gross profits (`BaseInputs.gpByCol`): column key → % from 0 to
+ * `max`. Anything that is not a number is dropped.
+ */
+export const normalizeGpByCol = (raw: unknown, max = 95): Readonly<Record<string, number>> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const x =
+      typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    if (Number.isFinite(x)) out[k] = clamp(x, 0, max);
+  }
+  return out;
+};
+
+/** A break's gross profit: its own choice in `gpByCol`, else the quote's. */
+export const breakGp = (
+  gpByCol: Readonly<Record<string, number>> | undefined,
+  colKey: string,
+  quoteGp: number,
+): number => {
+  const v = gpByCol?.[colKey];
+  return typeof v === "number" && Number.isFinite(v) ? v : quoteGp;
+};
+
 // ---------------------------------------------------------------------------------------
 // Context
 

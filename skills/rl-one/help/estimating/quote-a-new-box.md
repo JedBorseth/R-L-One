@@ -33,9 +33,12 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    under a cheaper board tier, the suggestion offers to add that quantity.
 7. Read **Price by volume**. To quote your own price at a quantity, type it in **Your price /
    pc**. Watch the margin (with costs access): under the minimum it is flagged.
-8. Fill in **Notes for the customer**, the **Customer's copy** panel and the **Customer
+8. To change the gross profit, use **Margin & freight**: **Gross profit, all breaks** sets every
+   quantity, and **Gross profit, 1,000** (one per quantity) sets just that quantity. The
+   **Gross profit** row of the price table has the same per-quantity lists.
+9. Fill in **Notes for the customer**, the **Customer's copy** panel and the **Customer
    requirements** page if the customer gave any.
-9. **Save** (⌘S / Ctrl+S).
+10. **Save** (⌘S / Ctrl+S).
 
 Then, if the Approval panel says it needs approval, **Submit for approval**
 ([how](approve-a-quote.md)); otherwise [print and send it](send-a-quote.md).
