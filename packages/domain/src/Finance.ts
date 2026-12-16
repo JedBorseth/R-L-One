@@ -115,6 +115,13 @@ export const InvoiceExportPayload = Schema.Struct({
 });
 export type InvoiceExportPayload = typeof InvoiceExportPayload.Type;
 
+/** One tax of an exported invoice: "GST" and its amount (null without `prices.view`). */
+export const InvoiceExportTax = Schema.Struct({
+  name: Schema.String,
+  taxValue: Schema.NullOr(Schema.Number),
+});
+export type InvoiceExportTax = typeof InvoiceExportTax.Type;
+
 /**
  * One invoice line with its header's values. Money on credit notes is negative here, so the
  * file adds up. Prices, goods and tax are null without `prices.view`, the cost without
@@ -152,6 +159,11 @@ export const InvoiceExportRow = Schema.Struct({
   costPrice: Schema.NullOr(Schema.Number),
   invoiceGoods: Schema.NullOr(Schema.Number),
   invoiceTax: Schema.NullOr(Schema.Number),
+  /**
+   * The invoice's tax by tax (GST, PST, HST, QST), as its printed summary splits it, added up
+   * across tax codes; taxes charged at 0% are left out. The same on every line of the invoice.
+   */
+  invoiceTaxes: Schema.Array(InvoiceExportTax),
   invoiceTotal: Schema.NullOr(Schema.Number),
 });
 export type InvoiceExportRow = typeof InvoiceExportRow.Type;

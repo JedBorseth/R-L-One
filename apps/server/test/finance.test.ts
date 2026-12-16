@@ -333,6 +333,60 @@ layer(
     }),
   );
 
+  it.effect("exports each invoice's tax split into GST and PST", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const taxCode = yield* fixtures.referenceCode("tax_code", zz("GP"), {
+        ratePct: 12,
+        components: [
+          { name: "GST", ratePct: 5 },
+          { name: "PST", ratePct: 7 },
+        ],
+      });
+      const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+      const invoice = yield* issuedInvoice(customerCode);
+      expect(invoice.taxes.map((t) => [t.name, t.ratePct, t.taxValue])).toEqual([
+        ["GST", 5, 12.5],
+        ["PST", 7, 17.5],
+      ]);
+      const credit = yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ damaged",
+        lines: [{ invoiceLineId: invoice.lines[0]!.id, quantity: 10 }],
+      });
+      yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+
+      const rows = yield* finance.exportInvoiceLines({
+        invoiceNos: [invoice.invoiceNo, credit.invoiceNo],
+      });
+      expect(rows[0]).toMatchObject({
+        invoiceTax: 30,
+        invoiceTaxes: [
+          { name: "GST", taxValue: 12.5 },
+          { name: "PST", taxValue: 17.5 },
+        ],
+      });
+      expect(rows[1]!.invoiceTaxes).toEqual(rows[0]!.invoiceTaxes);
+      // 20.00 credited: 1.00 GST and 1.40 PST, negative as the rest of a credit note is.
+      expect(rows[2]).toMatchObject({
+        invoiceTax: -2.4,
+        invoiceTaxes: [
+          { name: "GST", taxValue: -1 },
+          { name: "PST", taxValue: -1.4 },
+        ],
+      });
+
+      const blind = yield* finance
+        .exportInvoiceLines({ invoiceNos: [invoice.invoiceNo] })
+        .pipe(asRoles(["readonly"]));
+      expect(blind[0]!.invoiceTaxes).toEqual([
+        { name: "GST", taxValue: null },
+        { name: "PST", taxValue: null },
+      ]);
+    }),
+  );
+
   it.effect("amends an issued invoice with a reason and keeps the history", () =>
     Effect.gen(function* () {
       const finance = yield* RpcTest.makeClient(FinanceRpcs);

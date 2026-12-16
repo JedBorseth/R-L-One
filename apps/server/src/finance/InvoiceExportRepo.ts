@@ -2,6 +2,7 @@ import {
   BUSINESS_TIME_ZONE,
   type InvoiceExportPayload,
   InvoiceExportRow,
+  TaxCodeAttributes,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -9,9 +10,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { type TaxCodeInfo, taxBreakdown } from "../invoicing/taxBreakdown.ts";
 
-const StoredRow = Schema.Struct({
-  ...InvoiceExportRow.fields,
+const { invoiceTaxes: _invoiceTaxes, ...rowFields } = InvoiceExportRow.fields;
+const QueriedRow = Schema.Struct({
+  ...rowFields,
   price: Schema.Number,
   goodsValue: Schema.Number,
   taxValue: Schema.Number,
@@ -20,7 +23,59 @@ const StoredRow = Schema.Struct({
   invoiceTax: Schema.Number,
   invoiceTotal: Schema.Number,
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(StoredRow));
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(QueriedRow));
+const StoredTax = Schema.Struct({ name: Schema.String, taxValue: Schema.Number });
+const StoredRow = Schema.Struct({ ...QueriedRow.fields, invoiceTaxes: Schema.Array(StoredTax) });
+type StoredRow = typeof StoredRow.Type;
+type QueriedRow = typeof QueriedRow.Type;
+
+const TaxCodeRow = Schema.Struct({
+  code: Schema.String,
+  description: Schema.String,
+  attributes: Schema.Unknown,
+});
+const decodeTaxCodes = Schema.decodeUnknownEffect(Schema.Array(TaxCodeRow));
+const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
+
+/**
+ * Each invoice's tax by tax name (GST, PST, HST, QST), split as its printed summary is and
+ * added up across codes. Taxes at 0% are left out. Credit notes come back negative, as the
+ * rows' money does.
+ */
+const invoiceTaxes = (
+  rows: ReadonlyArray<QueriedRow>,
+  codes: ReadonlyMap<string, TaxCodeInfo>,
+): ReadonlyMap<number, ReadonlyArray<typeof StoredTax.Type>> => {
+  const byInvoice = new Map<number, Array<QueriedRow>>();
+  for (const row of rows) {
+    const lines = byInvoice.get(row.invoiceNo) ?? [];
+    lines.push(row);
+    byInvoice.set(row.invoiceNo, lines);
+  }
+  const result = new Map<number, ReadonlyArray<typeof StoredTax.Type>>();
+  for (const [invoiceNo, lines] of byInvoice) {
+    const sign = lines[0]!.type === "credit_note" ? -1 : 1;
+    const taxes = taxBreakdown(
+      lines.map((l) => ({
+        taxCode: l.taxCode === "" ? null : l.taxCode,
+        taxRatePct: l.taxRatePct,
+        goodsValue: sign * l.goodsValue,
+        taxValue: sign * l.taxValue,
+      })),
+      codes,
+    );
+    const cents = new Map<string, number>();
+    for (const t of taxes) {
+      if (t.ratePct === 0) continue;
+      cents.set(t.name, (cents.get(t.name) ?? 0) + Math.round((t.taxValue ?? 0) * 100));
+    }
+    result.set(
+      invoiceNo,
+      [...cents].map(([name, value]) => ({ name, taxValue: (sign * value) / 100 })),
+    );
+  }
+  return result;
+};
 
 /** More than this is not one accounting hand-off: narrow the dates. */
 export const EXPORT_ROW_LIMIT = 50_000;
@@ -35,7 +90,7 @@ export class InvoiceExportRepo extends Context.Service<
   {
     readonly rows: (
       input: InvoiceExportPayload,
-    ) => Effect.Effect<ReadonlyArray<typeof StoredRow.Type>, ValidationFailed>;
+    ) => Effect.Effect<ReadonlyArray<StoredRow>, ValidationFailed>;
   }
 >()("rl-one/finance/InvoiceExportRepo") {
   static readonly layer = Layer.effect(
@@ -98,7 +153,19 @@ export class InvoiceExportRepo extends Context.Service<
             message: `More than ${EXPORT_ROW_LIMIT.toLocaleString("en-CA")} lines: export a shorter date range`,
           });
         }
-        return found;
+        const codes = new Map<string, TaxCodeInfo>();
+        const codeRows = yield* sql`
+          SELECT code, description, attributes FROM reference_codes WHERE kind = 'tax_code'
+        `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
+        for (const row of codeRows) {
+          // A code whose values do not read as a tax code is printed whole, never split.
+          const attributes = yield* decodeTaxAttributes(row.attributes).pipe(
+            Effect.orElseSucceed(() => ({ ratePct: -1 })),
+          );
+          codes.set(row.code, { code: row.code, description: row.description, attributes });
+        }
+        const taxes = invoiceTaxes(found, codes);
+        return found.map((row) => ({ ...row, invoiceTaxes: taxes.get(row.invoiceNo) ?? [] }));
       });
 
       return InvoiceExportRepo.of({ rows });

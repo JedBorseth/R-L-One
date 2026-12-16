@@ -26,6 +26,7 @@ import { ConfirmBatchDialog } from "./invoice-batch";
 import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
+  invoiceTaxLabel,
   lineAdjustments,
   linePallets,
   SignedMoney,
@@ -365,24 +366,11 @@ const taxLabel = (code: string | null, rate: number) =>
     ? "No tax"
     : `${code ?? ""} ${formatNumber(rate)}%`.trim();
 
-/** Goods and tax grouped by tax code and rate, as printed on the document. */
-function taxSummary(lines: ReadonlyArray<InvoiceLine>) {
-  const groups = new Map<string, { code: string; rate: number; goods: number; tax: number }>();
-  for (const line of lines) {
-    const code = line.taxCode ?? "—";
-    const key = `${code}@${line.taxRatePct}`;
-    const g = groups.get(key) ?? { code, rate: line.taxRatePct, goods: 0, tax: 0 };
-    g.goods += line.goodsValue ?? 0;
-    g.tax += line.taxValue ?? 0;
-    groups.set(key, g);
-  }
-  return Array.from(groups.values()).sort((a, b) => b.rate - a.rate);
-}
-
 function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
   const credit = invoice.type === "credit_note";
-  // Staff without prices.view get no amounts: the tax lines would only be dashes.
-  const taxes = invoice.taxTotal === null ? [] : taxSummary(invoice.lines);
+  // Staff without prices.view get no amounts: the tax lines would only be dashes. Each tax
+  // reads as the printed invoice does: GST and PST apart, with what it was charged on.
+  const taxes = invoice.taxTotal === null ? [] : invoice.taxes;
   return (
     <section>
       <SectionTitle>Summary</SectionTitle>
@@ -392,26 +380,27 @@ function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
         </Row>
         {taxes.map((t) => (
           <Row
-            key={`${t.code}@${t.rate}`}
+            key={`${t.taxCode}-${t.name}-${t.ratePct}`}
             label={
               <span>
-                {t.code === "—" && t.rate === 0 ? (
-                  "No tax"
-                ) : (
-                  <>
-                    Tax {t.code === "—" ? "" : `${t.code} `}
-                    <span className="text-muted-foreground/80">{formatNumber(t.rate)}%</span>
-                  </>
+                {invoiceTaxLabel(t)}
+                {t.taxCode && (
+                  <span className="text-muted-foreground/70 ml-1.5 text-xs">{t.taxCode}</span>
                 )}
                 <span className="text-muted-foreground/70 ml-1.5 text-xs">
-                  on {formatMoney(t.goods)}
+                  on {formatMoney(t.goodsValue)}
                 </span>
               </span>
             }
           >
-            <SignedMoney value={t.tax} credit={credit} />
+            <SignedMoney value={t.taxValue} credit={credit} />
           </Row>
         ))}
+        {taxes.length > 1 && (
+          <Row label="Total tax">
+            <SignedMoney value={invoice.taxTotal} credit={credit} />
+          </Row>
+        )}
         <div className="border-t pt-2">
           <Row label={<span className="text-foreground font-medium">Total</span>}>
             <SignedMoney

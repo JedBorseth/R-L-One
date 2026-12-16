@@ -8,7 +8,7 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { amount, formatDate, formatInteger, formatNumber, price } from "@/lib/format";
-import { lineAdjustments, shipmentFacts } from "./invoice-meta";
+import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta";
 
 /**
  * An invoice or credit note as the customer gets it: the account and delivery addresses, the
@@ -231,7 +231,7 @@ export function InvoiceDocument({
               key={`${t.taxCode}-${t.name}-${t.ratePct}`}
               label={
                 <>
-                  {t.name === "No tax" ? t.name : `${t.name} ${formatNumber(t.ratePct)}%`}
+                  {invoiceTaxLabel(t)}
                   <span className="text-muted-foreground ml-1 text-[10px]">
                     on {amount(t.goodsValue)}
                   </span>

@@ -4,7 +4,9 @@ import { type CsvValue, downloadCsv, toCsv } from "@/lib/csv";
 /**
  * PCKs013 Export Invoice Details as a CSV file: one row per invoice line with its header's
  * values. Credit notes count negative. Accounting imports or keys it; what QuickBooks should
- * receive is still open (go-live questionnaire A3, A4), so this is a plain file.
+ * receive is still open (go-live questionnaire A3, A4), so this is a plain file. After the
+ * invoice's tax total comes one column per tax the file's invoices were charged ("Invoice
+ * GST", "Invoice PST"), split as the printed invoice splits it.
  */
 const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue]> = [
   ["Invoice No", (r) => r.invoiceNo],
@@ -45,11 +47,37 @@ const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue
   ["Invoice Total", (r) => r.invoiceTotal],
 ];
 
-export const invoiceExportCsv = (rows: ReadonlyArray<InvoiceExportRow>) =>
-  toCsv(
-    COLUMNS.map(([header]) => header),
-    rows.map((row) => COLUMNS.map(([, value]) => value(row))),
+/** Taxes in the order accounting reads them; any other name follows, alphabetically. */
+const TAX_ORDER = ["GST", "HST", "PST", "QST"];
+const taxRank = (name: string) => {
+  const i = TAX_ORDER.indexOf(name);
+  return i === -1 ? TAX_ORDER.length : i;
+};
+
+const columnsFor = (rows: ReadonlyArray<InvoiceExportRow>) => {
+  const names = [...new Set(rows.flatMap((r) => r.invoiceTaxes.map((t) => t.name)))].sort(
+    (a, b) => taxRank(a) - taxRank(b) || a.localeCompare(b),
   );
+  const taxColumns = names.map(
+    (name) =>
+      [
+        `Invoice ${name}`,
+        (r: InvoiceExportRow): CsvValue =>
+          r.invoiceTaxes.find((t) => t.name === name)?.taxValue ??
+          (r.invoiceTax === null ? null : 0),
+      ] as const,
+  );
+  const at = COLUMNS.findIndex(([header]) => header === "Invoice Tax") + 1;
+  return [...COLUMNS.slice(0, at), ...taxColumns, ...COLUMNS.slice(at)];
+};
+
+export const invoiceExportCsv = (rows: ReadonlyArray<InvoiceExportRow>) => {
+  const columns = columnsFor(rows);
+  return toCsv(
+    columns.map(([header]) => header),
+    rows.map((row) => columns.map(([, value]) => value(row))),
+  );
+};
 
 export const downloadInvoiceExport = (filename: string, rows: ReadonlyArray<InvoiceExportRow>) =>
   downloadCsv(filename, invoiceExportCsv(rows));
