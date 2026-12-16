@@ -991,6 +991,11 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   effectiveDate: IsoDate,
   defaultPct: Schema.Number,
   bookCode: Schema.NullOr(PriceBookCode),
+  /**
+   * Records an increase the prices already include (a supplier's list, or a customer increase
+   * from before RL One) without changing any price. A record-only customer increase still
+   * counts in the increases since a quote or a last order.
+   */
   recordOnly: Schema.Boolean,
   includeSetup: Schema.Boolean,
   notes: Schema.String,

@@ -27,6 +27,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderRef } from "@/components/links";
+import { LastOrderNote } from "@/components/orders/last-order-note";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
@@ -266,6 +267,9 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             }
           >
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            {spec.lastOrder && (
+              <LastOrderNote lastOrder={spec.lastOrder} link className="mt-4 border-t pt-3" />
+            )}
             {canEditBreaks && (
               <QtyBreaksDialog spec={spec} open={editing === "breaks"} onOpenChange={closeEditor} />
             )}

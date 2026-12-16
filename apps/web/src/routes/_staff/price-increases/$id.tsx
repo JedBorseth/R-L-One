@@ -117,16 +117,21 @@ function PriceIncreaseContent({ id }: { readonly id: number }) {
 
 function AppliedNote({ increase }: { readonly increase: PriceIncrease }) {
   if (increase.status !== "applied" || !increase.appliedAt) return null;
-  const verb =
-    increase.kind === "customer" ? "Approved" : increase.recordOnly ? "Recorded" : "Applied";
+  const verb = increase.recordOnly
+    ? "Recorded"
+    : increase.kind === "customer"
+      ? "Approved"
+      : "Applied";
   return (
     <span>
       {verb} {dateTime(increase.appliedAt)}
       {increase.appliedBy ? ` by ${increase.appliedBy}` : ""}
-      {increase.kind === "customer" &&
-        (increase.inEffect
-          ? ` · in effect since ${formatDate(increase.effectiveDate)}`
-          : ` · takes effect ${formatDate(increase.effectiveDate)}; orders dated before then keep the old prices`)}
+      {increase.kind === "customer" && increase.recordOnly
+        ? ` · counts from ${formatDate(increase.effectiveDate)} in the increases since a quote or a last order`
+        : increase.kind === "customer" &&
+          (increase.inEffect
+            ? ` · in effect since ${formatDate(increase.effectiveDate)}`
+            : ` · takes effect ${formatDate(increase.effectiveDate)}; orders dated before then keep the old prices`)}
     </span>
   );
 }
@@ -138,6 +143,8 @@ function LettersButton({
   readonly increase: PriceIncrease;
   readonly disabled?: boolean;
 }) {
+  // A record-only increase changes no price, so there is no letter to send.
+  if (increase.recordOnly) return null;
   return disabled ? (
     <Button variant="outline" disabled title="Save the draft first">
       <FileTextIcon />
@@ -291,6 +298,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
         stockedOnly: draft.stockedOnly,
         raisedBefore: draft.raisedBefore as IsoDate | null,
         includeProspects: draft.includeProspects,
+        recordOnly: draft.recordOnly,
         customers: draft.customers.map((c) => ({
           customerCode: c.customerCode,
           pct: c.pct,
@@ -371,7 +379,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
       />
       <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied || !canChange} />
       <ImpactPanel increase={increase} stale={dirty} />
-      {applied && <IncreaseLinesPanel increase={increase} />}
+      {applied && !increase.recordOnly && <IncreaseLinesPanel increase={increase} />}
       <IncreaseActionDialog
         increase={increase}
         action={action}

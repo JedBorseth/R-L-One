@@ -67,6 +67,7 @@ export interface CustomerIncreaseDraft {
   readonly stockedOnly: boolean;
   readonly raisedBefore: string | null;
   readonly includeProspects: boolean;
+  readonly recordOnly: boolean;
 }
 
 export const draftOf = (i: PriceIncrease): CustomerIncreaseDraft => ({
@@ -81,6 +82,7 @@ export const draftOf = (i: PriceIncrease): CustomerIncreaseDraft => ({
   stockedOnly: i.stockedOnly,
   raisedBefore: i.raisedBefore,
   includeProspects: i.includeProspects,
+  recordOnly: i.recordOnly,
 });
 
 const SPEC_PAGE = 500;
@@ -196,9 +198,29 @@ export function CustomerIncreaseEditor({
             />
           )}
         </LabelledField>
+        <div className="mt-3 space-y-2">
+          <ChipRow>
+            <CheckChip
+              checked={draft.recordOnly}
+              disabled={readOnly}
+              onChange={(v) => set("recordOnly", v)}
+            >
+              Already in the prices (record only)
+            </CheckChip>
+          </ChipRow>
+          {draft.recordOnly && (
+            <p className="text-muted-foreground text-xs">
+              Record only: no price changes and no letters. Use it for an increase the prices
+              already include, such as one from before RL One. It still counts in the increases
+              since a quote or an item's last order.
+            </p>
+          )}
+        </div>
       </Panel>
 
-      <IncreaseLimits draft={draft} onChange={onChange} readOnly={readOnly} />
+      {!draft.recordOnly && (
+        <IncreaseLimits draft={draft} onChange={onChange} readOnly={readOnly} />
+      )}
 
       <Panel
         title={`Customers (${draft.customers.length})`}

@@ -40,6 +40,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
+import { lastOrderOf } from "../sales/lastOrder.ts";
 import { actorId } from "../shared/Actor.ts";
 import {
   AI_COPY_COLUMNS,
@@ -245,7 +246,7 @@ const VersionRef = Schema.Struct({
 });
 
 const VersionRow = Schema.Struct({
-  ...(({ qtyBreaks, route, charges, versions, aiConversion, ...fields }) => fields)(
+  ...(({ qtyBreaks, route, charges, versions, aiConversion, lastOrder, ...fields }) => fields)(
     SpecDetail.fields,
   ),
   ...AiRowFields,
@@ -554,6 +555,7 @@ export class SpecRepo extends Context.Service<
             route,
             charges,
             versions,
+            lastOrder: yield* lastOrderOf(sql, version!.specNo),
           });
         });
 

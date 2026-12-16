@@ -17,6 +17,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { LastOrder } from "./LastOrder.ts";
 import {
   OrderLineFlagsInput,
   PriceSource,
@@ -137,6 +138,11 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
     Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
   ),
   belowMinimum: Schema.Boolean,
+  /**
+   * The customer's last order of the item (any version) on or before the order date, with
+   * the increases since; null when they have never ordered it.
+   */
+  lastOrder: Schema.NullOr(LastOrder),
 }) {}
 
 export const PreviewOrderLineInput = Schema.Struct({

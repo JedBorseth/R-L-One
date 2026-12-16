@@ -14,6 +14,7 @@ import {
   type StaffUser,
 } from "@rl-one/domain";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { redactLastOrder } from "./lastOrder.ts";
 
 /** An order line as `user` may see it: price and value need `prices.view`, cost `costs.view`. */
 export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrderLine => {
@@ -99,6 +100,7 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         price: null,
         lineValue: null,
         minimum: null,
+        lastOrder: redactLastOrder(preview.lastOrder),
       });
 
 /**

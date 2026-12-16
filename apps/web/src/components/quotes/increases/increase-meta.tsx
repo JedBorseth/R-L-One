@@ -79,7 +79,7 @@ export const kindLabel = (kind: PriceIncrease["kind"]) =>
 
 export function IncreaseStatusBadge({ increase }: { readonly increase: PriceIncrease }) {
   if (increase.status === "draft") return <StatusBadge tone="neutral">Draft</StatusBadge>;
-  if (increase.kind === "supplier" && increase.recordOnly) {
+  if (increase.recordOnly) {
     return <StatusBadge tone="info">Recorded</StatusBadge>;
   }
   if (increase.kind === "customer") {
@@ -95,10 +95,10 @@ export function IncreaseStatusBadge({ increase }: { readonly increase: PriceIncr
 
 /** What approving or applying is called: a customer increase is approved, then takes effect. */
 export const applyLabel = (increase: PriceIncrease) =>
-  increase.kind === "customer"
-    ? "Approve increase"
-    : increase.recordOnly
-      ? "Record increase"
+  increase.recordOnly
+    ? "Record increase"
+    : increase.kind === "customer"
+      ? "Approve increase"
       : "Apply increase";
 
 /** "January 1, 2027" for letters. */

@@ -40,6 +40,9 @@ import { actorId } from "../shared/Actor.ts";
  *   spec (the markup is recomputed from the cost snapshot when there is one), and the bands
  *   of their live customer prices (with a `customer_price_history` row each). Unit prices
  *   are rounded like `roundUnitPrice` (3 dp under $10, else cents).
+ *   `recordOnly` records an increase the prices already include, such as one from before
+ *   RL One: it changes no price and sends no letter, takes no part in the date order below,
+ *   and counts in the increases since a quote or a last order (`customerIncreasesSince`).
  *
  * The limits OrderlineBOX's global changes offer (PCKs005, PCKm004): a supplier increase can
  * raise only some of its book's grades (`grade_ids`; then adders, size adders and set-ups stay)
@@ -534,7 +537,7 @@ export class PriceIncreaseRepo extends Context.Service<
               effective_date: input.effectiveDate,
               default_pct: input.defaultPct,
               book_code: bookCode,
-              record_only: supplier ? (input.recordOnly ?? false) : false,
+              record_only: input.recordOnly ?? false,
               include_setup: includeSetup,
               notes: input.notes ?? "",
               grade_ids: gradeIds,
@@ -860,6 +863,9 @@ export class PriceIncreaseRepo extends Context.Service<
           }
           const prospects = yield* prospectProblem(h);
           if (prospects !== null) return yield* new ValidationFailed({ message: prospects });
+          // Record only: an increase the prices already include (one from before RL One).
+          // It changes no price, so it has no place in `price_on`'s date order.
+          if (h.recordOnly) return;
           // Increases take effect in date order: `price_on` reads them that way.
           const later = yield* decodeLater(sql`
             SELECT pi.name, pi.effective_date::text AS "effectiveDate", c.customer_code AS "customerCode"
@@ -868,7 +874,7 @@ export class PriceIncreaseRepo extends Context.Service<
             JOIN price_increase_customers mine
               ON mine.customer_code = c.customer_code AND mine.increase_id = ${h.id}
             WHERE pi.kind = 'customer' AND pi.status = 'applied' AND pi.id <> ${h.id}
-              AND c.pct <> 0 AND mine.pct <> 0
+              AND NOT pi.record_only AND c.pct <> 0 AND mine.pct <> 0
               AND pi.effective_date > ${h.effectiveDate}::date
             ORDER BY pi.effective_date DESC, c.customer_code
             LIMIT 1
@@ -1179,6 +1185,8 @@ export class PriceIncreaseRepo extends Context.Service<
         if (h?.kind !== "customer") {
           return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
         }
+        // A record-only increase changes no price, so there is nothing to tell anyone.
+        if (h.recordOnly) return [];
         const heads = yield* decodeLetterHeads(sql`
           SELECT c.customer_code AS "customerCode", cu.name AS "customerName",
                  json_build_object('name', cu.name, 'lines', cu.address_lines, 'city', cu.city,

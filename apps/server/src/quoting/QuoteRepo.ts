@@ -39,6 +39,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
   AiRowFields,
   aiConversionOf,
@@ -245,16 +246,6 @@ const SendRow = Schema.Struct({
   sentByName: Schema.NullOr(Schema.String),
 });
 const decodeSends = Schema.decodeUnknownEffect(Schema.Array(SendRow));
-const decodeIncreases = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      name: Schema.String,
-      effectiveDate: Schema.String,
-      pct: Schema.Number,
-    }),
-  ),
-);
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
@@ -660,31 +651,13 @@ export class QuoteRepo extends Context.Service<
       });
 
       /**
-       * The customer's price increases since `quoteDate` (rl-erp's `incForQuote`): approved
-       * customer increases for that customer, effective after the quote date and on or before
-       * today, compounded in date order. Undo puts an increase back to draft, so an undone one
-       * never counts. Null when there is none (or no customer).
+       * The customer's price increases since `quoteDate` (rl-erp's `incForQuote`), up to
+       * today. Null when there is none (or no customer).
        */
-      const increaseSince = Effect.fn("QuoteRepo.increaseSince")(function* (
-        customerCode: string | null,
-        quoteDate: string,
-      ) {
-        if (customerCode === null) return null;
-        const rows = yield* sql`
-          SELECT pi.id, pi.name, pi.effective_date::text AS "effectiveDate", pc.pct::float8 AS pct
-          FROM price_increases pi
-          JOIN price_increase_customers pc ON pc.increase_id = pi.id
-          WHERE pi.kind = 'customer' AND pi.status = 'applied'
-            AND pc.customer_code = ${customerCode} AND pc.pct <> 0
-            AND pi.effective_date > ${quoteDate}::date
-            AND pi.effective_date <= ${businessDate()}::date
-          ORDER BY pi.effective_date, pi.id
-        `.pipe(Effect.flatMap(decodeIncreases), Effect.orDie);
-        if (rows.length === 0) return null;
-        const factor = rows.reduce((f, r) => f * (1 + r.pct / 100), 1);
-        if (Math.abs(factor - 1) < 1e-9) return null;
-        return { factor, pct: (factor - 1) * 100, increases: rows };
-      });
+      const increaseSince = (customerCode: string | null, quoteDate: string) =>
+        customerCode === null
+          ? Effect.succeed(null)
+          : customerIncreasesSince(sql, customerCode, quoteDate);
 
       /** The quote with its breaks, events and today's approval rules, in one statement. */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {

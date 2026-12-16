@@ -320,6 +320,73 @@ test("an approved increase prices new orders, and a line can be rolled back to t
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
 });
 
+test("a past increase recorded only shows on a reorder with the last order's price", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const customer = await newCustomerWithSpec(request);
+  // Last ordered years ago, at the 500 break's $2.00.
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: customer.specNo,
+    quantity: 500,
+    dueOn: "2022-03-15",
+    orderDate: "2022-03-01",
+  });
+  const name = `ZZ past ${customer.code}`;
+
+  // Record an increase from before RL One that the prices already include.
+  await openIncreases(page);
+  await page.getByRole("button", { name: "Customer increase" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New customer increase" });
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByLabel("Effective date").fill("2023-01-15");
+  await dialog.getByRole("textbox", { name: "Default increase" }).fill("5");
+  await dialog.getByRole("checkbox", { name: "Already in the prices (record only)" }).click();
+  await expect(dialog).toContainText("no price changes and no letters");
+  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
+  increasesToUndo.push(Number(page.url().split("/").pop()));
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
+  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Letters" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Record increase" }).click();
+  const record = page.getByRole("dialog", { name: `Record "${name}"?` });
+  await expect(record).toContainText("No price changes and no letters.");
+  await record.getByRole("button", { name: "Record increase" }).click();
+  await expect(record).toBeHidden();
+  await expect(page.getByText("Increase recorded", { exact: true })).toBeVisible();
+  await expect(page.getByText("Customer increase Recorded")).toBeVisible();
+
+  // The item keeps its prices and shows the last order with the increase since.
+  await page.goto(`/specs/${customer.specNo}`);
+  const breaks = page.getByRole("table").filter({ hasText: "Price each" });
+  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00", {
+    timeout: 30_000,
+  });
+  const last = page.getByRole("note", { name: "Last order" });
+  await expect(last).toContainText("Last ordered");
+  await expect(last.getByRole("link", { name: String(order.orderNo) })).toBeVisible();
+  await expect(last).toContainText(`${name} +5%`);
+  await expect(last).toContainText("$2.10");
+
+  // A reorder shows the same, and takes the last price plus the increase in one click.
+  await page.goto(`/orders/new?customer=${customer.code}&spec=${customer.specNo}`);
+  const line = page.getByRole("region", { name: "Line 1", exact: true });
+  await line.getByLabel("Quantity", { exact: true }).fill("2000");
+  await expect(line.getByLabel("Price each")).toHaveValue("1.5");
+  const note = line.getByRole("note", { name: "Last order" });
+  await expect(note).toContainText(`on order ${order.orderNo}`);
+  await expect(note).toContainText(`${name} +5%`);
+  await note.getByRole("button", { name: /^Use \$2\.10/ }).click();
+  await expect(line.getByLabel("Price each")).toHaveValue("2.1");
+});
+
 test("an item's breaks carry a minimum order value", async ({ page, request }) => {
   const customer = await newCustomerWithSpec(request);
   await page.goto(`/specs/${customer.specNo}`);
