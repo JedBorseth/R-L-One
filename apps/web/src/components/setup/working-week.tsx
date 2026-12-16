@@ -166,7 +166,12 @@ function WeekTable({
   const normalHours = normal.reduce((s, r) => s + (r.override ?? r.company).hours, 0);
   return (
     <div className="space-y-3">
-      <DataTable rows={rows} columns={columns} rowKey={(r) => r.weekday} />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.weekday}
+        onRowClick={canEdit ? (r) => onEdit(r.weekday, r.override ?? r.company) : undefined}
+      />
       <p className="text-muted-foreground text-xs" data-testid="working-week-total">
         {qty(normalHours)} normal hours a week over {normal.length} day
         {normal.length === 1 ? "" : "s"}.

@@ -147,6 +147,7 @@ function MachinesPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(m) => m.code}
+                onRowClick={canEdit ? (m) => setDialog({ kind: "edit", code: m.code }) : undefined}
                 empty="No machines yet."
               />
             )}

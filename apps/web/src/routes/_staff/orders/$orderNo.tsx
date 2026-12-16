@@ -25,7 +25,7 @@ import {
   Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import {
   Code,
   EmptyMessage,
@@ -626,6 +626,15 @@ const lineColumns = lineHelper.columns([
   }),
 ]);
 
+/**
+ * Which line's actions menu is open. Clicking anywhere on a line opens its menu, so the
+ * actions at the far end of the wide table are a click away from wherever the user is looking.
+ */
+const LineMenuContext = createContext<{
+  readonly openId: number | null;
+  readonly setOpenId: (id: number | null) => void;
+}>({ openId: null, setOpenId: () => {} });
+
 /** Each kit line's components and their progress (nothing when the order has no kits). */
 function OrderKits({ orderNo }: { readonly orderNo: number }) {
   const result = useAtomValue(orderKitsQuery(orderNo));
@@ -659,15 +668,19 @@ function LinesPanel({
       columnVisibility: { price: prices, lineValue: prices, actions },
     },
   });
+  const [openId, setOpenId] = useState<number | null>(null);
   return (
     <Panel
       title="Lines"
       description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
     >
-      <DataTable
-        table={table}
-        emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
-      />
+      <LineMenuContext.Provider value={{ openId, setOpenId }}>
+        <DataTable
+          table={table}
+          onRowClick={actions ? (row) => setOpenId(row.original.id) : undefined}
+          emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
+        />
+      </LineMenuContext.Provider>
     </Panel>
   );
 }
@@ -690,9 +703,13 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const mayDescribe = canCall("updateOrderLine");
   const [buying, setBuying] = useState(false);
   const canBuy = canCall("raiseLineOrder") && line.status === "open" && line.outstandingQty > 0;
+  const menu = useContext(LineMenuContext);
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        open={menu.openId === line.id}
+        onOpenChange={(open) => menu.setOpenId(open ? line.id : null)}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"

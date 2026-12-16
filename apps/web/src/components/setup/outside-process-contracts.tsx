@@ -68,6 +68,15 @@ export function OutsideProcessContracts() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const remove = useAtomSet(deleteContractAtom, { mode: "promiseExit" });
   const [error, setError] = useState<string | null>(null);
+  const edit = (c: OutsideProcessContract) =>
+    setDraft({
+      processCode: c.processCode,
+      supplierCode: c.supplierCode,
+      cost: c.cost === null ? "" : String(c.cost),
+      unitCode: c.unitCode,
+      preferred: c.preferred,
+      blanketPo: c.blanketPo,
+    });
 
   const columns: ReadonlyArray<Column<OutsideProcessContract>> = [
     { header: "Process", cell: (c) => <span className="font-mono">{c.processCode}</span> },
@@ -98,20 +107,7 @@ export function OutsideProcessContracts() {
             header: "",
             cell: (c: OutsideProcessContract) => (
               <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setDraft({
-                      processCode: c.processCode,
-                      supplierCode: c.supplierCode,
-                      cost: c.cost === null ? "" : String(c.cost),
-                      unitCode: c.unitCode,
-                      preferred: c.preferred,
-                      blanketPo: c.blanketPo,
-                    })
-                  }
-                >
+                <Button variant="outline" size="sm" onClick={() => edit(c)}>
                   Edit
                 </Button>
                 <Button
@@ -149,6 +145,7 @@ export function OutsideProcessContracts() {
             rows={contracts}
             columns={columns}
             rowKey={(c) => `${c.processCode}/${c.supplierCode}`}
+            onRowClick={canEdit ? edit : undefined}
             limit={500}
             empty="No supplier contracts yet."
           />

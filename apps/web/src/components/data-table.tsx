@@ -1,4 +1,9 @@
 import { Fragment, type ReactNode } from "react";
+import {
+  clickableRowClass,
+  clickableRowProps,
+  followLinkIn,
+} from "@/components/data-table/row-click";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -8,6 +13,8 @@ export interface Column<T> {
   numeric?: boolean;
   className?: string;
 }
+
+const followFirstLink = followLinkIn("a[href]");
 
 /** Runs of rows with the same key, in order; one run of every row without a key. */
 const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefined) => {
@@ -23,8 +30,11 @@ const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefine
 };
 
 /**
- * A read-only table of rows. `limit` is the page size the list RPC was called with: when the
- * result fills it, a note says more rows exist than are shown.
+ * A table of rows. `limit` is the page size the list RPC was called with: when the result
+ * fills it, a note says more rows exist than are shown.
+ *
+ * A row with something to open (its edit dialog, a detail sheet) passes `onRowClick`, so a
+ * click anywhere on the row opens it, not only the button at the far end of a wide table.
  */
 export function DataTable<T>({
   rows,
@@ -33,6 +43,8 @@ export function DataTable<T>({
   empty = "Nothing to show.",
   limit,
   rowProps,
+  onRowClick,
+  linkRows = false,
   groupBy,
 }: {
   rows: ReadonlyArray<T>;
@@ -42,6 +54,17 @@ export function DataTable<T>({
   limit?: number;
   /** Extra props for a row: a highlight, a data attribute. */
   rowProps?: (row: T) => { readonly className?: string };
+  /**
+   * What clicking a row opens (usually what its Edit button opens). Clicks on buttons, links
+   * and fields inside the row still do their own thing; Enter and Space open a focused row.
+   * Leave it out (or pass undefined, say for a user who cannot edit) and rows do nothing.
+   */
+  onRowClick?: ((row: T) => void) | undefined;
+  /**
+   * For a list of records whose first column links to the record: a click anywhere on a row
+   * follows that link (Ctrl- and middle-click open a new tab), as if the link were clicked.
+   */
+  linkRows?: boolean;
   /**
    * Groups the rows, in the order given, under a heading row each time `key` changes: sort
    * the rows by the same key first.
@@ -94,7 +117,17 @@ export function DataTable<T>({
                     <tr
                       key={rowKey(row)}
                       {...props}
-                      className={cn("transition-colors hover:bg-muted/50", className)}
+                      {...(onRowClick
+                        ? clickableRowProps(() => onRowClick(row))
+                        : linkRows
+                          ? { onClick: followFirstLink, onAuxClick: followFirstLink }
+                          : {})}
+                      className={cn(
+                        "transition-colors hover:bg-muted/50",
+                        onRowClick && clickableRowClass,
+                        linkRows && !onRowClick && "cursor-pointer",
+                        className,
+                      )}
                     >
                       {columns.map((column, i) => (
                         <td

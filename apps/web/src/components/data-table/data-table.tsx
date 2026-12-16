@@ -23,16 +23,7 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import {
-  type KeyboardEvent,
-  lazy,
-  type MouseEvent,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
 import { myPreferencesAtom } from "@/rpc/access";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
@@ -60,6 +51,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
+import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
   decodeFilters,
   decodeSorting,
@@ -312,12 +304,6 @@ function useUrlSync<TData extends RowData>(
 const alignClass = (align: "left" | "right" | "center" | undefined) =>
   align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
 
-/** Clicks on these inside a row do their own thing rather than open the row. */
-const interactive = "a, button, input, select, textarea, label, [role=checkbox], [role=menuitem]";
-
-/** The user dragged across text to select it: that click should not open the row. */
-const selectingText = () => (window.getSelection()?.toString() ?? "") !== "";
-
 const sortState = (sorted: false | "asc" | "desc") =>
   sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none";
 
@@ -326,6 +312,7 @@ export function DataTable<TData extends RowData>({
   getRowLink,
   linkColumn,
   onRowClick,
+  canClickRow,
   emptyState,
   className,
   dense,
@@ -340,7 +327,9 @@ export function DataTable<TData extends RowData>({
   /** The column that carries the link, when the first one does not name the row. */
   readonly linkColumn?: string;
   /** For rows that open something not in the URL (a side sheet): Enter and Space open it too. */
-  readonly onRowClick?: (row: Row<DataTableFeatures, TData>) => void;
+  readonly onRowClick?: ((row: Row<DataTableFeatures, TData>) => void) | undefined;
+  /** Which rows `onRowClick` opens, when not every one does. */
+  readonly canClickRow?: ((row: TData) => boolean) | undefined;
   readonly emptyState?: ReactNode;
   readonly className?: string;
   readonly dense?: boolean;
@@ -356,32 +345,7 @@ export function DataTable<TData extends RowData>({
       )?.id
     : undefined;
 
-  const followRowLink = (e: MouseEvent<HTMLTableRowElement>) => {
-    // Right-click is the context menu's; only the middle button opens a tab.
-    if (e.type === "auxclick" && e.button !== 1) return;
-    const target = e.target as Element;
-    // Clicks that bubble from a portal (a menu opened from the row) are not on the row.
-    if (!e.currentTarget.contains(target) || target.closest(interactive) || selectingText()) {
-      return;
-    }
-    const link = e.currentTarget.querySelector<HTMLAnchorElement>("a[data-row-link]");
-    if (!link) return;
-    if (e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey) {
-      window.open(link.href, "_blank", "noopener");
-    } else {
-      link.click();
-    }
-  };
-
-  const clickRow = (row: Row<DataTableFeatures, TData>) => () => {
-    if (!selectingText()) onRowClick?.(row);
-  };
-  const keyRow = (row: Row<DataTableFeatures, TData>) => (e: KeyboardEvent) => {
-    // Only the row itself: Enter on a button inside the row is that button's.
-    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-    e.preventDefault();
-    onRowClick?.(row);
-  };
+  const followRowLink = followLinkIn("a[data-row-link]");
 
   return (
     <div className={cn("relative w-full overflow-x-auto", className)}>
@@ -419,21 +383,23 @@ export function DataTable<TData extends RowData>({
           ) : (
             rows.map((row) => {
               const link = getRowLink?.(row.original);
-              const clickable = link !== undefined || onRowClick !== undefined;
+              const opens =
+                onRowClick !== undefined && (canClickRow?.(row.original) ?? true)
+                  ? onRowClick
+                  : undefined;
+              const clickable = link !== undefined || opens !== undefined;
               return (
                 <tr
                   key={row.id}
                   {...(link
                     ? { onClick: followRowLink, onAuxClick: followRowLink }
-                    : onRowClick
-                      ? { onClick: clickRow(row), onKeyDown: keyRow(row), tabIndex: 0 }
+                    : opens
+                      ? clickableRowProps(() => opens(row))
                       : {})}
                   className={cn(
                     "group/row transition-colors hover:bg-muted/50",
                     clickable && "cursor-pointer",
-                    onRowClick &&
-                      !link &&
-                      "focus-visible:bg-muted/50 focus-visible:outline-ring/60 focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    opens && !link && clickableRowClass,
                   )}
                 >
                   {row.getVisibleCells().map((cell) => (

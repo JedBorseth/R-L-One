@@ -98,6 +98,8 @@ interface Draft {
   attributes: AttributeDraft;
 }
 
+const FORM_ID = "code-form";
+
 const emptyDraft: Draft = { code: "", description: "", sortOrder: "", attributes: emptyAttributes };
 
 function CodesPage() {
@@ -111,6 +113,16 @@ function CodesPage() {
   const access = useAccess();
   const canEdit = access.canCall("upsertReferenceCode");
   const canRetire = access.canCall("setReferenceCodeActive");
+  // The form sits above the list: bring it into view when a row far down is picked.
+  const edit = (c: ReferenceCode) => {
+    setDraft({
+      code: c.code,
+      description: c.description,
+      sortOrder: String(c.sortOrder),
+      attributes: attributeDraftOf(c.attributes),
+    });
+    document.getElementById(FORM_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const atom = RlOneClient.query(
     "listReferenceCodes",
@@ -135,18 +147,7 @@ function CodesPage() {
             cell: (c: ReferenceCode) => (
               <div className="flex justify-end gap-2">
                 {canEdit && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setDraft({
-                        code: c.code,
-                        description: c.description,
-                        sortOrder: String(c.sortOrder),
-                        attributes: attributeDraftOf(c.attributes),
-                      })
-                    }
-                  >
+                  <Button variant="outline" size="sm" onClick={() => edit(c)}>
                     Edit
                   </Button>
                 )}
@@ -191,7 +192,11 @@ function CodesPage() {
           onChange={(retired) => setSearch({ retired: retired || undefined })}
         />
       </FilterBar>
-      {canEdit && <CodeForm kind={kind} draft={draft} setDraft={setDraft} />}
+      {canEdit && (
+        <div id={FORM_ID} className="scroll-mt-4">
+          <CodeForm kind={kind} draft={draft} setDraft={setDraft} />
+        </div>
+      )}
       <Section title={kindLabels[kind]}>
         <QueryView atom={atom}>
           {(codes) => (
@@ -199,6 +204,7 @@ function CodesPage() {
               rows={codes}
               columns={columns}
               rowKey={(c) => c.code}
+              onRowClick={canEdit ? edit : undefined}
               limit={500}
               empty="No codes in this table yet."
             />

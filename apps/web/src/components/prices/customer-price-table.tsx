@@ -1,11 +1,17 @@
 import type { CustomerPrice, CustomerPriceChange } from "@rl-one/domain";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { dateTime, price, qty, text } from "@/lib/format";
 import { DeliverToPricingButton } from "./deliver-to-pricing-dialog";
-import { DeliverToPriceButton, deliverToLabel, EditPricesButton } from "./edit-prices-dialog";
+import {
+  DeliverToPriceButton,
+  deliverToLabel,
+  EditPricesButton,
+  EditPricesDialog,
+} from "./edit-prices-dialog";
 
 const customerColumn: Column<CustomerPrice> = {
   header: "Customer",
@@ -70,15 +76,22 @@ export function CustomerPriceTable({
   readonly limit: number;
   readonly showCustomer?: boolean;
 }) {
-  const sets = useAccess().canCall("setCustomerPriceBands") ? columnSets.edit : columnSets.view;
+  const canEdit = useAccess().canCall("setCustomerPriceBands");
+  const sets = canEdit ? columnSets.edit : columnSets.view;
+  // A click anywhere on a row opens its Edit prices, not only the button at the far end.
+  const [editing, setEditing] = useState<CustomerPrice | null>(null);
   return (
-    <DataTable
-      rows={rows}
-      columns={showCustomer ? sets.customer : sets.own}
-      rowKey={(p) => p.id}
-      limit={limit}
-      empty="No customer prices."
-    />
+    <>
+      <DataTable
+        rows={rows}
+        columns={showCustomer ? sets.customer : sets.own}
+        rowKey={(p) => p.id}
+        onRowClick={canEdit ? setEditing : undefined}
+        limit={limit}
+        empty="No customer prices."
+      />
+      {canEdit && <EditPricesDialog price={editing} onClose={() => setEditing(null)} />}
+    </>
   );
 }
 

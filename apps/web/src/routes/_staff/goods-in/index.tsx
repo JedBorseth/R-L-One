@@ -113,6 +113,7 @@ function GoodsInPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(r) => r.grnNo}
+                linkRows
                 limit={LIMIT}
                 empty="No goods received match."
               />

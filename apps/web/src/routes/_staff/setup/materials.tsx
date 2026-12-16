@@ -209,6 +209,11 @@ function MaterialsPage() {
                 rows={rows}
                 columns={materialColumns}
                 rowKey={(m) => m.id}
+                onRowClick={
+                  canEditGrade
+                    ? (material) => setEditing({ kind: "material", material })
+                    : undefined
+                }
                 empty="No board grades yet."
               />
             )}
@@ -249,6 +254,9 @@ function MaterialsPage() {
                   seeCosts,
                 )}
                 rowKey={(m) => m.id}
+                onRowClick={
+                  canEditPrice ? (price) => setEditing({ kind: "price", price }) : undefined
+                }
                 empty="No supplier prices."
               />
             )}

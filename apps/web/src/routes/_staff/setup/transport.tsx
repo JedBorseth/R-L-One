@@ -179,6 +179,7 @@ function TransportSetupPage() {
                   : truckColumns
               }
               rowKey={(t) => t.code}
+              onRowClick={canEdit ? (row) => setTruck({ kind: "edit", row }) : undefined}
               empty="No trucks yet."
             />
           )}
@@ -208,6 +209,7 @@ function TransportSetupPage() {
                   : driverColumns
               }
               rowKey={(d) => d.code}
+              onRowClick={canEdit ? (row) => setDriver({ kind: "edit", row }) : undefined}
               empty="No drivers yet."
             />
           )}

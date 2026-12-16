@@ -190,6 +190,7 @@ export function ToolingPage({
               rows={rows}
               columns={shownColumns}
               rowKey={(t) => t.id}
+              onRowClick={canEdit ? (t) => setEditing({ tool: t }) : undefined}
               empty={
                 search.q || search.condition
                   ? `No ${name}s match.`

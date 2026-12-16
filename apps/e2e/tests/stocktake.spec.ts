@@ -103,6 +103,18 @@ test("freezes a count list, counts by scan on the count screen and posts the var
 
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(18);
+
+  // In the list, a click anywhere on the stocktake's row opens it, not only its number.
+  const stocktakePath = new URL(page.url()).pathname;
+  await page.goto("/stock/stocktakes");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await page
+    .getByRole("row")
+    .filter({ hasText: location })
+    .getByRole("cell", { name: location })
+    .click();
+  await expect(page).toHaveURL((url) => url.pathname === stocktakePath);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Posted");
 });
 
 test("posts against stock now, once the lines that moved during the count are confirmed", async ({

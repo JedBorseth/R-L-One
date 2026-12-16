@@ -86,6 +86,7 @@ function FlutesPage() {
               rows={rows}
               columns={columns}
               rowKey={(f) => f.code}
+              onRowClick={canEdit ? (flute) => setDialog({ flute }) : undefined}
               empty="No flutes yet."
             />
           )}
