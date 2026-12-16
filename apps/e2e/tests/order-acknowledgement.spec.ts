@@ -42,7 +42,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     orderNo,
     charges: [{ description: "ZZ print plates", value: 180 }],
   });
-  return { code, orderNo };
+  return { code, orderNo, specNo: spec.specNo };
 }
 
 test("acknowledges an order: asks for the PO, then prints it and marks it sent", async ({
@@ -160,4 +160,33 @@ test("prints acknowledgements for a range of orders and marks them all sent", as
   await expect(page).toHaveURL(/awaiting=true/);
   await expect(page.getByRole("article", { name: `Order acknowledgement ${low}` })).toHaveCount(0);
   await expect(page.getByRole("article", { name: `Order acknowledgement ${high}` })).toHaveCount(0);
+});
+
+test("lists the spec documents to send with the acknowledgement, and prints them enclosed", async ({
+  page,
+  request,
+}) => {
+  const { specNo, orderNo } = await newOrder(request);
+  await rpc(request, "addSpecDocument", {
+    specNo,
+    reference: "ZZ artwork proof",
+    url: "https://example.com/zz-proof.pdf",
+    notes: "Sign and return",
+    remindOnAcknowledgement: true,
+  });
+  await rpc(request, "addSpecDocument", { specNo, reference: "ZZ internal costing" });
+
+  await page.goto(`/orders/${orderNo}/acknowledgement`);
+  const reminder = page.getByRole("region", { name: "Send with this acknowledgement" });
+  await expect(reminder).toBeVisible({ timeout: 30_000 });
+  await expect(reminder.getByRole("link", { name: "ZZ artwork proof" })).toHaveAttribute(
+    "href",
+    "https://example.com/zz-proof.pdf",
+  );
+  await expect(reminder).toContainText("Sign and return");
+  await expect(reminder).not.toContainText("ZZ internal costing");
+  const doc = page.getByRole("article", { name: `Order acknowledgement ${orderNo}` });
+  await expect(doc).toContainText("Enclosed");
+  await expect(doc).toContainText("ZZ artwork proof (line 1)");
+  await expect(doc).not.toContainText("ZZ internal costing");
 });

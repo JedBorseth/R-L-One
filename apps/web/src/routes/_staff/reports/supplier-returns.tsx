@@ -1,5 +1,5 @@
 import type { IsoDate, SupplierReturn } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink } from "@/components/links";
 import { returnKind } from "@/components/purchasing/supplier-returns";
@@ -24,7 +24,21 @@ const bySupplier: ReportGrouping<SupplierReturn> = {
 
 const baseColumns: ReadonlyArray<ReportColumn<SupplierReturn>> = [
   { header: "Returned", value: (r) => r.returnedOn, cell: (r) => date(r.returnedOn) },
-  { header: "Return", value: (r) => r.id, numeric: true },
+  {
+    header: "Return",
+    value: (r) => r.id,
+    cell: (r) => (
+      <Link
+        to="/supplier-returns/$returnId/print"
+        params={{ returnId: String(r.id) }}
+        className="underline-offset-2 hover:underline"
+        title="Returns note"
+      >
+        {r.id}
+      </Link>
+    ),
+    numeric: true,
+  },
   { header: "GRN", value: (r) => r.grnNo, cell: (r) => <GoodsReceiptLink grnNo={r.grnNo} /> },
   {
     header: "PO / line",

@@ -211,35 +211,48 @@ export function PlanDialog({
   const trucks = AsyncResult.getOrElse(useAtomValue(trucksAtom(false)), () => []);
   /** Trucks left out of today's plan (in the shop, say). */
   const [resting, setResting] = useState<ReadonlyArray<string>>([]);
-  const running = trucks.filter((t) => !resting.includes(t.code)).map((t) => t.code);
-  const truckCodes = resting.length > 0 && running.length > 0 ? { truckCodes: running } : {};
+  /** Trucks out on a collection trip that day, which the plan leaves out unless ticked. */
+  const [collecting, setCollecting] = useState<TripPlanResult["collecting"]>([]);
+  const [forced, setForced] = useState<ReadonlyArray<string>>([]);
+  const collectingTrip = (code: string) => collecting.find((c) => c.truckCode === code);
+  const runs = (code: string) =>
+    collectingTrip(code) ? forced.includes(code) : !resting.includes(code);
+  const running = trucks.filter((t) => runs(t.code)).map((t) => t.code);
+  const chosen = resting.length > 0 || forced.length > 0;
+  const truckCodes = chosen && running.length > 0 ? { truckCodes: running } : {};
   const truckKey = running.join(",");
 
   useEffect(() => {
-    if (!open) setResting([]);
+    if (!open) {
+      setResting([]);
+      setForced([]);
+      setCollecting([]);
+    }
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     setResult(null);
     setError(null);
-    if (truckKey === "" && resting.length > 0) {
+    if (truckKey === "" && chosen) {
       setError("Choose at least one truck");
       return;
     }
     let live = true;
     const codes = truckKey === "" ? [] : truckKey.split(",");
     void plan({
-      payload: { date: date as IsoDate, ...(resting.length > 0 ? { truckCodes: codes } : {}) },
+      payload: { date: date as IsoDate, ...(chosen ? { truckCodes: codes } : {}) },
     }).then((exit) => {
       if (!live) return;
-      if (Exit.isSuccess(exit)) setResult(exit.value);
-      else setError(describeExit(exit));
+      if (Exit.isSuccess(exit)) {
+        setResult(exit.value);
+        setCollecting(exit.value.collecting);
+      } else setError(describeExit(exit));
     });
     return () => {
       live = false;
     };
-  }, [open, date, plan, truckKey, resting.length]);
+  }, [open, date, plan, truckKey, chosen]);
 
   const apply = async () => {
     setBusy(true);
@@ -271,7 +284,7 @@ export function PlanDialog({
             order. Using it replaces the day's planned trips; trips already out stay.
           </DialogDescription>
         </DialogHeader>
-        {trucks.length > 1 && (
+        {(trucks.length > 1 || collecting.length > 0) && (
           <fieldset className="grid gap-1.5 text-sm">
             <legend className="mb-1 font-medium">Trucks running</legend>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -279,14 +292,21 @@ export function PlanDialog({
                 // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
                 <label key={t.code} className="flex items-center gap-2">
                   <Checkbox
-                    checked={!resting.includes(t.code)}
+                    checked={runs(t.code)}
                     onCheckedChange={(checked) =>
-                      setResting((prev) =>
-                        checked === true ? prev.filter((c) => c !== t.code) : [...prev, t.code],
+                      (collectingTrip(t.code) ? setForced : setResting)((prev) =>
+                        (checked === true) === Boolean(collectingTrip(t.code))
+                          ? [...prev, t.code]
+                          : prev.filter((c) => c !== t.code),
                       )
                     }
                   />
                   {t.name}
+                  {collectingTrip(t.code) && (
+                    <span className="text-muted-foreground text-xs">
+                      out collecting, {tripLabel(collectingTrip(t.code)!.tripNo)}
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
@@ -301,7 +321,11 @@ export function PlanDialog({
         {result && (
           <div className="grid gap-3">
             {result.trips.length === 0 && (
-              <p className="text-muted-foreground text-sm">Nothing to plan for this day.</p>
+              <p className="text-muted-foreground text-sm">
+                {running.length === 0 && collecting.length > 0
+                  ? "Every truck is out on a collection trip: tick one to plan deliveries on it."
+                  : "Nothing to plan for this day."}
+              </p>
             )}
             {result.trips.map((t, i) => (
               <section

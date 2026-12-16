@@ -676,13 +676,29 @@ export class TripService extends Context.Service<
             message: "Put the plant on the map in Setup > Transport first",
           });
         const allTrucks = yield* setup.listTrucks(false);
+        // Trucks out on a collection trip that day and not back: they run no deliveries
+        // unless named (docs/transport.md, "Collection trips").
+        const collectingRows = yield* sql<{ tripNo: number; truckCode: string }>`
+          SELECT trip_no AS "tripNo", truck_code AS "truckCode" FROM trips
+          WHERE kind = 'collection' AND trip_date = ${input.date}::date AND status <> 'done'
+          ORDER BY trip_no
+        `.pipe(Effect.orDie);
+        const collecting = collectingRows.flatMap((r) => {
+          const truck = allTrucks.find((t) => t.code === r.truckCode);
+          return truck
+            ? [{ truckCode: truck.code, truckName: truck.name, tripNo: Number(r.tripNo) }]
+            : [];
+        });
         const trucks = input.truckCodes
           ? input.truckCodes.map((code) => allTrucks.find((t) => t.code === code))
-          : allTrucks;
+          : allTrucks.filter((t) => !collecting.some((c) => c.truckCode === t.code));
         const missing = input.truckCodes?.find((_, i) => !trucks[i]);
         if (missing !== undefined)
           return yield* new ValidationFailed({ message: `${missing} is not an active truck` });
         const fleet = trucks.filter((t) => t !== undefined);
+        // Every truck is out collecting: nothing to plan with until one is named.
+        if (fleet.length === 0 && collecting.length > 0)
+          return { trips: [], notPlanned: [], collecting };
         if (fleet.length === 0)
           return yield* new ValidationFailed({ message: "Add a truck in Setup > Transport first" });
 
@@ -768,6 +784,7 @@ export class TripService extends Context.Service<
             tripNo: tripNos[i] ?? null,
           })),
           notPlanned: result.notPlanned.map((n) => ({ despatchNo: n.id, reason: n.reason })),
+          collecting,
         };
       });
 

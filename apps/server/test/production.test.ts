@@ -564,6 +564,31 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
+  it.effect("prints a second component's blank and its sheets on the job sheet", () =>
+    Effect.gen(function* () {
+      const { client, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      expect((yield* client.getJobSheet({ woNo: job.woNo })).secondComponent).toBeNull();
+      // A 10" x 30" second blank, three out across: 1,000 boxes take 334 sheets of it.
+      yield* sql`
+        UPDATE spec_versions v SET blank2_width_16ths = 160, blank2_length_16ths = 480,
+               number_out_deckle2 = 3
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const sheet = yield* client.getJobSheet({ woNo: job.woNo });
+      expect(sheet.secondComponent).toEqual({
+        blankWidth16ths: 160,
+        blankLength16ths: 480,
+        numberOutDeckle: 3,
+        numberOutChop: 1,
+        piecesPerBox: 1,
+        sheetDeckle16ths: 480,
+        sheetChop16ths: 480,
+        sheetsRequired: 334,
+      });
+    }),
+  );
+
   it.effect("prints a job sheet with the item, board, scores and route", () =>
     Effect.gen(function* () {
       const { client, customerCode, m1, m2, job } = yield* stockJob;

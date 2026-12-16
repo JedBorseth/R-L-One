@@ -1,5 +1,6 @@
 import {
   businessDate,
+  type CollectionTrip,
   CurrentUser,
   type Driver,
   type DriverDay,
@@ -17,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { CollectionTripService } from "./CollectionTripService.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 import { TripService } from "./TripService.ts";
 
@@ -62,6 +64,11 @@ export class DriverService extends Context.Service<
       despatchNo: number,
       called: boolean,
     ) => Effect.Effect<Trip, NotFound | Forbidden, CurrentUser>;
+    readonly confirmCollection: (
+      tripNo: number,
+      poLineId: number,
+      collected: boolean,
+    ) => Effect.Effect<CollectionTrip, NotFound | Forbidden, CurrentUser>;
   }
 >()("rl-one/transport/DriverService") {
   static readonly layer = Layer.effect(
@@ -69,6 +76,7 @@ export class DriverService extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const trips = yield* TripService;
+      const collections = yield* CollectionTripService;
       const setup = yield* TransportSetupRepo;
 
       /** The driver who signs in with the user's email, if any. */
@@ -104,12 +112,18 @@ export class DriverService extends Context.Service<
         } else {
           driver = yield* ownDriver();
         }
-        if (!driver) return { date, driver: null, trips: [] };
+        if (!driver) return { date, driver: null, trips: [], collectionTrips: [] };
         const board = yield* trips.board(date);
+        const collectionTrips = yield* collections.list({
+          from: date,
+          to: date,
+          driverCode: driver.code,
+        });
         return {
           date,
           driver,
           trips: board.trips.filter((t) => t.driverCode === driver.code),
+          collectionTrips,
         };
       });
 
@@ -233,7 +247,22 @@ export class DriverService extends Context.Service<
         return yield* trips.setCalled(tripNo, despatchNo, called);
       });
 
-      return DriverService.of({ day, record, markCalled });
+      const confirmCollection = Effect.fn("DriverService.confirmCollection")(function* (
+        tripNo: number,
+        poLineId: number,
+        collected: boolean,
+      ) {
+        const [trip] = yield* sql`
+          SELECT trip_no AS "tripNo", status, driver_code AS "driverCode"
+          FROM trips WHERE trip_no = ${tripNo} AND kind = 'collection'
+        `.pipe(Effect.flatMap(decodeTripHeads), Effect.orDie);
+        if (!trip)
+          return yield* new NotFound({ entity: "Collection trip", key: tripLabel(tripNo) });
+        yield* mayDrive(trip.driverCode);
+        return yield* collections.confirm(tripNo, poLineId, collected);
+      });
+
+      return DriverService.of({ day, record, markCalled, confirmCollection });
     }),
   );
 }

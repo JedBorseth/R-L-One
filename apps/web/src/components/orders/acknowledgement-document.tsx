@@ -28,6 +28,10 @@ const overUnderText = (ack: OrderAcknowledgement) =>
 const termsText = (ack: OrderAcknowledgement) =>
   [ack.paymentTerms.trim(), "F.O.B. our plant"].filter(Boolean).join(" · ");
 
+/** An enclosed spec document as printed: its reference and the lines it is for. */
+const enclosedText = (d: OrderAcknowledgement["documents"][number]) =>
+  `${d.reference} (${d.lineNos.length === 1 ? "line" : "lines"} ${d.lineNos.join(", ")})`;
+
 /** Sub-lines under a line's description: part, their ref, the quote, a PO or date of its own. */
 const lineDetails = (ack: OrderAcknowledgement, line: OrderAcknowledgement["lines"][number]) =>
   [
@@ -163,6 +167,16 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
               <p className="whitespace-pre-line">{ack.specialInstructions}</p>
             </div>
           )}
+          {ack.documents.length > 0 && (
+            <div>
+              <SectionHeading>Enclosed</SectionHeading>
+              <ul>
+                {ack.documents.map((d) => (
+                  <li key={`${d.reference}-${d.lineNos.join(",")}`}>{enclosedText(d)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
         <dl className="ml-auto w-72 space-y-1">
           <div className="border-foreground border-t-2 pt-1">
@@ -245,6 +259,9 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     ...rows,
     rule,
     pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(amount(ack.total), 12, true),
+    ...(ack.documents.length > 0
+      ? ["", `Enclosed: ${ack.documents.map(enclosedText).join("; ")}`]
+      : []),
     "",
     `${overUnderText(ack)} Please tell us within one business day if anything needs to change.`,
   ].join("\n");

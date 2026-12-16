@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { IsoDate, RowId, ValidationFailed } from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
+import { PostCodeColour } from "./Freight.ts";
 import { JobBoardState } from "./JobBoard.ts";
 import { TripStatus } from "./Trip.ts";
 
@@ -31,8 +32,13 @@ export const ScheduleRow = Schema.Struct({
   /** "" for staff without `contacts.view`. */
   city: Schema.String,
   postcode: Schema.String,
-  /** The delivery address's zone, else the account's. */
+  /**
+   * The delivery address's zone, else the zone its post code maps to (PCKm020), else the
+   * account's.
+   */
   zoneCode: Schema.NullOr(Schema.String),
+  /** The colour its post code highlights the row in (PCKm020); null when none is set. */
+  postcodeColour: Schema.NullOr(PostCodeColour),
   customerPo: Schema.String,
   partNo: Schema.String,
   description: Schema.String,

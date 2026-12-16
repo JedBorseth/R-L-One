@@ -25,6 +25,7 @@ export interface ReturnToSupplierInput {
 }
 
 export interface ListSupplierReturnsInput {
+  readonly id?: number;
   readonly supplierCode?: string;
   readonly grnNo?: number;
   readonly poNo?: number;
@@ -91,11 +92,13 @@ export class SupplierReturns extends Context.Service<
                l.description, l.unit_code AS "unitCode", r.quantity::float8 AS quantity,
                r.retain_stock AS "retainStock", r.expect_replacement AS "expectReplacement",
                r.reason, r.returned_on::text AS "returnedOn",
+               g.supplier_advice_no AS "supplierAdviceNo", g.received_on::text AS "receivedOn",
                ${worthOf(sql`r.quantity`)}::float8 AS value, po.currency_code AS "currencyCode",
                r.created_at AS "createdAt",
                (SELECT u.name FROM auth_user u WHERE u.id = r.created_by) AS "createdByName"
         FROM supplier_returns r
         JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
+        JOIN goods_receipts g ON g.grn_no = gl.grn_no
         JOIN purchase_order_lines l ON l.id = gl.po_line_id
         JOIN purchase_orders po ON po.po_no = l.po_no
         JOIN suppliers s ON s.code = po.supplier_code
@@ -104,6 +107,7 @@ export class SupplierReturns extends Context.Service<
 
       const list = Effect.fn("SupplierReturns.list")(function* (input: ListSupplierReturnsInput) {
         const where = [
+          ...(input.id !== undefined ? [sql`r.id = ${input.id}`] : []),
           ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
           ...(input.grnNo ? [sql`gl.grn_no = ${input.grnNo}`] : []),
           ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),

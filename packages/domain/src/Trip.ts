@@ -232,7 +232,10 @@ export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
 
 export const PlanTripsPayload = Schema.Struct({
   date: IsoDate,
-  /** The trucks to plan with; default every active truck. */
+  /**
+   * The trucks to plan with; default every active truck not out on a collection trip that
+   * day.
+   */
   truckCodes: Schema.optionalKey(Schema.Array(TransportCode).check(Schema.isMinLength(1))),
   /**
    * Replace the day's planned trips with the plan. Trips already out or done stay, and their
@@ -266,6 +269,13 @@ export const TripPlanResult = Schema.Struct({
     }),
   ),
   notPlanned: Schema.Array(Schema.Struct({ despatchNo: RowId, reason: NotPlannedReason })),
+  /**
+   * Trucks out on a collection trip that day (PCKm031) not yet back: left out of the plan
+   * unless named in `truckCodes`.
+   */
+  collecting: Schema.Array(
+    Schema.Struct({ truckCode: Schema.String, truckName: Schema.String, tripNo: TripNo }),
+  ),
 });
 export type TripPlanResult = typeof TripPlanResult.Type;
 

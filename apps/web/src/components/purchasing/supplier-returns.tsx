@@ -1,7 +1,8 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { GoodsReceiptLine, IsoDate, SupplierReturn } from "@rl-one/domain";
+import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { CircleAlertIcon, Loader2Icon } from "lucide-react";
+import { CircleAlertIcon, Loader2Icon, PrinterIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
@@ -57,6 +58,7 @@ export function ReturnToSupplierDialog({
 }) {
   const id = useId();
   const send = useAtomSet(returnToSupplierAtom, { mode: "promiseExit" });
+  const navigate = useNavigate();
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [returnedOn, setReturnedOn] = useState(todayIso());
@@ -84,7 +86,17 @@ export function ReturnToSupplierDialog({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Return ${exit.value.id} recorded`);
+      const returnId = exit.value.id;
+      toast.success(`Return ${returnId} recorded`, {
+        action: {
+          label: "Returns note",
+          onClick: () =>
+            void navigate({
+              to: "/supplier-returns/$returnId/print",
+              params: { returnId: String(returnId) },
+            }),
+        },
+      });
       setQuantity("");
       setReason("");
       onOpenChange(false);
@@ -191,6 +203,22 @@ export function ReturnToSupplierDialog({
   );
 }
 
+/** Opens the return's returns note, to print and send back with the goods. */
+export function ReturnsNoteLink({ returnId }: { readonly returnId: number }) {
+  return (
+    <Button asChild variant="ghost" size="sm">
+      <Link
+        to="/supplier-returns/$returnId/print"
+        params={{ returnId: String(returnId) }}
+        aria-label={`Returns note ${returnId}`}
+      >
+        <PrinterIcon />
+        Returns note
+      </Link>
+    </Button>
+  );
+}
+
 /** How a return left the goods: out of stock, kept, or to be sent again. */
 export const returnKind = (r: SupplierReturn) =>
   r.retainStock ? "Kept in stock" : r.expectReplacement ? "To be sent again" : "For credit";
@@ -238,6 +266,7 @@ export function SupplierReturnList({
     { header: "How", cell: returnKind },
     { header: "Reason", cell: (r) => r.reason, className: "max-w-xs truncate" },
     { header: "By", cell: (r) => r.createdByName ?? "—" },
+    { header: "", cell: (r) => <ReturnsNoteLink returnId={r.id} /> },
   ];
   return <DataTable rows={returns} columns={columns} rowKey={(r) => r.id} empty={empty} />;
 }

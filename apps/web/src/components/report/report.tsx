@@ -112,6 +112,7 @@ export function ReportTable<T>({
   groupBy,
   empty = "Nothing to report for these dates.",
   label,
+  rowProps,
 }: {
   readonly rows: ReadonlyArray<T>;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
@@ -120,6 +121,8 @@ export function ReportTable<T>({
   readonly empty?: ReactNode;
   /** The table's accessible name. */
   readonly label: string;
+  /** Extra props for a row: a highlight, a data attribute. */
+  readonly rowProps?: (row: T) => { readonly className?: string };
 }) {
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", rows }];
@@ -163,18 +166,25 @@ export function ReportTable<T>({
                 </TableCell>
               </TableRow>
             )}
-            {group.rows.map((row) => (
-              <TableRow key={rowKey(row)} className="break-inside-avoid">
-                {columns.map((column) => (
-                  <TableCell
-                    key={column.header}
-                    className={cn(column.numeric && "text-right tabular-nums", column.className)}
-                  >
-                    {column.cell ? column.cell(row) : show(column, column.value(row))}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
+            {group.rows.map((row) => {
+              const { className, ...props } = rowProps?.(row) ?? {};
+              return (
+                <TableRow
+                  key={rowKey(row)}
+                  {...props}
+                  className={cn("break-inside-avoid", className)}
+                >
+                  {columns.map((column) => (
+                    <TableCell
+                      key={column.header}
+                      className={cn(column.numeric && "text-right tabular-nums", column.className)}
+                    >
+                      {column.cell ? column.cell(row) : show(column, column.value(row))}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              );
+            })}
             {groupBy && hasTotals && groups.length > 1 && (
               <TotalsRow
                 columns={columns}

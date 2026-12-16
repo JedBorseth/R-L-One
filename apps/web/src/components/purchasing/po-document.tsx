@@ -58,7 +58,7 @@ export const orderAddress = (
   };
 };
 
-const companyAddress = (company: CompanySettings | null): AddressLike => ({
+export const companyAddress = (company: CompanySettings | null): AddressLike => ({
   name: company?.name || "RL Packaging",
   lines: company?.addressLines ?? [],
   city: company?.city ?? "",

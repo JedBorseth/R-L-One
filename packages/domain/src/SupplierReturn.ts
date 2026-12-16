@@ -43,6 +43,9 @@ export class SupplierReturn extends Schema.Class<SupplierReturn>("SupplierReturn
   /** The returns note (OrderlineBOX `narrative`). */
   reason: Schema.String,
   returnedOn: IsoDate,
+  /** The supplier's delivery note number on the receipt ("" none), and when it came in. */
+  supplierAdviceNo: Schema.String,
+  receivedOn: IsoDate,
   /** The quantity at the PO price, in the PO's currency; `null` without `costs.view`. */
   value: Schema.NullOr(Schema.Number),
   currencyCode: Schema.String,
@@ -79,6 +82,8 @@ export class SupplierReturnRpcs extends RpcGroup.make(
   }),
   Rpc.make("listSupplierReturns", {
     payload: {
+      /** One return, for its returns note. */
+      id: Schema.optionalKey(RowId),
       supplierCode: Schema.optionalKey(AccountCode),
       grnNo: Schema.optionalKey(PositiveInt),
       poNo: Schema.optionalKey(PositiveInt),

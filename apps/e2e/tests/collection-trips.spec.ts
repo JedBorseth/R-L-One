@@ -118,3 +118,84 @@ test("sets collection statuses, plans a line onto a collection trip and collects
   await expect(row.getByRole("link", { name: label })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeHidden();
 });
+
+test("zones and colours the schedule, and a driver collects on the phone", async ({
+  page,
+  request,
+}) => {
+  const { supplierCode, supplierName, po, truckCode, driverCode } = await setUp(request);
+  const date = businessDaysFromToday(3);
+  // The supplier's post code maps to a zone in green (Setup > Freight, PCKm020).
+  const zone = testCode(8);
+  const postcode = testCode(6);
+  await rpc(request, "upsertReferenceCode", { kind: "zone", code: zone, description: "ZZ zone" });
+  await rpc(request, "updateSupplier", { code: supplierCode, postcode: `${postcode} 1` });
+  await rpc(request, "saveDeliveryPostCode", {
+    postcode,
+    allCodes: true,
+    zoneCode: zone,
+    colour: "green",
+  });
+  const trip = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+    tripDate: date,
+    truckCode,
+    poLineIds: po.lines.map((l) => l.id),
+  });
+  const label = `RT-${trip.tripNo}`;
+
+  try {
+    // The schedule sorts and groups by zone, each row in its post code's colour.
+    await page.goto(`/collection-schedule?supplier=${supplierCode}&sort=zone`);
+    const row = page.getByRole("row").filter({ hasText: "ZZ collect 1" });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toHaveAttribute("data-postcode-colour", "green");
+    await expect(row).toContainText(zone);
+    await expect(page.getByText(`Zone ${zone}`)).toBeVisible();
+    await expect(page.getByText(`Zone ${zone}`)).toContainText("2 lines");
+
+    // Plan the day leaves the truck out: it is out collecting.
+    const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+    if (!settings.plantLocation) {
+      await rpc(request, "updateTransportSettings", {
+        ...settings,
+        plantLocation: { lat: 49.05, lng: -122.38 },
+      });
+    }
+    await page.goto(`/trips?date=${date}`);
+    const plan = page.getByRole("dialog", { name: "Plan the day" });
+    await expect(async () => {
+      await page.getByRole("button", { name: "Plan the day" }).click();
+      await expect(plan).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    const ours = plan.locator("label").filter({ hasText: `ZZ Truck ${truckCode}` });
+    await expect(ours).toContainText(`out collecting, ${label}`, { timeout: 30_000 });
+    await expect(ours.getByRole("checkbox")).not.toBeChecked();
+    await page.keyboard.press("Escape");
+
+    // The driver sees the collections on the phone and collects them one by one.
+    await page.goto(`/driver?driver=${driverCode}&date=${date}`);
+    const run = page.getByRole("region", { name: `Collections ${label}` });
+    await expect(run).toContainText(supplierName, { timeout: 30_000 });
+    await expect(run).toContainText("2 of 2 to collect");
+    await run
+      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/1` })
+      .click();
+    await expect(run).toContainText("1 of 2 to collect");
+    await run
+      .getByRole("button", { name: `Collected from ${supplierName}, PO ${po.poNo}/2` })
+      .click();
+    await expect(run).toContainText("All collected");
+
+    // The office sees both lines collected, and the trip done.
+    await page.goto(`/collection-schedule?supplier=${supplierCode}&show=collected`);
+    await expect(page.getByRole("row").filter({ hasText: "ZZ collect 2" })).toBeVisible({
+      timeout: 30_000,
+    });
+    const done = await rpc<{ status: string }>(request, "getCollectionTrip", {
+      tripNo: trip.tripNo,
+    });
+    expect(done.status).toBe("done");
+  } finally {
+    await rpc(request, "deleteDeliveryPostCode", { postcode });
+  }
+});

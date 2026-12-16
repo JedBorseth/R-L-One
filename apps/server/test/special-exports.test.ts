@@ -89,6 +89,8 @@ layer(testLayer(SpecialExportHandlers))("Special Routines exports", (it) => {
       expect(rows[0]!["Length (in)"]).toBe("12");
       expect(rows[0]!["Width (in)"]).toBe("10");
       expect(rows[0]!.Status).toBe("Approved");
+      // No grade weight: no unit weight.
+      expect(rows[0]!["Unit weight (lb)"]).toBe("");
 
       const dead = yield* exports.exportSpecifications({
         customerCode: customer,
@@ -106,6 +108,37 @@ layer(testLayer(SpecialExportHandlers))("Special Routines exports", (it) => {
         .exportSpecifications({ customerCode: customer })
         .pipe(asRoles(["driver"]), Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "estimating.view" });
+    }),
+  );
+
+  it.effect("works out a unit weight from the grade's weight and the blanks", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const exports = yield* RpcTest.makeClient(SpecialExportRpcs);
+      const customer = yield* fixtures.customer(zz("X"));
+      const { specVersionId } = yield* fixtures.spec(customer);
+      const supplierCode = yield* fixtures.supplier();
+      const [material] = yield* sql<{ id: number }>`
+        INSERT INTO materials (grade, description, lbs_per_msf)
+        VALUES (${zz("G")}, 'ZZ grade', 100) RETURNING id
+      `;
+      const supplierMaterialId = yield* fixtures.supplies(supplierCode, material!.id);
+      yield* sql`
+        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+        WHERE id = ${specVersionId}
+      `;
+      // 18 5/16" x 46" is 5.85 ft²: at 100 lb per 1,000 ft², 0.585 lb.
+      const weight = () =>
+        exports
+          .exportSpecifications({ customerCode: customer })
+          .pipe(Effect.map((f) => table(f.csv).rows[0]!["Unit weight (lb)"]));
+      expect(yield* weight()).toBe("0.585");
+      // A second component's blank adds its board: 12" x 12" is 1 ft², 0.1 lb.
+      yield* sql`
+        UPDATE spec_versions SET blank2_width_16ths = 192, blank2_length_16ths = 192
+        WHERE id = ${specVersionId}
+      `;
+      expect(yield* weight()).toBe("0.685");
     }),
   );
 

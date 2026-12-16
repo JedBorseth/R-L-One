@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { CollectionTrip } from "./CollectionTrip.ts";
 import { InvalidState, IsoDate, NotFound, RowId, ValidationFailed } from "./Common.ts";
 import { DeliveryOutcome } from "./Delivery.ts";
 import { PROOF_MAX_BYTES } from "./Despatch.ts";
@@ -13,19 +14,24 @@ import { Trip, TripNo } from "./Trip.ts";
  * Driver mode: the driver's phone screen (docs/transport.md, "Driver mode"). A driver signs
  * in with their work account; the driver whose email it is sees their own trips for the day,
  * with the customers' addresses and phone numbers but no prices, and records each delivery:
- * who signed, how it went, a signature, a photo and where the phone was. Despatch staff can
- * open any driver's day, to cover for them.
+ * who signed, how it went, a signature, a photo and where the phone was, and confirms each
+ * collection picked up from a supplier. Despatch staff can open any driver's day, to cover
+ * for them.
  *
  * Calls need `deliveries.drive` (the Driver role) or `despatch.edit`; a driver reaches only
  * the trips they drive.
  */
 
-/** One driver's day: the trips they drive on it, each with its stops in order. */
+/**
+ * One driver's day: the delivery trips they drive on it, each with its stops in order, and
+ * the collection trips (PCKm031), each with what to pick up from suppliers in order.
+ */
 export const DriverDay = Schema.Struct({
   date: IsoDate,
   /** Null when the signed-in user is not a driver and named none. */
   driver: Schema.NullOr(Driver),
   trips: Schema.Array(Trip),
+  collectionTrips: Schema.Array(CollectionTrip),
 });
 export type DriverDay = typeof DriverDay.Type;
 
@@ -77,6 +83,15 @@ export class DriverRpcs extends RpcGroup.make(
     payload: RecordDeliveryPayload,
     success: Trip,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * A collection picked up at the supplier (or not after all), from the driver's phone. The
+   * first on a planned trip marks it out; the last of its collections marks it done.
+   */
+  Rpc.make("confirmCollection", {
+    payload: { tripNo: TripNo, poLineId: RowId, collected: Schema.Boolean },
+    success: CollectionTrip,
+    error: NotFound,
   }),
   /** The call-ahead tick, from the driver's phone. */
   Rpc.make("markStopCalled", {

@@ -26,6 +26,7 @@ export const specColumns: ReadonlyArray<CsvColumn<SpecExportRow>> = [
   { header: "Depth (in)", value: (r) => inchesOf16ths(r.depth16ths) },
   { header: "Blank width (in)", value: (r) => inchesOf16ths(r.blankWidth16ths) },
   { header: "Blank length (in)", value: (r) => inchesOf16ths(r.blankLength16ths) },
+  { header: "Unit weight (lb)", value: (r) => r.unitWeightLb },
   { header: "Grade", value: (r) => r.grade },
   { header: "Supplier", value: (r) => r.supplierCode },
   { header: "Joint", value: (r) => r.joint },
