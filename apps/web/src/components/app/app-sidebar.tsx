@@ -281,8 +281,10 @@ function NavGroup({
                 {(isPinned || pinnable(item)) && (
                   <SidebarMenuAction
                     showOnHover
-                    aria-label={`${isPinned ? "Unpin" : "Pin"} ${item.title}`}
-                    title={isPinned ? "Unpin from the top" : "Pin to the top"}
+                    // Just "Pin": the screen's name in it would match page buttons and fields
+                    // ("Print", "Location") wherever the sidebar is shown. The item says which.
+                    aria-label={isPinned ? "Unpin" : "Pin"}
+                    title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
                     onClick={() => onTogglePin(item.to)}
                     className="text-muted-foreground"
                   >
