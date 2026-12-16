@@ -319,7 +319,7 @@ layer(TestLive)("job board proposals", (it) => {
         lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 }],
       });
       expect(po!.lines.map((l) => [l.worksOrderNo, l.quantity])).toEqual([[woNo, 234]]);
-      expect(po!.lines[0]!.partNo).toMatch(/-0600x0600$/);
+      expect(po!.lines[0]!.partNo).toMatch(/-37\.5x37\.5$/);
       expect(po!.lines[0]!.sheetFt2).toBeCloseTo(insertFt2, 4);
       expect(po!.notes).toContain(`Board for job ${woNo}.`);
       expect(yield* proposalsOf(woNo)).toEqual([[1, 350, 0, 0]]);
