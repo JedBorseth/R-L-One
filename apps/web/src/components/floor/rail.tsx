@@ -38,7 +38,10 @@ export function RailButtons({
   );
 }
 
-/** Time booked on the step so far, by kind, with the running timer's added. */
+/**
+ * Time on the step so far, by kind: booked, kept by timers stopped for now, and the running
+ * timer's.
+ */
 export function BookedHours({
   job,
   running,
@@ -49,8 +52,8 @@ export function BookedHours({
   readonly className?: string;
 }) {
   const booked: Record<TimerKind, number> = {
-    setup: job.setupHours,
-    run: job.runHours,
+    setup: job.setupHours + job.heldSetupSeconds / 3600,
+    run: job.runHours + job.heldRunSeconds / 3600,
     down: job.downHours,
   };
   return (

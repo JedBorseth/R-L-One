@@ -7,8 +7,8 @@ import { AlertCircleIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge } from "@/components/app/page";
-import { kindLabel, kindTone, timerLabel } from "@/components/floor/kinds";
-import { formatClock, lastKnown, usePolling, useSeconds } from "@/components/floor/live";
+import { kindLabel, kindTone, pauseLabel, timerLabel } from "@/components/floor/kinds";
+import { formatClock, lastKnown, usePolling, useTimerClock } from "@/components/floor/live";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -72,7 +72,7 @@ function RunningTimersPanel({ woNo }: { readonly woNo?: number }) {
       {known !== null && timers.length > 0 && (
         <Panel
           title="Running now"
-          description="Timers started on the shop-floor tablets. Each is booked when it stops."
+          description="Timers on the shop-floor tablets, paused ones too. Each is booked when it stops; paused time is not."
           contentClassName="pt-1 pb-2"
         >
           <ul className="divide-y" aria-label="Running timers">
@@ -110,7 +110,7 @@ function TimerRow({
   readonly showJob: boolean;
   readonly onAction: (kind: Action["kind"]) => void;
 }) {
-  const seconds = useSeconds(timer.elapsedSeconds, fetchedAt);
+  const { seconds, pausedFor } = useTimerClock(timer, fetchedAt);
   const { canCall } = useAccess();
   return (
     <li
@@ -122,6 +122,11 @@ function TimerRow({
       <span role="timer" className="w-16 text-right font-semibold tabular">
         {formatClock(seconds)}
       </span>
+      {timer.pausedAt !== null && (
+        <StatusBadge tone="warning">
+          {pauseLabel(timer)} · {formatClock(pausedFor)}
+        </StatusBadge>
+      )}
       <span className="min-w-40 flex-1">
         {showJob && (
           <>
@@ -137,7 +142,7 @@ function TimerRow({
         )}
         {timer.operatorName}
         <span className="text-muted-foreground"> · since {formatDateTime(timer.startedAt)}</span>
-        {seconds > FORGOTTEN_SECONDS && (
+        {seconds + pausedFor > FORGOTTEN_SECONDS && (
           <span className="text-warning-ink font-medium"> · left running?</span>
         )}
       </span>

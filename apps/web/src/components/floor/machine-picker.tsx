@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { runningTimersAtom } from "@/rpc/floor";
 import { machinesAtom } from "@/rpc/production";
-import { kindSolid, timerLabel } from "./kinds";
+import { kindSolid, pauseLabel, timerLabel } from "./kinds";
 import { lastKnown } from "./live";
 import { bigButton, pressCard } from "./touch";
 
@@ -87,10 +87,13 @@ export function MachinePicker({
                   <span
                     className={cn(
                       "rounded-lg px-3 py-1.5 text-base font-medium",
-                      kindSolid[timer.kind],
+                      timer.pausedAt === null
+                        ? kindSolid[timer.kind]
+                        : "bg-warning-soft text-warning-ink",
                     )}
                   >
-                    {timerLabel(timer)} · job {timer.woNo}
+                    {timer.pausedAt === null ? timerLabel(timer) : pauseLabel(timer)} · job{" "}
+                    {timer.woNo}
                   </span>
                 )}
               </button>

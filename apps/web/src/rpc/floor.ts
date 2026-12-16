@@ -40,3 +40,6 @@ export const startTimerAtom = RlOneClient.mutation("startTimer");
 export const stopTimerAtom = RlOneClient.mutation("stopTimer");
 export const updateTimerAtom = RlOneClient.mutation("updateTimer");
 export const discardTimerAtom = RlOneClient.mutation("discardTimer");
+export const pauseTimerAtom = RlOneClient.mutation("pauseTimer");
+export const resumeTimerAtom = RlOneClient.mutation("resumeTimer");
+export const holdTimerAtom = RlOneClient.mutation("holdTimer");

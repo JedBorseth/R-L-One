@@ -467,3 +467,58 @@ test("times multi-op steps beside each other on one machine", async ({ page, req
   const timers = await rpc<ReadonlyArray<Timer>>(request, "runningTimers", null);
   expect(timers.filter((t) => t.machineCode === machineCode)).toHaveLength(2);
 });
+
+test("pauses the clock, resumes it, and books the time without the pauses", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await backdate(request, machineCode, 30);
+  await page.goto(`/floor?machine=${machineCode}`);
+  const running = page.getByRole("region", { name: "Running timer" });
+  await expect(running.getByRole("timer", { name: "Setup time" })).toHaveText(/^30:\d\d$/);
+
+  // Pausing asks why. The clock stands still, and the tablet says for how long it has been paused.
+  await running.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lunch" }).click();
+  const paused = page.getByRole("region", { name: "Paused timer" });
+  await expect(paused.getByRole("heading")).toHaveText("Paused: Lunch");
+  const clock = paused.getByRole("timer", { name: "Setup time" });
+  const stood = await clock.textContent();
+  await expect(paused.getByRole("timer", { name: "Paused for" })).toHaveText(
+    /^00:(0[2-9]|[1-5]\d)$/,
+  );
+  await expect(clock).toHaveText(stood ?? "");
+
+  // The office still sees it, paused.
+  const timers = await rpc<ReadonlyArray<{ machineCode: string; pausedAt: string | null }>>(
+    request,
+    "runningTimers",
+    null,
+  );
+  expect(timers.find((t) => t.machineCode === machineCode)?.pausedAt).not.toBeNull();
+
+  // Resumed, paused again, and stopped and booked while paused.
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(running.getByRole("heading")).toHaveText("Setup");
+  await running.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "No reason" }).click();
+  await expect(paused.getByRole("heading")).toHaveText("Paused");
+  await page.getByRole("button", { name: "Stop & book" }).click();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  const booked = await bookingsOf(request, woNo);
+  expect(booked.bookings).toHaveLength(1);
+  expect(booked.bookings[0]!.setupHours).toBeCloseTo(0.5, 1);
+
+  // Stop for now: the machine is free, nothing is booked, and the time is kept for the job.
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+  await backdate(request, machineCode, 20);
+  await page.reload();
+  await running.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop for now" }).click();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.getByText("20 min stopped for now earlier")).toBeVisible();
+  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+});

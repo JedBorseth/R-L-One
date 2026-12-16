@@ -315,6 +315,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   runningTimers: "production.view",
   startTimer: "production.book",
   stopTimer: "production.book",
+  pauseTimer: "production.book",
+  resumeTimer: "production.book",
+  holdTimer: "production.book",
   updateTimer: "production.edit",
   discardTimer: "production.book",
 

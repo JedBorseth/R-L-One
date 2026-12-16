@@ -23,6 +23,7 @@ import {
   REMAINING_QTY,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
 const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
@@ -64,6 +65,8 @@ const FLOOR_JOB_COLUMNS = `
   ${HAND_WORK} AS "handWork",
   ${MANUAL_TIME()} AS "manualTime",
   ${MULTI_OP()} AS "multiOp",
+  ${heldSecondsOn("o", "setup")} AS "heldSetupSeconds",
+  ${heldSecondsOn("o", "run")} AS "heldRunSeconds",
   ${JOB_BOARD_JSON} AS board`;
 
 /** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
@@ -77,9 +80,9 @@ export class FloorRepo extends Context.Service<
       woNo: number,
     ) => Effect.Effect<FloorJob, NotFound | InvalidState>;
     readonly timer: (id: number) => Effect.Effect<ProductionTimer, NotFound>;
-    /** Every timer running, oldest first. */
+    /** Every timer on a machine, paused ones included, oldest first. */
     readonly running: Effect.Effect<ReadonlyArray<ProductionTimer>>;
-    /** The timers running on one machine, oldest first. */
+    /** The timers on one machine, paused ones included, oldest first. */
     readonly runningOn: (machineCode: string) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
   }
 >()("rl-one/floor/FloorRepo") {
@@ -98,10 +101,13 @@ export class FloorRepo extends Context.Service<
                  t.downtime_reason_code AS "downtimeReasonCode",
                  coalesce(nullif(dr.description, ''), dr.code) AS "downtimeReason",
                  t.started_at AS "startedAt", t.stopped_at AS "stoppedAt",
-                 greatest(extract(epoch FROM coalesce(t.stopped_at, clock_timestamp())
-                                             - t.started_at), 0)::float8 AS "elapsedSeconds",
+                 ${sql.literal(netSecondsOf("t"))} AS "elapsedSeconds",
+                 ${sql.literal(pausedSecondsOf("t"))} AS "pausedSeconds",
+                 pause.started_at AS "pausedAt", pause.reason AS "pauseReason", t.held,
                  t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp"
           FROM production_timers t
+          LEFT JOIN production_timer_pauses pause
+            ON pause.timer_id = t.id AND pause.ended_at IS NULL
           JOIN machines m ON m.code = t.machine_code
           JOIN job_operations o ON o.id = t.job_operation_id
           JOIN works_orders w ON w.wo_no = o.wo_no

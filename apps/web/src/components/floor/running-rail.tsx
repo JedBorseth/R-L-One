@@ -1,7 +1,16 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { FloorJob, ProductionTimer, TimerKind } from "@rl-one/domain";
+import type { FloorJob, PauseReason, ProductionTimer, TimerKind } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { PackagePlusIcon, PauseIcon, PlayIcon, SquareIcon, WrenchIcon } from "lucide-react";
+import {
+  CirclePauseIcon,
+  CoffeeIcon,
+  LoaderCircleIcon,
+  PackagePlusIcon,
+  PauseIcon,
+  PlayIcon,
+  SquareIcon,
+  WrenchIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { describeFailure } from "@/components/production/status";
@@ -9,12 +18,25 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { discardTimerAtom, stopTimerAtom, timerKeys } from "@/rpc/floor";
-import { kindLabel, kindSolid, timerLabel } from "./kinds";
-import { formatClock, secondsNow, useSeconds } from "./live";
+import {
+  discardTimerAtom,
+  holdTimerAtom,
+  pauseTimerAtom,
+  resumeTimerAtom,
+  stopTimerAtom,
+  timerKeys,
+} from "@/rpc/floor";
+import { kindLabel, kindSolid, pauseLabel, timerLabel } from "./kinds";
+import { formatClock, serverNow, useTimerClock } from "./live";
 import { minutesText, runPace, setupPace } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
-import { AddCountDialog, DowntimeDialog, type RunQuantities, StopRunDialog } from "./timer-dialogs";
+import {
+  AddCountDialog,
+  DowntimeDialog,
+  PauseDialog,
+  type RunQuantities,
+  StopRunDialog,
+} from "./timer-dialogs";
 import { Alert, bigButton, ControlButton, FloorDialog } from "./touch";
 
 /** At the top, clear of the buttons. */
@@ -25,7 +47,7 @@ const say = (message: string) =>
 const MISTAKE_SECONDS = 300;
 
 interface Ask {
-  readonly dialog: "stop" | "count" | "down" | "discard";
+  readonly dialog: "stop" | "count" | "down" | "discard" | "pause";
   /** When the button was pressed: typing the quantities does not add run time. */
   readonly stoppedAt: Date;
   /** One per press: a retry after a lost answer stops and books once. */
@@ -33,7 +55,17 @@ interface Ask {
 }
 
 /** What a button did, for the spinner on it while the server answers. */
-type Action = TimerKind | "stop";
+type Action = TimerKind | "stop" | "pause" | "resume" | "hold";
+
+/** The time kept from earlier on the step for this kind of timer, by timers stopped for now. */
+const heldSeconds = (timer: ProductionTimer, job: FloorJob | null) =>
+  job === null
+    ? 0
+    : timer.kind === "setup"
+      ? job.heldSetupSeconds
+      : timer.kind === "run"
+        ? job.heldRunSeconds
+        : 0;
 
 /** The clock on the machine, and what can be done with it. */
 export function RunningRail({
@@ -42,6 +74,7 @@ export function RunningRail({
   fetchedAt,
   locked,
   onChanged,
+  onPaused,
 }: {
   readonly timer: ProductionTimer;
   readonly job: FloorJob | null;
@@ -50,20 +83,24 @@ export function RunningRail({
   readonly locked: boolean;
   /** The timer was stopped; `left` says whether the machine is done with the job. */
   readonly onChanged: (left: boolean) => void;
+  /** It was paused or resumed: still on the machine. */
+  readonly onPaused: () => void;
 }) {
   const stop = useAtomSet(stopTimerAtom, { mode: "promiseExit" });
   const discard = useAtomSet(discardTimerAtom, { mode: "promiseExit" });
+  const pauseTimer = useAtomSet(pauseTimerAtom, { mode: "promiseExit" });
+  const resumeTimer = useAtomSet(resumeTimerAtom, { mode: "promiseExit" });
+  const holdTimer = useAtomSet(holdTimerAtom, { mode: "promiseExit" });
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
   const [pressed, setPressed] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { canCall } = useAccess();
   const disabled = busy || locked || !canCall("stopTimer");
+  const paused = timer.pausedAt !== null;
 
   const press = (): Omit<Ask, "dialog"> => ({
-    stoppedAt: new Date(
-      timer.startedAt.getTime() + secondsNow(timer.elapsedSeconds, fetchedAt) * 1000,
-    ),
+    stoppedAt: serverNow(timer, fetchedAt),
     idempotencyKey: crypto.randomUUID(),
   });
   const open = (dialog: Ask["dialog"]) => {
@@ -117,6 +154,47 @@ export function RunningRail({
     }
   };
 
+  /** Pause, resume or stop for now: the timer stays the same record, nothing is booked. */
+  const change = async (
+    action: "pause" | "resume" | "hold",
+    call: () => Promise<Exit.Exit<ProductionTimer, unknown>>,
+  ) => {
+    setBusy(true);
+    setPressed(action);
+    setError(null);
+    const exit = await call();
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeFailure(exit));
+      return;
+    }
+    setAsk(null);
+    if (action === "hold") {
+      onChanged(false);
+      say(`${kindLabel[timer.kind]} stopped for now on job ${timer.woNo}; its time is kept`);
+    } else onPaused();
+  };
+  const pause = (reason: PauseReason | null) =>
+    change("pause", () =>
+      pauseTimer({
+        payload: { timerId: timer.id, ...(reason ? { reason } : {}) },
+        reactivityKeys: timerKeys,
+      }),
+    );
+  const resume = () =>
+    change("resume", () =>
+      resumeTimer({ payload: { timerId: timer.id }, reactivityKeys: timerKeys }),
+    );
+  /** At the press of Pause when it was asked there, or now. */
+  const hold = (at: Omit<Ask, "dialog"> = press()) => {
+    return change("hold", () =>
+      holdTimer({
+        payload: { timerId: timer.id, stoppedAt: at.stoppedAt, idempotencyKey: at.idempotencyKey },
+        reactivityKeys: timerKeys,
+      }),
+    );
+  };
+
   const throwAway = async () => {
     setBusy(true);
     setError(null);
@@ -157,7 +235,17 @@ export function RunningRail({
 
   return (
     <Rail>
-      <TimerPanel timer={timer} job={job} fetchedAt={fetchedAt} />
+      <TimerPanel
+        timer={timer}
+        job={job}
+        fetchedAt={fetchedAt}
+        pause={
+          // Downtime counts for as long as the machine is down.
+          timer.kind === "down" || paused
+            ? null
+            : { busy: spinning === "pause", disabled, onPress: () => open("pause") }
+        }
+      />
       <div className="flex shrink-0 flex-col justify-end gap-3 short:wide:gap-1 sm:upright:w-[54%]">
         {error && ask === null && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
         <Mistake
@@ -167,7 +255,40 @@ export function RunningRail({
           onPress={() => open("discard")}
         />
         <RailButtons className="sm:upright:w-full sm:upright:flex-1">
-          {timer.kind === "run" ? (
+          {paused ? (
+            <>
+              <ControlButton
+                icon={PlayIcon}
+                label="Resume"
+                detail={`Carry on the ${kindLabel[timer.kind].toLowerCase()}`}
+                busy={spinning === "resume"}
+                disabled={disabled}
+                className={cn(
+                  kindSolid[timer.kind],
+                  "col-span-2 min-h-24 short:min-h-18 hover:opacity-90",
+                )}
+                onClick={() => void resume()}
+              />
+              <ControlButton
+                icon={SquareIcon}
+                label="Stop & book"
+                detail={timer.kind === "run" ? "Count and book the run" : "Book the time"}
+                busy={spinning === "stop"}
+                disabled={disabled}
+                onClick={() => (timer.kind === "run" ? open("stop") : void send(press(), {}))}
+              />
+              <ControlButton
+                icon={CirclePauseIcon}
+                label="Stop for now"
+                detail="Book the time later"
+                busy={spinning === "hold"}
+                disabled={disabled}
+                variant="outline"
+                className="bg-card"
+                onClick={() => void hold()}
+              />
+            </>
+          ) : timer.kind === "run" ? (
             <>
               <ControlButton
                 icon={PackagePlusIcon}
@@ -245,6 +366,16 @@ export function RunningRail({
           }
         />
       )}
+      {ask?.dialog === "pause" && (
+        <PauseDialog
+          timer={timer}
+          busy={busy}
+          error={error}
+          onClose={() => setAsk(null)}
+          onPause={(reason) => void pause(reason)}
+          onHold={() => void hold(ask)}
+        />
+      )}
       {ask?.dialog === "discard" && (
         <FloorDialog
           title="Throw this timer away?"
@@ -273,28 +404,75 @@ interface RunningTimer {
 }
 
 /** What the machine is doing, in one colour with the clock as large as it fits. */
-function TimerPanel({ timer, job, fetchedAt }: RunningTimer & { readonly job: FloorJob | null }) {
-  const seconds = useSeconds(timer.elapsedSeconds, fetchedAt);
+function TimerPanel({
+  timer,
+  job,
+  fetchedAt,
+  pause,
+}: RunningTimer & {
+  readonly job: FloorJob | null;
+  /** The Pause button on the clock; null where the timer can't be paused. */
+  readonly pause: {
+    readonly busy: boolean;
+    readonly disabled: boolean;
+    readonly onPress: () => void;
+  } | null;
+}) {
+  const { seconds, pausedFor } = useTimerClock(timer, fetchedAt);
+  const paused = timer.pausedAt !== null;
+  const held = heldSeconds(timer, job);
   const clock = formatClock(seconds);
   const share = timer.plannedQty > 0 ? Math.min(1, timer.bookedQty / timer.plannedQty) : 0;
   return (
     <section
-      aria-label="Running timer"
+      aria-label={paused ? "Paused timer" : "Running timer"}
       className={cn(
         "@container flex min-h-fit flex-1 flex-col justify-between gap-3 rounded-2xl p-5 short:wide:gap-1 short:wide:p-4",
-        kindSolid[timer.kind],
+        paused
+          ? "bg-warning-soft text-warning-ink ring-warning ring-4 ring-inset"
+          : kindSolid[timer.kind],
       )}
     >
       <div>
         <div className="flex items-center gap-3">
-          <span className="size-4 shrink-0 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
-          <h2 className="text-2xl leading-tight font-semibold">{timerLabel(timer)}</h2>
+          {paused ? (
+            <PauseIcon className="size-7 shrink-0 stroke-[2.5]" />
+          ) : (
+            <span className="size-4 shrink-0 animate-pulse rounded-full bg-white motion-reduce:animate-none" />
+          )}
+          <h2 className="min-w-0 flex-1 text-2xl leading-tight font-semibold">
+            {paused ? pauseLabel(timer) : timerLabel(timer)}
+          </h2>
+          {paused && (
+            <p className="shrink-0 text-2xl font-semibold tabular">
+              <span className="font-medium">for </span>
+              <span role="timer" aria-label="Paused for">
+                {formatClock(pausedFor)}
+              </span>
+            </p>
+          )}
+          {pause && (
+            <Button
+              variant="outline"
+              disabled={pause.disabled}
+              onClick={pause.onPress}
+              className={cn(
+                bigButton,
+                // Its height overlaps the clock's margin, so the clock keeps its size.
+                "-my-4 h-14 shrink-0 border-white/50 bg-white/15 px-5 text-current hover:bg-white/25 hover:text-current dark:bg-white/15",
+              )}
+            >
+              {pause.busy ? <LoaderCircleIcon className="animate-spin" /> : <CoffeeIcon />}
+              Pause
+            </Button>
+          )}
         </div>
         <div
           role="timer"
           aria-label={`${kindLabel[timer.kind]} time`}
           className={cn(
             "my-2 short:my-1 leading-none font-semibold tracking-[-0.05em] tabular",
+            paused && "opacity-60",
             clock.length > 5
               ? "text-[25cqw] short:wide:text-[22cqw]"
               : "text-[33cqw] short:wide:text-[27cqw]",
@@ -302,7 +480,16 @@ function TimerPanel({ timer, job, fetchedAt }: RunningTimer & { readonly job: Fl
         >
           {clock}
         </div>
-        <Pace timer={timer} job={job} seconds={seconds} />
+        {held > 0 && (
+          <p className="text-lg font-medium">
+            + {minutesText(held / 60)} kept from earlier, booked with this timer
+          </p>
+        )}
+        {paused ? (
+          <p className="text-lg font-medium">Not counting while paused</p>
+        ) : (
+          <Pace timer={timer} job={job} seconds={seconds + held} />
+        )}
       </div>
       <div className="space-y-3">
         <div className="max-sm:flex max-sm:items-baseline max-sm:gap-3 short:wide:flex short:wide:items-baseline short:wide:gap-3">
@@ -380,7 +567,7 @@ function Mistake({
   disabled,
   onPress,
 }: RunningTimer & { readonly disabled: boolean; readonly onPress: () => void }) {
-  if (useSeconds(timer.elapsedSeconds, fetchedAt) > MISTAKE_SECONDS) return null;
+  if (useTimerClock(timer, fetchedAt).seconds > MISTAKE_SECONDS) return null;
   return (
     <Button
       variant="ghost"

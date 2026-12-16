@@ -415,6 +415,10 @@ function MachineBody({
               if (left) void afterFinishing(timer.woNo);
               else setPane(timedJob ?? "queue");
             }}
+            onPaused={() => {
+              setChangedAt(Date.now());
+              setError(null);
+            }}
           />
         ) : (
           <IdleRail
@@ -471,7 +475,10 @@ function TimedTogether({
           onClick={() => onShow(t.id)}
         >
           Job <span className="font-mono">{t.woNo}</span>
-          <span className="text-base font-normal opacity-80">{t.kind}</span>
+          <span className="text-base font-normal opacity-80">
+            {t.kind}
+            {t.pausedAt !== null && ", paused"}
+          </span>
         </Button>
       ))}
     </section>
