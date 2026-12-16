@@ -1,9 +1,10 @@
 # Claude connector (MCP)
 
 Staff can connect RL One to Claude as a custom connector. Claude can then look things up in RL
-One for them: find a customer, a style, a board grade, a similar spec, a die. It acts **as the
-person who connected it**, with exactly their roles and permissions, and **it only reads**:
-no tool changes a record. Write tools (making a spec from a quote and a drawing) come later.
+One for them (a customer, a style, a board grade, a similar spec, a die) and, if they allowed
+it when connecting, make changes: so far setup (tax codes and other codes, dies and plates,
+supplier board prices). It acts **as the person who connected it**, with exactly their roles
+and permissions, and asks them before each change.
 
 The connector is the website's `/mcp` endpoint, speaking the
 [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP:
@@ -87,6 +88,14 @@ Backend          the same RPCs, Authentication middleware, permissions and redac
    its own, so any Worker isolate can serve it. Replies are plain JSON (no SSE stream; `GET`
    and `DELETE` answer 405). It serves protocol revisions 2025-11-25, 2025-06-18, 2025-03-26
    and 2024-11-05, and the methods `initialize`, `ping`, `tools/list` and `tools/call`.
+5. **Changes need the write scope.** The OAuth server offers two scopes, `offline_access` and
+   `rlone:write` (`MCP_SCOPES`). Claude asks for both; the consent page shows "Let it make
+   changes as you", ticked, and unticking it grants the request less `rlone:write`. A tool that
+   changes records (`writes`) is refused on a connection without that scope, before the
+   backend is called, with a message telling the person how to reconnect. Connections made
+   before write tools existed hold only `offline_access`: they keep reading. The
+   `*_mcp_write_scope.sql` migration let the clients Claude had already registered ask for
+   `rlone:write` (Better Auth refuses a scope a client didn't register with).
 
 The handler is written out (`apps/web/src/server/mcp/server.ts`) rather than Effect's
 `McpServer`: Effect 4.2's per-request transport for Workers serves only the sessionless
@@ -104,15 +113,25 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
   when the client registers (`invalid_redirect_uri`) and again on every authorize. PKCE is
   required.
 - **Consent.** The person sees which app is asking (its self-chosen name, marked as such) and
-  where it sends them back before allowing it.
+  where it sends them back before allowing it, and chooses whether it may make changes.
 - **Tokens for `/mcp` only.** Access tokens carry this site's `/mcp` as their audience and
   can't be used for `/rpc` or anything else; `/rpc` still takes only the session cookie. The
-  only scope is `offline_access` (refresh tokens); there is no OpenID Connect. Refresh tokens
+  scopes are `offline_access` (refresh tokens) and `rlone:write` (changes); there is no
+  OpenID Connect. Refresh tokens
   are stored hashed; the signing keys' private halves are encrypted with `BETTER_AUTH_SECRET`.
-- **Read-only by construction.** A tool can only be made from an RPC whose type is
-  `ReadRpcName` (an area's `view`, or `signedIn`, less the few writes on a view permission),
-  and `readTool` throws for any RPC `isWrite` counts as a write (`apps/web/test/mcp.test.ts`
-  checks both). Every tool is annotated `readOnlyHint: true`.
+- **Reads and writes can't be mixed up.** `readTool` takes only a `ReadRpcName` (an area's
+  `view`, or `signedIn`, less the few writes on a view permission) and throws for any RPC
+  `isWrite` counts as a write; `writeTool` takes only a write and throws for a read
+  (`apps/web/test/mcp.test.ts` checks every RPC both ways). Read tools are annotated
+  `readOnlyHint: true`; write tools `readOnlyHint: false` with `destructiveHint` and
+  `idempotentHint` set honestly, so Claude asks before calling them.
+- **Changes go through the same RPCs as the screens.** The backend checks the person's
+  permission (`production.edit` for dies, `setup.edit` for codes and supplier prices) and
+  runs the call in its write transaction, so History records the change under their name.
+  It doesn't yet record that it came through Claude.
+- **Confirm first.** Every write tool's description, and the server instructions, tell Claude
+  to say what it will change and get the person's go-ahead; bulk changes have a preview tool
+  (`previewSupplierPriceChange`). There are no delete tools: codes and tools are retired.
 - **The backend is unchanged** and still has no public URL.
 - **Browsers.** A request with an `Origin` other than the site's own is refused.
 
@@ -130,6 +149,21 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
 | `searchSpecsBySize` | `estimating.view` | specs near a size, in sixteenths of an inch |
 | `getSpec` | `estimating.view` | one spec |
 | `listTooling` / `getTooling` | `production.view` | dies and plates |
+| `listReferenceCodes` | signed in | one code table (tax codes, reps, units, reasons, …) |
+| `listSuppliers` | `purchasing.view` | suppliers by code, name or postcode (50 unless `limit`) |
+| `previewSupplierPriceChange` | `costs.view` | what a supplier price change would set |
+| `listSupplierPriceChanges` / `listSupplierPriceHistory` | `costs.view` | changes applied; old and new bands |
+
+Tools that change records (they need `rlone:write`):
+
+| Tool | RPC (permission) | What it changes |
+| --- | --- | --- |
+| `saveTaxCode` | `upsertReferenceCode` (`setup.edit`), kind `tax_code` | adds or changes a tax code and its rate and components |
+| `setReferenceCodeActive` | `setup.edit` | retires or restores a code in any code table |
+| `createTooling` | `production.edit` | adds a die or plate |
+| `updateTooling` | `production.edit` | changes a die or plate |
+| `retireTooling` | `production.edit` | retires a die or plate |
+| `applySupplierPriceChange` | `setup.edit` | raises or lowers a supplier's board prices (not idempotent) |
 
 The server's `instructions` (`apps/web/src/server/mcp/instructions.ts`) tell Claude how RL One
 writes things: account codes rather than names, sizes in sixteenths of an inch, spec numbers
@@ -138,15 +172,21 @@ and versions.
 ## Adding a tool
 
 1. Pick the RPC. Add an entry to `MCP_TOOLS` in `apps/web/src/server/mcp/tools.ts`:
-   `readTool("<rpcName>", { title, description, defaults? })`. The tool's name is the RPC's
-   and its input schema is the RPC's payload `Schema`, so describe the fields in
-   `packages/domain` and the tool in the description: what it returns and when to use it.
-   Give list tools a `limit` default; results over 100,000 characters are refused.
-2. `readTool` won't compile for an RPC that writes. Write tools need their own constructor
-   (annotations `readOnlyHint: false`, `destructiveHint`), a scope the person consents to
-   separately, and probably a confirmation step; design that before adding one.
-3. Add the tool to the table above and extend `apps/web/test/mcp.test.ts` if it needs more
-   than the generic checks.
+   `readTool("<rpcName>", { title, description, defaults? })` for a read,
+   `writeTool("<rpcName>", { title, description, destructive, idempotent })` for a change.
+   The tool's name is the RPC's and its input schema is the RPC's payload `Schema` (field
+   doc comments don't reach Claude, so the description explains the fields: units, what an
+   omitted field does, what to look up first). Give list tools a `limit` default; results over
+   100,000 characters are refused.
+2. A general RPC can back a narrower tool: `name` gives the tool its own name, `fixed` sets
+   payload fields the tool always sends (hidden from its input), and `fields` types a loose
+   field (`saveTaxCode` fixes `kind: "tax_code"` and checks `attributes` against
+   `TaxCodeAttributes`).
+3. For a write: end the description with the `CONFIRM` sentence, mark it `destructive` if it
+   overwrites or takes away and `idempotent` only if repeating it changes nothing more. If a
+   preview RPC exists, offer it too and say to preview first. Leave hard deletes out.
+4. Add the tool to the tables above and extend `apps/web/test/mcp.test.ts` with a round trip
+   for a write.
 
 ## Testing locally
 

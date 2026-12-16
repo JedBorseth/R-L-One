@@ -5,12 +5,14 @@ import {
   HourglassIcon,
   Link2OffIcon,
   Loader2Icon,
+  PencilIcon,
   ShieldAlertIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { BrandMark } from "@/components/app/brand";
 import { BrandPanel } from "@/components/app/brand-panel";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { authorizePathFor, signInPathFor } from "@/lib/oauth-query";
 import { type ConsentRequest, getConsentRequest } from "@/server/connect-claude";
 import { getSessionUser, type SessionUser } from "@/server/session";
@@ -119,6 +121,8 @@ function Consent({
 }) {
   const [pending, setPending] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Changes are offered only when the app asked for them, and stay the person's choice.
+  const [allowWrite, setAllowWrite] = useState(request.asksToWrite);
   const active = user.status === "active";
 
   const answer = async (accept: boolean) => {
@@ -128,7 +132,12 @@ function Consent({
       const response = await fetch("/api/auth/oauth2/consent", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ accept, oauth_query: query }),
+        // Allowing without changes grants what was asked for, less the write scope.
+        body: JSON.stringify({
+          accept,
+          oauth_query: query,
+          ...(accept && request.asksToWrite && !allowWrite ? { scope: request.readOnlyScope } : {}),
+        }),
       });
       const body = (await response.json().catch(() => null)) as {
         url?: unknown;
@@ -182,9 +191,15 @@ function Consent({
       </dl>
 
       <ul className="mt-5 grid gap-3 text-sm">
-        <Point icon={EyeIcon}>
-          It can read RL One as you: only what your roles let you see. It can't change anything.
-        </Point>
+        <Point icon={EyeIcon}>It can read RL One as you: only what your roles let you see.</Point>
+        {request.asksToWrite ? (
+          <Point icon={PencilIcon}>
+            It can also make changes as you, if you tick the box below: only what your roles let you
+            change. Claude asks you before each change, and History records it under your name.
+          </Point>
+        ) : (
+          <Point icon={PencilIcon}>It can't change anything.</Point>
+        )}
         <Point icon={Link2OffIcon}>
           You can disconnect it at any time in Claude's settings, under Connectors.
         </Point>
@@ -192,6 +207,26 @@ function Consent({
           Only allow it if you just asked Claude to connect to RL One.
         </Point>
       </ul>
+
+      {request.asksToWrite && active && (
+        <div className="bg-card shadow-card mt-5 flex items-start gap-3 rounded-xl px-4 py-3.5 text-sm">
+          <Checkbox
+            id="allow-changes"
+            className="mt-0.5"
+            checked={allowWrite}
+            onCheckedChange={(checked) => setAllowWrite(checked === true)}
+            aria-describedby="allow-changes-hint"
+          />
+          <div>
+            <label htmlFor="allow-changes" className="cursor-pointer font-medium">
+              Let it make changes as you
+            </label>
+            <p id="allow-changes-hint" className="text-muted-foreground">
+              Untick to let it only read. You can connect again later to change this.
+            </p>
+          </div>
+        </div>
+      )}
 
       {!active && (
         <div className="bg-warning-soft text-warning-ink mt-5 flex gap-2 rounded-lg px-3 py-2.5 text-sm">

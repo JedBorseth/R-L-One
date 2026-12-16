@@ -13,7 +13,7 @@ import { makeMcpHandler } from "@/server/mcp/server";
 const handler = makeMcpHandler({
   authenticate: async (request) => {
     const auth = await staffUserForBearer(request);
-    return auth.ok ? { ok: true, user: auth.user } : auth;
+    return auth.ok ? { ok: true, user: auth.user, scopes: auth.scopes } : auth;
   },
   backend: (request) => env.BACKEND.fetch(request),
   version: env.STAGE,

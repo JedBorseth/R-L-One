@@ -3,6 +3,7 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { mcpResource, withAuth } from "./auth.ts";
+import { WRITE_SCOPE } from "./auth-options.ts";
 
 /**
  * The Connect Claude page: the URL to add as a custom connector, and whether to offer it.
@@ -21,6 +22,10 @@ export type ConsentRequest =
       readonly clientName: string | null;
       /** Where approving sends the browser back to, e.g. `claude.ai` or `localhost:33418`. */
       readonly redirectHost: string | null;
+      /** Whether it asked to make changes (`WRITE_SCOPE`), which the person may decline. */
+      readonly asksToWrite: boolean;
+      /** What it asked for less `WRITE_SCOPE`: the scope Allow grants when changes are declined. */
+      readonly readOnlyScope: string;
     }
   /** No query, a forged or altered one, or one past its ten minutes. */
   | { readonly ok: false; readonly reason: "invalid" | "expired" | "unknown-client" };
@@ -60,9 +65,12 @@ export const getConsentRequest = createServerFn({ method: "GET" })
       return rows[0];
     });
     if (!client || client.disabled) return { ok: false, reason: "unknown-client" };
+    const scopes = (params.get("scope") ?? "").split(" ").filter(Boolean);
     return {
       ok: true,
       clientName: client.name?.trim() || null,
       redirectHost: hostOf(params.get("redirect_uri")),
+      asksToWrite: scopes.includes(WRITE_SCOPE),
+      readOnlyScope: scopes.filter((s) => s !== WRITE_SCOPE).join(" "),
     };
   });

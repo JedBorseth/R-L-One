@@ -1,6 +1,7 @@
 import { permissionsFor } from "@rl-one/domain";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WRITE_SCOPE } from "../src/server/auth-options.ts";
 import {
   authorizationServerMetadata,
   protectedResourceMetadata,
@@ -212,7 +213,7 @@ describe("discovery", () => {
     expect(await protectedResourceMetadata(auth, TEST_RESOURCE)).toEqual({
       resource: TEST_RESOURCE,
       authorization_servers: [TEST_ISSUER],
-      scopes_supported: ["offline_access"],
+      scopes_supported: ["offline_access", WRITE_SCOPE],
       bearer_methods_supported: ["header"],
       resource_name: "RL One",
     });
@@ -246,7 +247,7 @@ const expectAuthServerMetadata = (metadata: unknown) =>
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: expect.arrayContaining(["none"]),
     grant_types_supported: expect.arrayContaining(["authorization_code", "refresh_token"]),
-    scopes_supported: ["offline_access"],
+    scopes_supported: ["offline_access", WRITE_SCOPE],
   });
 
 const decodeClaims = (jwt: string): Record<string, unknown> =>

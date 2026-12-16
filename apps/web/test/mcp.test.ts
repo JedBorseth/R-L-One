@@ -21,9 +21,13 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
 import { staffUserFromAccessToken } from "../src/server/bearer.ts";
-import type { BackendFetch } from "../src/server/mcp/backend.ts";
-import { type McpAuthentication, makeMcpHandler } from "../src/server/mcp/server.ts";
-import { MCP_TOOLS, readTool } from "../src/server/mcp/tools.ts";
+import { type BackendFetch, callBackend } from "../src/server/mcp/backend.ts";
+import {
+  type McpAuthentication,
+  makeMcpHandler,
+  READ_ONLY_CONNECTION,
+} from "../src/server/mcp/server.ts";
+import { MCP_TOOLS, readTool, WRITE_SCOPE, writeTool } from "../src/server/mcp/tools.ts";
 import { issueMcpAccessToken, makeTestAuth, TEST_RESOURCE } from "./support/oauth.ts";
 
 // Runs against DATABASE_URL (CI), or locally this checkout's migrated database, like the
@@ -37,6 +41,11 @@ const scope = Effect.runSync(Scope.make());
 let backend: BackendFetch;
 
 beforeAll(async () => {
+  // The made-up member of staff `staff()` gives, as a user, since changes record who made them.
+  await pool.query(
+    `INSERT INTO auth_user (id, name, email, email_verified)
+     VALUES ('zz-mcp-user', 'ZZ MCP', 'zz-mcp@rlpackaging.ca', true) ON CONFLICT DO NOTHING`,
+  );
   backend = await Effect.runPromise(
     Effect.gen(function* () {
       const services = yield* Layer.buildWithScope(
@@ -68,8 +77,14 @@ const zz = () => {
   return code;
 };
 
-/** A made-up member of staff holding `roles`, as the bearer-token check would give them. */
-const staff = (roles: ReadonlyArray<Role>): McpAuthentication => {
+/**
+ * A made-up member of staff holding `roles`, as the bearer-token check would give them, on a
+ * connection granted `scopes` (by default, allowed to make changes).
+ */
+const staff = (
+  roles: ReadonlyArray<Role>,
+  scopes: ReadonlyArray<string> = ["offline_access", WRITE_SCOPE],
+): McpAuthentication => {
   const user = staffUserWithRoles(
     { id: "zz-mcp-user", email: "zz-mcp@rlpackaging.ca", name: "ZZ MCP" },
     roles,
@@ -77,6 +92,7 @@ const staff = (roles: ReadonlyArray<Role>): McpAuthentication => {
   return {
     ok: true,
     user: { ...user, roles: [...user.roles], permissions: [...user.permissions] },
+    scopes,
   };
 };
 
@@ -163,7 +179,7 @@ describe("the MCP endpoint", () => {
     expect(notification.status).toBe(202);
   });
 
-  it("lists every tool as read-only, with its RPC's payload as the input schema", async () => {
+  it("lists every tool with its annotations, and its RPC's payload as the input schema", async () => {
     const { result } = await rpc(
       handlerAs(() => staff(["sales"])),
       "tools/list",
@@ -175,12 +191,30 @@ describe("the MCP endpoint", () => {
     }>;
     expect(tools.map((t) => t.name)).toEqual(MCP_TOOLS.map((t) => t.name));
     for (const tool of tools) {
-      expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      const writes = MCP_TOOLS.find((t) => t.name === tool.name)!.writes;
+      expect(tool.annotations.readOnlyHint, tool.name).toBe(!writes);
+      if (!writes) expect(tool.annotations.destructiveHint, tool.name).toBe(false);
       expect(tool.inputSchema.type).toBe("object");
     }
     const getSpec = tools.find((t) => t.name === "getSpec")!;
     expect(getSpec.inputSchema.required).toEqual(["specNo"]);
     expect(Object.keys(getSpec.inputSchema.properties)).toEqual(["specNo", "versionNo"]);
+
+    // A tool on a general RPC: its fixed argument is hidden, its loose field typed.
+    const saveTaxCode = tools.find((t) => t.name === "saveTaxCode")!;
+    expect(Object.keys(saveTaxCode.inputSchema.properties)).not.toContain("kind");
+    expect(saveTaxCode.inputSchema.required).toEqual(["code"]);
+    expect(saveTaxCode.inputSchema.properties.attributes).toMatchObject({
+      type: "object",
+      required: ["ratePct"],
+    });
+    // Applying a price change twice changes prices twice.
+    const apply = tools.find((t) => t.name === "applySupplierPriceChange")!;
+    expect(apply.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    });
   });
 
   it("calls the backend as the signed-in member of staff", async () => {
@@ -261,6 +295,140 @@ describe("the MCP endpoint", () => {
   });
 });
 
+describe("the MCP write tools", () => {
+  const number = () => `ZZ-${zz().slice(3)}`;
+  const json = (text: string) => JSON.parse(text) as Record<string, unknown>;
+
+  it("add, change and retire a die as the signed-in member of staff", async () => {
+    const handler = handlerAs(() => staff(["production"]));
+    const created = await callTool(handler, "createTooling", {
+      kind: "die",
+      number: number(),
+      description: "ZZ test die",
+      dieType: "flatbed",
+      numberUp: 4,
+      location: "ZZ shelf",
+    });
+    expect(created.isError, created.text).toBe(false);
+    const die = json(created.text);
+    expect(die).toMatchObject({ kind: "die", condition: "good", numberUp: 4 });
+
+    const moved = await callTool(handler, "updateTooling", { id: die.id, location: "ZZ rack 2" });
+    expect(json(moved.text)).toMatchObject({ location: "ZZ rack 2", description: "ZZ test die" });
+
+    const retired = await callTool(handler, "retireTooling", { id: die.id, note: "ZZ worn out" });
+    expect(json(retired.text)).toMatchObject({
+      condition: "retired",
+      conditionNote: "ZZ worn out",
+    });
+  });
+
+  it("save a tax code through the code table, checking its attributes", async () => {
+    const handler = handlerAs(() => staff(["admin"]));
+    const code = `ZZT${zz().slice(3, 9)}`;
+    const saved = await callTool(handler, "saveTaxCode", {
+      code,
+      description: "ZZ GST and PST",
+      attributes: {
+        ratePct: 12,
+        components: [
+          { name: "GST", ratePct: 5 },
+          { name: "PST", ratePct: 7 },
+        ],
+      },
+    });
+    expect(saved.isError, saved.text).toBe(false);
+    expect(json(saved.text)).toMatchObject({ kind: "tax_code", code, active: true });
+
+    const listed = await callTool(handler, "listReferenceCodes", { kind: "tax_code", limit: 1000 });
+    expect(JSON.parse(listed.text)).toContainEqual(
+      expect.objectContaining({ code, attributes: expect.objectContaining({ ratePct: 12 }) }),
+    );
+
+    // Components that don't add up to the rate are refused before the backend is called.
+    const wrong = await callTool(handler, "saveTaxCode", {
+      code,
+      attributes: { ratePct: 12, components: [{ name: "GST", ratePct: 5 }] },
+    });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toContain("Invalid arguments for saveTaxCode");
+
+    const retired = await callTool(handler, "setReferenceCodeActive", {
+      kind: "tax_code",
+      code,
+      active: false,
+    });
+    expect(json(retired.text)).toMatchObject({ code, active: false });
+  });
+
+  it("preview, then apply, a supplier price change", async () => {
+    const supplierCode = zz();
+    await pool.query("INSERT INTO suppliers (code, name) VALUES ($1, 'ZZ MCP Supplier')", [
+      supplierCode,
+    ]);
+    const { rows } = await pool.query<{ id: number }>(
+      "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
+      [`ZZG${zz().slice(3, 9)}`],
+    );
+    const admin = staff(["admin"]);
+    if (!admin.ok) throw new Error("unreachable");
+    const { id, email, name, roles, permissions } = admin.user;
+    const set = await Effect.runPromise(
+      callBackend(
+        backend,
+        JSON.stringify({ id, email, name, roles, permissions }),
+        "upsertSupplierMaterial",
+        {
+          materialId: rows[0]!.id,
+          supplierCode,
+          bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+        },
+      ),
+    );
+    expect(Exit.isSuccess(set), String(Exit.isFailure(set) && JSON.stringify(set.cause))).toBe(
+      true,
+    );
+
+    const handler = handlerAs(() => admin);
+    const change = { supplierCode, method: "pct", value: 10, rounding: "nearest" };
+    const preview = await callTool(handler, "previewSupplierPriceChange", change);
+    expect(json(preview.text)).toMatchObject({
+      lines: [
+        expect.objectContaining({ newBands: [expect.objectContaining({ pricePerMsf: 110 })] }),
+      ],
+    });
+    const applied = await callTool(handler, "applySupplierPriceChange", {
+      ...change,
+      reason: "ZZ supplier letter",
+    });
+    expect(applied.isError, applied.text).toBe(false);
+    expect(json(applied.text)).toMatchObject({ supplierCode, materials: 1 });
+    const prices = await callTool(handler, "listSupplierMaterials", { supplierCode });
+    expect(JSON.parse(prices.text)[0].bands[0].pricePerMsf).toBe(110);
+  });
+
+  it("refuse on a connection that may only read, without calling the backend", async () => {
+    const number_ = number();
+    const readOnly = handlerAs(() => staff(["admin"], ["offline_access"]));
+    const refused = await callTool(readOnly, "createTooling", { kind: "plate", number: number_ });
+    expect(refused).toEqual({ isError: true, text: READ_ONLY_CONNECTION });
+    const { rows } = await pool.query("SELECT 1 FROM tooling WHERE number = $1", [number_]);
+    expect(rows).toEqual([]);
+    // Reading still works on it.
+    expect((await callTool(readOnly, "listFlutes", {})).isError).toBe(false);
+  });
+
+  it("are refused by the backend when the person's roles don't allow the change", async () => {
+    const forbidden = await callTool(
+      handlerAs(() => staff(["shopfloor"])),
+      "createTooling",
+      { kind: "die", number: number() },
+    );
+    expect(forbidden.isError).toBe(true);
+    expect(forbidden.text).toContain('"production.edit"');
+  });
+});
+
 describe("the MCP endpoint with a real access token", () => {
   // The whole path as on the Worker: a token from RL One's OAuth server, resolved to the
   // member of staff and their roles, then a tool call on the backend as them.
@@ -295,6 +463,8 @@ describe("the MCP endpoint with a real access token", () => {
     };
 
     const found = await call("zz-mcp-sales@rlpackaging.ca", ["sales"], "getCustomer", { code });
+    // Claude asked for both scopes and the test allowed both.
+    expect(found.isError).toBeUndefined();
     expect(found.isError).toBeUndefined();
     expect(JSON.parse(found.content[0].text)).toMatchObject({ code });
 
@@ -304,6 +474,49 @@ describe("the MCP endpoint with a real access token", () => {
     });
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toContain('"sales.view"');
+  });
+
+  it("lets a write tool run only if the person allowed changes when connecting", async () => {
+    const handler = handlerWithTokens();
+    const scope = `offline_access ${WRITE_SCOPE}`;
+    const createPlate = async (accessToken: string) => {
+      const response = await post(
+        handler,
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "createTooling", arguments: { kind: "plate", number: `ZZ-${zz()}` } },
+        },
+        { authorization: `Bearer ${accessToken}` },
+      );
+      return (
+        (await response.json()) as { result: { isError?: boolean; content: [{ text: string }] } }
+      ).result;
+    };
+
+    const allowed = await issueMcpAccessToken({
+      pool,
+      email: "zz-mcp-planner@rlpackaging.ca",
+      roles: ["production"],
+      scope,
+    });
+    expect(allowed.scope?.split(" ")).toContain(WRITE_SCOPE);
+    const made = await createPlate(allowed.accessToken);
+    expect(made.isError, made.content[0].text).toBeUndefined();
+
+    // The consent page's box unticked: the same request, granted without the write scope.
+    const declined = await issueMcpAccessToken({
+      pool,
+      email: "zz-mcp-planner2@rlpackaging.ca",
+      roles: ["production"],
+      scope,
+      grant: "offline_access",
+    });
+    expect(declined.scope).toBe("offline_access");
+    const refused = await createPlate(declined.accessToken);
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toBe(READ_ONLY_CONNECTION);
   });
 
   it("refuses a request with no token or a bad one", async () => {
@@ -319,17 +532,23 @@ describe("the MCP endpoint with a real access token", () => {
 });
 
 describe("the MCP tools", () => {
-  it("are all read-only RPCs", () => {
-    for (const tool of MCP_TOOLS) expect(isWrite(tool.name), tool.name).toBe(false);
+  it("are marked as writes exactly when their RPC writes", () => {
+    for (const tool of MCP_TOOLS) expect(isWrite(tool.rpc), tool.name).toBe(tool.writes);
+    expect(new Set(MCP_TOOLS.map((t) => t.name)).size).toBe(MCP_TOOLS.length);
   });
 
-  it("can't be made from an RPC that writes", () => {
+  it("can't make a read-only tool from an RPC that writes, or a write tool from a read", () => {
     // @ts-expect-error createSpec writes, so it isn't a ReadRpcName.
     expect(() => readTool("createSpec", { title: "", description: "" })).toThrow(/read-only/);
-    // The type and isWrite agree for every RPC: writes are refused even through a cast.
+    const spec = { title: "", description: "", destructive: false, idempotent: true };
+    // @ts-expect-error getSpec only reads, so it isn't a WriteRpcName.
+    expect(() => writeTool("getSpec", spec)).toThrow(/readTool/);
+    // The types and isWrite agree for every RPC: each is refused even through a cast.
     for (const name of Object.keys(RPC_PERMISSIONS) as Array<RpcName>) {
       if (isWrite(name)) {
-        expect(() => readTool(name as never, { title: "", description: "" }), name).toThrow();
+        expect(() => readTool(name as never, spec), name).toThrow();
+      } else {
+        expect(() => writeTool(name as never, spec), name).toThrow();
       }
     }
   });

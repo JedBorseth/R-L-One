@@ -23,7 +23,7 @@ test("Connect Claude shows the connector URL and how to add it", async ({ page }
   await expect(
     page.getByRole("textbox", { name: "Command to add RL One to Claude Code", exact: true }),
   ).toHaveValue(`claude mcp add --transport http rl-one ${url}`);
-  await expect(page.getByText("It only reads.")).toBeVisible();
+  await expect(page.getByText("Claude asks you before each change")).toBeVisible();
   // Any member of staff can connect: it's in the sidebar.
   await expect(
     page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Connect Claude" }),
@@ -66,7 +66,7 @@ test("OAuth sign-in hands over to the sign-in page, which returns to the request
 /** Where the made-up client says to send people back: a loopback address, as Claude Code does. */
 const CALLBACK = "http://localhost:51999/callback";
 
-test("a member of staff signs in and allows an app, which gets a code", async ({
+test("a member of staff signs in and allows an app to read only, which gets a code", async ({
   browser,
   baseURL: site = "",
 }) => {
@@ -97,7 +97,8 @@ test("a member of staff signs in and allows an app, which gets a code", async ({
     redirect_uri: CALLBACK,
     code_challenge: challenge,
     code_challenge_method: "S256",
-    scope: "offline_access",
+    // As Claude asks: a refresh token, and making changes.
+    scope: "offline_access rlone:write",
     state: "zz-state",
     resource: new URL("/mcp", site).href.replace(/\/$/, ""),
   })}`;
@@ -120,11 +121,36 @@ test("a member of staff signs in and allows an app, which gets a code", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect to RL One?");
   await expect(page.getByText("An app calling itself “ZZ Claude”")).toBeVisible();
   await expect(page.getByText("localhost:51999")).toBeVisible();
+  // Changes are offered, ticked; the person declines them.
+  const changes = page.getByRole("checkbox", { name: /Let it make changes as you/ });
+  await expect(changes).toBeChecked();
+  await changes.click();
+  await expect(changes).not.toBeChecked();
   await page.getByRole("button", { name: "Allow" }).click();
 
   await expect(page).toHaveURL(/^http:\/\/localhost:51999\/callback\?/);
   const returned = new URL(page.url());
-  expect(returned.searchParams.get("code")).toBeTruthy();
+  const code = returned.searchParams.get("code");
+  expect(code).toBeTruthy();
   expect(returned.searchParams.get("state")).toBe("zz-state");
   await context.close();
+
+  // The token it gets may only read.
+  const client = await playwrightRequest.newContext({
+    baseURL: site,
+    storageState: { cookies: [], origins: [] },
+  });
+  const token = await client.post("/api/auth/oauth2/token", {
+    form: {
+      grant_type: "authorization_code",
+      code: code ?? "",
+      redirect_uri: CALLBACK,
+      client_id: clientId,
+      code_verifier: verifier,
+      resource: new URL("/mcp", site).href.replace(/\/$/, ""),
+    },
+  });
+  expect(token.status(), await token.text()).toBe(200);
+  expect(((await token.json()) as { scope?: string }).scope).toBe("offline_access");
+  await client.dispose();
 });

@@ -11,7 +11,7 @@ app that staff sign in to with their @rlpackaging.ca Microsoft 365 account. It r
 OrderlineBOX; many staff know the old system and its program codes (`PCKm012` and so on).
 
 This skill is the user guide. It holds no live data. Live records come from the **RL One
-connector** (read-only tools such as `listCustomers`, `getSpec`, `searchSpecsBySize`), when the
+connector** (tools such as `listCustomers`, `getSpec`, `searchSpecsBySize`, and a few that make setup changes), when the
 person has connected it; see [general/connect-claude.md](help/general/connect-claude.md).
 
 ## How to answer
