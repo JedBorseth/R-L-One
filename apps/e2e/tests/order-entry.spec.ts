@@ -299,6 +299,8 @@ test("offers a quoted charge at the amount for the line's quantity break", async
     customerCode: code,
     title,
   });
+  // A divider pad: one piece, so one item (docs/quoting.md, "Pieces").
+  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
   const { specNo } = await rpc<{ specNo: string }>(request, "convertQuote", {
     quoteNo: quote.quoteNo,
   });

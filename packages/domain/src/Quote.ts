@@ -18,6 +18,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { SpecComponentInput } from "./Kit.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
@@ -748,6 +749,13 @@ export const SaveQuoteInput = Schema.Struct({
 });
 export type SaveQuoteInput = typeof SaveQuoteInput.Type;
 
+/** A board picked in the convert dialog: a supplier's grade or a stock board, at most one. */
+export const ConversionBoardChoice = Schema.Struct({
+  supplierMaterialId: Schema.optionalKey(RowId),
+  stockBoardPartId: Schema.optionalKey(RowId),
+});
+export type ConversionBoardChoice = typeof ConversionBoardChoice.Type;
+
 export const ConvertQuoteInput = Schema.Struct({
   quoteNo: QuoteNo,
   /** Breaks to carry to the spec as its quantity breaks; omit for all. */
@@ -773,6 +781,21 @@ export const ConvertQuoteInput = Schema.Struct({
    * its order line raises no job and needs no board or route.
    */
   boughtIn: Schema.optionalKey(Schema.Literals(["receive_to_stock", "supplier_despatch"])),
+  /**
+   * A kitted quote's components (docs/quote-to-invoice-gaps.md 1.4): existing items or
+   * bought-in parts, each with how many go in one kit. The item becomes a kit of them. Required
+   * with `order` (a kit is ordered with its components); refused on other quote types.
+   */
+  components: Schema.optionalKey(
+    Schema.Array(SpecComponentInput).pipe(Schema.check(Schema.isMaxLength(20))),
+  ),
+  /**
+   * The board for each piece in `previewQuoteConversion`'s `pieces`, in the same order; omit a
+   * piece's (or the whole list) for the board picked above, else the piece's suggestion.
+   */
+  pieceBoards: Schema.optionalKey(Schema.Array(Schema.NullOr(ConversionBoardChoice))),
+  /** A laminated box's inner sleeve board; omit for the suggested one. */
+  innerBoard: Schema.optionalKey(ConversionBoardChoice),
   /** Also raise a sales order for one break. */
   order: Schema.optionalKey(
     Schema.Struct({
@@ -789,6 +812,8 @@ export type ConvertQuoteInput = typeof ConvertQuoteInput.Type;
 export class ConvertQuoteResult extends Schema.Class<ConvertQuoteResult>("ConvertQuoteResult")({
   quote: Quote,
   specNo: ItemNo,
+  /** The items made for the product's pieces, in `pieces` order; empty for one item. */
+  pieceSpecNos: Schema.Array(ItemNo),
   salesOrderNo: Schema.NullOr(PositiveInt),
 }) {}
 
@@ -822,6 +847,39 @@ export class ConversionStep extends Schema.Class<ConversionStep>("ConversionStep
   problem: Schema.NullOr(Schema.Literals(["no_machine", "unknown_machine"])),
 }) {}
 
+/** A board choice by kind and id, as the preview suggests it. */
+const BoardRef = Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId });
+
+/**
+ * A piece of a product made of several (a partition's long and short pieces, a custom quote's
+ * board lines): converting makes it an item of its own, and the product a kit of the pieces.
+ */
+export class ConversionPiece extends Schema.Class<ConversionPiece>("ConversionPiece")({
+  key: Schema.String,
+  label: Schema.String,
+  /** Pieces in one finished unit: the kit's quantity per kit. */
+  perUnit: Schema.Number,
+  /** The piece's blank, inches. */
+  blankW: Schema.Number,
+  blankL: Schema.Number,
+  boardLabel: Schema.NullOr(Schema.String),
+  boardRequired: Schema.Boolean,
+  suggestedBoard: Schema.NullOr(BoardRef),
+  /** The boards in `boards` that match this piece's board. */
+  matchingBoards: Schema.Array(BoardRef),
+  /** Steps that cut the piece; the unit's own steps are the preview's `steps`. */
+  steps: Schema.Array(ConversionStep),
+}) {}
+
+/** A laminated box's inner sleeve board: what the quote priced and what matches it. */
+export class ConversionInnerBoard extends Schema.Class<ConversionInnerBoard>(
+  "ConversionInnerBoard",
+)({
+  boardLabel: Schema.String,
+  suggestedBoard: Schema.NullOr(BoardRef),
+  matchingBoards: Schema.Array(BoardRef),
+}) {}
+
 /** What converting a quote will write, and what the convert dialog must ask for. */
 export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>(
   "QuoteConversionPreview",
@@ -848,6 +906,12 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   /** Print colours the quote priced; 0 when plain. */
   colours: NonNegativeInt,
   steps: Schema.Array(ConversionStep),
+  /** A kitted quote: the dialog asks for the kit's components (`components`). */
+  kit: Schema.Boolean,
+  /** Pieces that each become an item, the product a kit of them; empty for one item. */
+  pieces: Schema.Array(ConversionPiece),
+  /** A laminated box's inner sleeve board; null otherwise. */
+  innerBoard: Schema.NullOr(ConversionInnerBoard),
 }) {}
 
 // ---------------------------------------------------------------------------------------

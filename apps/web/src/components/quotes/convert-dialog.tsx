@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   ConversionBoard,
+  ConversionBoardChoice,
   ConvertQuoteInput,
   ConvertQuoteResult,
   Customer,
@@ -61,6 +62,12 @@ import {
   convertQuoteKeys,
   quotingSetupAtom,
 } from "@/rpc/quote-workflow";
+import {
+  type ComponentRow,
+  componentsOf,
+  KitComponentsField,
+  newComponentRow,
+} from "./convert-kit-components";
 import { convertedItem } from "./converted-spec";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
@@ -88,6 +95,17 @@ const supplyLabels: Record<Supply, string> = {
 
 /** A board choice as one string, for the picker: "supplier:12" or "stock:7". */
 const boardKey = (b: { readonly kind: string; readonly id: number }) => `${b.kind}:${b.id}`;
+
+/** A picked board as the server takes it. */
+const choiceOf = (b: ConversionBoard | null): ConversionBoardChoice | null =>
+  b === null
+    ? null
+    : b.kind === "supplier"
+      ? { supplierMaterialId: b.id }
+      : { stockBoardPartId: b.id };
+
+/** Inches as the dialog shows a piece's blank: to three places, no trailing zeros. */
+const inches = (v: number) => String(Math.round(v * 1000) / 1000);
 
 const boardText = (b: ConversionBoard) =>
   b.kind === "stock"
@@ -189,6 +207,12 @@ function ConvertForm({
   const [palletPicked, setPallet] = useState<string | undefined>(undefined);
   const [diePicked, setDie] = useState<string | undefined>(undefined);
   const [addressPicked, setAddress] = useState<number | null | undefined>(undefined);
+  // A kitted quote's components (1.4); a piece's or the inner sleeve's board (1.5).
+  const [componentRows, setComponentRows] = useState<ReadonlyArray<ComponentRow>>(() => [
+    newComponentRow(),
+  ]);
+  const [piecePicked, setPiece] = useState<Readonly<Record<string, string | null>>>({});
+  const [innerPicked, setInner] = useState<string | null | undefined>(undefined);
 
   const account = useAtomValue(
     quote.customerCode !== null
@@ -232,9 +256,36 @@ function ConvertForm({
     pallet: useId(),
     die: useId(),
     address: useId(),
+    inner: useId(),
   };
 
   const making = supply === "make";
+  const seesCosts = access.can("costs.view");
+  const pieces = making ? (preview?.pieces ?? []) : [];
+  const kitted = making && preview?.kit === true;
+  const parsedComponents = kitted ? componentsOf(componentRows) : { components: [] };
+  const components = "components" in parsedComponents ? parsedComponents.components : [];
+  const componentError = "error" in parsedComponents ? parsedComponents.error : null;
+  const findBoard = (key: string | null) =>
+    preview?.boards.find((b) => boardKey(b) === key) ?? null;
+  const pieceBoards = pieces.map((p) => {
+    const key =
+      p.key in piecePicked
+        ? (piecePicked[p.key] ?? null)
+        : p.suggestedBoard
+          ? boardKey(p.suggestedBoard)
+          : null;
+    return { piece: p, key, board: findBoard(key) };
+  });
+  const pieceMissing = pieceBoards.some((x) => x.piece.boardRequired && x.board === null);
+  const innerChoice =
+    innerPicked !== undefined
+      ? innerPicked
+      : preview?.innerBoard?.suggestedBoard
+        ? boardKey(preview.innerBoard.suggestedBoard)
+        : null;
+  const innerBoard = findBoard(innerChoice);
+  const innerMissing = making && preview?.innerBoard != null && innerBoard === null;
   const boardChoice =
     boardPicked !== undefined
       ? boardPicked
@@ -242,7 +293,10 @@ function ConvertForm({
         ? boardKey(preview.suggestedBoard)
         : null;
   const board = preview?.boards.find((b) => boardKey(b) === boardChoice) ?? null;
-  const boardMissing = making && preview?.boardRequired === true && board === null;
+  const boardMissing =
+    making && pieces.length === 0 && preview?.boardRequired === true && board === null;
+  // A kit is ordered with its components: the order waits until they are listed.
+  const componentsMissing = kitted && components.length === 0;
   const styleId = stylePicked !== undefined ? stylePicked : (preview?.suggestedStyleId ?? null);
   const pallet =
     palletPicked ?? (preview && preview.palletQty > 0 ? String(preview.palletQty) : "");
@@ -279,8 +333,20 @@ function ConvertForm({
       toast.error("Pick the break and a whole quantity for the order");
       return;
     }
-    if (boardMissing) {
+    if (boardMissing || pieceMissing) {
       toast.error("Pick the board the job is cut from");
+      return;
+    }
+    if (innerMissing) {
+      toast.error("Pick the inner sleeve's board");
+      return;
+    }
+    if (componentError) {
+      toast.error(componentError);
+      return;
+    }
+    if (withOrder && componentsMissing) {
+      toast.error("List the kit's components to raise its order");
       return;
     }
     const allChosen = chosen.size === breaks.length;
@@ -294,8 +360,17 @@ function ConvertForm({
       ...(preview === null
         ? {}
         : {
-            ...(making && board?.kind === "supplier" ? { supplierMaterialId: board.id } : {}),
-            ...(making && board?.kind === "stock" ? { stockBoardPartId: board.id } : {}),
+            ...(making && pieces.length === 0 && board?.kind === "supplier"
+              ? { supplierMaterialId: board.id }
+              : {}),
+            ...(making && pieces.length === 0 && board?.kind === "stock"
+              ? { stockBoardPartId: board.id }
+              : {}),
+            ...(pieces.length > 0
+              ? { pieceBoards: pieceBoards.map((x) => choiceOf(x.board)) }
+              : {}),
+            ...(making && innerBoard !== null ? { innerBoard: choiceOf(innerBoard)! } : {}),
+            ...(kitted && components.length > 0 ? { components } : {}),
             styleId,
             ...(Number.isInteger(palletQty) && palletQty >= 0 ? { palletQty } : {}),
             dieRef: dieRef.trim(),
@@ -328,6 +403,11 @@ function ConvertForm({
             >
               Item {convertedItem(quote, r.specNo)}
             </Link>
+            {r.pieceSpecNos.length > 0 && (
+              <span>
+                a kit of {r.pieceSpecNos.length} piece items ({r.pieceSpecNos.join(", ")})
+              </span>
+            )}
             {r.salesOrderNo !== null ? (
               <Link
                 to="/orders/$orderNo"
@@ -456,12 +536,14 @@ function ConvertForm({
               </p>
             )}
           </div>
-          {making && preview !== null && (
+          {making && preview !== null && pieces.length === 0 && (
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor={ids.board}>Board{preview.boardRequired ? "" : " (optional)"}</Label>
               <BoardPicker
                 id={ids.board}
-                preview={preview}
+                boards={preview.boards}
+                isMatch={(b) => b.matches}
+                required={preview.boardRequired}
                 value={boardChoice}
                 invalid={boardMissing}
                 onChange={setBoard}
@@ -480,6 +562,31 @@ function ConvertForm({
                     : board !== null
                       ? "Bought for the job on Board to order."
                       : ""}
+              </p>
+            </div>
+          )}
+          {making && preview?.innerBoard != null && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor={ids.inner}>Inner sleeve board</Label>
+              <BoardPicker
+                id={ids.inner}
+                boards={preview.boards}
+                isMatch={matchOf(preview.innerBoard.matchingBoards)}
+                required
+                value={innerChoice}
+                invalid={innerMissing}
+                onChange={setInner}
+              />
+              <p
+                className={cn(
+                  "text-xs",
+                  innerMissing ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                Quoted on {preview.innerBoard.boardLabel}.
+                {innerMissing
+                  ? " No RL One board matches it: pick the board the sleeve is cut from."
+                  : " The job sheet prints it with the sleeve."}
               </p>
             </div>
           )}
@@ -525,6 +632,77 @@ function ConvertForm({
             </p>
           )}
         </div>
+        {pieces.length > 0 && preview !== null && (
+          <div className="grid gap-3 rounded-md border p-3" data-testid="convert-pieces">
+            <p className="text-sm">
+              Made of {pieces.length} pieces, each cut on its own job: each becomes an item, and
+              this item a kit of them. Board to order buys each piece's board.
+            </p>
+            {pieceBoards.map(({ piece, key, board: picked }) => {
+              const id = `${ids.board}-${piece.key}`;
+              const missing = piece.boardRequired && picked === null;
+              return (
+                <div key={piece.key} className="grid gap-1.5">
+                  <Label htmlFor={id}>
+                    {piece.label}
+                    <span className="text-muted-foreground font-normal">
+                      {" "}
+                      · {formatInteger(piece.perUnit)} a unit · {inches(piece.blankW)} ×{" "}
+                      {inches(piece.blankL)} in
+                    </span>
+                  </Label>
+                  <BoardPicker
+                    id={id}
+                    boards={preview.boards}
+                    isMatch={matchOf(piece.matchingBoards)}
+                    required={piece.boardRequired}
+                    value={key}
+                    invalid={missing}
+                    onChange={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
+                  />
+                  {(piece.boardLabel || missing) && (
+                    <p
+                      className={cn(
+                        "text-xs",
+                        missing ? "text-destructive" : "text-muted-foreground",
+                      )}
+                    >
+                      {piece.boardLabel ? `Quoted on ${piece.boardLabel}. ` : ""}
+                      {missing ? "No RL One board matches it: pick the board to buy." : ""}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {kitted && (
+          <fieldset className="grid gap-2 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">Kit components</legend>
+            <p className="text-muted-foreground text-xs">
+              The quote prices the kitting labour. List the items and bought-in parts that go into
+              one kit and how many of each: ordering the kit makes or takes each item and proposes
+              the bought-in parts to the buyer. Set a part's supplier and buying terms on the item
+              afterwards.
+            </p>
+            <KitComponentsField
+              rows={componentRows}
+              onChange={setComponentRows}
+              seesCosts={seesCosts}
+            />
+            {componentError ? (
+              <p className="text-destructive text-xs">{componentError}</p>
+            ) : (
+              withOrder &&
+              componentsMissing && (
+                <p className="text-destructive text-xs">
+                  List the kit's components to raise its order, or untick the order and add them on
+                  the item.
+                </p>
+              )
+            )}
+          </fieldset>
+        )}
         {unrouted.length > 0 && preview !== null && (
           <div
             role="alert"
@@ -617,7 +795,7 @@ function ConvertForm({
               Also raise a sales order
             </Label>
           </div>
-          {!withOrder && <WaitsForApproval />}
+          {!withOrder && <WaitsForApproval pieces={pieces.length} />}
           {prospect && (
             <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
               <span className="min-w-48 flex-1">
@@ -687,7 +865,7 @@ function ConvertForm({
           )}
         </div>
       ) : (
-        <WaitsForApproval />
+        <WaitsForApproval pieces={pieces.length} />
       )}
 
       <DialogFooter>
@@ -696,7 +874,16 @@ function ConvertForm({
         </Button>
         <Button
           type="submit"
-          disabled={pending || chosen.size === 0 || prospect !== null || boardMissing}
+          disabled={
+            pending ||
+            chosen.size === 0 ||
+            prospect !== null ||
+            boardMissing ||
+            pieceMissing ||
+            innerMissing ||
+            componentError !== null ||
+            (withOrder && componentsMissing)
+          }
         >
           {pending ? "Converting…" : withOrder ? "Create item and order" : "Create item"}
         </Button>
@@ -706,33 +893,43 @@ function ConvertForm({
 }
 
 /** Converting without an order leaves a pending spec: say who picks it up (1.3). */
-function WaitsForApproval() {
+function WaitsForApproval({ pieces }: { readonly pieces: number }) {
   return (
     <p className="text-muted-foreground text-sm">
       The item starts pending. It waits for Sales or Estimating to approve it on the item page; then
       the order can be entered from the item.
+      {pieces > 0 ? " Approve its piece items too: a kit orders only approved components." : ""}
     </p>
   );
 }
 
-/** Every active board, those matching the quote first, searchable. */
+/** A test for boards in a list of matches (a piece's or the inner sleeve's). */
+const matchOf =
+  (refs: QuoteConversionPreview["pieces"][number]["matchingBoards"]) => (b: ConversionBoard) =>
+    refs.some((r) => r.kind === b.kind && r.id === b.id);
+
+/** Every active board, those matching the quoted board first, searchable. */
 function BoardPicker({
   id,
-  preview,
+  boards,
+  isMatch,
+  required,
   value,
   invalid,
   onChange,
 }: {
   readonly id: string;
-  readonly preview: QuoteConversionPreview;
+  readonly boards: ReadonlyArray<ConversionBoard>;
+  readonly isMatch: (b: ConversionBoard) => boolean;
+  readonly required: boolean;
   readonly value: string | null;
   readonly invalid: boolean;
   readonly onChange: (value: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = preview.boards.find((b) => boardKey(b) === value) ?? null;
-  const matching = preview.boards.filter((b) => b.matches);
-  const others = preview.boards.filter((b) => !b.matches);
+  const selected = boards.find((b) => boardKey(b) === value) ?? null;
+  const matching = boards.filter(isMatch);
+  const others = boards.filter((b) => !isMatch(b));
   const item = (b: ConversionBoard) => (
     <CommandItem
       key={boardKey(b)}
@@ -762,7 +959,7 @@ function BoardPicker({
             <span className="truncate">{boardText(selected)}</span>
           ) : (
             <span className="text-muted-foreground">
-              {preview.boardRequired ? "Pick the board" : "No board"}
+              {required ? "Pick the board" : "No board"}
             </span>
           )}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
@@ -773,7 +970,7 @@ function BoardPicker({
           <CommandInput placeholder="Search grade, supplier or part…" />
           <CommandList>
             <CommandEmpty>No boards match.</CommandEmpty>
-            {!preview.boardRequired && (
+            {!required && (
               <CommandGroup>
                 <CommandItem
                   value="__none no board"

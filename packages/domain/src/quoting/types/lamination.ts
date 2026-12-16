@@ -683,6 +683,7 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     // The sleeve is cut to the outer's blank and scores, so only the outer's are kept.
     ...(outerDraft?.scores ? { scores: outerDraft.scores } : {}),
     innerSleeve: true,
+    innerBoard: { board: I.inner.board, boardLabel: ctx.board.label(I.inner.board) },
     // The outer piece is the box: its joint, closure, pallet quantity and die.
     ...(outerDraft?.joint ? { joint: outerDraft.joint } : {}),
     ...(outerDraft?.closure ? { closure: outerDraft.closure } : {}),

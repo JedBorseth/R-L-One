@@ -25,6 +25,7 @@ Fixed by these pull requests:
 | #91 despatch and invoice | 5.1, 5.2, 2.4, 6.2, 6.4, 6.6, 6.8, and the on-stop warning before despatch |
 | #94 queues | the dashboard queues, 4.1, 4.8, 2.6, 3.8, credit status on the ready-to-ship list (6.7 in part) |
 | #95 quote conversion | 1.1, 1.2, 1.6, 1.8, 2.5 |
+| kits and pieces at conversion | 1.4, 1.5 (the laminated inner sleeve's board is on the item and job sheet, not yet on Board to order) |
 | the whole-chain test | sales order lines link to their job; the invoice sheet shows the full Bill to address |
 | #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 | what is on order when a line or job changes | 3.9 for cancelled jobs (board freed, board on order cancelled or kept); 3.7 for back-to-back lines and in one action (amend and cancel change the PO line as confirmed, never one received on or locked); 5.6 for kit assembly |
@@ -35,8 +36,7 @@ Still open:
   stock board reorder rules and reserving board (3.4), tax by
   province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
-- **Not built yet:** kit components at conversion (1.4), several pieces on one spec (1.5),
-  drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records.
+- **Not built yet:** drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records.
 - **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
   screen's part list.
 
@@ -89,8 +89,8 @@ reasons, and converting a prospect to a customer.
 | 1.1 | **Stops the job** | **The board is lost on conversion (seen, all ten types).** It becomes text in the job notes. Style, pallet, bundle, joint, print colours and die number are not set either. | Carry the quote's board, sheet layout, style, packing, print and die onto the spec. Ask for anything missing in the convert box. |
 | 1.2 | **Stops the job** | **The route is lost when quoting rates have no machine set (seen).** The steps become notes and nothing warns you. | Set the machines on Setup > Quoting rates (no code needed). Add a warning in the convert box when a step has no machine. |
 | 1.3 | **Stops the job** | **Converting without an order leaves a spec nobody can approve.** "Also raise a sales order" starts unticked. Estimating cannot see that box at all. The quote cannot be converted twice, so the only way on is to requote. | Approve on the spec page (2.1). |
-| 1.4 | **Stops the job** | A quoted kit has labour but no components. They can only be added while its spec is unapproved, and then the spec cannot be approved. | Components on the kit quote or in the convert box. |
-| 1.5 | Hurts | Laminated, partition and custom quotes with several pieces keep only the first or outer piece. The rest is text. | A spec per piece, or specs that hold several pieces. |
+| 1.4 | **Stops the job** | A quoted kit has labour but no components. They can only be added while its spec is unapproved, and then the spec cannot be approved. | Components on the kit quote or in the convert box. **Done:** the convert box asks for the kit's components (items or bought-in parts, how many a kit) and an order needs them; the kit is ordered, its components made or proposed, and assembled. A kit converted without an order takes its components on the item page and is then approved ([quoting.md](quoting.md), "Kits and pieces"). |
+| 1.5 | Hurts | Laminated, partition and custom quotes with several pieces keep only the first or outer piece. The rest is text. | A spec per piece, or specs that hold several pieces. **Done:** a partition's long and short pieces and a custom quote's board lines each become an item with its blank, sheet, board and cutting steps, and the product a kit of them, so each piece's job is on Board to order and prints its own job sheet. A laminated box keeps one item, and its inner sleeve gets the board quoted for it. Still open: Board to order proposes only the outer's board for a laminated job. |
 | 1.6 | Hurts | The requirements page and internal notes stay on the quote. The spec names the quote but does not link to it. | Carry or link them to the spec and the job. |
 | 1.7 | Hurts | Freight on a box quote shows on the quote screen only, never on the customer's copy or the order. Custom quotes call it "per delivery", but the order bills it once. | One freight rule from quote to invoice (6.5). |
 | 1.8 | Hurts | There is no quote type for a bought-in product. Converting one raises a job to make it. | A bought-in choice at conversion. |

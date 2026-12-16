@@ -89,6 +89,9 @@ test("an item keeps its quote's number and gains a decimal for each version", as
     customerCode: customer.code,
     title: "ZZ numbered item",
   });
+  // A divider pad is one piece, so it converts to one item (a partition of long and short
+  // pieces becomes a kit with an item per piece).
+  await rpc(request, "saveQuote", { quoteNo: quote.quoteNo, inputs: { cellType: "PAD" } });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });

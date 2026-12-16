@@ -1,5 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  KitRpcs,
+  ProductionRpcs,
   PurchasingRpcs,
   type Quote,
   QuoteRpcs,
@@ -12,6 +14,8 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { KitHandlers } from "../src/kits/handlers.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
@@ -20,8 +24,10 @@ import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
  * Converting a quote of every type with the real engines (docs/quote-to-invoice-gaps.md 1.1
- * to 1.3, 1.6, 1.8, 2.5): the spec gets the board, style, sizes, packing and route the quote
- * holds, and the job a converted order raises reaches Board to order. Made-up ZZ data only.
+ * to 1.6, 1.8, 2.5): the spec gets the board, style, sizes, packing and route the quote
+ * holds, and the job a converted order raises reaches Board to order. A kitted quote becomes a
+ * kit of the components the dialog names; a product of several pieces becomes a kit of an
+ * item per piece. Made-up ZZ data only.
  *
  * Board grades are free text matched on their grade key, and the database is shared by every
  * run, so each run quotes a grade key no one else has ("ECT" + a random number).
@@ -32,7 +38,14 @@ import { fixtures, testLayer, zz } from "./support.ts";
  */
 
 const TestLive = testLayer(
-  Layer.mergeAll(QuoteHandlers, SpecHandlers, SalesOrderHandlers, PurchasingHandlers),
+  Layer.mergeAll(
+    QuoteHandlers,
+    SpecHandlers,
+    SalesOrderHandlers,
+    PurchasingHandlers,
+    KitHandlers,
+    ProductionHandlers,
+  ),
 );
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -396,13 +409,13 @@ export const quoteConversionSuite = () =>
             },
             {
               type: "partition",
-              inputs: (d) => withBoard({ ...d, material: "board" }, b),
+              inputs: (d) => withBoard({ ...d, material: "board", cellType: "PAD" }, b),
               board: true,
               joint: "none",
             },
             {
               type: "partition",
-              inputs: (d) => ({ ...d, material: "chip" }),
+              inputs: (d) => ({ ...d, material: "chip", cellType: "PAD" }),
               board: false,
               joint: "none",
             },
@@ -415,7 +428,10 @@ export const quoteConversionSuite = () =>
                 const lines = Array.isArray(d.board) ? (d.board as Array<object>) : [];
                 return {
                   ...d,
-                  board: (lines.length > 0 ? lines : [{}]).map((l) => ({ ...l, board: b })),
+                  board: (lines.length > 0 ? lines.slice(0, 1) : [{}]).map((l) => ({
+                    ...l,
+                    board: b,
+                  })),
                   blank: { w: 20, l: 30 },
                 };
               },
@@ -435,6 +451,15 @@ export const quoteConversionSuite = () =>
             const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
             expect(result.salesOrderNo).toBeNull();
             const spec = yield* specs.getSpec({ specNo: result.specNo });
+            // One item: a pad partition and a one-line custom quote are one piece.
+            expect(preview.pieces, c.type).toEqual([]);
+            expect(result.pieceSpecNos, c.type).toEqual([]);
+            expect(preview.kit, c.type).toBe(c.type === "kitting");
+            expect(preview.innerBoard !== null, c.type).toBe(c.type === "lamination");
+            if (c.type === "lamination") {
+              expect(spec.innerSleeve).toBe(true);
+              expect(spec.innerSupplierMaterialId).toBe(millGrade);
+            }
             expect(spec.status, c.type).toBe("pending");
             expect(spec.supplierMaterialId, c.type).toBe(c.board ? millGrade : null);
             expect(spec.description, c.type).not.toBe("");
@@ -567,13 +592,296 @@ export const quoteConversionSuite = () =>
           const sql = yield* SqlClient.SqlClient;
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
           const { quote, customerCode } = yield* quoteFor("kitting", (d) => d);
+          const component = yield* fixtures.spec(customerCode);
           yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
           const refused = yield* quotes
-            .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
+            .convertQuote({
+              quoteNo: quote.quoteNo,
+              components: [{ componentSpecNo: component.specNo as never, qtyPerKit: 1 }],
+              order: { breakSeq: 1 },
+            })
             .pipe(Effect.flip);
           expect(refused._tag).toBe("InvalidState");
           const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
           expect(result.salesOrderNo).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a kitted quote becomes a kit of the components the dialog names, and is ordered and assembled",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const kits = yield* RpcTest.makeClient(KitRpcs);
+          const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const { quote, customerCode } = yield* quoteFor("kitting", (d) => ({
+            ...(d as object),
+            desc: "ZZ box and two pads",
+            columns: { mode: "qty", values: [100, 500] },
+          }));
+          const box = yield* fixtures.spec(customerCode);
+          const pad = yield* fixtures.spec(customerCode);
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.kit).toBe(true);
+          expect(preview.pieces).toEqual([]);
+
+          // A kit is ordered with its components: none named is refused.
+          const bare = yield* quotes
+            .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
+            .pipe(Effect.flip);
+          expect(bare._tag).toBe("ValidationFailed");
+          expect(String((bare as { message?: string }).message)).toContain("components");
+
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            components: [
+              { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
+              { componentSpecNo: pad.specNo as never, qtyPerKit: 2, notes: "ZZ top and bottom" },
+            ],
+            order: { breakSeq: 1 },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.status).toBe("live");
+          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
+          expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual([
+            [box.specNo, 1],
+            [pad.specNo, 2],
+          ]);
+
+          // The order's line is the kit job, with a job for each component.
+          const [progress] = yield* kits.listOrderKits({ orderNo: result.salesOrderNo! });
+          expect(progress?.quantity).toBe(100);
+          expect(progress?.components.map((c) => c.requiredQty)).toEqual([100, 200]);
+          const jobs = progress!.components.map((c) => c.jobs[0]!.woNo);
+          for (const [i, woNo] of jobs.entries()) {
+            yield* production.bookToStock({
+              woNo,
+              quantity: progress!.components[i]!.requiredQty,
+            });
+          }
+          const lead = yield* fixtures.referenceCode("operator", zz("O"));
+          const assembled = yield* kits.assembleKits({
+            woNo: progress!.woNo,
+            quantity: 100,
+            crewLeadCode: lead,
+            crewSize: 2,
+          });
+          expect(assembled.assembledQty).toBe(100);
+          expect(assembled.status).toBe("complete");
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order.lines[0]?.worksOrderNo).toBe(progress!.woNo);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a kit converted without an order takes bought-in parts and can then be approved",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const kits = yield* RpcTest.makeClient(KitRpcs);
+          const { quote, customerCode } = yield* quoteFor("kitting", (d) => d);
+          const box = yield* fixtures.spec(customerCode);
+          const supplier = yield* fixtures.supplier();
+          const partId = yield* firstId(sql`
+            INSERT INTO parts (part_no, kind, description)
+            VALUES (${zz("P")}, 'other', 'ZZ foam insert') RETURNING id
+          `);
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            components: [
+              { componentSpecNo: box.specNo as never, qtyPerKit: 1 },
+              {
+                componentPartId: partId,
+                qtyPerKit: 4,
+                supplierCode: supplier as never,
+                unitCost: 0.25,
+              },
+            ],
+          });
+          expect(result.salesOrderNo).toBeNull();
+          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
+          expect(kit.components.map((c) => [c.specNo, c.partId, c.qtyPerKit])).toEqual([
+            [box.specNo, null, 1],
+            [null, partId, 4],
+          ]);
+          // A kit with its components is approved like any item.
+          const approved = yield* specs.setSpecStatus({
+            specNo: result.specNo,
+            status: "approved",
+          });
+          expect(approved.status).toBe("approved");
+
+          // Components belong to a kitted quote only.
+          const other = yield* quoteFor("sheeter", (d) => d);
+          const refused = yield* quotes
+            .convertQuote({
+              quoteNo: other.quote.quoteNo,
+              components: [{ componentSpecNo: box.specNo as never, qtyPerKit: 1 }],
+            })
+            .pipe(Effect.flip);
+          expect(refused._tag).toBe("ValidationFailed");
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a partition becomes a kit of its long and short pieces, each with its board on Board to order",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const kits = yield* RpcTest.makeClient(KitRpcs);
+          const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+          const production = yield* RpcTest.makeClient(ProductionRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          const millGrade = board.supplierMaterialIds[0]!;
+          const { quote } = yield* quoteFor("partition", (d) =>
+            withBoard(
+              { ...(d as object), material: "board", cellType: "12 cell - 3 x 4" },
+              quoteBoard(grade, book),
+            ),
+          );
+
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.pieces.map((p) => p.key)).toEqual(["long", "short"]);
+          for (const p of preview.pieces) {
+            expect(p.suggestedBoard, p.key).toEqual({ kind: "supplier", id: millGrade });
+            expect(p.boardRequired).toBe(true);
+            expect(p.perUnit).toBeGreaterThan(0);
+            expect(p.blankW * p.blankL).toBeGreaterThan(0);
+          }
+
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 1, customerOrderRef: "ZZ-PART" },
+          });
+          expect(result.pieceSpecNos).toHaveLength(2);
+          // The partition is the kit: no board or blank of its own.
+          const unit = yield* specs.getSpec({ specNo: result.specNo });
+          expect(unit.supplierMaterialId).toBeNull();
+          expect(unit.blankWidth16ths).toBe(0);
+          expect(unit.jobNotes).toContain("Made as a kit of its pieces");
+          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
+          expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
+            preview.pieces.map((p, i) => [result.pieceSpecNos[i], p.perUnit]),
+          );
+          // Each piece is its own item, approved with the order: its blank, sheet and board.
+          for (const [i, specNo] of result.pieceSpecNos.entries()) {
+            const piece = yield* specs.getSpec({ specNo });
+            const quoted = preview.pieces[i]!;
+            expect(piece.status).toBe("live");
+            expect(piece.supplierMaterialId).toBe(millGrade);
+            expect(piece.depth16ths).toBe(0);
+            expect(piece.blankWidth16ths * piece.blankLength16ths).toBe(
+              Math.round(quoted.blankW * 16) * Math.round(quoted.blankL * 16),
+            );
+            expect(piece.sheetDeckle16ths).toBeGreaterThan(0);
+            expect(piece.numberOutDeckle * piece.numberOutChop).toBeGreaterThan(0);
+            expect(piece.qtyBreaks.length).toBe(unit.qtyBreaks.length);
+          }
+
+          // Each piece is made on a job that Board to order proposes the board for.
+          const [progress] = yield* kits.listOrderKits({ orderNo: result.salesOrderNo! });
+          expect(progress?.components.map((c) => c.specNo)).toEqual(result.pieceSpecNos);
+          const proposals = yield* purchasing.listJobBoardProposals({});
+          for (const c of progress!.components) {
+            const woNo = c.jobs[0]!.woNo;
+            expect(c.requiredQty).toBe(progress!.quantity * c.qtyPerKit);
+            const proposal = proposals.find((p) => p.worksOrderNo === woNo);
+            expect(proposal?.materialId, c.partNo).toBe(board.materialId);
+            expect(proposal?.problem).toBeNull();
+            const sheet = yield* production.getJobSheet({ woNo });
+            expect(sheet.board?.grade).toBe(`${grade} C`);
+          }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a custom quote with two board lines becomes a kit of an item per line",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const kits = yield* RpcTest.makeClient(KitRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const board = yield* material(`${grade} C`, [mill]);
+          // The insert is on a board RL One does not stock: the dialog picks one for it.
+          const other = yield* material(`${zz("G")} insert`, [mill]);
+          const b = quoteBoard(grade, book);
+          const line = {
+            costPerSheet: null,
+            msfOverride: null,
+          };
+          const { quote } = yield* quoteFor("custom", (d) => ({
+            ...(d as object),
+            style: "Box with insert",
+            blank: { w: 30, l: 50 },
+            board: [
+              {
+                ...line,
+                desc: "ZZ box",
+                sheetW: 32,
+                sheetL: 52,
+                outs: 1,
+                piecesPerUnit: 1,
+                board: b,
+              },
+              {
+                ...line,
+                desc: "ZZ insert",
+                sheetW: 40,
+                sheetL: 48,
+                outs: 4,
+                piecesPerUnit: 2,
+                board: { ...b, grade: freshGrade() },
+              },
+            ],
+          }));
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.pieces.map((p) => [p.label, p.perUnit])).toEqual([
+            ["ZZ box", 1],
+            ["ZZ insert", 2],
+          ]);
+          expect(preview.pieces[0]?.suggestedBoard).toEqual({
+            kind: "supplier",
+            id: board.supplierMaterialIds[0],
+          });
+          expect(preview.pieces[1]?.suggestedBoard).toBeNull();
+
+          const refused = yield* quotes.convertQuote({ quoteNo: quote.quoteNo }).pipe(Effect.flip);
+          expect(refused._tag).toBe("ValidationFailed");
+          expect(String((refused as { message?: string }).message)).toContain("zz insert");
+
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            pieceBoards: [null, { supplierMaterialId: other.supplierMaterialIds[0]! }],
+          });
+          const [boxNo, insertNo] = result.pieceSpecNos;
+          const boxItem = yield* specs.getSpec({ specNo: boxNo! });
+          const insert = yield* specs.getSpec({ specNo: insertNo! });
+          expect(boxItem.supplierMaterialId).toBe(board.supplierMaterialIds[0]);
+          expect([boxItem.blankWidth16ths, boxItem.blankLength16ths]).toEqual([480, 800]);
+          expect(insert.supplierMaterialId).toBe(other.supplierMaterialIds[0]);
+          expect(insert.numberOutDeckle * insert.numberOutChop).toBe(4);
+          expect([insert.sheetDeckle16ths, insert.sheetChop16ths]).toEqual([640, 768]);
+          expect(insert.status).toBe("pending");
+          const kit = yield* kits.getSpecKit({ specNo: result.specNo });
+          expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual([
+            [boxNo, 1],
+            [insertNo, 2],
+          ]);
         }).pipe(withQuoting({})),
       60_000,
     );

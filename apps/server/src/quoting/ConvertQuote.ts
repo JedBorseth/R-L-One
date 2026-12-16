@@ -1,6 +1,9 @@
 import {
   type BoardSpec,
   ConversionBoard,
+  type ConversionBoardChoice,
+  ConversionInnerBoard,
+  ConversionPiece,
   ConversionStep,
   type ConvertQuoteInput,
   ConvertQuoteResult,
@@ -13,6 +16,7 @@ import {
   QuoteNoteBlock,
   type QuoteTypeId,
   type SpecChargeInput,
+  type SpecComponentInput,
   type SpecQtyBreakInput,
   type SpecRouteOpInput,
   type UnknownReference,
@@ -27,6 +31,7 @@ import {
   r2,
   r4,
   type SpecDraft,
+  type SpecPieceDraft,
   type SpecRouteDraft,
   sheetText,
   stockBoardMatches,
@@ -37,6 +42,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { KitRepo } from "../kits/KitRepo.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
@@ -235,6 +241,57 @@ const sameSheet = (row: BoardRow, sheet: { readonly w: number; readonly l: numbe
   );
 };
 
+/** The pieces a product is made of, each its own item; none for a product made as one. */
+const piecesOf = (draft: SpecDraft | null): ReadonlyArray<SpecPieceDraft> =>
+  draft?.kit && draft.kit.pieces.length >= 2 ? draft.kit.pieces : [];
+
+/**
+ * A blank on its ordered sheet, as the spec keeps it: sizes and sheet in sixteenths, the
+ * number out across the deckle by along the chop (the engine's layout, else worked out from
+ * the blank and the sheet), and the scores. A blank with scores is as long and wide as they
+ * add up to, so a cut to its scores (a laminated box's sleeve) is the blank to the 1/16".
+ */
+const layOut = (b: {
+  readonly blankW: number;
+  readonly blankL: number;
+  readonly numberUp: number;
+  readonly layout: SheetPlacement | undefined;
+  readonly orderedSheet:
+    | { readonly widthIn: number; readonly lengthIn: number; readonly custom: boolean }
+    | undefined;
+  readonly scores: SpecDraft["scores"];
+}) => {
+  const mill = b.scores ? scoreParts(b.scores.mill) : [];
+  const cross = b.scores ? scoreParts(b.scores.cross) : [];
+  const sum = (parts: ReadonlyArray<number>) => parts.reduce((x, y) => x + y, 0);
+  const placed: SheetPlacement =
+    b.layout && b.layout.across * b.layout.along === b.numberUp
+      ? b.layout
+      : placeOnSheet(
+          b.numberUp,
+          b.blankW,
+          b.blankL,
+          b.orderedSheet?.widthIn ?? 0,
+          b.orderedSheet?.lengthIn ?? 0,
+          !b.scores,
+        );
+  // A turned blank is kept as it sits on the sheet: the spec's blank width is the one across
+  // the deckle, as the job sheet multiplies it by the number out deckle.
+  const turned = placed.turned && !b.scores;
+  const sheetDeckle16ths = b.orderedSheet ? sixteenths(b.orderedSheet.widthIn) : 0;
+  const sheetChop16ths = b.orderedSheet ? sixteenths(b.orderedSheet.lengthIn) : 0;
+  return {
+    blankWidth16ths: mill.length ? sum(mill) : sixteenths(turned ? b.blankL : b.blankW),
+    blankLength16ths: cross.length ? sum(cross) : sixteenths(turned ? b.blankW : b.blankL),
+    ...(b.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
+    numberOutDeckle: placed.across,
+    numberOutChop: placed.along,
+    ...(sheetDeckle16ths > 0 && sheetChop16ths > 0
+      ? { sheetDeckle16ths, sheetChop16ths, sheetCustom: b.orderedSheet?.custom ?? true }
+      : {}),
+  };
+};
+
 /** What the engine says the job is, with its route checked against RL One's machines. */
 interface Analysis {
   readonly draft: SpecDraft | null;
@@ -266,6 +323,12 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * When it raises an order, the one-time charges also become that order's non-recurring
  * charges, so the first invoice bills them.
  * The spec starts pending; raising an order approves it first (only approved specs order).
+ *
+ * Kits and pieces (docs/quoting.md, "Kits and pieces"): a kitted quote's spec becomes a kit of
+ * the components the dialog names; a product of pieces that each need their own blank
+ * (`toSpec().kit`: a partition's long and short pieces, a custom quote's board lines) becomes a
+ * kit of an item per piece, each with its blank, sheet, board and cutting steps; a laminated
+ * box's inner sleeve gets the board the quote priced it on.
  */
 export class ConvertQuote extends Context.Service<
   ConvertQuote,
@@ -290,6 +353,7 @@ export class ConvertQuote extends Context.Service<
       const engines = yield* QuoteEngines;
       const specs = yield* SpecRepo;
       const orders = yield* SalesOrderRepo;
+      const kits = yield* KitRepo;
 
       /** The engine's spec for one column, and which of its route steps have a machine. */
       const analyse = Effect.fn("ConvertQuote.analyse")(function* (
@@ -317,9 +381,9 @@ export class ConvertQuote extends Context.Service<
         return { draft, column, run, routeDrafts, known } satisfies Analysis;
       });
 
-      /** Every active board, those matching the quote's board first, and the one to use. */
-      const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (draft: SpecDraft | null) {
-        const rows = yield* sql`
+      /** Every active board: supplier grades and stock board parts. */
+      const loadBoards = Effect.fn("ConvertQuote.loadBoards")(function* () {
+        return yield* sql`
           SELECT 'supplier' AS kind, sm.id, m.grade, m.flute_code AS "fluteCode",
                  su.code AS "supplierCode", su.name AS "supplierName",
                  NULL::text AS "partNo", NULL::int AS "deckle16ths", NULL::int AS "chop16ths"
@@ -334,13 +398,52 @@ export class ConvertQuote extends Context.Service<
           WHERE p.kind = 'board' AND p.is_stock_board AND p.active
           ORDER BY grade, kind DESC, "supplierName", "partNo"
         `.pipe(Effect.flatMap(decodeBoards), Effect.orDie);
-        const board: BoardSpec | null = draft?.board ?? null;
+      });
+
+      /** Whether an RL One board is the quote's board: same grade, flute and liner. */
+      const matcherFor = (board: BoardSpec | null) => {
         const query = board === null ? null : stockBoardQuery(board);
-        const matches = (r: BoardRow) => {
+        return (r: BoardRow) => {
           if (query === null) return false;
           const grade = parseStockGrade(r.grade, r.fluteCode);
           return grade !== null && stockBoardMatches(query, grade);
         };
+      };
+
+      /**
+       * The board to use for a quoted board: a stock sheet of the size it is cut from, when RL
+       * One stocks that size in that grade; else the grade from the price book's supplier, else
+       * from anyone. Null when nothing matches.
+       */
+      const suggestFor = Effect.fn("ConvertQuote.suggestFor")(function* (
+        rows: ReadonlyArray<BoardRow>,
+        board: BoardSpec | null,
+        stockSheet: { readonly w: number; readonly l: number } | undefined,
+      ) {
+        if (board === null) return null;
+        const matches = matcherFor(board);
+        const stock = stockSheet
+          ? rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, stockSheet))
+          : undefined;
+        const [book] =
+          board.supplier === "auto"
+            ? []
+            : yield* sql`
+                SELECT supplier_code AS "supplierCode" FROM board_price_books
+                WHERE code = ${board.supplier}
+              `.pipe(Effect.flatMap(decodeSupplier), Effect.orDie);
+        const supplier = rows.filter((r) => r.kind === "supplier" && matches(r));
+        const pick =
+          stock ??
+          supplier.find((r) => book?.supplierCode && r.supplierCode === book.supplierCode) ??
+          supplier[0];
+        return pick ? { kind: pick.kind, id: pick.id } : null;
+      });
+
+      /** Every active board, those matching the quote's board first, and the one to use. */
+      const boardsFor = Effect.fn("ConvertQuote.boardsFor")(function* (draft: SpecDraft | null) {
+        const rows = yield* loadBoards();
+        const matches = matcherFor(draft?.board ?? null);
         const boards = rows.map(
           (r) =>
             new ConversionBoard({
@@ -356,30 +459,22 @@ export class ConvertQuote extends Context.Service<
               matches: matches(r),
             }),
         );
-        let suggested: { readonly kind: "supplier" | "stock"; readonly id: number } | null = null;
-        if (board !== null) {
-          // A stock sheet the quote cuts from, when RL One stocks that size in that grade.
-          const sheet = draft?.stockSheet;
-          const stock = sheet
-            ? rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, sheet))
-            : undefined;
-          // Else the grade from the price book's supplier, else from anyone.
-          const [book] =
-            board.supplier === "auto"
-              ? []
-              : yield* sql`
-                  SELECT supplier_code AS "supplierCode" FROM board_price_books
-                  WHERE code = ${board.supplier}
-                `.pipe(Effect.flatMap(decodeSupplier), Effect.orDie);
-          const supplier = rows.filter((r) => r.kind === "supplier" && matches(r));
-          const pick =
-            stock ??
-            supplier.find((r) => book?.supplierCode && r.supplierCode === book.supplierCode) ??
-            supplier[0];
-          if (pick) suggested = { kind: pick.kind, id: pick.id };
-        }
+        const suggested = yield* suggestFor(rows, draft?.board ?? null, draft?.stockSheet);
         const sorted = [...boards].sort((a, b) => Number(b.matches) - Number(a.matches));
-        return { boards: sorted, suggested };
+        return { boards: sorted, suggested, rows };
+      });
+
+      /** A quoted board's matches and suggestion, for a piece or an inner sleeve. */
+      const boardChoices = Effect.fn("ConvertQuote.boardChoices")(function* (
+        rows: ReadonlyArray<BoardRow>,
+        board: BoardSpec | null,
+        stockSheet?: { readonly w: number; readonly l: number },
+      ) {
+        const matches = matcherFor(board);
+        return {
+          matchingBoards: rows.filter(matches).map((r) => ({ kind: r.kind, id: r.id })),
+          suggestedBoard: yield* suggestFor(rows, board, stockSheet),
+        };
       });
 
       const styleFor = Effect.fn("ConvertQuote.styleFor")(function* (draft: SpecDraft | null) {
@@ -391,8 +486,8 @@ export class ConvertQuote extends Context.Service<
         return matchStyle(styles, draft.style, draft.board?.flute ?? null);
       });
 
-      const steps = (a: Analysis) =>
-        a.routeDrafts.map(
+      const steps = (a: Analysis, route: ReadonlyArray<SpecRouteDraft> = a.routeDrafts) =>
+        route.map(
           (r) =>
             new ConversionStep({
               label: r.label,
@@ -417,8 +512,32 @@ export class ConvertQuote extends Context.Service<
           first?.seq ?? 1,
           ctx,
         );
-        const { boards, suggested } = yield* boardsFor(a.draft);
+        const { boards, suggested, rows } = yield* boardsFor(a.draft);
         const style = yield* styleFor(a.draft);
+        const pieces: Array<ConversionPiece> = [];
+        for (const p of piecesOf(a.draft)) {
+          const choices = yield* boardChoices(rows, p.board, p.stockSheet);
+          pieces.push(
+            new ConversionPiece({
+              key: p.key,
+              label: p.label,
+              perUnit: p.perUnit,
+              blankW: p.blankWidthIn,
+              blankL: p.blankLengthIn,
+              boardLabel: p.boardLabel,
+              boardRequired: p.board !== null,
+              ...choices,
+              steps: steps(a, p.route),
+            }),
+          );
+        }
+        const inner = a.draft?.innerBoard;
+        const innerBoard = inner
+          ? new ConversionInnerBoard({
+              boardLabel: inner.boardLabel,
+              ...(yield* boardChoices(rows, inner.board)),
+            })
+          : null;
         return new QuoteConversionPreview({
           quoteNo: quote.quoteNo,
           ratesKey: engines.engine(quoteType).ratesKey,
@@ -433,6 +552,9 @@ export class ConvertQuote extends Context.Service<
           dieCut: a.draft?.dieCut ?? false,
           colours: a.draft?.printed ? Math.max(0, Math.round(a.draft.colours)) : 0,
           steps: steps(a),
+          kit: quoteType === "kitting",
+          pieces,
+          innerBoard,
         });
       });
 
@@ -459,6 +581,30 @@ export class ConvertQuote extends Context.Service<
             });
           }
           const boughtIn = input.boughtIn;
+          const quoteType = row.quoteType as QuoteTypeId;
+          // A kitted quote's components (1.4): items or bought-in parts, as the dialog asked.
+          const extraComponents = input.components ?? [];
+          if (extraComponents.length > 0 && quoteType !== "kitting") {
+            return yield* new ValidationFailed({
+              message: "Only a kitted quote takes components: list them on the item page",
+            });
+          }
+          if (extraComponents.length > 0 && boughtIn !== undefined) {
+            return yield* new ValidationFailed({
+              message: "A bought-in kit is bought whole and takes no components",
+            });
+          }
+          if (
+            quoteType === "kitting" &&
+            boughtIn === undefined &&
+            input.order !== undefined &&
+            extraComponents.length === 0
+          ) {
+            return yield* new ValidationFailed({
+              message:
+                "List the kit's components to order it: the items and bought-in parts that go into one kit",
+            });
+          }
 
           // The breaks the spec carries, in quantity order.
           const bySeq = new Map(locked.breaks.map((b) => [b.seq, b]));
@@ -515,38 +661,105 @@ export class ConvertQuote extends Context.Service<
           const ctx = yield* quotes.context();
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
-          const quoteType = row.quoteType as QuoteTypeId;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
           const { draft, column, run, routeDrafts, known } = analysis;
           const boardLabel = draft?.boardLabel ?? run.description.boardLabel;
+          // A product of several pieces: an item per piece, and this one a kit of them. A
+          // bought-in product is bought whole.
+          const pieces = boughtIn === undefined ? piecesOf(draft) : [];
+          const kitPieces = pieces.length > 0;
 
-          // The board: as picked, else the one matching the quote's. A bought-in product is
-          // not made here, so it needs none.
-          let supplierMaterialId: number | null = input.supplierMaterialId ?? null;
-          let stockBoardPartId: number | null = input.stockBoardPartId ?? null;
-          if (boughtIn === undefined && supplierMaterialId === null && stockBoardPartId === null) {
-            const { suggested } = yield* boardsFor(draft);
-            if (suggested?.kind === "supplier") supplierMaterialId = suggested.id;
-            if (suggested?.kind === "stock") stockBoardPartId = suggested.id;
-            if (suggested === null && draft?.board != null) {
+          // Boards: as picked, else the one matching what the quote priced. A bought-in
+          // product is not made here, so it needs none.
+          const rows = boughtIn === undefined ? yield* loadBoards() : [];
+          const topChoice: ConversionBoardChoice | undefined =
+            input.supplierMaterialId !== undefined || input.stockBoardPartId !== undefined
+              ? {
+                  ...(input.supplierMaterialId === undefined
+                    ? {}
+                    : { supplierMaterialId: input.supplierMaterialId }),
+                  ...(input.stockBoardPartId === undefined
+                    ? {}
+                    : { stockBoardPartId: input.stockBoardPartId }),
+                }
+              : undefined;
+          const pickBoard = Effect.fn("ConvertQuote.pickBoard")(function* (
+            choice: ConversionBoardChoice | null | undefined,
+            board: BoardSpec | null,
+            stockSheet: { readonly w: number; readonly l: number } | undefined,
+            what: string,
+            label: string | null,
+          ) {
+            if (choice?.supplierMaterialId !== undefined && choice.stockBoardPartId !== undefined) {
               return yield* new ValidationFailed({
-                message: `Pick the board to buy: no active RL One board grade matches ${
-                  boardLabel || "the quote's board"
-                }`,
+                message: `Pick one board${what}: a supplier's grade or a stock board, not both`,
               });
             }
+            let supplierMaterialId = choice?.supplierMaterialId ?? null;
+            let stockBoardPartId = choice?.stockBoardPartId ?? null;
+            if (supplierMaterialId === null && stockBoardPartId === null) {
+              const suggested = yield* suggestFor(rows, board, stockSheet);
+              if (suggested?.kind === "supplier") supplierMaterialId = suggested.id;
+              if (suggested?.kind === "stock") stockBoardPartId = suggested.id;
+              if (suggested === null && board !== null) {
+                return yield* new ValidationFailed({
+                  message: `Pick the board to buy${what}: no active RL One board grade matches ${
+                    label || "the quote's board"
+                  }`,
+                });
+              }
+            }
+            if (supplierMaterialId !== null) {
+              const active = yield* sql`
+                SELECT 1 FROM supplier_materials sm
+                JOIN materials m ON m.id = sm.material_id
+                WHERE sm.id = ${supplierMaterialId} AND sm.active AND m.active
+              `.pipe(Effect.orDie);
+              if (active.length === 0) {
+                return yield* new ValidationFailed({
+                  message: `Supplier board ${supplierMaterialId} is not an active board grade`,
+                });
+              }
+            }
+            return { supplierMaterialId, stockBoardPartId };
+          });
+          interface PickedBoard {
+            readonly supplierMaterialId: number | null;
+            readonly stockBoardPartId: number | null;
           }
-          if (supplierMaterialId !== null) {
-            const rows = yield* sql`
-              SELECT 1 FROM supplier_materials sm
-              JOIN materials m ON m.id = sm.material_id
-              WHERE sm.id = ${supplierMaterialId} AND sm.active AND m.active
-            `.pipe(Effect.orDie);
-            if (rows.length === 0) {
-              return yield* new ValidationFailed({
-                message: `Supplier board ${supplierMaterialId} is not an active board grade`,
-              });
-            }
+          const noBoard: PickedBoard = { supplierMaterialId: null, stockBoardPartId: null };
+          const mainBoard =
+            boughtIn !== undefined || kitPieces
+              ? noBoard
+              : yield* pickBoard(
+                  topChoice,
+                  draft?.board ?? null,
+                  draft?.stockSheet,
+                  "",
+                  boardLabel,
+                );
+          // A laminated box's inner sleeve, on the board the quote priced it on.
+          const inner = boughtIn === undefined && !kitPieces ? draft?.innerBoard : undefined;
+          const innerBoard = inner
+            ? yield* pickBoard(
+                input.innerBoard,
+                inner.board,
+                undefined,
+                " for the inner sleeve",
+                inner.boardLabel,
+              )
+            : noBoard;
+          const pieceBoards: Array<PickedBoard> = [];
+          for (const [i, p] of pieces.entries()) {
+            pieceBoards.push(
+              yield* pickBoard(
+                input.pieceBoards?.[i] ?? topChoice,
+                p.board,
+                p.stockSheet,
+                ` for the ${p.label.toLowerCase()}`,
+                p.boardLabel,
+              ),
+            );
           }
           const styleId =
             input.styleId !== undefined ? input.styleId : ((yield* styleFor(draft))?.id ?? null);
@@ -563,15 +776,12 @@ export class ConvertQuote extends Context.Service<
           }
 
           // Route: rows on an active RL One machine; the rest go to the job notes. A
-          // bought-in product has no route.
-          const numberUp = Math.max(
-            1,
-            Number.isFinite(draft?.numberUp) ? Math.round(draft!.numberUp) : 1,
-          );
-          const route: Array<SpecRouteOpInput> = [];
-          const unrouted: Array<string> = [];
-          for (const r of boughtIn === undefined ? routeDrafts : []) {
-            if (r.machineCode && known.has(r.machineCode)) {
+          // bought-in product has no route. A kit of pieces keeps the unit's own steps
+          // (assembly); each piece takes the steps that cut it.
+          const routeOf = (drafts: ReadonlyArray<SpecRouteDraft>, numberUp: number) => {
+            const route: Array<SpecRouteOpInput> = [];
+            for (const r of drafts) {
+              if (!(r.machineCode && known.has(r.machineCode))) continue;
               // A spec's run speed is blanks per hour; a sheet makes `numberUp` blanks.
               const perHour = r.basis === "sheets" ? r.runPerHour * numberUp : r.runPerHour;
               route.push({
@@ -582,13 +792,25 @@ export class ConvertQuote extends Context.Service<
                 runSpeed: r2(finiteNonNeg(perHour)),
                 operators: Math.round(finiteNonNeg(r.operators)),
               });
-            } else {
-              unrouted.push(
-                `${r.label}${r.machineCode ? ` (machine ${r.machineCode} not in RL One)` : ""}: ` +
-                  `set-up ${Math.round(r.setupMinutes)} min, ${intText(r.runPerHour)} ${r.basis}/h, ` +
-                  `${r.operators} operator${r.operators === 1 ? "" : "s"}`,
-              );
             }
+            return route;
+          };
+          const numberUp = Math.max(
+            1,
+            Number.isFinite(draft?.numberUp) ? Math.round(draft!.numberUp) : 1,
+          );
+          const made = boughtIn === undefined;
+          const route = made
+            ? routeOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts, numberUp)
+            : [];
+          const unrouted: Array<string> = [];
+          for (const r of made ? routeDrafts : []) {
+            if (r.machineCode && known.has(r.machineCode)) continue;
+            unrouted.push(
+              `${r.label}${r.machineCode ? ` (machine ${r.machineCode} not in RL One)` : ""}: ` +
+                `set-up ${Math.round(r.setupMinutes)} min, ${intText(r.runPerHour)} ${r.basis}/h, ` +
+                `${r.operators} operator${r.operators === 1 ? "" : "s"}`,
+            );
           }
 
           const notes: Array<string> = [
@@ -606,9 +828,16 @@ export class ConvertQuote extends Context.Service<
           if (draft?.printed) {
             notes.push(`Print: ${draft.colours} colour${draft.colours === 1 ? "" : "s"}`);
           }
+          if (kitPieces) {
+            notes.push(
+              `Made as a kit of its pieces, each on its own job: ${pieces
+                .map((p) => `${p.label} × ${p.perUnit}`)
+                .join(", ")}`,
+            );
+          }
           notes.push(...(draft?.jobNotes ?? []));
           const sheets = draft?.sheets.length ? draft.sheets : (column?.orderSheets ?? []);
-          if (sheets.length > 0 && boughtIn === undefined) {
+          if (sheets.length > 0 && made) {
             notes.push(`Sheets to order for ${intText(column?.qty ?? main.quantity)}:`);
             for (const s of sheets) {
               notes.push(
@@ -633,49 +862,31 @@ export class ConvertQuote extends Context.Service<
             row.title;
           const printed = draft?.printed ?? false;
           const colourCount = printed ? Math.min(5, Math.max(1, Math.round(draft!.colours))) : 0;
+          const dieRef = (input.dieRef ?? draft?.dieRef ?? "").trim();
 
           // A blank with scores is as long and wide as they add up to, so a cut to its
-          // scores (a laminated box's sleeve) is the blank to the 1/16".
-          const mill = draft?.scores ? scoreParts(draft.scores.mill) : [];
-          const cross = draft?.scores ? scoreParts(draft.scores.cross) : [];
-          const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
-
-          // The ordered sheet (rl-erp `toJob` materials): the engine's, else its first sheet
-          // to order when that is the one the spec's blanks are cut from.
-          const firstSheet = draft?.sheets[0];
-          const ordered =
-            draft?.orderedSheet ??
-            (firstSheet && Math.round(firstSheet.up) === numberUp
-              ? {
-                  widthIn: firstSheet.sheetW,
-                  lengthIn: firstSheet.sheetL,
-                  custom: true,
-                }
-              : undefined);
-          const blankW = draft?.blankWidthIn ?? 0;
-          const blankL = draft?.blankLengthIn ?? 0;
-          // Number out across the deckle and along the chop: the engine's layout, else worked
-          // out from the blank and the ordered sheet.
-          const placed: SheetPlacement =
-            draft?.layout && draft.layout.across * draft.layout.along === numberUp
-              ? draft.layout
-              : placeOnSheet(
-                  numberUp,
-                  blankW,
-                  blankL,
-                  ordered?.widthIn ?? 0,
-                  ordered?.lengthIn ?? 0,
-                  !draft?.scores,
-                );
-          // A turned blank is kept as it sits on the sheet: the spec's blank width is the one
-          // across the deckle, as the job sheet multiplies it by the number out deckle.
-          const turned = placed.turned && !draft?.scores;
-          const blankWidth16ths = mill.length ? sum(mill) : sixteenths(turned ? blankL : blankW);
-          const blankLength16ths = cross.length ? sum(cross) : sixteenths(turned ? blankW : blankL);
-          const sheetDeckle16ths = ordered ? sixteenths(ordered.widthIn) : 0;
-          const sheetChop16ths = ordered ? sixteenths(ordered.lengthIn) : 0;
-          const hasSheet = sheetDeckle16ths > 0 && sheetChop16ths > 0;
-          const glueFlap16ths = sixteenths(draft?.glueFlapIn ?? 0);
+          // scores (a laminated box's sleeve) is the blank to the 1/16". A kit of pieces has
+          // no blank of its own: its pieces do.
+          const blank = kitPieces
+            ? null
+            : layOut({
+                blankW: draft?.blankWidthIn ?? 0,
+                blankL: draft?.blankLengthIn ?? 0,
+                numberUp,
+                layout: draft?.layout,
+                orderedSheet:
+                  draft?.orderedSheet ??
+                  // The engine's first sheet to order, when the spec's blanks are cut from it.
+                  (draft?.sheets[0] && Math.round(draft.sheets[0].up) === numberUp
+                    ? {
+                        widthIn: draft.sheets[0].sheetW,
+                        lengthIn: draft.sheets[0].sheetL,
+                        custom: true,
+                      }
+                    : undefined),
+                scores: draft?.scores,
+              });
+          const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             ...(row.itemNo === null
@@ -695,21 +906,13 @@ export class ConvertQuote extends Context.Service<
             length16ths: sixteenths(draft?.lengthIn ?? run.description.dims?.length ?? 0),
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
-            blankWidth16ths,
-            blankLength16ths,
-            ...(draft?.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
-            numberOutDeckle: placed.across,
-            numberOutChop: placed.along,
-            ...(hasSheet
-              ? { sheetDeckle16ths, sheetChop16ths, sheetCustom: ordered?.custom ?? true }
-              : {}),
+            ...(blank ?? { blankWidth16ths: 0, blankLength16ths: 0 }),
             ...(glueFlap16ths > 0 ? { glueFlap16ths } : {}),
-            dieCut: draft?.dieCut ?? false,
-            dieRef: (input.dieRef ?? draft?.dieRef ?? "").trim(),
+            dieCut: kitPieces ? false : (draft?.dieCut ?? false),
+            dieRef: kitPieces ? "" : dieRef,
             ...(draft?.joint ? { joint: draft.joint } : {}),
             ...(draft?.closure ? { closure: draft.closure } : {}),
-            supplierMaterialId: boughtIn === undefined ? supplierMaterialId : null,
-            stockBoardPartId: boughtIn === undefined ? stockBoardPartId : null,
+            ...mainBoard,
             printed,
             printMethod: printed ? (draft?.printMethod ?? null) : null,
             // The quote prices a number of colours, not which: named on the spec later.
@@ -717,7 +920,13 @@ export class ConvertQuote extends Context.Service<
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,
-            ...(draft?.innerSleeve ? { innerSleeve: true } : {}),
+            ...(draft?.innerSleeve && !kitPieces
+              ? {
+                  innerSleeve: true,
+                  innerSupplierMaterialId: innerBoard.supplierMaterialId,
+                  innerStockBoardPartId: innerBoard.stockBoardPartId,
+                }
+              : {}),
             jobNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
@@ -730,8 +939,73 @@ export class ConvertQuote extends Context.Service<
             .map((c) => ({ description: c.label.trim() || c.kind, price: r2(c.amount) }));
           if (charges.length > 0) yield* specs.setCharges(specRef, charges);
 
+          // Each piece is an item for the same customer: its blank, sheet, board and the steps
+          // that cut it. It is sold only in the kit, so its breaks (the kit's, times the pieces
+          // a unit) carry no price; its cost is worked out on the item.
+          const pieceRefs: Array<{
+            readonly specNo: typeof spec.specNo;
+            readonly versionNo: number;
+          }> = [];
+          for (const [i, p] of pieces.entries()) {
+            const up = Math.max(1, Math.round(p.numberUp));
+            const pieceBlank = layOut({
+              blankW: p.blankWidthIn,
+              blankL: p.blankLengthIn,
+              numberUp: up,
+              layout: p.layout,
+              orderedSheet: p.orderedSheet,
+              scores: undefined,
+            });
+            const created = yield* specs.create({
+              customerCode: row.customerCode,
+              description: p.description,
+              altRef: `Quote ${row.reference}, ${p.label.toLowerCase()}`,
+              contactId: row.contactId,
+              styleId: null,
+              deliveryAddressId,
+              length16ths: sixteenths(p.blankLengthIn),
+              width16ths: sixteenths(p.blankWidthIn),
+              depth16ths: 0,
+              ...pieceBlank,
+              dieCut: p.dieCut,
+              dieRef: p.dieCut ? dieRef : "",
+              joint: "none",
+              closure: "none",
+              ...pieceBoards[i]!,
+              printed: false,
+              printMethod: null,
+              colours: [],
+              palletQty: 0,
+              jobNotes: [
+                `From quote ${row.reference}: ${p.perUnit} in each ${description || "unit"} (item ${spec.specNo})`,
+                ...p.jobNotes,
+              ].join("\n"),
+              route: routeOf(p.route, up),
+            });
+            const ref = { specNo: created.specNo, versionNo: created.versionNo };
+            const quantities = [
+              ...new Set(qtyBreaks.map((b) => Math.max(1, Math.round(b.quantity * p.perUnit)))),
+            ];
+            yield* specs.setQtyBreaks(
+              ref,
+              quantities.map((quantity) => ({ quantity, priceEach: 0, priceFixed: true })),
+            );
+            pieceRefs.push(ref);
+          }
+          const components: Array<SpecComponentInput> = [
+            ...pieces.map((p, i) => ({
+              componentSpecNo: pieceRefs[i]!.specNo,
+              qtyPerKit: p.perUnit,
+              notes: p.label,
+            })),
+            ...extraComponents,
+          ];
+          if (components.length > 0) yield* kits.setComponents(specRef, components);
+
           let orderNo: number | null = null;
           if (input.order !== undefined && orderBreak !== undefined && orderQty !== undefined) {
+            // Only approved items are ordered; a kit's pieces go with it.
+            for (const ref of pieceRefs) yield* specs.setStatus({ ...ref, status: "approved" });
             yield* specs.setStatus({ ...specRef, status: "approved" });
             const [today] = yield* sql`
               SELECT (current_date + ${ctx.settings.leadTimeDays}::int)::text AS day
@@ -778,13 +1052,14 @@ export class ConvertQuote extends Context.Service<
             item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
           });
-          return { specNo: spec.specNo, orderNo };
+          return { specNo: spec.specNo, pieceSpecNos: pieceRefs.map((r) => r.specNo), orderNo };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
 
         const quote = yield* quotes.get(input.quoteNo).pipe(Effect.orDie);
         return new ConvertQuoteResult({
           quote,
           specNo: result.specNo,
+          pieceSpecNos: result.pieceSpecNos,
           salesOrderNo: result.orderNo,
         });
       });

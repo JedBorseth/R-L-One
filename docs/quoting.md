@@ -390,7 +390,7 @@ order, layout and scores as job notes. Optionally it raises a sales order for on
 the existing order service, with the customer's PO from the dialog (editable later on the
 order). The quote keeps the spec and order numbers.
 
-So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.3, 1.6,
+So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
 2.5), the convert dialog first reads `previewQuoteConversion` and the spec also gets:
 
 - **The board.** A supplier's grade (`supplier_materials`) whose grade text reads as the quote's
@@ -419,6 +419,46 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 
 "Also raise a sales order" starts ticked for staff who may enter orders. Converting without
 one leaves a pending spec: the quote says it waits for approval and links to it.
+
+**Kits and pieces** (docs/quote-to-invoice-gaps.md 1.4 and 1.5). A spec holds one board and
+one blank that Board to order and the job sheet count (a second component's blank is kept but
+not counted, and a laminated box's inner sleeve has a board of its own). So:
+
+- **A kitted quote** prices the kitting labour only. The convert dialog asks for the kit's
+  components (`components`): existing items, or bought-in parts (parts of kind `other`), each
+  with how many go in one kit. The spec becomes a kit of them (`setSpecComponents`), so the order
+  raises the kit job and a job (or a buyer's proposal) for each component, and `assembleKits`
+  puts the kits into stock ([Kits](orderline-departures.md#kits)). An order needs at least one
+  component; without an order the kit can be converted bare and its components listed on the
+  item page, then approved as usual. A component must already be an item (convert its own quote
+  first) or a bought-in part; a part's supplier and buying terms are set on the item afterwards.
+  Components are refused on other quote types and on a bought-in conversion.
+- **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
+  item per piece (`toSpec().kit`): a partition's long and short pieces (a divider pad is one
+  piece and stays one item), and a custom quote with two or more board lines (one item per line
+  with a sheet). Each piece item is for the same customer and carries its blank, number out,
+  ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
+  flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
+  pieces a unit, with no price: it is sold only in the kit. The kit keeps the quote's prices,
+  charges, sizes and style, the unit's own steps (a partition's manual assembly; a custom quote's
+  unit-basis steps) and no board or blank; its components are the pieces, as many a kit as the
+  quote has pieces a unit. A partition's sheeting, guillotine and die-cutting steps go on both
+  pieces, its slotter step per piece size on that piece; a custom quote's sheet-basis step that
+  names a board line goes on that line's piece, one that counts every line on each. The dialog
+  shows each piece with a board picker (`pieceBoards`); a piece whose quoted board matches
+  nothing on file is refused until one is picked. Raising the order approves the pieces with
+  the kit; converting without one leaves them pending, to approve with the kit (an order takes
+  only approved components). A custom line's blank, other than the first line's typed blank, is
+  its sheet shared by its number out, and the job notes say to check it.
+- **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
+  quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
+  matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
+  (only the outer's), though the job's board figures count the sleeve's sheets.
+
+This follows OrderlineBOX, where a spec has one board and Create Order offers component orders
+for a multi-component product; the departure is that RL One makes each piece an item of its own
+rather than a second blank on one spec, because a piece's board and sheet are then bought and
+made like any job's.
 
 The sheet the job is cut from goes across as data, as rl-erp's `toJob` materials do (CONTRACT-10
 rounds 11 and 22):
