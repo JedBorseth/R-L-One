@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -289,6 +290,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <SpecDocuments specNo={spec.specNo} />
+          <RecordFiles kind="spec" recordKey={spec.specNo} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}
