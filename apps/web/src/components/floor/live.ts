@@ -1,4 +1,5 @@
 import { useAtomRefresh } from "@effect/atom-react";
+import type { ProductionTimer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -32,22 +33,44 @@ export const lastKnown = <A, E>(
   return null;
 };
 
-/**
- * Seconds on a running timer, counted on from what the server said when it was fetched. Only
- * the difference between two readings of this device's clock is used, so a tablet set to the
- * wrong time still shows the right one.
- */
-export const secondsNow = (elapsedSeconds: number, fetchedAt: number) =>
-  Math.max(0, elapsedSeconds + (Date.now() - fetchedAt) / 1000);
+type TimerClock = Pick<
+  ProductionTimer,
+  "startedAt" | "stoppedAt" | "elapsedSeconds" | "pausedSeconds" | "pausedAt"
+>;
 
-/** `secondsNow`, re-rendered every second. */
-export function useSeconds(elapsedSeconds: number, fetchedAt: number): number {
+/**
+ * A timer's clock now, counted on from what the server said: `seconds` it has counted (less
+ * its pauses), and `pausedFor`, the seconds of the pause going on (0 when it is not paused).
+ * A paused or stopped timer's clock stands still.
+ */
+export const timerClock = (timer: TimerClock, fetchedAt: number) => {
+  const since = Math.max(0, (Date.now() - fetchedAt) / 1000);
+  if (timer.stoppedAt !== null) return { seconds: timer.elapsedSeconds, pausedFor: 0 };
+  if (timer.pausedAt === null) return { seconds: timer.elapsedSeconds + since, pausedFor: 0 };
+  // The server's clock when it answered: the start plus all the time since, paused or not.
+  const read = timer.startedAt.getTime() / 1000 + timer.elapsedSeconds + timer.pausedSeconds;
+  return {
+    seconds: timer.elapsedSeconds,
+    pausedFor: Math.max(0, read - timer.pausedAt.getTime() / 1000 + since),
+  };
+};
+
+/** The server's time now, by a timer read at `fetchedAt`: when a button was pressed. */
+export const serverNow = (timer: TimerClock, fetchedAt: number) =>
+  new Date(
+    timer.startedAt.getTime() +
+      (timer.elapsedSeconds + timer.pausedSeconds) * 1000 +
+      Math.max(0, Date.now() - fetchedAt),
+  );
+
+/** `timerClock`, re-rendered every second. */
+export function useTimerClock(timer: TimerClock, fetchedAt: number) {
   const [, setTick] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
   }, []);
-  return secondsNow(elapsedSeconds, fetchedAt);
+  return timerClock(timer, fetchedAt);
 }
 
 /** 3725 seconds as "1:02:05"; under an hour "02:05". */

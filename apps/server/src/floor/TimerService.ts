@@ -1,7 +1,9 @@
 import {
   type CurrentUser,
+  type HoldTimerInput,
   InvalidState,
   NotFound,
+  type PauseTimerInput,
   type ProductionBooking,
   type ProductionTimer,
   type StartTimerInput,
@@ -24,6 +26,7 @@ import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { FloorRepo } from "./FloorRepo.ts";
 import { OperatorAccounts } from "./OperatorAccounts.ts";
+import { netSecondsOf } from "./timerSql.ts";
 
 const TimerRow = Schema.Struct({
   id: Schema.Int,
@@ -37,10 +40,19 @@ const TimerRow = Schema.Struct({
   bookingId: Schema.NullOr(Schema.Int),
   stopKey: Schema.NullOr(Schema.String),
   multiOp: Schema.Boolean,
+  held: Schema.Boolean,
+  /** When the pause going on began; null when it is not paused. */
+  pausedAt: Schema.NullOr(Schema.Date),
+  /** When it was first paused; null when it never was. */
+  firstPausedAt: Schema.NullOr(Schema.Date),
   /** The database's clock, which started the timer. */
   now: Schema.Date,
 });
+type TimerRow = typeof TimerRow.Type;
 const decodeTimerRows = Schema.decodeUnknownEffect(Schema.Array(TimerRow));
+const decodeTimes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, kind: TimerKind, seconds: Schema.Number })),
+);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeSteps = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -57,13 +69,13 @@ const decodeSteps = Schema.decodeUnknownEffect(
 );
 
 /** Booked hours carry two decimals, so a timer under 18 seconds has no time to book. */
-const hoursBetween = (from: Date, to: Date) =>
-  Math.round((to.getTime() - from.getTime()) / 36_000) / 100;
+const hoursOf = (seconds: number) => Math.round(seconds / 36) / 100;
 
 /**
  * The timers on the shop floor. Starting one writes a record; stopping it books its hours
  * (and a run's quantities) through `BookingService`, in one transaction, so a refused booking
- * leaves the timer running and nothing is lost.
+ * leaves the timer running and nothing is lost. A timer's hours are its time less its pauses,
+ * by the database's clock, with the time held on its operation by timers stopped for now.
  */
 export class TimerService extends Context.Service<
   TimerService,
@@ -91,6 +103,16 @@ export class TimerService extends Context.Service<
     readonly discard: (
       id: number,
     ) => Effect.Effect<ProductionTimer, NotFound | InvalidState, CurrentUser>;
+    readonly pause: (
+      input: PauseTimerInput,
+    ) => Effect.Effect<ProductionTimer, NotFound | InvalidState, CurrentUser>;
+    readonly resume: (
+      id: number,
+    ) => Effect.Effect<ProductionTimer, NotFound | InvalidState, CurrentUser>;
+    /** Stop for now: no booking; its time waits for the operation's next stopped timer. */
+    readonly hold: (
+      input: HoldTimerInput,
+    ) => Effect.Effect<ProductionTimer, NotFound | InvalidState | ValidationFailed, CurrentUser>;
   }
 >()("rl-one/floor/TimerService") {
   static readonly layer = Layer.effect(
@@ -110,8 +132,13 @@ export class TimerService extends Context.Service<
           SELECT id, machine_code AS "machineCode", job_operation_id AS "operationId", kind,
                  operator_code AS "operatorCode", downtime_reason_code AS "downtimeReasonCode",
                  started_at AS "startedAt", stopped_at AS "stoppedAt", booking_id AS "bookingId",
-                 stop_key AS "stopKey", multi_op AS "multiOp", clock_timestamp() AS now
-          FROM production_timers WHERE id = ${id} FOR UPDATE
+                 stop_key AS "stopKey", multi_op AS "multiOp", held,
+                 (SELECT p.started_at FROM production_timer_pauses p
+                  WHERE p.timer_id = t.id AND p.ended_at IS NULL) AS "pausedAt",
+                 (SELECT min(p.started_at) FROM production_timer_pauses p
+                  WHERE p.timer_id = t.id) AS "firstPausedAt",
+                 clock_timestamp() AS now
+          FROM production_timers t WHERE id = ${id} FOR UPDATE OF t
         `.pipe(Effect.flatMap(decodeTimerRows), Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "ProductionTimer", key: String(id) });
         return row;
@@ -181,6 +208,40 @@ export class TimerService extends Context.Service<
         return rows[0]!.id;
       });
 
+      /** When a timer stops: now, or earlier when it is said to have stopped then. */
+      const stopTime = Effect.fn("TimerService.stopTime")(function* (
+        timer: TimerRow,
+        given: Date | undefined,
+      ) {
+        // A tablet a few seconds ahead of the server has not stopped in the future.
+        const stoppedAt = given === undefined || given > timer.now ? timer.now : given;
+        if (stoppedAt < timer.startedAt) {
+          return yield* new ValidationFailed({ message: "the timer stopped before it started" });
+        }
+        return stoppedAt;
+      });
+
+      /** Takes a timer off the machine at `stoppedAt`, ending its pause there if it has one. */
+      const close = Effect.fn("TimerService.close")(function* (
+        timer: TimerRow,
+        stoppedAt: Date,
+        options: { readonly held: boolean; readonly key: string | undefined },
+      ) {
+        const actor = yield* actorId;
+        yield* sql`
+          UPDATE production_timers
+          SET stopped_at = greatest(${stoppedAt}, started_at), stopped_by = ${actor},
+              stop_key = ${options.key ?? null}, held = ${options.held}
+          WHERE id = ${timer.id}
+        `;
+        yield* sql`
+          UPDATE production_timer_pauses p
+          SET ended_at = greatest(p.started_at, t.stopped_at), resumed_by = ${actor}
+          FROM production_timers t
+          WHERE t.id = p.timer_id AND p.timer_id = ${timer.id} AND p.ended_at IS NULL
+        `;
+      });
+
       const start = Effect.fn("TimerService.start")(function* (input: StartTimerInput) {
         yield* requireDowntime(input.kind, input.downtimeReasonCode);
         const operatorCode = yield* resolveOperator(input.operatorCode);
@@ -207,17 +268,18 @@ export class TimerService extends Context.Service<
           // Several timers run on a machine only while every one is on a multi-op step.
           const running = yield* floor.runningOn(input.machineCode);
           const same = running.find((t) => t.operationId === input.operationId);
+          const state = (t: ProductionTimer) => (t.pausedAt === null ? "running" : "paused");
           if (same) {
             return yield* timerState(
               same.id,
-              `a timer is already running on job ${same.woNo} (${same.operatorName})`,
+              `a timer is already ${state(same)} on job ${same.woNo} (${same.operatorName})`,
             );
           }
           const blocking = running.find((t) => !t.multiOp || !step!.multiOp);
           if (blocking) {
             return yield* timerState(
               blocking.id,
-              `a timer is already running on ${input.machineCode} for job ${blocking.woNo} (${blocking.operatorName})${
+              `a timer is already ${state(blocking)} on ${input.machineCode} for job ${blocking.woNo} (${blocking.operatorName})${
                 blocking.multiOp && !step!.multiOp
                   ? `; only multi-op steps are timed beside it`
                   : ""
@@ -315,26 +377,35 @@ export class TimerService extends Context.Service<
               });
             }
           }
-          // A tablet a few seconds ahead of the server has not stopped in the future.
-          const stoppedAt =
-            input.stoppedAt === undefined || input.stoppedAt > timer.now
-              ? timer.now
-              : input.stoppedAt;
-          if (stoppedAt < timer.startedAt) {
-            return yield* new ValidationFailed({ message: "the timer stopped before it started" });
-          }
-
-          const hours = hoursBetween(timer.startedAt, stoppedAt);
+          const stoppedAt = yield* stopTime(timer, input.stoppedAt);
           const goodQty = input.goodQty ?? 0;
           // Stopped first: completing the job below must not find this timer still running.
-          yield* sql`
-            UPDATE production_timers
-            SET stopped_at = greatest(${stoppedAt}, started_at), stopped_by = ${yield* actorId},
-                stop_key = ${input.idempotencyKey ?? null}
-            WHERE id = ${timer.id}
-          `;
+          yield* close(timer, stoppedAt, { held: false, key: input.idempotencyKey });
+          // Its own time, and what timers stopped for now left on the operation.
+          const times = yield* sql`
+            SELECT t.id, t.kind, ${sql.literal(netSecondsOf("t"))} AS seconds
+            FROM production_timers t
+            WHERE t.id = ${timer.id}
+               OR (t.job_operation_id = ${timer.operationId} AND t.held AND t.booking_id IS NULL)
+            ORDER BY t.id
+            FOR UPDATE OF t
+          `.pipe(Effect.flatMap(decodeTimes), Effect.orDie);
+          const seconds: Record<TimerKind, number> = { setup: 0, run: 0, down: 0 };
+          for (const t of times) seconds[t.kind] += t.seconds;
+          const hours: Record<TimerKind, number> = {
+            setup: hoursOf(seconds.setup),
+            run: hoursOf(seconds.run),
+            down: hoursOf(seconds.down),
+          };
+          const hoursFor = (kind: TimerKind, key: string) =>
+            timer.kind === kind || hours[kind] > 0 ? { [key]: hours[kind] } : {};
           const nothing =
-            hours <= 0 && goodQty <= 0 && scrapQty <= 0 && input.completeOperation !== true;
+            hours.setup <= 0 &&
+            hours.run <= 0 &&
+            hours.down <= 0 &&
+            goodQty <= 0 &&
+            scrapQty <= 0 &&
+            input.completeOperation !== true;
           const booking = nothing
             ? null
             : yield* bookings.book({
@@ -347,10 +418,10 @@ export class TimerService extends Context.Service<
                 ...(input.wasteReasonCode !== undefined
                   ? { wasteReasonCode: input.wasteReasonCode }
                   : {}),
-                ...(timer.kind === "setup" ? { setupHours: hours } : {}),
-                ...(timer.kind === "run" ? { runHours: hours } : {}),
-                ...(timer.kind === "down" ? { downHours: hours } : {}),
-                ...(timer.kind === "down" && hours > 0 && timer.downtimeReasonCode !== null
+                ...hoursFor("setup", "setupHours"),
+                ...hoursFor("run", "runHours"),
+                ...hoursFor("down", "downHours"),
+                ...(timer.kind === "down" && hours.down > 0 && timer.downtimeReasonCode !== null
                   ? { downtimeReasonCode: timer.downtimeReasonCode }
                   : {}),
                 // Carrying on keeps the operation open even if its quantity is made.
@@ -363,7 +434,8 @@ export class TimerService extends Context.Service<
               });
           if (booking !== null) {
             yield* sql`
-              UPDATE production_timers SET booking_id = ${booking.id} WHERE id = ${timer.id}
+              UPDATE production_timers SET booking_id = ${booking.id}
+              WHERE id IN ${sql.in(times.map((t) => t.id))}
             `;
           }
           if (!input.next) return { booking, nextId: null };
@@ -398,6 +470,18 @@ export class TimerService extends Context.Service<
           if (input.startedAt !== undefined && input.startedAt > timer.now) {
             return yield* new ValidationFailed({ message: "a timer cannot start in the future" });
           }
+          if (
+            input.startedAt !== undefined &&
+            timer.firstPausedAt !== null &&
+            input.startedAt > timer.firstPausedAt
+          ) {
+            return yield* new ValidationFailed({
+              message: "the timer was paused before then, so it started earlier",
+            });
+          }
+          if (kind === "down" && timer.pausedAt !== null) {
+            return yield* timerState(timer.id, "resume the timer before making it downtime");
+          }
           const reason =
             kind !== "down"
               ? null
@@ -418,16 +502,76 @@ export class TimerService extends Context.Service<
       const discard = Effect.fn("TimerService.discard")(function* (id: number) {
         yield* Effect.gen(function* () {
           const timer = yield* lockRunning(id);
+          yield* close(timer, timer.now, { held: false, key: undefined });
+          yield* sql`UPDATE production_timers SET discarded = true WHERE id = ${timer.id}`;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(id));
+      });
+
+      const pause = Effect.fn("TimerService.pause")(function* (input: PauseTimerInput) {
+        yield* Effect.gen(function* () {
+          const timer = yield* lockRunning(input.timerId);
+          if (timer.kind === "down") {
+            return yield* timerState(
+              timer.id,
+              "downtime counts for as long as the machine is down; stop it instead",
+            );
+          }
+          if (timer.pausedAt !== null) {
+            return yield* timerState(timer.id, "the timer is already paused");
+          }
           yield* sql`
-            UPDATE production_timers
-            SET stopped_at = greatest(${timer.now}, started_at), stopped_by = ${yield* actorId}, discarded = true
-            WHERE id = ${timer.id}
+            INSERT INTO production_timer_pauses ${sql.insert({
+              timer_id: timer.id,
+              started_at: timer.now < timer.startedAt ? timer.startedAt : timer.now,
+              reason: input.reason ?? null,
+              paused_by: yield* actorId,
+            })}
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(input.timerId));
+      });
+
+      const resume = Effect.fn("TimerService.resume")(function* (id: number) {
+        yield* Effect.gen(function* () {
+          const timer = yield* lockRunning(id);
+          if (timer.pausedAt === null) return yield* timerState(id, "the timer is not paused");
+          yield* sql`
+            UPDATE production_timer_pauses
+            SET ended_at = greatest(${timer.now}, started_at), resumed_by = ${yield* actorId}
+            WHERE timer_id = ${id} AND ended_at IS NULL
           `;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(floor.timer(id));
       });
 
-      return TimerService.of({ start, stop, update, discard });
+      const hold = Effect.fn("TimerService.hold")(function* (input: HoldTimerInput) {
+        yield* Effect.gen(function* () {
+          const timer = yield* lockTimer(input.timerId);
+          if (timer.stoppedAt !== null) {
+            // A retry of the same press is told it worked.
+            if (
+              timer.held &&
+              input.idempotencyKey !== undefined &&
+              timer.stopKey === input.idempotencyKey
+            ) {
+              return;
+            }
+            return yield* timerState(timer.id, "the timer has already been stopped");
+          }
+          if (timer.kind === "down") {
+            return yield* timerState(
+              timer.id,
+              "downtime is stopped and booked, not kept for later",
+            );
+          }
+          const stoppedAt = yield* stopTime(timer, input.stoppedAt);
+          yield* close(timer, stoppedAt, { held: true, key: input.idempotencyKey });
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* Effect.orDie(floor.timer(input.timerId));
+      });
+
+      return TimerService.of({ start, stop, update, discard, pause, resume, hold });
     }),
   );
 }

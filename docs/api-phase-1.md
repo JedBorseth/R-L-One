@@ -375,8 +375,10 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 | `floorMachine` | One machine's tablet: the timers running on it (several only for multi-op steps) and its operations planned for today or earlier and still to do, in the planning board's run order. |
 | `floorJob` | A job by its number (scanned from the job sheet) on that machine, planned or not. |
 | `startTimer` | Start setup, run or downtime (with an optional reason) on a job operation. One timer per machine; refused when the job could not be booked (board not issued, closed, with a supplier) and for kits and hand work, which are booked by crew. |
-| `stopTimer` | Stop it and book its hours; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |
-| `runningTimers` | Every timer running now, for the job and planning screens. |
+| `stopTimer` | Stop it and book its hours, less any pauses and with the time held on the operation by timers stopped for now; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |
+| `runningTimers` | Every timer on a machine now, paused ones included, for the job and planning screens. |
+| `pauseTimer`, `resumeTimer` | Pause a setup or run timer (with an optional reason: break, lunch, another job, waiting, other) and carry on. Paused time is not booked; a paused timer still holds the machine. |
+| `holdTimer` | Stop for now: a setup or run timer stops without a booking and frees the machine; its time, less pauses, is booked with the next timer stopped on the same operation. |
 | `updateTimer`, `discardTimer` | The office puts a running timer right (start, operator, what it times, reason) or throws it away without booking. |
 | `floorOperator`, `linkMyOperator` | The operator code the signed-in account is linked to, and linking it the first time. |
 | `listOperatorAccounts`, `setOperatorAccount` | The office's list of operators and the Microsoft 365 account each signs in with. |

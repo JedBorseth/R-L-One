@@ -1,4 +1,4 @@
-import type { ProductionTimer, TimerKind } from "@rl-one/domain";
+import type { PauseReason, ProductionTimer, TimerKind } from "@rl-one/domain";
 import type { Tone } from "@/components/app/page";
 
 export const kindLabel: Record<TimerKind, string> = {
@@ -32,3 +32,15 @@ export const timerLabel = (timer: Pick<ProductionTimer, "kind" | "downtimeReason
   timer.kind === "down" && timer.downtimeReason
     ? `${kindLabel.down}: ${timer.downtimeReason}`
     : kindLabel[timer.kind];
+
+export const pauseReasonLabel: Record<PauseReason, string> = {
+  break: "Break",
+  lunch: "Lunch",
+  other_job: "Another job",
+  waiting: "Waiting",
+  other: "Other",
+};
+
+/** "Paused: Lunch" */
+export const pauseLabel = (timer: Pick<ProductionTimer, "pauseReason">) =>
+  timer.pauseReason ? `Paused: ${pauseReasonLabel[timer.pauseReason]}` : "Paused";

@@ -1097,6 +1097,19 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   with a button for all that is left, and a run ends as "Finished here" or "More to run".
 - The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
   booked to one.
+- A setup or run timer can be paused, with an optional reason (break, lunch, another job,
+  waiting, other), and resumed. Paused time is not booked: a timer books its time from start to
+  stop less its pauses, by the database's clock. A paused timer still holds its machine, under
+  the same rules as a running one, and the tablet and the office show it as paused with how long
+  it has been. Stopping a paused timer ends the pause at the stop. Its start can be corrected
+  only to before its first pause. Downtime is not paused: the machine is down for as long as
+  it is.
+- "Stop for now" stops a setup or run timer without booking anything and frees the machine, so
+  the operator can go and do something else, on this machine or another. Its time (less pauses)
+  is kept against the operation and booked with the next timer stopped on that operation, as
+  that booking's setup or run hours; the tablet shows it on the job until then. No quantity is
+  booked for it. "Started by mistake?" (and the office's Discard) still throws a timer's time
+  away, after asking.
 - A timer cannot start on a job that could not be booked: board not issued, job or operation
   closed, a step or whole item a supplier does, a kit or hand work (booked by crew on the
   job's page, not timed), or an operation whose code says its time is entered by hand (WIPm003;

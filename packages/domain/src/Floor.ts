@@ -28,6 +28,10 @@ import { ProductionBooking, WorksOrderStatus } from "./Production.ts";
  * quantities. Every booking rule applies (docs/orderline-departures.md, "Booking rules" and
  * "Shop-floor timers").
  *
+ * A setup or run timer can be paused (a break, lunch) and resumed: paused time is not booked.
+ * It can also be stopped for now without a booking, which frees the machine and keeps its time
+ * for the operation: the next timer stopped on the operation books it with its own.
+ *
  * The operator on a timer is the signed-in account's: each Microsoft 365 account can be
  * linked to one `operator` code, by the office or by the operator the first time. An
  * account with no link says who is running the machine each time.
@@ -38,7 +42,11 @@ const FloorMachineCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z
 export const TimerKind = Schema.Literals(["setup", "run", "down"]);
 export type TimerKind = typeof TimerKind.Type;
 
-/** A timer on a machine: running while `stoppedAt` is null. */
+/** Why a timer was paused. Optional. */
+export const PauseReason = Schema.Literals(["break", "lunch", "other_job", "waiting", "other"]);
+export type PauseReason = typeof PauseReason.Type;
+
+/** A timer on a machine: on it while `stoppedAt` is null, and paused while `pausedAt` is set. */
 export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTimer")({
   id: RowId,
   machineCode: Schema.String,
@@ -59,10 +67,18 @@ export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTi
   startedAt: Schema.Date,
   stoppedAt: Schema.NullOr(Schema.Date),
   /**
-   * Seconds on the clock when this was read, by the server's time. Screens count on from it,
-   * so a tablet whose own clock is wrong still shows the right time.
+   * Seconds on the clock when this was read, by the server's time, less any time paused: what
+   * stopping it would book. Screens count on from it while it is not paused, so a tablet whose
+   * own clock is wrong still shows the right time.
    */
   elapsedSeconds: Schema.Number,
+  /** Seconds it has been paused in all, the pause going on included, when this was read. */
+  pausedSeconds: Schema.Number,
+  /** When the pause going on began; null when it is not paused. */
+  pausedAt: Schema.NullOr(Schema.Date),
+  pauseReason: Schema.NullOr(PauseReason),
+  /** Stopped for now: its time waits to be booked with the operation's next timer. */
+  held: Schema.Boolean,
   /** The booking it became when it stopped; null if it was discarded or too short to book. */
   bookingId: Schema.NullOr(RowId),
   discarded: Schema.Boolean,
@@ -116,6 +132,12 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
    * steps are timed on the machine.
    */
   multiOp: Schema.Boolean,
+  /**
+   * Setup and run time from timers stopped for now on this step, in seconds: not booked yet,
+   * it is booked with the next timer stopped on the step.
+   */
+  heldSetupSeconds: Schema.Number,
+  heldRunSeconds: Schema.Number,
   /** The job's board, its stock and where it is; null when its spec names no board. */
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}
@@ -206,6 +228,21 @@ export const StopTimerInput = Schema.Struct({
 });
 export type StopTimerInput = typeof StopTimerInput.Type;
 
+export const PauseTimerInput = Schema.Struct({
+  timerId: RowId,
+  reason: Schema.optionalKey(PauseReason),
+});
+export type PauseTimerInput = typeof PauseTimerInput.Type;
+
+export const HoldTimerInput = Schema.Struct({
+  timerId: RowId,
+  /** When it really stopped, if earlier than now. */
+  stoppedAt: Schema.optionalKey(Schema.Date),
+  /** A retried request with the same key returns what the first one did. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type HoldTimerInput = typeof HoldTimerInput.Type;
+
 /** Put a running timer right; omitted fields keep their value. */
 export const UpdateTimerInput = Schema.Struct({
   timerId: RowId,
@@ -247,7 +284,7 @@ export class FloorRpcs extends RpcGroup.make(
     success: FloorJob,
     error: Schema.Union([NotFound, InvalidState]),
   }),
-  /** Every timer running now, for the office screens. */
+  /** Every timer on a machine now, paused ones included, for the office screens. */
   Rpc.make("runningTimers", { success: Schema.Array(ProductionTimer) }),
   /** Refused when the machine has a timer running or the job could not be booked. */
   Rpc.make("startTimer", {
@@ -255,7 +292,10 @@ export class FloorRpcs extends RpcGroup.make(
     success: ProductionTimer,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
-  /** Stop a timer and book it. When the booking is refused the timer keeps running. */
+  /**
+   * Stop a timer and book it, with any time held on its operation. Stopping a paused timer
+   * ends its pause there. When the booking is refused the timer keeps running.
+   */
   Rpc.make("stopTimer", {
     payload: StopTimerInput,
     success: StoppedTimer,
@@ -266,7 +306,27 @@ export class FloorRpcs extends RpcGroup.make(
     success: ProductionTimer,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
-  /** Stop a timer without booking anything. */
+  /** Pause a setup or run timer: the clock stops counting until it is resumed. */
+  Rpc.make("pauseTimer", {
+    payload: PauseTimerInput,
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("resumeTimer", {
+    payload: { timerId: RowId },
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Stop a setup or run timer for now: nothing is booked, the machine is free, and its time
+   * (less pauses) is booked with the next timer stopped on the same operation.
+   */
+  Rpc.make("holdTimer", {
+    payload: HoldTimerInput,
+    success: ProductionTimer,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Stop a timer and throw its time away: nothing is booked. */
   Rpc.make("discardTimer", {
     payload: { timerId: RowId },
     success: ProductionTimer,

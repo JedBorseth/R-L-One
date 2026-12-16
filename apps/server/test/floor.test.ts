@@ -609,4 +609,158 @@ layer(
       expect((yield* floor.floorOperator()).operatorCode).toBe(other);
     }),
   );
+
+  it.effect("pauses and resumes a timer, and books its time less every pause", () =>
+    Effect.gen(function* () {
+      const { sql, floor, woNo, m1, m2, op, operatorCode, reload, backdate } = yield* newJob();
+      const other = yield* newJob({ machines: [m1, m2] });
+      const setup = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "setup",
+        operatorCode,
+      });
+      yield* backdate(setup.id, 60);
+      /** Puts the timer's pauses at these minutes ago; null for the one still open. */
+      const pausesAt = (spans: ReadonlyArray<readonly [number, number | null]>) =>
+        Effect.gen(function* () {
+          const rows = yield* sql<{ id: number }>`
+            SELECT id FROM production_timer_pauses WHERE timer_id = ${setup.id} ORDER BY id
+          `;
+          for (const [i, [from, to]] of spans.entries()) {
+            yield* sql`
+              UPDATE production_timer_pauses
+              SET started_at = now() - make_interval(mins => ${from}),
+                  ended_at = ${to === null ? null : sql`now() - make_interval(mins => ${to})`}
+              WHERE id = ${rows[i]!.id}
+            `;
+          }
+        }).pipe(Effect.orDie);
+
+      const paused = yield* floor.pauseTimer({ timerId: setup.id, reason: "break" });
+      expect(paused).toMatchObject({ pauseReason: "break", stoppedAt: null, held: false });
+      expect(paused.pausedAt).not.toBeNull();
+      const twice = yield* floor.pauseTimer({ timerId: setup.id }).pipe(Effect.flip);
+      expect(twice).toMatchObject({ _tag: "InvalidState", message: "the timer is already paused" });
+
+      // A paused timer is still on the machine: the office sees it, and it holds the machine.
+      const running = yield* floor.runningTimers();
+      expect(running.find((t) => t.id === setup.id)?.pausedAt).not.toBeNull();
+      const blocked = yield* floor
+        .startTimer({ machineCode: m1, operationId: other.op(m1), kind: "run", operatorCode })
+        .pipe(Effect.flip);
+      expect(blocked).toHaveProperty(
+        "message",
+        expect.stringContaining(`a timer is already paused on ${m1} for job ${woNo}`),
+      );
+
+      // A ten-minute break, from 50 to 40 minutes ago.
+      yield* pausesAt([[50, null]]);
+      const back = yield* floor.resumeTimer({ timerId: setup.id });
+      expect(back.pausedAt).toBeNull();
+      yield* pausesAt([[50, 40]]);
+      const notPaused = yield* floor.resumeTimer({ timerId: setup.id }).pipe(Effect.flip);
+      expect(notPaused).toMatchObject({ message: "the timer is not paused" });
+      const seen = (yield* floor.floorMachine({ machineCode: m1 })).timer!;
+      expect(seen.elapsedSeconds).toBeGreaterThan(50 * 60 - 5);
+      expect(seen.elapsedSeconds).toBeLessThan(50 * 60 + 5);
+      expect(seen.pausedSeconds).toBeCloseTo(600, -1);
+
+      // Its start cannot be moved past its first pause; earlier is fine.
+      const late = yield* floor
+        .updateTimer({ timerId: setup.id, startedAt: new Date(Date.now() - 45 * 60_000) })
+        .pipe(Effect.flip);
+      expect(late._tag).toBe("ValidationFailed");
+
+      // Paused again ten minutes ago, and stopped while paused: the pause ends at the stop.
+      yield* floor.pauseTimer({ timerId: setup.id, reason: "lunch" });
+      yield* pausesAt([
+        [50, 40],
+        [10, null],
+      ]);
+      const stopped = yield* floor.stopTimer({ timerId: setup.id });
+      // 60 minutes less two pauses of 10.
+      expect(stopped.booking).toMatchObject({ setupHours: 0.67 });
+      expect(stopped.timer).toMatchObject({ pausedAt: null });
+      const [open] = yield* sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM production_timer_pauses
+        WHERE timer_id = ${setup.id} AND ended_at IS NULL
+      `.pipe(Effect.orDie);
+      expect(open!.n).toBe(0);
+      expect((yield* reload()).operations[0]!.setupHours).toBe(0.67);
+
+      // Downtime counts for as long as the machine is down.
+      const down = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "down",
+        operatorCode,
+      });
+      const noPause = yield* floor.pauseTimer({ timerId: down.id }).pipe(Effect.flip);
+      expect(noPause._tag).toBe("InvalidState");
+      yield* floor.discardTimer({ timerId: down.id });
+    }),
+  );
+
+  it.effect("stops a timer for now and books its time with the next one on the step", () =>
+    Effect.gen(function* () {
+      const { sql, floor, woNo, m1, op, operatorCode, reload, backdate } = yield* newJob();
+      const start = (kind: "setup" | "run") =>
+        floor.startTimer({ machineCode: m1, operationId: op(m1), kind, operatorCode });
+      const run = yield* start("run");
+      yield* backdate(run.id, 30);
+      // Five minutes of it was a break.
+      yield* floor.pauseTimer({ timerId: run.id, reason: "other_job" });
+      yield* sql`
+        UPDATE production_timer_pauses SET started_at = now() - interval '5 minutes'
+        WHERE timer_id = ${run.id}
+      `.pipe(Effect.orDie);
+      const held = yield* floor.holdTimer({ timerId: run.id, idempotencyKey: "zz-hold" });
+      expect(held).toMatchObject({ held: true, bookingId: null, discarded: false });
+      expect(held.stoppedAt).not.toBeNull();
+      expect(held.elapsedSeconds).toBeCloseTo(25 * 60, -1);
+      // A retried press is told it worked; another is refused.
+      expect((yield* floor.holdTimer({ timerId: run.id, idempotencyKey: "zz-hold" })).id).toBe(
+        run.id,
+      );
+      const again = yield* floor.holdTimer({ timerId: run.id }).pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      // Nothing is booked, the machine is free, and the step shows the time kept for it.
+      expect((yield* reload()).bookings).toHaveLength(0);
+      const machine = yield* floor.floorMachine({ machineCode: m1 });
+      expect(machine.timer).toBeNull();
+      const job = yield* floor.floorJob({ machineCode: m1, woNo });
+      expect(job.heldRunSeconds).toBeCloseTo(25 * 60, -1);
+      expect(job.heldSetupSeconds).toBe(0);
+
+      // Setup held too, then the run again: stopping it books all of it, once.
+      const setup = yield* start("setup");
+      yield* backdate(setup.id, 12);
+      yield* floor.holdTimer({ timerId: setup.id });
+      const next = yield* start("run");
+      yield* backdate(next.id, 15);
+      const stopped = yield* floor.stopTimer({ timerId: next.id, goodQty: 100 });
+      expect(stopped.booking).toMatchObject({ goodQty: 100, runHours: 0.67, setupHours: 0.2 });
+      const timers = yield* sql<{ id: number; bookingId: number | null }>`
+        SELECT id, booking_id AS "bookingId" FROM production_timers
+        WHERE id IN (${run.id}, ${setup.id}, ${next.id})
+      `.pipe(Effect.orDie);
+      expect(new Set(timers.map((t) => t.bookingId))).toEqual(new Set([stopped.booking!.id]));
+      const after = yield* floor.floorJob({ machineCode: m1, woNo });
+      expect(after).toMatchObject({ heldRunSeconds: 0, heldSetupSeconds: 0 });
+      expect((yield* reload()).bookings).toHaveLength(1);
+
+      // Downtime is booked, not kept.
+      const down = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "down",
+        operatorCode,
+      });
+      const noHold = yield* floor.holdTimer({ timerId: down.id }).pipe(Effect.flip);
+      expect(noHold._tag).toBe("InvalidState");
+      yield* floor.discardTimer({ timerId: down.id });
+    }),
+  );
 });

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { FloorJob, ProductionTimer } from "@rl-one/domain";
+import { type FloorJob, PauseReason, type ProductionTimer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { PackagePlusIcon } from "lucide-react";
+import { CirclePauseIcon, PackagePlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -9,6 +9,7 @@ import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { downtimeReasonsAtom, jobSheetQuery, wasteReasonsAtom } from "@/rpc/production";
 import { countDoubt } from "./count-check";
+import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
 import { Alert, bigButton, ChoiceButtons, digits, FloorDialog, Keypad, NumberField } from "./touch";
 
@@ -455,6 +456,75 @@ function DowntimeFromRun({
           ? `Booking ${formatInteger(q.goodQty)} good, ${formatInteger(q.scrapQty)} scrap`
           : "Add the count so far first"}
       </Button>
+    </FloorDialog>
+  );
+}
+
+/**
+ * Pausing: a reason (optional) pauses the clock, which waits on the machine to be resumed.
+ * Stop for now instead frees the machine and keeps the time for the job, unbooked.
+ */
+export function PauseDialog({
+  timer,
+  busy,
+  error,
+  onClose,
+  onPause,
+  onHold,
+}: {
+  readonly timer: ProductionTimer;
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly onClose: () => void;
+  readonly onPause: (reason: PauseReason | null) => void;
+  readonly onHold: () => void;
+}) {
+  return (
+    <FloorDialog
+      title="Pause the clock?"
+      description="Paused time is not booked. Press Resume when you are back."
+      onClose={onClose}
+    >
+      {error && <Alert>{error}</Alert>}
+      <div className="grid grid-cols-2 gap-3">
+        {PauseReason.literals.map((reason) => (
+          <Button
+            key={reason}
+            type="button"
+            variant="outline"
+            disabled={busy}
+            className={cn(bigButton, "h-auto min-h-20 py-3 text-xl whitespace-normal")}
+            onClick={() => onPause(reason)}
+          >
+            {pauseReasonLabel[reason]}
+          </Button>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          className={cn(bigButton, "text-muted-foreground min-h-20 text-xl")}
+          onClick={() => onPause(null)}
+        >
+          No reason
+        </Button>
+      </div>
+      <div className="space-y-2 border-t pt-4">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          className={cn(bigButton, "w-full")}
+          onClick={onHold}
+        >
+          <CirclePauseIcon />
+          Stop for now
+        </Button>
+        <p className="text-muted-foreground text-base">
+          Frees the machine for other work. The {kindLabel[timer.kind].toLowerCase()} time so far is
+          kept for job {timer.woNo}, not booked, and is booked with its next timer.
+        </p>
+      </div>
     </FloorDialog>
   );
 }

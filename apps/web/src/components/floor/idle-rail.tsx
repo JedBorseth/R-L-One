@@ -71,6 +71,12 @@ export function IdleRail({
           <p className="text-muted-foreground text-lg">
             Job <span className="font-mono">{job.woNo}</span>
           </p>
+          {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
+            <p className="mt-2 text-lg font-medium">
+              {minutesText((job.heldSetupSeconds + job.heldRunSeconds) / 60)} stopped for now
+              earlier; it is booked with the next timer.
+            </p>
+          )}
         </div>
         <BookedHours job={job} />
       </section>

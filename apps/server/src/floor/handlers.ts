@@ -29,6 +29,9 @@ export const FloorHandlers = FloorRpcs.toLayer(
       stopTimer: (input) => timers.stop(input),
       updateTimer: (input) => timers.update(input),
       discardTimer: ({ timerId }) => timers.discard(timerId),
+      pauseTimer: (input) => timers.pause(input),
+      resumeTimer: ({ timerId }) => timers.resume(timerId),
+      holdTimer: (input) => timers.hold(input),
     };
   }),
 ).pipe(Layer.provide(FloorLive));
