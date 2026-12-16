@@ -1,11 +1,13 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import type {
-  DespatchSummary,
-  InvoiceStatus,
-  InvoiceSummary,
-  SalesOrder,
-  SalesOrderLine,
-  SalesOrderLineAmendment,
+import {
+  CUSTOMER_RETURN_DISPOSITION_LABELS,
+  CUSTOMER_RETURN_REASON_LABELS,
+  type DespatchSummary,
+  type InvoiceStatus,
+  type InvoiceSummary,
+  type SalesOrder,
+  type SalesOrderLine,
+  type SalesOrderLineAmendment,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -37,8 +39,10 @@ import { RecordFiles } from "@/components/app/record-files";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ReturnCredit } from "@/components/despatch/customer-returns";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
+import { CustomerReturnLink } from "@/components/links";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
@@ -72,11 +76,13 @@ import {
   formatDue,
   formatInteger,
   formatMoney,
+  formatNumber,
   price as formatPriceText,
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
+import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 
@@ -980,8 +986,62 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
           )
           .render()}
       </Panel>
+      <OrderReturnsPanel orderNo={order.orderNo} />
       {invoices && <InvoicesPanel order={order} />}
     </>
+  );
+}
+
+/** Goods the customer sent back on this order's despatches; nothing when there are none. */
+function OrderReturnsPanel({ orderNo }: { readonly orderNo: number }) {
+  const { canCall } = useAccess();
+  const result = useAtomValue(
+    queryIf(canCall("listCustomerReturns"), () => customerReturnsAtom({ orderNo })),
+  );
+  const returns = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
+  if (returns.length === 0) return null;
+  return (
+    <Panel
+      title="Returns"
+      description="Goods the customer sent back on this order"
+      action={
+        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+          <Link to="/returns">All returns</Link>
+        </Button>
+      }
+    >
+      <ul className="divide-border/70 -my-2 divide-y">
+        {returns.map((r) => {
+          const own = r.lines.filter((l) => l.orderNo === orderNo);
+          return (
+            <li key={r.returnNo} className="flex items-center gap-4 py-2.5 text-sm">
+              <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+                <Undo2Icon className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2">
+                  <CustomerReturnLink returnNo={r.returnNo}>Return {r.returnNo}</CustomerReturnLink>
+                  <span className="text-muted-foreground text-xs">
+                    {formatDate(r.returnedOn)} · BOL {r.despatchNo} ·{" "}
+                    {CUSTOMER_RETURN_REASON_LABELS[r.reason]}
+                  </span>
+                </div>
+                <div className="text-muted-foreground text-xs">
+                  {own
+                    .map(
+                      (l) =>
+                        `${l.lineNo}: ${formatNumber(l.quantity)} ${CUSTOMER_RETURN_DISPOSITION_LABELS[l.disposition].toLowerCase()}`,
+                    )
+                    .join(" · ")}
+                  {r.reopenLines ? " · to ship again" : ""}
+                </div>
+              </div>
+              <ReturnCredit ret={r} />
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }
 

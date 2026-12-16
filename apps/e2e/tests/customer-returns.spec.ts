@@ -1,0 +1,139 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * Customer returns (docs/quote-to-invoice-gaps.md 5.10): goods sent back against a BOL go
+ * back into stock or are scrapped, can reopen the order line, and are credited from the
+ * return. Every record is a made-up ZZ one.
+ */
+
+interface Despatchable {
+  readonly salesOrderLineId: number;
+  readonly outstanding: number;
+}
+
+const despatchable = (request: APIRequestContext, customerCode: string) =>
+  rpc<ReadonlyArray<Despatchable>>(request, "listDespatchableLines", {
+    customerCode,
+    includeWithoutStock: true,
+  });
+
+/** A job's stock booked and 600 of its 1000 shipped, the invoice issued. */
+async function shipped(request: APIRequestContext) {
+  const job = await newJob(request);
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(request, job.code);
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const despatch = await rpc<{ despatchNo: number; invoiceNo: number }>(request, "createDespatch", {
+    customerCode: job.code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 600 }],
+  });
+  await rpc(request, "issueInvoices", { invoiceNos: [despatch.invoiceNo] });
+  return { ...job, despatchNo: despatch.despatchNo, invoiceNo: despatch.invoiceNo };
+}
+
+test("records a return on a BOL, restocks it, reopens the line and credits it", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo, despatchNo, invoiceNo } = await shipped(request);
+  expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
+  await expect(dialog).toContainText("600");
+  // Nothing entered: refused.
+  await dialog.getByRole("button", { name: "Record return" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter how many came back");
+  await dialog.getByRole("spinbutton").first().fill("100");
+  await dialog.getByRole("button", { name: "Record return" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Pick why");
+  await dialog.getByRole("combobox", { name: "Reason" }).click();
+  await page.getByRole("option", { name: "Damaged" }).click();
+  await dialog.getByLabel("Notes").fill("ZZ crushed on the truck");
+  await dialog.getByLabel("Ship them again").check();
+  await dialog.getByRole("button", { name: "Record return" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The return's page: restocked on a new pallet, the line reopened.
+  await expect(page).toHaveURL(/\/returns\/\d+$/);
+  const returnNo = Number(page.url().split("/").pop());
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`Return ${returnNo}`);
+  await expect(page.getByText("ZZ crushed on the truck")).toBeVisible();
+  await expect(page.getByText("Yes: the order lines reopened")).toBeVisible();
+  const lines = page.getByRole("table");
+  await expect(lines).toContainText("Back to stock");
+  await expect(lines).toContainText(/#\d+/);
+  expect((await despatchable(request, code))[0]?.outstanding).toBe(500);
+
+  // Credited from the return, against the BOL's invoice.
+  await page.getByRole("button", { name: "Credit the return" }).click();
+  const credit = page.getByRole("dialog", { name: `Credit return ${returnNo}` });
+  await expect(credit).toContainText(`invoice ${invoiceNo}`);
+  await credit.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(credit).toBeHidden();
+  await expect(page.getByRole("button", { name: "Credit the return" })).toHaveCount(0);
+  const found = await rpc<{ creditNoteNo: number | null }>(request, "getCustomerReturn", {
+    returnNo,
+  });
+  expect(found.creditNoteNo).not.toBeNull();
+  await expect(page.getByRole("link", { name: String(found.creditNoteNo) })).toBeVisible();
+
+  // Shown on the BOL, the order and the credit note.
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(page.getByRole("heading", { name: "Returns", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible();
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByRole("link", { name: `Return ${returnNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.goto(`/invoices/${found.creditNoteNo}`);
+  await expect(page.getByRole("heading", { name: "Returns it credits" })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // The returns list, and the returns note with a label for the pallet.
+  await page.goto(`/returns?customer=${code}`);
+  await expect(page.getByRole("link", { name: String(returnNo), exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await stubPrint(page);
+  await page.goto(`/returns/${returnNo}/print`);
+  await expect(page.getByRole("article", { name: "Returns note" })).toContainText("Damaged");
+  await expect(page.getByRole("article", { name: "Pallet label 1" })).toContainText(
+    "Returned goods",
+  );
+});
+
+test("scraps returned goods without putting them in stock", async ({ page, request }) => {
+  const { code, despatchNo } = await shipped(request);
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Record return" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Record a return on BOL ${despatchNo}` });
+  await dialog.getByRole("spinbutton").first().fill("25");
+  await dialog
+    .getByRole("combobox", { name: /What happens to/ })
+    .first()
+    .click();
+  await page.getByRole("option", { name: "Scrapped" }).click();
+  await dialog.getByRole("combobox", { name: "Reason" }).click();
+  await page.getByRole("option", { name: "Quality fault" }).click();
+  await dialog.getByRole("button", { name: "Record return" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page).toHaveURL(/\/returns\/\d+$/);
+  await expect(page.getByText("Nothing restocked")).toBeVisible();
+  await expect(page.getByRole("table")).toContainText("Scrapped");
+  // The line was not reopened: 400 still to ship.
+  expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+});

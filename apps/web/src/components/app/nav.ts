@@ -417,6 +417,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["bill of lading"],
       },
       {
+        title: "Customer returns",
+        to: "/returns",
+        requires: "despatch.view",
+        icon: Undo2Icon,
+        keywords: ["returned goods", "restock", "scrap", "rma", "credit"],
+      },
+      {
         title: "Delivery requirements",
         to: "/despatch/requirements",
         requires: "despatch.view",

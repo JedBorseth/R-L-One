@@ -680,6 +680,28 @@ Why: one despatch screen for everything that ships, and drop-ship without receiv
 never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
 or completed on the PO, as before.
 
+## Customer returns are recorded against the despatch
+
+**OrderlineBOX** has no customer return. A credit note (PCKt013) has a "Return Goods" tick
+that puts the credited quantity back to a bin; nothing records why the goods came back,
+whether they were thrown away, or that the order still owes them (docs/functional,
+"Create Manual Credit").
+
+**RL One** records a return on the BOL the goods went out on (`recordCustomerReturn`): which
+lines and how many, a reason from a list with notes, and for each line whether it goes back
+into stock or is scrapped. Restocked goods come back on a new pallet per line, free of any
+job, at what the despatched pallets cost (a drop-shipped line at its invoice line's cost),
+with a label printed with the returns note. Scrapped goods add no stock and are recorded as a
+loss at that cost. The return can reopen the order lines, taking what came back off their
+despatched quantity so it ships again. It is credited by a credit note raised from it (the
+returned lines at the invoiced price, against the BOL's issued invoice) or by linking one
+raised by hand. A BOL with a return can no longer be cancelled.
+
+Why: the stock, the order and the money each need to know what came back
+(docs/quote-to-invoice-gaps.md 5.10). The credit note's own "Goods are coming back" tick stays
+for credits with no BOL, such as manual invoices; a credit note that ticked it cannot be linked
+to a return, so goods are never restocked twice.
+
 ## Dies and plates are a register of their own
 
 **OrderlineBOX** keeps a forme (cutting die) and a stereo (printing plate) as part of a spec's

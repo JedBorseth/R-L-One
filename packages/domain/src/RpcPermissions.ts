@@ -427,6 +427,12 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
+  // Customer returns: despatch records what came back; crediting it is a credit note.
+  recordCustomerReturn: "despatch.edit",
+  listCustomerReturns: "despatch.view",
+  getCustomerReturn: "despatch.view",
+  creditCustomerReturn: "invoices.credit",
+  linkCustomerReturnCredit: "invoices.credit",
   // Freight (docs/transport.md): the shipper sees and changes the freight line before the
   // invoice is issued; amounts are blanked without `prices.view`.
   setDespatchFreight: "despatch.edit",

@@ -9,6 +9,7 @@ export * from "./Common.ts";
 export * from "./Company.ts";
 export * from "./Csv.ts";
 export * from "./Customer.ts";
+export * from "./CustomerReturn.ts";
 export * from "./DeliverToPricing.ts";
 export * from "./Delivery.ts";
 export * from "./DeliverySchedule.ts";

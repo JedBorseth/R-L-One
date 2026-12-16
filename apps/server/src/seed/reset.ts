@@ -72,6 +72,9 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`DELETE FROM price_increases WHERE book_code IN ${sql.in(seedPriceBookCodes)}`;
     yield* sql`DELETE FROM board_price_books WHERE code IN ${sql.in(seedPriceBookCodes)}`;
 
+    // Customer returns made on the seeded despatches by hand since (their lines go with them).
+    yield* sql`DELETE FROM customer_returns WHERE customer_code IN ${c}`;
+
     // Invoices and credit notes (credits point at invoice lines: one statement drops both).
     yield* sql`
       DELETE FROM invoice_lines
