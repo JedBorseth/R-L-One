@@ -146,6 +146,13 @@ const stockJob = (machines: ReadonlyArray<string>, dueOn: string) =>
     return { client, job, ops: job.operations };
   });
 
+/** Takes a job's steps back to the drawer, as a job made before auto-planning would be. */
+const unplan = (woNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${woNo}`;
+  });
+
 layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
   it.effect("resolves days from the working week, machine overrides and dated rows", () =>
     Effect.gen(function* () {
@@ -238,8 +245,11 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();
       const m2 = yield* fixtures.machine();
-      // Due Wednesday 2040-03-07 (see the suggestJob tests).
+      // Due Wednesday 2040-03-07 (see the suggestJob tests). A new job is planned on its
+      // suggestions straight away; taken back to the drawer, they are offered to accept.
       const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
+      expect(ops.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+      yield* unplan(job.woNo);
 
       // The planning buffer is company-wide, and other test files read it (order-status ETAs)
       // while this one runs: the rest runs in a transaction that is always rolled back.
@@ -311,6 +321,8 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
       const m2 = yield* fixtures.machine();
       const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
       const other = yield* stockJob([m1], "2040-03-07");
+      yield* unplan(job.woNo);
+      yield* unplan(other.job.woNo);
 
       const accepted = yield* client.acceptPlanSuggestions({
         operationIds: [ops[0]!.id, ops[1]!.id],
@@ -333,8 +345,12 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();
       const { client, job } = yield* stockJob([m1], "2020-01-07");
-      const [only] = yield* client.planSuggestions({ woNo: job.woNo });
       const today = businessDate();
+      // Made behind, it is planned from today.
+      const planned = job.operations[0]!.plannedOn!;
+      expect(planned >= today && planned <= addDays(today, 7)).toBe(true);
+      yield* unplan(job.woNo);
+      const [only] = yield* client.planSuggestions({ woNo: job.woNo });
       expect(only!.late).toBe(true);
       expect(only!.finishesAfterDue).toBe(true);
       expect(only!.latestStart < today).toBe(true);

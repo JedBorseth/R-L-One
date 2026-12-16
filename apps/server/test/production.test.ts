@@ -15,8 +15,8 @@ const day = (s: string) => s as IsoDate;
 
 /**
  * A stock works order for 1000 of a finished part routed over two fresh machines, due on
- * Thursday 2033-03-03. New jobs start unplanned; the planner puts m1 on the due date and m2
- * on Friday.
+ * Thursday 2033-03-03. New jobs are planned on their suggested days (m2 a working day before
+ * the due date, m1 the day before that); the planner moves m1 to the due date and m2 to Friday.
  */
 const stockJob = Effect.gen(function* () {
   const client = yield* RpcTest.makeClient(ProductionRpcs);
@@ -31,7 +31,7 @@ const stockJob = Effect.gen(function* () {
     dueOn: day("2033-03-03"),
     jobNotes: "Test job",
   });
-  expect(created.operations.map((o) => o.plannedOn)).toEqual([null, null]);
+  expect(created.operations.map((o) => o.plannedOn)).toEqual(["2033-03-01", "2033-03-02"]);
   const [first, second] = created.operations;
   yield* client.planOperation({ operationId: first!.id, plannedOn: day("2033-03-03") });
   yield* client.planOperation({ operationId: second!.id, plannedOn: day("2033-03-04") });

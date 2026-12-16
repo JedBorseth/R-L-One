@@ -504,6 +504,10 @@ layer(
         dueOn: day("2033-03-31"),
       });
       expect(job.operations.map((o) => o.outsideProcessCode)).toEqual(["PRINT", null]);
+      // The machine step is planned as the job is made; the outside one never is.
+      expect(job.operations[0]!.plannedOn).toBeNull();
+      expect(job.operations[1]!.plannedOn).not.toBeNull();
+      yield* t.sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${job.woNo}`;
       const po = yield* t.outwork.raiseOutworkOrder({
         operationId: job.operations[0]!.id,
         supplierCode: t.supplierCode,

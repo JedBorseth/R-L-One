@@ -316,21 +316,17 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
   });
 
-  // 5. Production: on Planning, board issued, each step booked, the boxes booked to stock.
+  // 5. Production: planned as it was made, board issued, each step booked, the boxes booked
+  // to stock.
   await test.step("production", async () => {
-    await page.goto("/planning");
-    await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
-    const drawer = page.getByRole("complementary", { name: "Planning drawer" });
-    await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
-    await expect(
-      drawer.getByRole("button", { name: `Unscheduled job ${woNo}`, exact: false }).first(),
-    ).toBeVisible({ timeout: 30_000 });
-
     await page.goto(`/production/${woNo}`);
     await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
       timeout: 30_000,
     });
     await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+    // Each step of the route went on its suggested day when the job was made.
+    await expect(page.getByText(/^Planned \w/)).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);
 
     // The board that came in for the job is offered first.
     await page.getByRole("button", { name: "Issue material" }).first().click();

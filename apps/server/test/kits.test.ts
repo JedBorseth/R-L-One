@@ -661,7 +661,8 @@ layer(TestLive)("kit RPCs", (it) => {
           partId: foam.partId,
           requiredQty: 200,
           quantity: 140,
-          requiredBy: "2033-04-01",
+          // The kit job's first step is planned the working day before it is due.
+          requiredBy: "2033-03-31",
           supplierCode,
           unitCost: 0.25,
         },
@@ -676,7 +677,7 @@ layer(TestLive)("kit RPCs", (it) => {
       const [po] = yield* purchasing.raiseKitPartPurchaseOrders({ lines: [confirm] });
       expect(po).toMatchObject({ type: "sundry", category: "bought_in", supplierCode });
       expect(po!.lines.map((l) => [l.quantity, l.price, l.worksOrderNo, l.dueOn])).toEqual([
-        [150, 0.25, kitWoNo, "2033-04-01"],
+        [150, 0.25, kitWoNo, "2033-03-31"],
       ]);
       const twice = yield* purchasing
         .raiseKitPartPurchaseOrders({ lines: [confirm] })

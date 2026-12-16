@@ -361,8 +361,11 @@ layer(
       const links = yield* RpcTest.makeClient(StatusLinkRpcs);
       const status = yield* RpcTest.makeClient(OrderStatusRpcs);
       const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+      const sql = yield* SqlClient.SqlClient;
       const { orderNo, line } = yield* orderFor();
       const { token } = yield* links.createStatusLink({ orderNo });
+      // Not planned yet: no plan holds the goods back past a call-off's date.
+      yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${line.worksOrderNo!}`;
       yield* callOffs.setCallOffs({
         lineId: line.id,
         callOffs: [

@@ -63,6 +63,7 @@ import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
+import { PlanSuggestions } from "./PlanSuggestions.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -463,6 +464,7 @@ export class WorksOrderRepo extends Context.Service<
       const references = yield* References;
       const calendar = yield* ProductionCalendar;
       const jobs = yield* JobFactory;
+      const suggestions = yield* PlanSuggestions;
       const ledger = yield* StockLedger;
 
       const operationsOf = (woNo: number) =>
@@ -796,7 +798,14 @@ export class WorksOrderRepo extends Context.Service<
             })}
             RETURNING id
           `;
-          return rows[0]!.id;
+          const id = rows[0]!.id;
+          // A step added to a job that is already planned goes on its suggested day, as a new
+          // job's steps do. A route being built step by step on an unplanned job stays
+          // unplanned until it is whole: its suggestions are then accepted together.
+          if (plannedOn === null && outside === null && ops.some((o) => o.plannedOn !== null)) {
+            yield* suggestions.plan(job.woNo, [id]);
+          }
+          return id;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(operation(id));
       });
@@ -1694,5 +1703,5 @@ export class WorksOrderRepo extends Context.Service<
         rescheduleArrears,
       });
     }),
-  );
+  ).pipe(Layer.provide(PlanSuggestions.layer));
 }

@@ -532,8 +532,11 @@ then drag jobs on the Works Order Plan board (`PCKt020`), whose Update re-saves 
 run order of every job in the factory at once. It records a crew size per machine but not who
 runs it.
 
-**RL One** creates jobs **unplanned**. They wait in the planning board's drawer, earliest due
-first, until a planner drags them onto a machine and day. Each drop saves that one operation:
+**RL One** plans a new job's operations on their **suggested days** as the job is made (see
+"Suggested plan dates"), working back from the due date rather than forward from it. An
+operation nobody has planned (unplanned by hand, or on a job that had no route when it was
+made) waits in the planning board's drawer, earliest due first, until a planner drags it onto a
+machine and day or accepts its suggestion. Each drop saves that one operation:
 its day, its place in the day's run order on that planning resource (JSP with JMP and JLP),
 and, when it lands on another machine for the same operation (ROT to PFB), its machine and
 that machine's speeds. Later operations of the job are pushed back as `planOperation` does. A
@@ -1299,19 +1302,31 @@ Migrations `20261220170000_working_week.sql`, `20261230060000_machine_limits_and
 **OrderlineBOX** plans a new job's first operation on the order's due date and each later one
 on its machine's next working day, then leaves the planner to drag it.
 
-**RL One** keeps new jobs unplanned (see "Planning board") and **suggests** a day for each
-unplanned operation instead: it works back from the job's due date, less a buffer of working
-days (a setting, 1 by default), through each operation's machine hours (setup plus the
-remaining quantity at the run speed) over its machine's normal working days, so a long run
-spans several days and each operation ends the working day before the next one starts. An
-operation already planned stays where it is and bounds the ones before it. When the latest
-start is already past, the job is flagged as behind and suggested from today. The planner
-accepts the suggestion for one job (drawer card or job screen) or for every suggested job in
-the drawer; nothing is planned automatically. Suggestions do not look at other jobs' load on
-the machine: the board shows that.
+**RL One** **suggests** a day for each unplanned operation, working back from the job's due
+date instead: less a buffer of working days (a setting, 1 by default), through each
+operation's machine hours (setup plus the remaining quantity at the run speed) over its
+machine's normal working days, so a long run spans several days and each operation ends the
+working day before the next one starts (die cutter Monday, gluer Tuesday: no empty day
+between machines). An operation already planned stays where it is and bounds the ones before
+it. When the latest start is already past, the job is suggested from today, each step after
+the one before; a plan that then ends after the due date shows "After due" (or "Overdue")
+on the board and the job's route. Suggestions do not look at other jobs' load on the machine:
+the board shows that.
 
-Why: the owner wants dates suggested back from the due date with a buffer, keeping the
-drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
+A **new job is planned on its suggestions as it is made**, in the same transaction: from a
+sales order line (entered, converted from a quote, or raised from a portal request or call-off),
+a stock job, or a kit's component job. Planners then drag it on the board as before. A step
+added to a job that is already planned goes on its suggested day too, unless a day is given.
+Left alone: a route built step by step on a job that had none stays unplanned until the planner
+accepts its suggestions together (planned one at a time, each step would be dated before the
+rest of the route existed); jobs brought over from OrderlineBOX keep the dates they had there;
+and a changed due date never moves days already planned. Unplanned operations still show their
+suggestion, and the planner accepts it for one job (drawer card or job screen) or for every
+suggested job in the drawer.
+
+Why: the owner wants dates worked back from the due date with a buffer, keeping the
+drag-and-drop board (go-live questionnaire P12, 2026-12-14), and new jobs planned on them
+straight away (owner decision 2026-12-16). `PlanSuggestions`, `JobFactory`.
 
 ## Sheet sizes are checked against the machine
 

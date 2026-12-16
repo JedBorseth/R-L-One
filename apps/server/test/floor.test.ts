@@ -157,7 +157,8 @@ layer(
       const found = yield* floor.floorJob({ machineCode: m2, woNo });
       expect(found).toMatchObject({
         operationId: op(m2),
-        plannedOn: null,
+        // Planned on its suggested day, the working day before the job is due.
+        plannedOn: "2033-03-02",
         previousMachineCode: m1,
         lastOperation: true,
       });

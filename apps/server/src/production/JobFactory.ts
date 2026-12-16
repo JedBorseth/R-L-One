@@ -5,8 +5,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { ProductionCalendar } from "./Calendar.ts";
 import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { OUTWORK_PO_NOS } from "./outworkSql.ts";
+import { PlanSuggestions } from "./PlanSuggestions.ts";
 
 const RouteOp = Schema.Struct({
   seq: Schema.Int,
@@ -70,8 +72,9 @@ export interface NewWorksOrder {
 
 /**
  * Creates a works order with the part's spec route: one operation per machine step, each
- * with the job quantity. The operations start unplanned (no date): they wait in the
- * planning board's drawer until a planner puts them on a machine and day.
+ * with the job quantity, each planned on its suggested day (`PlanSuggestions`: back from the
+ * due date less the buffer, a machine's working day before the next; from today when the job
+ * is already behind). Planners move them on the planning board.
  *
  * A step the spec has done outside keeps its outside process: it waits to be ordered from a
  * supplier (domain Outwork.ts) instead of being planned.
@@ -102,6 +105,7 @@ export class JobFactory extends Context.Service<
     JobFactory,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const suggestions = yield* PlanSuggestions;
 
       const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
         const route = yield* sql`
@@ -140,7 +144,6 @@ export class JobFactory extends Context.Service<
             })}
           `;
 
-        // New jobs start unplanned, in the planning board's drawer.
         const rows = route.map((op) => ({
           wo_no: input.woNo,
           seq: op.seq,
@@ -155,6 +158,8 @@ export class JobFactory extends Context.Service<
         }));
         if (rows.length > 0) {
           yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
+          // Planned on its suggested days straight away (owner decision 2026-12-16).
+          yield* suggestions.plan(input.woNo);
         }
       }, Effect.orDie);
 
@@ -229,5 +234,5 @@ export class JobFactory extends Context.Service<
 
       return JobFactory.of({ create, progressOfLine, follow });
     }),
-  );
+  ).pipe(Layer.provide(PlanSuggestions.layer), Layer.provide(ProductionCalendar.layer));
 }
