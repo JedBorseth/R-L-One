@@ -175,6 +175,42 @@ test("a sidebar group folds, keeps the open screen in view and stays folded", as
   await expect(stocktakes).toBeHidden();
 });
 
+test("a sidebar screen pins next to the dashboard and stays pinned", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const links = nav.getByRole("link");
+  const suppliers = nav
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "Suppliers", exact: true }) });
+  /** Presses `from` (shown on hover) until it turns into `to`. */
+  const press = async (from: string, to: string) => {
+    // Exact: "Pin" is also part of "Unpin".
+    const button = suppliers.getByRole("button", { name: from, exact: true });
+    // The sidebar is server-rendered: retry until the click lands after hydration.
+    await expect(async () => {
+      if (await button.isVisible()) {
+        await suppliers.hover();
+        await button.click();
+      }
+      await expect(suppliers.getByRole("button", { name: to, exact: true })).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass();
+  };
+
+  await press("Pin", "Unpin");
+  // Straight after the dashboard, and out of its own group.
+  await expect(links.nth(0)).toHaveAccessibleName("Dashboard");
+  await expect(links.nth(1)).toHaveAccessibleName("Suppliers");
+  await expect(nav.getByRole("link", { name: "Suppliers" })).toHaveCount(1);
+
+  await page.reload();
+  await expect(links.nth(1)).toHaveAccessibleName("Suppliers");
+  await press("Unpin", "Pin");
+  await expect(links.nth(1)).not.toHaveAccessibleName("Suppliers");
+  await expect(nav.getByRole("link", { name: "Suppliers" })).toHaveCount(1);
+});
+
 test("navigates immediately to skeletons without waiting on auth or RPCs", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
