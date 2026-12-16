@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import { useCallback, useContext } from "react";
+import { useCallback, useContext, useRef } from "react";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -236,10 +236,24 @@ export function useInfiniteList<Tag extends PagedTag>(
 ): InfiniteList<PagedRow<Tag>, PagedError<Tag>> {
   const registry = useContext(RegistryContext);
   const entry = entryFor(tag, payload, options as PagedListOptions<unknown>, false);
-  const result = useAtomValue(entry.list) as AsyncResult.AsyncResult<
+  const current = useAtomValue(entry.list) as AsyncResult.AsyncResult<
     PagedList<PagedRow<Tag>>,
     PagedError<Tag>
   >;
+  // While another search, filter or sort loads its first page, the rows already on screen
+  // stay (marked waiting) rather than turning into a skeleton, so the table does not jump and
+  // a row clicked as the search is written to the URL is still there to take the click.
+  const shown = useRef<PagedList<PagedRow<Tag>> | undefined>(undefined);
+  if (AsyncResult.isSuccess(current)) shown.current = current.value;
+  const result: AsyncResult.AsyncResult<
+    PagedList<PagedRow<Tag>>,
+    PagedError<Tag>
+  > = AsyncResult.isInitial(current) && shown.current
+    ? AsyncResult.success(
+        { ...shown.current, hasMore: false, loadingMore: true, failedPage: undefined },
+        { waiting: true },
+      )
+    : current;
   const value = AsyncResult.isSuccess(result) ? result.value : undefined;
   const loadMore = useCallback(() => {
     if (value?.failedPage) {
@@ -252,12 +266,16 @@ export function useInfiniteList<Tag extends PagedTag>(
   const fetchPage = useAtomSet(
     lookupFor(tag) as unknown as Atom.Writable<AsyncResult.AsyncResult<unknown, unknown>, object>,
     { mode: "promiseExit" },
-  ) as unknown as (payload: object) => Promise<Exit.Exit<Page<PagedRow<Tag>>, unknown>>;
+  ) as unknown as (call: {
+    readonly payload: object;
+  }) => Promise<Exit.Exit<Page<PagedRow<Tag>>, unknown>>;
   const fetchAll = useCallback(async () => {
     const rows: Array<PagedRow<Tag>> = [];
     let after: string | null = null;
     do {
-      const exit = await fetchPage({ ...payload, limit: 500, ...(after ? { after } : {}) });
+      const exit = await fetchPage({
+        payload: { ...payload, limit: 500, ...(after ? { after } : {}) },
+      });
       if (Exit.isFailure(exit)) throw exit.cause;
       rows.push(...exit.value.rows);
       after = exit.value.next;
