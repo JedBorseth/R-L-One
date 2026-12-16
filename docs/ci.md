@@ -7,11 +7,10 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite |
-| Browser tests (alchemy dev, shard 1/6 to 6/6) | every run | Six parallel jobs, each running a sixth of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 10 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 15-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
-| Demo-data seed | every run | Applies the migrations to its own Postgres service and runs `pnpm db:seed`, so a change that breaks the seed fails here rather than on staging (about 2–3 minutes) |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite. Last, it creates a second database, `rlone_seed`, on the same service, migrates it and runs `pnpm db:seed`, so a change that breaks the demo-data seed fails here rather than on staging (about a minute) |
+| Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 15 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 20-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | CI passed | every run | Passes only when every job above passed or was skipped, and fails if any failed or was cancelled |
-| Deploy staging | pushes to `main`, after CI passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run again here: the jobs above already ran them on the same commit, and running all of them against staging after every merge took 6–11 minutes and went over the Workers CPU limits |
+| Deploy staging | pushes to `main`, after CI passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 `CI passed` is the one check branch protection should require, so jobs can be added, split, or
 renamed without changing the rule. Rulesets need GitHub Pro (or a Team organization) for a
@@ -28,6 +27,22 @@ this commit as an ancestor. It still deploys when `main` has moved on but nothin
 reached staging yet, because the newer run may fail; staging so ends up on the newest commit
 that passed. GitHub keeps at most one pending job per concurrency group, so when three deploys
 queue up the older pending one is cancelled; the next push to `main` deploys again.
+
+### Keeping the job count down
+
+The account runs at most 20 jobs at once, across every run, and agents keep several pull
+requests open at a time, so most of the time a check spends is waiting for a free runner, not
+running. Each run therefore uses few jobs:
+
+- The browser tests are skipped on pushes to `main`. The pull request already ran them on its
+  merge with `main`, and running them again after every merge took nine more jobs per merge.
+  A pull request merged while behind `main` is not browser-tested in that exact combination;
+  the lint, typecheck and Vitest run on `main` still is, and the next pull request's run (on its
+  merge with the new `main`) runs the browser tests on it.
+- Four browser-test shards, not six. Each spends about a minute and a half on checkout,
+  install, Chromium and boot before its tests start, so fewer shards waste fewer slots, for
+  a couple of minutes more per run.
+- The demo-data seed runs in the lint, typecheck and test job instead of a job of its own.
 
 ### Migration file names
 
@@ -132,8 +147,9 @@ head branch is deleted. A passing pull request may merge while it is behind `mai
 conflicts, adds a migration, or `main` has since changed files it also changes (shared files
 under `docs/` and `data/parity.json` don't count); those are updated and tested again first.
 Several finished pull requests can be combined into one so they share a test run. The run on
-`main` catches pull requests that pass alone but break together, and staging deploys only if it
-passes. GitHub auto-merge turns on with branch protection. Agents follow the
+`main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break
+together there, and staging deploys only if it passes; the next pull request's browser tests
+catch the rest. GitHub auto-merge turns on with branch protection. Agents follow the
 [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
 
 ## Running it locally
@@ -142,7 +158,7 @@ passes. GitHub auto-merge turns on with branch protection. Agents follow the
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
-pnpm e2e --shard=2/6          # one sixth of the suite, as one CI job runs it
+pnpm e2e --shard=2/4          # one quarter of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
 .github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
 ```

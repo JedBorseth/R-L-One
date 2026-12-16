@@ -2,8 +2,13 @@ name: CI
 
 # One workflow checks and tests every pull request, merge queue entry, and push
 # to main. A push to main that passes is then deployed to the staging stage
-# (docs/ci.md). The browser tests run against the local stack in the e2e job;
-# to run them against staging too, use the Deploy workflow by hand.
+# (docs/ci.md). The browser tests run against the local stack in the e2e job,
+# on pull requests only: a push to main is a pull request that already passed
+# them. To run them against staging, use the Deploy workflow by hand.
+#
+# The account runs at most 20 jobs at once across every run, so each run keeps
+# its job count low: four browser-test shards, and the seed check rides in the
+# check job.
 #
 # The "CI passed" job is the one check branch protection requires: it passes
 # only when every other check job passed or was skipped, so jobs can be added,
@@ -69,17 +74,31 @@ jobs:
         run: pnpm db:migrate
       - name: Test
         run: pnpm test
+      # The demo data gets its own database, so the tests' ZZ records cannot collide with it,
+      # and a change that breaks the seed fails here rather than on staging.
+      - name: Demo-data seed
+        env:
+          DATABASE_URL: postgres://rlone:rlone@localhost:5432/rlone_seed
+        run: |
+          psql postgres://rlone:rlone@localhost:5432/rlone -c 'CREATE DATABASE rlone_seed'
+          pnpm db:migrate
+          pnpm db:seed
 
   e2e:
-    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/6)
+    name: Browser tests (alchemy dev, shard ${{ matrix.shard }}/4)
+    # Not on pushes to main: the pull request ran them on its merge with main, and running
+    # them again after every merge doubled the jobs waiting for the 20-job limit.
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     # Checkout, install, Chromium and boot take 3-4 minutes; Playwright then stops itself at
     # E2E_GLOBAL_TIMEOUT_MINUTES, so it reports what it finished before the job is killed.
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        # Each shard spends about 1.5 minutes setting up before its tests start, so four
+        # shards use a third fewer job slots than six for a couple of minutes more each.
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18
@@ -104,8 +123,8 @@ jobs:
         run: pnpm db:migrate
       - name: Boot the stack and run Playwright
         env:
-          E2E_GLOBAL_TIMEOUT_MINUTES: 10
-        run: pnpm e2e --shard=${{ matrix.shard }}/6
+          E2E_GLOBAL_TIMEOUT_MINUTES: 15
+        run: pnpm e2e --shard=${{ matrix.shard }}/4
       - name: Flaky and slowest tests
         if: ${{ always() }}
         run: node .github/scripts/e2e-summary.mjs apps/e2e/test-results/results.json >>"$GITHUB_STEP_SUMMARY"
@@ -118,38 +137,10 @@ jobs:
             apps/e2e/test-results/results.json
           retention-days: 14
 
-  seed:
-    name: Demo-data seed
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: rlone
-          POSTGRES_PASSWORD: rlone
-          POSTGRES_DB: rlone
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U rlone"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Migrate
-        run: pnpm db:migrate
-      - name: Seed
-        run: pnpm db:seed
-
   ci-passed:
     name: CI passed
     if: ${{ !cancelled() }}
-    needs: [check, e2e, seed]
+    needs: [check, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
