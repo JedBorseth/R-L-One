@@ -1,0 +1,154 @@
+import type { Role, WorkQueues } from "@rl-one/domain";
+
+/**
+ * The home page each role gets (docs/auth.md, "Dashboards"). Every dashboard is built from
+ * the same panels; each picks the ones that member of staff acts on, and the queues in its
+ * "Waiting on you". Permissions still decide what each panel shows: a dashboard only chooses
+ * what is worth putting first.
+ *
+ * Imports only types, so the route's `validateSearch` (which ships in the entry chunk) can
+ * use `DASHBOARD_IDS`.
+ */
+export const DASHBOARD_IDS = [
+  "overview",
+  "sales",
+  "estimating",
+  "production",
+  "shopfloor",
+  "purchasing",
+  "accounts",
+] as const;
+export type DashboardId = (typeof DASHBOARD_IDS)[number];
+
+export interface DashboardDefinition {
+  /** The tab's label. */
+  readonly label: string;
+  /** The line under the greeting. */
+  readonly description: string;
+  /** The queues in "Waiting on you", in the order the work meets them. */
+  readonly queues: ReadonlyArray<keyof WorkQueues>;
+}
+
+/** Every hand-off from quote to invoice, in the order a job meets them. */
+const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
+  "customerRequests",
+  "quotesToApprove",
+  "specsToApprove",
+  "ordersToAcknowledge",
+  "jobsNeedingBoard",
+  "boughtInToOrder",
+  "latePurchaseOrderLines",
+  "boardToIssue",
+  "jobsToBookToStock",
+  "linesReadyToShip",
+  "despatchesMissingProof",
+];
+
+export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
+  overview: {
+    label: "Overview",
+    description: "Here's how the plant and the order book look today.",
+    queues: HAND_OFFS,
+  },
+  sales: {
+    label: "Sales",
+    description: "Your follow-ups, the orders to confirm and what customers are waiting for.",
+    queues: [
+      "customerRequests",
+      "myCrmTasksDue",
+      "quotesAwaitingReply",
+      "quotesToApprove",
+      "specsToApprove",
+      "ordersToAcknowledge",
+    ],
+  },
+  estimating: {
+    label: "Estimating",
+    description: "Quotes and items waiting on you, and how the pipeline looks.",
+    queues: [
+      "quotesToApprove",
+      "customerRequests",
+      "specsToApprove",
+      "samplesPending",
+      "quotesAwaitingReply",
+    ],
+  },
+  production: {
+    label: "Production",
+    description: "What's behind, what's coming up and how the machines did this week.",
+    queues: [
+      "planArrears",
+      "jobsWithoutRoute",
+      "jobsNeedingBoard",
+      "boardToIssue",
+      "jobsToBookToStock",
+      "linesReadyToShip",
+    ],
+  },
+  shopfloor: {
+    label: "Shop floor",
+    description: "The jobs behind, the board to issue and the work booked to stock.",
+    queues: ["boardToIssue", "jobsToBookToStock"],
+  },
+  purchasing: {
+    label: "Purchasing",
+    description: "Board and parts to order, goods due in and what's ready to go out.",
+    queues: [
+      "jobsNeedingBoard",
+      "boughtInToOrder",
+      "goodsDueToday",
+      "latePurchaseOrderLines",
+      "supplierFollowUps",
+      "linesReadyToShip",
+      "tripsToday",
+      "despatchesMissingProof",
+    ],
+  },
+  accounts: {
+    label: "Accounts",
+    description: "Invoices to issue and post, the period you're in and who's on stop.",
+    queues: ["invoicesToIssue", "invoicesToPost", "supplierInvoicesToPost"],
+  },
+};
+
+/** The dashboard each role opens on. A driver's home is driver mode, so they have none. */
+export const ROLE_DASHBOARD: Record<Role, DashboardId | null> = {
+  admin: "overview",
+  manager: "overview",
+  readonly: "overview",
+  sales: "sales",
+  estimating: "estimating",
+  production: "production",
+  shopfloor: "shopfloor",
+  purchasing: "purchasing",
+  accounts: "accounts",
+  driver: null,
+};
+
+/**
+ * The dashboards a member of staff can switch between, the one they open on first. Each role
+ * they hold gives its own, in the order roles are listed (`ROLES`), so someone in Sales and
+ * Production opens on Sales. Admins and managers see everything, so they can open any role's
+ * dashboard, starting on the overview. While an admin previews a role they get exactly that
+ * role's dashboard.
+ */
+export const dashboardsFor = (user: {
+  readonly roles: ReadonlyArray<Role>;
+  readonly previewRole?: Role | undefined;
+}): ReadonlyArray<DashboardId> => {
+  const roles = user.previewRole ? [user.previewRole] : user.roles;
+  if (roles.includes("admin") || roles.includes("manager")) return DASHBOARD_IDS;
+  const mine = new Set<DashboardId>();
+  for (const role of roles) {
+    const dashboard = ROLE_DASHBOARD[role];
+    if (dashboard) mine.add(dashboard);
+  }
+  return mine.size === 0 ? ["overview"] : [...mine];
+};
+
+/** The dashboard to show: the one asked for if the user has it, else their first. */
+export const pickDashboard = (
+  available: ReadonlyArray<DashboardId>,
+  requested: DashboardId | undefined,
+): DashboardId =>
+  requested && available.includes(requested) ? requested : (available[0] ?? "overview");

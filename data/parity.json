@@ -928,6 +928,7 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/role-dashboards.spec.ts",
         "apps/e2e/tests/global-search.spec.ts",
         "apps/e2e/tests/command-actions.spec.ts",
         "apps/e2e/tests/morning-numbers.spec.ts",

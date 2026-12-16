@@ -6,6 +6,7 @@ import {
   QueueRpcs,
   SalesOrderRpcs,
   StockRpcs,
+  staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +20,7 @@ import { QueueHandlers } from "../src/queues/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const TestLive = testLayer(
   Layer.mergeAll(
@@ -328,6 +329,92 @@ layer(TestLive)("queues", (it) => {
       expect(estimator.quotesToApprove).not.toBeNull();
       expect(estimator.specsToApprove).not.toBeNull();
       expect(estimator.jobsToBookToStock).toBeNull();
+    }),
+  );
+
+  it.effect("gives each role the queues of its own dashboard", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const queues = (roles: Parameters<typeof asRoles>[0]) =>
+        client.workQueues({ asOf: today }).pipe(asRoles(roles));
+
+      const sales = yield* queues(["sales"]);
+      expect(sales.myCrmTasksDue).not.toBeNull();
+      expect(sales.quotesAwaitingReply).not.toBeNull();
+      expect(sales.invoicesToIssue).toBeNull();
+      expect(sales.planArrears).toBeNull();
+
+      const planner = yield* queues(["production"]);
+      expect(planner.planArrears).not.toBeNull();
+      expect(planner.jobsWithoutRoute).not.toBeNull();
+      expect(planner.myCrmTasksDue).toBeNull();
+
+      const floor = yield* queues(["shopfloor"]);
+      expect(floor.jobsToBookToStock).not.toBeNull();
+      expect(floor.planArrears).toBeNull();
+
+      const buyer = yield* queues(["purchasing"]);
+      expect(buyer.goodsDueToday).not.toBeNull();
+      expect(buyer.supplierFollowUps).not.toBeNull();
+      expect(buyer.tripsToday).not.toBeNull();
+      expect(buyer.supplierInvoicesToPost).toBeNull();
+
+      const accounts = yield* queues(["accounts"]);
+      expect(accounts.invoicesToIssue).not.toBeNull();
+      expect(accounts.invoicesToPost).not.toBeNull();
+      expect(accounts.supplierInvoicesToPost).not.toBeNull();
+      expect(accounts.samplesPending).toBeNull();
+    }),
+  );
+
+  it.effect("counts only the signed-in user's CRM tasks due by today", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const customerCode = yield* fixtures.customer();
+      const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
+      // A member of staff of their own, so tasks other tests raise can't move the count.
+      const email = `${zz("U").toLowerCase()}@rlpackaging.ca`;
+      const rep = staffUserWithRoles({ id: "zz-rep", email, name: "ZZ Rep" }, ["sales"]);
+      const mine = () =>
+        client.workQueues({ asOf: today }).pipe(
+          as(rep),
+          Effect.map((q) => q.myCrmTasksDue),
+        );
+      expect(yield* mine()).toBe(0);
+
+      const task = (assignedTo: string, dueOn: string, done = false) =>
+        sql`
+          INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, completed_at)
+          VALUES (${customerCode}, ${taskType}, ${assignedTo}, ${dueOn}::date,
+                  ${done ? new Date() : null})
+        `.pipe(Effect.orDie);
+      yield* task(email, addDays(today, -2));
+      yield* task(email, today);
+      yield* task(email, addDays(today, 1));
+      yield* task(email, today, true);
+      yield* task("zz-someone-else@rlpackaging.ca", today);
+      expect(yield* mine()).toBe(2);
+    }),
+  );
+
+  it.effect("counts plan arrears and jobs with no route", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const counts = () => client.workQueues({ asOf: today });
+      const before = yield* counts();
+      yield* boardJob();
+      const machine = yield* fixtures.machine();
+      const planned = yield* boardJob({ machine });
+      yield* sql`
+        UPDATE job_operations SET planned_on = ${addDays(today, -1)}::date
+        WHERE wo_no = ${planned.woNo}
+      `.pipe(Effect.orDie);
+      const after = yield* counts();
+      // Other test files add jobs to the same database in parallel: at least these two.
+      expect(after.jobsWithoutRoute!).toBeGreaterThanOrEqual(before.jobsWithoutRoute! + 1);
+      expect(after.planArrears!).toBeGreaterThanOrEqual(before.planArrears! + 1);
     }),
   );
 

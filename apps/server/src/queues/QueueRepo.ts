@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { IN_HOUSE } from "../production/outworkSql.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { BOARD_JOBS_FROM, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
@@ -33,9 +34,32 @@ const decodeCounts = Schema.decodeUnknownEffect(
       jobsToBookToStock: Schema.Int,
       linesReadyToShip: Schema.Int,
       despatchesMissingProof: Schema.Int,
+      myCrmTasksDue: Schema.Int,
+      quotesAwaitingReply: Schema.Int,
+      samplesPending: Schema.Int,
+      planArrears: Schema.Int,
+      jobsWithoutRoute: Schema.Int,
+      goodsDueToday: Schema.Int,
+      supplierFollowUps: Schema.Int,
+      tripsToday: Schema.Int,
+      invoicesToIssue: Schema.Int,
+      invoicesToPost: Schema.Int,
+      supplierInvoicesToPost: Schema.Int,
     }),
   ),
 );
+/**
+ * Open or in-progress jobs `w` with no operations, so on no machine's plan. A job bought whole
+ * from a supplier on a back-to-back PO has no steps of our own to plan.
+ */
+const NO_ROUTE_WHERE = `w.status IN ('open', 'in_progress')
+  AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
+  AND NOT EXISTS (
+    SELECT 1 FROM purchase_order_lines bl
+    JOIN purchase_orders bo ON bo.po_no = bl.po_no
+    WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back'
+      AND bl.status <> 'cancelled')`;
+
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
 const decodeNoRoute = Schema.decodeUnknownEffect(Schema.Array(JobWithoutRoute));
 const decodeBoughtIn = Schema.decodeUnknownEffect(Schema.Array(BoughtInLineToOrder));
@@ -66,7 +90,8 @@ const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so
 export class QueueRepo extends Context.Service<
   QueueRepo,
   {
-    readonly counts: (asOf: IsoDate) => Effect.Effect<QueueCounts>;
+    /** `email`: the signed-in user's, whose CRM tasks are counted. */
+    readonly counts: (asOf: IsoDate, email: string) => Effect.Effect<QueueCounts>;
     readonly boardStatus: (
       input: JobBoardStatusInput,
     ) => Effect.Effect<ReadonlyArray<JobBoardStatus>>;
@@ -81,7 +106,7 @@ export class QueueRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const counts = Effect.fn("QueueRepo.counts")(function* (asOf: IsoDate) {
+      const counts = Effect.fn("QueueRepo.counts")(function* (asOf: IsoDate, email: string) {
         const [row] = yield* sql`
           SELECT
             (SELECT count(*)::int FROM specs s
@@ -131,7 +156,38 @@ export class QueueRepo extends Context.Service<
              WHERE d.status = 'confirmed'
                AND NOT EXISTS (SELECT 1 FROM despatch_proofs pr
                                WHERE pr.despatch_no = d.despatch_no))
-              AS "despatchesMissingProof"
+              AS "despatchesMissingProof",
+            (SELECT count(*)::int FROM crm_tasks t
+             WHERE t.completed_at IS NULL AND t.assigned_to = ${email.toLowerCase()}
+               AND t.due_on <= ${asOf}::date)
+              AS "myCrmTasksDue",
+            (SELECT count(*)::int FROM quotes q WHERE q.status = 'sent')
+              AS "quotesAwaitingReply",
+            (SELECT count(*)::int FROM spec_samples sa WHERE sa.status = 'pending')
+              AS "samplesPending",
+            (SELECT count(*)::int FROM job_operations o
+             JOIN works_orders w ON w.wo_no = o.wo_no
+             WHERE o.planned_on < ${asOf}::date AND o.completed_at IS NULL
+               AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)})
+              AS "planArrears",
+            (SELECT count(*)::int FROM works_orders w WHERE ${sql.literal(NO_ROUTE_WHERE)})
+              AS "jobsWithoutRoute",
+            (SELECT count(*)::int FROM purchase_order_lines pol
+             JOIN purchase_orders po ON po.po_no = pol.po_no
+             WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
+               AND pol.due_on = ${asOf}::date)
+              AS "goodsDueToday",
+            (SELECT count(*)::int FROM purchase_follow_ups f WHERE f.cleared_at IS NULL)
+              AS "supplierFollowUps",
+            (SELECT count(*)::int FROM trips tr
+             WHERE tr.trip_date = ${asOf}::date AND tr.status <> 'done')
+              AS "tripsToday",
+            (SELECT count(*)::int FROM invoices i WHERE i.status = 'pending')
+              AS "invoicesToIssue",
+            (SELECT count(*)::int FROM invoices i WHERE i.status = 'issued')
+              AS "invoicesToPost",
+            (SELECT count(*)::int FROM purchase_invoices pi WHERE pi.status = 'entered')
+              AS "supplierInvoicesToPost"
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return row!;
       });
@@ -169,14 +225,7 @@ export class QueueRepo extends Context.Service<
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
-          WHERE w.status IN ('open', 'in_progress')
-            AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
-            -- Bought whole from a supplier on a back-to-back PO: no steps of our own to plan.
-            AND NOT EXISTS (
-              SELECT 1 FROM purchase_order_lines bl
-              JOIN purchase_orders bo ON bo.po_no = bl.po_no
-              WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back'
-                AND bl.status <> 'cancelled')
+          WHERE ${sql.literal(NO_ROUTE_WHERE)}
           ORDER BY w.due_on, w.wo_no
         `.pipe(Effect.flatMap(decodeNoRoute), Effect.orDie);
       });
