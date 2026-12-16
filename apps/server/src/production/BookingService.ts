@@ -26,6 +26,7 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { JOB_STOCK_UNIT_COST } from "./jobBoardCosting.ts";
 import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
@@ -736,7 +737,7 @@ export class BookingService extends Context.Service<
           }
           const jobs = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.part_id AS "partId",
-                   coalesce(l.cost_price, w.unit_cost, 0)::float8 AS "costPrice",
+                   ${sql.literal(JOB_STOCK_UNIT_COST)}::float8 AS "costPrice",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit",
                    (w.sales_order_line_id IS NOT NULL
@@ -744,6 +745,8 @@ export class BookingService extends Context.Service<
                                WHERE kw.wo_no = w.kit_wo_no
                                  AND kw.status IN ('open', 'in_progress'))) AS allocates
             FROM works_orders w
+            JOIN parts p ON p.id = w.part_id
+            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             WHERE w.wo_no = ${input.woNo}
             FOR UPDATE OF w

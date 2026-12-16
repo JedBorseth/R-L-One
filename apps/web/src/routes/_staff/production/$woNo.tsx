@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
+  JobBoardCosting,
   JobCosts,
   JobOperation,
   MaterialIssue,
@@ -87,7 +88,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
 import { kitProgressQuery } from "@/rpc/kits";
 import { outworkQuery } from "@/rpc/outwork";
 import {
@@ -692,7 +693,65 @@ function CostsPanel({ costs, quantity }: { readonly costs: JobCosts; readonly qu
           )}
         </dd>
       </dl>
+      {costs.board !== null && <BoardCostingFacts board={costs.board} />}
     </Panel>
+  );
+}
+
+/** A cost a unit or a sheet, to up to four places: "$3.572", "-$0.10". */
+const unitCost = (value: number) => (value < 0 ? `-$${price(-value)}` : `$${price(value)}`);
+
+const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> = {
+  register: "the sheet's register cost",
+  issued: "the item's own board as issued",
+  held: "the item's own board held for the job",
+};
+
+/**
+ * The board the job is costed with, planned against issued, and what that makes its finished
+ * stock cost (docs/orderline-departures.md, "Board issued costs the job").
+ */
+function BoardCostingFacts({ board }: { readonly board: JobBoardCosting }) {
+  const issuedEach = board.issuedSheets > 0 ? board.issuedCost / board.issuedSheets : null;
+  const unknown = board.plannedSheetCost === null && board.issuedSheets > 0;
+  return (
+    <div className="mt-4 border-t pt-4" data-testid="job-board-costing">
+      <h3 className="mb-2 text-sm font-medium">Board: planned and issued</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Planned</dt>
+        <dd className="text-right tabular" data-testid="board-planned">
+          {formatInteger(board.plannedSheets)} sheets
+          {board.plannedSheetCost === null
+            ? ", cost not known"
+            : ` at ${unitCost(board.plannedSheetCost)} = ${formatMoney(
+                board.plannedSheets * board.plannedSheetCost,
+              )}`}
+          {board.plannedFrom !== null && (
+            <span className="text-muted-foreground block text-xs">
+              from {PLANNED_FROM[board.plannedFrom]}
+            </span>
+          )}
+        </dd>
+        <dt className="text-muted-foreground">Issued</dt>
+        <dd className="text-right tabular" data-testid="board-issued">
+          {formatInteger(board.issuedSheets)} sheets
+          {issuedEach !== null && ` at ${unitCost(issuedEach)} = ${formatMoney(board.issuedCost)}`}
+        </dd>
+        <dt className="border-t pt-2 font-medium">Stock goes in at</dt>
+        <dd className="border-t pt-2 text-right font-medium tabular" data-testid="board-stock-cost">
+          {unitCost(board.stockUnitCost)} each
+          <span className="text-muted-foreground block text-xs font-normal">
+            {board.adjustmentEach === 0
+              ? unknown
+                ? "the cost price: what the item's own board costs is not known"
+                : "the cost price"
+              : `cost price ${unitCost(board.baseUnitCost)}, board ${
+                  board.adjustmentEach > 0 ? "+" : ""
+                }${unitCost(board.adjustmentEach)} each`}
+          </span>
+        </dd>
+      </dl>
+    </div>
   );
 }
 

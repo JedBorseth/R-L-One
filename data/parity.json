@@ -1401,18 +1401,17 @@
         "reverseMaterialIssue",
         "allocatePallet"
       ],
-      "gaps": [
-        "Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost)."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/job-board-costing.spec.ts",
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with; for now the substitute is recorded on the issue at its pallet cost and the job's stock keeps the order line's cost price (see gaps). A board pallet that does not hold the spec's board is refused unless issued as a substitute."
+      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. A board pallet that does not hold the spec's board is refused unless issued as a substitute. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/orderline-departures.md, \"Board issued costs the job\")."
     },
     "PCKt003": {
       "area": "production",

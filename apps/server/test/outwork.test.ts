@@ -330,7 +330,7 @@ layer(
       // Not the last step, so the job goes on, carrying what the outwork cost.
       expect(back.status).toBe("in_progress");
       expect(back.nextMachineCode).toBe(t.m2);
-      expect(back.costs).toEqual({ material: 0, labour: 0, outwork: 100 });
+      expect(back.costs).toMatchObject({ material: 0, labour: 0, outwork: 100 });
       expect(back.bookings).toEqual([]);
       expect(yield* t.outwork.listOutwork({ woNo: t.woNo, openOnly: true })).toEqual([]);
 
@@ -388,7 +388,7 @@ layer(
       expect(done.operations[1]).toMatchObject({ bookedQty: 1000 });
       expect(done.status).toBe("complete");
       // An hour's running for a crew of 2 at 80, and the lot.
-      expect(done.costs).toEqual({ material: 0, labour: 160, outwork: 250 });
+      expect(done.costs).toMatchObject({ material: 0, labour: 160, outwork: 250 });
     }),
   );
 
