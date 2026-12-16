@@ -307,12 +307,13 @@ layer(
       // Closing the job under a running timer would strand it: every way is refused.
       const blocked = yield* floor.stopTimer({ timerId: last.id, goodQty: 1000 }).pipe(Effect.flip);
       expect(blocked).toHaveProperty("message", expect.stringContaining(`running on ${m1}`));
-      for (const close of [
+      const closes: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
         production.completeWorksOrder({ woNo }),
         production.cancelWorksOrder({ woNo }),
         production.completeOperation({ operationId: op(m1) }),
         production.deleteJobOperation({ operationId: op(m1) }),
-      ]) {
+      ];
+      for (const close of closes) {
         expect(yield* close.pipe(Effect.flip)).toHaveProperty(
           "message",
           expect.stringContaining("a timer is running"),

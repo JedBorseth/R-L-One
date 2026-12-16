@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { KitComponentProgress, KitProgress } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,7 +11,7 @@ import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
 import { OrderRef, PurchaseOrderLink } from "@/components/links";
-import { splitPallets } from "@/components/production/book-to-stock-dialog";
+import { PalletQuantities, usePalletSplit } from "@/components/production/pallet-quantities";
 import {
   describeFailure,
   isOutstanding,
@@ -247,10 +248,6 @@ const AssembleForm = Schema.Struct({
     Schema.isInt({ message: "Whole people only" }),
     Schema.isBetween({ minimum: 1, maximum: 100 }, { message: "Between 1 and 100 people" }),
   ),
-  pallets: Schema.Number.annotate({ message: "Enter the number of pallets" }).check(
-    Schema.isInt({ message: "Whole pallets only" }),
-    Schema.isBetween({ minimum: 1, maximum: 200 }, { message: "Between 1 and 200 pallets" }),
-  ),
   notes: Schema.String,
 });
 
@@ -258,7 +255,6 @@ interface AssembleValues {
   quantity: number | undefined;
   crewLeadCode: string;
   crewSize: number | undefined;
-  pallets: number | undefined;
   notes: string;
 }
 
@@ -300,7 +296,6 @@ function AssembleFields({
     quantity: kit.readyQty > 0 ? kit.readyQty : undefined,
     crewLeadCode: "",
     crewSize: undefined,
-    pallets: 1,
     notes: "",
   };
   const form = useAppForm({
@@ -309,7 +304,18 @@ function AssembleFields({
     onSubmit: async ({ value }) => {
       setServerError(null);
       const quantity = value.quantity ?? 0;
-      const pallets = splitPallets(quantity, value.pallets ?? 1);
+      if (!split.valid) {
+        setServerError(
+          split.balanced
+            ? "Enter what is on each pallet."
+            : `The pallets add up to ${formatInteger(split.total)}, not ${formatInteger(quantity)}.`,
+        );
+        return;
+      }
+      const pallets = split.quantities.map((q) => ({
+        quantity: q,
+        ...(kit.palletTypeCode ? { palletTypeCode: kit.palletTypeCode } : {}),
+      }));
       const exit = await assemble({
         payload: {
           woNo: kit.woNo,
@@ -324,7 +330,7 @@ function AssembleFields({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Assembled ${formatInteger(quantity)} kits`, {
-          description: `Job ${kit.woNo} · into stock for the order`,
+          description: `Job ${kit.woNo} · ${pallets.length} ${pallets.length === 1 ? "pallet" : "pallets"} into stock for the order`,
         });
         onDone();
       } else {
@@ -332,6 +338,10 @@ function AssembleFields({
       }
     },
   });
+  // Full pallets of the spec's pallet quantity and a part pallet for the rest, until someone
+  // types their own (gap 5.6): 1,000 at 300 a pallet is 300, 300, 300 and 100.
+  const quantity = useStore(form.store, (state) => state.values.quantity) ?? 0;
+  const split = usePalletSplit(quantity, kit.palletQty);
 
   return (
     <form
@@ -359,20 +369,26 @@ function AssembleFields({
           </span>{" "}
           of {formatInteger(kit.quantity)} assembled
         </span>
+        {kit.palletQty > 0 && (
+          <span>
+            <span className="text-foreground font-medium tabular">
+              {formatInteger(kit.palletQty)}
+            </span>{" "}
+            a pallet
+          </span>
+        )}
       </div>
 
       <div className="grid gap-4">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 gap-4">
           <form.AppField name="quantity">
             {(f) => <f.NumberField label="Kits" min={1} step="1" autoFocus />}
           </form.AppField>
           <form.AppField name="crewSize">
             {(f) => <f.NumberField label="Crew" min={1} step="1" description="With the lead." />}
           </form.AppField>
-          <form.AppField name="pallets">
-            {(f) => <f.NumberField label="Pallets" min={1} step="1" />}
-          </form.AppField>
         </div>
+        {quantity > 0 && <PalletQuantities split={split} />}
         <form.AppField name="crewLeadCode">
           {(f) => (
             <f.SelectField

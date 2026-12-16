@@ -160,10 +160,10 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `addSalesOrderLines` | More lines and charges on an open order, by the same rules. |
 | `addOrderLine` | Repeat order of an existing part, priced as any line is ([sales.md](sales.md), "How a line is priced"); works order optional. |
 | `updateSalesOrder` | Customer PO, delivery address, special instructions. |
-| `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. Refused below the minimum order value unless accepted. |
-| `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, and whether its works order can follow. |
+| `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. Refused below the minimum order value unless accepted. `purchaseLines` changes the PO lines staff confirmed in the same transaction (`purchasing.edit`). |
+| `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, whether its works order can follow, and the back-to-back and board PO lines bought for it, each at the quantity it would take or with why it can't change (received on, or its PO printed and locked). |
 | `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. Refused below the minimum order value unless accepted. |
-| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. Board on order for the job fails with `BoardOnOrder` unless `boardPo` says to cancel the PO lines not yet received (`purchasing.edit`) or keep them as free stock. |
+| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order and frees its board. Board on order for the job fails with `BoardOnOrder` unless `boardPo` says to cancel the PO lines not yet received (`purchasing.edit`) or keep them as free stock. A bought-in line's back-to-back PO line is cancelled with it when `boughtInPo` says so, and the line is refused while that PO line is received on or locked. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
@@ -597,7 +597,7 @@ date to the component jobs and the stock held. docs/orderline-departures.md, "Ki
 | --- | --- |
 | `getSpecKit`, `setSpecComponents` | A spec's components, its kit cost (components plus assembly labour) and the kits it goes into; replace the components of an editable version. |
 | `getKitProgress`, `listOrderKits` | A kit job's components: needed, used, on hand, to make, on order, short, and their jobs and purchase orders; for one job or every kit on an order. |
-| `assembleKits` | Kits done by the assembly crew: issues the components, books the assembly steps as a crew under a named lead, puts the kits into stock for the line. |
+| `assembleKits` | Kits done by the assembly crew: issues the components, books the assembly steps as a crew under a named lead, puts the kits into stock for the line on the pallets staff enter (by default full pallets of the kit's pallet quantity and a part pallet). |
 
 ### Overview figures: `SummaryRpcs`
 

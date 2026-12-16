@@ -305,6 +305,90 @@ layer(TestLive)("kit RPCs", (it) => {
     }),
   );
 
+  it.effect("assembles kits onto the pallets staff enter, full pallets and a part one", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, box, partition, kit, crewLead, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      yield* sql`
+        UPDATE spec_versions SET pallet_qty = 300, pallet_type_code = NULL
+        WHERE id = ${kit.specVersionId}
+      `;
+      yield* receiveStock(yield* fixtures.finishedPart(box.specVersionId, customerCode), 1000);
+      yield* receiveStock(
+        yield* fixtures.finishedPart(partition.specVersionId, customerCode),
+        2000,
+      );
+      const created = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 1000,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = created.line.worksOrderNo!;
+      const progress = (yield* kits.getKitProgress({ woNo: kitWoNo }))!;
+      // The dialog fills 300, 300, 300 and 100 from the kit's pallet quantity.
+      expect(progress).toMatchObject({ palletQty: 300, palletTypeCode: null, readyQty: 1000 });
+
+      // The pallets must add up to the kits assembled.
+      const short = yield* kits
+        .assembleKits({
+          woNo: kitWoNo,
+          quantity: 1000,
+          crewLeadCode: crewLead,
+          crewSize: 2,
+          pallets: [{ quantity: 300 }, { quantity: 300 }],
+        })
+        .pipe(Effect.flip);
+      expect(short._tag).toBe("ValidationFailed");
+
+      yield* kits.assembleKits({
+        woNo: kitWoNo,
+        quantity: 1000,
+        crewLeadCode: crewLead,
+        crewSize: 2,
+        pallets: [{ quantity: 300 }, { quantity: 300 }, { quantity: 300 }, { quantity: 100 }],
+      });
+      const pallets = yield* sql<{ quantity: number }>`
+        SELECT pl.quantity::float8 AS quantity FROM pallets pl
+        JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+        WHERE r.wo_no = ${kitWoNo} ORDER BY pl.id
+      `;
+      expect(pallets.map((p) => p.quantity)).toEqual([300, 300, 300, 100]);
+    }),
+  );
+
+  it.effect("frees the board of a component job cancelled with its kit", () =>
+    Effect.gen(function* () {
+      const { sql, kit, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const ledger = yield* StockLedger;
+      const board = yield* fixtures.boardPart();
+      const created = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+        useComponentStock: false,
+      });
+      const progress = (yield* kits.getKitProgress({ woNo: created.line.worksOrderNo! }))!;
+      const componentJob = progress.components[0]!.jobs[0]!.woNo;
+      const palletId = yield* ledger.receive({
+        type: "goods_receipt",
+        partId: board.partId,
+        quantity: 25,
+        unitCost: 3,
+        worksOrderNo: componentJob,
+        reference: "test board",
+      });
+
+      yield* orders.cancelOrderLine({ lineId: created.line.id });
+      const [pallet] = yield* sql<{ worksOrderNo: number | null }>`
+        SELECT works_order_no AS "worksOrderNo" FROM pallets WHERE id = ${palletId}
+      `;
+      expect(pallet).toEqual({ worksOrderNo: null });
+    }),
+  );
+
   it.effect("makes every component new when told not to use stock, and cancels cleanly", () =>
     Effect.gen(function* () {
       const { sql, customerCode, box, kit, kits } = yield* approvedKit;

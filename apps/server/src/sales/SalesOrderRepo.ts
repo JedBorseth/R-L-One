@@ -1,12 +1,13 @@
 import {
   type AddOrderLineInput,
   type BelowMinimumOrderValue,
-  BoardOnOrder,
+  type BoardOnOrder,
   type CancelLineBoardPo,
+  type CancelLineBoughtInPo,
   type CreateOrderFromSpecInput,
-  CurrentUser,
+  type CurrentUser,
   type EnterSalesOrderInput,
-  Forbidden,
+  type Forbidden,
   InvalidState,
   type IsoDate,
   ItemNo,
@@ -35,6 +36,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { JobFactory } from "../production/JobFactory.ts";
+import { settleJobBoard } from "../production/jobBoard.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
@@ -42,8 +44,10 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { nextDueOn } from "./deliveries.ts";
+import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 
@@ -219,18 +223,6 @@ const LineLockRow = Schema.Struct({
 });
 const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
 
-const decodeBoardLines = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      poNo: Schema.Int,
-      lineNo: Schema.Int,
-      quantity: Schema.Number,
-      receivedQty: Schema.Number,
-    }),
-  ),
-);
-
 /** An order holds lines 1..99: works orders are numbered order x 100 + line. */
 const MAX_LINES = 99;
 
@@ -350,6 +342,7 @@ export class SalesOrderRepo extends Context.Service<
     readonly cancelLine: (
       lineId: number,
       boardPo?: CancelLineBoardPo,
+      boughtInPo?: CancelLineBoughtInPo,
     ) => Effect.Effect<
       SalesOrderLine,
       Forbidden | NotFound | InvalidState | BoardOnOrder,
@@ -377,6 +370,7 @@ export class SalesOrderRepo extends Context.Service<
       const amendments = yield* OrderLineAmendments;
       const kits = yield* KitJobs;
       const pricing = yield* OrderPricing;
+      const ledger = yield* StockLedger;
 
       // ---- reads ---------------------------------------------------------------------
 
@@ -1064,11 +1058,11 @@ export class SalesOrderRepo extends Context.Service<
           SELECT l.id, l.order_no AS "orderNo", l.status, l.quantity::float8 AS quantity,
                  l.despatched_qty::float8 AS "despatchedQty", l.part_id AS "partId",
                  p.spec_version_id AS "specVersionId", w.wo_no AS "woNo", w.status AS "woStatus",
-                 -- Outwork for its job, or its whole item bought, unless cancelled or closed unused.
+                 -- Outwork for its job, unless cancelled or closed unused. An item bought in
+                 -- whole is dealt with on cancelling (cancelBoughtInLines).
                  ARRAY(SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
-                       JOIN purchase_orders oo ON oo.po_no = ol.po_no
                        WHERE (ol.works_order_no = w.wo_no OR ol.sales_order_line_id = l.id)
-                         AND (ol.job_operation_id IS NOT NULL OR oo.type = 'back_to_back')
+                         AND ol.job_operation_id IS NOT NULL
                          AND ol.status <> 'cancelled'
                          AND (ol.status <> 'complete' OR ol.received_qty > 0)
                        ORDER BY ol.po_no) AS "outworkPoNos"
@@ -1131,96 +1125,29 @@ export class SalesOrderRepo extends Context.Service<
             input.dueOn !== undefined ||
             input.price !== undefined
           ) {
-            yield* amendments.apply(current.id, {
-              quantity: input.quantity,
-              dueOn: input.dueOn,
-              priceOption: input.price === undefined ? "keep" : "set",
-              price: input.price,
-              acceptBelowMinimum: input.acceptBelowMinimum,
-              lenient: true,
-            });
+            yield* amendments
+              .apply(current.id, {
+                quantity: input.quantity,
+                dueOn: input.dueOn,
+                priceOption: input.price === undefined ? "keep" : "set",
+                price: input.price,
+                acceptBelowMinimum: input.acceptBelowMinimum,
+                lenient: true,
+              })
+              .pipe(
+                // Only changing PO lines needs a permission, and a plain edit names none.
+                Effect.catchTag("Forbidden", Effect.die),
+              );
           }
           yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${current.orderNo}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* line(input.lineId);
       });
 
-      /**
-       * Board PO lines still to come for job `woNo`: its board, ordered and not all received.
-       * Without a decision cancelling is refused (`BoardOnOrder`); `cancel` cancels the lines
-       * nothing has been received on, and every other one is unlinked from the job so its
-       * board comes in as free stock. Board already received for the job is freed too.
-       */
-      const settleBoard = Effect.fn("SalesOrderRepo.settleBoard")(function* (
-        woNo: number,
-        boardPo: CancelLineBoardPo | undefined,
-      ) {
-        const open = yield* sql`
-          SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo",
-                 l.quantity::float8 AS quantity, l.received_qty::float8 AS "receivedQty"
-          FROM purchase_order_lines l JOIN purchase_orders o ON o.po_no = l.po_no
-          WHERE l.works_order_no = ${woNo} AND o.type = 'board'
-            AND l.status IN ('open', 'part_received')
-          ORDER BY l.po_no, l.line_no
-          FOR UPDATE OF l
-        `.pipe(Effect.flatMap(decodeBoardLines), Effect.orDie);
-        if (open.length > 0) {
-          const named = open.map((l) => `PO ${l.poNo} line ${l.lineNo}`).join(", ");
-          if (boardPo === undefined) {
-            return yield* new BoardOnOrder({
-              worksOrderNo: woNo,
-              lines: open.map(({ id: _, ...line }) => line),
-              message: `board for job ${woNo} is on order on ${named}: cancel it or keep it as free stock`,
-            });
-          }
-          if (boardPo === "cancel" && !(yield* CurrentUser).can("purchasing.edit")) {
-            return yield* new Forbidden({ permission: "purchasing.edit" });
-          }
-          const cancel = boardPo === "cancel" ? open.filter((l) => l.receivedQty === 0) : [];
-          const unlink = open.filter((l) => !cancel.includes(l));
-          if (cancel.length > 0) {
-            yield* sql`
-              UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
-              WHERE ${sql.in(
-                "id",
-                cancel.map((l) => l.id),
-              )}
-            `;
-          }
-          if (unlink.length > 0) {
-            yield* sql`
-              UPDATE purchase_order_lines SET works_order_no = NULL
-              WHERE ${sql.in(
-                "id",
-                unlink.map((l) => l.id),
-              )}
-            `;
-          }
-          // A PO whose lines are all cancelled or complete is too (as PurchasingRepo keeps it).
-          if (cancel.length > 0) {
-            yield* sql`
-            UPDATE purchase_orders po SET updated_at = now(), status = (
-              SELECT CASE
-                WHEN bool_and(l.status = 'cancelled') THEN 'cancelled'
-                WHEN bool_and(l.status IN ('complete', 'cancelled')) THEN 'complete'
-                ELSE 'open' END
-              FROM purchase_order_lines l WHERE l.po_no = po.po_no)
-            WHERE ${sql.in("po.po_no", [...new Set(cancel.map((l) => l.poNo))])}
-          `;
-          }
-        }
-        // Board received for the job and not issued goes back to free stock.
-        yield* sql`
-          UPDATE pallets pa SET works_order_no = NULL
-          FROM parts p
-          WHERE p.id = pa.part_id AND p.kind = 'board'
-            AND pa.works_order_no = ${woNo} AND pa.quantity > 0
-        `;
-      });
-
       const cancelLine = Effect.fn("SalesOrderRepo.cancelLine")(function* (
         lineId: number,
         boardPo?: CancelLineBoardPo,
+        boughtInPo?: CancelLineBoughtInPo,
       ) {
         yield* Effect.gen(function* () {
           const current = yield* lockLine(lineId);
@@ -1261,8 +1188,20 @@ export class SalesOrderRepo extends Context.Service<
               `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
+          // An item bought in whole is cancelled on its PO with the line, when asked to.
+          const linked = yield* linkedPurchaseLines(sql, {
+            lineId: current.id,
+            woNo: current.woNo,
+            lock: true,
+          });
+          yield* cancelBoughtInLines(sql, current.id, linked, boughtInPo);
           if (current.woNo !== null && woStatus !== "complete") {
-            yield* settleBoard(current.woNo, boardPo);
+            // Board held for the job is freed; board on order is cancelled or kept.
+            yield* settleJobBoard(sql, ledger, {
+              woNo: current.woNo,
+              boardPo,
+              reference: `WO ${current.woNo} cancelled with its order line`,
+            });
           }
           yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;
           if (current.woNo !== null && woStatus !== "complete") {

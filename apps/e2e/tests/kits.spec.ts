@@ -97,6 +97,7 @@ async function newKit(request: APIRequestContext) {
     customerCode: code,
     description: "ZZ shipper kit",
     route: [{ seq: 10, machineCode }],
+    palletQty: 30,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: kit.specNo,
@@ -179,8 +180,20 @@ test("enters a kit's components on its item, orders it, and assembles it", async
   await assemble.getByRole("spinbutton", { name: "Crew" }).fill("3");
   await assemble.getByRole("combobox", { name: "Crew lead" }).click();
   await page.getByRole("option", { name: crewLead }).click();
+  // Full pallets of the kit's 30 and a part pallet for the rest, not four of 25; each can be
+  // changed, and they must add up to the kits.
+  for (const [n, value] of ["30", "30", "30", "10"].entries()) {
+    await expect(
+      assemble.getByRole("spinbutton", { name: `Pallet ${n + 1}`, exact: true }),
+    ).toHaveValue(value);
+  }
+  await assemble.getByRole("button", { name: "Remove pallet 4" }).click();
+  await expect(assemble.getByText("3 pallets · 90 of 100")).toBeVisible();
+  await assemble.getByRole("spinbutton", { name: "Pallet 3", exact: true }).fill("40");
+  await expect(assemble.getByText("3 pallets · 100 of 100")).toBeVisible();
   await assemble.getByRole("button", { name: "Assemble" }).click();
   await expect(page.getByText("Assembled 100 kits")).toBeVisible();
+  await expect(page.getByText(/3 pallets into stock/)).toBeVisible();
   await expect(kitPanel).toContainText("100 of 100 kits assembled");
   await expect(page.getByRole("cell", { name: "crew of 3" }).first()).toBeVisible();
   // Every kit is assembled, so the job is complete.

@@ -15,7 +15,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
-import { useBoardPoFollowOn } from "@/components/purchasing/board-po-follow-on";
+import { usePurchaseLineChanges } from "@/components/orders/purchase-lines";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -169,11 +169,13 @@ function AmendForm({
   const current = AsyncResult.isSuccess(preview) ? preview.value : undefined;
 
   const quantityChanged = quantityValid && quantity !== line.quantity;
-  const board = useBoardPoFollowOn(line.worksOrderNo, {
-    kind: "quantity",
-    from: line.quantity,
-    to: quantityChanged ? quantity : null,
+  // PO lines bought for the line change with it only as ticked here.
+  const purchases = usePurchaseLineChanges(current?.purchaseLines, {
+    quantityChanged,
+    jobFollows: adjustJob && (current?.jobQuantityCanFollow ?? false),
   });
+  // The PO quantities on offer were worked out for the quantity typed.
+  const previewCurrent = current?.quantity === (quantityValid ? quantity : line.quantity);
   const dueChanged = dueValid && dueOn !== line.dueOn;
   const typedPrice = Number(priceText);
   const priceValid =
@@ -206,6 +208,8 @@ function AmendForm({
     priceValid &&
     !belowShipped &&
     !pending &&
+    purchases.valid &&
+    (!quantityChanged || previewCurrent) &&
     (belowMinimum === null || acceptMinimum);
 
   const save = async () => {
@@ -221,6 +225,8 @@ function AmendForm({
         ...(priceOption === "set" ? { price: typedPrice } : {}),
         ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
+        // Always said, so no PO line changes unless ticked.
+        purchaseLines: purchases.changes,
       },
       reactivityKeys: [
         salesOrdersKey,
@@ -231,10 +237,14 @@ function AmendForm({
         stockKey,
       ],
     });
-    if (Exit.isSuccess(exit)) await board.apply();
     setPending(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Line ${line.lineNo} amended`);
+      toast.success(`Line ${line.lineNo} amended`, {
+        description:
+          purchases.changes.length > 0
+            ? `${purchases.changes.length === 1 ? "A PO line was" : `${purchases.changes.length} PO lines were`} changed with it.`
+            : undefined,
+      });
       onDone();
       return;
     }
@@ -243,11 +253,15 @@ function AmendForm({
       description:
         error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
           ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`
-          : error?._tag === "NotFound"
-            ? "The line no longer exists. Reload the order."
-            : error?._tag === "BelowMinimumOrderValue"
-              ? "The line would be below its minimum order value."
-              : "The server did not answer.",
+          : error?._tag === "Forbidden"
+            ? error.permission === "purchasing.edit"
+              ? "Changing a PO line needs purchasing permission. Untick it to amend the line alone."
+              : "Changing the price needs permission to edit prices."
+            : error?._tag === "NotFound"
+              ? "The line no longer exists. Reload the order."
+              : error?._tag === "BelowMinimumOrderValue"
+                ? "The line would be below its minimum order value."
+                : "The server did not answer.",
     });
   };
 
@@ -302,7 +316,7 @@ function AmendForm({
         />
       )}
 
-      {board.element}
+      {purchases.element}
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Price</legend>

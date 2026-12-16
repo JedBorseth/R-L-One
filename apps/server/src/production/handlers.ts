@@ -86,7 +86,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       completeOperation: (input) => jobs.completeOperation(input),
       completeWorksOrder: (input) => job(jobs.complete(input)),
       reopenWorksOrder: ({ woNo }) => job(jobs.reopen(woNo)),
-      cancelWorksOrder: ({ woNo }) => job(jobs.cancel(woNo)),
+      cancelWorksOrder: ({ woNo, boardPo }) => job(jobs.cancel(woNo, boardPo)),
     };
   }),
 ).pipe(Layer.provide(ProductionLive));

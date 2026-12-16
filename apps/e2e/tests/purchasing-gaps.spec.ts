@@ -10,7 +10,8 @@ test.use({ storageState: STAFF_STATE });
  * The buyer's part of a job (docs/quote-to-invoice-gaps.md, section 3): change and cancel any
  * PO line, cancel a PO, top up a job short of board, see jobs whose spec names no board, order
  * stock sheets, print a PO and record that it was sent, cancel a wrong receipt, and carry an
- * order line's cancellation or new quantity to its board. ZZ data only.
+ * order line's or a job's cancellation, or a line's new quantity, to its board or its
+ * back-to-back PO. ZZ data only.
  */
 
 interface Po {
@@ -282,13 +283,13 @@ test("cancelling or amending an order line offers to change its board PO", async
   let dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("1400");
   const label = `PO ${amendPo!.poNo} line 1`;
-  await expect(dialog.getByLabel(`New sheets for ${label}`)).toHaveValue("700");
+  await expect(dialog.getByLabel(`New quantity for ${label}`)).toHaveValue("700");
   await expect(
     dialog.getByRole("checkbox", { name: new RegExp(`change board ${label}`) }),
   ).toBeChecked();
   await dialog.getByRole("button", { name: "Save amendment" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(`Board ${label} changed to 700 sheets`)).toBeVisible();
+  await expect(page.getByText("A PO line was changed with it.")).toBeVisible();
   const afterAmend = await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(
     request,
     "getPurchaseOrder",
@@ -309,9 +310,9 @@ test("cancelling or amending an order line offers to change its board PO", async
     name: new RegExp(`Also cancel board PO ${cancelPo!.poNo} line 1`),
   });
   await expect(box).toBeChecked();
-  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
-  await expect(page.getByText(`Board PO ${cancelPo!.poNo} line 1 cancelled`)).toBeVisible();
+  await expect(page.getByText(`Cancelled with it: PO ${cancelPo!.poNo} line 1.`)).toBeVisible();
   const afterCancel = await rpc<{ status: string }>(request, "getPurchaseOrder", {
     poNo: cancelPo!.poNo,
   });
@@ -329,10 +330,117 @@ test("cancelling or amending an order line offers to change its board PO", async
   await dialog
     .getByRole("checkbox", { name: new RegExp(`Also cancel board PO ${keptPo!.poNo} line 1`) })
     .uncheck();
-  await dialog.getByRole("button", { name: "Cancel line" }).click();
+  await dialog.getByRole("button", { name: "Cancel line", exact: true }).click();
   await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
   const afterKeep = await rpc<{ status: string }>(request, "getPurchaseOrder", {
     poNo: keptPo!.poNo,
   });
   expect(afterKeep.status).not.toBe("cancelled");
+});
+
+test("cancelling a job asks what to do with the board on order for it", async ({
+  page,
+  request,
+}) => {
+  const supplier = await newSupplier(request);
+  const { supplierMaterialId } = await boardFor(request, supplier.code);
+  const job = await newJob(request, supplierMaterialId);
+  const [po] = await rpc<ReadonlyArray<Po>>(request, "raiseJobBoardPurchaseOrders", {
+    lines: [{ worksOrderNo: job.woNo, supplierCode: supplier.code, quantity: 350 }],
+  });
+
+  await page.goto(`/production/${job.woNo}`);
+  await page.getByRole("button", { name: "Cancel job" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: `Cancel job ${job.woNo}?` });
+  await dialog.getByRole("button", { name: "Cancel job", exact: true }).click();
+  // Nothing is cancelled until the board on order is decided.
+  const onOrder = dialog.getByRole("alert");
+  await expect(onOrder).toContainText("Board is on order for this job");
+  await expect(onOrder).toContainText(`PO ${po!.poNo} line 1: 350 sheets`);
+  await dialog.getByRole("button", { name: "Cancel job and board" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`Job ${job.woNo} cancelled`)).toBeVisible();
+  const after = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo: po!.poNo });
+  expect(after.status).toBe("cancelled");
+});
+
+/** A bought-in item ordered back-to-back, 250 off: its order and its PO. */
+async function backToBack(request: APIRequestContext) {
+  const customer = testCode(10);
+  await rpc(request, "createCustomer", { code: customer, name: `ZZ Bought In ${customer}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer,
+    description: "ZZ bought-in tray",
+    length16ths: 192,
+    width16ths: 160,
+    depth16ths: 64,
+    blankWidth16ths: 293,
+    blankLength16ths: 736,
+    palletQty: 100,
+    boughtIn: true,
+    boughtInType: "receive_to_stock",
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 2 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  // The finished part is made with the spec's first order.
+  await rpc(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 2,
+    dueOn: businessDaysFromToday(15),
+  });
+  const supplier = await newSupplier(request);
+  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
+    request,
+    "enterBackToBackOrder",
+    {
+      customerCode: customer,
+      supplierCode: supplier.code,
+      lines: [
+        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
+      ],
+    },
+  );
+  return { orderNo: order.salesOrderNo, poNo: order.purchaseOrder.poNo };
+}
+
+test("amending or cancelling a back-to-back line carries to its PO line", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { orderNo, poNo } = await backToBack(request);
+  const label = `PO ${poNo} line 1`;
+
+  // Amend 250 to 400: the PO line is offered at 400, and changes in the same save.
+  await page.goto(`/orders/${orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  let dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("400");
+  await expect(dialog.getByLabel(`New quantity for ${label}`)).toHaveValue("400");
+  await expect(dialog.getByRole("checkbox", { name: new RegExp(`change ${label}`) })).toBeChecked();
+  await dialog.getByRole("button", { name: "Save amendment" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("A PO line was changed with it.")).toBeVisible();
+  const amended = await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo },
+  );
+  expect(amended.lines[0]!.quantity).toBe(400);
+
+  // Cancel the line: the PO line goes with it, as the dialog says.
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Cancel line…" }).click();
+  dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
+  await expect(dialog).toContainText(`Bought in on ${label}`);
+  await expect(dialog).toContainText("cancelled with the line");
+  await dialog.getByRole("button", { name: "Cancel line and PO lines" }).click();
+  await expect(page.getByText("Line 1 cancelled", { exact: true })).toBeVisible();
+  const cancelled = await rpc<{ status: string }>(request, "getPurchaseOrder", { poNo });
+  expect(cancelled.status).toBe("cancelled");
 });
