@@ -51,7 +51,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm003` | Styles | `phase-1` | `e2e` | 6 | Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this. |
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
-| `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
+| `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 45 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
@@ -128,7 +128,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 6 |  |
+| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 8 |  |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
@@ -185,7 +185,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 5 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `done` | 3 |  |
 | `SAGESOPs001` | Update Invoices | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 2 |  |
+| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 7 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 6 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |

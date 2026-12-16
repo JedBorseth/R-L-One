@@ -95,6 +95,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     description: "Board and parts to order, goods due in and what's ready to go out.",
     queues: [
       "jobsNeedingBoard",
+      "stockBoardToReorder",
       "boughtInToOrder",
       "goodsDueToday",
       "latePurchaseOrderLines",

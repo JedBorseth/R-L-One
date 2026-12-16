@@ -153,6 +153,20 @@ export function DespatchLink({ despatchNo, children }: { despatchNo: Key; childr
   );
 }
 
+export function CustomerReturnLink({
+  returnNo,
+  children,
+}: {
+  returnNo: Key;
+  children?: ReactNode;
+}) {
+  return (
+    <Link to="/returns/$returnNo" params={{ returnNo: String(returnNo) }} className={linkClass}>
+      {children ?? returnNo}
+    </Link>
+  );
+}
+
 export function InvoiceLink({ invoiceNo, children }: { invoiceNo: Key; children?: ReactNode }) {
   return (
     <Link

@@ -29,6 +29,7 @@ const decodeCounts = Schema.decodeUnknownEffect(
       ordersToAcknowledge: Schema.Int,
       jobsNeedingBoard: Schema.Int,
       boughtInToOrder: Schema.Int,
+      stockBoardToReorder: Schema.Int,
       latePurchaseOrderLines: Schema.Int,
       boardToIssue: Schema.Int,
       jobsToBookToStock: Schema.Int,
@@ -79,6 +80,27 @@ const BOUGHT_IN_FROM = `
   CROSS JOIN LATERAL (
     SELECT greatest(l.quantity - greatest(po.ordered, l.despatched_qty), 0)::float8 AS to_order
   ) t`;
+/**
+ * Stock board sizes due a re-order, as Board stock (`StockBoardPurchasing`, `stockBoardLevel`)
+ * works it out: free sheets plus sheets on order for stock below the minimum, or at or below the
+ * re-order level.
+ */
+const STOCK_BOARD_TO_REORDER = `
+  parts p
+  CROSS JOIN LATERAL (
+    SELECT coalesce((SELECT sum(pl.quantity) FROM pallets pl
+                     WHERE pl.part_id = p.id AND pl.quantity > 0
+                       AND pl.works_order_no IS NULL), 0)
+         + coalesce((SELECT sum(greatest(ol.quantity - ol.received_qty, 0))
+                     FROM purchase_order_lines ol
+                     WHERE ol.part_id = p.id AND ol.status IN ('open', 'part_received')
+                       AND ol.works_order_no IS NULL), 0) AS available
+  ) a
+  WHERE p.kind = 'board' AND p.is_stock_board AND p.active
+    AND p.deckle_16ths > 0 AND p.chop_16ths > 0
+    AND ((p.min_stock > 0 AND a.available < p.min_stock)
+         OR (p.reorder_level > 0 AND a.available <= p.reorder_level))`;
+
 const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so.status = 'open'
   AND t.to_order > 0`;
 
@@ -124,6 +146,8 @@ export class QueueRepo extends Context.Service<
             (SELECT count(*)::int FROM ${sql.literal(BOUGHT_IN_FROM)}
              WHERE ${sql.literal(BOUGHT_IN_WHERE)})
               AS "boughtInToOrder",
+            (SELECT count(*)::int FROM ${sql.literal(STOCK_BOARD_TO_REORDER)})
+              AS "stockBoardToReorder",
             (SELECT count(*)::int FROM purchase_order_lines pol
              JOIN purchase_orders po ON po.po_no = pol.po_no
              WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'

@@ -5,6 +5,7 @@ import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
+import { CustomerReturnHandlers } from "./despatch/returnHandlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
@@ -20,6 +21,7 @@ import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { PurchaseInvoiceHandlers, SupplierReturnHandlers } from "./purchasing/invoiceHandlers.ts";
+import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
@@ -64,9 +66,11 @@ export const RpcHandlers = Layer.mergeAll(
   SupplierReturnHandlers,
   PurchaseInvoiceHandlers,
   StockHandlers,
+  StockBoardHandlers,
   StocktakeHandlers,
   StockReportHandlers,
   DespatchHandlers,
+  CustomerReturnHandlers,
   InvoiceHandlers,
   CompanyHandlers,
   QuoteHandlers,

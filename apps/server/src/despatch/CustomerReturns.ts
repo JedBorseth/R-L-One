@@ -1,0 +1,487 @@
+import {
+  CUSTOMER_RETURN_REASON_LABELS,
+  type CurrentUser,
+  CustomerReturn,
+  CustomerReturnLine,
+  CustomerReturnReason,
+  InvalidState,
+  type IsoDate,
+  type ListCustomerReturnsPayload,
+  NotFound,
+  type RecordCustomerReturnPayload,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { InvoiceService } from "../invoicing/InvoiceService.ts";
+import { actorId } from "../shared/Actor.ts";
+import { References } from "../shared/References.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+
+export interface CreditCustomerReturnInput {
+  readonly returnNo: number;
+  readonly narrative?: string;
+  readonly creditDate?: IsoDate;
+  readonly creditRef?: string;
+}
+
+const HeadRow = CustomerReturn.mapFields(
+  ({ lines, totalQuantity, scrappedValue, ...rest }) => rest,
+);
+const LineRow = Schema.Struct({ ...CustomerReturnLine.fields, returnId: Schema.Int });
+const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(HeadRow));
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+
+const DespatchRow = Schema.Struct({
+  despatchNo: Schema.Int,
+  status: Schema.String,
+  customerCode: Schema.String,
+});
+const decodeDespatch = Schema.decodeUnknownEffect(Schema.Array(DespatchRow));
+
+const ReturnableRow = Schema.Struct({
+  id: Schema.Int,
+  salesOrderLineId: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  partId: Schema.Int,
+  quantity: Schema.Number,
+  returned: Schema.Number,
+  unitCost: Schema.Number,
+  lineStatus: Schema.String,
+});
+const decodeReturnable = Schema.decodeUnknownEffect(Schema.Array(ReturnableRow));
+
+const ReturnRow = Schema.Struct({
+  id: Schema.Int,
+  despatchNo: Schema.Int,
+  customerCode: Schema.String,
+  reason: CustomerReturnReason,
+  creditNoteNo: Schema.NullOr(Schema.Int),
+  creditNoteStatus: Schema.NullOr(Schema.String),
+});
+const decodeReturnRows = Schema.decodeUnknownEffect(Schema.Array(ReturnRow));
+
+const InvoiceRow = Schema.Struct({
+  id: Schema.Int,
+  invoiceNo: Schema.Int,
+  type: Schema.String,
+  status: Schema.String,
+  customerCode: Schema.String,
+  returnGoods: Schema.Boolean,
+});
+const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(InvoiceRow));
+
+const CreditLineRow = Schema.Struct({
+  lineNo: Schema.Int,
+  quantity: Schema.Number,
+  invoiceLineId: Schema.NullOr(Schema.Int),
+});
+const decodeCreditLines = Schema.decodeUnknownEffect(Schema.Array(CreditLineRow));
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** A quantity to 2 decimals, as stored. */
+const qty = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * Goods a customer sends back against a despatch (docs/quote-to-invoice-gaps.md 5.10). In one
+ * transaction the return is recorded, each line goes back into stock on a new pallet at what it
+ * cost when despatched or is scrapped, and with `reopenLines` the order lines' despatched
+ * quantity drops so it can ship again. A credit note is raised from the return
+ * (`creditCustomerReturn`) or an existing one linked to it.
+ */
+export class CustomerReturns extends Context.Service<
+  CustomerReturns,
+  {
+    readonly record: (
+      input: RecordCustomerReturnPayload,
+    ) => Effect.Effect<
+      CustomerReturn,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
+    readonly list: (
+      input: ListCustomerReturnsPayload,
+    ) => Effect.Effect<ReadonlyArray<CustomerReturn>>;
+    readonly get: (returnNo: number) => Effect.Effect<CustomerReturn, NotFound>;
+    readonly credit: (
+      input: CreditCustomerReturnInput,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly linkCredit: (
+      returnNo: number,
+      creditNoteNo: number | null,
+    ) => Effect.Effect<CustomerReturn, NotFound | InvalidState | ValidationFailed>;
+  }
+>()("rl-one/despatch/CustomerReturns") {
+  static readonly layer = Layer.effect(
+    CustomerReturns,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const ledger = yield* StockLedger;
+      const references = yield* References;
+      const invoices = yield* InvoiceService;
+
+      const selectHeads = sql`
+        SELECT r.id AS "returnNo", r.despatch_no AS "despatchNo", i.invoice_no AS "invoiceNo",
+               i.status AS "invoiceStatus", r.customer_code AS "customerCode",
+               c.name AS "customerName", r.returned_on::text AS "returnedOn", r.reason, r.notes,
+               r.location_code AS "locationCode", r.reopen_lines AS "reopenLines",
+               cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus",
+               r.created_at AS "createdAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = r.created_by) AS "createdByName"
+        FROM customer_returns r
+        JOIN customers c ON c.code = r.customer_code
+        LEFT JOIN invoices i ON i.despatch_no = r.despatch_no
+        LEFT JOIN invoices cn ON cn.id = r.credit_note_id
+      `;
+
+      /** The returns' lines, put together with their heads. */
+      const withLines = (heads: ReadonlyArray<typeof HeadRow.Type>) =>
+        Effect.gen(function* () {
+          if (heads.length === 0) return [];
+          const lines = yield* sql`
+            SELECT l.return_id AS "returnId", l.id, l.despatch_line_id AS "despatchLineId",
+                   l.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
+                   sol.line_no AS "lineNo", l.part_id AS "partId", p.part_no AS "partNo",
+                   coalesce(nullif(sol.description, ''), p.description) AS description,
+                   l.quantity::float8 AS quantity, l.disposition, l.pallet_id AS "palletId",
+                   l.unit_cost::float8 AS "unitCost",
+                   round(l.quantity * l.unit_cost, 2)::float8 AS value
+            FROM customer_return_lines l
+            JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
+            JOIN parts p ON p.id = l.part_id
+            WHERE l.return_id IN ${sql.in(heads.map((h) => h.returnNo))}
+            ORDER BY l.return_id, sol.order_no, sol.line_no, l.id
+          `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+          return heads.map((head): CustomerReturn => {
+            const own = lines
+              .filter((l) => l.returnId === head.returnNo)
+              .map(({ returnId, ...line }) => line);
+            return {
+              ...head,
+              lines: own,
+              totalQuantity: qty(own.reduce((total, l) => total + l.quantity, 0)),
+              scrappedValue:
+                Math.round(
+                  own
+                    .filter((l) => l.disposition === "scrap")
+                    .reduce((total, l) => total + (l.value ?? 0), 0) * 100,
+                ) / 100,
+            };
+          });
+        });
+
+      const list = Effect.fn("CustomerReturns.list")(function* (input: ListCustomerReturnsPayload) {
+        const where = [
+          ...(input.customerCode ? [sql`r.customer_code = ${input.customerCode}`] : []),
+          ...(input.despatchNo ? [sql`r.despatch_no = ${input.despatchNo}`] : []),
+          ...(input.orderNo
+            ? [
+                sql`EXISTS (SELECT 1 FROM customer_return_lines rl
+                            JOIN sales_order_lines s ON s.id = rl.sales_order_line_id
+                            WHERE rl.return_id = r.id AND s.order_no = ${input.orderNo})`,
+              ]
+            : []),
+          ...(input.creditNoteNo ? [sql`cn.invoice_no = ${input.creditNoteNo}`] : []),
+          ...(input.credited === true
+            ? [sql`cn.id IS NOT NULL AND cn.status <> 'void'`]
+            : input.credited === false
+              ? [sql`(cn.id IS NULL OR cn.status = 'void')`]
+              : []),
+          ...(input.returnedFrom ? [sql`r.returned_on >= ${input.returnedFrom}::date`] : []),
+          ...(input.returnedTo ? [sql`r.returned_on <= ${input.returnedTo}::date`] : []),
+        ];
+        const heads = yield* sql`
+          ${selectHeads} WHERE ${sql.and(where)}
+          ORDER BY r.returned_on DESC, r.id DESC
+          LIMIT ${Math.min(input.limit ?? 500, 2000)} OFFSET ${input.offset ?? 0}
+        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        return yield* withLines(heads);
+      });
+
+      const get = Effect.fn("CustomerReturns.get")(function* (returnNo: number) {
+        const heads = yield* sql`${selectHeads} WHERE r.id = ${returnNo}`.pipe(
+          Effect.flatMap(decodeHeads),
+          Effect.orDie,
+        );
+        const [found] = yield* withLines(heads);
+        if (!found) return yield* new NotFound({ entity: "CustomerReturn", key: String(returnNo) });
+        return found;
+      });
+
+      const record = Effect.fn("CustomerReturns.record")(
+        function* (input: RecordCustomerReturnPayload) {
+          const key = String(input.despatchNo);
+          const refuse = (message: string) =>
+            Effect.fail(new InvalidState({ entity: "Despatch", key, message }));
+          const ids = input.lines.map((l) => l.despatchLineId);
+          if (new Set(ids).size !== ids.length) {
+            return yield* new ValidationFailed({ message: "A BOL line is listed more than once" });
+          }
+          const restocks = input.lines.some((l) => l.disposition === "restock");
+          if (!restocks && input.locationCode !== undefined) {
+            return yield* new ValidationFailed({
+              message: "A location is only given when goods go back into stock",
+            });
+          }
+          const locationCode = restocks ? (input.locationCode ?? "WHSE") : null;
+          yield* references.check("locationCode", "location", locationCode);
+          const reopen = input.reopenLines === true;
+
+          const [despatch] = yield* sql`
+            SELECT despatch_no AS "despatchNo", status, customer_code AS "customerCode"
+            FROM despatch_notes WHERE despatch_no = ${input.despatchNo}
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeDespatch), Effect.orDie);
+          if (!despatch) return yield* new NotFound({ entity: "Despatch", key });
+          if (despatch.status === "cancelled") {
+            return yield* refuse(
+              `BOL ${input.despatchNo} is cancelled: nothing went out to return`,
+            );
+          }
+          // Each line with what is left of it to return and what it cost when it went out: its
+          // pallets' cost, else (a drop-shipped line) the cost on its invoice line.
+          const rows = yield* sql`
+            SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
+                   sol.order_no AS "orderNo", sol.line_no AS "lineNo", dl.part_id AS "partId",
+                   dl.quantity::float8 AS quantity,
+                   (SELECT coalesce(sum(rl.quantity), 0) FROM customer_return_lines rl
+                    WHERE rl.despatch_line_id = dl.id)::float8 AS returned,
+                   coalesce(
+                     (SELECT sum(dp.quantity * p.unit_cost) / nullif(sum(dp.quantity), 0)
+                      FROM despatch_pallets dp JOIN pallets p ON p.id = dp.pallet_id
+                      WHERE dp.despatch_line_id = dl.id),
+                     (SELECT max(il.cost_price) FROM invoice_lines il
+                      WHERE il.despatch_line_id = dl.id AND NOT il.is_charge),
+                     0)::float8 AS "unitCost",
+                   sol.status AS "lineStatus"
+            FROM despatch_lines dl
+            JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+            WHERE dl.despatch_no = ${input.despatchNo}
+            ORDER BY sol.id, dl.id
+            FOR UPDATE OF sol
+          `.pipe(Effect.flatMap(decodeReturnable), Effect.orDie);
+          const byId = new Map(rows.map((row) => [row.id, row]));
+          for (const line of input.lines) {
+            const row = byId.get(line.despatchLineId);
+            if (!row) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.despatchLineId} is not on BOL ${input.despatchNo}`,
+              });
+            }
+            const left = qty(row.quantity - row.returned);
+            if (qty(line.quantity) > left) {
+              return yield* refuse(
+                left > 0
+                  ? `Only ${left} of order ${row.orderNo}/${row.lineNo} on BOL ${input.despatchNo} is left to return`
+                  : `Everything order ${row.orderNo}/${row.lineNo} shipped on BOL ${input.despatchNo} has come back`,
+              );
+            }
+            if (reopen && row.lineStatus === "cancelled") {
+              return yield* refuse(
+                `Order ${row.orderNo}/${row.lineNo} is cancelled: it cannot reopen to ship again`,
+              );
+            }
+          }
+
+          const [made] = yield* sql`
+            INSERT INTO customer_returns (despatch_no, customer_code, returned_on, reason, notes,
+                                          location_code, reopen_lines, created_by)
+            VALUES (${input.despatchNo}, ${despatch.customerCode},
+                    coalesce(${input.returnedOn ?? null}::date, current_date), ${input.reason},
+                    ${input.notes?.trim() ?? ""}, ${locationCode}, ${reopen}, ${yield* actorId})
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          const returnNo = made!.id;
+          const reference = `Return ${returnNo} / BOL ${input.despatchNo}`;
+
+          for (const line of input.lines) {
+            const row = byId.get(line.despatchLineId)!;
+            const quantity = qty(line.quantity);
+            const unitCost = Math.round(row.unitCost * 10_000) / 10_000;
+            const palletId =
+              line.disposition === "restock"
+                ? yield* ledger.receive({
+                    type: "customer_return",
+                    partId: row.partId,
+                    quantity,
+                    unitCost,
+                    locationCode: locationCode ?? "WHSE",
+                    reference,
+                    reasonText: CUSTOMER_RETURN_REASON_LABELS[input.reason],
+                  })
+                : null;
+            yield* sql`
+              INSERT INTO customer_return_lines (return_id, despatch_line_id, sales_order_line_id,
+                                                 part_id, quantity, disposition, unit_cost,
+                                                 pallet_id)
+              VALUES (${returnNo}, ${row.id}, ${row.salesOrderLineId}, ${row.partId}, ${quantity},
+                      ${line.disposition}, ${unitCost}, ${palletId})
+            `.pipe(Effect.orDie);
+          }
+
+          if (reopen) {
+            // What came back no longer counts as despatched: the line reopens while less than
+            // its quantity is despatched, and so does its order.
+            const back = new Map<number, number>();
+            for (const line of input.lines) {
+              const row = byId.get(line.despatchLineId)!;
+              back.set(
+                row.salesOrderLineId,
+                qty((back.get(row.salesOrderLineId) ?? 0) + line.quantity),
+              );
+            }
+            for (const [salesOrderLineId, quantity] of back) {
+              yield* sql`
+                UPDATE sales_order_lines
+                SET despatched_qty = greatest(despatched_qty - ${quantity}, 0),
+                    status = CASE WHEN status = 'complete'
+                                       AND greatest(despatched_qty - ${quantity}, 0) < quantity
+                                  THEN 'open' ELSE status END
+                WHERE id = ${salesOrderLineId}
+              `.pipe(Effect.orDie);
+            }
+            const orderNos = [
+              ...new Set(input.lines.map((l) => byId.get(l.despatchLineId)!.orderNo)),
+            ];
+            yield* sql`
+              UPDATE sales_orders so SET status = 'open', updated_at = now()
+              WHERE so.order_no IN ${sql.in(orderNos)} AND so.status = 'complete'
+                AND EXISTS (SELECT 1 FROM sales_order_lines sol
+                            WHERE sol.order_no = so.order_no AND sol.status = 'open')
+            `.pipe(Effect.orDie);
+          }
+          return yield* get(returnNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      /** The return, locked, with the credit note it has now. */
+      const lockReturn = (returnNo: number) =>
+        Effect.gen(function* () {
+          const [row] = yield* sql`
+            SELECT r.id, r.despatch_no AS "despatchNo", r.customer_code AS "customerCode",
+                   r.reason, cn.invoice_no AS "creditNoteNo", cn.status AS "creditNoteStatus"
+            FROM customer_returns r
+            LEFT JOIN invoices cn ON cn.id = r.credit_note_id
+            WHERE r.id = ${returnNo}
+            FOR UPDATE OF r
+          `.pipe(Effect.flatMap(decodeReturnRows), Effect.orDie);
+          if (!row) return yield* new NotFound({ entity: "CustomerReturn", key: String(returnNo) });
+          return row;
+        });
+
+      const credit = Effect.fn("CustomerReturns.credit")(
+        function* (input: CreditCustomerReturnInput) {
+          const key = String(input.returnNo);
+          const refuse = (message: string) =>
+            Effect.fail(new InvalidState({ entity: "CustomerReturn", key, message }));
+          const ret = yield* lockReturn(input.returnNo);
+          if (ret.creditNoteNo !== null && ret.creditNoteStatus !== "void") {
+            return yield* refuse(
+              `Return ${ret.id} is already credited by credit note ${ret.creditNoteNo}`,
+            );
+          }
+          const [invoice] = yield* sql`
+            SELECT id, invoice_no AS "invoiceNo", type, status, customer_code AS "customerCode",
+                   return_goods AS "returnGoods"
+            FROM invoices WHERE despatch_no = ${ret.despatchNo}
+          `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+          if (!invoice) {
+            return yield* refuse(`BOL ${ret.despatchNo} has no invoice to credit`);
+          }
+          if (invoice.status === "pending") {
+            return yield* refuse(
+              `Invoice ${invoice.invoiceNo} is not issued yet: issue it before crediting the return, or change the pending invoice instead`,
+            );
+          }
+          if (invoice.status === "void") {
+            return yield* refuse(
+              `Invoice ${invoice.invoiceNo} is void: there is nothing to credit`,
+            );
+          }
+          const lines = yield* sql`
+            SELECT sol.line_no AS "lineNo", rl.quantity::float8 AS quantity,
+                   (SELECT min(il.id) FROM invoice_lines il
+                    WHERE il.invoice_id = ${invoice.id} AND il.despatch_line_id = rl.despatch_line_id
+                      AND NOT il.is_charge) AS "invoiceLineId"
+            FROM customer_return_lines rl
+            JOIN sales_order_lines sol ON sol.id = rl.sales_order_line_id
+            WHERE rl.return_id = ${ret.id}
+            ORDER BY rl.id
+          `.pipe(Effect.flatMap(decodeCreditLines), Effect.orDie);
+          const missing = lines.find((l) => l.invoiceLineId === null);
+          if (missing) {
+            return yield* refuse(
+              `Line ${missing.lineNo} is not on invoice ${invoice.invoiceNo}: credit it by hand and link the credit note`,
+            );
+          }
+          const reason = CUSTOMER_RETURN_REASON_LABELS[ret.reason];
+          const note = yield* invoices
+            .createCreditNote({
+              invoiceNo: invoice.invoiceNo,
+              narrative: input.narrative?.trim() || `Return ${ret.id}: ${reason}`,
+              creditRef: input.creditRef?.trim() || `Return ${ret.id}`,
+              // The return took the goods back already.
+              returnGoods: false,
+              ...(input.creditDate ? { creditDate: input.creditDate } : {}),
+              lines: lines.map((l) => ({ invoiceLineId: l.invoiceLineId!, quantity: l.quantity })),
+            })
+            .pipe(Effect.catchTag("UnknownReference", Effect.die));
+          yield* sql`
+            UPDATE customer_returns
+            SET credit_note_id = (SELECT id FROM invoices WHERE invoice_no = ${note.invoiceNo})
+            WHERE id = ${ret.id}
+          `.pipe(Effect.orDie);
+          return yield* get(ret.id).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const linkCredit = Effect.fn("CustomerReturns.linkCredit")(
+        function* (returnNo: number, creditNoteNo: number | null) {
+          const ret = yield* lockReturn(returnNo);
+          let creditId: number | null = null;
+          if (creditNoteNo !== null) {
+            const [note] = yield* sql`
+              SELECT id, invoice_no AS "invoiceNo", type, status,
+                     customer_code AS "customerCode", return_goods AS "returnGoods"
+              FROM invoices WHERE invoice_no = ${creditNoteNo}
+            `.pipe(Effect.flatMap(decodeInvoices), Effect.orDie);
+            if (!note) return yield* new NotFound({ entity: "Invoice", key: String(creditNoteNo) });
+            const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
+            if (note.type !== "credit_note") {
+              return yield* fail(`${creditNoteNo} is an invoice, not a credit note`);
+            }
+            if (note.customerCode !== ret.customerCode) {
+              return yield* fail(`Credit note ${creditNoteNo} is for another customer`);
+            }
+            if (note.status === "void") {
+              return yield* fail(`Credit note ${creditNoteNo} is void`);
+            }
+            if (note.returnGoods) {
+              return yield* fail(
+                `Credit note ${creditNoteNo} took goods back into stock itself: linking it would count them twice`,
+              );
+            }
+            creditId = note.id;
+          }
+          yield* sql`
+            UPDATE customer_returns SET credit_note_id = ${creditId} WHERE id = ${ret.id}
+          `.pipe(Effect.orDie);
+          return yield* get(ret.id).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return CustomerReturns.of({ record, list, get, credit, linkCredit });
+    }),
+  );
+}

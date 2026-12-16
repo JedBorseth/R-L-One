@@ -1203,6 +1203,17 @@ export class DespatchService extends Context.Service<
                   message: "The despatch is already cancelled",
                 });
               }
+              const [returned] = yield* sql`
+                SELECT min(id) AS "despatchNo" FROM customer_returns
+                WHERE despatch_no = ${despatchNo} HAVING count(*) > 0
+              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              if (returned) {
+                return yield* new InvalidState({
+                  entity: "Despatch",
+                  key: String(despatchNo),
+                  message: `Goods have come back against it (return ${returned.despatchNo}): credit the invoice instead`,
+                });
+              }
               const [invoice] = yield* sql`
                 SELECT invoice_no AS "despatchNo" FROM invoices WHERE despatch_no = ${despatchNo}
               `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
@@ -1241,8 +1252,9 @@ export class DespatchService extends Context.Service<
                 }
               }
               // Each order line's despatched quantity is what its other live despatches
-              // shipped; it reopens whenever anything is left to ship, whichever despatch
-              // closed it. A cancelled order line stays cancelled.
+              // shipped, less what came back from them on returns that reopened it; it reopens
+              // whenever anything is left to ship, whichever despatch closed it. A cancelled
+              // order line stays cancelled.
               const lineIds = [...new Set(lines.map((line) => line.salesOrderLineId))];
               if (lineIds.length > 0) {
                 yield* sql`
@@ -1252,7 +1264,13 @@ export class DespatchService extends Context.Service<
                                     WHEN live.qty >= sol.quantity THEN 'complete'
                                     ELSE 'open' END
                   FROM (
-                    SELECT l.id, coalesce(sum(dl.quantity), 0) AS qty
+                    SELECT l.id,
+                           greatest(coalesce(sum(dl.quantity), 0)
+                                    - coalesce((SELECT sum(rl.quantity)
+                                                FROM customer_return_lines rl
+                                                JOIN customer_returns r ON r.id = rl.return_id
+                                                WHERE rl.sales_order_line_id = l.id
+                                                  AND r.reopen_lines), 0), 0) AS qty
                     FROM sales_order_lines l
                     LEFT JOIN despatch_lines dl ON dl.sales_order_line_id = l.id
                       AND dl.despatch_no <> ${despatchNo}

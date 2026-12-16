@@ -5,6 +5,7 @@ import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
+import { CustomerReturnRpcs } from "./CustomerReturn.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
@@ -34,6 +35,7 @@ import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { SpecialExportRpcs } from "./SpecialExports.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
+import { StockBoardRpcs } from "./StockBoard.ts";
 import { StockReportRpcs } from "./StockReport.ts";
 import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
@@ -69,9 +71,11 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SupplierReturnRpcs,
   PurchaseInvoiceRpcs,
   StockRpcs,
+  StockBoardRpcs,
   StocktakeRpcs,
   StockReportRpcs,
   DespatchRpcs,
+  CustomerReturnRpcs,
   InvoiceRpcs,
   CompanyRpcs,
   QuoteRpcs,

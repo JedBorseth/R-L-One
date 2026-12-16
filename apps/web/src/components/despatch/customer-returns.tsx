@@ -1,0 +1,576 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  CUSTOMER_RETURN_DISPOSITION_LABELS,
+  CUSTOMER_RETURN_REASON_LABELS,
+  type CustomerReturn,
+  type CustomerReturnDisposition,
+  type CustomerReturnReason,
+  type DespatchDetail,
+  type IsoDate,
+} from "@rl-one/domain";
+import { customerReturnDispositions, customerReturnReasons } from "@rl-one/domain/literals";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Loader2Icon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { type Column, DataTable } from "@/components/data-table";
+import {
+  CustomerLink,
+  CustomerReturnLink,
+  DespatchLink,
+  InvoiceLink,
+  OrderLink,
+  PartLink,
+} from "@/components/links";
+import { ErrorNote } from "@/components/purchasing/supplier-returns";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { describeExit } from "@/lib/errors";
+import { date, money, qty, todayIso } from "@/lib/format";
+import {
+  creditCustomerReturnAtom,
+  customerReturnsKey,
+  linkCustomerReturnCreditAtom,
+  recordCustomerReturnAtom,
+} from "@/rpc/customer-returns";
+import { despatchKey } from "@/rpc/despatch";
+import { invoiceKey, invoicesKey } from "@/rpc/invoices";
+import { salesOrdersKey } from "@/rpc/orders";
+import { locationCodesAtom, stockKey } from "@/rpc/stock";
+
+/** How a return left the goods, line by line: "Back to stock", "Scrapped" or both. */
+export const returnHandling = (r: CustomerReturn) =>
+  [...new Set(r.lines.map((l) => l.disposition))]
+    .map((d) => CUSTOMER_RETURN_DISPOSITION_LABELS[d])
+    .join(", ");
+
+/** What is left of each line of a despatch to come back, after the returns already made. */
+const returnable = (d: DespatchDetail, returns: ReadonlyArray<CustomerReturn>) => {
+  const back = new Map<number, number>();
+  for (const r of returns)
+    for (const l of r.lines)
+      back.set(l.despatchLineId, (back.get(l.despatchLineId) ?? 0) + l.quantity);
+  return d.lines.map((line) => ({
+    line,
+    left: Math.max(Math.round((line.quantity - (back.get(line.id) ?? 0)) * 100) / 100, 0),
+  }));
+};
+
+interface LineDraft {
+  readonly quantity: string;
+  readonly disposition: CustomerReturnDisposition;
+}
+
+/**
+ * Record goods a customer sent back against a BOL: which lines and how many, why, and whether
+ * each goes back into stock on a new pallet (at what it cost when despatched) or is scrapped.
+ * The order lines can reopen so the quantity ships again. The return's page then raises or
+ * links the credit note and prints the returns note with labels for the new pallets.
+ */
+export function RecordReturnDialog({
+  despatch: d,
+  returns,
+  open,
+  onOpenChange,
+}: {
+  readonly despatch: DespatchDetail;
+  readonly returns: ReadonlyArray<CustomerReturn>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const navigate = useNavigate();
+  const record = useAtomSet(recordCustomerReturnAtom, { mode: "promiseExit" });
+  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  const rows = returnable(d, returns);
+  const [drafts, setDrafts] = useState<Record<number, LineDraft>>({});
+  const [reason, setReason] = useState<CustomerReturnReason | "">("");
+  const [notes, setNotes] = useState("");
+  const [returnedOn, setReturnedOn] = useState(todayIso());
+  const [locationCode, setLocationCode] = useState("WHSE");
+  const [reopen, setReopen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const draftOf = (lineId: number): LineDraft =>
+    drafts[lineId] ?? { quantity: "", disposition: "restock" };
+  const setDraft = (lineId: number, patch: Partial<LineDraft>) =>
+    setDrafts((prev) => ({ ...prev, [lineId]: { ...draftOf(lineId), ...patch } }));
+  const chosen = rows
+    .map(({ line, left }) => ({ line, left, draft: draftOf(line.id) }))
+    .filter(({ draft }) => Number(draft.quantity) > 0);
+  const restocks = chosen.some(({ draft }) => draft.disposition === "restock");
+
+  const reset = () => {
+    setDrafts({});
+    setReason("");
+    setNotes("");
+    setReopen(false);
+    setError(null);
+  };
+
+  const run = async () => {
+    if (chosen.length === 0) return setError("Enter how many came back on at least one line.");
+    const over = chosen.find(({ draft, left }) => Number(draft.quantity) > left);
+    if (over) return setError(`Only ${qty(over.left)} of ${over.line.partNo} is left to return.`);
+    if (reason === "") return setError("Pick why the goods came back.");
+    setBusy(true);
+    setError(null);
+    const exit = await record({
+      payload: {
+        despatchNo: d.despatchNo,
+        reason,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(returnedOn ? { returnedOn: returnedOn as IsoDate } : {}),
+        ...(reopen ? { reopenLines: true } : {}),
+        ...(restocks && locationCode ? { locationCode } : {}),
+        lines: chosen.map(({ line, draft }) => ({
+          despatchLineId: line.id,
+          quantity: Number(draft.quantity),
+          disposition: draft.disposition,
+        })),
+      },
+      reactivityKeys: [customerReturnsKey, despatchKey, stockKey, salesOrdersKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Return ${exit.value.returnNo} recorded`);
+      reset();
+      onOpenChange(false);
+      void navigate({
+        to: "/returns/$returnNo",
+        params: { returnNo: String(exit.value.returnNo) },
+      });
+      return;
+    }
+    setError(describeExit(exit));
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Record a return on BOL {d.despatchNo}</DialogTitle>
+          <DialogDescription>
+            Goods {d.customerName} sent back. Each line goes back into stock on a new pallet at what
+            it cost when it was despatched, or is scrapped as a loss.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-muted-foreground text-left text-xs">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Item</th>
+                  <th className="px-3 py-2 text-right font-medium">Shipped</th>
+                  <th className="px-3 py-2 text-right font-medium">Left to return</th>
+                  <th className="px-3 py-2 font-medium">Returned</th>
+                  <th className="px-3 py-2 font-medium">Goods</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ line, left }) => {
+                  const draft = draftOf(line.id);
+                  return (
+                    <tr key={line.id} className="border-t">
+                      <td className="px-3 py-2">
+                        <span className="font-mono">{line.partNo}</span>
+                        <span className="text-muted-foreground block max-w-56 truncate text-xs">
+                          Order {line.orderNo}/{line.lineNo} · {line.description}
+                        </span>
+                      </td>
+                      <td className="tabular px-3 py-2 text-right">{qty(line.quantity)}</td>
+                      <td className="tabular px-3 py-2 text-right">{qty(left)}</td>
+                      <td className="px-3 py-2">
+                        <Input
+                          aria-label={`Quantity returned of ${line.partNo}`}
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          max={left}
+                          step="any"
+                          className="w-28"
+                          disabled={left <= 0}
+                          value={draft.quantity}
+                          onChange={(e) => setDraft(line.id, { quantity: e.target.value })}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Select
+                          value={draft.disposition}
+                          onValueChange={(value) =>
+                            setDraft(line.id, { disposition: value as CustomerReturnDisposition })
+                          }
+                          disabled={left <= 0}
+                        >
+                          <SelectTrigger
+                            className="w-36"
+                            aria-label={`What happens to ${line.partNo}`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {customerReturnDispositions.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {CUSTOMER_RETURN_DISPOSITION_LABELS[value]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor={`${id}-reason`}>Reason</FieldLabel>
+              <Select
+                value={reason}
+                onValueChange={(value) => setReason(value as CustomerReturnReason)}
+              >
+                <SelectTrigger id={`${id}-reason`} aria-label="Reason">
+                  <SelectValue placeholder="Pick a reason" />
+                </SelectTrigger>
+                <SelectContent>
+                  {customerReturnReasons.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {CUSTOMER_RETURN_REASON_LABELS[value]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-on`}>Returned on</FieldLabel>
+              <Input
+                id={`${id}-on`}
+                type="date"
+                value={returnedOn}
+                onChange={(e) => setReturnedOn(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-location`}>Restock to</FieldLabel>
+              <Select value={locationCode} onValueChange={setLocationCode} disabled={!restocks}>
+                <SelectTrigger id={`${id}-location`} aria-label="Restock to">
+                  <SelectValue placeholder="Warehouse" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(locations.some((l) => l.code === "WHSE")
+                    ? locations
+                    : [{ code: "WHSE", description: "Warehouse" }, ...locations]
+                  ).map((l) => (
+                    <SelectItem key={l.code} value={l.code}>
+                      {l.description || l.code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel htmlFor={`${id}-notes`}>Notes</FieldLabel>
+            <Textarea
+              id={`${id}-notes`}
+              rows={2}
+              placeholder="e.g. Crushed on the truck, 2 pallets"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </Field>
+          <div className="flex items-start gap-2 text-sm">
+            <Checkbox
+              id={`${id}-reopen`}
+              checked={reopen}
+              onCheckedChange={(checked) => setReopen(checked === true)}
+            />
+            <Label htmlFor={`${id}-reopen`} className="block font-normal">
+              Ship them again
+              <span className="text-muted-foreground block text-xs">
+                Reopens the order lines for what came back, so it can be despatched again. Otherwise
+                the lines stay as they are and the customer is credited.
+              </span>
+            </Label>
+          </div>
+        </div>
+        <ErrorNote message={error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button type="button" disabled={busy} onClick={run}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            Record return
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Credit a return: raise a credit note from it against the BOL's invoice, for what came back at
+ * the invoiced price, or link one already raised. The return took the goods back, so the
+ * credit note does not.
+ */
+export function CreditReturnDialog({
+  ret,
+  open,
+  onOpenChange,
+}: {
+  readonly ret: CustomerReturn;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const raise = useAtomSet(creditCustomerReturnAtom, { mode: "promiseExit" });
+  const link = useAtomSet(linkCustomerReturnCreditAtom, { mode: "promiseExit" });
+  const [mode, setMode] = useState<"raise" | "link">("raise");
+  const [narrative, setNarrative] = useState("");
+  const [creditNoteNo, setCreditNoteNo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const keys = [
+    customerReturnsKey,
+    invoicesKey,
+    ...(ret.invoiceNo === null ? [] : [invoiceKey(ret.invoiceNo)]),
+  ];
+
+  const run = async () => {
+    setError(null);
+    if (mode === "link") {
+      const no = Number(creditNoteNo);
+      if (!Number.isInteger(no) || no <= 0) return setError("Enter the credit note number.");
+      setBusy(true);
+      const exit = await link({
+        payload: { returnNo: ret.returnNo, creditNoteNo: no },
+        reactivityKeys: keys,
+      });
+      setBusy(false);
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Credit note ${no} linked to return ${ret.returnNo}`);
+        onOpenChange(false);
+      } else setError(describeExit(exit));
+      return;
+    }
+    setBusy(true);
+    const exit = await raise({
+      payload: {
+        returnNo: ret.returnNo,
+        ...(narrative.trim() ? { narrative: narrative.trim() } : {}),
+      },
+      reactivityKeys: keys,
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Credit note ${exit.value.creditNoteNo} raised`);
+      onOpenChange(false);
+    } else setError(describeExit(exit));
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (busy) return;
+        setError(null);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Credit return {ret.returnNo}</DialogTitle>
+          <DialogDescription>
+            {ret.invoiceNo === null
+              ? "The BOL has no invoice: link a credit note raised by hand."
+              : `Raise a credit note against invoice ${ret.invoiceNo} for what came back, at the invoiced price, or link one already raised.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="grid gap-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-mode`}
+                checked={mode === "raise"}
+                disabled={ret.invoiceNo === null}
+                onChange={() => setMode("raise")}
+              />
+              Raise a credit note from the return
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-mode`}
+                checked={mode === "link"}
+                onChange={() => setMode("link")}
+              />
+              Link an existing credit note
+            </label>
+          </div>
+          {mode === "raise" ? (
+            <Field>
+              <FieldLabel htmlFor={`${id}-narrative`}>Reason on the credit note</FieldLabel>
+              <Textarea
+                id={`${id}-narrative`}
+                rows={2}
+                placeholder={`Return ${ret.returnNo}: ${CUSTOMER_RETURN_REASON_LABELS[ret.reason]}`}
+                value={narrative}
+                onChange={(e) => setNarrative(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field>
+              <FieldLabel htmlFor={`${id}-credit`}>Credit note number</FieldLabel>
+              <Input
+                id={`${id}-credit`}
+                inputMode="numeric"
+                value={creditNoteNo}
+                onChange={(e) => setCreditNoteNo(e.target.value)}
+              />
+            </Field>
+          )}
+        </div>
+        <ErrorNote message={error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button type="button" disabled={busy} onClick={run}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            {mode === "raise" ? "Raise credit note" : "Link credit note"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The credit note a return has, with its status, or "None". */
+export function ReturnCredit({ ret }: { readonly ret: CustomerReturn }) {
+  if (ret.creditNoteNo === null) return <span className="text-muted-foreground">None</span>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <InvoiceLink invoiceNo={ret.creditNoteNo} />
+      {ret.creditNoteStatus && <StatusBadge kind="invoice" status={ret.creditNoteStatus} />}
+    </span>
+  );
+}
+
+/** Returns as a table: on a BOL, an order or a credit note, or all of them. */
+export function CustomerReturnList({
+  returns,
+  showDespatch = false,
+  showCustomer = false,
+  showCosts,
+  empty,
+  limit,
+}: {
+  readonly returns: ReadonlyArray<CustomerReturn>;
+  readonly showDespatch?: boolean;
+  readonly showCustomer?: boolean;
+  readonly showCosts: boolean;
+  readonly empty: string;
+  readonly limit?: number;
+}) {
+  const columns: ReadonlyArray<Column<CustomerReturn>> = [
+    {
+      header: "Return",
+      cell: (r) => <CustomerReturnLink returnNo={r.returnNo} />,
+    },
+    { header: "Returned on", cell: (r) => date(r.returnedOn) },
+    ...(showCustomer
+      ? [
+          {
+            header: "Customer",
+            cell: (r: CustomerReturn) => (
+              <span className="flex flex-col">
+                <CustomerLink code={r.customerCode} />
+                <span className="text-muted-foreground text-xs">{r.customerName}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(showDespatch
+      ? [
+          {
+            header: "BOL",
+            cell: (r: CustomerReturn) => <DespatchLink despatchNo={r.despatchNo} />,
+          },
+        ]
+      : []),
+    {
+      header: "Items",
+      cell: (r) => (
+        <span className="flex flex-col">
+          {r.lines.map((l) => (
+            <span key={l.id}>
+              <PartLink partId={l.partId}>{l.partNo}</PartLink>{" "}
+              <span className="text-muted-foreground text-xs">
+                <OrderLink orderNo={l.orderNo}>
+                  {l.orderNo}/{l.lineNo}
+                </OrderLink>
+              </span>
+            </span>
+          ))}
+        </span>
+      ),
+    },
+    { header: "Quantity", cell: (r) => qty(r.totalQuantity), numeric: true },
+    { header: "Goods", cell: returnHandling },
+    ...(showCosts
+      ? [
+          {
+            header: "Scrapped value",
+            cell: (r: CustomerReturn) => (r.scrappedValue ? money(r.scrappedValue) : "—"),
+            numeric: true,
+          },
+        ]
+      : []),
+    { header: "Reason", cell: (r) => CUSTOMER_RETURN_REASON_LABELS[r.reason] },
+    { header: "Ships again", cell: (r) => (r.reopenLines ? "Yes" : "No") },
+    { header: "Credit note", cell: (r) => <ReturnCredit ret={r} /> },
+  ];
+  return (
+    <DataTable
+      rows={returns}
+      columns={columns}
+      rowKey={(r) => r.returnNo}
+      empty={empty}
+      {...(limit ? { limit } : {})}
+    />
+  );
+}

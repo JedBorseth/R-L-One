@@ -383,7 +383,9 @@ function CreditNoteBody({
                 <Label htmlFor="credit-return-goods">Goods are coming back</Label>
                 <p className="text-muted-foreground text-xs">
                   Each item credited goes back in stock on a new pallet in the warehouse, at its
-                  cost. Price credits and charges return nothing.
+                  cost. Price credits and charges return nothing. For goods back from a BOL, record
+                  a return on the BOL instead: it can scrap them or reopen the order line, and
+                  raises this credit note for you.
                 </p>
               </div>
             </div>
