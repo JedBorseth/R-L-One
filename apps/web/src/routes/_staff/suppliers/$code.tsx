@@ -32,6 +32,7 @@ import {
   RecordNotFound,
   StatusBadge,
 } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { errorTag } from "@/components/purchasing/po-meta";
@@ -228,6 +229,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
               </TabsContent>
             )}
           </Tabs>
+          <RecordFiles kind="supplier" recordKey={supplier.code} />
         </div>
         <DetailsPanel supplier={supplier} />
       </div>

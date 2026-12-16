@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
@@ -336,6 +337,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             <ValueSummary order={order} totalValue={order.totalValue} />
           )}
           <DetailsPanel order={order} />
+          <RecordFiles kind="purchaseOrder" recordKey={String(order.poNo)} />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon } from "lucide-react";
 import { useState } from "react";
+import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
@@ -214,6 +215,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 empty="No lines."
               />
             </Section>
+            <RecordFiles kind="despatch" recordKey={String(d.despatchNo)} />
           </Page>
         );
       }}

@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
+import { RecordFiles } from "@/components/app/record-files";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
@@ -254,6 +255,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
               <TasksTab result={tasks} newTask={newTask} />
             </TabsContent>
           </Tabs>
+          <RecordFiles kind="customer" recordKey={customer.code} />
         </div>
         <aside className="grid gap-6 lg:sticky lg:top-20">
           {showOnboarding(customer) && <OnboardingPanel customer={customer} />}

@@ -1194,8 +1194,13 @@ notes, so the sheet still fits its page; the acknowledgement reminder is kept bu
 yet.
 
 Why: a link points at the copy staff already keep and change, rather than a second copy in
-RL One that goes stale; storing files would need storage, size limits and virus checks. Migration
-`20270101060030_spec_documents.sql`; `SpecDocumentRepo`, `JobSheetRepo`.
+RL One that goes stale. Migration `20270101060030_spec_documents.sql`; `SpecDocumentRepo`,
+`JobSheetRepo`.
+
+Files themselves can now be kept too: the spec page, like every record page, has a Files panel
+for uploaded artwork, drawings and PDFs, up to 10 MB each ([attachments.md](attachments.md)).
+The link documents and their reminder flags stay as they are; an uploaded file has a note but
+no reminder flags.
 
 ## Customers get status links, not portal logons
 
