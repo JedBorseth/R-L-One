@@ -1,0 +1,72 @@
+---
+title: Board grades and supplier prices
+summary: The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
+screens: ["/setup/materials"]
+roles: [manager, admin, estimating, purchasing]
+---
+
+# Board grades and supplier prices
+
+Every board grade on file (`ECT 32 C`, `200# B`) with its test and weight, and below them each
+supplier's price for a grade. Items name their board from here, and board purchase orders price
+from the supplier prices.
+
+## Where
+
+Setup → **Board grades**. Needs `setup.view` to look; the price figures need `costs.view`.
+Adding and editing need `setup.edit` (Manager, Admin).
+
+## Grades
+
+Filters: **Search** (grade or description), **Flute**, **Include inactive**.
+
+| Column | What it is |
+| --- | --- |
+| Grade | The grade as named (`ECT 32 C`). |
+| Flute | Its flute. |
+| Test | ECT (lb/in) or Mullen burst (lb/in²). |
+| Board type | The kind of board. |
+| Description | Free text. |
+| lbs / MSF | Weight per 1,000 sq ft. |
+| Status | Live or inactive. |
+
+Click a grade to edit it; its **Prices** button shows only that grade's supplier prices below
+(click again to show all).
+
+Buttons: **New board grade** ([Add a board grade](add-a-board-grade.md)) and **Add standard
+grades** (the ECT and burst grades RL quotes from, in one flute, ready-named).
+
+## Supplier prices
+
+What each supplier charges for a grade: up to 10 area bands per grade and supplier, price per
+1,000 sq ft (MSF). Filter by **Supplier code**.
+
+Columns: Grade, Supplier, Supplier ref, Currency, Contract, Transport, Price per MSF by area,
+Status.
+
+To add or change one, **Add supplier price** or click a row:
+
+1. Pick the **Board grade**, type the **Supplier code** and the **Supplier's reference**.
+2. Set **Currency** and **Transport cost** (kept for reference).
+3. Under **Price by order area**, add bands: **From ft²** and **Price / 1000 ft²**. The price
+   for an order is the band its area falls in. **Add band** for more.
+4. Tick **Contract prices** if agreed on a contract rather than taken from the supplier's list.
+5. Untick **Active** to stop offering it; **Delete** removes it unless an item uses it.
+6. **Save prices**.
+
+## Good to know
+
+- These supplier prices are for **buying board** (purchase orders). Quotes and item costing price
+  board from the price books on [Board prices](board-price-books.md) instead.
+- To move many supplier prices by a % at once, use [Supplier price changes](supplier-price-changes.md);
+  each replacement of a price's bands is kept with who, when and why.
+- An item's board is "A mill" (a grade and supplier from here) or "Stock sheets" (a stock board part).
+
+## Coming from OrderlineBOX
+
+Replaces Material Prices (`PCKm001`) and Adjust Material Prices (`PCKm011`), which kept no history.
+
+## Related
+
+- [Add a board grade](add-a-board-grade.md)
+- [Board price books](board-price-books.md)

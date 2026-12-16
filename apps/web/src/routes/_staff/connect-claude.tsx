@@ -38,7 +38,9 @@ function ConnectClaudePage() {
               <Step>
                 <strong>Once, an Owner of the Claude organization</strong> adds RL One: Organization
                 settings → Connectors → Add → Custom → Web. Name it RL One, paste the URL above,
-                then Add.
+                then Add. If Claude offers itself as the identity source and asks for a trusted
+                issuer in RL One, click Change and let RL One sign people in instead: RL One takes
+                no trusted issuers.
               </Step>
               <Step>
                 <strong>Then each person</strong> connects their own account: Settings → Connectors

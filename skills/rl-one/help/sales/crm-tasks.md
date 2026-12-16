@@ -1,0 +1,64 @@
+---
+title: CRM tasks
+summary: Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
+screens: ["/crm"]
+roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
+---
+
+# CRM tasks
+
+Your to-do list for customers: calls to return, samples to chase, quotes to follow up. Below it,
+the items you created that are still waiting for approval.
+
+## Where
+
+Sales → **CRM tasks**. Needs `sales.view`. Adding, editing and completing tasks needs
+`sales.edit` (Sales / CSR, Manager, Admin).
+
+## What it shows
+
+**Tasks**, most urgent first:
+
+| Column | What it is |
+| --- | --- |
+| Due | When it should be done. |
+| Customer | The account's code (a link) and name. |
+| Item or quote | The item or quote the task is about, if any. |
+| Type | The task type code (call, visit, sample…). |
+| Assigned to | Who should do it (their email). |
+| Notes | What to do. |
+| Rating | The chance of winning, for a task on an item. |
+| Potential / yr | The item's potential yearly value. Hidden without `prices.view`. |
+| Status | Open or Completed. |
+
+Filters above the list:
+
+- **Status**: Open (the default), Completed or All.
+- **Assigned to**: anyone on staff.
+- **Due on or before**: a date, to see what's due this week.
+
+**Unapproved items** (for staff with `estimating.view`): the items the person in **Assigned to**
+created (you, when no one is picked) that are still waiting for approval, so they can chase them.
+Clicking an item opens it.
+
+## Actions
+
+- **New task** (top right): see [Add, edit and complete a CRM task](manage-a-crm-task.md).
+- On an open task's **…** menu: **Edit** and **Complete**.
+
+## Good to know
+
+- Tasks raised on a customer's record, as a follow-up when logging a contact, or when a quote is
+  sent all land here.
+- A completed task can't be changed.
+- The Sales Dashboard's **My follow-ups due** opens your open tasks that are due.
+
+## Coming from OrderlineBOX
+
+Replaces My CRM (`PCKe008d`): its task table and its list of your unapproved specs.
+
+## Related
+
+- [Add, edit and complete a CRM task](manage-a-crm-task.md)
+- [Log a call, visit or email](log-customer-contact.md)
+- [Quotes](../estimating/quotes-list.md)

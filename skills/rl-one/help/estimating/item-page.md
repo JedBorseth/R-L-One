@@ -1,0 +1,92 @@
+---
+title: Item page
+summary: One item: its design, price breaks, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+screens: ["/specs/$specNo"]
+roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+---
+
+# Item page
+
+Everything about one item (what OrderlineBOX called a specification): the design the factory
+makes, the prices it sells at, and the record of every order and change.
+
+## Where
+
+Sales → Items → click an item → **Open full item**, or any link to an item number. Needs
+`estimating.view`. Changes need `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+
+## The header
+
+The item number with version (`ZZ1001.1`) and status, the description, the customer, the old
+OrderlineBOX number if it came from there, "From quote …" if it was converted from a quote, and
+**Go to latest** when you are looking at an older version.
+
+| Button | When | Does |
+| --- | --- | --- |
+| **Approve** | Pending or unapproved; needs `quotes.approve` | [Approve an item](approve-an-item.md). |
+| **New version** | Approved or live | [Change an approved item](change-an-approved-item.md). |
+| **Change status** | Latest version | Mark unapproved, Back to pending, Back to unapproved, Mark dead (lost), Revive as pending, as the status allows. |
+| **Edit** | Latest version, pending or unapproved | The design form (below). |
+| **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
+| **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
+| History | | Every change, with who and when. |
+
+## Panels
+
+- **Design**: the size (L × W × D in inches, and the blank), style, board, joint, closure, glue
+  flap, die, print, pallet, bundles, hand holes, packing, classification, price unit, deliver
+  to, contact, customer ref, alt ref and supply.
+- **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
+  (with `costs.view`), price, minimum order. A pin marks a fixed price a recost keeps.
+  **Edit** and **Minimums** ([Set prices](set-item-prices.md)). Under it, the last order and any
+  price increases since.
+- **Kit components** ([Make an item a kit](make-a-kit.md)).
+- **Order history**: every order line for the item (needs `orders.view`), click to open the order.
+- **Before approval**: the readiness checklist, while the item can still change.
+- **Potential value**: estimated value of the item's business a year (`prices.view` to see,
+  `prices.edit` to set).
+- **Route**: how the job runs through the factory ([Set an item's route](set-an-item-route.md)).
+- **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
+- **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
+  ([Cost an item](cost-an-item.md)).
+- **Tooling**: the die and plates and where they are kept. Changing a location needs
+  `production.edit`.
+- **Samples**: sample requests and the customer's replies, with **New sample**
+  ([Request a sample](request-a-sample.md)).
+- **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
+  `\\server\share` path), each with notes and **Remind on job sheet** / **Remind on
+  acknowledgement**. **Add document**.
+- **Files**: uploaded files (artwork, PDFs).
+- **Versions**: every version; click one to view it.
+- **History**: copies, moves, archiving and AI checks.
+- **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
+- **Notes**: job notes (on the job sheet), special requirements, notes for the customer.
+
+## The design form (Edit)
+
+Sections: **Product** (Description, Customer ref, Alt ref, Classification, Selling price unit),
+**Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
+Joint, Closure, Glue flap), **Blank** (Blank width and length, Number out across and along, Width
+and Length trim, Ordered sheet width and length, Custom sheet size, Mill scores, Cross scores,
+and further components' blanks and scores), **Board** (Board from: No board yet, A mill, or Stock
+sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
+cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
+quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
+allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
+type `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
+
+## Good to know
+
+- Only the latest version, while pending or unapproved and never ordered, can be changed.
+- Only approved and live items, not archived, can be ordered. The first order makes it Live.
+- Shop floor staff see the item without prices, costs or customer contact details.
+
+## Coming from OrderlineBOX
+
+Replaces Specifications (`PCKt001`). OrderlineBOX let staff save over an approved or ordered
+version; RL One freezes it and raises a new version instead.
+
+## Related
+
+- [Items list](items-list.md)
+- [Create an item](create-an-item.md)

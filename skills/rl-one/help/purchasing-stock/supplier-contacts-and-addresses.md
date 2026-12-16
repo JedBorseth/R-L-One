@@ -1,0 +1,41 @@
+---
+title: Supplier contacts and addresses
+summary: Add the people you deal with at a supplier, and its order or collection addresses.
+screens: ["/suppliers/$code"]
+roles: [purchasing, manager, admin]
+---
+
+# Supplier contacts and addresses
+
+## Where
+
+A supplier's page → **Contacts** or **Addresses** tab. Anyone with `purchasing.view` sees them;
+adding and editing needs `purchasing.edit`.
+
+## Contacts
+
+1. On the Contacts tab click **Add contact**.
+2. Fill in **First name**, **Last name**, and any of **Salutation**, **Job title**, **Contact
+   code** (up to 6 characters), **Phone**, **Mobile**, **Fax**, **Email**, **Notes**.
+3. Tick **Main contact** to make this person the main one; it replaces the current main contact.
+4. Save. Use the contact's menu (**Contact actions**) to edit or remove it.
+
+## Addresses
+
+Order or collection addresses are only needed when POs should go somewhere other than the
+supplier's main address.
+
+1. On the Addresses tab click **Add address**.
+2. Give it a **Name**, **Address**, **City**, **Province**, **Postal code** and **Phone**.
+3. Save. Each address gets a number.
+4. When raising a PO, pick it under **Order address**.
+
+## Good to know
+
+- An address no PO uses can be deleted. One a PO names can only be made inactive (untick
+  **Active**): it stays on file, marked out of use, so the PO still reads true.
+
+## Related
+
+- [Add or edit a supplier](add-a-supplier.md)
+- [Raise a purchase order](raise-a-purchase-order.md)

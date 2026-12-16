@@ -1,0 +1,65 @@
+---
+title: Raise a purchase order
+summary: Raise a PO for sundries, bought-in stocked products or stock board sheets, then add its lines.
+screens: ["/purchasing", "/purchasing/$poNo"]
+roles: [purchasing, manager, admin]
+---
+
+# Raise a purchase order
+
+Use **New PO** for things bought by hand: sundries (non-stocked items), stocked products
+(bought-in items received to stock) and board stock sheets. Board for a job comes from
+[Board to order](board-to-order.md), back-to-back orders from the
+[back-to-back dialog](back-to-back-order.md), and rolls from [New roll PO](order-chipboard-rolls.md).
+
+## Where
+
+Purchasing → Purchase orders → **New PO**. Needs `purchasing.edit` (Purchasing / Stores,
+Manager, Admin).
+
+## Steps
+
+1. Click **New PO**.
+2. **Type**: **Sundries (non-stocked items)**, **Stocked products (bought-in items)** or
+   **Board (stock sheets)**. The **Category** follows (Sundries, Bought-in, Raw material); change
+   it if needed.
+3. **Supplier**, then **Order address** (the supplier's own address, or one of its order
+   addresses).
+4. For a supplier in another currency: optionally an **Exchange rate** (CAD per the supplier's
+   currency, like 1.36); lines then also show their value in CAD.
+5. **Notes**, then **Raise PO**. The PO's page opens: add its lines next.
+6. Click **Add line** and fill in the form:
+   - **Sundry**: **Description**, quantity, **Unit**, price, **Discount %**, **Due**, and
+     optionally **Department**, **Cost centre** and **Nominal** (blank nominal takes the
+     supplier's default).
+   - **Stocked product**: search the **Product** by part number or description, then
+     quantity, unit, price, discount, due, **Pack size** and **Supplier ref**. Blank fields take
+     the supplier's price on file.
+   - **Board**: search the **Board** by size, part number or grade (stock sheets first), then
+     **Sheets**, **Price / MSF**, discount and due.
+7. Click **Add line**. Repeat for each line.
+
+## Good to know
+
+- A stocked product must be a bought-in item that is received to stock, or it is refused
+  ("not a purchased product"). The search only finds such items.
+- Ordering an older version of an item asks first: "… is not the latest version … Order the
+  latest instead?". Tick **Order … anyway** to go ahead.
+- A board size not found in the picker has to be added first on Stock (see
+  [Add or edit a stock part](add-or-edit-a-stock-part.md)).
+- The price is never reset when you change the quantity.
+- Printing or sending the PO locks it; see [Send a PO](send-a-purchase-order.md).
+
+## Coming from OrderlineBOX
+
+Replaces the sundry PO (`POPt001`, `POPt001b`), stocked-product PO (`PCKt016`, `PCKt016a`) and
+stock board orders (`PCKt005`) with one dialog. Department, cost centre and nominal are free
+text (the ledger is in QuickBooks). One optional exchange rate is held on the PO; there is no
+rate table.
+
+## Related
+
+- [A purchase order's page](purchase-order-page.md)
+- [Change or cancel a PO](change-or-cancel-a-po.md)
+- [Supplier prices](supplier-prices.md)
+- [Re-order stock sheets](reorder-stock-sheets.md)

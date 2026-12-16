@@ -1,0 +1,44 @@
+---
+title: Give someone a role
+summary: Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
+screens: ["/setup/users"]
+roles: [admin]
+---
+
+# Give someone a role
+
+## Where
+
+Setup → **Users and roles** → Users tab. Admins only.
+
+## Steps
+
+1. Ask the person to sign in to RL One once, so they're on the list (as **Pending**).
+2. Click **Give a role** on their row (**Edit roles** if they already have some), or click the
+   row.
+3. In **Roles for …**, tick every role they need. Each shows what it's for.
+4. Check **They will be able to**: the plain-English list of everything the ticked roles allow.
+5. Click **Save roles**. "Saved roles for …".
+6. Tell them to click **Reload** on their "Waiting for access" page.
+
+To take a role away, untick it and save. With no roles ticked they're back to waiting for access
+("Nothing: they'll wait for access.").
+
+## Good to know
+
+- Pick the role for the job ([Roles and permissions](roles-and-permissions.md)). Roles add up,
+  so a CSR who also quotes can hold Sales / CSR and Estimating.
+- Give **Admin** sparingly: it's the only role that manages users and company details. Manager
+  does everything else.
+- Shop floor users never see prices, costs or customer contact details. Someone who loads trucks
+  and needs addresses can also have Purchasing / Stores.
+- Drivers get **Driver** only, and their email must be on their driver record (Setup → Transport).
+- Machine operators get **Shop floor**; link their account to their operator code
+  ([Operator accounts](operator-accounts.md)).
+- You can't take away your own Admin role.
+- Every change is on the Activity tab.
+
+## Related
+
+- [Users and roles](users-and-roles.md)
+- [Access activity log](access-activity-log.md)

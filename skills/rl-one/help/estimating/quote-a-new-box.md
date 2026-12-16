@@ -1,0 +1,64 @@
+---
+title: Quote a new box
+summary: Start a quote, enter the box size, board and print, set the quantities and check the prices.
+screens: ["/quotes/new", "/quotes/$quoteNo"]
+roles: [sales, estimating, manager, admin]
+---
+
+# Quote a new box
+
+Price a box for a customer. The prices update as you type; nothing reaches the customer until
+the quote is approved (if your plant needs approval) and sent.
+
+## Where
+
+Sales → Quotes → **New quote**. Needs `estimating.edit` (Sales / CSR, Estimating, Manager,
+Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
+
+## Steps
+
+1. Pick the **Customer** (type the code or part of the name) and give a **Title** (what it is,
+   e.g. "Shipper for 12 × 750 ml"). Both can wait; a quote without a customer has no item number
+   yet (`XXX…`).
+2. Pick the quote type. For a regular slotted box, **Slotted boxes**; flat pieces, **Pads**;
+   cut shapes, **Die cut**; anything unusual, **Custom (free-form)**. The quote opens priced from
+   a worked example.
+3. Under **Box & size**, type the inside **Length**, **Width** and **Depth** in inches
+   (`12 3/8`), the flap style and the **Glue tab** (standard 1 5/8"). Check the blank and the
+   inside/outside sizes in the hints.
+4. Choose the board: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
+   **Supplier** on **Auto — cheapest**, or pick a supplier's book.
+5. Set print colours, gluing, die and extras on the remaining cards.
+6. Under **Price columns**, enter the quantities the customer asked for. If a quantity sits just
+   under a cheaper board tier, the suggestion offers to add that quantity.
+7. Read **Price by volume**. To quote your own price at a quantity, type it in **Your price /
+   pc**. Watch the margin (with costs access): under the minimum it is flagged.
+8. Fill in **Notes for the customer**, the **Customer's copy** panel and the **Customer
+   requirements** page if the customer gave any.
+9. **Save** (⌘S / Ctrl+S).
+
+Then, if the Approval panel says it needs approval, **Submit for approval**
+([how](approve-a-quote.md)); otherwise [print and send it](send-a-quote.md).
+
+## Good to know
+
+- A quote takes the number its item will have: the customer's letters and their next number
+  (`ZZ1001`). Changing the customer gives it that customer's next number.
+- The prices on screen are worked in your browser; on save the server runs the same sums against
+  today's price books and rates, so the saved prices are the server's.
+- If the board can't be priced from any book (a warning says so), type a $/MSF in the board
+  card's manual price; it then reads "Your price" instead of "Price book".
+- A quote with **Stock sheets** listed can be cut from a sheet already in stock: **Use** on a sheet.
+- **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX priced a quotation from the spec's style formula and material price bands. RL One
+prices from the board suppliers' price books and the quoting rates, as the old rl-erp quote
+sheets did.
+
+## Related
+
+- [Quote editor](quote-editor.md)
+- [Box sizes, blanks and scores](box-geometry.md)
+- [Find an item by size](find-an-item-by-size.md): check whether the customer already has it.

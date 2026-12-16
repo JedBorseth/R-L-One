@@ -1,0 +1,62 @@
+---
+title: Change an order's PO, delivery or line details
+summary: Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
+screens: ["/orders/$orderNo"]
+roles: [sales, manager, admin]
+---
+
+# Change an order's PO, delivery or line details
+
+Fix what an order says without touching quantities or prices: the customer's PO when it arrives
+late, a new delivery address, or what a line prints on documents.
+
+## Where
+
+Sales → Sales orders → the order. Needs `orders.edit` (Sales / CSR, Manager, Admin). Not on a
+cancelled order.
+
+## The customer's PO
+
+1. In **Details**, press the pencil beside **Customer PO**.
+2. Type their purchase order number, or clear it.
+3. Press **Save PO**.
+
+It is copied onto the open lines and printed on the acknowledgement, job sheets, BOLs and
+invoices raised from now on.
+
+## Delivery and special instructions
+
+1. In **Details**, press the pencil beside **Delivery**.
+2. **Deliver to**: the account address or one of its delivery addresses.
+3. **Special instructions**: for this order.
+4. Press **Save**.
+
+It is used for what ships from now on. The lines keep their prices, even if the new address has
+its own price list.
+
+## A line's details
+
+1. Click the line and choose **Edit PO, reference or description…** (open lines only).
+2. Change any of:
+   - **Line PO**: the line's own PO, when the customer sent a separate one for it;
+   - **Delivery reference**;
+   - **Description on documents**;
+   - **Flags**: **Exact quantity** (ship no more than ordered: no over/under allowance),
+     **Disposable pallets**, **V on flats**.
+3. Press **Save**.
+
+## Good to know
+
+- A line's own PO wins over the order's wherever the line is shown.
+- These changes mark the acknowledgement **Changed since sent** when they change what it says.
+- To change quantity, date or price, see [Amend an order line](amend-an-order-line.md).
+- **History** on the order shows every change with who made it.
+
+## Coming from OrderlineBOX
+
+Replaces amending the header and line details on Sales Order (`PCKt014`, `PCKt014a`).
+
+## Related
+
+- [A sales order](sales-order-record.md)
+- [Send an order acknowledgement](order-acknowledgement.md)

@@ -1,0 +1,58 @@
+---
+title: Invoices
+summary: The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
+screens: ["/invoices"]
+roles: [accounts, manager, admin, sales, purchasing, readonly]
+---
+
+# Invoices
+
+Every invoice, manual invoice and credit note, and accounts' work queue: what is waiting to be
+issued and what is waiting to be posted to QuickBooks.
+
+## Where
+
+Despatch and invoicing → **Invoices**. Needs `invoicing.view`. Money shows only with
+`prices.view`.
+
+## What's on it
+
+- Figures: **To issue**, **Awaiting QuickBooks posting**, **Net invoiced** this month (against
+  the same point last month, with a 12-month sparkline) and **Credit notes** this month.
+- **Invoiced by month**: goods invoiced and credited, last 12 months.
+- **… so far**: this month by document type (Despatch invoices, Manual invoices, Credit notes),
+  with Net goods, Tax and Gross.
+- **Register**: the last 12 months, plus anything older still waiting on accounting.
+
+## The register
+
+Views: **All**, **To issue**, **Awaiting posting**, **Posted**. Search by number, customer or
+PO; filter by Type, Customer or Status. In To issue, sort **By customer** or **By BOL no.**
+
+Columns: Number, Type (Invoice, Manual invoice, Credit note), Customer, Email, Date,
+References (order and BOL), Items, Goods excl. charges, Charges, Goods, Total and Status
+(**To issue**, **Issued**, **Posted**, **Void**).
+
+Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open full page**).
+
+## Buttons
+
+- **Print a range**: [print invoices](print-invoices.md) by number or date.
+- **New manual invoice**: [raise one](raise-a-manual-invoice.md). Needs `invoicing.edit`.
+- Tick rows for the batch bar: **Issue**, **Mark posted** and **Print**
+  ([issue and post](issue-and-post-invoices.md)).
+
+## Good to know
+
+- Despatch invoices are raised by the BOL; nothing here makes one.
+- RL One never sends an invoice to the customer: accounts print and send them, then post them
+  to QuickBooks.
+
+## Coming from OrderlineBOX
+
+Replaces Invoices Not Updated (`PCKe013`) and Invoice/Credit Notes (`SOPe002`).
+
+## Related
+
+- [One invoice](invoice-page.md)
+- [Which correction?](which-correction.md)

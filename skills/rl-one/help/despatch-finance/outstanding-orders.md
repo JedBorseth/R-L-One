@@ -1,0 +1,44 @@
+---
+title: Outstanding orders report
+summary: Open order lines with quantity still to despatch, with the free finished stock of each part, to print or download.
+screens: ["/reports/outstanding-orders"]
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
+---
+
+# Outstanding orders report
+
+Everything customers have ordered that hasn't shipped yet, line by line.
+
+## Where
+
+Reports → **Outstanding orders**. Needs `orders.view`. Values show only with `prices.view`.
+
+## Steps
+
+1. Set **Due from** / **Due to** and **Customer from** / **Customer to** (account codes, e.g.
+   ZZA to ZZM), or leave them for everything.
+2. **Sort by**: Due date or Order date.
+3. Tick **Part despatched only** for lines that have shipped some but not all.
+4. Tick **Show routing** to add each job's route.
+5. **Download CSV** or **Print**. The printout lists the filters under the title.
+
+## Columns
+
+Due and Ordered (the sort date first), Customer PO, Order, Customer, Customer name, Item,
+Description, Ordered qty, Despatched, Outstanding, Free stock, Value (with `prices.view`), Job,
+and Routing when ticked.
+
+## Good to know
+
+- Free stock is the part's finished stock not held for a job or kit, so you can see what
+  could ship now.
+- For a per-customer total, use [Outstanding by customer](outstanding-orders-by-customer.md).
+
+## Coming from OrderlineBOX
+
+Replaces Outstanding Orders (`PCKp050`).
+
+## Related
+
+- [Orders due](orders-due.md)
+- [Delivery requirements](delivery-requirements.md)

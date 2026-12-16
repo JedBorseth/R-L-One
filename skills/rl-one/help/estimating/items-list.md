@@ -1,0 +1,64 @@
+---
+title: Items list
+summary: Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
+screens: ["/specs"]
+roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+---
+
+# Items list
+
+Every item on file: each customer's box designs with their size, board, route and price
+breaks. Use it to find an item, check what is waiting for approval, or start a new one.
+
+## Where
+
+Sales → **Items**. Needs `estimating.view` (every role but Driver).
+
+## What it shows
+
+Tabs **Current** and **Archived**, and two ticks: **With stock only** (items with finished stock
+on hand) and **AI, not checked**.
+
+| Column | What it is |
+| --- | --- |
+| Item | The item number (`ZZ1001`), latest version. |
+| Customer | Name and code. |
+| Description | What the item is. |
+| Style | Style number and flute. |
+| Board | The board grade. |
+| Size (L × W × D) | Inside sizes in inches. |
+| Blank (L × W) | Shown when you come from **Items to approve**. |
+| Stock | Finished stock on hand. |
+| Status | Pending, Unapproved, Approved, Live or Dead. |
+| Potential / yr | The estimated yearly value (needs `prices.view`). |
+| Created | When the item was made. |
+
+Search with **Search items, customers, refs…**: item number, customer, customer ref, the old
+OrderlineBOX number. Filter by status from the Status column.
+
+Click a row for a **quick look** on the right: size, facts, price breaks (quantity breaks
+without `prices.view`), route and versions, with **Open full item**. On an archived item the
+quick look offers **Restore**.
+
+## Buttons
+
+- **New item** ([Create an item](create-an-item.md)). Needs `estimating.edit`.
+- **Archive old items** and **Delete items** ([Copy, move, archive or delete
+  items](copy-move-archive-items.md)). Need `estimating.edit`.
+
+## Good to know
+
+- The dashboard's **Items to approve** card opens this list filtered to Pending and Unapproved,
+  with the blank size shown: the approval queue.
+- Shop floor staff see items but no prices.
+- To find a box by its size rather than its name, use [Items by size](find-an-item-by-size.md).
+
+## Coming from OrderlineBOX
+
+Replaces Specifications (`PCKt001`) and Archived Specifications. Items brought from OrderlineBOX
+keep the number staff gave them; the old spec number is searchable and shows on the item.
+
+## Related
+
+- [Item page](item-page.md)
+- [Approve an item](approve-an-item.md)

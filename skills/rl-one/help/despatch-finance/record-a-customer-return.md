@@ -1,0 +1,48 @@
+---
+title: Record a customer return
+summary: Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
+screens: ["/despatches/$despatchNo", "/returns/$returnNo/print"]
+roles: [purchasing, manager, admin]
+---
+
+# Record a customer return
+
+When a customer sends goods back, record it on the BOL they went out on so the stock, the
+order and the invoice all know.
+
+## Where
+
+The BOL's page → **Record return**. Needs `despatch.edit`.
+
+## Steps
+
+1. Open the BOL (find it on BOLs by customer or order).
+2. Click **Record return**. The dialog lists each line with **Shipped** and **Left to return**.
+3. On each line that came back, enter **Returned** and choose **Goods**: **Back to stock** or
+   **Scrapped**.
+4. Pick the **Reason**, the **Returned on** date and, for restocked goods, **Restock to** (a
+   location; Warehouse by default).
+5. Add **Notes** ("Crushed on the truck, 2 pallets").
+6. Tick **Ship them again** if the customer still wants the goods: the order lines reopen for
+   what came back so it can be despatched again. Leave it unticked if the customer is just
+   credited.
+7. Click **Record return**. RL One says "Return … recorded".
+8. Open the return and **Print returns note** for the warehouse; it prints labels for the
+   restocked pallets.
+
+## What happens
+
+- Back to stock: a new pallet per line, free of any job, at what the despatched pallets cost.
+- Scrapped: no stock; recorded as a loss at that cost (Scrapped value).
+- The BOL can no longer be cancelled.
+- Nothing is credited yet: accounts [credit the return](credit-a-return.md).
+
+## Good to know
+
+- You can't return more than shipped less what already came back.
+- Use this rather than a credit note's "Goods are coming back" tick for anything that went on a
+  BOL: it can scrap goods and reopen the order line, which the credit note can't.
+
+## Related
+
+- [Customer returns](customer-returns.md)

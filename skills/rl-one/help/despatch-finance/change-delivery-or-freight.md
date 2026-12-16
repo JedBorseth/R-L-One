@@ -1,0 +1,49 @@
+---
+title: Change delivery or freight on a BOL
+summary: Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
+screens: ["/despatches/$despatchNo"]
+roles: [purchasing, manager, admin]
+---
+
+# Change delivery or freight on a BOL
+
+Plans change after the BOL is made: the carrier is swapped, the customer collects instead, or
+the freight was wrong.
+
+## Where
+
+A BOL's page → **Change delivery** or **Change freight**. Needs `despatch.edit`; freight also
+needs `prices.view`.
+
+## Change delivery
+
+1. Click **Change delivery**.
+2. Set the delivery method (Our truck, Carrier, Customer pickup), the window, the freight terms
+   (Prepaid, Collect, Third party), call ahead and **Carrier** (the freight company).
+3. **Save**. RL One says "Delivery saved". Reprint the BOL if it already went out.
+
+Only this BOL changes; the customer's usual terms stay as they are. A BOL on a planned trip
+that is moved to a carrier or pickup comes off the trip.
+
+## Change freight
+
+**Change freight** is there only while the BOL's invoice is still **To issue**.
+
+1. Click **Change freight**.
+2. Type another description or amount and click **Save freight**, or click **Work out again**
+   to use the current freight settings, or **Remove freight** to leave it off the invoice.
+
+After the invoice is issued, correct freight with a [credit note](raise-a-credit-note.md) or a
+[manual invoice](raise-a-manual-invoice.md).
+
+## Good to know
+
+- Freight is added automatically only for accounts with **Apply delivery charge**, and only
+  once a freight method is chosen in [Freight setup](freight-setup.md). Until then nothing is
+  added, but the shipper can type a freight line in the Create BOL dialog.
+- The freight line goes on the invoice as a charge, taxed like the rest.
+
+## Related
+
+- [A BOL's page](bol-page.md)
+- [Freight setup](freight-setup.md)

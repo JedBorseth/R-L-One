@@ -1,0 +1,59 @@
+---
+title: Driver mode
+summary: The driver's phone screen: today's trips and stops in order, with navigation, calling and recording each delivery.
+screens: ["/driver"]
+roles: [driver, purchasing, manager, admin]
+---
+
+# Driver mode
+
+What a driver uses on the road. It fills the phone screen and shows only that driver's trips
+for the day.
+
+## Where
+
+A driver signs in on their own phone with their own @rlpackaging.ca Microsoft account and
+lands on **Driver mode**. Needs `deliveries.drive` (the Driver role) or `despatch.edit`.
+Despatch staff open it with **Driver view** on a trip card; the sidebar entry (Despatch and
+invoicing → **Driver mode**) shows only to people holding `deliveries.drive`, which includes
+Manager and Admin but not Purchasing / Stores.
+
+## What a driver sees
+
+- At the top: **Driver mode**, their name and the day, and **Sign out**.
+- Each delivery trip (RT-…) with "… of … to go" and **Navigate the trip** (Google Maps, in legs
+  of up to nine stops).
+- Each **stop**, in order: customer, address, PO, BOL, delivery window, ETA, pallets, the
+  delivery instructions and, when the customer wants a call, **Call ahead** with
+  the note and a tick for "called".
+- On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone) and
+  **Deliver**.
+- After the delivery trips, any **collection trips** for the day
+  ([collections](driver-collections.md)).
+
+## Steps (a driver's day)
+
+1. Open RL One on the phone. Today's stops load.
+2. Tap **Navigate** to drive to the first stop. Call ahead if the stop says so and tick it.
+3. At the door, tap **Deliver** and [record the delivery](record-a-delivery.md).
+4. Tap **Next stop: …** and carry on. "All of today's stops are done." at the end.
+
+## Good to know
+
+- No prices and no other screens: the Driver role holds only `deliveries.drive` and
+  `contacts.view`.
+- "No trips for you today." means none are planned for this driver today.
+- "This account is not set up as a driver" means the office hasn't put this email on a driver
+  in [Transport setup](set-up-a-driver.md).
+- The call-ahead tick is the same one the office sees on the trip card.
+- The day's stops are kept on the phone, so the list opens without signal
+  ([no signal](driver-mode-offline.md)).
+
+## Coming from OrderlineBOX
+
+New: OrderlineBOX's office confirms drops after the trip.
+
+## Related
+
+- [Record a delivery](record-a-delivery.md)
+- [Cover for a driver](cover-for-a-driver.md)

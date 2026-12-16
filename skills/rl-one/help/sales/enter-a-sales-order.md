@@ -1,0 +1,82 @@
+---
+title: Enter a sales order
+summary: Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
+screens: ["/orders/new", "/orders"]
+roles: [sales, manager, admin]
+---
+
+# Enter a sales order
+
+Take a customer's purchase order. Each line is one item with its own quantity, due date, price
+and job (works order); the whole order is saved together or not at all.
+
+## Where
+
+Sales → Sales orders → **New order**. Also **New order** on a customer's record (the customer is
+filled in), or from an item's page (the item is the first line). Needs `orders.edit` (Sales /
+CSR, Manager, Admin).
+
+## Steps
+
+1. **Customer**: pick the account (type part of its name or code). Its credit status, credit
+   limit and cash account flag show underneath.
+2. **Customer PO**: their purchase order number.
+3. **Order date**: today by default. Prices are as of this date.
+4. **Deliver to**: the account's own address or one of its delivery addresses (**New address**
+   adds one). An address with its own price list is priced from that list.
+5. **Special instructions**, if any.
+6. Press **Add line** and pick the item. The search covers the customer's approved and live items
+   ("Item, part number, their reference or description…"), last ordered first.
+7. On the line, type the **Quantity** and **Due date**. The price fills in, with where it came
+   from (see [How an order line is priced](how-a-line-is-priced.md)). Type over it if you agreed
+   another price.
+8. Add more lines the same way. The same item on another date is another line, with its own job.
+9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
+   and tick **Every despatch** for one billed on each shipment.
+10. Check the totals and press **Enter order**.
+
+The order opens as "Order … entered", listing each line's job. From there: **Order
+acknowledgement** (send it next: [Send an order acknowledgement](order-acknowledgement.md)),
+**Open order**, **Another for** the same customer, or **Order for another customer**.
+
+## More on a line
+
+**Call-offs, line PO, board and job options** opens:
+
+- **Order type**: Make & sell (the default), Make only, Sell from stock.
+- **Plan date** (empty: the due date), **Line PO** (empty: the order's PO), **Delivery
+  reference**, **Description on documents**.
+- For a kit: **Use component stock on hand before making more**.
+- **Board required**: when the board is wanted (empty: the job's first planned step).
+- With `purchasing.edit`: **Order the board now** raises the job's board PO with the order;
+  **Raise the supplier PO now** for a bought-in item.
+- **Send for a board decision**: lets purchasing choose stock sheets or an order.
+- **Call-offs**: see [Schedule call-offs](call-offs.md).
+
+## Good to know
+
+- **On stop**: the account can't take the order unless Accounts has given a credit override for
+  one order. Other credit statuses are shown and don't block.
+- **Prospect**: convert it first; the page offers **Convert to customer**
+  ([Convert a prospect](convert-a-prospect.md)).
+- **No PO** for a customer that requires one: a warning shows; press **Enter order** again to
+  save without it.
+- Only approved and live items can be ordered. "This customer has no approved or live item"
+  means an item must be approved first ([Approve an item](../estimating/approve-an-item.md)).
+- A line below its minimum order value needs **Take the line below the minimum** ticked.
+- Each line raises its own job (works order), which production plans from the due date.
+- If one line is refused, nothing is saved and the line at fault says why.
+- Leaving the page before entering the order throws it away (it asks first).
+
+## Coming from OrderlineBOX
+
+Replaces Sales Order entry (`PCKt014`, its line screen `PCKt014a`) and Batch Order Entry
+(`PCKt030`). RL One enters the header, lines and charges on one screen
+([departures](../../../../docs/orderline-departures.md), "A whole order is entered at once, one
+line per job").
+
+## Related
+
+- [How an order line is priced](how-a-line-is-priced.md)
+- [A sales order](sales-order-record.md)
+- [Add lines to an open order](add-lines-to-an-order.md)

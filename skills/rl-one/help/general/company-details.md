@@ -1,0 +1,43 @@
+---
+title: Company details
+summary: RL Packaging's name, address, contact details, tax registrations, payment details and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+screens: ["/setup/company"]
+roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
+---
+
+# Company details
+
+RL Packaging's own details, printed on the documents RL One makes.
+
+## Where
+
+Setup → **Company**. Anyone who can view setup can look; **only an Admin can change it**
+(managers can't, because these are the company's legal and tax details).
+
+## What's on it
+
+- **Name and address** ("Printed under the logo"): Company name, Address lines, City, Province
+  or state, Postal code, Country, Phone, Email. Printed at the top of every invoice and credit
+  note, and as "Shipped from" on BOLs.
+- **Tax registrations** ("Printed in the footer of invoices and credit notes"): a name (such as
+  GST) and number for each; **Add registration** for another, up to six. A tax code's own
+  registration number (on [Code tables](code-tables.md) → Tax codes) wins for that tax.
+- **Payment details**: **How to pay**, printed on invoices under "Remit to", after the address,
+  with the due date from the customer's terms.
+- **Morning numbers**: **Revenue per labour hour target ($)**, which the dashboard compares
+  with invoiced goods per labour hour booked, month to date. Leave it empty for no target.
+  Only shown to staff who can see selling prices.
+
+## Steps
+
+1. Change the fields.
+2. Click **Save company details**. "Company details saved".
+
+## Good to know
+
+- The company needs a name; each tax registration needs both a name and a number.
+
+## Related
+
+- [Dashboard panels and morning numbers](dashboard-panels.md)
+- [Code tables](code-tables.md)

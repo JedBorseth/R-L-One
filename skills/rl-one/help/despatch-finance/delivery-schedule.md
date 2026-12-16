@@ -1,0 +1,46 @@
+---
+title: Delivery schedule
+summary: Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
+screens: ["/trips/schedule"]
+roles: [purchasing, manager, admin, sales, production, readonly]
+---
+
+# Delivery schedule
+
+The planning view for deliveries: what's due, whether stock covers it, how far the job has got
+and which trip it is on.
+
+## Where
+
+Despatch and invoicing → **Delivery schedule** (also a tab on Trips). Needs `despatch.view`;
+planning lines onto trips needs `despatch.edit`.
+
+## What's on it
+
+**Orders due for delivery**: a row per delivery still owed (a call-off line has one per
+instalment). Columns: Order, Customer, Deliver to (name and town), Post code, Zone, Customer
+PO, Item, Quantity, Pallets, Stock (the job's and free stock; red when they don't cover it),
+Where (the job's last machine with goods booked, "Not started", "Done", "Stock" or "No job"),
+Flags (Late, Board to order, Board on order, Board late) and Trip.
+
+Filters: **Due from** / **Due to**, **Trips** (Planned or Unplanned), **Stock** (Sufficient or
+Insufficient) and **Sort by** (Due date, Customer, Zone, Trip).
+
+**Download CSV** and **Print** (landscape, with the filters printed under the title).
+
+## Good to know
+
+- A line is **Late** when its day has passed, or when stock doesn't cover it and its job's
+  last step is planned after the due date.
+- Zone is the delivery address's, else the zone its post code maps to, else the account's.
+- A post code with a colour in [Freight setup](freight-setup.md) tints its rows.
+- It shows the first lines only when the range is big: narrow the dates to see the rest.
+
+## Coming from OrderlineBOX
+
+Replaces Delivery Schedule (`PCKe014`).
+
+## Related
+
+- [Plan an order line onto a trip](plan-an-order-line-onto-a-trip.md)
+- [Delivery schedule by day](delivery-schedule-by-day.md)

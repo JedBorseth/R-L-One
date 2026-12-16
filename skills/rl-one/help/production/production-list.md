@@ -1,0 +1,56 @@
+---
+title: The Production list
+summary: Find any job, and see what is late, what still needs its job sheet printed and what is waiting to be booked to stock.
+screens: ["/production"]
+roles: [production, shopfloor, manager, admin, readonly]
+---
+
+# The Production list
+
+Production lists every job on the shop floor. Use it to find a job, to see what is late, and to
+work through the job sheets to print and the stock to book.
+
+## Where
+
+Production → **Production**. Needs `production.view`.
+
+## What is on it
+
+- Tiles across the top: **In progress** (jobs with work booked), **Open** (not started yet),
+  **Due this week**, **Late**, **To book to stock** and **Job sheets to print**. Press one to
+  show those jobs.
+- A search box: type a job number, order, customer, or part.
+- A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
+  stock, Late, Open, In progress, Complete, Cancelled, All jobs.
+- The table: job, customer (or "For stock"), item, quantity, status, next machine, how much is
+  booked to stock, and whether the job sheet is printed.
+- Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
+
+Press a row to open the job.
+
+## Steps: print the outstanding job sheets
+
+1. Show **Job sheets to print**.
+2. Tick the jobs to print (up to 50 at a time).
+3. Press **Print picked**. They print one page each. See [Print job sheets](print-job-sheets.md).
+
+## Steps: clear the stock waiting
+
+1. Show **To book to stock**: jobs with goods made but not in stock, and finished jobs with
+   nothing in stock.
+2. Open each one and press **Book to stock**. See [Book finished goods to stock](book-to-stock.md).
+
+## Good to know
+
+- A job stays on the list until it is complete or cancelled. A job whose order has shipped in
+  full but is still open says so on its page: complete it so it leaves Production and Planning.
+
+## Coming from OrderlineBOX
+
+Replaces Job Status (`PCKt024`) as the place to find a job. Jobs are numbered 10001 on, not
+order number × 100 + line; jobs brought over keep their old numbers.
+
+## Related
+
+- [A job's page](job-page.md)
+- [Raise a stock job](raise-a-stock-job.md)

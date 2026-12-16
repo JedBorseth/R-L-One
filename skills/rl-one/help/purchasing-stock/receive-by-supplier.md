@@ -1,0 +1,45 @@
+---
+title: Receive a delivery by supplier
+summary: Book one supplier delivery note against lines of several POs at once.
+screens: ["/goods-in/by-supplier"]
+roles: [purchasing, manager, admin]
+---
+
+# Receive a delivery by supplier
+
+A supplier's delivery note often covers lines of several POs. Receive by supplier lists
+everything that supplier still has to deliver, across all its POs, so you can book the whole
+note in one go.
+
+## Where
+
+Purchasing → Goods received → **Receive by supplier**. Anyone with `purchasing.view` can look;
+booking needs `purchasing.edit`.
+
+## Steps
+
+1. Enter the **Supplier code**. Optionally narrow by **Due from** / **Due to**.
+2. The **Lines due** list shows each open line with its PO, item, and the job or sales order it
+   is for.
+3. Type the **Delivery note no.** and **Received on** date.
+4. Type the quantity received on each line that came; tick **Close** on a line that came in
+   short and will get no more.
+5. Click **Book delivery**. If a line is over what was ordered you are asked to confirm
+   (**Receive the extra**).
+
+## Good to know
+
+- RL One makes one GRN per PO, each carrying the delivery note number. The message lists them.
+- The same tolerance rules as [Receive goods](receive-goods.md) apply: over the order is flagged
+  for credit, beyond the supplier's tolerance it is refused.
+- Damage and roll weights are entered on the PO's own **Receive goods** dialog.
+- A collection trip's page links here for each of its suppliers.
+
+## Coming from OrderlineBOX
+
+Replaces Receive Orders By Supplier (`PCKt025`, `PCKt029`), which booked one receipt across POs.
+
+## Related
+
+- [Receive goods against a PO](receive-goods.md)
+- [Goods received](goods-received.md)

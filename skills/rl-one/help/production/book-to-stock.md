@@ -1,0 +1,57 @@
+---
+title: Book finished goods to stock
+summary: Put what a job made into stock on pallets, print labels, and amend or reverse a receipt that was wrong.
+screens: ["/production/$woNo", "/production"]
+roles: [production, shopfloor, manager, admin]
+---
+
+# Book finished goods to stock
+
+When the boxes come off the last machine, book them to stock. They go onto pallets held for
+the job, ready to ship.
+
+## Where
+
+On the job → **Book to stock** (also in the note "… made and not booked to stock yet"). On the
+tablet: **Book to stock**. Production → Show **To book to stock** lists every job waiting. Needs
+`production.book`.
+
+## Steps
+
+1. **Quantity**: starts at what is waiting (made and not yet in stock).
+2. **What goes on each pallet**: starts as full pallets of the item's pallet quantity and a part
+   pallet for the rest (1,000 at 300 a pallet is 300, 300, 300, 100). Change any pallet, add or
+   remove pallets. They must add up to the quantity.
+3. **Reason**: asked only when you book more than the job has made. Kept with the receipt.
+4. **Location**: where the pallets go (blank is the main warehouse).
+5. Tick **Print pallet labels** to go straight to the labels. The tick is remembered on this
+   computer.
+6. **Notes** (optional), then **Book to stock**.
+
+## Amend or reverse a receipt
+
+Under **Stock received** on the job:
+
+- **Amend**: enter the **Quantity it should be** and a **Reason**, then **Amend receipt**. Less
+  comes off the job's pallets; more goes onto its last pallet. Amend again to fix an amendment.
+- **Reverse**: takes the whole receipt back off its pallets, with a reason. Refused once any of
+  its pallets has been despatched, moved, split, allocated, adjusted or counted.
+
+## Good to know
+
+- Board must have been issued to the job (unless the item needs none).
+- Booking the last step's good opens Book to stock for you.
+- Booking more than was made is allowed, with a reason; it is not refused.
+- A kit job shows **Assemble kits** instead: the crew's kits use up the components and go to
+  stock.
+- Stock goes in at the job's cost, adjusted for the board actually issued.
+
+## Coming from OrderlineBOX
+
+Replaces the BTS (book to stock) pseudo-operation. Booking the last step no longer books stock
+by itself, and booking stock twice now asks for a reason.
+
+## Related
+
+- [Print pallet labels](pallet-labels.md)
+- [Complete, close out or reopen a job](complete-a-job.md)

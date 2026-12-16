@@ -1,0 +1,61 @@
+---
+title: Trips day board
+summary: One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.
+screens: ["/trips"]
+roles: [purchasing, manager, admin, sales, accounts, readonly]
+---
+
+# Trips day board
+
+Where the day's deliveries on our own trucks are planned: what goes on each trip, in what
+order, and whether it fits.
+
+## Where
+
+Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips needs
+`despatch.edit` (Purchasing / Stores, Manager, Admin). The tabs at the top switch between
+**Day board**, **All trips**, **Delivery schedule**, **By day** and **Collection trips**.
+
+## What's on it
+
+- The day, with arrows for the day before and after, a date box and **Today**.
+- **Waiting for a trip (n)**: BOLs of this date going on our own truck that are on no trip.
+  Each has **Add to trip** (pick a planned trip) or **New trip**. One planned for a trip shows
+  "Planned for RT-…".
+- **Trips**: a card per trip. Buttons **Plan the day** and **New trip** at the top.
+
+## A trip card
+
+- Trip number (RT-…), status (Planned, Out or Done), truck, driver ("No driver yet") and
+  leaving time.
+- **Load check**: Pallets (floor spots × stacked high) and Weight against the truck's. The
+  card turns red when over. It says how many stops have no weight.
+- Warnings when the truck lacks a tail lift or isn't a short vehicle for a site that needs one.
+- **Stops**, in driving order: customer, BOL, ETA, delivery window (and how late, if it will
+  miss it), a **Call ahead** tick for when the customer was rung, the spots the stop takes, up
+  and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
+  location.
+- **Planned, not shipped yet (n)**: order lines planned on the trip, with **Despatch …** per
+  customer ([despatch a trip's drops](despatch-a-trips-drops.md)).
+- **Open in Google Maps** (or one link per leg of up to nine stops), **Pick list**, **Drop
+  list** and **Driver view**.
+- Status buttons: **Send out**, **Mark done**, **Back to planned**, **Reopen**; edit and delete.
+
+## Good to know
+
+- Only a **Planned** trip can change; an Out trip is locked until it goes back to planned.
+- ETAs, return time and km are estimates from straight-line distance times the road factor.
+  They need the plant and the ship-to on the map ([transport setup](transport-setup.md)).
+- Carrier and customer-pickup BOLs never show here.
+
+## Coming from OrderlineBOX
+
+Replaces Delivery Trips (`PCKm028`), which RL Packaging had switched off. RL One follows the
+reference app rl-erp: three statuses instead of eight, and loads by truck spots and weight
+rather than zone.
+
+## Related
+
+- [Build a trip](build-a-trip.md)
+- [Plan the day](plan-the-day.md)
+- [Send out and finish a trip](trip-status.md)

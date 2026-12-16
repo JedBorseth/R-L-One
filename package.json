@@ -21,7 +21,8 @@
     "lint": "biome check .",
     "parity": "node tools/parity.ts",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit"
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit",
+    "skill": "node tools/skill.ts"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:",

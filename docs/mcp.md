@@ -20,7 +20,10 @@ production only, and in local dev, so nobody connects to staging by mistake.
 
 - **Team or Enterprise plan.** An Owner adds it once for the organization: Organization
   settings → Connectors → Add → Custom → Web, paste the connector URL, Add. Then each person
-  opens Settings → Connectors, finds RL One and clicks **Connect**.
+  opens Settings → Connectors, finds RL One and clicks **Connect**. If Claude offers
+  "Identity source · Claude" and a trusted-issuer URL to add in RL One, click **Change** and
+  use the connector's own OAuth sign-in: RL One trusts no outside issuer, and that mode would
+  skip the Microsoft sign-in and RL One's access checks (disabled, pending, access hours).
 - **Individual plan.** Settings → Connectors → Add custom connector, paste the URL, Add, then
   Connect.
 - **Claude Code.** `claude mcp add --transport http rl-one <connector URL>`, then `/mcp` in
@@ -29,6 +32,20 @@ production only, and in local dev, so nobody connects to staging by mistake.
 Connecting opens RL One's sign-in page in the browser: sign in with your @rlpackaging.ca
 Microsoft 365 account as usual, then RL One asks whether to let the app read RL One as you.
 Allow sends you back to Claude. Remove the connector in Claude to disconnect.
+
+## The RL One skill
+
+The connector gives Claude live data; the **RL One skill** ([skills/](../skills/README.md))
+gives it the user guide: what every screen is for, how to do each task, who may do what, and
+the words RL One uses. With both, staff can ask Claude "how do I enter a call-off?" as well as
+"what's on order ZZ1234?". The guide is plain markdown in the skill, not a tool, so reading it
+costs no tool calls.
+
+CI builds the skill on every run: download the `rl-one-skill` artifact (`rl-one-skill.zip`)
+from the latest run on `main`, or run `pnpm skill zip`. In Claude, an Owner adds it for the
+organization from the organization settings' skills page; anyone can also add it for
+themselves under Settings → Capabilities → Skills → Upload skill. Skills need **Code execution
+and file creation** turned on. Upload the new zip after the guide changes.
 
 ## How it works
 

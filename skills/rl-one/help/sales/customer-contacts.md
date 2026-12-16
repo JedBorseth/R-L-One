@@ -1,0 +1,48 @@
+---
+title: Add and edit contacts
+summary: Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
+screens: ["/customers/$code"]
+roles: [sales, manager, admin]
+---
+
+# Add and edit contacts
+
+The people you deal with at a customer: buyers, accounts payable, goods in. They are picked when
+you log a call and when an item names its contact.
+
+## Where
+
+Sales → Customers → the account → **Contacts** tab. **Add contact** is at the top of the record
+and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or delete.
+
+## Add a contact
+
+1. Press **Add contact**.
+2. Fill in **Last name** (required) and any of **First name**, **Job title**, **Position**,
+   **Phone**, **Mobile**, **Fax**, **Email** and **Notes**.
+3. Tick **Leave out of mailshots** if they shouldn't get marketing.
+4. Press **Add contact**. "… added" confirms it.
+
+## Edit or delete a contact
+
+1. On the Contacts tab, open the row's **…** menu (Contact actions).
+2. **Edit** opens the same form; press **Save**.
+3. **Delete** asks first. The contact is removed from the account.
+
+## Good to know
+
+- A contact named on an item can't be deleted. Change the item's contact first, or leave the
+  contact in place.
+- **No mailshots** shows as a tag on the row, and the contacts export (Reports → Exports)
+  carries the flag so a mailing list can leave them out.
+- Staff without `contacts.view` (Shop floor) never see contact people, phone numbers or emails.
+
+## Coming from OrderlineBOX
+
+Replaces the contacts on Customer Details (`SLPm010`). OrderlineBOX keys contacts by name; RL One
+gives each its own id, so renaming a contact keeps its history.
+
+## Related
+
+- [Log a call, visit or email](log-customer-contact.md)
+- [A customer's record](customer-record.md)

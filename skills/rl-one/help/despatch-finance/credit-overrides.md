@@ -1,0 +1,54 @@
+---
+title: Override credit for an account on stop
+summary: Let one order or one despatch through for a customer on stop, with a reason, and see who let what through.
+screens: ["/finance/credit-overrides"]
+roles: [accounts, manager, admin, sales, readonly]
+---
+
+# Override credit for an account on stop
+
+An account **on stop** can't take an order or a despatch. When accounts agree to let one
+through (the customer has paid, say), they add an override.
+
+## Where
+
+Finance → **Credit overrides**. Anyone with `sales.view` can see the list; adding or
+cancelling needs `credit.override` (Accounts, Manager, Admin).
+
+## Steps
+
+1. Click **Add override**.
+2. **Customer**: the account code (ZZACME).
+3. **Lets through**: **One order** or **One despatch**.
+4. **Reason**: why ("Cheque received, clears next week").
+5. Click **Add override**. RL One says "Override added for ZZACME".
+6. Tell sales or despatch they can go ahead.
+
+## What happens
+
+- The next order for the customer (and lines later added to it), or the next despatch, uses it
+  up. Order entry and the Create BOL dialog say "… is on stop: a credit override lets this
+  despatch through" with who gave it and why.
+- The list keeps who gave it, why, when, and the order or BOL it let through (**Let through**).
+
+## The list
+
+Columns: Customer, Credit (its status), For (One order or One despatch), Reason, Given by,
+Status (**Open**, **Used**, **Cancelled**) and Let through.
+
+To withdraw an unused one, cancel it ("Cancel override"); it stays listed as cancelled.
+
+## Good to know
+
+- One unused override of each kind per customer at a time.
+- Only the keyed **On stop** status is checked; balances against credit limits are not.
+- Putting an account on or off stop is done on the customer
+  ([put an account on stop](../sales/put-an-account-on-stop.md)).
+
+## Coming from OrderlineBOX
+
+Replaces Override Credit Check (`PCKs017`), whose overrides stayed until deleted.
+
+## Related
+
+- [Despatch order lines](despatch-order-lines.md)

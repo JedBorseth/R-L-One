@@ -1,0 +1,57 @@
+---
+title: Adjust stock
+summary: Correct the stock on a pallet, change several pallets at once, or add new pallets, with a reason for the audit.
+screens: ["/stock", "/stock/$partId"]
+roles: [purchasing, manager, admin]
+---
+
+# Adjust stock
+
+Correct what the book says when it doesn't match the floor: a miscount, damage written off,
+stock found. Every adjustment and its reason go into the [Stock audit](stock-audit.md). For a
+full count, run a [stocktake](run-a-stocktake.md) instead.
+
+## Where
+
+Needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
+
+- Stock → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
+- A part's page → **Adjust stock**: every pallet of the part at once.
+
+## One pallet (Stock list)
+
+1. Click **Adjust stock** and choose the **Part**.
+2. **Change**: **Add stock** or **Remove stock**, and the **Quantity**.
+3. Choose the **Pallet**. Adding can go on a **New pallet**: give its **Location**, **Pallet
+   reference** and, if it belongs to a job, **Allocate to job** (blank = free stock).
+4. Optionally a **Reason code**, then the **Reason** (for example "Stock count found 40 more on
+   the pallet").
+5. Board and bought-in parts are shared stock: tick **Confirm shared stock adjustment**.
+6. Click **Save adjustment**.
+
+## Several pallets (part's page)
+
+**Adjust pallet stock** lists each pallet with its location, reference and job.
+
+1. Type a new quantity on any pallet (0 empties it).
+2. To add pallets: **Pallets** (how many, 1–100), **Quantity on each**, **Location**,
+   **Reference**, **Allocate to job**, and **Cost per unit** (costs only).
+3. **Reason code** (optional) and **Reason** (for example "Recounted the bay").
+4. Tick **Confirm shared stock adjustment** for board and bought-in parts.
+5. Click **Save adjustment**. All of it saves, or none.
+
+## Good to know
+
+- The reason is typed, not picked from a list; it must say why (at least a few words).
+- Damaged goods recorded at goods in stay in stock until you adjust them out (or
+  [return them](return-goods-to-supplier.md)).
+- Production / Planning can't adjust stock; they can transfer and allocate.
+
+## Coming from OrderlineBOX
+
+Replaces Adjust Pallet Stock (`PCKt010`).
+
+## Related
+
+- [Stock audit](stock-audit.md)
+- [Transfer and allocate stock](transfer-and-allocate-stock.md)

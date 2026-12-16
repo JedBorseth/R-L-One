@@ -16,6 +16,14 @@ Parity means doing what OrderlineBOX does, not copying how. [docs/orderline-depa
 lists where RL One deliberately works differently and why; read it before matching an
 OrderlineBOX behaviour it covers, and add an entry when you depart from OrderlineBOX on purpose.
 
+## The user guide
+
+`skills/rl-one/` is the RL One skill for Claude: a user guide to every screen, which staff use
+to ask Claude how RL One works ([skills/README.md](skills/README.md)). A change that adds or
+changes a staff screen, a button, a rule users see, or who may do something updates its help
+page in the same pull request, then runs `pnpm skill index`. The skill test fails when a
+sidebar screen has no page.
+
 ## Land every change
 
 When a task changes files in this repository, finish it with the
@@ -33,6 +41,7 @@ only.
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
 | Parity with OrderlineBOX | `pnpm parity` (`next`, `show <program>`, `check`) |
+| User guide (Claude skill) | `pnpm skill index` after editing a help page; `pnpm skill zip` builds the upload |
 | Tests | `pnpm test` (needs the migrated local database) |
 | Browser tests | GitHub Actions runs the whole suite on every pull request; don't run it locally before you push. `pnpm e2e <spec files>` boots the stack to write or debug a test |
 | Deploy | staging deploys itself from `main`; see [docs/ci.md](docs/ci.md) |

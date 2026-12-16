@@ -69,6 +69,15 @@ jobs:
         run: pnpm typecheck
       - name: Parity tracker
         run: pnpm parity check
+      # The Claude skill (skills/rl-one): an Owner downloads this artifact and uploads it to
+      # claude.ai. The skill test under Test checks every sidebar screen has a help page.
+      - name: Claude skill
+        run: pnpm skill zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rl-one-skill
+          path: dist/rl-one-skill.zip
+          retention-days: 90
       - name: Migrate
         run: pnpm db:migrate
       - name: Test

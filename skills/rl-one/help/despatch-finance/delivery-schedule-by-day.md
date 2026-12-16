@@ -1,0 +1,34 @@
+---
+title: Delivery schedule by day
+summary: Ten working days of deliveries due, a table per day, with lines covered by stock shaded.
+screens: ["/trips/by-day"]
+roles: [purchasing, manager, admin, sales, production, readonly]
+---
+
+# Delivery schedule by day
+
+The week and a half ahead at a glance, to print for the despatch office wall.
+
+## Where
+
+Trips → **By day** tab. Needs `despatch.view`.
+
+## What's on it
+
+Ten of the plant's working days from **From**, a table a day with Order, Customer, Zone,
+Quantity and Flags (Late, board flags). A line stock covers is shaded. Hover a line to see
+where its job is. **Print** prints it.
+
+## Good to know
+
+- A day works when the plant calendar (else the company's week) gives it hours.
+- A line due on a day the plant is shut shows on the working day before.
+- Post code colours from [Freight setup](freight-setup.md) show as a stripe down the row.
+
+## Coming from OrderlineBOX
+
+Replaces Delivery Schedule By Day (`PCKe016`).
+
+## Related
+
+- [Delivery schedule](delivery-schedule.md)

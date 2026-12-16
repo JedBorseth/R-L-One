@@ -1,0 +1,56 @@
+---
+title: Update board prices
+summary: Load a supplier's new price list into its price book (paste from Excel or type), add a book for a new supplier, restore an old version, then recost items.
+screens: ["/setup/board-prices", "/specs/recost"]
+roles: [manager, admin]
+---
+
+# Update board prices
+
+When a board supplier sends a new price list, update its price book so new quotes and item
+costing use it. Needs `setup.edit` (Manager, Admin).
+
+## A new list from an existing supplier
+
+1. Setup → **Board prices**, click the supplier's book.
+2. In Excel, select the price block: grade names in the first column, one column per tier in the
+   same order as the book. Copy it.
+3. In the book, **Paste new prices**, paste into the box, and set the **New effective date**.
+4. Check the preview: each grade and tier, old and new price and the change. Rows it can't match
+   to a grade are flagged "not matched"; tick **Add unmatched rows as new grades** to add them.
+   Blank cells become "price on request".
+5. Click **Apply and save**. The book is saved with the new prices; the old version goes to
+   its **History**.
+6. Check the **Adders** and **Tiers & rules** tabs for anything else on the list that changed,
+   and **Save prices** (with a reason) if you change them.
+
+Typing instead of pasting works the same way: change the cells on **Base prices** and save.
+
+## A new supplier
+
+1. Click **New book**.
+2. Fill in **Code**, **Supplier name**, **Currency** (CAD or USD), **Prices effective**, the
+   **Tiers** (or "One tier for every order size") and any **Notes from the price list**.
+3. Click **Create book**. Prices start empty: **Add grade** for each grade (Grade, Name as on the price list,
+   Wall, Outside liner, Flutes, Paper combo, Supplier code), then paste or type the prices.
+4. Set **Linked supplier (for POs)** so the book ties to the supplier account.
+5. **Save prices**.
+
+## Undo a change
+
+On the book's **History** tab, click **Restore** on an earlier version, give a reason and
+**Restore this version**. The version it replaces is kept too.
+
+## Afterwards
+
+- Items costed on the quote engine don't change by themselves: run [Recost
+  items](recost-items.md) for the pending and unapproved ones.
+- Approved and live items keep their prices; raise customer prices with a customer increase
+  (Sales → Price increases).
+- To raise a book by a % instead of loading a list, use a supplier increase on Sales → Price
+  increases.
+
+## Related
+
+- [Board price books](board-price-books.md)
+- [Recost items](recost-items.md)

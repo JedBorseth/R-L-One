@@ -1,0 +1,65 @@
+---
+title: Customer requests
+summary: Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
+screens: ["/customer-requests", "/customer-requests/$id"]
+roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
+---
+
+# Customer requests
+
+What customers asked for on their order-status page: a **quote** for something new, or a
+**repeat order** of an item they have ordered before. Nothing is raised by itself: each request
+waits here for someone to accept or decline it.
+
+## Where
+
+Sales → **Customer requests**. Needs `sales.view`. The Dashboard shows new requests to Sales.
+
+## The list
+
+Newest first:
+
+| Column | What it is |
+| --- | --- |
+| Request | Its number; click to open it. |
+| Received | When it came in. |
+| Kind | Quote or Repeat order. |
+| Customer | The account. |
+| From | The name the customer gave. |
+| What | What they asked for: a description and quantities, or the item and quantity. |
+| Their PO | For a repeat order, if given. |
+| Status | New, Accepted or Declined. |
+| Became | The quote or order it turned into. |
+
+Filters: **Status**, **Kind** and **Customer code**.
+
+## One request
+
+- **Customer**: the account (with its credit status), who asked, their email and phone, and the
+  link it came through.
+- **What they want quoted**: what it is, quantities, size, style, board grade, colours, closure,
+  their reference and notes. Or **What they want to order**: the item, quantity, their PO, wanted
+  by and notes.
+- **Decision** (once decided): when and by whom, what it became, and the reply sent.
+
+On a new request: **Create quote** or **Create order**, and **Decline**. See
+[Handle a customer request](handle-a-customer-request.md).
+
+## Good to know
+
+- Requests come only through a customer's status link opened to requests ("Let them send
+  requests"). See [Send a customer an order-status link](order-status-links.md).
+- The customer sees each request's status and your reply on their page. RL One sends them no
+  email.
+
+## Coming from OrderlineBOX
+
+Replaces Customer Quote Requests (`PCKt022`) and Customer Order Requests (`PCKt023`) from the
+OrderlineBOX portal, which RL Packaging had switched off
+([departures](../../../../docs/orderline-departures.md), "Customers get status links, not portal
+logons").
+
+## Related
+
+- [Handle a customer request](handle-a-customer-request.md)
+- [Send a customer an order-status link](order-status-links.md)

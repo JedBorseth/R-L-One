@@ -1,0 +1,71 @@
+---
+title: Command menu (⌘K)
+summary: Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
+screens: []
+roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
+---
+
+# Command menu (⌘K)
+
+The command menu is the fastest way around RL One: one box that finds screens, records and
+actions.
+
+## Where
+
+Press **⌘K** on a Mac or **Ctrl+K** on Windows, from any screen. Or click **Search…** in the
+sidebar, or **Jump to…** in the top bar.
+
+## Steps
+
+1. Start typing: "Search screens, actions, orders, customers…".
+2. Use the arrow keys to move, Enter to open, Esc to close.
+
+## What it finds
+
+- **Screens** come first. Type the start of any word in a screen's name ("prod" for
+  Production) or a word it's known by ("grn" for Goods received). Short names work too:
+  `po` opens Purchase orders, `so` or `order` opens Sales orders.
+- **Actions**: the **New …** forms (New quote, New sales order, New item, New customer,
+  New purchase order, New stock job, Adjust stock, New die…). "Add", "create" and "raise"
+  work as "new". The form opens over the page you're on; on a customer's page a new quote,
+  order or item starts for that customer. You only see the ones your roles allow.
+- **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
+  purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received, dies and
+  printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
+- **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Light / Dark / System
+  theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
+  to the top.
+
+## Narrow it to one kind
+
+Start with a kind's word and a space:
+
+| Type | Finds only |
+| --- | --- |
+| `o 1042`, `so 1042`, `order 1042` | Sales orders |
+| `j 2001`, `wo 2001`, `job 2001` | Jobs |
+| `q 55`, `quote 55` | Quotes |
+| `s 1001`, `spec …`, `item …` | Items |
+| `po 70012` | Purchase orders |
+| `inv 500100`, `invoice …` | Invoices |
+| `d …`, `dn …`, `bol …`, `despatch …` | BOLs |
+| `grn …` | Goods received |
+| `c zzacme`, `customer zzacme` | Customers |
+| `sup …`, `supplier …` | Suppliers |
+| `part …` | Stock parts |
+| `contact …` | Customer and supplier contacts |
+
+A one-letter word only counts before a number, so "o ring" still searches for "o ring".
+
+## Good to know
+
+- Opened empty, the menu lists the screens and actions you use most and the records you opened
+  last ([Recent and most used](recent-and-most-used.md)).
+- It only finds what your roles let you open. Shop floor users don't find customers or
+  contacts, for example.
+- If record search fails, screens and actions still work: "Couldn't search records."
+
+## Related
+
+- [Recent and most used](recent-and-most-used.md)
+- [Keyboard shortcuts](keyboard-shortcuts.md)

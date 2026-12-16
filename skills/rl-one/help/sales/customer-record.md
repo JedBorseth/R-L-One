@@ -1,0 +1,89 @@
+---
+title: A customer's record
+summary: One account on one page: its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
+screens: ["/customers/$code"]
+roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
+---
+
+# A customer's record
+
+Everything about one account. Open it from [Customers](customers.md), or from any customer code
+shown as a link elsewhere in RL One. The address is `/customers/ZZACME`.
+
+## Where
+
+Sales → Customers → click the account. Needs `sales.view`.
+
+## The header
+
+The account's name, code, Type (Customer or Prospect), credit status (hover it for what it
+means), **Cash account** and **Export** badges when set, **Inactive** when it is, and how long it
+has been an account ("Since March 2024").
+
+Buttons, each shown only to those who may use it:
+
+- **New order**: starts a sales order for this account (`orders.edit`).
+  See [Enter a sales order](enter-a-sales-order.md).
+- **Add contact** (`sales.edit`): see [Add and edit contacts](customer-contacts.md).
+- **History**: who changed what on the account, newest first.
+- **Edit** (`sales.edit`): see [Edit a customer's details](edit-a-customer.md).
+- **Convert to customer**, on a prospect (`sales.edit`): see
+  [Convert a prospect](convert-a-prospect.md).
+
+## Highlights
+
+Four tiles: **Ordered, 12 months** (with the date of the last order), **Open orders** (value
+left to despatch), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
+Without `prices.view` the tiles count orders and invoices instead of showing money.
+
+## Tabs
+
+| Tab | What it holds | Who sees it |
+| --- | --- | --- |
+| Orders | A chart of order value by month and every order, newest first: customer PO, order, date, status, lines, next due, outstanding, value. Click one to open it. | `orders.view` |
+| Invoices | Invoices and credit notes (credit notes shown negative). | `invoicing.view` |
+| Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
+| Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
+| Contacts | The people you deal with. | everyone who can open the record |
+| Contact log | Calls, visits, emails and meetings, newest first. **Log activity** adds one. | everyone; logging needs `sales.edit` |
+| Delivery addresses | Other places the goods go. | everyone; changes need `sales.edit` |
+| CRM tasks | Follow-ups on the account, open and done. **New task** adds one. | everyone; changes need `sales.edit` |
+
+Money columns (order value, outstanding, invoice totals) are hidden from staff without
+`prices.view`.
+
+Below the tabs, **Files** holds documents for the account (credit application, drawings,
+emails): drop files on it or choose **Upload files**.
+
+## Side panels
+
+- **Account opening** (prospects, and customers converted in RL One): the new customer form and
+  credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
+- **Details**: address, phone, email, rep, coordinator, home or export, cash account, delivery
+  terms, call ahead, delivery charge, payment terms, credit limit, tax code ("Not set: invoices
+  can't be issued" when missing), currency, whether a PO number is required on every order,
+  tax number, invoices by email, item letters, and its area, classification, sector and market.
+- **Sales**: last contact, last quote, last order, potential per year, and a lapsed reason
+  when one is set. These dates are worked out from the contact log, quotes and orders.
+- **Customer status link**: links that show this customer all their open orders. See
+  [Send a customer an order-status link](order-status-links.md).
+- **Notes**: the account's delivery instructions and account notes, when there are any.
+
+## Good to know
+
+- An unknown or mistyped code shows "No customer …" with a link back to all customers.
+- The figures update by themselves when someone else changes the account; there's no need to
+  reload.
+
+## Coming from OrderlineBOX
+
+Brings together Customer Details (`SLPm010`) and its tabs, Prospect Details (`PCKm006`),
+Delivery Addresses (`PCKm015`), Specifications By Customer (`PCKe006`) and Orders by Customer
+(`PCKe004`).
+
+## Related
+
+- [Edit a customer's details](edit-a-customer.md)
+- [Log a call, visit or email](log-customer-contact.md)
+- [Manage delivery addresses](delivery-addresses.md)
+- [Add, edit and complete a CRM task](manage-a-crm-task.md)

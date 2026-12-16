@@ -1,0 +1,78 @@
+---
+title: A sales order
+summary: One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
+screens: ["/orders/$orderNo"]
+roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
+---
+
+# A sales order
+
+Everything about one order. Open it from [Sales orders](sales-orders.md), a customer's Orders
+tab, or any order number shown as a link. The address is `/orders/300052`.
+
+## Where
+
+Sales → Sales orders → click the order. Needs `orders.view`.
+
+## The header
+
+The customer's PO with our order number beside it, the status (Open, Late, Complete or
+Cancelled), and the customer (a link to its record, with **Cash account** when set).
+
+Buttons:
+
+- **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
+- **Order acknowledgement** (or **Acknowledgement** once sent): see
+  [Send an order acknowledgement](order-acknowledgement.md).
+- **History**: who changed what on the order.
+
+Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
+**Next due** and **Open lines**.
+
+## Panels
+
+- **Lines**: #, Part, Ordered, Despatched, **To ship**, Price, Value, Due and Status, with the
+  line's flags (Exact quantity, Disposable pallets…). Price and value are hidden without
+  `prices.view`. Click a line to open its menu.
+- **Line changes**: every quantity, due date and price amendment, newest first.
+- **Kit on line n**: each kit's components and their progress (kits only).
+- **Outwork**: items, or steps of their jobs, that suppliers do for this order.
+- **Call-off schedules**: lines delivered in instalments ([Schedule call-offs](call-offs.md)).
+- **Despatches**, **Returns** and **Invoices** raised for the order (for staff who may see them).
+- **Details**: customer, account, order date, **Customer PO** (pencil to edit), acknowledgement
+  (Not sent, sent date, or **Changed since sent**), **Delivery** (pencil to edit), entered and
+  last change.
+- **Customer status link**: [Send a customer an order-status link](order-status-links.md).
+- **Charges**: plates, dies, pallets and other extras ([Charges on an order](order-charges.md)).
+- **Files** and **Special instructions**.
+
+## A line's menu
+
+Shown to staff who may use each item:
+
+| Item | What it does | Needs |
+| --- | --- | --- |
+| Open item n | Opens the item (spec). | |
+| Amend quantity, date or price… | [Amend an order line](amend-an-order-line.md) | `orders.edit` |
+| Edit PO, reference or description… | [Change an order's details](change-order-details.md) | `orders.edit` |
+| Buy from a supplier… | Raises outwork or a bought-in PO for what is left to ship. | `purchasing.edit` |
+| Roll back price increase… | [Roll an order back](roll-back-a-price-increase.md) | `prices.edit` |
+| Cancel line… | [Cancel an order line](cancel-an-order-line.md) | `orders.edit` |
+
+## Good to know
+
+- An order can't be deleted. Cancel its lines instead; when every line is cancelled the order
+  is Cancelled.
+- A complete or cancelled order can't take new lines: enter a new order.
+- "Order … doesn't exist" means the number is wrong; find it in the order book.
+
+## Coming from OrderlineBOX
+
+Replaces the Sales Order screen (`PCKt014`): amend header and lines, add and cancel lines, and the
+acknowledgement.
+
+## Related
+
+- [Sales orders](sales-orders.md)
+- [Order lines](order-lines.md)
+- [Despatch](../despatch-finance/despatch-screen.md)

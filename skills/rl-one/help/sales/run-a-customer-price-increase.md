@@ -1,0 +1,74 @@
+---
+title: Run a customer price increase
+summary: Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
+screens: ["/price-increases", "/price-increases/$id"]
+roles: [estimating, manager, admin]
+---
+
+# Run a customer price increase
+
+When RL Packaging raises its prices, it writes to each customer that prices go up from a date.
+A customer increase sets the new prices for those customers and applies them to orders dated
+from that day.
+
+## Where
+
+Sales → **Price increases** → **Customer increase**. Needs `prices.edit` (Estimating, Manager,
+Admin).
+
+## Steps
+
+1. Press **Customer increase**. Give it a **Name**, an **Effective date** and a **Default
+   increase** %, and press **Create draft**. The draft opens.
+2. Add the customers it covers: **Add customer** (search by name or code; it stays open to add
+   several), or **All customers with live items**.
+3. Give any customer a different % if needed. A % that differs from the default needs a
+   **Reason**. Remove a customer with its remove button.
+4. Under **Items it raises**, limit it if needed: **Style**, **Products** (All, Corrugated only,
+   Non-corrugated only), **Item status** (Live and approved, Live only, Pending only), **Raised
+   before** a date, **Only items with stock**. Tick **Include prospects** to cover prospects too.
+5. Press **Save draft**. Read **Impact**: the revenue it brings in a year on last year's sales,
+   the board cost increase it answers, and each customer's share.
+6. Press **Letters** to check each customer's letter (see
+   [Print price increase letters](price-increase-letters.md)).
+7. Press **Approve increase**, read what it changes, and confirm.
+
+## What approving does
+
+- Each covered customer's current selling prices go up by their %: the quantity-break prices of
+  the latest version of their live or approved items, and their customer price lists (deliver-to
+  lists included).
+- Orders dated **before** the effective date keep the old prices; orders dated on or after it
+  get the new ones. Orders already entered, quotes and invoices are not changed.
+- Every old and new price is kept.
+- The status is **Approved** until the date, then **In effect**.
+
+## Undo
+
+**Undo** on an approved increase puts every price it raised back and makes it a draft again. It is
+refused if any of those prices has changed since (a later increase, a price edit or a new item
+version).
+
+## Good to know
+
+- Increases for one customer take effect in date order: one can't be approved with a date before
+  another approved increase for that customer.
+- A customer who should keep the old price on an order: roll that order back
+  ([Roll an order back to the old price](roll-back-a-price-increase.md)).
+- **Already in the prices (record only)**: for an increase the prices already include, such as
+  one from before RL One. Recording it changes no price and sends no letter, but a reorder will
+  show it among the increases since the last order. The button reads **Record increase**.
+- Prospects are left out unless **Include prospects** is ticked; a prospect on the list must be
+  removed or the box ticked before you save.
+- RL One doesn't email the letters: print them or copy them into your own email.
+
+## Coming from OrderlineBOX
+
+Replaces Selling Prices - Global Change (`PCKm004`), with its limits by style, corrugated or not,
+spec status, stock and date. OrderlineBOX changed prices at once and for good.
+
+## Related
+
+- [Price increases](price-increases.md)
+- [Print price increase letters](price-increase-letters.md)
+- [Quotes](../estimating/quotes-list.md): a requote can carry the increase.

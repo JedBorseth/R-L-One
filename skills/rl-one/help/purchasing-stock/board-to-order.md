@@ -1,0 +1,71 @@
+---
+title: Order board for jobs (Board to order)
+summary: Check RL One's proposed board PO lines for jobs short of board, change what you need, and raise one board PO per supplier.
+screens: ["/board-to-order"]
+roles: [purchasing, manager, admin, estimating, accounts]
+---
+
+# Order board for jobs (Board to order)
+
+Lists every open job on mill board that is short of sheets, with the board PO line RL One
+proposes for it. Nothing is ordered until you raise the POs.
+
+## Where
+
+Purchasing → **Board to order**. Needs `costs.view` to open (proposals carry prices);
+raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
+
+## What each line shows
+
+- **Job** (linked), "Component 2" for an item's second blank, **Top-up** when part of the
+  board is already covered, the sales order, customer and item.
+- The quantity ("… off"), **Wanted** (the job's board required date), the grade and
+  **Sheet** size (width × length, number up, ft²).
+- **Needs N sheets** (and what is already on order, held or issued).
+- Editable: **Supplier** (the item's supplier is marked "(item's supplier)"), **Sheets**,
+  **$ / MSF** (blank = the supplier's band price) and **Due**. The MSF and value update as you type.
+- **Hints**, never applied by themselves: under the supplier's board minimum, a few more sheets
+  reaching a cheaper price break, a cheaper supplier (**Switch**), a stock sheet on hand that
+  works out cheaper, and the supplier's shipping tolerance. A hint with a quantity has an
+  **Order N** button.
+- If the job was sent for a [board decision](decide-where-board-comes-from.md), its status shows
+  with a link: wait for the decision rather than ordering here.
+
+## Steps
+
+1. Optionally narrow to **Jobs due from** / **Jobs due to**.
+2. Check each line; change supplier, sheets, price or due date if needed, or take a hint.
+3. Tick the lines to order (**Tick all** / **Clear ticks**).
+4. Check the totals per supplier, then click **Raise board PO** (or **Raise N board POs**).
+5. The new PO numbers show under **Raised:**. Then [send them](send-a-purchase-order.md) or
+   [print them together](print-board-orders.md).
+
+## Good to know
+
+- The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
+  allowance. The supplier is the item's board supplier, else the cheapest that sells the grade.
+- A job already partly covered is proposed again only once it is short by more than the
+  supplier's shipping tolerance.
+- A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown.
+- **Jobs with no board on the item** are listed apart: set the board on the item, or order it
+  by hand.
+- Jobs on a stock board size are not proposed here; stock sheets are re-ordered against their
+  minimum on [Board stock](reorder-stock-sheets.md).
+- Board arriving on these POs is held for its job at goods in.
+- Further down: **Bought-in parts for kits** and **Bought-in order lines**
+  ([order bought-in and kit parts](order-bought-in-and-kit-parts.md)), and a **Board stock**
+  panel (sheets in stock, on order, needed and left per grade and size; tick **Stock board
+  only** to narrow it, **Re-order stock sheets** to go to Board stock).
+- The order entrant can also tick "Order the board now" on a job line when entering the order,
+  which raises the same proposal with the order (see the [sales area](../sales/README.md)).
+
+## Coming from OrderlineBOX
+
+Replaces the board section of Create Order (`PCKt001eb`) and Board Shortages (`PCKe009`). RL One
+proposes and a buyer confirms; there is no company-wide uplift %.
+
+## Related
+
+- [Decide where a job's board comes from](decide-where-board-comes-from.md)
+- [Re-order stock sheets](reorder-stock-sheets.md)
+- [Stock lists: material stock list](stock-reports.md)

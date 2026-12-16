@@ -1,0 +1,62 @@
+---
+title: Suppliers
+summary: The supplier list and a supplier's page: open POs, contacts, addresses, board and product prices.
+screens: ["/suppliers", "/suppliers/$code"]
+roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
+---
+
+# Suppliers
+
+Every board mill, sundry supplier and outwork contractor RL buys from, with what is on order
+with each.
+
+## Where
+
+Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor and Driver).
+
+## The list
+
+- Tiles: **Active suppliers** (and how many are outwork contractors), **Open purchase orders**,
+  and **Value on order** (costs only).
+- Columns: **Code**, **Name**, **Type** (Supplier or Outworker), **Phone**, **Email**,
+  **Currency**, **Open POs**, **On order** (costs only), **Status**.
+- It opens on **Active** suppliers; clear the Status filter to see inactive ones too.
+- Search by code or name. **Export CSV** downloads the list as shown.
+- Click a row to open the supplier.
+
+## A supplier's page
+
+The header shows the name, code, whether it is a supplier or outwork contractor, and Active or
+Inactive. Buttons: **History** (every change to the record), **Email** (when it has an email
+address) and **Edit**.
+
+Across the top: **Open POs**, **On order** (costs only), **Overdue lines** and **Last ordered**.
+
+Tabs:
+
+- **Purchase orders**: every PO with the supplier, newest first. Click one to open it.
+- **Contacts** and **Addresses**: see [contacts and addresses](supplier-contacts-and-addresses.md).
+- **Board prices** and **Product prices** (costs only): see [supplier prices](supplier-prices.md).
+
+The **Details** panel on the right lists phone, fax, email, **PO email**, currency, tax code,
+**Buyer**, **Home or import**, **Default nominal**, main contact, and **Board orders**: the
+board minimum in MSF, the small-order premium under it (when known), and the shipping tolerance
+(for example "5 MSF minimum, ships ±10%"). Files can be attached to the supplier below
+the tabs.
+
+## Good to know
+
+- The supplier's **shipping tolerance** is what goods in holds deliveries to, and its board
+  minimum is what [Board to order](board-to-order.md) warns about.
+- Outwork contractors are suppliers too: outwork POs are raised from the job (see the
+  [production area](../production/README.md)).
+
+## Coming from OrderlineBOX
+
+Replaces Supplier Details (`POPm004`). Buyers are a code list on Setup › Code tables, not a
+separate table, and are not tied to a login.
+
+## Related
+
+- [Add or edit a supplier](add-a-supplier.md)
+- [Purchase orders](purchase-orders.md)

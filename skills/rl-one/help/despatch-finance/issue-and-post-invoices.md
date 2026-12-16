@@ -1,0 +1,57 @@
+---
+title: Issue and post invoices
+summary: Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
+screens: ["/invoices"]
+roles: [accounts, manager, admin]
+---
+
+# Issue and post invoices
+
+Two steps for accounts. **Issue** records that you have sent the invoice to the customer; it
+then waits for QuickBooks. **Mark posted** records that it is in QuickBooks.
+
+## Where
+
+Despatch and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manager, Admin).
+
+## Issue
+
+1. Open the **To issue** view. Check each invoice (open it; fix it with **Edit** if needed).
+2. Print them ([print invoices](print-invoices.md)) and send them to the customers.
+3. Tick them and click **Issue** in the bar at the bottom.
+4. **Invoice date**: leave blank to keep each one's own date (a despatch invoice is dated the
+   day it shipped), or set one date for all.
+5. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+
+Each goes into an accounting period: the open period its date falls in, or the current one
+if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)
+or a [credit note](raise-a-credit-note.md).
+
+## Post
+
+1. Key the invoices into QuickBooks.
+2. Open **Awaiting posting**, tick them and click **Mark posted**.
+3. **QuickBooks reference**: optional, e.g. the batch or journal number.
+4. **Only where the period matches (…)**: ticked when every invoice is in the current period.
+   Ticked, a batch holding an invoice from another period is refused and nothing is posted;
+   untick to post them as well.
+5. **Download the export file (CSV of the invoice lines)**: tick for the file of this batch.
+6. Confirm **Mark posted**. RL One says "… documents marked posted to QuickBooks".
+
+## Good to know
+
+- Only To issue documents are issued and only Issued ones posted; a mixed selection shows the
+  count each button will act on.
+- Posting cannot be undone here. A posted invoice is corrected only by a credit note.
+- If the batch fails, nothing in it changes.
+- Without an accounting calendar, posting with the period tick fails: untick it.
+
+## Coming from OrderlineBOX
+
+Replaces printing and updating invoices to Sage (`PCKm012`, `SAGESOPs001`, `SAGESOPs008`).
+RL One feeds QuickBooks by file and marks; it has no live link.
+
+## Related
+
+- [Invoice export](invoice-export.md)
+- [Close a period](close-a-period.md)

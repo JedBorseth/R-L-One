@@ -1,0 +1,50 @@
+---
+title: Customer returns
+summary: The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
+screens: ["/returns", "/returns/$returnNo", "/returns/$returnNo/print"]
+roles: [purchasing, manager, admin, accounts, sales, readonly]
+---
+
+# Customer returns
+
+Every return recorded against a BOL: what came back, why, what happened to the goods and
+whether the customer has been credited.
+
+## Where
+
+Despatch and invoicing → **Customer returns**. Needs `despatch.view`. Returns are recorded from
+the BOL, not here ([record a return](record-a-customer-return.md)).
+
+## The list
+
+Columns: Return, Returned on, Customer, Items, Quantity, Goods (Back to stock, Scrapped or
+both), Scrapped value (with `costs.view`), Reason, Ships again and Credit note.
+
+Filters: **Customer**, **Credit note** (Credited or Not credited) and **From** / **To**.
+"Not credited" is accounts' to-do list.
+
+## One return
+
+Click a return number. It shows the customer and BOL, Invoice, Returned on, Reason, Notes,
+Restocked to, Ships again, Credit note, Total quantity, Scrapped value and Recorded, then the
+lines (Order / line, Item, Description, Quantity, Goods, Pallet, Unit cost and Value with
+`costs.view`).
+
+Buttons:
+
+- **Print returns note**: the returns note, with labels for restocked pallets.
+- **Credit the return**: raise or link the credit note ([credit a return](credit-a-return.md)).
+  Needs `invoices.credit` (Accounts, Manager, Admin); gone once credited.
+
+## Reasons
+
+Damaged, Wrong item sent, Quality fault, Delivered too many, Not ordered, Other.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX has no customer return, only a "Return Goods" tick on a manual credit (`PCKt013`).
+
+## Related
+
+- [Record a customer return](record-a-customer-return.md)
+- [Credit a return](credit-a-return.md)

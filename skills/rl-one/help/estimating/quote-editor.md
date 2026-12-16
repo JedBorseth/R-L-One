@@ -1,0 +1,100 @@
+---
+title: Quote editor
+summary: The quote screen: its details, the quote type's inputs, price columns, the live price table, board prices, notes, the customer's copy and every action.
+screens: ["/quotes/new", "/quotes/$quoteNo"]
+roles: [sales, estimating, manager, admin]
+---
+
+# Quote editor
+
+One quote, priced live as you type. The engine for its quote type works out board, labour and
+price at each quantity; saving stores the server's own run of the same sums.
+
+## Where
+
+Sales → Quotes → click a quote, or **New quote**. Needs `estimating.view` to open; changing it
+needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+
+## New quote
+
+**New quote** asks for **Customer** and **Title: what is it?** (both optional, you can fill them
+in later), then a card per quote type, grouped: Boxes (Slotted boxes, Pads, Trays, 5-panel
+wraps, Specialty boxes), Die cut, Partitions & sheets (Partitions, Sheeter & laminating),
+Laminated & kitted (Laminated, Kitted) and Other (Custom (free-form)). Picking a card creates the
+draft from a worked example and opens it.
+
+## The header
+
+The quote number, its status (Draft, Sent, Won, Lost) and approval badges, "Expired" with the
+date once past its validity, the **Win chance** picker (draft and sent quotes), and "Unsaved
+changes" while there are some. Under it, a strip of the prices at each quantity stays pinned as
+you scroll (needs `prices.view`).
+
+Buttons, each only when it applies and your role allows it:
+
+| Button | Does |
+| --- | --- |
+| **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
+| **Mark sent** | Records the send ([Send a quote](send-a-quote.md)). Drafts only. |
+| **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
+| **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
+| **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
+| **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number), **Log another send** (sent quotes), **Delete draft** (a draft never sent or converted; can't be undone). |
+| History | Every change to the quote, with who and when. |
+
+Mark sent, Convert to order and Print are greyed with a tooltip while the quote needs approval
+("Needs approval first") or was converted by AI and not checked.
+
+## The body
+
+- **Quote details**: Customer, Contact, Title, Quote date, Valid for (days).
+- **The quote type's cards**: sizes, board, print, die, extras. A box takes its inside Length,
+  Width and Depth in inches (type `12 3/8` or `12.375`), and a Glue tab; hints show the blank,
+  inside and outside sizes, number up and trim as you type. See [Box sizes, blanks and
+  scores](box-geometry.md).
+- **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
+  book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
+  stock sheets of matching board with free stock; **Use** cuts the job from one.
+- **Price columns**: the quantities the customer asked for (or square-foot brackets on some
+  types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
+- **Price by volume**: the price table, CAD per box or piece. Type in **Your price / pc** to
+  override a column; clear it to go back to the calculated price. Margins under the minimum
+  are flagged. Warnings and **Alternatives** (cheaper ways to make it, with **Use**) show here.
+- **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
+  every supplier's price for this board by tier, which tier each column lands in, breaks worth
+  ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;
+  **Add** puts an upgrade on the board.
+- **Sheets to order**: what the board order would be. Never on the customer's copy.
+- **One-time charges**: plates, dies, tooling billed once.
+- **Notes**: **Notes for the customer (on the quote)** and **Internal notes (not shown to the
+  customer)**.
+- **Customer's copy**: what the printed quote carries besides prices (see
+  [Customer's copy](quote-customers-copy.md)).
+- **Sent log**, **Versions** (when there are requotes), **History**.
+- **Customer requirements** (the side rail on a wide screen, a tab on a narrow one): a page for
+  what the customer needs, for whoever approves and makes it. It becomes the item's special
+  requirements on convert.
+
+## Banners
+
+- **Approval** panel when the quote needs approval ([Approve a quote](approve-a-quote.md)).
+- **Converted by AI, not checked yet** ([Check an AI conversion](check-an-ai-conversion.md)).
+- "Sent … and kept as the customer got it": a sent quote is locked except internal notes and
+  requirements. Requote to change it.
+- "Price increase since this quote: +x%" with **Requote with the increase**.
+- "Replaced by quote …" on an older version; "Converted to item … with order …" once converted.
+- "Someone else saved this quote while you were editing": your changes stay; **Load their
+  version** to take theirs instead.
+
+## Good to know
+
+- Prices need `prices.view`; costs, margins and Board prices also need `costs.view`.
+- Leaving with unsaved changes asks whether to save first.
+- Files on the quote (drawings, the customer's email) go in the Files panel at the bottom.
+
+## Related
+
+- [Quote a new box](quote-a-new-box.md)
+- [Quotes list](quotes-list.md)
+- [Quoting rates and settings](quoting-rates.md)

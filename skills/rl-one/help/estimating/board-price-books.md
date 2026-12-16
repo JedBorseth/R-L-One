@@ -1,0 +1,68 @@
+---
+title: Board price books
+summary: Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
+screens: ["/setup/board-prices"]
+roles: [manager, admin, estimating, purchasing, accounts]
+---
+
+# Board price books
+
+One price book per supplier list, laid out the way corrugators publish prices: a grid of grade by
+order-size tier, plus adders and upgrades, surcharges, small-sheet adders and set-up charges, in
+CAD or US$. Quotes and item costing build every grade, liner and upgrade combination from these.
+
+## Where
+
+Setup → **Board prices**. Needs `costs.view` (Estimating, Purchasing, Accounts, Manager, Admin).
+Creating and saving books needs `setup.edit` (Manager, Admin).
+
+## The list
+
+**Price books** on the left: each book's name and effective date. **Stale** marks a book whose
+prices are more than 90 days old. Click one to open it.
+
+## A book
+
+The top line shows the effective date and age, **Inactive** if it is switched off, and whether it
+is priced in US dollars (converted at the quoting FX) or Canadian dollars. A stale book says to
+ask the supplier for a current list.
+
+**Supplier details and notes**: Supplier name, Currency, Effective date, **Linked supplier (for
+POs)** and **Notes from the price list**.
+
+Tabs:
+
+| Tab | Holds |
+| --- | --- |
+| Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). |
+| Sheet limits | Per grade, the smallest width and length and the score limits the supplier can run. Quotes warn when a sheet is under a minimum. Blank = no limit. |
+| Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. |
+| Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |
+| History | Every earlier version, each with **Restore**. |
+
+**Price check** prices a board from the saved books the way a quote does, at an **Order size**
+in MSF (1 MSF = 1,000 sq ft, which decides the tier).
+
+Changes show **Discard** and **Save prices**; saving asks for a reason, kept with the previous
+version in the history. **Deactivate** / **Activate** switches a book off or on.
+
+## Good to know
+
+- Quotes priced from the moment you save use the new prices. Saved quotes keep theirs until
+  recalculated; items keep theirs until [recosted](recost-items.md).
+- **Auto — cheapest** on a quote picks the cheapest active book that makes the board, converting
+  US$ books at the quoting FX.
+- A whole book can also be raised by a supplier increase from Sales → Price increases.
+- The supplier prices on [Board grades](board-grades.md) are a different list, used for board
+  purchase orders.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX held one price record per supplier and material with ten square-foot breaks, edited
+in Adjust Material Prices (`PCKm011`) with no history. RL One keeps the supplier's list as
+printed, versioned.
+
+## Related
+
+- [Update board prices](update-board-prices.md)
+- [Quoting rates and settings](quoting-rates.md)

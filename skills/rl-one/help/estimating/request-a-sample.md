@@ -1,0 +1,46 @@
+---
+title: Request a sample and record the reply
+summary: Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
+screens: ["/samples", "/specs/$specNo"]
+roles: [sales, estimating, manager, admin]
+---
+
+# Request a sample and record the reply
+
+Keep track of samples sent to customers and what they said, against the item and version the
+sample was made to.
+
+## Where
+
+Sales → Samples → **New sample request**, or the item page's **Samples** panel → **New
+sample**. Needs `estimating.edit`.
+
+## Request a sample
+
+1. Click **New sample request** (or **New sample** on the item, which fills in the item).
+2. Pick the **Item** (search by item number, customer ref or description) and the **Version**
+   (blank = latest).
+3. Fill in **Quantity**, **Requested by** (who asked for it), **Requested on**, **Due** and
+   **Notes** ("Two plain, one printed, for a trial pack").
+4. Click **Request sample**. It is numbered on the item and shows as pending.
+
+To correct a pending request, click **Change** on its row, edit and **Save changes**.
+
+## Record the customer's reply
+
+1. On the pending sample's row, click **Record reply**.
+2. Pick the **Customer's answer**: **Approved** or **Rejected**.
+3. Fill in **Approved or rejected by**, **Replied on** and notes ("Flaps too short, needs 1/4 in.
+   more").
+4. Click **Save reply**.
+
+## Good to know
+
+- A rejected sample usually means a change to the item: if it is approved already, raise a
+  [new version](change-an-approved-item.md).
+- A sample request is a record of what was asked and answered; it raises no job or order.
+
+## Related
+
+- [Samples](samples.md)
+- [Item page](item-page.md)

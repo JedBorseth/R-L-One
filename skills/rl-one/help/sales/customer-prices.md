@@ -1,0 +1,64 @@
+---
+title: Customer prices
+summary: Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
+screens: ["/prices"]
+roles: [sales, estimating, accounts, manager, admin]
+---
+
+# Customer prices
+
+What each customer pays for each of their parts. A repeat order takes its price from here when
+the quantity isn't one that was quoted exactly.
+
+## Where
+
+Sales → **Customer prices**. Needs `prices.view` (Sales / CSR, Estimating, Accounts, Manager,
+Admin). Changing prices needs `prices.edit` (Estimating, Manager, Admin).
+
+## What it shows
+
+**Price lists**, up to 200 at a time:
+
+| Column | What it is |
+| --- | --- |
+| Customer | The account code. |
+| Part | The part number (the item once ordered). |
+| Customer part | The customer's own reference for it. |
+| Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
+| Description, Currency | Of the list. |
+| Bands | Each band's starting quantity and price each. |
+| Live | Live lists price orders; inactive ones don't. |
+
+Filters: **Customer code**, and **Include inactive** to show lists that are not live.
+
+**Recent price changes**, the latest 50: when, customer, part, customer part, deliver to, the
+band's **From qty**, **Old price**, **New price** and the **Reason**.
+
+## Actions (with `prices.edit`)
+
+- Click a row, or **Edit prices**: change its bands, description, currency or live flag. See
+  [Change a customer's prices](change-customer-prices.md).
+- **Deliver-to price** (on a default list): start a list for one of the customer's delivery
+  addresses. See [Set prices for a delivery address](deliver-to-prices.md).
+- **Margins** (on a deliver-to list, needs `costs.view` too): check and approve its prices
+  against cost.
+
+## Good to know
+
+- A part's price list is made by the item's **first order**, at the price that order took.
+  There is no "new price list" button: order the item first, then adjust its bands here.
+- The same lists show on each customer's record, **Prices** tab.
+- Prices are per piece, whatever unit the item is priced in on orders.
+- A customer price increase raises every live list of the customers it covers; see
+  [Run a customer price increase](run-a-customer-price-increase.md).
+
+## Coming from OrderlineBOX
+
+Replaces the customer special prices ("XRef Price Bands", `PCKt001dx`) and their history
+(`SOPm005h`), and the deliver-to prices of `PCKt001dd`.
+
+## Related
+
+- [How an order line is priced](how-a-line-is-priced.md)
+- [Change a customer's prices](change-customer-prices.md)
+- [Price increases](price-increases.md)

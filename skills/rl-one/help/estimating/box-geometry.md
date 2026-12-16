@@ -1,0 +1,76 @@
+---
+title: Box sizes, blanks and scores
+summary: Plain-words guide to inside sizes, flute allowances, the blank, the glue tab, scores, number up and the ordered sheet, as the quote and item screens use them.
+screens: []
+roles: [sales, estimating, production, manager, admin]
+---
+
+# Box sizes, blanks and scores
+
+The words the quote and item screens use for a box's sizes. All sizes are in inches; type
+`12 3/8` or `12.375`. RL One keeps them to the sixteenth.
+
+## Inside size: Length × Width × Depth
+
+A box is sized by its **inside** dimensions, **L × W × D**: what has to fit in it.
+
+- **Length**: the longer side of the opening.
+- **Width**: the shorter side of the opening.
+- **Depth**: top to bottom.
+
+The board has thickness, so the panels are cut a little bigger than the inside size. Each flute
+has its **allowances** (inches added to each inside dimension, per panel) and a **caliper** (its
+thickness), set on Setup › Quoting rates → Flute allowances. The quote form shows the inside and
+outside sizes as you type.
+
+## The blank
+
+The **blank** is the flat piece of board one box is cut from, **blank width × blank length**.
+
+For a regular slotted box (RSC, FEFCO 0201), laid flat:
+
+- **Blank length** runs round the box: glue tab | Width | Length | Width | Length. The **glue
+  tab** (glue flap) is the strip glued under the last panel to close the tube; it joins a width
+  panel. The closing length panel is one caliper shorter so the joint sits flat.
+- **Blank width** runs top to bottom: top flap | Depth | bottom flap. On an RSC each flap is half
+  the box width, so the flaps meet in the middle.
+
+Other styles differ: HSC (0200) has flaps on one end only, FOL (0203) has full-width flaps that
+overlap, a sleeve has no flaps, trays, wraps and pads are flat work, and a die-cut blank comes
+from the CAD drawing. The style's **Blank layout (FEFCO)** tells RL One which to use
+([Styles](styles.md)).
+
+## Scores
+
+Scores are the fold lines pressed into the blank.
+
+- **Mill scores** run across the blank width: on an RSC, flap, depth, flap
+  (`2 1/8, 14 1/16, 2 1/8`). They add up to the blank width.
+- **Cross scores** run along the blank length, glue flap first: the glue tab, then each panel.
+  They add up to the blank length.
+
+RL One works both out from the style, size and flute. A style with **Calculated blank, manual
+scores** or **Manual blank and scores** leaves them for you to key on the item.
+
+## Sheets and number up
+
+The board is bought or taken from stock as **sheets**, sized **width × length** in inches
+(`48 × 80 in`).
+
+- **Number up** (number out): how many blanks come from one sheet, **across** the sheet width ×
+  **along** its length. Board needed = quantity ÷ number up, rounded up. RL does not add overs.
+- **Trim**: what is left over at the sheet's width and length edges.
+- **Ordered sheet**: the sheet size bought for the job. **Custom sheet size** means it is cut to
+  fit rather than a stock size.
+
+## Where you see them
+
+- Quotes: the type's cards and hints, Sheets to order, Stock sheets.
+- Items: the Design panel and the **Blank** section of **Edit**.
+- The job sheet draws the blank with its scores.
+
+## Related
+
+- [Quote a new box](quote-a-new-box.md)
+- [Item page](item-page.md)
+- [Flutes](flutes.md)

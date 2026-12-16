@@ -1,0 +1,62 @@
+---
+title: How an order line is priced
+summary: Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
+screens: ["/orders/new", "/orders/$orderNo/add-lines", "/orders/$orderNo"]
+roles: [sales, estimating, accounts, manager, admin]
+---
+
+# How an order line is priced
+
+When you type a line's quantity, RL One proposes a price and says where it came from. The same
+rule prices a line everywhere: order entry, adding lines, an amendment that re-prices, and a
+customer request turned into an order.
+
+## The rule
+
+A price you type on the line always wins. Otherwise:
+
+1. **Quoted break**: if the item was quoted for **exactly** this quantity, that break's price
+   ("Quoted break of 1,000").
+2. **Customer price list**: else the customer's price list for the part, at the band the
+   quantity falls in. If the order's delivery address has its own (deliver-to) list with a band
+   at or below the quantity, that list is used first ("ZZ Warehouse price list, from 500").
+3. **Nothing**: no price is proposed and you must type one. On a first order this reads "Not a
+   quoted quantity, so there is no price to propose"; on a repeat, "The customer has no price for
+   this quantity".
+
+Between two quoted breaks, the break below is offered as a button ("Use quoted break of 500:
+$…") but never proposed. If you typed over the proposed price, **Back to $…** puts it back.
+
+## Good to know
+
+- **Dates**: breaks and bands are read as they stood on the **order date**, so a price increase
+  applies to orders dated on or after its effective date.
+- **Increase on the line**: when the price carries an increase, the note says "includes …, was
+  $…". Staff with `prices.edit` can **Roll back to $…** on this order
+  ([Roll an order back to the old price](roll-back-a-price-increase.md)).
+- **Units**: an item may be priced each, per 100, per 1,000 or for the lot. The **Price** box says
+  which ("Price per 1,000"). Breaks and price lists hold a price per piece and are converted.
+- **Typed prices** are the line's alone. "Typed price: the price list is not changed."
+- **First order**: the item's first order starts the customer's price list at its price.
+- **Minimum order value**: a line worth less than the minimum for its quantity break shows "$x is
+  below the $y minimum order value at 1,000". Tick **Take the line below the minimum** to enter
+  it anyway; the line keeps who accepted it.
+- **Last order**: on a repeat, a note shows the customer's last order of the item, its quantity
+  and price, and every customer increase since ("Increases since: …"). **Use $…** puts that
+  price, raised by those increases, on the line as a typed price. It is a reference, not the
+  proposed price.
+- Without `prices.view`, the last-order note shows the order and quantity only.
+- Changing an order's delivery address later doesn't re-price its lines.
+
+## Coming from OrderlineBOX
+
+OrderlineBOX gave a line a price with no sign of where it came from, and could write a typed price
+back into the customer's prices. RL One shows the source and never changes the price list from
+an order ([departures](../../../../docs/orderline-departures.md), "A line's price stays on the
+line", "Minimum order value per quantity break").
+
+## Related
+
+- [Enter a sales order](enter-a-sales-order.md)
+- [Customer prices](customer-prices.md)
+- [Set prices for a delivery address](deliver-to-prices.md)

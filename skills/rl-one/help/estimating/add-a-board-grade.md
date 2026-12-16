@@ -1,0 +1,47 @@
+---
+title: Add a board grade
+summary: Add a board grade (one or the standard set for a flute) and the supplier prices that go with it.
+screens: ["/setup/materials"]
+roles: [manager, admin]
+---
+
+# Add a board grade
+
+Add a grade when a supplier starts selling a board RL One doesn't know yet, so items can name it
+and purchase orders can buy it.
+
+## Where
+
+Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
+
+## The standard grades for a flute
+
+1. Click **Add standard grades**.
+2. Pick the **Flute**.
+3. Tick the grades to add (**Tick all** for every one) and click **Add grades**. Each is named
+   as OrderlineBOX names grades (`ECT 32 C`) and carries its test.
+4. Add what each supplier charges ([Board grades](board-grades.md#supplier-prices)).
+
+## One grade
+
+1. Click **New board grade**.
+2. Pick the **Flute** first, then a **Standard grade** to fill in the grade from its test, or type
+   the **Grade** yourself (`ECT 32 B`).
+3. Fill in the test: **ECT (lb/in)** (edge crush, e.g. 32) or **Mullen burst (lb/in²)** (for #
+   grades, e.g. 200).
+4. Add a **Description**, the **Board type** and the **Weight (lbs per 1000 ft²)**.
+5. Leave **Active** ticked and save.
+6. Add the supplier prices for it.
+
+## Good to know
+
+- Inactive grades stay on old records but are no longer offered.
+- Quoting doesn't use this list: a quote picks grade, liner and upgrades from the price books.
+  If the quote's grade has no match here, convert asks you to pick a board.
+- The stock sheets on a quote match grades by reading the grade text (`ECT 32 C`, `200# B`,
+  `ECT32 W`); a grade with other words in it (WRA, wax) counts as special board.
+
+## Related
+
+- [Board grades and supplier prices](board-grades.md)
+- [Flutes](flutes.md)

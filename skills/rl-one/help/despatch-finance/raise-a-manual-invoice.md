@@ -1,0 +1,47 @@
+---
+title: Raise a manual invoice
+summary: Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines or a customer's parts.
+screens: ["/invoices"]
+roles: [accounts, manager, admin]
+---
+
+# Raise a manual invoice
+
+For anything not invoiced by a despatch: a cutting die, a one-off charge, or goods sent another
+way.
+
+## Where
+
+Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoicing.edit`
+(Accounts, Manager, Admin).
+
+## Steps
+
+1. **Customer**: choose the account (ZZACME). Its tax code and currency apply.
+2. **Invoice date**, **Customer PO** (optional), **Our order no.** (optional; must be an order
+   of this customer), **Haulier** and **Delivery note no.** (optional).
+3. **Delivered to**: Account address or a delivery address. Tax follows the delivery address
+   when it has its own tax code.
+4. **Invoice only** is ticked. Untick it only when the goods ship with this invoice: each
+   part's quantity then comes off its free pallets, oldest first.
+5. **Lines** (**Add line** for more): pick a **Part** to start from its price, or leave "No
+   part" and type a **Description** ("Cutting die"). Enter **Quantity**, **Price**, **Per**,
+   **Tax** and, for a part, **Cost** (asked for when the part has none).
+6. **Notes**: printed on the invoice.
+7. Check Goods, Tax and Total and click **Raise invoice**. It waits as **To issue**.
+
+## Good to know
+
+- A part's price comes from the item's quote for exactly that quantity, else the customer's
+  price list, as it stood on the invoice date; you can still change it.
+- Only the customer's own parts, and parts belonging to no customer, can be picked.
+- A free-text line's cost is 0 unless typed.
+- Until issued it can be [edited](correct-a-pending-invoice.md) or [voided](void-an-invoice.md).
+
+## Coming from OrderlineBOX
+
+Replaces Create Manual Invoice (`PCKt007`), which needed a part or spec on every line.
+
+## Related
+
+- [Issue and post invoices](issue-and-post-invoices.md)
