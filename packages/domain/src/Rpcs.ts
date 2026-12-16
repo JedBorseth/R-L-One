@@ -34,6 +34,7 @@ import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { SpecialExportRpcs } from "./SpecialExports.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
+import { StockBoardRpcs } from "./StockBoard.ts";
 import { StockReportRpcs } from "./StockReport.ts";
 import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
@@ -69,6 +70,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SupplierReturnRpcs,
   PurchaseInvoiceRpcs,
   StockRpcs,
+  StockBoardRpcs,
   StocktakeRpcs,
   StockReportRpcs,
   DespatchRpcs,

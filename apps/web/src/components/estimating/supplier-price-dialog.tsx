@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SupplierMaterial } from "@rl-one/domain";
+import { materialOptionLabel, type SupplierMaterial } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -201,7 +201,7 @@ function SupplierPriceFormBody({
 
   const materialOptions = materials.map((m) => ({
     value: String(m.id),
-    label: m.description ? `${m.grade} · ${m.description}` : m.grade,
+    label: materialOptionLabel(m),
   }));
   if (price && !materials.some((m) => m.id === price.materialId)) {
     materialOptions.unshift({ value: String(price.materialId), label: price.grade });

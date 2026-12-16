@@ -1,9 +1,15 @@
-import { boardTypeLabels, type Material, type SupplierMaterial } from "@rl-one/domain";
+import {
+  boardTestLabel,
+  boardTypeLabels,
+  type Material,
+  type SupplierMaterial,
+} from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { ListPlusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { MaterialDialog } from "@/components/estimating/material-dialog";
+import { StandardGradesDialog } from "@/components/estimating/standard-grades-dialog";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
@@ -84,6 +90,7 @@ const supplierColumns = (
 /** Which dialog is open: a grade (new or existing) or a supplier price (new or existing). */
 type Editing =
   | { readonly kind: "material"; readonly material: Material | null }
+  | { readonly kind: "standard" }
   | { readonly kind: "price"; readonly price: SupplierMaterial | null }
   | null;
 
@@ -117,6 +124,7 @@ function MaterialsPage() {
   const materialColumns: ReadonlyArray<Column<Material>> = [
     { header: "Grade", cell: (m) => m.grade },
     { header: "Flute", cell: (m) => text(m.fluteCode) },
+    { header: "Test", cell: (m) => text(boardTestLabel(m)) },
     { header: "Board type", cell: (m) => boardTypeLabels[m.boardType] },
     { header: "Description", cell: (m) => text(m.description) },
     { header: "lbs / MSF", cell: (m) => qty(m.lbsPerMsf), numeric: true },
@@ -150,14 +158,22 @@ function MaterialsPage() {
   return (
     <Page
       title="Board grades"
-      description="Board grades and what each supplier charges for them."
+      description="Board grades with their ECT or burst test, and what each supplier charges for them."
       actions={
-        access.canCall("createMaterial") && (
-          <Button onClick={() => setEditing({ kind: "material", material: null })}>
-            <PlusIcon />
-            New board grade
-          </Button>
-        )
+        <>
+          {access.canCall("addStandardMaterials") && (
+            <Button variant="outline" onClick={() => setEditing({ kind: "standard" })}>
+              <ListPlusIcon />
+              Add standard grades
+            </Button>
+          )}
+          {access.canCall("createMaterial") && (
+            <Button onClick={() => setEditing({ kind: "material", material: null })}>
+              <PlusIcon />
+              New board grade
+            </Button>
+          )}
+        </>
       }
     >
       <Section title="Grades">
@@ -244,6 +260,7 @@ function MaterialsPage() {
         material={editing?.kind === "material" ? editing.material : null}
         onOpenChange={closeDialog}
       />
+      <StandardGradesDialog open={editing?.kind === "standard"} onOpenChange={closeDialog} />
       <SupplierPriceDialog
         open={editing?.kind === "price"}
         price={editing?.kind === "price" ? editing.price : null}

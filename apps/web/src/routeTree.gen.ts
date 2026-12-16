@@ -112,6 +112,7 @@ import { Route as StaffSpecsBySizeRouteImport } from './routes/_staff/specs/by-s
 import { Route as StaffSpecsRecostRouteImport } from './routes/_staff/specs/recost'
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
+import { Route as StaffStockBoardRouteImport } from './routes/_staff/stock/board'
 import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
 import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
@@ -693,6 +694,11 @@ const StaffStockPartIdRoute = StaffStockPartIdRouteImport.update({
   path: '/stock/$partId',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffStockBoardRoute = StaffStockBoardRouteImport.update({
+  id: '/stock/board',
+  path: '/stock/board',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockCustomerLocationsRoute =
   StaffStockCustomerLocationsRouteImport.update({
     id: '/stock/customer-locations',
@@ -1014,6 +1020,7 @@ export interface FileRoutesByFullPath {
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/board': typeof StaffStockBoardRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
@@ -1160,6 +1167,7 @@ export interface FileRoutesByTo {
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/board': typeof StaffStockBoardRoute
   '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
@@ -1308,6 +1316,7 @@ export interface FileRoutesById {
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
   '/_staff/specs/recost': typeof StaffSpecsRecostRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
+  '/_staff/stock/board': typeof StaffStockBoardRoute
   '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
   '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
@@ -1456,6 +1465,7 @@ export interface FileRouteTypes {
     | '/specs/by-size'
     | '/specs/recost'
     | '/stock/$partId'
+    | '/stock/board'
     | '/stock/customer-locations'
     | '/stock/located'
     | '/stock/locations'
@@ -1602,6 +1612,7 @@ export interface FileRouteTypes {
     | '/specs/by-size'
     | '/specs/recost'
     | '/stock/$partId'
+    | '/stock/board'
     | '/stock/customer-locations'
     | '/stock/located'
     | '/stock/locations'
@@ -1749,6 +1760,7 @@ export interface FileRouteTypes {
     | '/_staff/specs/by-size'
     | '/_staff/specs/recost'
     | '/_staff/stock/$partId'
+    | '/_staff/stock/board'
     | '/_staff/stock/customer-locations'
     | '/_staff/stock/located'
     | '/_staff/stock/locations'
@@ -2541,6 +2553,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockPartIdRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/board': {
+      id: '/_staff/stock/board'
+      path: '/stock/board'
+      fullPath: '/stock/board'
+      preLoaderRoute: typeof StaffStockBoardRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/customer-locations': {
       id: '/_staff/stock/customer-locations'
       path: '/stock/customer-locations'
@@ -2922,6 +2941,7 @@ interface StaffRouteChildren {
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
   StaffSpecsRecostRoute: typeof StaffSpecsRecostRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
+  StaffStockBoardRoute: typeof StaffStockBoardRoute
   StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
   StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
@@ -3070,6 +3090,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
   StaffSpecsRecostRoute: StaffSpecsRecostRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
+  StaffStockBoardRoute: StaffStockBoardRoute,
   StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
   StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,

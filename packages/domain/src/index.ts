@@ -1,6 +1,7 @@
 export * from "./Access.ts";
 export * from "./Attachment.ts";
 export * from "./Auth.ts";
+export * from "./BoardGrades.ts";
 export * from "./BoardOrder.ts";
 export * from "./CallOff.ts";
 export * from "./ChangeHistory.ts";
@@ -48,6 +49,7 @@ export * from "./SpecCosting.ts";
 export * from "./SpecialExports.ts";
 export * from "./StatusLink.ts";
 export * from "./Stock.ts";
+export * from "./StockBoard.ts";
 export * from "./StockReport.ts";
 export * from "./Stocktake.ts";
 export * from "./Summary.ts";

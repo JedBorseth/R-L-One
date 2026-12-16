@@ -830,6 +830,36 @@ Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summ
 `MorningNumbersRepo`, `components/dashboard/morning-numbers.tsx`; migration
 `20261229010300_revenue_target.sql`.
 
+## Board stock is its own screen, and re-orders against its minimum
+
+**OrderlineBOX** keeps stock board on Maintain Stock Board (`PCKm007`, menu "Stock Board
+Prices"): grade, size, reference, price per sheet, minimum, re-order level, stock and on order.
+The minimum and re-order level are stored but nothing proposes an order from them; the Minimum
+Stock List (`PCKp042`) prints what is short, and board POs are keyed by hand on Board Stock
+Orders (`PCKt005`). A grade's ECT is only in its name ("ECT 32 B").
+
+**RL One** gives stock board its own page, Stock › Board stock (`/stock/board`), and leaves board
+off the general Stock list, which keeps finished goods, rolls and other items. Each size shows
+its grade and ECT, width × length in inches (fractions to the 16th), sheets on hand, held for
+jobs, on order for stock and needed by open jobs, and available (on hand less held, plus on
+order for stock) against its minimum and re-order level. A size is below its minimum when
+available is under it, and due a re-order at or under its re-order level. The buyer ticks the
+sizes (or all that are due), RL One proposes the sheets that bring each back up to the higher of
+its minimum and re-order level, from the supplier it was last ordered from (else the cheapest
+that sells the grade) at that supplier's band price, and raises one board PO per supplier to
+general stock. The purchasing dashboard counts the sizes due a re-order ("Stock board below
+min"). Board on order for a job does not count towards the minimum: goods in holds it for that
+job. Grades carry their ECT and Mullen burst test in their own fields, read from the name when
+a grade is added, and Setup › Board grades can add rl-erp's price-book grades in a flute at once.
+
+Why: purchasing asked for stock board to be separated from other stock and to order stock sheets
+against an inventory minimum, and for more grades and ECTs (business feedback, 2026-12-16). The
+re-order quantity (up to the minimum or re-order level) and the supplier choice are RL One's
+reading of fields OrderlineBOX stores but does not act on; the buyer changes either before
+raising. Migration `20270104100000_board_grade_tests.sql`; `StockBoardPurchasing`,
+`packages/domain/src/StockBoard.ts`, `packages/domain/src/BoardGrades.ts`;
+`apps/web/src/routes/_staff/stock/board.tsx`.
+
 ## Job board is proposed, then confirmed
 
 **OrderlineBOX** raises job board with the sales order: the Create Order screen's board section

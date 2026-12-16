@@ -1,5 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type BoardType, boardTypeLabels, type Material } from "@rl-one/domain";
+import {
+  type BoardType,
+  boardGradeName,
+  boardTestOfName,
+  boardTestOptionLabel,
+  boardTestsFor,
+  boardTypeLabels,
+  type Material,
+  wallOfFlute,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -35,12 +44,23 @@ const MaterialForm = Schema.Struct({
   lbsPerMsf: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Weight can't be negative" })),
   ),
+  ect: Schema.UndefinedOr(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: 200 }, { message: "ECT is 1 to 200 lb/in" }),
+    ),
+  ),
+  burstLbs: Schema.UndefinedOr(
+    Schema.Int.check(
+      Schema.isBetween({ minimum: 1, maximum: 2000 }, { message: "Burst is 1 to 2000 lb/in²" }),
+    ),
+  ),
   active: Schema.Boolean,
 });
 
 /**
- * Add a board grade (`material` null) or change one: its name, flute, description, weight and
- * whether quotes and purchase orders still offer it.
+ * Add a board grade (`material` null) or change one: its name, flute, test (ECT or Mullen
+ * burst), description, weight and whether quotes and purchase orders still offer it. A new
+ * grade can start from one of rl-erp's standard tests, which names it as OrderlineBOX does.
  */
 export function MaterialDialog({
   open,
@@ -79,6 +99,8 @@ function MaterialFormBody({
       boardType: (material?.boardType ?? "single") as string,
       description: material?.description ?? "",
       lbsPerMsf: material?.lbsPerMsf as number | undefined,
+      ect: (material?.ect ?? undefined) as number | undefined,
+      burstLbs: (material?.burstLbs ?? undefined) as number | undefined,
       active: material?.active ?? true,
     },
     validators: { onChange: Schema.toStandardSchemaV1(MaterialForm) },
@@ -91,6 +113,8 @@ function MaterialFormBody({
         boardType: value.boardType as BoardType,
         description: value.description.trim(),
         lbsPerMsf: value.lbsPerMsf ?? 0,
+        ect: value.ect ?? null,
+        burstLbs: value.burstLbs ?? null,
         active: value.active,
       };
       const exit = material
@@ -126,8 +150,46 @@ function MaterialFormBody({
       </DialogHeader>
 
       <div className="grid gap-4">
+        {!material && (
+          <form.Subscribe selector={(state) => state.values.fluteCode}>
+            {(fluteCode) => {
+              const flute = fluteCode === NONE ? null : fluteCode;
+              return (
+                <StandardTestPicker
+                  flute={flute}
+                  onPick={(key) => {
+                    const test = boardTestsFor(flute).find((t) => t.key === key);
+                    if (!test) return;
+                    form.setFieldValue("grade", boardGradeName(test, flute));
+                    form.setFieldValue("ect", test.ect ?? undefined);
+                    form.setFieldValue("burstLbs", test.burstLbs ?? undefined);
+                    if (!form.getFieldValue("description")) {
+                      form.setFieldValue("description", boardTestOptionLabel(test));
+                    }
+                    const wall = wallOfFlute(flute);
+                    if (wall) form.setFieldValue("boardType", wall === "DW" ? "double" : "single");
+                  }}
+                />
+              );
+            }}
+          </form.Subscribe>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <form.AppField name="grade">
+          <form.AppField
+            name="grade"
+            listeners={{
+              onBlur: ({ value }) => {
+                // A grade typed as "ECT 32 C" or "200# C" says its test: fill it in if empty.
+                const named = boardTestOfName(value);
+                if (named.ect !== null && form.getFieldValue("ect") === undefined) {
+                  form.setFieldValue("ect", named.ect);
+                }
+                if (named.burstLbs !== null && form.getFieldValue("burstLbs") === undefined) {
+                  form.setFieldValue("burstLbs", named.burstLbs);
+                }
+              },
+            }}
+          >
             {(f) => <f.TextField label="Grade" placeholder="e.g. ECT 32 B" autoComplete="off" />}
           </form.AppField>
           <form.AppField name="fluteCode">
@@ -138,6 +200,30 @@ function MaterialFormBody({
                   { value: NONE, label: "Any flute" },
                   ...fluteOptions(flutes, material?.fluteCode ?? null),
                 ]}
+              />
+            )}
+          </form.AppField>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField name="ect">
+            {(f) => (
+              <f.NumberField
+                label="ECT (lb/in)"
+                description="Edge crush test, e.g. 32"
+                min={1}
+                max={200}
+                step={1}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="burstLbs">
+            {(f) => (
+              <f.NumberField
+                label="Mullen burst (lb/in²)"
+                description="For # test grades, e.g. 200"
+                min={1}
+                max={2000}
+                step={1}
               />
             )}
           </form.AppField>
@@ -184,5 +270,44 @@ function MaterialFormBody({
         </form.AppForm>
       </DialogFooter>
     </form>
+  );
+}
+
+/** rl-erp's standard tests for the flute chosen, as a starting point for a new grade. */
+function StandardTestPicker({
+  flute,
+  onPick,
+}: {
+  readonly flute: string | null;
+  readonly onPick: (key: string) => void;
+}) {
+  const tests = boardTestsFor(flute);
+  return (
+    <label className="grid gap-1.5 text-sm">
+      <span className="font-medium">Standard grade</span>
+      <select
+        aria-label="Standard grade"
+        className="border-input bg-background h-9 rounded-md border px-3 text-sm"
+        value=""
+        onChange={(e) => onPick(e.target.value)}
+      >
+        <option value="">Choose a test to fill in the grade…</option>
+        {(["SW", "DW"] as const).map((wall) => {
+          const group = tests.filter((t) => t.wall === wall);
+          return group.length === 0 ? null : (
+            <optgroup key={wall} label={wall === "SW" ? "Single wall" : "Double wall"}>
+              {group.map((t) => (
+                <option key={`${t.wall}:${t.key}`} value={t.key}>
+                  {boardTestOptionLabel(t)}
+                </option>
+              ))}
+            </optgroup>
+          );
+        })}
+      </select>
+      <span className="text-muted-foreground text-xs">
+        Pick the flute first: the grade is named from the test and flute (ECT 32 C).
+      </span>
+    </label>
   );
 }

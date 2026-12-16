@@ -82,6 +82,13 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     link: { to: "/board-to-order" },
   },
   {
+    key: "stockBoardToReorder",
+    label: "Stock board below min",
+    detail: "sheet sizes to re-order",
+    icon: LayersIcon,
+    link: { to: "/stock/board", search: { reorder: true } },
+  },
+  {
     key: "boughtInToOrder",
     label: "Bought-in lines to order",
     detail: "order lines bought from suppliers",

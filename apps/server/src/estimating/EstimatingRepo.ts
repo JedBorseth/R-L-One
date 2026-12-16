@@ -1,6 +1,11 @@
 import {
+  type AddStandardMaterialsInput,
   AlreadyExists,
   ApplyMachineStandardsResult,
+  BOARD_TESTS,
+  boardGradeName,
+  boardTestOfName,
+  boardTestOptionLabel,
   CalendarDay,
   type CalendarDayClass,
   CalendarRangeResult,
@@ -30,6 +35,7 @@ import {
   type UpdateStyleInput,
   type UpsertSupplierMaterialInput,
   ValidationFailed,
+  wallOfFlute,
 } from "@rl-one/domain";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -121,6 +127,8 @@ const materialColumns = {
   boardType: "board_type",
   description: "description",
   lbsPerMsf: "lbs_per_msf",
+  ect: "ect",
+  burstLbs: "burst_lbs",
   active: "active",
 };
 
@@ -237,6 +245,9 @@ export class EstimatingRepo extends Context.Service<
     readonly updateMaterial: (
       input: UpdateMaterialInput,
     ) => Effect.Effect<Material, AlreadyExists | NotFound>;
+    readonly addStandardMaterials: (
+      input: AddStandardMaterialsInput,
+    ) => Effect.Effect<ReadonlyArray<Material>, NotFound | ValidationFailed>;
 
     readonly listSupplierMaterials: (query: {
       readonly materialId?: number;
@@ -589,7 +600,7 @@ export class EstimatingRepo extends Context.Service<
 
       const materialSelect = sql`
         SELECT id, grade, flute_code AS "fluteCode", board_type AS "boardType", description,
-               lbs_per_msf::float8 AS "lbsPerMsf", active
+               lbs_per_msf::float8 AS "lbsPerMsf", ect, burst_lbs AS "burstLbs", active
         FROM materials
       `;
 
@@ -624,11 +635,50 @@ export class EstimatingRepo extends Context.Service<
         if (yield* gradeTaken(input.grade, 0)) {
           return yield* new AlreadyExists({ entity: "Material", key: input.grade });
         }
+        // A test left out is read from the grade's name: "ECT 32 C" is 32 ECT.
+        const named = boardTestOfName(input.grade);
         const [row] = yield* decodeIds(sql`
-          INSERT INTO materials ${sql.insert(toColumns(input, materialColumns))} RETURNING id
+          INSERT INTO materials ${sql.insert(
+            toColumns(
+              {
+                ...input,
+                ect: input.ect === undefined ? named.ect : input.ect,
+                burstLbs: input.burstLbs === undefined ? named.burstLbs : input.burstLbs,
+              },
+              materialColumns,
+            ),
+          )} RETURNING id
         `);
         return yield* getMaterial(row!.id);
       });
+
+      const addStandardMaterials = Effect.fn("EstimatingRepo.addStandardMaterials")(
+        function* (input: AddStandardMaterialsInput) {
+          yield* requireFlute(input.fluteCode);
+          const wall = wallOfFlute(input.fluteCode);
+          const added: Array<Material> = [];
+          for (const key of new Set(input.keys)) {
+            const test = BOARD_TESTS.find((t) => t.key === key && t.wall === wall);
+            if (!test) {
+              return yield* new ValidationFailed({
+                message: `${key} is not a standard ${wall === "DW" ? "double" : "single"} wall grade`,
+              });
+            }
+            const grade = boardGradeName(test, input.fluteCode);
+            const rows = yield* decodeIds(sql`
+              INSERT INTO materials (grade, flute_code, board_type, ect, burst_lbs, description)
+              VALUES (${grade}, ${input.fluteCode}, ${wall === "DW" ? "double" : "single"},
+                      ${test.ect}, ${test.burstLbs}, ${boardTestOptionLabel(test)})
+              ON CONFLICT (grade) DO NOTHING
+              RETURNING id
+            `);
+            if (rows[0]) added.push(yield* getMaterial(rows[0].id));
+          }
+          return added;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const updateMaterial = Effect.fn("EstimatingRepo.updateMaterial")(function* (
         input: UpdateMaterialInput,
@@ -1205,6 +1255,7 @@ export class EstimatingRepo extends Context.Service<
         listMaterials,
         createMaterial,
         updateMaterial,
+        addStandardMaterials,
         listSupplierMaterials,
         upsertSupplierMaterial,
         deleteSupplierMaterial,

@@ -50,7 +50,8 @@
         "listSupplierMaterials",
         "upsertSupplierMaterial",
         "deleteSupplierMaterial",
-        "listSupplierPriceHistory"
+        "listSupplierPriceHistory",
+        "addStandardMaterials"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/materials.tsx",
@@ -61,7 +62,7 @@
         "apps/e2e/tests/materials.spec.ts",
         "apps/e2e/tests/price-changes.spec.ts"
       ],
-      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who, when and why (Setup › Supplier price changes, Price history)."
+      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who, when and why (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as OrderlineBOX names them."
     },
     "PCKm011": {
       "area": "estimating",
@@ -89,20 +90,24 @@
         "createPart",
         "updatePart",
         "previewSpecRecost",
-        "applySpecRecost"
+        "applySpecRecost",
+        "listStockBoard",
+        "raiseStockBoardPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
         "apps/web/src/routes/_staff/stock/$partId.tsx",
-        "apps/web/src/routes/_staff/specs/recost.tsx"
+        "apps/web/src/routes/_staff/specs/recost.tsx",
+        "apps/web/src/routes/_staff/stock/board.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
-        "apps/e2e/tests/price-changes.spec.ts"
+        "apps/e2e/tests/price-changes.spec.ts",
+        "apps/e2e/tests/board-stock.spec.ts"
       ],
-      "notes": "Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
+      "notes": "Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/orderline-departures.md, \"Bulk price changes and recosts\"). Board stock (/stock/board) is the Maintain Stock Board list: stock sheet sizes apart from finished goods and other items, by grade with ECT, width × length in inches, on hand, allocated, on order, required and available against the minimum and re-order level. Sizes below their minimum (free plus on order for stock) or at their re-order level are ticked and re-ordered as board POs from the supplier last ordered from, else the cheapest that sells the grade."
     },
     "PCKm013": {
       "area": "purchasing",
@@ -1829,7 +1834,8 @@
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
         "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
-        "apps/web/src/routes/_staff/board-to-order.tsx"
+        "apps/web/src/routes/_staff/board-to-order.tsx",
+        "apps/web/src/routes/_staff/stock/board.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
@@ -1839,7 +1845,8 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/board-stock.spec.ts"
       ]
     },
     "PCKt016": {
