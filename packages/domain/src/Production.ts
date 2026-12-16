@@ -322,7 +322,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   boardIssuedQty: Schema.Number,
   /**
    * Sheets of board the job needs: the quantity (times pieces per box) over the number up,
-   * rounded up, with no overs, plus one inner-sleeve sheet a box on a laminated job. Null when
+   * rounded up, with no overs, plus the second component's sheets when the spec has one, plus
+   * one inner-sleeve sheet a box on a laminated job. Null when
    * the job needs no board (`needsBoard` false). Still to issue is this less `boardIssuedQty`.
    */
   boardRequiredQty: Schema.NullOr(NonNegativeInt),

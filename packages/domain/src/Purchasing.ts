@@ -695,16 +695,27 @@ export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStock
   unitCost: Schema.Number,
 }) {}
 
+/** A spec's component a board proposal is for: 1, or 2 for its second component's blank. */
+export const BoardComponent = Schema.Literals([1, 2]);
+export type BoardComponent = typeof BoardComponent.Type;
+
 /**
  * A job that needs corrugated board sheets and is short of them, with the board PO line RL One
  * proposes: the spec's sheet size, the sheets the job needs less those already covered (still
  * on order, held for it or issued to it), the spec's board supplier (else the cheapest that
  * sells the grade) at its price for that area. A job with nothing covered is proposed in full;
  * one with some board is proposed as a top-up once it is short by more than the supplier's
- * tolerance.
+ * tolerance. A job whose spec has a second component (OrderlineBOX `dimwidth2`, `nodecal2`)
+ * has a second proposal for that component's sheet, on the spec's grade and supplier, with its
+ * own cover: board of the second component's sheet size covers it, and only it.
  */
 export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")({
   worksOrderNo: Schema.Int,
+  /**
+   * The spec's component the sheets are for: 1, or 2 for the second component's blank. A job
+   * and its component identify the proposal.
+   */
+  component: BoardComponent,
   salesOrderNo: Schema.NullOr(Schema.Int),
   /** The line's customer PO, or the order's; empty with neither. */
   customerPo: Schema.String,
@@ -736,11 +747,17 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   /** The board part of this grade and size, if there is one; raising the PO adds it if not. */
   boardPartId: Schema.NullOr(RowId),
   boardPartNo: Schema.NullOr(Schema.String),
-  /** Exactly the sheets the job needs: quantity / number up, rounded up. No waste allowance. */
+  /**
+   * Exactly the sheets the component needs: quantity x its pieces a box / number up, rounded
+   * up. No waste allowance.
+   */
   neededSheets: Schema.Int,
   /**
-   * Sheets already covered, counted as sheets whatever their size: still to come on the job's
-   * board PO lines, on pallets held for the job, and issued to it (net of returns).
+   * Sheets already covered: still to come on the job's board PO lines, on pallets held for the
+   * job, and issued to it (net of returns). For a one-component spec, counted as sheets
+   * whatever their size. For a spec with a second component, the second component's are board
+   * of its sheet size and the first's the rest; when both sheets are one size, the first takes
+   * what it needs and the second the remainder.
    */
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
@@ -842,6 +859,8 @@ export class BackToBackOrder extends Schema.Class<BackToBackOrder>("BackToBackOr
 /** A proposed line the buyer confirmed, as reviewed. */
 export const ConfirmedBoardLine = Schema.Struct({
   worksOrderNo: Schema.Int,
+  /** The proposal's component; defaults to 1. */
+  component: Schema.optionalKey(BoardComponent),
   supplierCode: AccountCode,
   /** Sheets. */
   quantity: PositiveInt,
@@ -1364,8 +1383,9 @@ export class PurchasingRpcs extends RpcGroup.make(
   }),
   /**
    * Raises the board POs for the lines a buyer confirmed: one PO per supplier from the board
-   * series, each line for its job (adding the board part of that grade and size when there is
-   * none). Refuses a job no longer short of board, or a supplier that does not sell the grade.
+   * series, each line for its job at its component's sheet size (adding the board part of that
+   * grade and size when there is none). Refuses a job (or component) no longer short of board,
+   * a job and component on two lines, or a supplier that does not sell the grade.
    */
   Rpc.make("raiseJobBoardPurchaseOrders", {
     payload: {

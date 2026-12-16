@@ -29,7 +29,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
+import {
+  PIECES_PER_BOX,
+  PIECES2_PER_BOX,
+  SECOND_SHEET_CHOP,
+  SECOND_SHEET_DECKLE,
+} from "../production/pieces.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -72,10 +77,19 @@ const JobRow = Schema.Struct({
   sheetDeckle16ths: Schema.Int,
   sheetChop16ths: Schema.Int,
   dieCut: Schema.Boolean,
+  blank2Width16ths: Schema.Int,
+  blank2Length16ths: Schema.Int,
+  numberOutDeckle2: Schema.Int,
+  numberOutChop2: Schema.Int,
+  pieces2PerBox: Schema.Int,
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
   issuedSheets: Schema.Number,
+  orderedSheets2: Schema.Number,
+  heldSheets2: Schema.Number,
+  issuedSheets2: Schema.Number,
 });
+type JobRow = typeof JobRow.Type;
 const NoBoardRow = Schema.Struct({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
@@ -125,6 +139,115 @@ const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
 const decodeBoardParts = Schema.decodeUnknownEffect(Schema.Array(BoardPartRow));
 const decodeStock = Schema.decodeUnknownEffect(Schema.Array(StockRow));
 
+/** Sheets covering a component: still to come on PO lines, held for the job, issued to it. */
+interface Cover {
+  readonly ordered: number;
+  readonly held: number;
+  readonly issued: number;
+}
+const coverTotal = (c: Cover) => c.ordered + c.held + c.issued;
+const coverLess = (a: Cover, b: Cover): Cover => ({
+  ordered: Math.max(a.ordered - b.ordered, 0),
+  held: Math.max(a.held - b.held, 0),
+  issued: Math.max(a.issued - b.issued, 0),
+});
+/** Up to `sheets` of the cover, issued first, then held, then on order. */
+const coverUpTo = (c: Cover, sheets: number): Cover => {
+  const issued = Math.min(c.issued, sheets);
+  const held = Math.min(c.held, sheets - issued);
+  return { issued, held, ordered: Math.min(c.ordered, sheets - issued - held) };
+};
+
+/** One component of a job's spec to propose board for: its blank, number out and cover. */
+interface ComponentNeed {
+  readonly component: 1 | 2;
+  readonly blankWidth16ths: number;
+  readonly blankLength16ths: number;
+  readonly numberOutDeckle: number;
+  readonly numberOutChop: number;
+  readonly piecesPerBox: number;
+  readonly deckle16ths: number;
+  readonly chop16ths: number;
+  readonly neededSheets: number;
+  readonly cover: Cover;
+}
+
+/**
+ * The components a job needs board for. The first is the spec's blank on the spec's sheet (the
+ * one ordered for the job, else the blank times the number out plus trim, as the job sheet
+ * works it out). A spec with a second component's blank adds a second, on a sheet of that blank
+ * times its number out. A one-component job is covered by its board of any size; with a second
+ * component, board of the second's sheet size covers the second and the rest the first, and
+ * when both sheets are one size the first takes what it needs and the second the rest.
+ */
+const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
+  const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
+  const ordered = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
+  const deckle = ordered
+    ? job.sheetDeckle16ths
+    : hasBlank
+      ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
+      : 0;
+  const chop = ordered
+    ? job.sheetChop16ths
+    : hasBlank
+      ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths
+      : 0;
+  const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
+  // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
+  const neededSheets = Math.ceil((job.jobQuantity * Math.max(1, job.piecesPerBox)) / numberUp);
+  const all: Cover = {
+    ordered: job.orderedSheets,
+    held: job.heldSheets,
+    issued: job.issuedSheets,
+  };
+  const first = {
+    component: 1 as const,
+    blankWidth16ths: job.blankWidth16ths,
+    blankLength16ths: job.blankLength16ths,
+    numberOutDeckle: job.numberOutDeckle,
+    numberOutChop: job.numberOutChop,
+    piecesPerBox: job.piecesPerBox,
+    deckle16ths: deckle,
+    chop16ths: chop,
+    neededSheets,
+  };
+  if (!(job.blank2Width16ths > 0 && job.blank2Length16ths > 0)) {
+    return [{ ...first, cover: all }];
+  }
+  const numberUp2 = Math.max(1, job.numberOutDeckle2 * job.numberOutChop2);
+  const deckle2 = job.blank2Width16ths * job.numberOutDeckle2;
+  const chop2 = job.blank2Length16ths * job.numberOutChop2;
+  const sameSheet = deckle2 === deckle && chop2 === chop;
+  const firstCover = sameSheet
+    ? coverUpTo(all, neededSheets)
+    : coverLess(all, {
+        ordered: job.orderedSheets2,
+        held: job.heldSheets2,
+        issued: job.issuedSheets2,
+      });
+  return [
+    { ...first, cover: firstCover },
+    {
+      component: 2,
+      blankWidth16ths: job.blank2Width16ths,
+      blankLength16ths: job.blank2Length16ths,
+      numberOutDeckle: job.numberOutDeckle2,
+      numberOutChop: job.numberOutChop2,
+      piecesPerBox: job.pieces2PerBox,
+      deckle16ths: deckle2,
+      chop16ths: chop2,
+      neededSheets: Math.ceil((job.jobQuantity * Math.max(1, job.pieces2PerBox)) / numberUp2),
+      cover: sameSheet
+        ? coverLess(all, firstCover)
+        : { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
+    },
+  ];
+};
+
+/** A proposal's key: its job and component. */
+const proposalKey = (worksOrderNo: number, component: number) => `${worksOrderNo}/${component}`;
+
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
@@ -154,7 +277,8 @@ const sameBoard = (
  * the spec's sheet size from the spec's board supplier (else the cheapest that sells the grade),
  * priced from that supplier's area bands; `boardOrderHints` tells the buyer when the supplier's
  * minimum, a price break, another supplier or a stock sheet would change that. Nothing is
- * ordered until the buyer confirms.
+ * ordered until the buyer confirms. A spec with a second component's blank gets a second
+ * proposal for that component's sheet, on the same grade and supplier, with its own cover.
  */
 export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
@@ -180,20 +304,31 @@ export class BoardPurchasing extends Context.Service<
       const stock = yield* StockRepo;
       const purchasing = yield* PurchasingRepo;
 
-      // What already covers a job `w`'s board, in sheets of whatever size: still to come on its
-      // board PO lines, on pallets held for it, and issued to it net of returns.
-      const coverColumns = sql`
-        coalesce((SELECT sum(greatest(pol.quantity - pol.received_qty, 0))
-                  FROM purchase_order_lines pol JOIN parts bp ON bp.id = pol.part_id
-                  WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
-                    AND pol.status IN ('open', 'part_received') AND bp.kind = 'board'), 0)::float8
-          AS "orderedSheets",
-        coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
-                  WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
-                    AND bp.kind = 'board'), 0)::float8 AS "heldSheets",
-        coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts bp ON bp.id = i.part_id
-                  WHERE i.wo_no = w.wo_no AND bp.kind = 'board'), 0)::float8 AS "issuedSheets"
-      `;
+      // What already covers a job `w`'s board, in sheets: still to come on its board PO lines,
+      // on pallets held for it, and issued to it net of returns. Board of any size, or (`2`)
+      // only board of its spec `v`'s second component's sheet size.
+      const coverOf = (suffix: "" | "2") => {
+        const board =
+          suffix === ""
+            ? sql`bp.kind = 'board'`
+            : sql`bp.kind = 'board' AND bp.deckle_16ths = ${sql.literal(SECOND_SHEET_DECKLE)}
+                  AND bp.chop_16ths = ${sql.literal(SECOND_SHEET_CHOP)}`;
+        return sql`
+          coalesce((SELECT sum(greatest(pol.quantity - pol.received_qty, 0))
+                    FROM purchase_order_lines pol JOIN parts bp ON bp.id = pol.part_id
+                    WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
+                      AND pol.status IN ('open', 'part_received') AND ${board}), 0)::float8
+            AS ${sql.literal(`"orderedSheets${suffix}"`)},
+          coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+                    WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+                      AND ${board}), 0)::float8 AS ${sql.literal(`"heldSheets${suffix}"`)},
+          coalesce((SELECT sum(i.quantity) FROM material_issues i
+                    JOIN parts bp ON bp.id = i.part_id
+                    WHERE i.wo_no = w.wo_no AND ${board}), 0)::float8
+            AS ${sql.literal(`"issuedSheets${suffix}"`)}
+        `;
+      };
+      const coverColumns = coverOf("");
       // A job whose order line is bought in whole (back-to-back) needs no board.
       const notBoughtWhole = sql`
         NOT EXISTS (
@@ -235,7 +370,13 @@ export class BoardPurchasing extends Context.Service<
                  ${sql.literal(PIECES_PER_BOX)}::int AS "piecesPerBox",
                  v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
                  v.sheet_deckle_16ths AS "sheetDeckle16ths", v.sheet_chop_16ths AS "sheetChop16ths",
-                 v.die_cut AS "dieCut", ${coverColumns}
+                 v.die_cut AS "dieCut",
+                 v.blank2_width_16ths AS "blank2Width16ths",
+                 v.blank2_length_16ths AS "blank2Length16ths",
+                 v.number_out_deckle2 AS "numberOutDeckle2",
+                 v.number_out_chop2 AS "numberOutChop2",
+                 ${sql.literal(PIECES2_PER_BOX)}::int AS "pieces2PerBox",
+                 ${coverColumns}, ${coverOf("2")}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN spec_versions v ON v.id = p.spec_version_id
@@ -301,138 +442,132 @@ export class BoardPurchasing extends Context.Service<
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeStock), Effect.orDie);
 
-        return jobs.flatMap((job) => {
-          const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
-          // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
-          const blanks = job.jobQuantity * Math.max(1, job.piecesPerBox);
-          const neededSheets = Math.ceil(blanks / numberUp);
-          const covered = job.orderedSheets + job.heldSheets + job.issuedSheets;
-          const tolerancePct =
-            suppliers.find(
-              (s) =>
-                s.materialId === job.materialId && s.supplierCode === job.preferredSupplierCode,
-            )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
-          if (covered > 0 && !isShortBeyondTolerance(neededSheets, covered, tolerancePct)) {
-            return [];
-          }
-          const sheets = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
-          if (sheets <= 0) return [];
-          // Hints about stock sheets cover what is still short, not the whole job.
-          const shortQuantity = Math.min(blanks, sheets * numberUp);
-          const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
-          // The sheet ordered for the job (carried from the quote), else the blank times the
-          // number out plus trim, as the job sheet works it out.
-          const ordered = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
-          const deckle = ordered
-            ? job.sheetDeckle16ths
-            : hasBlank
-              ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
-              : 0;
-          const chop = ordered
-            ? job.sheetChop16ths
-            : hasBlank
-              ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths
-              : 0;
-          const sheetFt2 = sheetFt2Of(deckle, chop);
-          const part = boardParts.find(
-            (p) =>
-              p.materialId === job.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
-          );
-          const terms = suppliers.filter((s) => s.materialId === job.materialId);
-          const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
-          const preferred = priced.find((p) => p.terms.supplierCode === job.preferredSupplierCode);
-          const cheapest = priced
-            .filter((p) => p.value !== null)
-            .sort((a, b) => a.value! - b.value!)[0];
-          const chosen = preferred ?? cheapest ?? priced[0];
-          const stockSheets = stockRows
-            .filter((r) => sameBoard(r, job))
-            .map(
-              (r) =>
-                new BoardStockOption({
-                  partId: r.partId,
-                  partNo: r.partNo,
-                  sheetW: r.deckle16ths / 16,
-                  sheetL: r.chop16ths / 16,
-                  onHand: r.onHand,
-                  unitCost: r4(r.unitCost),
-                }),
-            );
-          const problem = !hasBlank
-            ? `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`
-            : terms.length === 0
-              ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
-              : null;
-          const hints =
-            problem === null
-              ? boardOrderHints({
-                  sheets,
-                  sheetFt2,
-                  jobQuantity: shortQuantity,
-                  blankW: job.blankWidth16ths / 16,
-                  blankL: job.blankLength16ths / 16,
-                  rotate: job.dieCut,
-                  supplier: chosen?.terms,
-                  suppliers: terms,
-                  stockSheets,
-                })
-              : [];
-          return new BoardProposal({
-            neededSheets,
-            orderedSheets: job.orderedSheets,
-            heldSheets: job.heldSheets,
-            issuedSheets: job.issuedSheets,
-            worksOrderNo: job.worksOrderNo,
-            salesOrderNo: job.salesOrderNo,
-            lineNo: job.lineNo,
-            customerPo: job.customerPo,
-            customerCode: job.customerCode,
-            customerName: job.customerName,
-            specNo: job.specNo,
-            versionNo: job.versionNo,
-            partNo: job.partNo,
-            description: job.description,
-            jobQuantity: job.jobQuantity,
-            jobDueOn: job.jobDueOn as IsoDate,
-            requiredBy: job.requiredBy as IsoDate,
-            materialId: job.materialId,
-            grade: job.grade,
-            fluteCode: job.fluteCode,
-            blankW: job.blankWidth16ths / 16,
-            blankL: job.blankLength16ths / 16,
-            rotate: job.dieCut,
-            numberUp,
-            sheetDeckle16ths: deckle,
-            sheetChop16ths: chop,
-            sheetFt2: r4(sheetFt2),
-            boardPartId: part?.id ?? null,
-            boardPartNo: part?.partNo ?? null,
-            sheets,
-            msf: r3(boardMsf(sheets, sheetFt2)),
-            supplierCode: chosen?.terms.supplierCode ?? null,
-            pricePerMsf: chosen?.pricePerMsf ?? null,
-            value: chosen?.value ?? null,
-            suppliers: priced.map(
+        return jobs.flatMap((job) =>
+          componentsOf(job).flatMap((c) => {
+            const numberUp = Math.max(1, c.numberOutDeckle * c.numberOutChop);
+            // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
+            const blanks = job.jobQuantity * Math.max(1, c.piecesPerBox);
+            const neededSheets = c.neededSheets;
+            const covered = coverTotal(c.cover);
+            const tolerancePct =
+              suppliers.find(
+                (s) =>
+                  s.materialId === job.materialId && s.supplierCode === job.preferredSupplierCode,
+              )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
+            if (covered > 0 && !isShortBeyondTolerance(neededSheets, covered, tolerancePct)) {
+              return [];
+            }
+            const sheets = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
+            if (sheets <= 0) return [];
+            // Hints about stock sheets cover what is still short, not the whole job.
+            const shortQuantity = Math.min(blanks, sheets * numberUp);
+            const hasBlank = c.blankWidth16ths > 0 && c.blankLength16ths > 0;
+            const deckle = c.deckle16ths;
+            const chop = c.chop16ths;
+            const sheetFt2 = sheetFt2Of(deckle, chop);
+            const part = boardParts.find(
               (p) =>
-                new BoardSupplierOption({
-                  supplierCode: p.terms.supplierCode,
-                  supplierName: p.terms.supplierName,
-                  preferred: p.terms.supplierCode === job.preferredSupplierCode,
-                  supplierRef: p.terms.supplierRef,
-                  currencyCode: p.terms.currencyCode,
-                  bands: p.terms.bands,
-                  minMsf: p.terms.minMsf,
-                  smallOrderPremium: p.terms.smallOrderPremium,
-                  tolerancePct: p.terms.tolerancePct,
-                  pricePerMsf: p.pricePerMsf,
-                  value: p.value,
-                }),
-            ),
-            stockSheets,
-            hints: hints.map((h) => new BoardProposalHint(h)),
-            problem,
-          });
-        });
+                p.materialId === job.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
+            );
+            const terms = suppliers.filter((s) => s.materialId === job.materialId);
+            const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
+            const preferred = priced.find(
+              (p) => p.terms.supplierCode === job.preferredSupplierCode,
+            );
+            const cheapest = priced
+              .filter((p) => p.value !== null)
+              .sort((a, b) => a.value! - b.value!)[0];
+            const chosen = preferred ?? cheapest ?? priced[0];
+            const stockSheets = stockRows
+              .filter((r) => sameBoard(r, job))
+              .map(
+                (r) =>
+                  new BoardStockOption({
+                    partId: r.partId,
+                    partNo: r.partNo,
+                    sheetW: r.deckle16ths / 16,
+                    sheetL: r.chop16ths / 16,
+                    onHand: r.onHand,
+                    unitCost: r4(r.unitCost),
+                  }),
+              );
+            const problem = !hasBlank
+              ? `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`
+              : terms.length === 0
+                ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
+                : null;
+            const hints =
+              problem === null
+                ? boardOrderHints({
+                    sheets,
+                    sheetFt2,
+                    jobQuantity: shortQuantity,
+                    blankW: c.blankWidth16ths / 16,
+                    blankL: c.blankLength16ths / 16,
+                    rotate: job.dieCut,
+                    supplier: chosen?.terms,
+                    suppliers: terms,
+                    stockSheets,
+                  })
+                : [];
+            return new BoardProposal({
+              neededSheets,
+              orderedSheets: c.cover.ordered,
+              heldSheets: c.cover.held,
+              issuedSheets: c.cover.issued,
+              worksOrderNo: job.worksOrderNo,
+              component: c.component,
+              salesOrderNo: job.salesOrderNo,
+              lineNo: job.lineNo,
+              customerPo: job.customerPo,
+              customerCode: job.customerCode,
+              customerName: job.customerName,
+              specNo: job.specNo,
+              versionNo: job.versionNo,
+              partNo: job.partNo,
+              description: job.description,
+              jobQuantity: job.jobQuantity,
+              jobDueOn: job.jobDueOn as IsoDate,
+              requiredBy: job.requiredBy as IsoDate,
+              materialId: job.materialId,
+              grade: job.grade,
+              fluteCode: job.fluteCode,
+              blankW: c.blankWidth16ths / 16,
+              blankL: c.blankLength16ths / 16,
+              rotate: job.dieCut,
+              numberUp,
+              sheetDeckle16ths: deckle,
+              sheetChop16ths: chop,
+              sheetFt2: r4(sheetFt2),
+              boardPartId: part?.id ?? null,
+              boardPartNo: part?.partNo ?? null,
+              sheets,
+              msf: r3(boardMsf(sheets, sheetFt2)),
+              supplierCode: chosen?.terms.supplierCode ?? null,
+              pricePerMsf: chosen?.pricePerMsf ?? null,
+              value: chosen?.value ?? null,
+              suppliers: priced.map(
+                (p) =>
+                  new BoardSupplierOption({
+                    supplierCode: p.terms.supplierCode,
+                    supplierName: p.terms.supplierName,
+                    preferred: p.terms.supplierCode === job.preferredSupplierCode,
+                    supplierRef: p.terms.supplierRef,
+                    currencyCode: p.terms.currencyCode,
+                    bands: p.terms.bands,
+                    minMsf: p.terms.minMsf,
+                    smallOrderPremium: p.terms.smallOrderPremium,
+                    tolerancePct: p.terms.tolerancePct,
+                    pricePerMsf: p.pricePerMsf,
+                    value: p.value,
+                  }),
+              ),
+              stockSheets,
+              hints: hints.map((h) => new BoardProposalHint(h)),
+              problem,
+            });
+          }),
+        );
       });
 
       const proposals = Effect.fn("BoardPurchasing.proposals")(function* (range?: DueRange) {
@@ -534,15 +669,18 @@ export class BoardPurchasing extends Context.Service<
 
       const raise = Effect.fn("BoardPurchasing.raise")(
         function* (input: RaiseJobBoardInput) {
-          const woNos = input.lines.map((l) => l.worksOrderNo);
-          if (new Set(woNos).size !== woNos.length) {
+          const keys = input.lines.map((l) => proposalKey(l.worksOrderNo, l.component ?? 1));
+          if (new Set(keys).size !== keys.length) {
             return yield* new ValidationFailed({ message: "A job appears on two lines" });
           }
+          const woNos = [...new Set(input.lines.map((l) => l.worksOrderNo))];
           // Lock the jobs so two buyers confirming at once cannot order the same board twice.
           yield* sql`
             SELECT wo_no FROM works_orders WHERE wo_no IN ${sql.in(woNos)} FOR UPDATE
           `.pipe(Effect.orDie);
-          const current = new Map((yield* build(woNos)).map((p) => [p.worksOrderNo, p]));
+          const current = new Map(
+            (yield* build(woNos)).map((p) => [proposalKey(p.worksOrderNo, p.component), p]),
+          );
 
           const groups = new Map<
             string,
@@ -550,13 +688,16 @@ export class BoardPurchasing extends Context.Service<
           >();
           const tolerance = new Map<string, number>();
           for (const line of input.lines) {
-            const proposal = current.get(line.worksOrderNo);
+            const component = line.component ?? 1;
+            const proposal = current.get(proposalKey(line.worksOrderNo, component));
             if (!proposal) {
               return yield* new InvalidState({
                 entity: "WorksOrder",
                 key: String(line.worksOrderNo),
                 message:
-                  "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
+                  component === 2
+                    ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
+                    : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
               });
             }
             if (proposal.problem !== null) {
@@ -589,7 +730,7 @@ export class BoardPurchasing extends Context.Service<
               worksOrderNo: line.worksOrderNo,
               dueOn: line.dueOn ?? proposal.requiredBy,
             });
-            group.jobs.push(line.worksOrderNo);
+            if (!group.jobs.includes(line.worksOrderNo)) group.jobs.push(line.worksOrderNo);
             group.orders.add(proposal.salesOrderNo);
             groups.set(line.supplierCode, group);
           }

@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PIECES_PER_BOX } from "../production/pieces.ts";
+import { PIECES_PER_BOX, PIECES2_PER_BOX } from "../production/pieces.ts";
 
 /** One quantity break of an item's latest version (or the item alone when it has none). */
 export const SpecExportRow = Schema.Struct({
@@ -163,9 +163,7 @@ export class SpecialExportRepo extends Context.Service<
                                   * (v.blank_width_16ths * v.blank_length_16ths
                                        * ${sql.literal(PIECES_PER_BOX)}
                                      + v.blank2_width_16ths * v.blank2_length_16ths
-                                       * coalesce((SELECT sc.quantity FROM style_components sc
-                                                   WHERE sc.style_id = v.style_id
-                                                     AND sc.component_no = 2), 1))
+                                       * ${sql.literal(PIECES2_PER_BOX)})
                                   / 256.0 / 144 / 1000, 4) END)::float8 AS "unitWeightLb",
                  coalesce(m.grade, bm.grade) AS grade, sm.supplier_code AS "supplierCode",
                  v.joint, v.closure, v.die_cut AS "dieCut", v.die_ref AS "dieRef", v.printed,

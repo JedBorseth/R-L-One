@@ -69,13 +69,19 @@ const job = (
     readonly dieCut?: boolean;
     /** The style's first component quantity: 2 for a two-piece box. */
     readonly piecesPerBox?: number;
+    /** A second component's blank and number out, and the style's quantity of it. */
+    readonly second?: {
+      readonly blank: readonly [number, number];
+      readonly out: readonly [number, number];
+      readonly pieces: number;
+    };
   } = {},
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
-    if (options.piecesPerBox !== undefined) {
+    if (options.piecesPerBox !== undefined || options.second !== undefined) {
       yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
       // The style's name says nothing about pieces: only its component counts.
       const styleId = yield* firstId(sql`
@@ -84,8 +90,14 @@ const job = (
       `);
       yield* sql`
         INSERT INTO style_components (style_id, component_no, description, quantity)
-        VALUES (${styleId}, 1, 'Half box', ${options.piecesPerBox})
+        VALUES (${styleId}, 1, 'Half box', ${options.piecesPerBox ?? 1})
       `.pipe(Effect.orDie);
+      if (options.second) {
+        yield* sql`
+          INSERT INTO style_components (style_id, component_no, description, quantity)
+          VALUES (${styleId}, 2, 'Insert', ${options.second.pieces})
+        `.pipe(Effect.orDie);
+      }
       yield* sql`UPDATE spec_versions SET style_id = ${styleId} WHERE id = ${specVersionId}`.pipe(
         Effect.orDie,
       );
@@ -94,7 +106,11 @@ const job = (
       UPDATE spec_versions
       SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
           trim_deckle_16ths = 16, die_cut = ${options.dieCut ?? false},
-          blank_width_16ths = ${options.blank === false ? 0 : 293}
+          blank_width_16ths = ${options.blank === false ? 0 : 293},
+          blank2_width_16ths = ${options.second?.blank[0] ?? 0},
+          blank2_length_16ths = ${options.second?.blank[1] ?? 0},
+          number_out_deckle2 = ${options.second?.out[0] ?? 1},
+          number_out_chop2 = ${options.second?.out[1] ?? 1}
       WHERE id = ${specVersionId}
     `.pipe(Effect.orDie);
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
@@ -108,11 +124,21 @@ const job = (
 
 const SHEET_FT2 = (602 * 736) / 256 / 144;
 
-const proposalFor = (woNo: number) =>
+const proposalFor = (woNo: number, component: 1 | 2 = 1) =>
   Effect.gen(function* () {
     const client = yield* RpcTest.makeClient(PurchasingRpcs);
     const all = yield* client.listJobBoardProposals({});
-    return all.find((p) => p.worksOrderNo === woNo);
+    return all.find((p) => p.worksOrderNo === woNo && p.component === component);
+  });
+
+/** A job's proposals: [component, sheets, ordered, held] each. */
+const proposalsOf = (woNo: number) =>
+  Effect.gen(function* () {
+    const client = yield* RpcTest.makeClient(PurchasingRpcs);
+    const all = yield* client.listJobBoardProposals({});
+    return all
+      .filter((p) => p.worksOrderNo === woNo)
+      .map((p) => [p.component, p.sheets, p.orderedSheets, p.heldSheets]);
   });
 
 const kinds = (p: BoardProposal | undefined) => p?.hints.map((h) => h.kind) ?? [];
@@ -239,6 +265,113 @@ layer(TestLive)("job board proposals", (it) => {
       const p = yield* proposalFor(woNo);
       // 700 boxes of two half-blanks, 2 up: 700 sheets, no overs.
       expect([p!.numberUp, p!.neededSheets, p!.sheets]).toEqual([2, 700, 700]);
+    }),
+  );
+
+  it.effect("proposes a second component's sheet apart, with its own cover", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { materialId, supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      // A 12 1/2" x 18 3/4" insert, two a box, 3 x 2 out: 700 boxes take 234 sheets of
+      // 37 1/2" x 37 1/2" besides the box's 350.
+      const second = { blank: [200, 300], out: [3, 2], pieces: 2 } as const;
+      const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700, { second });
+
+      const box = yield* proposalFor(woNo, 1);
+      const insert = yield* proposalFor(woNo, 2);
+      expect([box!.sheetDeckle16ths, box!.sheetChop16ths, box!.numberUp, box!.sheets]).toEqual([
+        602, 736, 2, 350,
+      ]);
+      expect([
+        insert!.sheetDeckle16ths,
+        insert!.sheetChop16ths,
+        insert!.numberUp,
+        insert!.neededSheets,
+        insert!.sheets,
+      ]).toEqual([600, 600, 6, 234, 234]);
+      expect([insert!.blankW, insert!.blankL, insert!.grade, insert!.supplierCode]).toEqual([
+        12.5,
+        18.75,
+        box!.grade,
+        supplier,
+      ]);
+      expect(insert!.problem).toBeNull();
+      const insertFt2 = (600 * 600) / 256 / 144;
+      expect(insert!.value).toBe(boardLineValue(234, insertFt2, 100));
+
+      // The same component twice is refused; the box and the insert on one PO are not.
+      const twice = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [
+            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 },
+            { worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 10 },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("ValidationFailed");
+
+      // Ordering the insert's sheet covers the insert only: the box is still short in full.
+      const [po] = yield* client.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 }],
+      });
+      expect(po!.lines.map((l) => [l.worksOrderNo, l.quantity])).toEqual([[woNo, 234]]);
+      expect(po!.lines[0]!.partNo).toMatch(/-0600x0600$/);
+      expect(po!.lines[0]!.sheetFt2).toBeCloseTo(insertFt2, 4);
+      expect(po!.notes).toContain(`Board for job ${woNo}.`);
+      expect(yield* proposalsOf(woNo)).toEqual([[1, 350, 0, 0]]);
+      const again = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 234 }],
+        })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      // Board of the box's size held for the job covers the box, not the insert.
+      const boxSheet = yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths)
+        VALUES (${zz("BX")}, 'board', ${materialId}, 602, 736) RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO pallets (part_id, quantity, works_order_no)
+        VALUES (${boxSheet}, 350, ${woNo})
+      `.pipe(Effect.orDie);
+      expect(yield* proposalsOf(woNo)).toEqual([]);
+      // Cancel the insert's line: it is proposed again, in full, the held box board apart.
+      yield* sql`
+        UPDATE purchase_order_lines SET status = 'cancelled' WHERE po_no = ${po!.poNo}
+      `.pipe(Effect.orDie);
+      expect(yield* proposalsOf(woNo)).toEqual([[2, 234, 0, 0]]);
+    }),
+  );
+
+  it.effect("shares board of one size between two components on the same sheet", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      // A 37 5/8" x 46" sheet, the box's own, takes the second blank 2 x 1.
+      const second = { blank: [301, 736], out: [2, 1], pieces: 1 } as const;
+      const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700, { second });
+      expect(yield* proposalsOf(woNo)).toEqual([
+        [1, 350, 0, 0],
+        [2, 350, 0, 0],
+      ]);
+      // The box's sheets cover the box first; the second component is still short in full.
+      yield* client.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: woNo, supplierCode: supplier, quantity: 350 }],
+      });
+      expect(yield* proposalsOf(woNo)).toEqual([[2, 350, 0, 0]]);
+      // 500 more on order cover it with 150 to spare: within tolerance, nothing proposed.
+      yield* client.raiseJobBoardPurchaseOrders({
+        lines: [{ worksOrderNo: woNo, component: 2, supplierCode: supplier, quantity: 500 }],
+      });
+      expect(yield* proposalsOf(woNo)).toEqual([]);
     }),
   );
 

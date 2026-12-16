@@ -410,14 +410,20 @@ export class OrderEntry extends Context.Service<
           return line.orderBoard && woNo !== undefined ? [{ index, woNo }] : [];
         });
         if (boardJobs.length > 0) {
-          const proposals = new Map(
-            (yield* board.forJobs(boardJobs.map((j) => j.woNo))).map((p) => [p.worksOrderNo, p]),
-          );
+          const proposals = yield* board.forJobs(boardJobs.map((j) => j.woNo));
           const confirmed: Array<ConfirmedBoardLine> = [];
-          for (const { index, woNo } of boardJobs) {
-            const proposal = proposals.get(woNo);
-            // Bought in, on stock board, a kit, or its board already covered: nothing to order.
-            if (!proposal) continue;
+          // Each of the job's components short of board (a spec's second component has its own
+          // sheet); none when bought in, on stock board, a kit, or its board already covered.
+          const toOrder = boardJobs.flatMap(({ index, woNo }) =>
+            proposals
+              .filter((p) => p.worksOrderNo === woNo)
+              .map((proposal) => ({
+                index,
+                woNo,
+                proposal,
+              })),
+          );
+          for (const { index, woNo, proposal } of toOrder) {
             if (proposal.problem !== null) {
               return yield* refuse(index + 1, "InvalidState", proposal.problem);
             }
@@ -430,6 +436,7 @@ export class OrderEntry extends Context.Service<
             }
             confirmed.push({
               worksOrderNo: woNo,
+              component: proposal.component,
               supplierCode: proposal.supplierCode,
               quantity: proposal.sheets,
             });
