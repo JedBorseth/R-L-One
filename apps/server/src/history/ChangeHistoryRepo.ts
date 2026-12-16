@@ -1,0 +1,153 @@
+import {
+  ChangeAction,
+  ChangeHistoryEntry,
+  ChangeHistoryPage,
+  FieldChange,
+  HISTORY_ROOT_TABLES,
+  type HistoryKind,
+  type ListRecordHistoryInput,
+  type StaffUser,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+
+/** Kinds whose pages name them by a number. */
+const NUMBERED: ReadonlySet<HistoryKind> = new Set([
+  "quote",
+  "salesOrder",
+  "job",
+  "purchaseOrder",
+  "despatch",
+  "invoice",
+]);
+
+const Row = Schema.Struct({
+  id: Schema.Number,
+  at: Schema.Date,
+  action: ChangeAction,
+  table: Schema.String,
+  recordId: Schema.String,
+  label: Schema.NullOr(Schema.String),
+  actorId: Schema.NullOr(Schema.String),
+  actorName: Schema.NullOr(Schema.String),
+  changes: Schema.Record(Schema.String, Schema.Tuple([Schema.Unknown, Schema.Unknown])),
+});
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+
+const isOmitted = (value: unknown): boolean =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && "omitted" in value;
+
+/** A recorded value written out: inches for sixteenths, Yes/No, lists joined. */
+export const formatHistoryValue = (field: string, value: unknown): string | null => {
+  if (value === null || value === undefined) return null;
+  if (isOmitted(value)) return "(large value)";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") {
+    return field.endsWith("_16ths") ? `${Number((value / 16).toFixed(4))}"` : String(value);
+  }
+  if (typeof value === "string") return value === "" ? null : value;
+  if (Array.isArray(value)) {
+    const items = value.map((v) => formatHistoryValue(field, v)).filter((v) => v !== null);
+    return items.length === 0 ? null : items.join(", ");
+  }
+  return JSON.stringify(value);
+};
+
+const COST_FIELD = /cost|markup|margin|^inputs$|^results$/;
+const PRICE_FIELD = /price|value|amount|total|discount|plussage/;
+const CONTACT_FIELD = /^(phone|mobile|email|fax|po_email)$/;
+
+/** Whether `user` may see a field's values: prices, costs and contact details need theirs. */
+export const mayRead = (user: StaffUser, field: string): boolean => {
+  if (COST_FIELD.test(field)) return user.can("costs.view");
+  if (PRICE_FIELD.test(field)) return user.can("prices.view");
+  if (CONTACT_FIELD.test(field)) return user.can("contacts.view");
+  return true;
+};
+
+/** A record and its child rows' history, from `change_history` (written by triggers). */
+export class ChangeHistoryRepo extends Context.Service<
+  ChangeHistoryRepo,
+  {
+    readonly list: (
+      user: StaffUser,
+      input: ListRecordHistoryInput,
+    ) => Effect.Effect<ChangeHistoryPage>;
+  }
+>()("rl-one/ChangeHistoryRepo") {
+  static readonly layer = Layer.effect(
+    ChangeHistoryRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      /** The record's id as `change_history.root_id` holds it, or null if it can't be one. */
+      const rootId = (kind: HistoryKind, key: string) => {
+        if (NUMBERED.has(kind)) {
+          if (!/^\d{1,9}$/.test(key)) return null;
+          const no = Number(key);
+          if (kind === "quote") return sql`(SELECT id::text FROM quotes WHERE quote_no = ${no})`;
+          if (kind === "invoice")
+            return sql`(SELECT id::text FROM invoices WHERE invoice_no = ${no})`;
+          return sql`${String(no)}`;
+        }
+        if (kind === "spec")
+          return sql`(SELECT id::text FROM specs WHERE item_no = ${key.toUpperCase()})`;
+        return sql`${key.toUpperCase()}`;
+      };
+
+      const list = Effect.fn("ChangeHistoryRepo.list")(function* (
+        user: StaffUser,
+        input: ListRecordHistoryInput,
+      ) {
+        const limit = input.limit ?? 50;
+        const root = rootId(input.kind, input.key);
+        if (root === null) return new ChangeHistoryPage({ entries: [], nextBefore: null });
+        const rows = yield* sql`
+          SELECT h.id::float8 AS id, h.at, h.action, h.table_name AS "table",
+                 h.record_id AS "recordId", h.label, h.actor AS "actorId",
+                 u.name AS "actorName", h.changes
+          FROM change_history h
+          LEFT JOIN auth_user u ON u.id = h.actor
+          WHERE h.root_table = ${HISTORY_ROOT_TABLES[input.kind]} AND h.root_id = ${root}
+            ${input.before === undefined ? sql`` : sql`AND h.id < ${input.before}`}
+          ORDER BY h.id DESC
+          LIMIT ${limit + 1}
+        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        const page = rows.slice(0, limit);
+        return new ChangeHistoryPage({
+          entries: page.map(
+            (row) =>
+              new ChangeHistoryEntry({
+                id: row.id,
+                at: row.at,
+                action: row.action,
+                table: row.table,
+                recordId: row.recordId,
+                label: row.label,
+                actorId: row.actorId,
+                actorName: row.actorName,
+                fields: Object.keys(row.changes)
+                  .sort()
+                  .map((field) => {
+                    const [before, after] = row.changes[field]!;
+                    const hidden = !mayRead(user, field);
+                    return new FieldChange({
+                      field,
+                      before: hidden ? null : formatHistoryValue(field, before),
+                      after: hidden ? null : formatHistoryValue(field, after),
+                      hidden,
+                    });
+                  }),
+              }),
+          ),
+          nextBefore: rows.length > limit ? page[page.length - 1]!.id : null,
+        });
+      });
+
+      return { list };
+    }),
+  );
+}

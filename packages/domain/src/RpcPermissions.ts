@@ -48,6 +48,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateCompanySettings: "users.manage",
   setNumberSequence: "setup.edit",
 
+  // A record's History: the handler refuses kinds the user can't open
+  // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
+  listRecordHistory: "signedIn",
+
   // The ⌘K menu: the handler leaves out kinds of record the user can't open
   // (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",

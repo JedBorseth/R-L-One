@@ -1,5 +1,6 @@
 import { AccessRpcs } from "./Access.ts";
 import { CallOffRpcs } from "./CallOff.ts";
+import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
@@ -52,6 +53,7 @@ import { TripRpcs } from "./Trip.ts";
  * RPC_PERMISSIONS (RpcPermissions.ts) names the permission each staff RPC needs.
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
+  ChangeHistoryRpcs,
   CustomerRpcs,
   SupplierRpcs,
   EstimatingRpcs,

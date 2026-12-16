@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { lineAdjustments, linePallets, shipmentFacts } from "@/components/invoices/invoice-meta";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
@@ -147,6 +148,11 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           description={inv.customerName}
           actions={
             <div className="flex flex-wrap gap-2">
+              <HistoryButton
+                kind="invoice"
+                recordKey={inv.invoiceNo}
+                title={`${label(inv.type)} ${inv.invoiceNo}`}
+              />
               <InvoiceActions
                 invoice={inv}
                 onCredited={(no) =>
