@@ -1,5 +1,5 @@
 import type { CompanySettings, InvoiceDetail, InvoicePriceUnit } from "@rl-one/domain";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   AddressBlock,
   FactList,
@@ -15,8 +15,27 @@ import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta"
  * lines with their prices, goods, each tax on its own line (GST and PST apart) and the
  * total, the due date (from the customer's terms) and where to pay, under RL Packaging's own
  * address and tax registrations (Setup > Company). Printing it changes nothing: an invoice is
- * issued, not printed (docs/orderline-departures.md). A reprint is marked "Copy".
+ * issued, not printed (docs/orderline-departures.md). A reprint is marked "Copy". A line
+ * marked `spaceBefore` prints with a blank gap above it, set while the invoice is pending.
+ * Each line's Tax column spells out its tax ("GST 5%", "GST 5% + PST 7%"), since a line's
+ * tax code can differ from the customer's; OrderlineBOX printed only the code letter.
  */
+
+/**
+ * A line's Tax cell: the taxes its code charges, from the invoice's tax summary, joined with
+ * " + "; else its rate, else "—" when it bears no tax.
+ */
+const lineTaxText = (inv: InvoiceDetail, l: InvoiceDetail["lines"][number]) => {
+  const names = [
+    ...new Set(
+      inv.taxes
+        .filter((t) => l.taxCode !== null && t.taxCode === l.taxCode)
+        .map((t) => (t.ratePct > 0 ? invoiceTaxLabel(t) : t.name)),
+    ),
+  ];
+  if (names.length > 0) return names.join(" + ");
+  return l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`;
+};
 
 /** RL Packaging's postal address from Setup > Company, one line each. */
 export const companyAddressLines = (company: CompanySettings) =>
@@ -160,37 +179,45 @@ export function InvoiceDocument({
           </tr>
         </thead>
         <tbody>
-          {inv.lines.map((l) => (
-            <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
-              <td className="py-1.5 pr-2">
-                <div className="font-medium">{l.description || "—"}</div>
-                {(l.partNo || l.isCharge || lineAdjustments(l)) && (
-                  <div className="text-muted-foreground text-[11px]">
-                    {[l.partNo, l.isCharge && "Charge", lineAdjustments(l)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                )}
-                {lineRef(l) && (
-                  <div className="text-muted-foreground text-[11px]" data-testid="line-ref">
-                    {lineRef(l)}
-                  </div>
-                )}
-              </td>
-              <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.quantity)}</td>
-              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                {price(l.price)}
-                <span className="text-muted-foreground ml-1 text-[10px]">
-                  {perText(units.get(l.priceUnitCode))}
-                </span>
-              </td>
-              <td className="text-muted-foreground py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                {l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`}
-              </td>
-              <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                {amount(l.goodsValue)}
-              </td>
-            </tr>
+          {inv.lines.map((l, index) => (
+            <Fragment key={l.id}>
+              {/* A gap staff asked for above the line (layout only); none above the first. */}
+              {l.spaceBefore && index > 0 && (
+                <tr data-testid="line-gap">
+                  <td colSpan={5} className="h-6" />
+                </tr>
+              )}
+              <tr className="border-foreground/20 border-b align-top break-inside-avoid">
+                <td className="py-1.5 pr-2">
+                  <div className="font-medium">{l.description || "—"}</div>
+                  {(l.partNo || l.isCharge || lineAdjustments(l)) && (
+                    <div className="text-muted-foreground text-[11px]">
+                      {[l.partNo, l.isCharge && "Charge", lineAdjustments(l)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
+                  {lineRef(l) && (
+                    <div className="text-muted-foreground text-[11px]" data-testid="line-ref">
+                      {lineRef(l)}
+                    </div>
+                  )}
+                </td>
+                <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.quantity)}</td>
+                <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                  {price(l.price)}
+                  <span className="text-muted-foreground ml-1 text-[10px]">
+                    {perText(units.get(l.priceUnitCode))}
+                  </span>
+                </td>
+                <td className="text-muted-foreground py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                  {lineTaxText(inv, l)}
+                </td>
+                <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
+                  {amount(l.goodsValue)}
+                </td>
+              </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>

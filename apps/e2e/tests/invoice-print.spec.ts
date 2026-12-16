@@ -75,8 +75,11 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   await expect(doc).toContainText("per 1,000");
   // Goods 1,300.00; GST 5% 65.00 and PST 7% 91.00 on their own lines; 1,456.00 due.
   await expect(doc).toContainText("1,300.00");
-  await expect(doc.getByText("GST 5%")).toBeVisible();
-  await expect(doc.getByText("PST 7%")).toBeVisible();
+  await expect(doc.locator("dt").filter({ hasText: "GST 5%" })).toBeVisible();
+  await expect(doc.locator("dt").filter({ hasText: "PST 7%" })).toBeVisible();
+  // Each line spells out the taxes its code charges.
+  const cartons = doc.getByRole("row").filter({ hasText: "ZZ cartons" });
+  await expect(cartons.getByRole("cell").nth(3)).toHaveText("GST 5% + PST 7%");
   await expect(doc).toContainText("65.00");
   await expect(doc).toContainText("91.00");
   await expect(doc).toContainText("1,456.00 CAD");

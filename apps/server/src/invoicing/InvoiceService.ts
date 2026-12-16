@@ -922,7 +922,7 @@ export class InvoiceService extends Context.Service<
 
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
-       * each line's price, tax code and PO. Goods and tax are worked out again as when the
+       * each line's price, tax code, PO and gap above it. Goods and tax are worked out again as when the
        * line was raised (price unit, plussage and discount; a charge is its price), then the
        * totals. A credit note is voided and raised again instead: its values are capped by
        * what is left to credit.
@@ -974,10 +974,11 @@ export class InvoiceService extends Context.Service<
                 yield* sql`
                   UPDATE invoice_lines l
                   SET price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
-                      customer_po = v.customer_po, goods_value = v.goods,
+                      customer_po = v.customer_po, space_before = v.space_before,
+                      goods_value = v.goods,
                       tax_value = round(v.goods * v.rate / 100, 2)
                   FROM (
-                    SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po,
+                    SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po, x.space_before,
                            CASE WHEN x.is_charge THEN round(x.quantity * x.price, 2)
                                 ELSE round(priced_value(x.quantity, x.price, x.price_unit_code)
                                            * (1 + x.plussage_pct / 100)
@@ -990,7 +991,9 @@ export class InvoiceService extends Context.Service<
                              coalesce(${change.taxCode ?? null}::text, tax_code) AS tax_code,
                              coalesce(${rate}::numeric, tax_rate_pct) AS rate,
                              coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)
-                               AS customer_po
+                               AS customer_po,
+                             coalesce(${change.spaceBefore ?? null}::boolean, space_before)
+                               AS space_before
                       FROM invoice_lines WHERE id = ${line.id}
                     ) x
                   ) v

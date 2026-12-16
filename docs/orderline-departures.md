@@ -2409,6 +2409,25 @@ from board ordered for it, and from where, then hand it back to the office to ra
 print the docket. Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
 (packages/domain/src/BoardDecision.ts).
 
+## Gaps between invoice lines
+
+**OrderlineBOX**'s printed invoice, as staff marked one up, leaves a blank gap between the
+product lines and the extra charges below them (die charge, delivery). Neither docs/functional
+nor the screen dumps show any way to move, add or remove it, and staff asked for the "ability
+to add/remove extra spacing b/tw items".
+
+**RL One** keeps the gap as a per-line mark, `spaceBefore` on each invoice line: the printed
+invoice leaves a blank row above a marked line. A new invoice marks its first charge when goods
+come before it, so it prints like OrderlineBOX's. While the invoice is pending, **Edit** has a
+**Gap above line …** tick on every line but the first, to move, add or remove gaps. Gaps are
+layout only: no value, total, the accounting export or a credit note reads them, and an issued
+invoice keeps the gaps it was issued with.
+
+Why: staff asked to control the spacing. Pending invoices are the ones staff still correct
+freely; an issued invoice is amended only with a reason, which spacing does not warrant.
+Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
+`InvoiceService.updatePending`; `invoice-document.tsx`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

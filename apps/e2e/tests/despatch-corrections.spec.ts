@@ -8,7 +8,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /**
  * Putting a shipment and its invoice right: cancelling a despatch, the order's charges,
- * correcting a pending invoice, each invoice line's order and PO, and RL Packaging's own
+ * correcting a pending invoice and the gaps between its lines, each invoice line's order and PO, and RL Packaging's own
  * details on the printed documents. Every record is a made-up ZZ one.
  */
 
@@ -162,6 +162,61 @@ test("corrects a pending invoice's price, tax code, PO and notes, until it is is
   await page.reload();
   await expect(page.getByRole("button", { name: "Raise credit note" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+});
+
+test("sets the charges apart from the goods with a gap staff can take out or add", async ({
+  page,
+  request,
+}) => {
+  const job = await newJob(request);
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
+  await rpc(request, "setOrderCharges", {
+    orderNo: job.orderNo,
+    charges: [
+      { description: "ZZ die charge", value: 80 },
+      { description: "ZZ delivery", value: 20 },
+    ],
+  });
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(request, job.code);
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const { invoiceNo } = await rpc<{ invoiceNo: number }>(request, "createDespatch", {
+    customerCode: job.code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
+  });
+  const before = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
+
+  // A new invoice prints a gap above its first charge, between the goods and the charges.
+  await stubPrint(page);
+  await page.goto(`/invoices/${invoiceNo}/print`);
+  const doc = page.getByRole("article", { name: `Invoice ${invoiceNo}` });
+  await expect(doc).toContainText("ZZ die charge");
+  await expect(doc.getByTestId("line-gap")).toHaveCount(1);
+
+  // Staff move it: none above the die charge, one above the delivery.
+  await page.goto(`/invoices/${invoiceNo}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `Edit invoice ${invoiceNo}` });
+  // Nothing prints above the first line, so it has no gap to set.
+  await expect(dialog.getByLabel("Gap above line 1")).toHaveCount(0);
+  await expect(dialog.getByLabel("Gap above line 2")).toBeChecked();
+  await expect(dialog.getByLabel("Gap above line 3")).not.toBeChecked();
+  await dialog.getByLabel("Gap above line 2").uncheck();
+  await dialog.getByLabel("Gap above line 3").check();
+  await dialog.getByRole("button", { name: "Save invoice" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto(`/invoices/${invoiceNo}/print`);
+  await expect(doc.getByTestId("line-gap")).toHaveCount(1);
+  const rows = doc.locator("tbody tr");
+  // Goods, die charge, the gap, then the delivery.
+  await expect(rows.nth(1)).toContainText("ZZ die charge");
+  await expect(rows.nth(2)).toHaveAttribute("data-testid", "line-gap");
+  await expect(rows.nth(3)).toContainText("ZZ delivery");
+  // Layout only: the total is what it was.
+  const after = await rpc<{ total: number }>(request, "getInvoice", { invoiceNo });
+  expect(after.total).toBe(before.total);
 });
 
 test("prints each line's order and PO on a despatch of two orders, the due date and where to pay", async ({
