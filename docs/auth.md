@@ -136,6 +136,30 @@ A user can hold several roles; their permissions add up. Admins give and take th
   The browser sets the `rl-one-preview-role` cookie; the website honours it only for admins
   and sends the previewed role's permissions to the backend, so the preview is exact.
 
+### Dashboards
+
+Each role opens RL One on a dashboard of its own (`apps/web/src/components/dashboard/views.ts`),
+built from the same panels, with the work that role acts on first:
+
+| Dashboard | For | Waiting on you | Then |
+| --- | --- | --- | --- |
+| Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, late, orders taken, sales, load, needs attention, recent orders |
+| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge | orders taken, late, quote figures, order intake, late orders and accounts on stop, recent orders |
+| Estimating | Estimating | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
+| Production | Production / Planning | plan arrears, jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, late, production load, parts below minimum, needs attention |
+| Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
+| Purchasing | Purchasing / Stores | jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | parts below minimum, production load, late, needs attention |
+| Accounts | Accounts | invoices to issue and to post, supplier invoices to post | sales this month, to issue, the accounting period, accounts on stop, net sales, top customers |
+
+- **Several roles, several dashboards.** Someone holding more than one role gets a tab for
+  each, opening on the first in the order roles are listed above; `?dashboard=` picks another.
+  Admins and managers can open every dashboard. While an admin previews a role, they get
+  exactly that role's dashboard.
+- **A dashboard only chooses what to put first.** Permissions still decide what each panel
+  shows: a queue (`workQueues`) is null for staff who don't hold the permission of the action
+  that clears it (`QUEUE_PERMISSIONS`), and money needs `prices.view` as everywhere else.
+- **A driver's home is driver mode**, so the Driver role has no dashboard.
+
 How it is enforced:
 
 1. The `/rpc` proxy looks up the user's roles and disabled flag in Postgres on **every call**

@@ -105,18 +105,23 @@ test("the shop floor's dashboard shows production without money or errors", asyn
   const page = await pageAs(browser, ["shopfloor"]);
   try {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible({
+    await expect(page.getByRole("link", { name: /^Late jobs: / })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText("Jobs in production", { exact: true })).toBeVisible();
-    await expect(page.getByText("Open orders", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Shortcuts" }).getByRole("link", { name: /Machine tablet/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Production load" })).toBeVisible();
+    // Only the jobs: the order lines behind them are the office's.
+    await expect(page.getByRole("link", { name: /^Late order lines: / })).toHaveCount(0);
     for (const hidden of ["Sales this month", "Open order book", "To issue"]) {
       await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
     }
-    for (const panel of ["Net sales", "Top customers", "Order intake"]) {
+    for (const panel of ["Net sales", "Top customers", "Order intake", "Recent orders"]) {
       await expect(page.getByRole("heading", { name: panel })).toHaveCount(0);
     }
-    await expect(page.getByText("Couldn't load the dashboard")).toHaveCount(0);
+    await expect(page.getByRole("tablist", { name: "Dashboards" })).toHaveCount(0);
+    await expect(page.getByText("couldn't load")).toHaveCount(0);
   } finally {
     await page.context().close();
   }
