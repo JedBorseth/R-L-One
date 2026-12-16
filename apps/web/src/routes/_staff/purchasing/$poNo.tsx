@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import {
@@ -219,6 +220,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         actions={
           <>
+            <HistoryButton
+              kind="purchaseOrder"
+              recordKey={order.poNo}
+              title={`Purchase order ${order.poNo}`}
+            />
             {notCancelled && (
               <Button asChild variant="outline">
                 <Link to="/purchasing/$poNo/print" params={{ poNo: String(order.poNo) }}>

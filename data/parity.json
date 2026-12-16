@@ -164,7 +164,8 @@
         "logCustomerActivity",
         "suggestItemPrefix",
         "recordOnboardingCheck",
-        "globalSearch"
+        "globalSearch",
+        "listRecordHistory"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
@@ -175,7 +176,8 @@
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts",
-        "apps/e2e/tests/delivery-terms.spec.ts"
+        "apps/e2e/tests/delivery-terms.spec.ts",
+        "apps/e2e/tests/change-history.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
@@ -3391,7 +3393,8 @@
         "listAccessAudit",
         "getStaffPreferences",
         "setStaffPreferences",
-        "getMyPreferences"
+        "getMyPreferences",
+        "listRecordHistory"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/users.tsx"

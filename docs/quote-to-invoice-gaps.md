@@ -35,8 +35,7 @@ Still open:
   province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** kit components at conversion (1.4), several pieces on one spec (1.5),
-  drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records, a record of
-  changes. Cancelling a job still leaves board allocated to it. Quantity changes on
+  drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records. Cancelling a job still leaves board allocated to it. Quantity changes on
   back-to-back order lines do not reach the PO. Kit assembly still splits pallets evenly.
 - **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
   screen's part list.
@@ -189,7 +188,10 @@ batches, manual invoices, credit notes and marking as posted are built.
 - **No files.** Artwork, drawings and customer POs cannot be attached to a quote, spec, order
   or job. Proof of delivery is the only document kept.
 - **No record of changes.** Documents show who created them, not who changed them. This matters
-  more once specs, bookings and invoices can be edited.
+  more once specs, bookings and invoices can be edited. (Now covered: every change to customers,
+  suppliers, specs, quotes, orders, jobs and bookings, POs, despatches, invoices, stock and setup
+  is recorded with who, when and each field before and after, and shows under **History** on
+  the record's page; see [change-history.md](change-history.md).)
 - **No test of the whole chain.** The browser tests set up approved specs and routes behind the
   scenes, which is why they pass while the steps do not join up. (Now covered by
   `quote-to-invoice.spec.ts`; see Status.)

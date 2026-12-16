@@ -30,6 +30,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
@@ -658,6 +659,11 @@ export function QuoteEditor({
               onPrint={print}
               onDuplicate={duplicate}
               onDelete={() => setDialog("delete")}
+            />
+            <HistoryButton
+              kind="quote"
+              recordKey={saved.quoteNo}
+              title={`Quote ${saved.reference}`}
             />
           </div>
         </div>

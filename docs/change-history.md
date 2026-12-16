@@ -1,0 +1,107 @@
+# Record of changes
+
+Every business record keeps a history: who changed it, when, and what each field was before and
+after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches and
+invoices show it under **History** at the top of their page, newest first, with their lines and
+other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
+route) in the same list.
+
+## How it works
+
+1. **Triggers write it.** An `AFTER INSERT OR UPDATE OR DELETE` row trigger on each recorded
+   table writes a row to `change_history`
+   (`apps/server/migrations/20270102200000_change_history.sql`). Every write path is covered:
+   RPC handlers, the importer, the seed, and SQL run by hand.
+2. **The server names the user.** The `Authentication` middleware runs every call that can
+   write (anything needing more than an area's `view`, plus a short list in
+   `apps/server/src/Authentication.ts`) in one transaction that starts with
+   `set_config('rlone.user_id', <auth_user id>, true)`. The setting lasts for that transaction
+   only, so it never leaks to the next call on a pooled (Hyperdrive) connection, and a handler's
+   own transactions nest inside it. Reads run without a transaction: one would make their
+   parallel queries wait on a single connection.
+3. **Scripts name themselves.** The OrderlineBOX importer connects as `orderline-import`, the
+   RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
+   settings (`historySession` in `apps/server/src/history/session.ts`). Their new and removed
+   rows are recorded **briefly**: that the row was made or removed, without its fields, so a bulk
+   load does not write every row twice. Their updates keep before and after values.
+4. **Reading it.** `listRecordHistory({ kind, key, before?, limit? })` returns a page of a
+   record's history, newest first, keyed by the record as its page names it (customer code,
+   spec item number, quote/order/job/PO/despatch/invoice number). `before` is the `nextBefore`
+   of the previous page. The History sheet is `apps/web/src/components/history/history-sheet.tsx`.
+
+A write with nobody named (a customer's order-status link, SQL run by hand) shows as "System".
+
+## What a row holds
+
+| Column | |
+| --- | --- |
+| `at` | the transaction's time, so everything one save changed shares it |
+| `actor` | an `auth_user` id, `orderline-import`, `rl-erp-import`, `dev-seed`, or null |
+| `table_name`, `record_id` | the row; a key of several columns is joined with `/` |
+| `action` | `insert`, `update` or `delete` |
+| `root_table`, `root_id` | the record whose History shows it (a sales order for one of its lines) |
+| `label` | what a child row is called: its line number, a contact's surname |
+| `changes` | `{"column": [old, new]}` |
+
+An update keeps only the columns that changed; one that changes nothing recorded writes no row.
+An insert or delete keeps the row's filled-in columns (blank strings, empty lists and `false`
+are left out). Timestamps (`created_at`, `updated_at`, `updated_by`), generated columns and
+idempotency keys are never recorded. `bytea` columns and any value over 2 KB (a quote's
+results, a proof-of-delivery image) are kept as `{"omitted": <md5>}`, so History shows the
+change without the bytes.
+
+When a record's key changes (a customer renamed to a new code), its history follows it. A child
+row deleted along with its record keeps the record it was filed under.
+
+## Who sees what
+
+Reading a kind's history needs the permission that opens the record
+(`HISTORY_KIND_PERMISSIONS` in `packages/domain/src/ChangeHistory.ts`). Within it, values of
+price fields need `prices.view`, cost fields `costs.view`, and phone numbers and email
+addresses `contacts.view`; without them History shows that the field changed but not its
+values.
+
+## Which tables
+
+`change_history_tables` lists every recorded table and the record its rows belong to. It covers
+customers (contacts, delivery addresses, customer prices and their bands, credit overrides),
+suppliers (contacts, addresses, materials and price bands, part prices), specs (versions,
+quantity breaks, route, components, charges, samples, documents), quotes and breaks, sales
+orders (lines, charges, notes, call-offs), jobs (operations, bookings, receipts, material
+issues, kit components), purchase orders and lines, despatches (lines, pallets, proofs),
+invoices and lines, pallets, parts, tooling, and the setup and code tables.
+
+Left out on purpose: the live change feed, search text, sign-in sessions, number sequences
+(every document number moves them), and tables that are already a log of their own
+(`stock_movements`, `spec_events`, `quote_events`, the price history tables,
+`staff_access_audit`, stocktake counts, production timers).
+
+## Adding a table
+
+A migration that creates a business table people edit records it too:
+
+```sql
+SELECT record_history('my_things');                                   -- a record of its own
+SELECT record_history('my_thing_lines', 'my_things', 'thing_id', 'line_no');  -- a child row
+```
+
+The arguments are the table, the record it belongs to, the column naming that record (or an
+expression over `$1`, the row as `jsonb`, for a grandchild:
+`'(SELECT spec_id FROM spec_versions WHERE id = ($1->>''spec_version_id'')::int)'`), and the
+column that names a row in History. `record_history` adds the table to `change_history_tables`
+and (re)creates its trigger; `SELECT track_change_history();` recreates every one, after a table
+gains a column that should be left out or hashed. A test fails if a listed table has no trigger.
+A new kind of record page shows History by adding its kind to `HISTORY_KINDS`
+(`HISTORY_ROOT_TABLES`, `HISTORY_KIND_PERMISSIONS`) and a `<HistoryButton>` to the page.
+
+`change_history` is not in the live change feed (`live_changes_ignores`): each of its rows comes
+from a change to a table that is, in the same transaction.
+
+## Size and retention
+
+Nothing is deleted. History is the point of the table, and its rows are small: an edit keeps
+only the fields it changed, large values are hashed, and imports are recorded briefly. Two
+B-tree indexes serve reading (`root_table, root_id, id DESC` for a record's page,
+`table_name, record_id, id DESC` for renames and deleted children) and a BRIN index on `at`
+makes clearing old rows cheap should that ever be wanted (`DELETE FROM change_history WHERE at <
+...`).

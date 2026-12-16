@@ -20,6 +20,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderRef } from "@/components/links";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
@@ -178,6 +179,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               </Button>
             )}
             <SpecHousekeepingActions spec={spec} />
+            <HistoryButton kind="spec" recordKey={spec.specNo} title={`Spec ${spec.specNo}`} />
           </>
         }
         title={

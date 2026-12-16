@@ -34,6 +34,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { OrderRef } from "@/components/links";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
@@ -289,6 +290,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
         actions={
           <>
+            <HistoryButton kind="job" recordKey={job.woNo} title={`Job ${job.woNo}`} />
             {job.status !== "cancelled" && (
               <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
                 <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>

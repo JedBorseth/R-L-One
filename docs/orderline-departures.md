@@ -2124,6 +2124,23 @@ blank, as before.
 Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
 days would need the plant calendar, which a proposal staff can change does not justify.
 
+## A record of changes on every document
+
+**OrderlineBOX** keeps a stock audit, a booking history and a price history for customer
+special prices, but no general change log: an edited order, spec or invoice overwrites what it
+was, and the record says only who created it.
+
+**RL One** records every insert, update and delete on the business tables (customers,
+suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches, invoices, stock
+pallets, parts and the setup tables) with who, when, and each changed field before and after,
+and shows it under **History** on each record's page. Triggers write it, so no write path can
+skip it; the server names the signed-in user for each write call's transaction.
+
+Why: specs, bookings, invoices, orders and POs can all be edited after the fact, and the
+functional spec asks for an append-only audit on money and stock documents
+(docs/functional/04-despatch-finance-reports-admin.md, 5.5). docs/change-history.md;
+migration `20270102200000_change_history.sql`; `asActor` in `apps/server/src/Authentication.ts`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

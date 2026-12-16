@@ -39,6 +39,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
+import { historySession } from "./history/session.ts";
 import { loadRlErpLegacy } from "./import-rl-erp/legacy.ts";
 import {
   canonical,
@@ -450,7 +451,12 @@ const importRlErp = Command.make(
 
     const result = yield* load.pipe(
       Effect.provide(PriceBookRepo.layer),
-      Effect.provide(PgClient.layer({ url: Redacted.make(url) })),
+      Effect.provide(
+        PgClient.layer({
+          url: Redacted.make(url),
+          startupParameters: historySession("rl-erp-import"),
+        }),
+      ),
       Effect.mapError(
         (e) =>
           new Refused({

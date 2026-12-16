@@ -2,6 +2,7 @@ import type { Quote } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
+import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
 import { useAccess } from "@/lib/access";
@@ -57,6 +58,13 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
               {quote.customerName ? ` · ${quote.customerName}` : ""}
             </span>
           </span>
+        }
+        actions={
+          <HistoryButton
+            kind="quote"
+            recordKey={quote.quoteNo}
+            title={`Quote ${quote.reference}`}
+          />
         }
       />
 

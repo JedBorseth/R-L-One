@@ -3,6 +3,7 @@ import {
   Authentication,
   CurrentUser,
   type Role,
+  type RpcName,
   STAFF_USER_HEADER,
   type StaffUser,
   staffUserWithRoles,
@@ -14,7 +15,7 @@ import * as Layer from "effect/Layer";
 import { RpcClient } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { AuthenticationLive } from "../src/Authentication.ts";
+import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { SharedLive } from "../src/shared/index.ts";
 
 /**
@@ -44,9 +45,12 @@ export const TestAuthentication = Layer.effect(
   Authentication,
   Effect.gen(function* () {
     const live = yield* Authentication.pipe(Effect.provide(AuthenticationLive));
+    const sql = yield* SqlClient.SqlClient;
     return Authentication.of((effect, options) =>
       options.headers[STAFF_USER_HEADER] === undefined
-        ? Effect.provideService(effect, CurrentUser, testUser)
+        ? Effect.provideService(effect, CurrentUser, testUser).pipe(
+            asActor(sql, testUser, options.rpc._tag as RpcName),
+          )
         : live(effect, options),
     );
   }),
