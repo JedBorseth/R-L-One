@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   "production.book",
   "purchasing.view",
   "purchasing.edit",
+  "purchasing.decide",
   "stock.view",
   "stock.edit",
   "stock.adjust",
@@ -59,6 +60,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "production.book": "Book production",
   "purchasing.view": "View suppliers and purchase orders",
   "purchasing.edit": "Edit suppliers, purchase orders and goods in",
+  "purchasing.decide": "Decide board sourcing: stock sheets or order, and from which supplier",
   "stock.view": "View stock",
   "stock.edit": "Edit stock parts, transfers and allocations",
   "stock.adjust": "Adjust stock quantities",
@@ -170,10 +172,12 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   purchasing: {
     label: "Purchasing / Stores",
-    description: "Suppliers, purchase orders, goods in and stock. Sees costs.",
+    description:
+      "Suppliers, purchase orders, goods in and stock. Decides where a job's board comes from. Sees costs.",
     permissions: [
       ...views,
       "purchasing.edit",
+      "purchasing.decide",
       "stock.edit",
       "stock.adjust",
       "despatch.edit",

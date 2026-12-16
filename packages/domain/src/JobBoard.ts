@@ -9,7 +9,8 @@ import { IsoDate } from "./Common.ts";
  * - `issued`: board has gone to the job;
  * - `received`: board is in and held for the job, none issued yet;
  * - `ordered` / `late`: on a PO not yet in, due on or after / before today;
- * - `from_stock`: cut from a stock sheet, none issued yet;
+ * - `from_stock`: cut from a stock sheet (its item's, or one a board decision chose), none
+ *   issued yet;
  * - `to_order`: none ordered, held or issued.
  */
 export const JobBoardState = Schema.Literals([
@@ -38,7 +39,7 @@ export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
   /** The grade, e.g. "ECT 32"; empty when the material names none. */
   grade: Schema.String,
   fluteCode: Schema.NullOr(Schema.String),
-  /** The stock board part, for a stock sheet. */
+  /** The stock board part, for a stock sheet (its item's, or a board decision's). */
   partNo: Schema.NullOr(Schema.String),
   /** The supplier of the earliest open board PO, else the spec's board supplier. */
   supplierCode: Schema.NullOr(Schema.String),

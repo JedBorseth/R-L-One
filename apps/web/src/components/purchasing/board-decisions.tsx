@@ -1,0 +1,972 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  type BoardDecision,
+  type BoardDecisionOptions,
+  type BoardDecisionStatus,
+  type BoardProposal,
+  bandPrice,
+  blanksOnSheet,
+  boardLineValue,
+  boardMsf,
+  boardOrderHints,
+  canSendForBoardDecision,
+  IsoDate,
+} from "@rl-one/domain";
+import { Link, useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
+  CircleAlertIcon,
+  HistoryIcon,
+  InfoIcon,
+  LightbulbIcon,
+  Loader2Icon,
+  PrinterIcon,
+  SendIcon,
+  ShoppingCartIcon,
+  SplitIcon,
+  UndoIcon,
+  XIcon,
+} from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
+import { toast } from "sonner";
+import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { describeFailure } from "@/components/production/status";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
+import { date, dateTime, formatMoney, formatNumber, inches, qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  boardDecisionKeys,
+  boardDecisionOptionsAtom,
+  cancelBoardDecisionAtom,
+  decideBoardSourcingAtom,
+  jobBoardDecisionsAtom,
+  processBoardDecisionAtom,
+  returnBoardDecisionAtom,
+  sendForBoardDecisionAtom,
+} from "@/rpc/board-decisions";
+
+/**
+ * Board sourcing decisions (domain BoardDecision.ts): the office sends a job that needs board,
+ * the decider chooses stock sheets or an order (or sends it back with a question), and the
+ * office processes it: raises the board PO, or prints the job sheet with the stock sheet.
+ */
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+const statusText: Record<BoardDecisionStatus, string> = {
+  awaiting_decision: "Waiting for a decision",
+  decided: "Decided, to process",
+  returned: "Sent back to the office",
+  processed: "Processed",
+  cancelled: "Cancelled",
+};
+
+const statusTone: Record<BoardDecisionStatus, Tone> = {
+  awaiting_decision: "warning",
+  decided: "info",
+  returned: "serious",
+  processed: "success",
+  cancelled: "neutral",
+};
+
+export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDecisionStatus }) {
+  return <StatusBadge tone={statusTone[status]}>{statusText[status]}</StatusBadge>;
+}
+
+/** The decision in words: "Stock sheets: 175 of ZZSB… (48" × 96", 4 up)". */
+export const decisionText = (d: BoardDecision): string => {
+  const size =
+    d.sheetDeckle16ths && d.sheetChop16ths
+      ? ` (${inches(d.sheetDeckle16ths)} × ${inches(d.sheetChop16ths)}${d.numberUp ? `, ${d.numberUp} up` : ""})`
+      : "";
+  if (d.choice === "stock") return `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}${size}`;
+  if (d.choice === "order") {
+    return `Order ${qty(d.sheets)} sheets${size} from ${d.supplierName ?? d.supplierCode}${
+      d.dueOn ? `, due ${date(d.dueOn)}` : ""
+    }${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}`;
+  }
+  return "";
+};
+
+const actionText: Record<BoardDecision["events"][number]["action"], string> = {
+  sent: "Sent for a decision",
+  resent: "Sent again",
+  decided: "Decided",
+  returned: "Sent back to the office",
+  processed: "Processed",
+  cancelled: "Cancelled",
+};
+
+/** Who did what, and when, oldest first. */
+export function BoardDecisionHistory({ decision }: { readonly decision: BoardDecision }) {
+  return (
+    <ol
+      className="grid gap-1.5 text-sm"
+      aria-label={`History of the board decision for job ${decision.woNo}`}
+    >
+      {decision.events.map((e, i) => (
+        <li key={i} className="grid gap-0.5">
+          <span>
+            <span className="font-medium">{actionText[e.action]}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · {e.byName ?? "RL One"} · {dateTime(e.at)}
+            </span>
+          </span>
+          {e.summary && <span>{e.summary}</span>}
+          {e.note && <span className="text-muted-foreground whitespace-pre-wrap">“{e.note}”</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Sheets covering the job already, in words; empty when none. */
+const coverText = (d: BoardDecision) =>
+  [
+    d.boardOnOrder > 0 ? `${qty(d.boardOnOrder)} on order` : "",
+    d.boardHeld > 0 ? `${qty(d.boardHeld)} held` : "",
+    d.boardIssued > 0 ? `${qty(d.boardIssued)} issued` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+/**
+ * One decision with what the signed-in user can do next: decide or send back (the decider),
+ * raise the PO or print the job sheet (purchasing), send again or cancel (the office).
+ */
+export function BoardDecisionCard({
+  decision: d,
+  showJob = true,
+}: {
+  readonly decision: BoardDecision;
+  /** Off on the job's own page. */
+  readonly showJob?: boolean;
+}) {
+  const { user, canCall } = useAccess();
+  const navigate = useNavigate();
+  const [deciding, setDeciding] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [showHistory, setShowHistory] = useState(!showJob);
+  const [busy, setBusy] = useState(false);
+  const process = useAtomSet(processBoardDecisionAtom, { mode: "promiseExit" });
+  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
+  const returnIt = useAtomSet(returnBoardDecisionAtom, { mode: "promiseExit" });
+  const cancel = useAtomSet(cancelBoardDecisionAtom, { mode: "promiseExit" });
+
+  const canDecide = canCall("decideBoardSourcing");
+  const canProcess = canCall("processBoardDecision");
+  const office = canSendForBoardDecision(user.permissions);
+  const open =
+    d.status === "awaiting_decision" || d.status === "decided" || d.status === "returned";
+  const cover = coverText(d);
+
+  const onProcess = async () => {
+    setBusy(true);
+    const exit = await process({ payload: { id: d.id }, reactivityKeys: boardDecisionKeys });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      toast.error("Couldn't process the board decision", { description: describeFailure(exit) });
+      return;
+    }
+    const po = exit.value.purchaseOrder;
+    if (po) {
+      toast.success(`Board PO ${po.poNo} raised for job ${d.woNo}`);
+    } else {
+      toast.success(`Job ${d.woNo} is on stock sheets: print its job sheet`);
+      void navigate({ to: "/production/$woNo/print", params: { woNo: String(d.woNo) } });
+    }
+  };
+
+  return (
+    <article
+      className="grid gap-3"
+      aria-label={`Board decision for job ${d.woNo}`}
+      data-testid={`board-decision-${d.woNo}`}
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {showJob && (
+          <span className="font-semibold">
+            Job <JobLink woNo={d.woNo}>{d.woNo}</JobLink>
+          </span>
+        )}
+        <BoardDecisionStatusBadge status={d.status} />
+        {showJob && d.salesOrderNo !== null && (
+          <OrderRef customerPo={d.customerPo} orderNo={d.salesOrderNo} lineNo={d.lineNo} />
+        )}
+        {showJob && d.customerCode && (
+          <CustomerLink code={d.customerCode}>{d.customerName ?? d.customerCode}</CustomerLink>
+        )}
+        {showJob && (
+          <span className="text-muted-foreground text-sm">
+            {d.specNo ? (
+              <>
+                Item <SpecLink specNo={d.specNo} /> ·{" "}
+              </>
+            ) : null}
+            {d.description}
+          </span>
+        )}
+      </div>
+      {showJob && (
+        <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
+          <span>{qty(d.jobQuantity)} off</span>
+          <span>Board wanted {date(d.boardRequiredOn)}</span>
+          {d.grade && (
+            <span>
+              <Code>{d.grade}</Code>
+            </span>
+          )}
+          {cover && <span className="text-warning-ink font-medium">Already {cover}</span>}
+        </div>
+      )}
+
+      <dl className="grid gap-1.5 text-sm sm:grid-cols-[9rem_1fr]">
+        <dt className="text-muted-foreground">Sent</dt>
+        <dd>
+          {d.sentByName ?? "—"} · {dateTime(d.sentAt)}
+          {d.sendNote && (
+            <span className="text-muted-foreground block whitespace-pre-wrap">“{d.sendNote}”</span>
+          )}
+        </dd>
+        {d.choice !== null && (
+          <>
+            <dt className="text-muted-foreground">Decision</dt>
+            <dd>
+              <span className="font-medium" data-testid={`decision-${d.woNo}`}>
+                {decisionText(d)}
+              </span>
+              <span className="text-muted-foreground block">
+                {d.decidedByName ?? "—"} · {dateTime(d.decidedAt)}
+              </span>
+              {d.decisionNote && (
+                <span className="text-muted-foreground block whitespace-pre-wrap">
+                  “{d.decisionNote}”
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        {d.status === "returned" && (
+          <>
+            <dt className="text-muted-foreground">Sent back</dt>
+            <dd>
+              <span className="text-serious-ink font-medium whitespace-pre-wrap">
+                “{d.returnNote}”
+              </span>
+              <span className="text-muted-foreground block">
+                {d.returnedByName ?? "—"} · {dateTime(d.returnedAt)}
+              </span>
+            </dd>
+          </>
+        )}
+        {d.status === "processed" && (
+          <>
+            <dt className="text-muted-foreground">Processed</dt>
+            <dd>
+              {d.poNo !== null ? (
+                <>
+                  Board <PurchaseOrderLink poNo={d.poNo}>PO {d.poNo}</PurchaseOrderLink>
+                </>
+              ) : (
+                "Job sheet with the stock sheet"
+              )}
+              <span className="text-muted-foreground">
+                {" "}
+                · {d.processedByName ?? "—"} · {dateTime(d.processedAt)}
+              </span>
+            </dd>
+          </>
+        )}
+        {d.status === "cancelled" && (
+          <>
+            <dt className="text-muted-foreground">Cancelled</dt>
+            <dd>
+              {d.cancelReason || "No reason given"}
+              <span className="text-muted-foreground"> · {dateTime(d.cancelledAt)}</span>
+            </dd>
+          </>
+        )}
+      </dl>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {canDecide && (d.status === "awaiting_decision" || d.status === "decided") && (
+          <>
+            <Button size="sm" onClick={() => setDeciding(true)}>
+              {d.status === "decided" ? "Change decision" : "Decide"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setReturning(true)}>
+              <UndoIcon />
+              Send back
+            </Button>
+          </>
+        )}
+        {canProcess && d.status === "decided" && (
+          <Button size="sm" onClick={onProcess} disabled={busy}>
+            {busy ? (
+              <Loader2Icon className="animate-spin" />
+            ) : d.choice === "order" ? (
+              <ShoppingCartIcon />
+            ) : (
+              <PrinterIcon />
+            )}
+            {d.choice === "order" ? "Raise board PO" : "Process and print job sheet"}
+          </Button>
+        )}
+        {d.status === "processed" && d.choice === "stock" && d.jobStatus !== "cancelled" && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/production/$woNo/print" params={{ woNo: String(d.woNo) }}>
+              <PrinterIcon />
+              Print job sheet
+            </Link>
+          </Button>
+        )}
+        {office && d.status === "returned" && (
+          <Button size="sm" onClick={() => setResending(true)}>
+            <SendIcon />
+            Send again
+          </Button>
+        )}
+        {office && open && (
+          <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}>
+            <XIcon />
+            Cancel decision
+          </Button>
+        )}
+        {showJob && d.events.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            aria-expanded={showHistory}
+            onClick={() => setShowHistory((v) => !v)}
+          >
+            <HistoryIcon />
+            History
+          </Button>
+        )}
+      </div>
+      {showHistory && <BoardDecisionHistory decision={d} />}
+
+      {deciding && (
+        <DecideDialog decisionId={d.id} woNo={d.woNo} onClose={() => setDeciding(false)} />
+      )}
+      <NoteDialog
+        open={returning}
+        onOpenChange={setReturning}
+        title={`Send job ${d.woNo} back to the office?`}
+        description="Say what you need to know, or why the board can't be decided yet. The office sees it and can send the job again."
+        noteLabel="Question or reason"
+        required
+        confirmLabel="Send back"
+        onSubmit={(note) =>
+          returnIt({ payload: { id: d.id, note }, reactivityKeys: boardDecisionKeys })
+        }
+        success={`Job ${d.woNo} sent back to the office`}
+      />
+      <NoteDialog
+        open={resending}
+        onOpenChange={setResending}
+        title={`Send job ${d.woNo} for a board decision again?`}
+        description={d.returnNote ? `They asked: “${d.returnNote}”` : undefined}
+        noteLabel="Answer or note"
+        confirmLabel="Send again"
+        onSubmit={(note) =>
+          send({
+            payload: { woNo: d.woNo, ...(note ? { note } : {}) },
+            reactivityKeys: boardDecisionKeys,
+          })
+        }
+        success={`Job ${d.woNo} sent for a board decision again`}
+      />
+      <NoteDialog
+        open={cancelling}
+        onOpenChange={setCancelling}
+        title={`Cancel the board decision for job ${d.woNo}?`}
+        description="It leaves every queue. Nothing is ordered. Send the job again if it still needs a decision."
+        noteLabel="Reason"
+        confirmLabel="Cancel decision"
+        destructive
+        onSubmit={(note) =>
+          cancel({
+            payload: { id: d.id, ...(note ? { reason: note } : {}) },
+            reactivityKeys: boardDecisionKeys,
+          })
+        }
+        success={`Board decision for job ${d.woNo} cancelled`}
+      />
+    </article>
+  );
+}
+
+/** Sends a job for a board decision, with a note for the decider. */
+export function SendForBoardDecisionDialog({
+  woNo,
+  open,
+  onOpenChange,
+}: {
+  readonly woNo: number;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const send = useAtomSet(sendForBoardDecisionAtom, { mode: "promiseExit" });
+  return (
+    <NoteDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Send job ${woNo} for a board decision?`}
+      description="Whoever decides board sourcing chooses stock sheets or an order, and from which supplier. It then comes back to the office to raise the PO or print the job sheet."
+      noteLabel="Note for the decider"
+      confirmLabel="Send for decision"
+      onSubmit={(note) =>
+        send({ payload: { woNo, ...(note ? { note } : {}) }, reactivityKeys: boardDecisionKeys })
+      }
+      success={`Job ${woNo} sent for a board decision`}
+    />
+  );
+}
+
+function NoteDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  noteLabel,
+  required = false,
+  confirmLabel,
+  destructive = false,
+  onSubmit,
+  success,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly noteLabel: string;
+  readonly required?: boolean;
+  readonly confirmLabel: string;
+  readonly destructive?: boolean;
+  readonly onSubmit: (note: string) => Promise<Exit.Exit<unknown, unknown>>;
+  readonly success: string;
+}) {
+  const id = useId();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = (next: boolean) => {
+    if (busy) return;
+    setError(null);
+    if (!next) setNote("");
+    onOpenChange(next);
+  };
+  const submit = async () => {
+    const text = note.trim();
+    if (required && text === "") return setError(`Enter the ${noteLabel.toLowerCase()}.`);
+    setBusy(true);
+    setError(null);
+    const exit = await onSubmit(text);
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(success);
+      setNote("");
+      onOpenChange(false);
+    } else {
+      setError(describeFailure(exit));
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={`${id}-note`}>
+            {noteLabel}
+            {required ? "" : " (optional)"}
+          </FieldLabel>
+          <Textarea
+            id={`${id}-note`}
+            value={note}
+            maxLength={1000}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </Field>
+        {error && <ErrorLine message={error} />}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(false)} disabled={busy}>
+            Back
+          </Button>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            onClick={submit}
+            disabled={busy}
+          >
+            {busy && <Loader2Icon className="animate-spin" />}
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ErrorLine({ message }: { readonly message: string }) {
+  return (
+    <div
+      role="alert"
+      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/** The decider's dialog: what the job needs, and stock sheets or an order. */
+function DecideDialog({
+  decisionId,
+  woNo,
+  onClose,
+}: {
+  readonly decisionId: number;
+  readonly woNo: number;
+  readonly onClose: () => void;
+}) {
+  const result = useAtomValue(boardDecisionOptionsAtom(decisionId));
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-[720px]">
+        <DialogHeader>
+          <DialogTitle>Board for job {woNo}</DialogTitle>
+          <DialogDescription>
+            Use stock sheets on hand, or order board for the job. The office then raises the PO or
+            prints the job sheet.
+          </DialogDescription>
+        </DialogHeader>
+        {AsyncResult.isSuccess(result) ? (
+          <DecideForm options={result.value} onClose={onClose} />
+        ) : AsyncResult.isFailure(result) ? (
+          <ErrorLine message="Couldn't load what the job needs. Close and try again." />
+        ) : (
+          <Skeleton className="h-64 rounded-lg" />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A stock sheet with how many blanks it takes and the sheets the job needs of it. */
+const stockFit = (
+  p: BoardProposal,
+  blanks: number,
+  sheet: BoardProposal["stockSheets"][number],
+) => {
+  const fit = blanksOnSheet(p.blankW, p.blankL, sheet.sheetW, sheet.sheetL, p.rotate);
+  return { ...sheet, up: fit.up, needed: fit.up > 0 ? Math.ceil(blanks / fit.up - 1e-9) : null };
+};
+
+function DecideForm({
+  options,
+  onClose,
+}: {
+  readonly options: BoardDecisionOptions;
+  readonly onClose: () => void;
+}) {
+  const { decision: d, proposal: p, blanks, problem } = options;
+  const id = useId();
+  const seeCosts = useAccess().can("costs.view");
+  const decide = useAtomSet(decideBoardSourcingAtom, { mode: "promiseExit" });
+  const sheetsOf = p ? p.stockSheets.map((s) => stockFit(p, blanks, s)) : [];
+  const fitting = sheetsOf.filter((s) => s.up > 0);
+  const firstStock = fitting[0];
+  const [choice, setChoice] = useState<"stock" | "order">(
+    d.choice ??
+      (p && (p.problem !== null || p.suppliers.length === 0) && firstStock ? "stock" : "order"),
+  );
+  const [stockPartId, setStockPartId] = useState<number | null>(
+    d.stockPartId ?? firstStock?.partId ?? null,
+  );
+  const [stockSheets, setStockSheets] = useState<number | undefined>(
+    d.choice === "stock" ? (d.sheets ?? undefined) : (firstStock?.needed ?? undefined),
+  );
+  const [supplierCode, setSupplierCode] = useState(d.supplierCode ?? p?.supplierCode ?? "");
+  const [orderSheets, setOrderSheets] = useState<number | undefined>(
+    d.choice === "order" ? (d.sheets ?? undefined) : p ? p.sheets || p.neededSheets : undefined,
+  );
+  const [price, setPrice] = useState<number | undefined>(d.pricePerMsf ?? undefined);
+  const [dueOn, setDueOn] = useState<string>(d.dueOn ?? p?.requiredBy ?? "");
+  const [note, setNote] = useState(d.decisionNote);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!p) {
+    return (
+      <div className="grid gap-4">
+        <ErrorLine message={problem ?? "This job takes no board to decide on."} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </div>
+    );
+  }
+
+  const option = p.suppliers.find((s) => s.supplierCode === supplierCode);
+  const listPrice = option ? bandPrice(option.bands, (orderSheets ?? 0) * p.sheetFt2) : null;
+  const linePrice = price ?? listPrice;
+  const value =
+    linePrice === null || !orderSheets ? null : boardLineValue(orderSheets, p.sheetFt2, linePrice);
+  const hints =
+    seeCosts && choice === "order" && p.problem === null
+      ? boardOrderHints({
+          sheets: orderSheets ?? 0,
+          sheetFt2: p.sheetFt2,
+          jobQuantity: blanks,
+          blankW: p.blankW,
+          blankL: p.blankL,
+          rotate: p.rotate,
+          supplier: option,
+          pricePerMsf: price ?? null,
+          suppliers: p.suppliers,
+          stockSheets: p.stockSheets,
+        })
+      : [];
+  const covered = p.orderedSheets + p.heldSheets + p.issuedSheets;
+
+  const submit = async () => {
+    setError(null);
+    const sheets = choice === "stock" ? stockSheets : orderSheets;
+    if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
+      return setError("Enter a whole number of sheets.");
+    }
+    if (choice === "stock" && stockPartId === null) return setError("Choose the stock sheet.");
+    if (choice === "order" && !option) return setError("Choose the supplier.");
+    setBusy(true);
+    const exit = await decide({
+      payload: {
+        id: d.id,
+        choice,
+        sheets,
+        ...(choice === "stock" && stockPartId !== null ? { stockPartId } : {}),
+        ...(choice === "order" ? { supplierCode } : {}),
+        ...(choice === "order" && price !== undefined ? { pricePerMsf: price } : {}),
+        ...(choice === "order" && dueOn ? { dueOn: toIsoDate(dueOn) } : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      },
+      reactivityKeys: boardDecisionKeys,
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Board decided for job ${d.woNo}`, { description: decisionText(exit.value) });
+      onClose();
+    } else {
+      setError(describeFailure(exit));
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <div className="bg-muted/40 grid gap-1 rounded-lg px-4 py-3 text-sm">
+        <div className="flex flex-wrap gap-x-3">
+          <span className="font-medium">{d.customerName ?? "Stock job"}</span>
+          <span className="text-muted-foreground">
+            {d.partNo} · {d.description}
+          </span>
+        </div>
+        <div className="text-muted-foreground flex flex-wrap gap-x-4 tabular">
+          <span>{qty(p.jobQuantity)} off</span>
+          <span>Wanted {date(p.requiredBy)}</span>
+          <span>
+            <Code>{p.grade}</Code>
+          </span>
+          {p.sheetDeckle16ths > 0 && (
+            <span>
+              Item's sheet {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} ({p.numberUp}{" "}
+              up): {qty(p.neededSheets)} sheets
+            </span>
+          )}
+        </div>
+        {covered > 0 && (
+          <div className="text-warning-ink font-medium">
+            Already covered:
+            {p.orderedSheets > 0 && ` ${qty(p.orderedSheets)} on order`}
+            {p.heldSheets > 0 && ` ${qty(p.heldSheets)} held`}
+            {p.issuedSheets > 0 && ` ${qty(p.issuedSheets)} issued`}. Short {qty(p.sheets)}.
+          </div>
+        )}
+        {d.sendNote && <div className="whitespace-pre-wrap">Office: “{d.sendNote}”</div>}
+      </div>
+
+      <RadioGroup
+        value={choice}
+        onValueChange={(v) => setChoice(v === "stock" ? "stock" : "order")}
+        className="grid gap-2 sm:grid-cols-2"
+        aria-label="Where the board comes from"
+      >
+        <Label
+          htmlFor={`${id}-stock`}
+          className={cn(
+            "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-normal",
+            choice === "stock" && "border-primary ring-primary/30 ring-2",
+          )}
+        >
+          <RadioGroupItem id={`${id}-stock`} value="stock" />
+          Use stock sheets
+        </Label>
+        <Label
+          htmlFor={`${id}-order`}
+          className={cn(
+            "flex items-center gap-2 rounded-lg border px-3 py-2.5 font-normal",
+            choice === "order" && "border-primary ring-primary/30 ring-2",
+          )}
+        >
+          <RadioGroupItem id={`${id}-order`} value="order" />
+          Order board
+        </Label>
+      </RadioGroup>
+
+      {choice === "stock" ? (
+        sheetsOf.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No free stock sheets of {p.grade} are on hand.
+          </p>
+        ) : (
+          <div className="grid gap-3">
+            <ul className="grid gap-1.5" aria-label="Stock sheets on hand">
+              {sheetsOf.map((s) => (
+                <li key={s.partId}>
+                  <label
+                    className={cn(
+                      "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm",
+                      stockPartId === s.partId && "border-primary bg-primary/5",
+                      s.up <= 0 && "cursor-not-allowed opacity-60",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`${id}-sheet`}
+                      className="accent-primary"
+                      disabled={s.up <= 0}
+                      checked={stockPartId === s.partId}
+                      aria-label={`Stock sheet ${s.partNo}`}
+                      onChange={() => {
+                        setStockPartId(s.partId);
+                        setStockSheets(s.needed ?? undefined);
+                      }}
+                    />
+                    <Code>{s.partNo}</Code>
+                    <span className="tabular">
+                      {formatNumber(s.sheetW)}" × {formatNumber(s.sheetL)}"
+                    </span>
+                    <span className="text-muted-foreground tabular">{qty(s.onHand)} free</span>
+                    <span className="ml-auto tabular">
+                      {s.up > 0 ? `${s.up} up: ${qty(s.needed)} sheets` : "The blank doesn't fit"}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <Field className="max-w-40 gap-1.5">
+              <FieldLabel htmlFor={`${id}-stock-sheets`}>Sheets to use</FieldLabel>
+              <Input
+                id={`${id}-stock-sheets`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                className="tabular"
+                value={stockSheets ?? ""}
+                onChange={(e) =>
+                  setStockSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                }
+              />
+            </Field>
+          </div>
+        )
+      ) : p.problem !== null ? (
+        <ErrorLine message={p.problem} />
+      ) : (
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem]">
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor={`${id}-supplier`}>Supplier</FieldLabel>
+              <Select
+                value={supplierCode}
+                onValueChange={(code) => {
+                  setSupplierCode(code);
+                  setPrice(undefined);
+                }}
+              >
+                <SelectTrigger id={`${id}-supplier`} className="w-full" aria-label="Supplier">
+                  <SelectValue placeholder="Choose a supplier" />
+                </SelectTrigger>
+                <SelectContent>
+                  {p.suppliers.map((s) => (
+                    <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                      {s.supplierName}
+                      {s.preferred ? " (item's supplier)" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor={`${id}-order-sheets`}>Sheets</FieldLabel>
+              <Input
+                id={`${id}-order-sheets`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                className="tabular"
+                value={orderSheets ?? ""}
+                onChange={(e) =>
+                  setOrderSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                }
+              />
+            </Field>
+            {seeCosts && (
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor={`${id}-price`}>$ / MSF</FieldLabel>
+                <Input
+                  id={`${id}-price`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  className="tabular"
+                  placeholder={listPrice === null ? "No price" : String(listPrice)}
+                  value={price ?? ""}
+                  onChange={(e) =>
+                    setPrice(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                  }
+                />
+              </Field>
+            )}
+            <Field className="gap-1.5">
+              <FieldLabel htmlFor={`${id}-due`}>Due</FieldLabel>
+              <Input
+                id={`${id}-due`}
+                type="date"
+                value={dueOn}
+                onChange={(e) => setDueOn(e.target.value)}
+              />
+            </Field>
+          </div>
+          <p className="text-muted-foreground text-sm tabular">
+            {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} sheets ·{" "}
+            {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
+            {seeCosts && value !== null ? ` · ${formatMoney(value)}` : ""}
+          </p>
+          {hints.length > 0 && (
+            <ul className="grid gap-1.5 text-sm" aria-label="Hints">
+              {hints.map((h) => (
+                <li key={h.kind} className="text-muted-foreground flex items-start gap-2">
+                  {h.kind === "tolerance" ? (
+                    <InfoIcon className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  <span>{h.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <Field className="gap-1.5">
+        <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
+        <Textarea
+          id={`${id}-note`}
+          value={note}
+          maxLength={1000}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </Field>
+      {error && <ErrorLine message={error} />}
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={busy}>
+          Back
+        </Button>
+        <Button onClick={submit} disabled={busy}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          {choice === "stock" ? "Use stock sheets" : "Order board"}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+/**
+ * A job's board decisions on its page: the open one with what can be done next, and the
+ * history of every decision, oldest first. Hidden while the job has none.
+ */
+export function JobBoardDecisions({ woNo }: { readonly woNo: number }) {
+  const result = useAtomValue(jobBoardDecisionsAtom(woNo));
+  if (!AsyncResult.isSuccess(result) || result.value.length === 0) return null;
+  const decisions = [...result.value].reverse();
+  return (
+    <Panel
+      title="Board decision"
+      description="Where this job's board comes from: stock sheets on hand, or board ordered for it"
+      contentClassName="grid gap-5"
+    >
+      {decisions.map((d, i) => (
+        <div key={d.id} className={cn(i > 0 && "border-t pt-4")}>
+          <BoardDecisionCard decision={d} showJob={false} />
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
+/** "Send for board decision" on a job's page, while it has no decision waiting on someone. */
+export function SendForBoardDecisionButton({ woNo }: { readonly woNo: number }) {
+  const [open, setOpen] = useState(false);
+  const result = useAtomValue(jobBoardDecisionsAtom(woNo));
+  if (!AsyncResult.isSuccess(result)) return null;
+  const waiting = result.value.some(
+    (d) => d.status === "awaiting_decision" || d.status === "decided" || d.status === "returned",
+  );
+  if (waiting) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <SplitIcon />
+        Send for board decision
+      </Button>
+      <SendForBoardDecisionDialog woNo={woNo} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}

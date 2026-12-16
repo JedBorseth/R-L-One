@@ -106,7 +106,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
-| Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
+| Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); decide where a job's board comes from (`purchasing.decide`); despatch; see costs |
 | Accounts | create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
 | Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
@@ -144,11 +144,11 @@ built from the same panels, with the work that role acts on first:
 | Dashboard | For | Waiting on you | Then |
 | --- | --- | --- | --- |
 | Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, late, orders taken, sales, load, needs attention, recent orders |
-| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge | orders taken, late, quote figures, order intake, late orders and accounts on stop, recent orders |
+| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | orders taken, late, quote figures, order intake, late orders and accounts on stop, recent orders |
 | Estimating | Estimating | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
-| Production | Production / Planning | plan arrears, jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, late, production load, parts below minimum, needs attention |
+| Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
-| Purchasing | Purchasing / Stores | jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | parts below minimum, production load, late, needs attention |
+| Purchasing | Purchasing / Stores | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | parts below minimum, production load, late, needs attention |
 | Accounts | Accounts | invoices to issue and to post, supplier invoices to post | sales this month, to issue, the accounting period, accounts on stop, net sales, top customers |
 
 - **Several roles, several dashboards.** Someone holding more than one role gets a tab for

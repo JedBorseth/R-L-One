@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
+import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
@@ -135,12 +136,14 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));
 
 /**
- * Order entry, with what it buys for the order (a job's board, a bought-in line's PO); requires
+ * Order entry, with what it buys for the order (a job's board, a bought-in line's PO) and the
+ * jobs it sends for a board decision; requires
  * what `SalesOrderLive` and `CallOffRepo` do.
  */
 export const OrderEntryLive = OrderEntry.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(BoardPurchasing.layer, BoughtInPurchasing.layer).pipe(
+    Layer.mergeAll(BoardDecisions.layer, BoughtInPurchasing.layer).pipe(
+      Layer.provideMerge(BoardPurchasing.layer),
       Layer.provideMerge(QueueRepo.layer),
       Layer.provideMerge(PurchasingRepo.layer),
       Layer.provide(StockRepo.layer),

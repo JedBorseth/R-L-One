@@ -24,8 +24,10 @@ import {
   RouteOffIcon,
   SendIcon,
   ShoppingBagIcon,
+  SplitIcon,
   TimerOffIcon,
   TruckIcon,
+  UndoIcon,
 } from "lucide-react";
 import { Panel } from "@/components/app/page";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,6 +89,27 @@ const queues = (today: string, email: string): ReadonlyArray<Queue> => [
     detail: "sheet sizes to re-order",
     icon: LayersIcon,
     link: { to: "/stock/board", search: { reorder: true } },
+  },
+  {
+    key: "boardDecisionsAwaiting",
+    label: "Board decisions",
+    detail: "stock sheets or order: yours to decide",
+    icon: SplitIcon,
+    link: { to: "/board-decisions", search: { view: "decide" } },
+  },
+  {
+    key: "boardDecisionsToProcess",
+    label: "Board decisions to process",
+    detail: "decided: raise the PO or print",
+    icon: ClipboardCheckIcon,
+    link: { to: "/board-decisions", search: { view: "process" } },
+  },
+  {
+    key: "boardDecisionsReturned",
+    label: "Board decisions sent back",
+    detail: "the decider has a question",
+    icon: UndoIcon,
+    link: { to: "/board-decisions", search: { view: "returned" } },
   },
   {
     key: "boughtInToOrder",

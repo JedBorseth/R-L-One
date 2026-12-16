@@ -28,6 +28,9 @@ const decodeCounts = Schema.decodeUnknownEffect(
       specsToApprove: Schema.Int,
       ordersToAcknowledge: Schema.Int,
       jobsNeedingBoard: Schema.Int,
+      boardDecisionsAwaiting: Schema.Int,
+      boardDecisionsToProcess: Schema.Int,
+      boardDecisionsReturned: Schema.Int,
       boughtInToOrder: Schema.Int,
       stockBoardToReorder: Schema.Int,
       latePurchaseOrderLines: Schema.Int,
@@ -143,6 +146,12 @@ export class QueueRepo extends Context.Service<
              WHERE w.status IN ('open', 'in_progress')
                AND ${sql.literal(boardState("CURRENT_DATE"))} = 'to_order')
               AS "jobsNeedingBoard",
+            (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'awaiting_decision')
+              AS "boardDecisionsAwaiting",
+            (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'decided')
+              AS "boardDecisionsToProcess",
+            (SELECT count(*)::int FROM board_decisions d WHERE d.status = 'returned')
+              AS "boardDecisionsReturned",
             (SELECT count(*)::int FROM ${sql.literal(BOUGHT_IN_FROM)}
              WHERE ${sql.literal(BOUGHT_IN_WHERE)})
               AS "boughtInToOrder",

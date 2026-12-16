@@ -1,4 +1,4 @@
-import { type DocketType, innerSleeveOf, JobSheet, NotFound } from "@rl-one/domain";
+import { blanksOnSheet, type DocketType, innerSleeveOf, JobSheet, NotFound } from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -91,6 +91,18 @@ const BoardRow = Schema.Struct({
   chop16ths: Schema.NullOr(Schema.Int),
 });
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
+
+/** A board decision that put the job on stock sheets (decided or processed), the latest. */
+const StockDecisionRow = Schema.Struct({
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  deckle16ths: Schema.Int,
+  chop16ths: Schema.Int,
+  sheets: Schema.Int,
+  numberUp: Schema.NullOr(Schema.Int),
+});
+const decodeStockDecision = Schema.decodeUnknownEffect(Schema.Array(StockDecisionRow));
 
 const OperationFacts = Schema.Struct({
   capabilities: Schema.Array(Schema.String),
@@ -277,6 +289,17 @@ export class JobSheetRepo extends Context.Service<
               `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
         };
         const boards = yield* boardsOf(false);
+        // A board decision to cut the job from stock sheets takes the place of the item's board.
+        const [stockDecision] = yield* sql`
+          SELECT bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
+                 bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
+                 d.sheets, d.number_up AS "numberUp"
+          FROM board_decisions d
+          JOIN parts bp ON bp.id = d.stock_part_id
+          JOIN materials bm ON bm.id = bp.material_id
+          WHERE d.wo_no = ${woNo} AND d.choice = 'stock' AND d.status IN ('decided', 'processed')
+          ORDER BY d.id DESC LIMIT 1
+        `.pipe(Effect.flatMap(decodeStockDecision), Effect.orDie);
         const innerBoards = facts.innerSleeve ? yield* boardsOf(true) : [];
 
         const boardOrders = yield* sql`
@@ -390,28 +413,61 @@ export class JobSheetRepo extends Context.Service<
             }
           : null;
 
+        // On a decided stock sheet: its size, the blanks it takes and the sheets chosen. The
+        // blanks lie across and down it as the layout drawing shows, unless they are turned.
+        const decidedFit = stockDecision
+          ? blanksOnSheet(
+              facts.blankWidth16ths,
+              facts.blankLength16ths,
+              stockDecision.deckle16ths,
+              stockDecision.chop16ths,
+              facts.dieCut,
+            )
+          : null;
+        const decidedFt2 = stockDecision
+          ? (stockDecision.deckle16ths * stockDecision.chop16ths) / 256 / 144
+          : 0;
+
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
           ...fields,
+          ...(decidedFit && !decidedFit.turned && decidedFit.up > 0
+            ? { numberOutDeckle: decidedFit.across, numberOutChop: decidedFit.down }
+            : {}),
           docketType,
           piecesPerBox,
           secondComponent,
-          board: board
+          board: stockDecision
             ? {
-                source: board.source,
-                grade: board.grade,
-                fluteCode: board.fluteCode,
-                partNo: board.partNo,
-                supplierCode: board.supplierCode,
-                supplierName: board.supplierName,
-                sheetDeckle16ths: deckle,
-                sheetChop16ths: chop,
-                numberUp,
-                sheetsRequired,
-                sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
-                totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
+                source: "stock",
+                grade: stockDecision.grade,
+                fluteCode: stockDecision.fluteCode,
+                partNo: stockDecision.partNo,
+                supplierCode: null,
+                supplierName: null,
+                sheetDeckle16ths: stockDecision.deckle16ths,
+                sheetChop16ths: stockDecision.chop16ths,
+                numberUp: Math.max(1, stockDecision.numberUp ?? decidedFit?.up ?? 1),
+                sheetsRequired: stockDecision.sheets,
+                sheetFt2: Math.round(decidedFt2 * 1000) / 1000,
+                totalFt2: Math.round(decidedFt2 * stockDecision.sheets * 10) / 10,
               }
-            : null,
+            : board
+              ? {
+                  source: board.source,
+                  grade: board.grade,
+                  fluteCode: board.fluteCode,
+                  partNo: board.partNo,
+                  supplierCode: board.supplierCode,
+                  supplierName: board.supplierName,
+                  sheetDeckle16ths: deckle,
+                  sheetChop16ths: chop,
+                  numberUp,
+                  sheetsRequired,
+                  sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
+                  totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
+                }
+              : null,
           boardOrders,
           supplierOrders,
           innerSleeve: facts.innerSleeve

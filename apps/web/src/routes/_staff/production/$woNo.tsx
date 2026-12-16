@@ -1,11 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  JobBoardCosting,
-  JobCosts,
-  JobOperation,
-  MaterialIssue,
-  ProductionBooking,
-  WorksOrder,
+import {
+  canSendForBoardDecision,
+  type JobBoardCosting,
+  type JobCosts,
+  type JobOperation,
+  type MaterialIssue,
+  type ProductionBooking,
+  type WorksOrder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
@@ -85,6 +86,10 @@ import {
   Meter,
   WorksOrderStatusBadge,
 } from "@/components/production/status";
+import {
+  JobBoardDecisions,
+  SendForBoardDecisionButton,
+} from "@/components/purchasing/board-decisions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -179,7 +184,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
-  const { can, canCall } = useAccess();
+  const { can, canCall, user } = useAccess();
   const outworkResult = useAtomValue(outworkQuery({ woNo: job.woNo }));
   const outwork = AsyncResult.isSuccess(outworkResult) ? outworkResult.value : [];
   const bought = outwork.find((i) => i.kind === "whole_item");
@@ -210,6 +215,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canEditJob = canCall("updateWorksOrder") && outstanding;
   const canReplanJob = canCall("replanWorksOrder") && canReplan(job) && bought === undefined;
   const canCancelJob = canCall("cancelWorksOrder") && canCancel(job);
+  // A job still needing board can go to whoever decides where it comes from.
+  const canSendForDecision =
+    canSendForBoardDecision(user.permissions) &&
+    outstanding &&
+    job.needsBoard &&
+    job.boardIssuedQty <= 0 &&
+    bought === undefined;
   // A kit job's steps are done by assembling it.
   const canTickSteps =
     canCall("completeOperation") && outstanding && !AsyncResult.isInitial(kitResult) && !isKitJob;
@@ -325,6 +337,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Book production
               </Button>
             )}
+            {canSendForDecision && <SendForBoardDecisionButton woNo={job.woNo} />}
             {canEditJob && (
               <Button variant="outline" onClick={() => setEditOpen(true)}>
                 <PencilIcon />
@@ -440,6 +453,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </div>
       )}
+      {canCall("listBoardDecisions") && <JobBoardDecisions woNo={job.woNo} />}
       {kit !== null && (
         <KitProgressPanel
           kit={kit}
@@ -623,6 +637,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
       <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />
       <CancelJobDialog job={job} open={cancelOpen} onOpenChange={setCancelOpen} />
+
       <EditBookingDialog
         job={job}
         booking={editingBooking}

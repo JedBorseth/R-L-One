@@ -1134,10 +1134,18 @@
         "listJobsWithoutBoard",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders",
-        "materialStockList"
+        "materialStockList",
+        "listBoardDecisions",
+        "sendForBoardDecision",
+        "getBoardDecisionOptions",
+        "decideBoardSourcing",
+        "returnBoardDecision",
+        "processBoardDecision",
+        "cancelBoardDecision"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/board-to-order.tsx"
+        "apps/web/src/routes/_staff/board-to-order.tsx",
+        "apps/web/src/routes/_staff/board-decisions.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
@@ -1147,13 +1155,14 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/quote-history.spec.ts",
         "apps/e2e/tests/quote-customer-copy.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/board-decisions.spec.ts"
       ],
       "gaps": [
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).",
         "A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's."
       ],
-      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
+      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/orderline-departures.md, \"Board sourcing is decided, then processed\")."
     },
     "PCKp046": {
       "area": "stock",

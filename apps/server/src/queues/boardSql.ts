@@ -28,6 +28,15 @@ export const BOARD_ON_ORDER = `coalesce((
 export const BOARD_DUE_ON = `(SELECT min(bol.due_on) ${OPEN_BOARD_LINES})`;
 
 /**
+ * The stock board part a board decision chose for job `w` (decided or processed), else null:
+ * the job is cut from that stock sheet instead of board bought for it.
+ */
+export const DECIDED_STOCK_PART = `(
+    SELECT bdd.stock_part_id FROM board_decisions bdd
+    WHERE bdd.wo_no = w.wo_no AND bdd.choice = 'stock' AND bdd.status IN ('decided', 'processed')
+    ORDER BY bdd.id DESC LIMIT 1)`;
+
+/**
  * The `JobBoardState` of job `w` (joined to its part `p` and spec version `v`), given the
  * lateral `b` with `issued`, `held`, `on_order` and `due_on`, and `today` as an SQL date.
  */
@@ -37,7 +46,8 @@ export const boardState = (today: string) => `
        WHEN b.held > 0 THEN 'received'
        WHEN b.on_order > 0 AND b.due_on < ${today} THEN 'late'
        WHEN b.on_order > 0 THEN 'ordered'
-       WHEN v.stock_board_part_id IS NOT NULL THEN 'from_stock'
+       WHEN v.stock_board_part_id IS NOT NULL OR ${DECIDED_STOCK_PART} IS NOT NULL
+         THEN 'from_stock'
        ELSE 'to_order' END`;
 
 /** The lateral `b` that `boardState` reads, for job `w`. */

@@ -1258,6 +1258,8 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   if (!board || board.sheetDeckle16ths <= 0 || board.sheetChop16ths <= 0) return null;
   const across = Math.max(1, sheet.numberOutDeckle);
   const down = Math.max(1, sheet.numberOutChop);
+  // Blanks turned on a stock sheet (a board decision's) are not laid out across and down.
+  if (board.numberUp !== across * down) return null;
   const deckle = board.sheetDeckle16ths;
   const chop = board.sheetChop16ths;
   const bw = sheet.blankWidth16ths > 0 ? sheet.blankWidth16ths : deckle / across;

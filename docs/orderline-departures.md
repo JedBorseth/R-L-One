@@ -2298,6 +2298,39 @@ millimetres; RL Packaging buys and stocks board in inches (business feedback, 20
 Internal names (`deckle16ths`, `numberOutChop`, the database columns) keep OrderlineBOX's
 words so the import and the contract stay as they are.
 
+## Board sourcing is decided, then processed
+
+**OrderlineBOX** settles a job's board where the order is keyed: "Use Stock Board" on order
+entry, or the spec's supplier, then the buyer raises board POs from Board Shortages (`PCKe009`).
+Production can substitute stock board later (`NewMaterial`). Nothing records who chose the
+board, or why.
+
+**RL One** adds a hand-off between them. The office sends a job for a board decision from the
+job's page, or ticks "Send for a board decision" on the order line. Whoever holds
+`purchasing.decide` (the Purchasing / Stores role by default; no person is named anywhere)
+works the Board decisions queue and chooses:
+
+- stock sheets: a stock sheet of the job's grade with free stock, and the sheets to use;
+- or an order: a supplier of the grade, the sheets, price and due date, prefilled from Board to
+  order's proposal;
+
+with a note, or sends it back to the office with a question. The office then processes it:
+an order raises the board PO for the job through the same path as Board to order (refused
+if the job's board is covered by then, so it is never ordered twice), and a stock decision
+opens the job sheet, which prints the stock sheet, its size, number up and sheets. Each step
+is kept with who and when on the job's page. A job on a stock decision leaves Board to order
+and shows as from stock. Cancelling or completing the job cancels its open decision.
+
+Not done: the stock sheets are not reserved or issued to the job by the decision (reserving
+board waits on go-live questionnaire U3/U4), and the order takes the item's grade and sheet
+size: changing either means changing the item. Who processes a stock decision is
+`purchasing.edit`, as for a board order.
+
+Why: RL Packaging's office asked that one person decide whether a job runs from stock sheets or
+from board ordered for it, and from where, then hand it back to the office to raise the PO or
+print the docket. Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
+(packages/domain/src/BoardDecision.ts).
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
