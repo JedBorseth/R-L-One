@@ -1112,7 +1112,7 @@
       "gaps": [
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
       ],
-      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
+      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A spec with a second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size."
     },
     "PCKp046": {
       "area": "stock",
@@ -1295,8 +1295,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job sheet prints from the browser; no PDF is stored with the job.",
-        "A second component's blank (`dimwidth2`/`nodecal2`) is printed on the job sheet with its own sheets, but Board to order and the stock screen's board demand count only the first component's blanks: the second component's sheet size would need its own board proposal and cover."
+        "The job sheet prints from the browser; no PDF is stored with the job."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1310,9 +1309,10 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/machine-limits.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/board-to-order.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page. A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) prints on the job sheet as a Component 2 band: its blank, number out, sheet, pieces to make and sheets."
+      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page. A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) prints on the job sheet as a Component 2 band: its blank, number out, sheet, pieces to make and sheets. The job's board (sheets needed, the Production Plan's sheets) counts both components' sheets; Board to order proposes the second component's sheet as its own line with its own cover (board of that sheet size), and the stock screen counts it as demand on the board part of the stock sheet's grade and that size (PCKe009)."
     },
     "PCKt037": {
       "area": "production",

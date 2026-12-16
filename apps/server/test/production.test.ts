@@ -5,6 +5,8 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
+import { JOB_BOARD_JSON } from "../src/production/jobBoardSql.ts";
+import { WORKS_ORDER_JOINS } from "../src/production/rows.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { partFigures } from "../src/stock/figures.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
@@ -744,6 +746,68 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       const wo = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(wo.boardRequiredQty).toBe(1000);
       expect((yield* demand)[0]!.required).toBe(1000);
+    }),
+  );
+
+  it.effect("counts a second component's sheets on the job's board and its board demand", () =>
+    Effect.gen(function* () {
+      const { client, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      const board = yield* fixtures.boardPart(zz("ECT"), 768, 1280);
+      // The second component's 12 1/2" x 18 3/4" blank, 3 x 2 out: a 37 1/2" sheet square.
+      const [sheet2] = yield* sql<{ id: number }>`
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board)
+        VALUES (${zz("C2")}, 'board', ${board.materialId}, 600, 600, true) RETURNING id
+      `;
+      // Another grade's sheet of the same size is not the second component's.
+      const other = yield* fixtures.boardPart(zz("OT"), 600, 600);
+      yield* sql`INSERT INTO flutes (code) VALUES ('ZZF') ON CONFLICT (code) DO NOTHING`;
+      const [style] = yield* sql<{ id: number }>`
+        INSERT INTO styles (style_no, flute_code, description)
+        VALUES (${zz("TC")}, 'ZZF', 'ZZ tray and lid') RETURNING id
+      `;
+      yield* sql`
+        INSERT INTO style_components (style_id, component_no, description, quantity)
+        VALUES (${style!.id}, 1, 'Tray', 1), (${style!.id}, 2, 'Lid insert', 2)
+      `;
+      yield* sql`
+        UPDATE spec_versions v SET style_id = ${style!.id}, stock_board_part_id = ${board.partId},
+               number_out_deckle = 2, number_out_chop = 1,
+               blank2_width_16ths = 200, blank2_length_16ths = 300,
+               number_out_deckle2 = 3, number_out_chop2 = 2
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const demand = (partId: number) =>
+        sql<{ required: number }>`
+          SELECT r.required::float8 AS required FROM parts p ${partFigures(sql)}
+          WHERE p.id = ${partId}
+        `.pipe(Effect.map((rows) => rows[0]!.required));
+
+      // 1,000 boxes: 500 sheets of the tray, 2 up; 2,000 lid inserts 6 up are 334 sheets.
+      const docket = yield* client.getJobSheet({ woNo: job.woNo });
+      expect([docket.board?.sheetsRequired, docket.secondComponent?.sheetsRequired]).toEqual([
+        500, 334,
+      ]);
+      expect((yield* client.getWorksOrder({ woNo: job.woNo })).boardRequiredQty).toBe(834);
+      const [planned] = yield* sql<{ sheets: number }>`
+        SELECT (${sql.literal(JOB_BOARD_JSON)} ->> 'sheetsRequired')::int AS sheets
+        FROM works_orders w ${sql.literal(WORKS_ORDER_JOINS)} WHERE w.wo_no = ${job.woNo}
+      `;
+      expect(planned!.sheets).toBe(834);
+      expect(yield* demand(board.partId)).toBe(500);
+      expect(yield* demand(sheet2!.id)).toBe(334);
+      expect(yield* demand(other.partId)).toBe(0);
+
+      // Sheets of the second component's size issued to the job come off its demand only.
+      const [pallet] = yield* sql<{ id: number }>`
+        INSERT INTO pallets (part_id, quantity) VALUES (${sheet2!.id}, 0) RETURNING id
+      `;
+      yield* sql`
+        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
+        VALUES (${job.woNo}, ${pallet!.id}, ${sheet2!.id}, 100)
+      `;
+      expect(yield* demand(board.partId)).toBe(500);
+      expect(yield* demand(sheet2!.id)).toBe(234);
     }),
   );
 

@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { newStyle } from "./print-helpers.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -23,7 +24,11 @@ async function newSupplier(request: APIRequestContext, label: string) {
  * job for 700 off a spec on mill A's grade: an 18 5/16" x 46" blank two out across the deckle
  * with 1" trim, so 350 sheets of 37 5/8" x 46" (4,206.7 ft²).
  */
-async function jobNeedingBoard(request: APIRequestContext) {
+async function jobNeedingBoard(
+  request: APIRequestContext,
+  /** More of the spec's design, e.g. a second component's blank. */
+  design: Record<string, unknown> = {},
+) {
   const millA = await newSupplier(request, "A");
   const millB = await newSupplier(request, "B");
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
@@ -56,6 +61,7 @@ async function jobNeedingBoard(request: APIRequestContext) {
     numberOutDeckle: 2,
     trimDeckle16ths: 16,
     supplierMaterialId: priceA.id,
+    ...design,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -72,11 +78,17 @@ async function jobNeedingBoard(request: APIRequestContext) {
   return { woNo, millA, millB };
 }
 
-const card = (page: Page, woNo: number) =>
+/** A job's proposal card; `component` 2 is its spec's second component's sheet. */
+const card = (page: Page, woNo: number, component: 1 | 2 = 1) =>
   page
     .getByRole("list", { name: "Board to order" })
     .getByRole("listitem")
-    .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+    .filter({
+      has: page.getByRole("checkbox", {
+        name: `Order board for job ${woNo}${component === 2 ? " component 2" : ""}`,
+        exact: true,
+      }),
+    });
 
 test("proposes a job's board with hints and raises the PO the buyer confirms", async ({
   page,
@@ -129,6 +141,50 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
   await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
+});
+
+test("proposes a second component's sheet as its own line and orders it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // A box and two inserts: the insert's 12 1/2" x 18 3/4" blank, 3 x 2 out, so 700 boxes take
+  // 234 sheets of 37 1/2" square besides the box's 350.
+  const style = await newStyle(request, [
+    { description: "Box", quantity: 1 },
+    { description: "Insert", quantity: 2 },
+  ]);
+  const { woNo, millA } = await jobNeedingBoard(request, {
+    styleId: style.id,
+    blank2Width16ths: 200,
+    blank2Length16ths: 300,
+    numberOutDeckle2: 3,
+    numberOutChop2: 2,
+  });
+  const name = `job ${woNo} component 2`;
+
+  await page.goto("/board-to-order");
+  const box = card(page, woNo);
+  const insert = card(page, woNo, 2);
+  await expect(insert).toBeVisible({ timeout: 30_000 });
+  await expect(box).toContainText("Needs 350 sheets");
+  await expect(insert).toContainText("Component 2");
+  await expect(insert).toContainText("Needs 234 sheets");
+  await expect(insert).toContainText(/37 1\/2" × 37 1\/2" \(6 up/);
+  await expect(insert.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("234");
+  await expect(insert.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
+    millA.name,
+  );
+
+  // Raising the second component's line leaves the box's own sheet to order.
+  await insert.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
+  await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(card(page, woNo, 2)).toHaveCount(0);
+  await expect(card(page, woNo)).toContainText("Needs 350 sheets");
 });
 
 test("keeps a supplier's board minimum and shipping tolerance", async ({ page, request }) => {

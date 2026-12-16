@@ -410,8 +410,15 @@ with the pieces per box and the pieces to make, draws one piece, and its sheets 
 job's board, Board to order and the stock screen's board demand all count that many blanks for
 every box. A spec of a style with more components keeps the second component's blank and number
 out and manual scores for components 2 and 3 (OrderlineBOX `dimwidth2`, `nodecal2`,
-`PCKt001ds`) on the spec page; the docket and the board counts are the first component's
-only.
+`PCKt001ds`) on the spec page. The docket prints the second component as its own band, on a
+sheet of its blank times its number out (no trim), and the board counts add its sheets (the
+style's second-component quantity a box, over its own number up): the job's sheets needed and
+the Production Plan's count both components. Board to order proposes the second component's
+sheet as a line of its own, on the spec's grade and supplier, and only board of that sheet size
+(on order, held or issued for the job) covers it; the first component's line is covered by the
+job's other board, and when both sheets are one size the first takes what it needs and the
+second the rest. On a stock-sheet spec, the stock screen counts the second component as demand
+on the board part of the stock sheet's grade and the second component's sheet size.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
@@ -847,7 +854,9 @@ works out cheaper once its number up and waste are counted (free stock at its pa
 and it shows the supplier's shipping tolerance (default ±10%), which also goes in the PO notes.
 The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
 one board PO per supplier, each line for its job, adding the board part of that grade and size
-when there is none. Board POs raised by hand also take the supplier's band price by default.
+when there is none. A spec with a second component's blank has a second line for that
+component's sheet (marked "Component 2"), raised the same way and with the order alike.
+Board POs raised by hand also take the supplier's band price by default.
 A job's board required date (`works_orders.board_required_on`, set at order entry) is the
 date Board to order asks for, ahead of the first planned operation and the due date.
 
@@ -1759,7 +1768,9 @@ printed (`orderslocked`).
   board PO lines, on pallets held for it, and issued to it net of returns. A job with none is
   proposed in full; a job with some is proposed for the rest only once it is short by more
   than its board supplier's shipping tolerance (default 10%). Sheets are counted whatever their
-  size, so board ordered at another sheet size is taken at face value.
+  size, so board ordered at another sheet size is taken at face value; only a spec with a
+  second component splits them, board of the second component's sheet size covering that
+  component's line and the rest the first's.
 - **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
   Board to order lists it apart, linking to the spec, so the page never reads as if every job
   had its board.
