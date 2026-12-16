@@ -378,9 +378,17 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         taxValue: 45,
         customerPo: "ZZ-PO-7",
       });
+      expect(after.lines[0]?.spaceBefore).toBe(false);
       // Leaving a field out keeps it.
       const kept = yield* client.updatePendingInvoice({ invoiceNo, lines: [] });
       expect(kept).toMatchObject({ customerPo: "ZZ-PO-7", total: 945 });
+      // A gap above a line is layout only: price, tax and totals stay as they were.
+      const spaced = yield* client.updatePendingInvoice({
+        invoiceNo,
+        lines: [{ invoiceLineId: line.id, spaceBefore: true }],
+      });
+      expect(spaced).toMatchObject({ goodsTotal: 900, taxTotal: 45, total: 945 });
+      expect(spaced.lines[0]).toMatchObject({ spaceBefore: true, price: 2.25, taxValue: 45 });
 
       const unknown = yield* client
         .updatePendingInvoice({

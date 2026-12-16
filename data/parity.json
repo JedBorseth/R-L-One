@@ -1802,9 +1802,10 @@
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/invoice-print.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
-      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/orderline-departures.md, \"Invoices need a tax code\")."
+      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/orderline-departures.md, \"Invoices need a tax code\"). The printed invoice leaves a blank gap above a line marked `spaceBefore`: a new invoice marks its first charge after goods, and staff move, add or remove gaps with Edit while it is pending (updatePendingInvoice; docs/orderline-departures.md, \"Gaps between invoice lines\")."
     },
     "PCKt007": {
       "area": "finance",

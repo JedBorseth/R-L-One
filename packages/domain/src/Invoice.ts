@@ -75,6 +75,11 @@ export const InvoiceLine = Schema.Struct({
   taxValue: Schema.NullOr(Schema.Number),
   costPrice: Schema.NullOr(Schema.Number),
   isCharge: Schema.Boolean,
+  /**
+   * A blank gap printed above the line, to set it apart (a new invoice puts one before its
+   * first charge when goods come first). Layout only: values and the export ignore it.
+   */
+  spaceBefore: Schema.Boolean,
   /** Percentage added to the priced value (SOPe002 'Plussage'). */
   plussagePct: Schema.Number,
   /** Percentage taken off the priced value (SOPe002 'Discount'). */
@@ -326,12 +331,15 @@ export const PendingInvoiceLineChange = Schema.Struct({
   /** The line's tax code; its rate is read from the code. */
   taxCode: Schema.optionalKey(Code),
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  /** A blank gap printed above the line; layout only. */
+  spaceBefore: Schema.optionalKey(Schema.Boolean),
 });
 export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
- * on the header, and each line's price, tax code and PO. The totals are worked out again.
+ * on the header, and each line's price, tax code, PO and the gap printed above it. The totals
+ * are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
 export const UpdatePendingInvoicePayload = Schema.Struct({

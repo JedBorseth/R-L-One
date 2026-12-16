@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -36,7 +37,8 @@ import {
 
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
- * customer's PO and notes, and each line's price, tax code and PO. An issued invoice is
+ * customer's PO and notes, each line's price, tax code and PO, and the blank gap printed above
+ * a line (layout only, it changes no value). An issued invoice is
  * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
 export const canEditInvoice = (invoice: InvoiceDetail) =>
@@ -46,6 +48,7 @@ interface LineDraft {
   price: string;
   taxCode: string;
   customerPo: string;
+  spaceBefore: boolean;
 }
 
 const NO_TAX = "__none__";
@@ -96,6 +99,7 @@ function EditInvoiceForm({
           price: l.price === null ? "" : String(l.price),
           taxCode: l.taxCode ?? NO_TAX,
           customerPo: l.customerPo,
+          spaceBefore: l.spaceBefore,
         },
       ]),
     ),
@@ -155,6 +159,7 @@ function EditInvoiceForm({
         ...(draft.customerPo.trim() !== line.customerPo
           ? { customerPo: draft.customerPo.trim() }
           : {}),
+        ...(draft.spaceBefore !== line.spaceBefore ? { spaceBefore: draft.spaceBefore } : {}),
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
@@ -224,7 +229,7 @@ function EditInvoiceForm({
             </tr>
           </thead>
           <tbody>
-            {invoice.lines.map((line) => {
+            {invoice.lines.map((line, index) => {
               const draft = lines[line.id]!;
               const value = lineValue(line, draft);
               return (
@@ -242,6 +247,24 @@ function EditInvoiceForm({
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
+                    {/* Nothing prints above the first line, so it has no gap to set. */}
+                    {index > 0 && (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <Checkbox
+                          id={`invoice-gap-${line.id}`}
+                          checked={draft.spaceBefore}
+                          onCheckedChange={(checked) =>
+                            setLine(line.id, { spaceBefore: checked === true })
+                          }
+                        />
+                        <Label
+                          htmlFor={`invoice-gap-${line.id}`}
+                          className="text-muted-foreground text-xs font-normal"
+                        >
+                          Gap above line {line.lineNo}
+                        </Label>
+                      </div>
+                    )}
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(line.quantity)}

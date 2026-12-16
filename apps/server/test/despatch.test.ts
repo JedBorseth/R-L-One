@@ -248,6 +248,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         ["Tooling", 1, 250, 32.5, true],
         ["Carriage", 1, 40, 5.2, true],
       ]);
+      // The charges print apart from the goods: a gap above the first one only.
+      expect(invoice.lines.map((l) => l.spaceBefore)).toEqual([false, false, true, false]);
       expect(invoice.lines[0]!.taxCode).toBe(taxCode);
       expect(invoice.goodsTotal).toBe(2290);
       expect(invoice.taxTotal).toBe(297.7);

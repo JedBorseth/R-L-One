@@ -239,7 +239,7 @@ README: what the area is for, its screens and its words.
 - [Close an accounting period (period end)](despatch-finance/close-a-period.md): Close the current period so invoices issued from now on go into the next one.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
-- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, and each line's price, tax code and PO before it is issued.
+- [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Despatch staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.

@@ -62,6 +62,11 @@ export interface InvoiceLineInput {
   readonly taxRatePct: number;
   readonly costPrice: number;
   readonly isCharge: boolean;
+  /**
+   * A blank gap printed above the line. Omitted: a charge gets one when it is the invoice's
+   * first charge and goods come before it, so the charges stand apart from the goods.
+   */
+  readonly spaceBefore?: boolean;
   readonly plussagePct?: number;
   readonly discountPct?: number;
   readonly priceCredit?: boolean;
@@ -182,7 +187,7 @@ const DETAIL_LISTS = `
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
-            l.price_credit AS "priceCredit",
+            l.price_credit AS "priceCredit", l.space_before AS "spaceBefore",
             coalesce((SELECT json_agg(json_build_object('palletId', ilp.pallet_id,
                                                         'quantity', ilp.quantity::float8)
                                       ORDER BY ilp.id)
@@ -303,7 +308,7 @@ export class InvoiceStore extends Context.Service<
                                      description, quantity, price, price_unit_code, goods_value,
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
-                                     customer_po)
+                                     customer_po, space_before)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -313,7 +318,15 @@ export class InvoiceStore extends Context.Service<
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
                  ${input.costPrice}, ${input.isCharge}, ${plussage}, ${discount},
                  ${input.priceCredit ?? false}, ${input.salesOrderNo ?? null},
-                 ${input.customerPo ?? ""}
+                 ${input.customerPo ?? ""},
+                 coalesce(${input.spaceBefore ?? null}::boolean,
+                          ${input.isCharge}
+                          AND EXISTS (SELECT 1 FROM invoice_lines g
+                                      WHERE g.invoice_id = ${input.invoiceId}
+                                        AND NOT g.is_charge AND g.line_no < ${input.lineNo})
+                          AND NOT EXISTS (SELECT 1 FROM invoice_lines c
+                                          WHERE c.invoice_id = ${input.invoiceId}
+                                            AND c.is_charge AND c.line_no < ${input.lineNo}))
           FROM (
             SELECT coalesce(
                      ${input.goodsValue ?? null}::numeric,

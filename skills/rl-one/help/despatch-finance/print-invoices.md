@@ -28,6 +28,8 @@ Needs `invoicing.view`.
 - Printing doesn't issue: a printed invoice stays To issue until accounts
   [issue it](issue-and-post-invoices.md).
 - Each tax prints on its own line (GST and PST apart).
+- A blank gap sets the charges apart from the goods. Move or remove gaps before the invoice is
+  issued: [correct a pending invoice](correct-a-pending-invoice.md).
 - Each line shows its own order and PO when the invoice covers more than one.
 - "Too many to print at once": narrow the range.
 
