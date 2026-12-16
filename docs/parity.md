@@ -53,14 +53,14 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 46 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 47 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 5 |  |
 | `PCKe023` | Samples List | `phase-1` | `done` | 4 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
-| `PCKp004` | Quotations | `phase-1` | `e2e` | 21 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
+| `PCKp004` | Quotations | `phase-1` | `e2e` | 22 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 2 | Batch-printed quotations cannot be emailed from RL One. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 6 |  |
 | `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/orderline-departures.md, "Bulk price changes and recosts". |

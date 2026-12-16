@@ -50,3 +50,5 @@ export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");
 export const decideQuoteAtom = RlOneClient.mutation("decideQuote");
 export const setQuoteStatusAtom = RlOneClient.mutation("setQuoteStatus");
 export const convertQuoteAtom = RlOneClient.mutation("convertQuote");
+/** Marks a quote converted by AI as checked. */
+export const markQuoteAiReviewedAtom = RlOneClient.mutation("markQuoteAiReviewed");

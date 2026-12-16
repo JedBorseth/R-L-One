@@ -767,7 +767,8 @@
         "uploadAttachment",
         "getAttachment",
         "updateAttachment",
-        "deleteAttachment"
+        "deleteAttachment",
+        "markSpecAiReviewed"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -792,7 +793,8 @@
         "apps/e2e/tests/styles-costing.spec.ts",
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
-        "apps/e2e/tests/record-files.spec.ts"
+        "apps/e2e/tests/record-files.spec.ts",
+        "apps/e2e/tests/ai-conversions.spec.ts"
       ]
     },
     "PCKe006": {
@@ -2213,7 +2215,8 @@
         "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
-        "suggestItemPrefix"
+        "suggestItemPrefix",
+        "markQuoteAiReviewed"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -2232,7 +2235,8 @@
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/ai-conversions.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."

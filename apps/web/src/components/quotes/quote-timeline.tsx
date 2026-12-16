@@ -7,6 +7,7 @@ import {
   PencilIcon,
   RotateCcwIcon,
   SendIcon,
+  SparklesIcon,
   ThumbsDownIcon,
   TrophyIcon,
   Undo2Icon,
@@ -43,6 +44,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   converted: { label: "Converted to an item", icon: FileCheck2Icon, tone: "success" },
   duplicated: { label: "Copied", icon: CopyIcon, tone: "neutral" },
   requoted: { label: "Requoted", icon: CopyIcon, tone: "info" },
+  ai_reviewed: { label: "AI conversion checked", icon: SparklesIcon, tone: "success" },
 };
 
 const toneDot: Record<Tone, string> = {

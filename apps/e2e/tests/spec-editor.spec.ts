@@ -234,7 +234,8 @@ test("an item made on the customer's page cannot be approved without prices", as
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("An item is approved at its prices. Set them first.");
+  await expect(dialog).toContainText("It can't be approved until these are done");
+  await expect(dialog).toContainText("No price breaks yet. An item is approved at its prices.");
   await expect(dialog.getByRole("button", { name: "Approve anyway" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 

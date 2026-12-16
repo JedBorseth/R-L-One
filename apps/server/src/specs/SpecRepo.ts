@@ -1,4 +1,5 @@
 import {
+  type AiConversionInput,
   type CurrentUser,
   InvalidState,
   type IsoDate,
@@ -40,6 +41,15 @@ import type * as Statement from "effect/sql/Statement";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
+import {
+  AI_COPY_COLUMNS,
+  AiRowFields,
+  aiConversionOf,
+  aiInsertColumns,
+  aiSelect,
+  aiUnreviewedSql,
+  withoutAiColumns,
+} from "../shared/AiConversions.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -230,11 +240,16 @@ const VersionRef = Schema.Struct({
   versionNo: Schema.Int,
   status: Schema.String,
   ordered: Schema.Boolean,
+  /** Converted by AI and not checked yet. */
+  aiUnreviewed: Schema.Boolean,
 });
 
-const VersionRow = Schema.Struct(
-  (({ qtyBreaks, route, charges, versions, ...fields }) => fields)(SpecDetail.fields),
-);
+const VersionRow = Schema.Struct({
+  ...(({ qtyBreaks, route, charges, versions, aiConversion, ...fields }) => fields)(
+    SpecDetail.fields,
+  ),
+  ...AiRowFields,
+});
 
 const ArchiveRow = Schema.Struct({
   ...SpecArchiveCandidate.fields,
@@ -320,6 +335,8 @@ export class SpecRepo extends Context.Service<
         readonly route?: ReadonlyArray<SpecRouteOpInput>;
         /** The number of the quote the item comes from, which it takes. */
         readonly quoted?: QuotedItem;
+        /** The item was read from an old file by AI. */
+        readonly aiConversion?: AiConversionInput;
       },
     ) => Effect.Effect<
       SpecDetail,
@@ -357,6 +374,10 @@ export class SpecRepo extends Context.Service<
       specNo: string,
       potentialValue: number | null,
     ) => Effect.Effect<SpecDetail, NotFound>;
+    /** Marks an item converted by AI as checked; recorded in its history. */
+    readonly markAiReviewed: (
+      specNo: string,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
     readonly setStatus: (
       ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
@@ -432,7 +453,8 @@ export class SpecRepo extends Context.Service<
           SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
                  s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
                  v.version_no AS "versionNo", v.status,
-                 EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id) AS ordered
+                 EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id) AS ordered,
+                 ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed"
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
@@ -496,7 +518,8 @@ export class SpecRepo extends Context.Service<
                    c.name AS "customerName", s.archived, v.status,
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
-                   s.spec_no AS "orderlineSpecNo", ${designSelect},
+                   s.spec_no AS "orderlineSpecNo", ${sql.literal(aiSelect("s"))},
+                   ${designSelect},
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
                    da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
@@ -524,7 +547,14 @@ export class SpecRepo extends Context.Service<
             decodeJsonCharges(row.charges),
             decodeJsonVersions(row.versions),
           ]);
-          return new SpecDetail({ ...version!, qtyBreaks, route, charges, versions });
+          return new SpecDetail({
+            ...withoutAiColumns(version!),
+            aiConversion: aiConversionOf(version!),
+            qtyBreaks,
+            route,
+            charges,
+            versions,
+          });
         });
 
       const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
@@ -572,6 +602,7 @@ export class SpecRepo extends Context.Service<
                v.blank_width_16ths AS "blankWidth16ths",
                v.blank_length_16ths AS "blankLength16ths", ${specStock} AS stock,
                s.archived, s.potential_value::float8 AS "potentialValue",
+               ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed",
                s.created_at AS "createdAt"
       `;
       const summaryJoins = sql`
@@ -628,6 +659,7 @@ export class SpecRepo extends Context.Service<
             : sql`s.customer_code = ${query.customerCode}`,
           query.statuses?.length ? sql`v.status IN ${sql.in(query.statuses)}` : sql`true`,
           query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
+          query.aiUnreviewed ? sql.literal(aiUnreviewedSql("s")) : sql`true`,
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
@@ -960,6 +992,7 @@ export class SpecRepo extends Context.Service<
           readonly customerCode: string;
           readonly route?: ReadonlyArray<SpecRouteOpInput>;
           readonly quoted?: QuotedItem;
+          readonly aiConversion?: AiConversionInput;
         },
       ) {
         const versionId = yield* transaction(
@@ -968,6 +1001,12 @@ export class SpecRepo extends Context.Service<
             yield* checkDesign(input.customerCode, input);
             const createdBy = yield* actorId;
             const { specId, versionNo } = yield* placeItem(input.customerCode, input.quoted);
+            if (input.aiConversion !== undefined) {
+              yield* sql`
+                UPDATE specs SET ${sql.update(aiInsertColumns(input.aiConversion))}
+                WHERE id = ${specId}
+              `.pipe(Effect.orDie);
+            }
             const [version] = yield* decodeIds(sql`
               INSERT INTO spec_versions ${sql.insert({
                 spec_id: specId,
@@ -1067,6 +1106,12 @@ export class SpecRepo extends Context.Service<
               VALUES (${specNo}, ${customerCode}, ${createdBy})
               RETURNING id
             `);
+            // A copy of an item nobody has checked carries the same unchecked AI data.
+            yield* sql`
+              UPDATE specs t SET (${sql.literal(AI_COPY_COLUMNS)}) =
+                (SELECT ${sql.literal(AI_COPY_COLUMNS)} FROM specs f WHERE f.id = ${source.specId})
+              WHERE t.id = ${spec!.id} AND ${source.aiUnreviewed}
+            `.pipe(Effect.orDie);
             const [version] = yield* decodeIds(sql`
               INSERT INTO spec_versions (spec_id, version_no, status, created_by,
                                          ${designColumnList})
@@ -1297,6 +1342,13 @@ export class SpecRepo extends Context.Service<
                 entity: "Spec",
                 key,
                 message: `Version ${found.versionNo} has been ordered and cannot be reopened; raise a new version`,
+              });
+            }
+            if ((input.status === "approved" || input.status === "live") && found.aiUnreviewed) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: `The item was converted by AI and nobody has checked it; check it against its file and mark it checked before it is ${input.status}`,
               });
             }
             if (input.status === "approved" || input.status === "live") {
@@ -1673,6 +1725,44 @@ export class SpecRepo extends Context.Service<
         return yield* getSample(input.id);
       });
 
+      const markAiReviewed = Effect.fn("SpecRepo.markAiReviewed")(function* (specNo: string) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const [row] = yield* sql<{
+              id: number;
+              sourceFile: string | null;
+              reviewed: boolean;
+            }>`
+              SELECT id, ai_source_file AS "sourceFile", ai_reviewed_at IS NOT NULL AS reviewed
+              FROM specs WHERE item_no = ${specNo} FOR UPDATE
+            `.pipe(Effect.orDie);
+            if (!row) return yield* new NotFound({ entity: "Spec", key: specNo });
+            if (row.sourceFile === null) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: specNo,
+                message: "The item was not converted by AI; there is nothing to check",
+              });
+            }
+            if (row.reviewed) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: specNo,
+                message: "The item's AI conversion is already checked",
+              });
+            }
+            yield* sql`
+              UPDATE specs SET ai_reviewed_at = now(), ai_reviewed_by = ${yield* actorId}
+              WHERE id = ${row.id}
+            `.pipe(Effect.orDie);
+            yield* recordEvent(row.id, "ai_reviewed", {
+              note: `Checked against ${row.sourceFile}`,
+            });
+          }),
+        );
+        return yield* get({ specNo });
+      });
+
       const setPotentialValue = Effect.fn("SpecRepo.setPotentialValue")(function* (
         specNo: string,
         potentialValue: number | null,
@@ -1716,6 +1806,7 @@ export class SpecRepo extends Context.Service<
         list,
         page,
         setPotentialValue,
+        markAiReviewed,
         searchBySize,
         get,
         findEditable,

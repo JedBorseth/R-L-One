@@ -6,12 +6,13 @@ import { cn } from "@/lib/utils";
 /**
  * What a spec still lacks before it is approved. OrderlineBOX approves a spec as a price
  * decision only (docs/functional/01-sales-estimating.md 2.9), and the server refuses
- * approval only without a price at every break. Board, route and pallet quantity are
+ * approval only without a price at every break, or while an item AI read from a file is not
+ * checked yet. Board, route and pallet quantity are
  * warnings: a spec without them approves, but its jobs cannot be bought for, planned or
  * palletised. A bought-in spec has no board or route of ours.
  */
 export interface Readiness {
-  readonly key: "price" | "board" | "route" | "pallet";
+  readonly key: "ai" | "price" | "board" | "route" | "pallet";
   readonly label: string;
   readonly ok: boolean;
   /** True when the server refuses approval without it. */
@@ -26,18 +27,27 @@ export const specReadiness = (
   // Without `prices.view` the server blanks the prices: only the breaks themselves show.
   const priced =
     spec.qtyBreaks.length > 0 && (!seesPrices || spec.qtyBreaks.every((b) => b.priceEach !== null));
-  const checks: Array<Readiness> = [
-    {
-      key: "price",
-      label: "A price at every quantity break",
-      ok: priced,
+  const checks: Array<Readiness> = [];
+  // An item AI read from a file is approved once someone has checked it against the file.
+  if (spec.aiConversion !== null) {
+    checks.push({
+      key: "ai",
+      label: "Checked after AI conversion",
+      ok: spec.aiConversion.reviewedAt !== null,
       blocks: true,
-      why:
-        spec.qtyBreaks.length === 0
-          ? "No price breaks yet. An item is approved at its prices."
-          : "A break has no price. An item is approved at its prices.",
-    },
-  ];
+      why: "AI read this item from a file. Check it against the file and mark it checked.",
+    });
+  }
+  checks.push({
+    key: "price",
+    label: "A price at every quantity break",
+    ok: priced,
+    blocks: true,
+    why:
+      spec.qtyBreaks.length === 0
+        ? "No price breaks yet. An item is approved at its prices."
+        : "A break has no price. An item is approved at its prices.",
+  });
   if (!spec.boughtIn) {
     checks.push(
       {

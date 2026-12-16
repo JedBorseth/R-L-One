@@ -1,7 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
 import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
@@ -11,6 +12,8 @@ import {
   ShoppingCartIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import {
@@ -60,7 +63,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
-import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
+import {
+  markSpecAiReviewedMutation,
+  specOrderLinesQuery,
+  specQuery,
+  specSummaryQuery,
+  specsKey,
+} from "@/rpc/specs";
 
 interface SpecSearch {
   /** A version other than the latest. */
@@ -226,6 +235,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         }
       />
 
+      <SpecAiConversion spec={spec} />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <Panel title="Design">
@@ -333,6 +344,24 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         </div>
       </div>
     </Page>
+  );
+}
+
+/** Where an item converted by AI came from, and marking it checked. */
+function SpecAiConversion({ spec }: { readonly spec: SpecDetail }) {
+  const { canCall } = useAccess();
+  const mark = useAtomSet(markSpecAiReviewedMutation, { mode: "promiseExit" });
+  return (
+    <AiConversionNotice
+      conversion={spec.aiConversion}
+      what="item"
+      canCheck={canCall("markSpecAiReviewed")}
+      onCheck={async () => {
+        const exit = await mark({ payload: { specNo: spec.specNo }, reactivityKeys: [specsKey] });
+        if (Exit.isSuccess(exit)) toast.success(`Item ${spec.specNo} is checked`);
+        return exit;
+      }}
+    />
   );
 }
 

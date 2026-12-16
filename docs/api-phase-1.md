@@ -143,6 +143,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
+| `markSpecAiReviewed` | Mark an item converted by AI as checked against its file; until then no version is approved (docs/orderline-departures.md, "AI-converted items and quotes"). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
@@ -589,6 +590,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes and lost quotes by reason. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
+| `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
 | `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |

@@ -161,6 +161,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setSpecComponents: "estimating.edit",
   setSpecCharges: "estimating.edit",
   setSpecStatus: "estimating.edit",
+  // Checking an AI conversion is correcting the item against its file: whoever edits items.
+  markSpecAiReviewed: "estimating.edit",
   // A spec's potential value is a selling estimate: setting it needs `prices.edit` (seeing
   // it, `prices.view`, which the handlers enforce by blanking it).
   setSpecPotentialValue: "prices.edit",
@@ -585,6 +587,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   sendQuote: "estimating.edit",
   requoteQuote: "estimating.edit",
   submitQuote: "estimating.edit",
+  markQuoteAiReviewed: "estimating.edit",
   withdrawQuote: "estimating.edit",
   decideQuote: "quotes.approve",
   previewQuoteConversion: "estimating.edit",

@@ -11,6 +11,7 @@ import {
   TrophyIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
   DataTable,
@@ -53,6 +54,7 @@ const tabLabel: Record<QuoteTab, string> = {
   all: "All",
   mine: "Mine",
   approval: "Needs my approval",
+  ai: "AI, not checked",
   draft: "Drafts",
   sent: "Sent",
   won: "Won",
@@ -63,6 +65,7 @@ const tabFilter: Record<QuoteTab, QuoteFilter> = {
   all: {},
   mine: { mine: true },
   approval: { awaitingMyApproval: true },
+  ai: { aiUnreviewed: true },
   draft: { status: "draft" },
   sent: { status: "sent" },
   won: { status: "won" },
@@ -73,6 +76,7 @@ const tabEmpty: Record<QuoteTab, string> = {
   all: "No quotes yet. Start one: it takes a minute.",
   mine: "You have not started any quotes yet.",
   approval: "Nothing is waiting for your approval.",
+  ai: "No quotes converted by AI are waiting to be checked.",
   draft: "No drafts in progress.",
   sent: "No quotes are waiting on a customer.",
   won: "No quotes won yet.",
@@ -81,6 +85,7 @@ const tabEmpty: Record<QuoteTab, string> = {
 
 const ALL: QuoteFilter = {};
 const AWAITING_ME: QuoteFilter = { awaitingMyApproval: true };
+const AI_UNCHECKED: QuoteFilter = { aiUnreviewed: true };
 
 /* ------------------------------------------------------------------------------------------ */
 /* Columns                                                                                    */
@@ -199,6 +204,7 @@ const columns = columnHelper.columns([
       return (
         <div className="grid justify-items-start gap-0.5">
           <QuoteStatusBadge status={info.getValue()} />
+          {q.aiUnreviewed && <AiUncheckedBadge />}
           {q.status === "lost" && q.lostReason && (
             <span className="text-muted-foreground text-[11px]">{q.lostReason}</span>
           )}
@@ -304,6 +310,10 @@ export function QuoteList({
   const result = useAtomValue(quotesQuery(filter));
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
+  // The AI tab shows while quotes converted by AI wait for a check (or while it is open).
+  const unchecked = useAtomValue(quotesQuery(AI_UNCHECKED));
+  const uncheckedCount = AsyncResult.isSuccess(unchecked) ? unchecked.value.length : 0;
+  const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount > 0 || tab === "ai");
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   const access = useAccess();
   const seePrices = access.can("prices.view");
@@ -329,9 +339,14 @@ export function QuoteList({
       <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
         <div className="-mx-1 overflow-x-auto px-1">
           <TabsList className="h-8">
-            {quoteTabs.map((t) => (
+            {tabs.map((t) => (
               <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
                 {tabLabel[t]}
+                {t === "ai" && uncheckedCount > 0 && (
+                  <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
+                    {uncheckedCount}
+                  </span>
+                )}
                 {t === "approval" && awaitingCount !== undefined && (
                   <span
                     className={cn(

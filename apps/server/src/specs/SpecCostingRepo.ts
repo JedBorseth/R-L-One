@@ -1,4 +1,5 @@
 import {
+  type AiConversionInput,
   type CurrentUser,
   type InvalidState,
   type NotFound,
@@ -38,6 +39,7 @@ type SpecRef = { readonly specNo: string; readonly versionNo?: number };
 export type CreateSpecInput = SpecDesignPatch & {
   readonly customerCode: string;
   readonly route?: ReadonlyArray<SpecRouteOpInput>;
+  readonly aiConversion?: AiConversionInput;
 };
 
 /** A style as costing and new specs need it. */

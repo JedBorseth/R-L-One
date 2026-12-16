@@ -108,6 +108,8 @@ export function ApprovalBar({
   if (!quote.needsApproval && status === "none") return null;
   const seeMargins = access.can("costs.view") && access.can("prices.view");
 
+  // A quote converted by AI goes to approval once someone has checked it.
+  const held = quote.aiUnreviewed;
   const last = lastApprovalEvent(quote.events);
   const lastSubmit = lastApprovalEvent(quote.events, "submitted");
   const look = APPROVAL_LABELS[status];
@@ -168,7 +170,9 @@ export function ApprovalBar({
             : "Needs approval before it goes to the customer";
       body = (
         <p className="text-muted-foreground text-xs">
-          Printing for the customer, marking it sent and converting it open up once it is approved.
+          {held
+            ? "AI converted this quote: check it and mark it checked, then submit it for approval."
+            : "Printing for the customer, marking it sent and converting it open up once it is approved."}
         </p>
       );
   }
@@ -176,6 +180,7 @@ export function ApprovalBar({
   const isOpen = quote.status === "draft" || quote.status === "sent";
   const canSubmit =
     access.canCall("submitQuote") &&
+    !held &&
     isOpen &&
     !quote.canApprove &&
     status !== "submitted" &&
@@ -185,7 +190,7 @@ export function ApprovalBar({
     isOpen &&
     status === "submitted" &&
     (viewerIsAuthor === true || quote.canApprove);
-  const canDecide = access.canCall("decideQuote") && quote.canApprove;
+  const canDecide = access.canCall("decideQuote") && quote.canApprove && !held;
 
   return (
     <section

@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
@@ -328,6 +329,11 @@ const SpecVersionFields = {
   potentialValue: Schema.NullOr(NonNegative),
   /** What OrderlineBOX called it (200247); null for an item made in RL One. */
   orderlineSpecNo: Schema.NullOr(PositiveInt),
+  /**
+   * The item was read from an old file by AI (the item's, not the version's); null when a
+   * person made it. Until it is marked checked, no version can be approved.
+   */
+  aiConversion: Schema.NullOr(AiConversion),
   ...SpecDesignFields,
   versionReason: Schema.String,
   createdAt: Schema.Date,
@@ -396,6 +402,8 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   archived: Schema.Boolean,
   /** Estimated value of the spec's business a year, CAD. */
   potentialValue: Schema.NullOr(NonNegative),
+  /** Converted by AI and not checked yet. */
+  aiUnreviewed: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
 
@@ -416,6 +424,8 @@ export const PageSpecsInput = Schema.Struct({
   archived: Schema.optionalKey(Schema.Boolean),
   /** Only specs with finished stock on hand. */
   stockedOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only items converted by AI that nobody has checked yet. */
+  aiUnreviewed: Schema.optionalKey(Schema.Boolean),
   sort: Schema.optionalKey(ListSort(specSorts)),
   ...PageRequest,
 });
@@ -436,12 +446,13 @@ export const SpecEventKind = Schema.Literals([
   "moved",
   "archived",
   "restored",
+  "ai_reviewed",
 ]);
 export type SpecEventKind = typeof SpecEventKind.Type;
 
 /**
  * One entry of a spec's history: copied from or to another spec, moved to another customer,
- * archived or restored. Design and price changes are kept by its versions instead.
+ * archived or restored, or its AI conversion checked. Design and price changes are kept by its versions instead.
  */
 export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   id: RowId,
@@ -663,6 +674,8 @@ export class SpecRpcs extends RpcGroup.make(
       ...SpecDesignPatch.fields,
       /** The process route; copied from the style's standard route when omitted. */
       route: Schema.optionalKey(Schema.Array(SpecRouteOpInput)),
+      /** The item was read from an old file by AI: it waits for a check before approval. */
+      aiConversion: Schema.optionalKey(AiConversionInput),
     }),
     success: SpecDetail,
     error: SpecWriteError,
@@ -748,6 +761,15 @@ export class SpecRpcs extends RpcGroup.make(
     payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative) },
     success: SpecDetail,
     error: NotFound,
+  }),
+  /**
+   * Marks an item converted by AI as checked: someone has compared it with its source file
+   * and corrected it. Its versions can then be approved. Recorded in the item's history.
+   */
+  Rpc.make("markSpecAiReviewed", {
+    payload: { specNo: ItemNo },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("setSpecStatus", {
     payload: {

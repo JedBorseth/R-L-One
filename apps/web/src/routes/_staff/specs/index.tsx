@@ -5,6 +5,7 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
   DataTable,
@@ -63,6 +64,8 @@ interface SpecsSearch extends TableSearch {
   readonly status?: "awaiting";
   /** Only specs with finished stock on hand (OrderlineBOX "Specs With Stock"). */
   readonly stocked?: true;
+  /** Only items converted by AI that nobody has checked yet. */
+  readonly ai?: true;
 }
 
 export const Route = createFileRoute("/_staff/specs/")({
@@ -74,6 +77,7 @@ export const Route = createFileRoute("/_staff/specs/")({
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
       ...(search.stocked === true || search.stocked === "true" ? { stocked: true } : {}),
+      ...(search.ai === true || search.ai === "true" ? { ai: true } : {}),
     };
   },
   component: SpecsPage,
@@ -216,7 +220,12 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => <SpecStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <div className="grid justify-items-start gap-0.5">
+        <SpecStatusBadge status={info.getValue()} />
+        {info.row.original.aiUnreviewed && <AiUncheckedBadge />}
+      </div>
+    ),
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: specStatusOptions } },
   }),
@@ -255,6 +264,7 @@ function SpecCatalogue() {
   const navigate = useNavigate({ from: Route.fullPath });
   const archived = search.archived === true;
   const stocked = search.stocked === true;
+  const aiOnly = search.ai === true;
   // The blank size is for the approval queue (OrderlineBOX Approve Prices, PCKt015).
   const startFilters =
     search.status === "awaiting" ? [{ id: "status", value: ["pending", "unapproved"] }] : [];
@@ -264,13 +274,14 @@ function SpecCatalogue() {
     return {
       archived,
       ...(stocked ? { stockedOnly: true } : {}),
+      ...(aiOnly ? { aiUnreviewed: true } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SpecStatus> } : {}),
       ...(query.sort && serverSorts.includes(query.sort.by)
         ? { sort: query.sort as { by: (typeof specSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [archived, stocked, query]);
+  }, [archived, stocked, aiOnly, query]);
   const list = useInfiniteList("pageSpecs", payload, specCataloguePaging);
   const { result, rows } = list;
   // The potential value a year is a selling value: blank from the server without `prices.view`.
@@ -286,7 +297,7 @@ function SpecCatalogue() {
       columnFilters: startFilters,
     },
   });
-  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0 || aiOnly;
   const openSummary = rows?.find((r) => r.specNo === search.spec);
 
   return (
@@ -319,6 +330,17 @@ function SpecCatalogue() {
               navigate({
                 search: ({ stocked: _, page: _page, ...s }) =>
                   checked ? { ...s, stocked: true as const } : s,
+                replace: true,
+              })
+            }
+          />
+          <CheckboxFilter
+            label="AI, not checked"
+            checked={aiOnly}
+            onChange={(checked) =>
+              navigate({
+                search: ({ ai: _, page: _page, ...s }) =>
+                  checked ? { ...s, ai: true as const } : s,
                 replace: true,
               })
             }

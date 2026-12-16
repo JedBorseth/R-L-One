@@ -1,4 +1,5 @@
 import {
+  type AiConversionInput,
   type ApprovalStatus,
   businessDate,
   type CreateQuoteInput,
@@ -38,6 +39,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import {
+  AiRowFields,
+  aiConversionOf,
+  aiInsertColumns,
+  aiSelect,
+  aiUnreviewedSql,
+} from "../shared/AiConversions.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
@@ -164,6 +172,7 @@ const QuoteSummaryRowFields = {
   winRatingPct: Schema.NullOr(Schema.Int),
   lostReasonCode: Schema.NullOr(Schema.String),
   lostReason: Schema.NullOr(Schema.String),
+  aiUnreviewed: Schema.Boolean,
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
@@ -199,6 +208,7 @@ const QuoteRowSchema = Schema.Struct({
   attention: Schema.String,
   specialInstructions: Schema.String,
   approvedBy: Schema.String,
+  ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
 export type QuoteRow = typeof QuoteRowSchema.Type;
@@ -312,7 +322,8 @@ const QUOTE_SUMMARY_SELECT = `
   (SELECT f.reference FROM quotes f WHERE f.requote_of_id = q.id
     ORDER BY f.quote_no LIMIT 1) AS "replacedBy",
   q.win_rating_pct AS "winRatingPct", q.lost_reason_code AS "lostReasonCode",
-  coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason"`;
+  coalesce(nullif(lr.description, ''), q.lost_reason_code) AS "lostReason",
+  ${aiUnreviewedSql("q")} AS "aiUnreviewed"`;
 
 const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},
@@ -327,7 +338,7 @@ const QUOTE_SELECT = `
   q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
   q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
   q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
-  q.copy_approved_by AS "approvedBy"`;
+  q.copy_approved_by AS "approvedBy", ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
   quotes q
@@ -370,6 +381,17 @@ const copyOf = (row: QuoteRow) => ({
   specialInstructions: row.specialInstructions,
   approvedBy: row.approvedBy,
 });
+
+/** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
+const uncheckedAiOf = (row: QuoteRow): Record<string, unknown> =>
+  row.aiSourceFile === null || row.aiReviewedAt !== null
+    ? {}
+    : {
+        ai_source_file: row.aiSourceFile,
+        ai_converted_at: row.aiConvertedAt,
+        ai_confidence: row.aiConfidence,
+        ai_notes: row.aiNotes,
+      };
 
 /** The `quotes` columns a copy patch sets (text trimmed; hidden quantities to the cent). */
 const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
@@ -454,7 +476,8 @@ type QuoteEventAction =
   | "reopened"
   | "converted"
   | "duplicated"
-  | "requoted";
+  | "requoted"
+  | "ai_reviewed";
 
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
 export interface LockedQuote {
@@ -531,6 +554,10 @@ export class QuoteRepo extends Context.Service<
       quoteNo: number,
       decision: "approved" | "changes" | "rejected",
       note: string | undefined,
+    ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
+    /** Marks a quote converted by AI as checked; kept in its history. */
+    readonly markAiReviewed: (
+      quoteNo: number,
     ) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
 
     // For ConvertQuote: run inside the caller's transaction.
@@ -619,6 +646,7 @@ export class QuoteRepo extends Context.Service<
           winRatingPct: row.winRatingPct,
           lostReasonCode: row.lostReasonCode,
           lostReason: row.lostReason,
+          aiUnreviewed: row.aiUnreviewed,
         };
       };
 
@@ -741,6 +769,7 @@ export class QuoteRepo extends Context.Service<
             : null,
           canApprove: summary.needsApproval && actsAsApprover(rules, user),
           updatedBy: row!.updatedBy,
+          aiConversion: aiConversionOf(row!),
         }).pipe(Effect.orDie);
       });
 
@@ -776,6 +805,7 @@ export class QuoteRepo extends Context.Service<
           filter.specNo === undefined
             ? sql`true`
             : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
+          filter.aiUnreviewed ? sql.literal(aiUnreviewedSql("q")) : sql`true`,
           !search
             ? sql`true`
             : sql`(${exact}
@@ -1130,6 +1160,10 @@ export class QuoteRepo extends Context.Service<
         readonly copy?: QuoteCopyPatch;
         /** The quote this one replaces: its next version, for the same customer. */
         readonly requoteOf?: QuoteRow;
+        /** Read from an old file by AI. */
+        readonly aiConversion?: AiConversionInput;
+        /** A copy of this quote: a conversion nobody has checked comes too, still unchecked. */
+        readonly copyOf?: QuoteRow;
       }) {
         const user = yield* CurrentUser;
         // The quote's key, past any number a quote from before item numbers holds.
@@ -1153,6 +1187,8 @@ export class QuoteRepo extends Context.Service<
             internal_notes: fields.internalNotes ?? "",
             notes_doc: JSON.stringify(fields.notesDoc ?? []),
             ...(fields.copy === undefined ? {} : copyColumns(fields.copy)),
+            ...aiInsertColumns(fields.aiConversion),
+            ...(fields.copyOf === undefined ? {} : uncheckedAiOf(fields.copyOf)),
             created_by: user.id,
             updated_by: user.id,
           })}
@@ -1162,6 +1198,21 @@ export class QuoteRepo extends Context.Service<
       });
 
       const quoteKey = (row: QuoteRow) => row.reference;
+
+      /**
+       * Refuses `doing` on a quote converted by AI that nobody has checked: it goes nowhere
+       * (approval, the customer, an item) until someone has compared it with its file.
+       */
+      const refuseUnchecked = (row: QuoteRow, doing: string) =>
+        row.aiSourceFile !== null && row.aiReviewedAt === null
+          ? Effect.fail(
+              new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: `The quote was converted by AI and nobody has checked it; check it against its file and mark it checked before it is ${doing}`,
+              }),
+            )
+          : Effect.void;
 
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* findRow(quoteNo, true);
@@ -1212,6 +1263,7 @@ export class QuoteRepo extends Context.Service<
               contactId,
               title: input.title ?? "",
               validDays: ctx.settings.defaultValidDays,
+              ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
             });
             const raw =
               input.inputs === undefined
@@ -1373,6 +1425,7 @@ export class QuoteRepo extends Context.Service<
                 customer === source.customerCode
                   ? copyOf(source)
                   : { ...copyOf(source), shipToAddressId: null, attention: "" },
+              copyOf: source,
             });
             // Manual prices stay with the original (rl-erp): the copy is priced afresh.
             yield* price(created.id, source.quoteType as QuoteTypeId, source.inputs, {}, ctx);
@@ -1439,6 +1492,7 @@ export class QuoteRepo extends Context.Service<
                 Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
               );
             } else {
+              yield* refuseUnchecked(row, "sent");
               yield* refuseWhileSubmitted(locked, user, "send");
               yield* touch(row.id);
               yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
@@ -1491,6 +1545,7 @@ export class QuoteRepo extends Context.Service<
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
               copy: copyOf(source),
+              copyOf: source,
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
             // shows beneath each one. "With the increase": those prices raised by the
@@ -1577,6 +1632,7 @@ export class QuoteRepo extends Context.Service<
             }
             yield* refuseWhileSubmitted(locked, user, "change");
             if (to === "sent" || to === "won") {
+              yield* refuseUnchecked(row, `marked ${to}`);
               if (row.customerCode === null) {
                 return yield* new InvalidState({
                   entity: "Quote",
@@ -1693,6 +1749,7 @@ export class QuoteRepo extends Context.Service<
             if (locked.breaks.length === 0) {
               return yield* refuse("The quote has no prices yet");
             }
+            yield* refuseUnchecked(row, "submitted for approval");
             yield* touch(row.id, { approval_status: "submitted" });
             yield* event(row.id, "submitted", note?.trim() ?? "");
           }),
@@ -1752,6 +1809,7 @@ export class QuoteRepo extends Context.Service<
                   : "The quote does not need approval",
               );
             }
+            if (decision === "approved") yield* refuseUnchecked(row, "approved");
             const comment = note?.trim() ?? "";
             if (decision !== "approved") {
               if (row.approvalStatus !== "submitted") {
@@ -1767,6 +1825,26 @@ export class QuoteRepo extends Context.Service<
             }
             yield* touch(row.id, { approval_status: decision });
             yield* event(row.id, decision, comment);
+          }),
+        );
+        return yield* get(quoteNo);
+      });
+
+      const markAiReviewed = Effect.fn("QuoteRepo.markAiReviewed")(function* (quoteNo: number) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const user = yield* CurrentUser;
+            const { row } = yield* lock(quoteNo);
+            const refuse = (message: string) =>
+              Effect.fail(new InvalidState({ entity: "Quote", key: quoteKey(row), message }));
+            if (row.aiSourceFile === null) {
+              return yield* refuse("The quote was not converted by AI; there is nothing to check");
+            }
+            if (row.aiReviewedAt !== null) {
+              return yield* refuse("The quote's AI conversion is already checked");
+            }
+            yield* touch(row.id, { ai_reviewed_at: new Date(), ai_reviewed_by: user.id });
+            yield* event(row.id, "ai_reviewed", `Checked against ${row.aiSourceFile}`);
           }),
         );
         return yield* get(quoteNo);
@@ -1814,6 +1892,7 @@ export class QuoteRepo extends Context.Service<
         submit,
         withdraw,
         decide,
+        markAiReviewed,
         lock,
         recordConverted,
         context,

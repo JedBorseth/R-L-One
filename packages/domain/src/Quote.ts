@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
@@ -372,6 +373,7 @@ export const QuoteEventAction = Schema.Literals([
   "converted",
   "duplicated",
   "requoted",
+  "ai_reviewed",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 
@@ -625,6 +627,11 @@ const QuoteSummaryFields = {
   /** Why it was lost (a `lost_reason` code) and that code's description. */
   lostReasonCode: Schema.NullOr(Code),
   lostReason: Schema.NullOr(Schema.String),
+  /**
+   * Converted by AI and not checked yet: it cannot be submitted, approved, sent, marked won,
+   * printed for the customer or converted until someone marks it checked.
+   */
+  aiUnreviewed: Schema.Boolean,
 };
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
@@ -665,6 +672,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
   updatedBy: Schema.NullOr(Schema.String),
+  /** The quote was read from an old file by AI; null when a person made it. */
+  aiConversion: Schema.NullOr(AiConversion),
 }) {}
 
 export const QuoteFilter = Schema.Struct({
@@ -687,6 +696,8 @@ export const QuoteFilter = Schema.Struct({
   lostReasonCode: Schema.optionalKey(Code),
   /** Only the quote converted to this spec. */
   specNo: Schema.optionalKey(ItemNo),
+  /** Only quotes converted by AI that nobody has checked yet. */
+  aiUnreviewed: Schema.optionalKey(Schema.Boolean),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
@@ -729,6 +740,8 @@ export const CreateQuoteInput = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
   /** Omit for the engine's defaults. */
   inputs: Schema.optionalKey(Json),
+  /** The quote was read from an old file by AI: it waits for a check before it goes anywhere. */
+  aiConversion: Schema.optionalKey(AiConversionInput),
 });
 export type CreateQuoteInput = typeof CreateQuoteInput.Type;
 
@@ -1222,6 +1235,15 @@ export class QuoteRpcs extends RpcGroup.make(
   /** Sets or clears the chance of winning on a draft or sent quote. */
   Rpc.make("rateQuote", {
     payload: { ...QuoteRef, winRatingPct: Schema.NullOr(WinRatingPct) },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Marks a quote converted by AI as checked: someone has compared it with its source file
+   * and corrected it. It can then be submitted, sent and converted. Kept in its history.
+   */
+  Rpc.make("markQuoteAiReviewed", {
+    payload: QuoteRef,
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
   }),

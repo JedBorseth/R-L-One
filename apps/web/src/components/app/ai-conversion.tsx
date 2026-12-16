@@ -1,0 +1,110 @@
+import type { AiConfidence, AiConversion } from "@rl-one/domain";
+import { CheckIcon, SparklesIcon } from "lucide-react";
+import { useState } from "react";
+import { StatusBadge } from "@/components/app/page";
+import { ConfirmDialog } from "@/components/confirm";
+import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/format";
+
+/**
+ * Items and quotes an AI read from an old file (docs/orderline-departures.md, "AI-converted
+ * items and quotes"): where they came from, and the button that marks them checked.
+ */
+
+const confidenceLabel: Record<AiConfidence, string> = {
+  high: "high confidence",
+  medium: "medium confidence",
+  low: "low confidence",
+};
+
+/** A list row's mark for a record converted by AI that nobody has checked yet. */
+export function AiUncheckedBadge() {
+  return <StatusBadge tone="warning">AI, not checked</StatusBadge>;
+}
+
+/** What an unchecked record is held back from, by kind. */
+const heldFrom = {
+  item: "It can't be approved",
+  quote: "It can't be submitted, approved, sent, printed or converted",
+} as const;
+
+/**
+ * The notice on an item or quote converted by AI: a warning with the file, the confidence
+ * and the AI's notes until someone marks it checked, then one quiet line saying where it came
+ * from and who checked it. Nothing for a record a person made.
+ */
+export function AiConversionNotice({
+  conversion,
+  what,
+  canCheck,
+  onCheck,
+}: {
+  readonly conversion: AiConversion | null;
+  readonly what: keyof typeof heldFrom;
+  /** The user may mark it checked. */
+  readonly canCheck: boolean;
+  /** Marks it checked; returns the mutation's exit so a failure shows in the dialog. */
+  readonly onCheck: () => unknown;
+}) {
+  const [open, setOpen] = useState(false);
+  if (conversion === null) return null;
+  const source = <span className="font-mono break-all">{conversion.sourceFile}</span>;
+
+  if (conversion.reviewedAt !== null) {
+    return (
+      <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+        <SparklesIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+        <span>
+          Converted by AI from {source} on {formatDate(conversion.convertedAt)}; checked
+          {conversion.reviewedByName ? ` by ${conversion.reviewedByName}` : ""} on{" "}
+          {formatDate(conversion.reviewedAt)}.
+        </span>
+      </p>
+    );
+  }
+
+  return (
+    <section
+      aria-label="AI conversion"
+      className="bg-warning-soft text-warning-ink flex flex-col gap-3 rounded-xl px-4 py-3 text-sm sm:flex-row sm:items-start"
+    >
+      <SparklesIcon className="mt-0.5 hidden size-4 shrink-0 sm:block" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-medium">Converted by AI, not checked yet</p>
+        <p>
+          Read from {source} on {formatDate(conversion.convertedAt)},{" "}
+          {confidenceLabel[conversion.confidence]}. Check it against the file before relying on it.{" "}
+          {heldFrom[what]} until someone marks it checked.
+        </p>
+        {conversion.notes !== "" && (
+          <p className="whitespace-pre-line opacity-90">{conversion.notes}</p>
+        )}
+      </div>
+      {canCheck && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 self-start"
+          onClick={() => setOpen(true)}
+        >
+          <CheckIcon />
+          Mark checked
+        </Button>
+      )}
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        destructive={false}
+        title={`Mark this ${what} checked?`}
+        description={
+          <>
+            Only once you have compared it with {source} and corrected anything the AI got wrong.
+            The {what} keeps a note of where it came from and that you checked it.
+          </>
+        }
+        confirmLabel="Mark checked"
+        onConfirm={onCheck}
+      />
+    </section>
+  );
+}
