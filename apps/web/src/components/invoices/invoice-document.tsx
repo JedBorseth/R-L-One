@@ -17,14 +17,25 @@ import { invoiceTaxLabel, lineAdjustments, shipmentFacts } from "./invoice-meta"
  * address and tax registrations (Setup > Company). Printing it changes nothing: an invoice is
  * issued, not printed (docs/orderline-departures.md). A reprint is marked "Copy". A line
  * marked `spaceBefore` prints with a blank gap above it, set while the invoice is pending.
- * Each line's Tax column names its tax code ("G"), as OrderlineBOX's invoice did, and each
- * tax in the totals carries that code ("GST 5% (G)"), which is the key to the column: a line's
- * code can differ from the customer's.
+ * Each line's Tax column spells out its tax ("GST 5%", "GST 5% + PST 7%"), since a line's
+ * tax code can differ from the customer's; OrderlineBOX printed only the code letter.
  */
 
-/** A line's Tax cell: its tax code, else its rate, else "—" when it bears no tax. */
-const lineTaxText = (l: InvoiceDetail["lines"][number]) =>
-  l.taxCode ?? (l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`);
+/**
+ * A line's Tax cell: the taxes its code charges, from the invoice's tax summary, joined with
+ * " + "; else its rate, else "—" when it bears no tax.
+ */
+const lineTaxText = (inv: InvoiceDetail, l: InvoiceDetail["lines"][number]) => {
+  const names = [
+    ...new Set(
+      inv.taxes
+        .filter((t) => l.taxCode !== null && t.taxCode === l.taxCode)
+        .map((t) => (t.ratePct > 0 ? invoiceTaxLabel(t) : t.name)),
+    ),
+  ];
+  if (names.length > 0) return names.join(" + ");
+  return l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`;
+};
 
 /** RL Packaging's postal address from Setup > Company, one line each. */
 export const companyAddressLines = (company: CompanySettings) =>
@@ -200,7 +211,7 @@ export function InvoiceDocument({
                   </span>
                 </td>
                 <td className="text-muted-foreground py-1.5 pr-2 text-right whitespace-nowrap tabular">
-                  {lineTaxText(l)}
+                  {lineTaxText(inv, l)}
                 </td>
                 <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
                   {amount(l.goodsValue)}
@@ -248,7 +259,6 @@ export function InvoiceDocument({
               label={
                 <>
                   {invoiceTaxLabel(t)}
-                  {t.taxCode && <span className="ml-1">({t.taxCode})</span>}
                   <span className="text-muted-foreground ml-1 text-[10px]">
                     on {amount(t.goodsValue)}
                   </span>

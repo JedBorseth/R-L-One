@@ -28,8 +28,8 @@ Needs `invoicing.view`.
 - Printing doesn't issue: a printed invoice stays To issue until accounts
   [issue it](issue-and-post-invoices.md).
 - Each tax prints on its own line (GST and PST apart).
-- The Tax column shows each line's tax code (like "G"), and each tax in the totals names its
-  code ("GST 5% (G)"). Lines can have different codes: change one while the invoice is pending.
+- The Tax column spells out each line's tax ("GST 5%", or "GST 5% + PST 7%"). Lines can have
+  different tax codes: change one while the invoice is pending.
 - A blank gap sets the charges apart from the goods. Move or remove gaps before the invoice is
   issued: [correct a pending invoice](correct-a-pending-invoice.md).
 - Each line shows its own order and PO when the invoice covers more than one.
