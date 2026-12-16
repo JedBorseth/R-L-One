@@ -665,7 +665,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
 
 /**
  * An operation of an open job that nobody has planned yet: the planning board's drawer.
- * New jobs start here; the planner drags them onto a machine and day.
+ * New jobs are planned on their suggested days as they are made; an operation lands here when
+ * it is unplanned, or its job had no route then. The planner drags it onto a machine and day.
  */
 export class UnplannedOperation extends Schema.Class<UnplannedOperation>("UnplannedOperation")({
   operationId: RowId,

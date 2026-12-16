@@ -9,18 +9,26 @@ import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
-/** A fresh stock job for 1000 routed over `machines`, due Thursday 2033-03-03. */
+/**
+ * A fresh stock job for 1000 routed over `machines`, due Thursday 2033-03-03. A new job is
+ * planned on its suggested days; this one is then taken back to the planning board's drawer,
+ * as a job made before that, or one a planner unplanned, would be.
+ */
 const stockJob = (machines: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const client = yield* RpcTest.makeClient(ProductionRpcs);
+    const sql = yield* SqlClient.SqlClient;
     const customerCode = yield* fixtures.customer();
     const spec = yield* fixtures.spec(customerCode, { machines });
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
-    const job = yield* client.createStockWorksOrder({
+    const created = yield* client.createStockWorksOrder({
       partId,
       quantity: 1000,
       dueOn: day("2033-03-03"),
     });
+    expect(created.operations.every((o) => o.plannedOn !== null)).toBe(true);
+    yield* sql`UPDATE job_operations SET planned_on = NULL WHERE wo_no = ${created.woNo}`;
+    const job = yield* client.getWorksOrder({ woNo: created.woNo });
     return { client, job, ops: job.operations };
   });
 
@@ -62,7 +70,7 @@ const runOrder = (ids: ReadonlyArray<number>) =>
 const randomMonday = () => day(addDays("2035-01-01", 7 * Math.floor(Math.random() * 5000)));
 
 layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
-  it.effect("lists a new job's operations as unplanned, with the operation before each", () =>
+  it.effect("lists a job's unplanned operations, with the operation before each", () =>
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();
       const m2 = yield* fixtures.machine();

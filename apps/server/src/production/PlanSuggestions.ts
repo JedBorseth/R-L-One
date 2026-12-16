@@ -203,8 +203,9 @@ const LOOK_BACK = 240;
 const LOOK_AHEAD = 240;
 
 /**
- * Suggested plan dates (go-live questionnaire P12): worked back from each job's due date,
- * offered to the planner and saved only when accepted.
+ * Suggested plan dates (go-live questionnaire P12): worked back from each job's due date.
+ * A new job is planned on them as it is made (`plan`, owner decision 2026-12-16); for steps
+ * still unplanned they are offered to the planner and saved when accepted.
  */
 export class PlanSuggestions extends Context.Service<
   PlanSuggestions,
@@ -213,6 +214,14 @@ export class PlanSuggestions extends Context.Service<
     /** Plans each listed operation on its current suggestion; returns those applied. */
     readonly accept: (
       input: AcceptPlanSuggestionsInput,
+    ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
+    /**
+     * Plans a job's unplanned machine steps on their suggestions (only `operationIds`, when
+     * given); returns those applied. Joins the caller's transaction: used as a job is made.
+     */
+    readonly plan: (
+      woNo: number,
+      operationIds?: ReadonlyArray<number>,
     ) => Effect.Effect<ReadonlyArray<PlanSuggestion>>;
   }
 >()("rl-one/production/PlanSuggestions") {
@@ -285,6 +294,17 @@ export class PlanSuggestions extends Context.Service<
         return yield* compute(input.woNo === undefined ? {} : { woNo: input.woNo }, false);
       });
 
+      /** Saves suggestions as plan dates, leaving any operation planned meanwhile alone. */
+      const apply = (applied: ReadonlyArray<PlanSuggestion>) =>
+        applied.length === 0
+          ? Effect.void
+          : sql`
+              UPDATE job_operations o SET planned_on = x.d, sequence_on_day = NULL
+              FROM unnest(${applied.map((s) => s.operationId)}::int[],
+                          ${applied.map((s) => s.suggestedOn)}::date[]) AS x(id, d)
+              WHERE o.id = x.id AND o.planned_on IS NULL
+            `.pipe(Effect.asVoid);
+
       const accept = Effect.fn("PlanSuggestions.accept")(function* (
         input: AcceptPlanSuggestionsInput,
       ) {
@@ -292,19 +312,25 @@ export class PlanSuggestions extends Context.Service<
         return yield* Effect.gen(function* () {
           const suggestions = yield* compute({ operationIds: input.operationIds }, true);
           const applied = suggestions.filter((s) => wanted.has(s.operationId));
-          if (applied.length > 0) {
-            yield* sql`
-              UPDATE job_operations o SET planned_on = x.d, sequence_on_day = NULL
-              FROM unnest(${applied.map((s) => s.operationId)}::int[],
-                          ${applied.map((s) => s.suggestedOn)}::date[]) AS x(id, d)
-              WHERE o.id = x.id AND o.planned_on IS NULL
-            `;
-          }
+          yield* apply(applied);
           return applied;
         }).pipe(sql.withTransaction, Effect.orDie);
       });
 
-      return PlanSuggestions.of({ suggest, accept });
+      const plan = Effect.fn("PlanSuggestions.plan")(function* (
+        woNo: number,
+        operationIds?: ReadonlyArray<number>,
+      ) {
+        const wanted = operationIds === undefined ? undefined : new Set(operationIds);
+        const suggestions = yield* compute({ woNo }, true);
+        const applied = suggestions.filter(
+          (s) => wanted === undefined || wanted.has(s.operationId),
+        );
+        yield* apply(applied).pipe(Effect.orDie);
+        return applied;
+      });
+
+      return PlanSuggestions.of({ suggest, accept, plan });
     }),
   );
 }
