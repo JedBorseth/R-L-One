@@ -95,7 +95,7 @@ const despatchSortKeys: Record<
 /** A despatch line with its order line, part and pallets (`dl`). */
 const LINE_SELECT = `
   SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
-         sol.line_no AS "lineNo",
+         sol.line_no AS "lineNo", wo.wo_no AS "woNo",
          coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
          dl.part_id AS "partId", p.part_no AS "partNo",
          coalesce(v.customer_ref, '') AS "customerRef",
@@ -118,6 +118,7 @@ const LINE_SELECT = `
   JOIN sales_orders so ON so.order_no = sol.order_no
   JOIN parts p ON p.id = dl.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id AND wo.status <> 'cancelled'
   LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
 
 const decodeDespatchable = Schema.decodeUnknownEffect(

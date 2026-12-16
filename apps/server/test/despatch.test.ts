@@ -221,6 +221,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       ]);
       expect(despatch.lines[0]!.completeLine).toBe(true);
       expect(despatch.lines[1]!.pallets).toEqual([{ palletId: freeOld, quantity: 200 }]);
+      // The despatch note's Job #: the order line's works order, none for a line without one.
+      expect(despatch.lines.map((l) => l.woNo)).toEqual([order.lines[0]!.woNo, null]);
       expect(yield* palletQty(jobPallet)).toBe(0);
       expect(yield* palletQty(freeOld)).toBe(100);
       expect(yield* palletQty(freeNew)).toBe(500);
