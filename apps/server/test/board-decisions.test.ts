@@ -165,7 +165,9 @@ layer(TestLive)("board sourcing decisions", (it) => {
         "decided",
         "processed",
       ]);
-      expect(processed.decision.events[1]?.summary).toContain(`175 of ${s.stockPartNo}`);
+      expect(processed.decision.events[1]?.summary).toBe(
+        `Stock sheets: 175 of 48 × 96 in, 4 up (${s.stockPartNo})`,
+      );
       const twice = yield* c.decisions.processBoardDecision({ id: sent.id }).pipe(Effect.flip);
       expect(twice).toMatchObject({ _tag: "InvalidState" });
     }),

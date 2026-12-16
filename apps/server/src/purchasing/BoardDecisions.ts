@@ -78,8 +78,9 @@ export const inchesText = (sixteenths: number): string => {
   return num === 0 ? String(whole) : whole === 0 ? `${num}/${den}` : `${whole} ${num}/${den}`;
 };
 
-const sizeText = (deckle: number | null, chop: number | null) =>
-  deckle && chop ? ` (${inchesText(deckle)} x ${inchesText(chop)})` : "";
+/** A sheet, width × length in inches, as staff read it: "37 5/8 × 46 in". */
+const sizeText = (width16ths: number | null, length16ths: number | null) =>
+  width16ths && length16ths ? `${inchesText(width16ths)} × ${inchesText(length16ths)} in` : null;
 
 const count = (n: number) => n.toLocaleString("en-CA");
 
@@ -87,15 +88,16 @@ const count = (n: number) => n.toLocaleString("en-CA");
 export const decisionSummary = (d: BoardDecision): string => {
   if (d.choice === "stock") {
     return (
-      `Stock sheets: ${count(d.sheets ?? 0)} of ${d.stockPartNo ?? "?"}` +
-      `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)}` +
-      `${d.numberUp ? `, ${d.numberUp} up` : ""}`
+      `Stock sheets: ${count(d.sheets ?? 0)} of ` +
+      `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths) ?? "?"}` +
+      `${d.numberUp ? `, ${d.numberUp} up` : ""} (${d.stockPartNo ?? "?"})`
     );
   }
   if (d.choice === "order") {
     return (
       `Order ${count(d.sheets ?? 0)} sheets of ${d.grade}` +
-      `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)} from ${d.supplierName ?? d.supplierCode}` +
+      `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)?.replace(/^/, ", ") ?? ""}` +
+      ` from ${d.supplierName ?? d.supplierCode}` +
       `${d.dueOn ? `, due ${d.dueOn}` : ""}`
     );
   }

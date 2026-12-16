@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
+import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,7 +58,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
-import { date, dateTime, formatMoney, formatNumber, inches, qty } from "@/lib/format";
+import { date, dateTime, formatMoney, formatNumber, qty } from "@/lib/format";
+import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   boardDecisionKeys,
@@ -98,15 +100,22 @@ export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDec
   return <StatusBadge tone={statusTone[status]}>{statusText[status]}</StatusBadge>;
 }
 
-/** The decision in words: "Stock sheets: 175 of ZZSB… (48" × 96", 4 up)". */
+/**
+ * The decision in words, the sheet size first: "Stock sheets: 175 of 48 × 96 in, 4 up
+ * (ECT 32 C-48x96)", "Order 350 sheets of 37 5/8 × 46 in, 2 up, from …".
+ */
 export const decisionText = (d: BoardDecision): string => {
   const size =
     d.sheetDeckle16ths && d.sheetChop16ths
-      ? ` (${inches(d.sheetDeckle16ths)} × ${inches(d.sheetChop16ths)}${d.numberUp ? `, ${d.numberUp} up` : ""})`
-      : "";
-  if (d.choice === "stock") return `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}${size}`;
+      ? `${sheetSizeText(d.sheetDeckle16ths, d.sheetChop16ths)}${d.numberUp ? `, ${d.numberUp} up` : ""}`
+      : null;
+  if (d.choice === "stock") {
+    return size
+      ? `Stock sheets: ${qty(d.sheets)} of ${size} (${d.stockPartNo})`
+      : `Stock sheets: ${qty(d.sheets)} of ${d.stockPartNo}`;
+  }
   if (d.choice === "order") {
-    return `Order ${qty(d.sheets)} sheets${size} from ${d.supplierName ?? d.supplierCode}${
+    return `Order ${qty(d.sheets)} sheets${size ? ` of ${size},` : ""} from ${d.supplierName ?? d.supplierCode}${
       d.dueOn ? `, due ${date(d.dueOn)}` : ""
     }${d.pricePerMsf !== null ? ` at ${formatMoney(d.pricePerMsf)}/MSF` : ""}`;
   }
@@ -711,8 +720,8 @@ function DecideForm({
           </span>
           {p.sheetDeckle16ths > 0 && (
             <span>
-              Item's sheet {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} ({p.numberUp}{" "}
-              up): {qty(p.neededSheets)} sheets
+              Item's sheet {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} ({p.numberUp} up):{" "}
+              {qty(p.neededSheets)} sheets
             </span>
           )}
         </div>
@@ -784,9 +793,13 @@ function DecideForm({
                         setStockSheets(s.needed ?? undefined);
                       }}
                     />
-                    <Code>{s.partNo}</Code>
                     <span className="tabular">
-                      {formatNumber(s.sheetW)}" × {formatNumber(s.sheetL)}"
+                      <PartNo
+                        partNo={s.partNo}
+                        width16ths={Math.round(s.sheetW * 16)}
+                        length16ths={Math.round(s.sheetL * 16)}
+                        inline
+                      />
                     </span>
                     <span className="text-muted-foreground tabular">{qty(s.onHand)} free</span>
                     <span className="ml-auto tabular">
@@ -884,7 +897,7 @@ function DecideForm({
             </Field>
           </div>
           <p className="text-muted-foreground text-sm tabular">
-            {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} sheets ·{" "}
+            {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} sheets ·{" "}
             {formatNumber(boardMsf(orderSheets ?? 0, p.sheetFt2))} MSF
             {seeCosts && value !== null ? ` · ${formatMoney(value)}` : ""}
           </p>

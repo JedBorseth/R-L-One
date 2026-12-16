@@ -134,7 +134,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await page.goto("/board-decisions?view=process");
   const ordered = decisionCard(page, orderJob);
   await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
-    `Order 360 sheets (37 5/8" × 46", 2 up) from ${mill.name}`,
+    `Order 360 sheets of 37 5/8 × 46 in, 2 up, from ${mill.name}`,
     { timeout: 30_000 },
   );
   await expect(ordered).toContainText("Ten spare for set-up");
@@ -147,7 +147,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   // The stock decision prints the job sheet with the stock sheet on it.
   const fromStock = decisionCard(page, stockJob);
   await expect(fromStock.getByTestId(`decision-${stockJob}`)).toContainText(
-    `Stock sheets: 175 of ${stockPartNo} (48" × 96", 4 up)`,
+    `Stock sheets: 175 of 48 × 96 in, 4 up (${stockPartNo})`,
   );
   await fromStock.getByRole("button", { name: "Process and print job sheet" }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${stockJob}/print$`), { timeout: 30_000 });
