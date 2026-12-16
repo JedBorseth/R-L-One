@@ -70,6 +70,7 @@ export function BoardPrices({ code }: { readonly code: string }) {
             rows={rows}
             columns={priceColumns(canEdit ? setEditing : undefined)}
             rowKey={(m) => m.id}
+            onRowClick={canEdit ? setEditing : undefined}
             empty="No board grades from this supplier."
           />
         )}

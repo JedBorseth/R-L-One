@@ -110,6 +110,38 @@ test("adds a printing plate with its colours and refuses a number in use", async
   );
 });
 
+test("a click anywhere on a plate's row, or Enter on it, opens it for editing", async ({
+  page,
+  request,
+}) => {
+  const number = testCode(10);
+  added.push(number);
+  await rpc(request, "createTooling", { kind: "plate", number, location: "ZZ Plate rack 4" });
+  await openRegister(page, "/tooling/plates", "Printing plates");
+  await page.getByLabel("Search").fill(number);
+  const row = page.getByRole("row").filter({ hasText: number });
+  const edit = page.getByRole("dialog", { name: `Edit ${number}` });
+
+  // Not only the Edit button at the far end: the location cell, mid-row.
+  await row.getByRole("cell", { name: "ZZ Plate rack 4" }).click();
+  await expect(edit.getByLabel("Plate number")).toHaveValue(number);
+  await edit.getByLabel("Location").fill("ZZ Plate rack 5");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(row).toContainText("ZZ Plate rack 5");
+
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(edit).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeHidden();
+
+  // A button in the row still does only its own thing.
+  await row.getByRole("button", { name: "Retire" }).click();
+  await expect(page.getByRole("dialog", { name: `Retire ${number}` })).toBeVisible();
+  await expect(edit).toHaveCount(0);
+});
+
 test("shows the items using a die with their customer, and when a job last ran with it", async ({
   page,
   request,

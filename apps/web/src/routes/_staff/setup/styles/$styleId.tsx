@@ -182,6 +182,7 @@ function StyleDetail({ id }: { id: number }) {
                     : routeColumns
                 }
                 rowKey={(op) => op.seq}
+                onRowClick={canEditRoute ? setStep : undefined}
                 empty="No standard route."
               />
             )}

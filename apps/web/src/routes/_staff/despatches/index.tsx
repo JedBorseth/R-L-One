@@ -142,6 +142,7 @@ function DespatchesPage() {
                 rows={rows}
                 columns={prices ? columns : columnsWithoutPrices}
                 rowKey={(d) => d.despatchNo}
+                linkRows
                 limit={LIMIT}
                 empty="No despatches match."
               />

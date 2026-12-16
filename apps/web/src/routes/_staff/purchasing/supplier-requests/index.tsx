@@ -149,6 +149,7 @@ function SupplierRequestsPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(r) => r.requestNo}
+                linkRows
                 limit={500}
                 empty="No open quote requests."
               />

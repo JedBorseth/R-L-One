@@ -208,6 +208,7 @@ function UsersTable({
           rows={members}
           columns={columns}
           rowKey={(m) => m.id}
+          onRowClick={onEdit}
           empty="Nobody has signed in yet."
         />
       </Section>

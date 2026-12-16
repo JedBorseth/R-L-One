@@ -51,10 +51,12 @@ function Operator({
 /** Edit booking on a row, when the table offers it. */
 const EditBookingContext = createContext<((booking: ProductionBooking) => void) | null>(null);
 
+/** A correction is edited through the booking it corrects. */
+const editable = (booking: ProductionBooking) => booking.correctsId === null;
+
 function EditBookingButton({ booking }: { readonly booking: ProductionBooking }) {
   const onEdit = useContext(EditBookingContext);
-  // A correction is edited through the booking it corrects.
-  if (onEdit === null || booking.correctsId !== null) return null;
+  if (onEdit === null || !editable(booking)) return null;
   return (
     <Button
       variant="ghost"
@@ -204,7 +206,12 @@ export function BookingsTable({
   });
   return (
     <EditBookingContext.Provider value={onEdit ?? null}>
-      <DataTable table={table} dense />
+      <DataTable
+        table={table}
+        dense
+        onRowClick={onEdit ? (row) => onEdit(row.original) : undefined}
+        canClickRow={editable}
+      />
     </EditBookingContext.Provider>
   );
 }

@@ -135,6 +135,7 @@ export function SpecDocuments({ specNo }: { readonly specNo: string }) {
               canRemove ? (d) => void onRemove(d) : undefined,
             )}
             rowKey={(d) => d.id}
+            onRowClick={canEdit ? setEditing : undefined}
             empty="No documents."
           />
         )}

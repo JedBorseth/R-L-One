@@ -154,6 +154,7 @@ function CollectionTripsPage() {
               )}
               columns={columns}
               rowKey={(t) => t.tripNo}
+              linkRows
               limit={COLLECTION_TRIP_LIST_LIMIT}
               empty="No collection trips match."
             />
