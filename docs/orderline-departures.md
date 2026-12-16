@@ -262,6 +262,21 @@ purchasing (`PCKm001`) are unchanged.
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
 
+## The buying exchange rate follows the Bank of Canada
+
+**OrderlineBOX** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier
+board and bought-in items. Spec Rate Change (`PCKs008`) sets it by hand on the latest version of
+every spec at once.
+
+**RL One** keeps one buying rate in the quoting settings (`fxUSDCAD`, CA$ per US$), which
+costs US$ price books. It follows the Bank of Canada's daily USD/CAD rate: the backend fetches
+it each business day and saves it, and a switch on Quoting settings turns that off so staff
+can type the rate in. The US$ selling divisor (`usdSell`) stays manual.
+
+Why: a rate per spec goes stale as soon as it is set, and nobody remembers to run the global
+change; the bank's published rate is a public reference that needs no one to keep it current. Selling in US$ is a commercial decision, so it stays in
+staff's hands. `FxRateRepo`, `BankOfCanada`, `fx_rates`; [quoting.md](quoting.md#rates-and-settings).
+
 ## Price increases can be undone, and take effect on their date
 
 **OrderlineBOX**'s global price changes (`PCKs005`, `PCKm004`) either print what would change

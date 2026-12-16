@@ -24,7 +24,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
-import { OrderAddressField, OWN_ADDRESS } from "./new-po-dialog";
+import { bankRateHint, OrderAddressField, OWN_ADDRESS, useBankRateFor } from "./new-po-dialog";
 
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
 
@@ -72,6 +72,8 @@ function HeaderForm({
     order.supplierAddressId === null ? OWN_ADDRESS : String(order.supplierAddressId),
   );
   const [rate, setRate] = useState(order.exchangeRate === null ? "" : String(order.exchangeRate));
+  // Offered, not filled in: a PO raised earlier may have been bought at another day's rate.
+  const bankRate = useBankRateFor(order.currencyCode);
   const [notes, setNotes] = useState(order.notes);
   const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>(order.deliverTo);
   // The customer's address needs one picked when the PO is raised; it is kept, not chosen here.
@@ -140,7 +142,24 @@ function HeaderForm({
               value={rate}
               onChange={(e) => setRate(e.target.value)}
             />
-            <FieldDescription>Blank when not known.</FieldDescription>
+            <FieldDescription>
+              Blank when not known.
+              {rate.trim() === "" && bankRate && (
+                <>
+                  {" "}
+                  {bankRateHint(bankRate)}: {bankRate.rate}.{" "}
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={() => setRate(String(bankRate.rate))}
+                  >
+                    Use it
+                  </Button>
+                </>
+              )}
+            </FieldDescription>
           </Field>
         )}
         <Field>

@@ -1,6 +1,6 @@
 ---
 title: Quoting rates and settings
-summary: The settings every quote shares (wages, exchange, overs, validity, minimum order, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
+summary: The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 screens: ["/setup/quoting-rates"]
 roles: [manager, admin, estimating]
 ---
@@ -23,10 +23,23 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Group | Fields |
 | --- | --- |
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
-| Currency and costing | **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
+| Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote; always typed in, with the bank's latest rate shown under it for reference), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
 | Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Terms printed on the quote**. |
 | Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task) and the **Task type** of the CRM task. |
 | Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. |
+
+## The exchange rate from the Bank of Canada
+
+With **Follow the Bank of Canada daily rate** on (the default), **FX US$ → CA$** is the Bank of
+Canada's daily US dollar rate: RL One fetches it every business day and the field can't be typed
+in. Under it, "Bank of Canada rate for *date* · updated *date and time*" says which day's rate
+it is and when RL One last fetched it ("No Bank of Canada rate fetched yet." before the first).
+**Check now** fetches the latest rate straight away (save or discard your changes first); if the
+bank can't be reached, a message says so and the rate stays as it was.
+
+Turn the switch off and **Save settings** to type in your own rate; it then stays as typed. Turning
+it back on and saving puts the bank's latest rate back. The **US$ selling divisor** never follows
+the bank: it is your selling rate, set by hand.
 
 ## Rate tables
 
@@ -49,6 +62,9 @@ The box table holds:
   panel, and the caliper.
 
 ## Good to know
+
+- New US$ purchase orders fill in their exchange rate from the same Bank of Canada rate
+  ([Raise a purchase order](../purchasing-stock/raise-a-purchase-order.md)).
 
 - Saved quotes keep their prices until recalculated; items keep theirs until
   [recosted](recost-items.md).

@@ -568,6 +568,9 @@ export const RPC_PERMISSIONS = {
   // On quotes, selling prices need `prices.view`, costs `costs.view`, margins both.
   getQuotingSetup: "estimating.view",
   updateQuotingSettings: "setup.edit",
+  // A public bank rate: purchasing fills a new US$ PO's exchange rate from it.
+  latestFxRate: "signedIn",
+  refreshFxRate: "setup.edit",
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",

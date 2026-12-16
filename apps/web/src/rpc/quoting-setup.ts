@@ -20,3 +20,15 @@ export const updateQuotingSettingsMutation = RlOneClient.mutation("updateQuoting
 
 /** `{ ratesKey, value }`: replaces one rate table (stored raw, merged over the defaults). */
 export const setQuotingRatesMutation = RlOneClient.mutation("setQuotingRates");
+
+/**
+ * The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch). The
+ * quoting settings read it from `getQuotingSetup`; a new US$ purchase order fills its
+ * exchange rate from this, which every signed-in user may read.
+ */
+export const latestFxRateAtom = RlOneClient.query("latestFxRate", undefined, {
+  reactivityKeys: [quotingSetupKey],
+});
+
+/** Fetches the bank's rate now; returns the whole setup (it moves `fxUSDCAD` while `fxAuto`). */
+export const refreshFxRateMutation = RlOneClient.mutation("refreshFxRate");

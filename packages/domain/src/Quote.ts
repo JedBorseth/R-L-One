@@ -275,8 +275,13 @@ export type ApprovalSettings = typeof ApprovalSettings.Type;
 /** Shared quoting settings. Every key has a default (`quoting/common.ts`). */
 export const QuotingSettingsValue = Schema.Struct({
   benefits: Benefits,
-  /** CAD per USD when buying (USD price books). */
+  /** CAD per USD when buying (USD price books). Follows the Bank of Canada while `fxAuto`. */
   fxUSDCAD: Positive,
+  /**
+   * Whether `fxUSDCAD` follows the Bank of Canada's daily USD/CAD rate: a daily job, and
+   * turning this on, set it to the latest rate. Off, staff type it in.
+   */
+  fxAuto: Schema.Boolean,
   /** CAD ÷ this = the US$ selling price shown on quotes. */
   usdSell: Positive,
   /** Overhead % on labour (custom quotes). */
@@ -305,6 +310,19 @@ export const QuotingSettingsValue = Schema.Struct({
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
 
 /**
+ * A daily average US dollar rate the Bank of Canada published (Valet series FXUSDCAD):
+ * Canadian dollars per US dollar, for one business day.
+ */
+export class FxRate extends Schema.Class<FxRate>("FxRate")({
+  /** The business day the bank published the rate for. */
+  rateDate: IsoDate,
+  /** CA$ per US$. */
+  rate: Positive,
+  /** When RL One fetched and saved it. */
+  fetchedAt: Schema.Date,
+}) {}
+
+/**
  * Settings and every saved rate table (raw, merged over engine defaults by the engine). Staff
  * with neither `costs.view` nor the workings (`seesQuoteWorkings`) get no rate tables or
  * books, and the engine's defaults for the costing settings (benefits, overhead, buying
@@ -315,6 +333,8 @@ export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
   /** Saved rate tables by rates key ('boxes', 'partition', ...). Missing = engine defaults. */
   rates: Schema.Record(Schema.String, Json),
   books: Schema.Array(PriceBook),
+  /** The latest Bank of Canada USD/CAD rate RL One has saved; null before the first fetch. */
+  fx: Schema.NullOr(FxRate),
 }) {}
 
 /**
@@ -1160,6 +1180,18 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("updateQuotingSettings", {
     /** Top-level keys replace; omitted keys keep their value. */
     payload: { settings: Schema.Record(Schema.String, Json) },
+    success: QuotingSetup,
+    error: ValidationFailed,
+  }),
+  /** The latest saved Bank of Canada USD/CAD rate (null before the first fetch). */
+  Rpc.make("latestFxRate", {
+    success: Schema.NullOr(FxRate),
+  }),
+  /**
+   * Fetches the Bank of Canada's latest USD/CAD rate now, saves it, and sets the buying FX
+   * to it while `fxAuto` is on. Fails when the bank can't be reached or sends no rate.
+   */
+  Rpc.make("refreshFxRate", {
     success: QuotingSetup,
     error: ValidationFailed,
   }),

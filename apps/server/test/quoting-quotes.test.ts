@@ -37,6 +37,11 @@ import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import {
+  BankOfCanada,
+  BankOfCanadaUnavailable,
+  type BankRate,
+} from "../src/quoting/BankOfCanada.ts";
 import { placeOnSheet } from "../src/quoting/ConvertQuote.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
@@ -267,6 +272,14 @@ const Users = Layer.effectDiscard(
   }),
 );
 
+// A stand-in Bank of Canada: each test sets what it answers (no network).
+let bankAnswer: Effect.Effect<BankRate, BankOfCanadaUnavailable> = new BankOfCanadaUnavailable({
+  message: "Couldn't reach the Bank of Canada: no answer set",
+});
+const bankSays = (rateDate: string, rate: number) => {
+  bankAnswer = Effect.succeed({ rateDate: rateDate as IsoDate, rate });
+};
+
 const QuoteTestHandlers = QuoteRpcs.toLayer(
   Effect.map(quotesHandlers, (h) => ({
     ...h,
@@ -283,7 +296,11 @@ const QuoteTestHandlers = QuoteRpcs.toLayer(
     applyPriceIncrease: todo("applyPriceIncrease"),
     undoPriceIncrease: todo("undoPriceIncrease"),
   })),
-).pipe(Layer.provide(QuotesServices), Layer.provide(QuoteEngines.layerFrom(registry)));
+).pipe(
+  Layer.provide(QuotesServices),
+  Layer.provide(QuoteEngines.layerFrom(registry)),
+  Layer.provide(BankOfCanada.layerTest(Effect.suspend(() => bankAnswer))),
+);
 
 const TestLayer = Layer.mergeAll(
   QuoteTestHandlers,
@@ -407,7 +424,11 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(setup.settings.approval.required).toBe("all");
 
       const updated = yield* rpc.updateQuotingSettings({
-        settings: { fxUSDCAD: 1.5, approval: { approvers: [approver.email, approver.email] } },
+        settings: {
+          fxAuto: false,
+          fxUSDCAD: 1.5,
+          approval: { approvers: [approver.email, approver.email] },
+        },
       });
       expect(updated.settings.fxUSDCAD).toBe(1.5);
       expect(updated.settings.oversPct).toBe(4);
@@ -422,7 +443,12 @@ layer(TestLayer)("quote RPCs", (it) => {
         SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
       `;
       expect(stamp!.updatedBy).toBe(testUser.id);
-      expect(Object.keys(stamp!.value).sort()).toEqual(["approval", "fxUSDCAD", "oversPct"]);
+      expect(Object.keys(stamp!.value).sort()).toEqual([
+        "approval",
+        "fxAuto",
+        "fxUSDCAD",
+        "oversPct",
+      ]);
 
       for (const settings of [
         { nope: 1 },
@@ -461,6 +487,113 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(array._tag).toBe("ValidationFailed");
       yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'zzfake'`;
     }),
+  );
+
+  it.effect("follows the Bank of Canada's USD/CAD rate while fxAuto is on", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DELETE FROM fx_rates`;
+      yield* sql`
+        UPDATE quoting_settings SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
+        WHERE id = 1
+      `;
+      expect(yield* rpc.latestFxRate()).toBeNull();
+      expect((yield* rpc.getQuotingSetup()).fx).toBeNull();
+
+      bankSays("2026-12-15", 1.447);
+      const fetched = yield* rpc.refreshFxRate();
+      expect(fetched.fx).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
+      expect(fetched.settings.fxAuto).toBe(true);
+      expect(fetched.settings.fxUSDCAD).toBe(1.447);
+      // The selling divisor is always typed by hand.
+      expect(fetched.settings.usdSell).toBe(1.3);
+      const [stamp] = yield* sql<{ updatedBy: string | null }>`
+        SELECT updated_by AS "updatedBy" FROM quoting_settings WHERE id = 1
+      `;
+      expect(stamp!.updatedBy).toBe(testUser.id);
+      expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.447 });
+
+      // The same day fetched again keeps the new read, in the one row.
+      bankSays("2026-12-15", 1.45);
+      expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.45);
+      const rows = yield* sql<{ rate: number }>`SELECT rate::float8 AS rate FROM fx_rates`;
+      expect(rows).toEqual([{ rate: 1.45 }]);
+
+      // A rate typed in while the bank's is followed is ignored; the rest of the patch saves.
+      const patched = yield* rpc.updateQuotingSettings({
+        settings: { fxUSDCAD: 1.6, usdSell: 1.31 },
+      });
+      expect(patched.settings.fxUSDCAD).toBe(1.45);
+      expect(patched.settings.usdSell).toBe(1.31);
+
+      // A move of more than 10% in a day is a bad read: refused, nothing saved.
+      bankSays("2026-12-16", 1.7);
+      const jump = yield* rpc.refreshFxRate().pipe(Effect.flip);
+      expect(jump._tag).toBe("ValidationFailed");
+      expect(jump.message).toContain("more than 10%");
+      expect(yield* rpc.latestFxRate()).toMatchObject({ rateDate: "2026-12-15", rate: 1.45 });
+      expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.45);
+
+      // The bank out of reach: a plain message, nothing changed.
+      bankAnswer = new BankOfCanadaUnavailable({
+        message: "Couldn't reach the Bank of Canada: timed out",
+      });
+      const down = yield* rpc.refreshFxRate().pipe(Effect.flip);
+      expect(down).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "Couldn't reach the Bank of Canada: timed out",
+      });
+
+      // A later business day within 10% is followed.
+      bankSays("2026-12-16", 1.44);
+      const next = yield* rpc.refreshFxRate();
+      expect(next.fx).toMatchObject({ rateDate: "2026-12-16", rate: 1.44 });
+      expect(next.settings).toMatchObject({ fxUSDCAD: 1.44, usdSell: 1.31 });
+
+      // After a long gap the dollar may really have moved that far: followed.
+      bankSays("2027-02-01", 1.6);
+      expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.6);
+    }).pipe(rolledBack),
+  );
+
+  it.effect(
+    "leaves the buying FX to staff while fxAuto is off, and applies the bank's when on",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`DELETE FROM fx_rates`;
+        yield* sql`
+        UPDATE quoting_settings
+        SET value = '{"fxAuto": false, "fxUSDCAD": 1.2, "usdSell": 1.3}'::jsonb
+        WHERE id = 1
+      `;
+        // Turning it on before the first fetch keeps the rate there is.
+        const early = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true } });
+        expect(early.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.2 });
+        yield* rpc.updateQuotingSettings({ settings: { fxAuto: false } });
+
+        bankSays("2026-12-15", 1.44);
+        const fetched = yield* rpc.refreshFxRate();
+        expect(fetched.fx?.rate).toBe(1.44);
+        expect(fetched.settings).toMatchObject({ fxAuto: false, fxUSDCAD: 1.2, usdSell: 1.3 });
+
+        const typed = yield* rpc.updateQuotingSettings({ settings: { fxUSDCAD: 1.25 } });
+        expect(typed.settings.fxUSDCAD).toBe(1.25);
+
+        // Switched on: the latest saved rate at once, whatever the form sent.
+        const on = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true, fxUSDCAD: 1.3 } });
+        expect(on.settings).toMatchObject({ fxAuto: true, fxUSDCAD: 1.44, usdSell: 1.3 });
+
+        // Staff who don't see costs get no bank rate in the setup, but may still read it.
+        const shopfloor = withRoles(["shopfloor"]);
+        expect((yield* rpc.getQuotingSetup().pipe(as(shopfloor))).fx).toBeNull();
+        expect((yield* rpc.latestFxRate().pipe(as(shopfloor)))?.rate).toBe(1.44);
+        expect((yield* rpc.getQuotingSetup().pipe(as(withRoles(["estimating"])))).fx?.rate).toBe(
+          1.44,
+        );
+      }).pipe(rolledBack),
   );
 
   it.effect("creates a quote priced by the engine, checking customer and contact", () =>

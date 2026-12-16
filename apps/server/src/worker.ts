@@ -12,13 +12,22 @@ import { staticResourceName } from "../../../infra/names.ts";
 import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
+import { FxRateRepo } from "./quoting/FxRateRepo.ts";
+
+/**
+ * When the backend fetches the Bank of Canada's USD/CAD rate (UTC): every day at 22:15, after
+ * the bank publishes the day's rate (by 16:30 Eastern, 21:30 UTC in winter). On weekends and
+ * holidays it fetches the last business day's rate again, which only updates its fetch time.
+ */
+const FX_REFRESH_CRON = "15 22 * * *";
 
 /**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to
  * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
  * in an R2 bucket. It has no public URL; the web app reaches it over a private
  * service binding. Besides RPC it streams file content (`/files/…`,
- * `attachments/routes.ts`).
+ * `attachments/routes.ts`), and a Cron Trigger fetches the Bank of Canada's
+ * USD/CAD rate each day (`FX_REFRESH_CRON`).
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
@@ -44,8 +53,26 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     // is never closed, like Alchemy's own isolate-lifetime scope: workerd has
     // no teardown hook, and these layers register no finalizers.
     const services = yield* Layer.buildWithScope(
-      Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson).pipe(Layer.provide(SqlLive)),
+      Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson, FxRateRepo.layerLive).pipe(
+        Layer.provide(SqlLive),
+      ),
       yield* Scope.make(),
+    );
+
+    // The daily Bank of Canada fetch (docs/quoting.md, "Rates and settings"). It runs on the
+    // scheduled event's own Scope, as a request does, with the same isolate-built services.
+    // A failure is logged and the next day tries again; it never reaches the Worker.
+    yield* Cloudflare.Workers.cron(FX_REFRESH_CRON, () =>
+      Effect.gen(function* () {
+        const fx = yield* FxRateRepo;
+        yield* fx.refresh(null);
+      }).pipe(
+        Effect.catchTag("ValidationFailed", (error) =>
+          Effect.logWarning(`Daily Bank of Canada rate not saved: ${error.message}`),
+        ),
+        Effect.catchCause((cause) => Effect.logError("Daily Bank of Canada fetch failed", cause)),
+        Effect.provideContext(services),
+      ),
     );
 
     // The RPC server itself stays per request: it forks into the request's
@@ -65,6 +92,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       }).pipe(Effect.provideService(FileStorage, files), Effect.provideContext(services));
     }).pipe(Effect.provideContext(services));
   }).pipe(
+    Effect.provide(Cloudflare.Workers.CronEventSourceLive),
     Effect.provide(Cloudflare.Hyperdrive.ConnectBinding),
     Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
   ),

@@ -42,6 +42,7 @@ const referenceTags: ReadonlySet<string> = new Set([
   "listMaterials",
   "listCalendarDays",
   "getQuotingSetup",
+  "latestFxRate",
 ]);
 
 /**
