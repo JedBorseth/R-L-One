@@ -170,7 +170,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await expect(box).toContainText("Needs 350 sheets");
   await expect(insert).toContainText("Component 2");
   await expect(insert).toContainText("Needs 234 sheets");
-  await expect(insert).toContainText(/37 1\/2" × 37 1\/2" \(6 up/);
+  await expect(insert).toContainText("37 1/2 × 37 1/2 in (6 up");
   await expect(insert.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("234");
   await expect(insert.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
     millA.name,
