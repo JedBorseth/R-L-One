@@ -2525,7 +2525,8 @@ has no type for board offcuts kept to use again, and finished goods left over fr
 plain free stock once released.
 
 **RL One** splits the Stock list into the types Purchasing and Stock asked for (2026-12-16):
-Stock sheets, Finished, Rolls, Trim, Overrun, Custom sheets and Other (`stockCategories`). One
+Stock sheets, Finish stock, Rolls, Trim, Overrun, Custom sheets, Finish customer's product
+and Other (`stockCategories`, in the stock team's order). One
 SQL expression works a part's type out (`PART_CATEGORY` in `apps/server/src/stock/categories.ts`).
 Stock sheets and custom sheets are board with and without `is_stock_board`; "custom sheets" is
 the stock team's name for what the code calls job board. Two types are new:
@@ -2537,14 +2538,44 @@ the stock team's name for what the code calls job board. Two types are new:
 - **Overrun** is a job's leftover finished goods released to stock when it is closed out: the
   pallets `job_leftovers` names with disposition `stock` (`OVERRUN_PALLET`), not a column. A
   finished part with overrun is on two rows, its overrun pallets under Overrun and the rest
-  under Finished; the part itself stays one part.
+  under its own finished type; the part itself stays one part.
 
-"Finished" may yet split into finished stock and customers' own product, once the stock team
-says where the line falls: that is a new literal in `stockCategories`, a `WHEN` in
-`PART_CATEGORY` and a label in the web model (`categoryLabels`).
+Finished goods are two types (the stock team, 2026-12-16): **Finish stock**, RL's own generic
+boxes sold to any customer, and **Finish customer's product**, boxes made to one customer's
+spec. The line is who owns the item: a finished part of the house account is finish stock (see
+"Stock items belong to a house account any customer orders from").
 
 Why: the stock team works with these types, not with OrderlineBOX's part kinds. Migration
 `20270106000000_stock_categories.sql`; `StockRepo`, `apps/web/src/routes/_staff/stock/index.tsx`.
+
+## Stock items belong to a house account any customer orders from
+
+**OrderlineBOX** keeps RL's own generic boxes as "stocked specs" of a customer account named
+`STOCK` (Customer Specs `PCKp004` extracts "Customer and Stocked Specs"; its stock jobs carry
+customer `STOCK`).
+
+**RL One** keeps the same shape: one customer row is the **house account**
+(`customers.house_account`, at most one, set on the customer's edit sheet with `setup.edit`;
+the OrderlineBOX import marks `STOCK`). Its items are ordinary specs, so item numbers, joins
+and reports work unchanged, and are **stock items**:
+
+- Any customer orders them. Order entry lists a customer's own items, then the stock items,
+  marked **Stock item**; a single-line order (`createOrderFromSpec`) names the ordering customer
+  (`customerCode`), and a repeat line (`addOrderLine`) and a manual invoice accept a stock
+  item's part. The order, despatch, invoice and status link are the ordering customer's.
+- The part stays the house account's, so its stock is one pool under **Finish stock**.
+- Prices are each ordering customer's own: the first order is priced from the item's quoted
+  breaks and starts that customer's price list (with no customer part number); a customer's
+  last order and its increases are theirs alone. A stock item's quote charges and usual
+  delivery address are the house account's and are not offered to other customers.
+- The house account never orders and is not invoiced: placing an order for it is refused, and
+  order entry and manual invoices do not offer it. Stock jobs make its items for stock.
+- Customers do not see stock items on their order-status link's request form (it lists the
+  customer's own items only); staff order them.
+
+Why: the stock team sells RL's generic boxes to any customer (2026-12-16) and the owner chose a
+house account with full ordering by any customer. Migration `20270108000000_house_account.sql`;
+`apps/server/src/shared/houseAccount.ts`, `SalesOrderRepo.placeLine`, `OrderEntry`.
 
 ## Waiting on a decision
 

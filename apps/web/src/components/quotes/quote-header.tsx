@@ -156,7 +156,8 @@ const noCustomersAtom = Atom.make(AsyncResult.success<ReadonlyArray<CustomerSumm
 /**
  * A searchable customer chooser over the account list. With `allowNone` (the default) it
  * offers "No customer yet"; without it a customer must be picked. `customersOnly` leaves
- * prospects out (for invoicing).
+ * prospects out (for invoicing). `buyersOnly` leaves the house account out: it holds stock
+ * items and never orders or is invoiced.
  */
 export function CustomerPicker({
   value,
@@ -169,6 +170,7 @@ export function CustomerPicker({
   placeholder = "No customer yet",
   invalid,
   customersOnly = false,
+  buyersOnly = false,
   noneLabel = "No customer yet",
 }: {
   readonly value: string | null;
@@ -181,6 +183,7 @@ export function CustomerPicker({
   readonly placeholder?: string | undefined;
   readonly invalid?: boolean | undefined;
   readonly customersOnly?: boolean | undefined;
+  readonly buyersOnly?: boolean | undefined;
   /** The label of the empty choice, when `allowNone`. */
   readonly noneLabel?: string | undefined;
 }) {
@@ -196,7 +199,11 @@ export function CustomerPicker({
   const all = AsyncResult.isSuccess(found)
     ? [...listed, ...found.value.filter((c) => !listed.some((l) => l.code === c.code))]
     : listed;
-  const rows = customersOnly ? all.filter((c) => c.accountType === "customer" && !c.inactive) : all;
+  const rows = all.filter(
+    (c) =>
+      (!customersOnly || (c.accountType === "customer" && !c.inactive)) &&
+      (!buyersOnly || !c.houseAccount),
+  );
   const selected = rows.find((c) => c.code === value);
   const name = selected?.name ?? fallbackName ?? null;
   return (

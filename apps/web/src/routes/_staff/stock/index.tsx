@@ -108,7 +108,7 @@ function Header({
   return (
     <PageHeader
       title="Stock"
-      description="Everything on every open pallet, by type: stock sheets, finished goods, rolls, trim, overrun, custom sheets and other items. Board stock re-orders stock sheets by size."
+      description="Everything on every open pallet, by type: stock sheets, finish stock (RL's own generic boxes), rolls, trim, overrun, custom sheets, customers' own product and other items. Board stock re-orders stock sheets by size."
       actions={
         <>
           <Button variant="outline" asChild>

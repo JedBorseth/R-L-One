@@ -44,6 +44,7 @@ import { settleJobBoard } from "../production/jobBoard.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -186,6 +187,8 @@ const SpecVersionRow = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   customerRef: Schema.String,
   archived: Schema.Boolean,
+  /** The spec's customer is the house account: a stock item any customer may order. */
+  house: Schema.Boolean,
 });
 const decodeSpecVersions = Schema.decodeUnknownEffect(Schema.Array(SpecVersionRow));
 
@@ -194,6 +197,7 @@ const CustomerRow = Schema.Struct({
   accountType: Schema.String,
   creditStatus: Schema.String,
   currencyCode: Schema.String,
+  houseAccount: Schema.Boolean,
 });
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
 
@@ -211,6 +215,8 @@ const PartRow = Schema.Struct({
   customerCode: Schema.NullOr(Schema.String),
   specVersionId: Schema.NullOr(Schema.Int),
   description: Schema.String,
+  /** Owned by the house account: a stock item any customer may order. */
+  house: Schema.Boolean,
 });
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
 
@@ -595,7 +601,7 @@ export class SalesOrderRepo extends Context.Service<
       ) {
         const rows = yield* sql`
           SELECT code, account_type AS "accountType", credit_status AS "creditStatus",
-                 currency_code AS "currencyCode"
+                 currency_code AS "currencyCode", house_account AS "houseAccount"
           FROM customers WHERE code = ${code}
         `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
         const [customer] = rows;
@@ -605,6 +611,14 @@ export class SalesOrderRepo extends Context.Service<
             entity: "Customer",
             key: code,
             message: "a prospect cannot order; convert it to a customer first",
+          });
+        }
+        if (customer.houseAccount) {
+          return yield* new InvalidState({
+            entity: "Customer",
+            key: code,
+            message:
+              "the house account holds stock items and does not order; order them for a customer, or raise a stock job",
           });
         }
         if (
@@ -803,7 +817,7 @@ export class SalesOrderRepo extends Context.Service<
                    v.status, s.customer_code AS "customerCode", v.description,
                    v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
                    v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
-                   s.archived
+                   s.archived, ${sql.literal(HOUSE_SPEC)} AS house
             FROM specs s
             JOIN spec_versions v ON v.spec_id = s.id
               AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
@@ -819,14 +833,30 @@ export class SalesOrderRepo extends Context.Service<
             : itemNumber(input.specNo, input.versionNo);
         if (!spec) return yield* new NotFound({ entity: "Spec", key: specKey });
         yield* requireOrderable(spec);
-        const customer = yield* customerCanOrder(spec.customerCode, input.orderNo);
+        // Who orders it: the spec's customer, or for a stock item (a house account spec) the
+        // order's customer or the one named.
+        const existing = input.orderNo === undefined ? null : yield* lockOrder(input.orderNo);
+        const orderedBy = spec.house
+          ? (existing?.customerCode ?? input.customerCode)
+          : spec.customerCode;
+        if (orderedBy === undefined) {
+          return yield* new ValidationFailed({
+            message: `${specKey} is a stock item: name the customer who orders it`,
+          });
+        }
+        if (!spec.house && input.customerCode !== undefined && input.customerCode !== orderedBy) {
+          return yield* new ValidationFailed({
+            message: `${specKey} is an item of ${spec.customerCode}, not ${input.customerCode}`,
+          });
+        }
+        const customer = yield* customerCanOrder(orderedBy, input.orderNo);
         yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
 
         // The order: an existing open one of this customer, or a new one.
         let orderNo: number;
         let orderDeliveryAddressId: number | null;
-        if (input.orderNo !== undefined) {
-          const order = yield* lockOrder(input.orderNo);
+        if (existing !== null) {
+          const order = existing;
           yield* requireOpenOrder(order);
           if (order.customerCode !== customer.code) {
             return yield* new ValidationFailed({
@@ -836,7 +866,9 @@ export class SalesOrderRepo extends Context.Service<
           orderNo = order.orderNo;
           orderDeliveryAddressId = order.deliveryAddressId;
         } else {
-          const deliveryAddressId = input.deliveryAddressId ?? spec.deliveryAddressId;
+          // A stock item's delivery address is the house account's, never the customer's.
+          const deliveryAddressId =
+            input.deliveryAddressId ?? (spec.house ? null : spec.deliveryAddressId);
           orderDeliveryAddressId = deliveryAddressId;
           if (input.deliveryAddressId !== undefined) {
             yield* checkDeliveryAddress(input.deliveryAddressId, customer.code);
@@ -848,7 +880,8 @@ export class SalesOrderRepo extends Context.Service<
           });
         }
 
-        // The finished part for this spec version, created with its first order.
+        // The finished part for this spec version, created with its first order. It belongs to
+        // the spec's customer, so a stock item's part stays the house account's.
         const parts = yield* sql`
             SELECT id FROM parts WHERE spec_version_id = ${spec.specVersionId}
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
@@ -860,7 +893,7 @@ export class SalesOrderRepo extends Context.Service<
                 kind: "finished",
                 description: spec.description,
                 spec_version_id: spec.specVersionId,
-                customer_code: customer.code,
+                customer_code: spec.customerCode,
               })}
               RETURNING id
             `.pipe(
@@ -900,7 +933,8 @@ export class SalesOrderRepo extends Context.Service<
         });
         const costPrice = yield* pricing.cost(spec.specVersionId, input.quantity);
 
-        // The customer's price list for the part starts at the first order's price.
+        // The customer's price list for the part starts at the first order's price: the
+        // ordering customer's, a stock item's too, so each customer has their own.
         const prices = yield* sql`
             SELECT id FROM customer_prices
             WHERE customer_code = ${customer.code} AND part_id = ${partId}
@@ -920,7 +954,8 @@ export class SalesOrderRepo extends Context.Service<
               INSERT INTO customer_prices ${sql.insert({
                 customer_code: customer.code,
                 part_id: partId,
-                customer_part_no: spec.customerRef,
+                // A stock item's reference is RL's, not the customer's part number.
+                customer_part_no: spec.house ? "" : spec.customerRef,
                 description: spec.description,
                 currency_code: customer.currencyCode,
               })}
@@ -1005,7 +1040,8 @@ export class SalesOrderRepo extends Context.Service<
           yield* customerCanOrder(order.customerCode, order.orderNo);
           const parts = yield* sql`
             SELECT id, kind, customer_code AS "customerCode",
-                   spec_version_id AS "specVersionId", description
+                   spec_version_id AS "specVersionId", description,
+                   ${sql.literal(isHouseAccount("parts.customer_code"))} AS house
             FROM parts WHERE id = ${input.partId}
           `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
           const [part] = parts;
@@ -1013,10 +1049,11 @@ export class SalesOrderRepo extends Context.Service<
           if (
             part.kind !== "finished" ||
             part.specVersionId === null ||
-            part.customerCode !== order.customerCode
+            (part.customerCode !== order.customerCode && !part.house)
           ) {
             return yield* new ValidationFailed({
-              message: "a repeat order needs a finished part of the order's customer",
+              message:
+                "a repeat order needs a finished part of the order's customer, or a stock item",
             });
           }
           const versions = yield* sql`
@@ -1024,7 +1061,7 @@ export class SalesOrderRepo extends Context.Service<
                    v.status, s.customer_code AS "customerCode", v.description,
                    v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
                    v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
-                   s.archived
+                   s.archived, ${sql.literal(HOUSE_SPEC)} AS house
             FROM spec_versions v JOIN specs s ON s.id = v.spec_id
             WHERE v.id = ${part.specVersionId}
             FOR SHARE OF s FOR UPDATE OF v

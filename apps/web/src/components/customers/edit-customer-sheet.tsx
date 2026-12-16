@@ -86,6 +86,7 @@ const EditCustomerForm = Schema.Struct({
   homeOrExport: Schema.Literals(["home", "export"]),
   cashAccount: Schema.Boolean,
   applyDeliveryCharge: Schema.Boolean,
+  houseAccount: Schema.Boolean,
   itemPrefix: Schema.String.pipe(
     Schema.check(
       Schema.isPattern(/^([A-Za-z]{2,5})?$/, { message: "Two to five letters, like CPP" }),
@@ -148,7 +149,9 @@ function EditCustomerFields({
 }) {
   const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
+  /** Which account is the house account changes how its items sell: setup only. */
+  const canSetHouse = can("setup.edit");
   const suggestion = AsyncResult.getOrElse(
     useAtomValue(
       queryIf(canCall("suggestItemPrefix"), () => itemPrefixSuggestionAtom(customer.code)),
@@ -181,6 +184,7 @@ function EditCustomerFields({
       homeOrExport: customer.homeOrExport as HomeOrExport,
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
+      houseAccount: customer.houseAccount,
       itemPrefix: customer.itemPrefix ?? "",
       delivery: draftOf(customer),
       location: locationText(customer.location),
@@ -216,6 +220,9 @@ function EditCustomerFields({
         homeOrExport: value.homeOrExport,
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
+        ...(canSetHouse && value.houseAccount !== customer.houseAccount
+          ? { houseAccount: value.houseAccount }
+          : {}),
         itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
         ...termsOf(value.delivery),
         location: locationOf(value.location),
@@ -394,6 +401,16 @@ function EditCustomerFields({
               />
             )}
           </form.AppField>
+          {canSetHouse && (
+            <form.AppField name="houseAccount">
+              {(f) => (
+                <f.CheckboxField
+                  label="House account"
+                  description="Holds RL's own generic items (stock items): any customer can order them, and their stock is Finish stock. Only one account can be the house account, and it never orders."
+                />
+              )}
+            </form.AppField>
+          )}
         </Section>
 
         <Section title="Item numbers">

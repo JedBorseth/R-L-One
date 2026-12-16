@@ -327,6 +327,8 @@ const partFilters = {
   /** Part number or description contains. */
   search: Schema.optionalKey(Schema.String),
   customerCode: Schema.optionalKey(Schema.String),
+  /** With `customerCode`: the stock items too (the house account's), which anyone buys. */
+  withStockItems: Schema.optionalKey(Schema.Boolean),
   materialId: Schema.optionalKey(RowId),
   includeInactive: Schema.optionalKey(Schema.Boolean),
   /** Only parts with physical stock. */

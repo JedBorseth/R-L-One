@@ -26,6 +26,7 @@ import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
+import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
 import { lastOrderOf } from "./lastOrder.ts";
@@ -38,6 +39,7 @@ const decodeItems = decodeJsonRows(OrderItem);
 
 const SpecRow = Schema.Struct({
   specVersionId: Schema.Int,
+  /** Whose prices: the spec's customer, or the one ordering a stock item. */
   customerCode: Schema.String,
   priceUnitCode: Schema.String,
   partId: Schema.NullOr(Schema.Int),
@@ -47,6 +49,7 @@ const SpecRow = Schema.Struct({
 const decodeSpecs = Schema.decodeUnknownEffect(Schema.Array(SpecRow));
 
 const HeaderRow = Schema.Struct({
+  customerCode: Schema.String,
   status: Schema.String,
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
@@ -128,8 +131,9 @@ export class OrderEntry extends Context.Service<
       const items = Effect.fn("OrderEntry.items")(function* (input: ListOrderItemsInput) {
         const search = input.search?.trim();
         const like = `%${search}%`;
+        // The customer's own items, and the house account's stock items, which anyone orders.
         const where = [
-          sql`s.customer_code = ${input.customerCode}`,
+          sql`(s.customer_code = ${input.customerCode} OR ${sql.literal(HOUSE_SPEC)})`,
           sql`NOT s.archived`,
           ...(input.specNo === undefined ? [] : [sql`s.item_no = ${input.specNo}`]),
           ...(search
@@ -154,10 +158,14 @@ export class OrderEntry extends Context.Service<
                    v.status, v.description, v.customer_ref AS "customerRef",
                    v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                    v.depth_16ths AS "depth16ths", v.price_unit_code AS "priceUnitCode",
-                   v.bought_in AS "boughtIn", v.delivery_address_id AS "deliveryAddressId",
+                   v.bought_in AS "boughtIn", s.customer_code <> ${input.customerCode} AS house,
+                   -- A stock item's usual address is the house account's, not this customer's.
+                   CASE WHEN s.customer_code = ${input.customerCode}
+                        THEN v.delivery_address_id END AS "deliveryAddressId",
                    (SELECT max(so.order_date) FROM sales_order_lines l
                     JOIN sales_orders so ON so.order_no = l.order_no
-                    WHERE l.part_id = p.id AND l.status <> 'cancelled') AS ordered_on
+                    WHERE l.part_id = p.id AND l.status <> 'cancelled'
+                      AND so.customer_code = ${input.customerCode}) AS ordered_on
             FROM specs s
             CROSS JOIN LATERAL (
               SELECT * FROM spec_versions o
@@ -166,7 +174,7 @@ export class OrderEntry extends Context.Service<
             ) v
             LEFT JOIN parts p ON p.spec_version_id = v.id
             WHERE ${sql.and(where)}
-            ORDER BY ordered_on DESC NULLS LAST, s.id DESC
+            ORDER BY ordered_on DESC NULLS LAST, house, s.id DESC
             LIMIT ${Math.min(input.limit ?? 50, 500)} OFFSET ${input.offset ?? 0}
           )
           SELECT ${sql.literal(
@@ -174,7 +182,7 @@ export class OrderEntry extends Context.Service<
               `SELECT i."specNo", i."versionNo", i."latestVersion", i."partId", i."partNo",
                       i.status, i.description, i."customerRef", i."length16ths", i."width16ths",
                       i."depth16ths", i."priceUnitCode", i."boughtIn", i."deliveryAddressId",
-                      i.ordered_on AS "lastOrderedOn",
+                      i.house AS "stockItem", i.ordered_on AS "lastOrderedOn",
                       EXISTS (SELECT 1 FROM spec_components c
                               WHERE c.spec_version_id = i.version_id) AS kit,
                       coalesce((SELECT sum(pl.quantity) FROM pallets pl
@@ -191,9 +199,11 @@ export class OrderEntry extends Context.Service<
                       )} AS breaks,
                       ${jsonRows(
                         // A won quote's one-time charges, until an order has been raised.
+                        // Never a stock item's: its quote was the house account's.
                         `SELECT ch.id, ch.description, ch.price::float8 AS value, ch.amounts
                          FROM spec_charges ch
                          WHERE ch.spec_version_id = i.version_id AND ch.unit_code = 'LOT'
+                           AND NOT i.house
                            AND (ch.price > 0 OR EXISTS (
                              SELECT 1 FROM jsonb_array_elements(ch.amounts) a
                              WHERE (a ->> 'amount')::numeric > 0))
@@ -206,31 +216,43 @@ export class OrderEntry extends Context.Service<
                         "x.id",
                       )} AS "quoteCharges"
                FROM item i`,
-              `x."lastOrderedOn" DESC NULLS LAST, x."specNo" DESC`,
+              `x."lastOrderedOn" DESC NULLS LAST, x."stockItem", x."specNo" DESC`,
             ),
           )} AS items
         `.pipe(Effect.flatMap(decodeItemRows), Effect.orDie);
         return yield* decodeItems(rows[0]?.items ?? []);
       });
 
-      /** The spec version a line names, with its customer, part and the date it is priced on. */
+      /**
+       * The spec version a line names, with whose prices apply, its part and the date it is
+       * priced on. Prices are the spec's customer's, or for a stock item (a house account
+       * item) those of `orderedBy`, the customer ordering it.
+       */
       const specOf = Effect.fn("OrderEntry.specOf")(function* (
         specNo: string,
         versionNo: number | undefined,
         orderDate: string | undefined,
+        orderedBy: string | undefined,
       ) {
         const [spec] = yield* sql`
-          SELECT v.id AS "specVersionId", s.customer_code AS "customerCode",
-                 v.price_unit_code AS "priceUnitCode", p.id AS "partId",
+          WITH spec AS (
+            SELECT v.id AS "specVersionId",
+                   CASE WHEN ${sql.literal(HOUSE_SPEC)}
+                        THEN coalesce(${orderedBy ?? null}::text, s.customer_code)
+                        ELSE s.customer_code END AS "customerCode",
+                   v.price_unit_code AS "priceUnitCode", p.id AS "partId",
+                   coalesce(${orderDate ?? null}::date, current_date)::text AS "asOf"
+            FROM specs s
+            JOIN spec_versions v ON v.spec_id = s.id
+              AND v.version_no = coalesce(${versionNo ?? null}::int, s.latest_version)
+            LEFT JOIN parts p ON p.spec_version_id = v.id
+            WHERE s.item_no = ${specNo}
+          )
+          SELECT spec.*,
                  EXISTS (SELECT 1 FROM customer_prices cp
-                         WHERE cp.part_id = p.id AND cp.customer_code = s.customer_code)
-                   AS "hasPriceList",
-                 coalesce(${orderDate ?? null}::date, current_date)::text AS "asOf"
-          FROM specs s
-          JOIN spec_versions v ON v.spec_id = s.id
-            AND v.version_no = coalesce(${versionNo ?? null}::int, s.latest_version)
-          LEFT JOIN parts p ON p.spec_version_id = v.id
-          WHERE s.item_no = ${specNo}
+                         WHERE cp.part_id = spec."partId"
+                           AND cp.customer_code = spec."customerCode") AS "hasPriceList"
+          FROM spec
         `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
         if (!spec) {
           return yield* new NotFound({
@@ -248,7 +270,12 @@ export class OrderEntry extends Context.Service<
       ) => prices.options({ ...spec, quantity, deliveryAddressId });
 
       const preview = Effect.fn("OrderEntry.preview")(function* (input: PreviewOrderLineInput) {
-        const spec = yield* specOf(input.specNo, input.versionNo, input.orderDate);
+        const spec = yield* specOf(
+          input.specNo,
+          input.versionNo,
+          input.orderDate,
+          input.customerCode,
+        );
         const { proposed, options } = yield* optionsFor(
           spec,
           input.quantity,
@@ -273,7 +300,7 @@ export class OrderEntry extends Context.Service<
           lineValue,
           minimum,
           belowMinimum: minimum !== null && lineValue !== null && lineValue < minimum.minOrderValue,
-          lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf),
+          lastOrder: yield* lastOrderOf(sql, input.specNo, spec.asOf, spec.customerCode),
         });
       });
 
@@ -283,10 +310,14 @@ export class OrderEntry extends Context.Service<
        */
       const choosePrice = Effect.fn("OrderEntry.choosePrice")(function* (
         line: NewOrderLineInput,
-        orderDate: string,
-        deliveryAddressId: number | null,
+        order: {
+          readonly customerCode: string;
+          readonly orderDate: string;
+          readonly deliveryAddressId: number | null;
+        },
       ) {
-        const spec = yield* specOf(line.specNo, line.versionNo, orderDate);
+        const { orderDate, deliveryAddressId } = order;
+        const spec = yield* specOf(line.specNo, line.versionNo, orderDate, order.customerCode);
         const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId);
         if (line.rollBackReason !== undefined) {
           const { price } = line;
@@ -322,6 +353,7 @@ export class OrderEntry extends Context.Service<
       const place = Effect.fn("OrderEntry.place")(function* (
         order: {
           readonly orderNo: number;
+          readonly customerCode: string;
           readonly customerPo: string;
           readonly orderDate: string;
           readonly deliveryAddressId: number | null;
@@ -342,7 +374,7 @@ export class OrderEntry extends Context.Service<
             ...rest
           } = line;
           const lineId = yield* Effect.gen(function* () {
-            const chosen = yield* choosePrice(line, order.orderDate, order.deliveryAddressId);
+            const chosen = yield* choosePrice(line, order);
             const { lineId } = yield* orders.placeLine(
               { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
               chosen,
@@ -533,8 +565,8 @@ export class OrderEntry extends Context.Service<
 
       const header = (orderNo: number) =>
         sql`
-          SELECT status, customer_po AS "customerPo", delivery_address_id AS "deliveryAddressId",
-                 order_date::text AS "orderDate"
+          SELECT customer_code AS "customerCode", status, customer_po AS "customerPo",
+                 delivery_address_id AS "deliveryAddressId", order_date::text AS "orderDate"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
         `.pipe(
           Effect.flatMap(decodeHeaders),

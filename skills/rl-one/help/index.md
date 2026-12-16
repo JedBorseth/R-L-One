@@ -74,7 +74,7 @@ README: what the area is for, its screens and its words.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
 - [Customer requests](sales/customer-requests.md): Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
 - [Customers](sales/customers.md): The list of trading accounts and prospects, with credit standing, rep and headline numbers.
-- [Edit a customer's details](sales/edit-a-customer.md): Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, or make it inactive.
+- [Edit a customer's details](sales/edit-a-customer.md): Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, make it inactive, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
@@ -211,7 +211,7 @@ README: what the area is for, its screens and its words.
 - [Return goods to a supplier](purchasing-stock/return-goods-to-supplier.md): Send goods from a receipt back to the supplier for credit or replacement, and print the returns note.
 - [Run a stocktake](purchasing-stock/run-a-stocktake.md): Freeze a count list, have people count on phones and tablets, watch the variances, and post the adjustments in one step.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
-- [Stock](purchasing-stock/stock.md): The stock list split by type (stock sheets, finished, rolls, trim, overrun, custom sheets, other), and a part's page with its pallets and movements.
+- [Stock](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Stock audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
 - [Stock by location (Location stock and Located stock)](purchasing-stock/stock-by-location.md): Each part's stock summed per location, and stock per warehouse bin with the oldest pallet.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.

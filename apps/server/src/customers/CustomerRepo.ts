@@ -20,7 +20,7 @@ import {
   type RenameCustomerInput,
   type UnknownReference,
   type UpdateCustomerInput,
-  type ValidationFailed,
+  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -173,7 +173,7 @@ export class CustomerRepo extends Context.Service<
                payment_terms AS "paymentTerms", alt_code AS "altCode",
                home_or_export AS "homeOrExport", cash_account AS "cashAccount",
                apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
-               item_prefix AS "itemPrefix", notes, inactive,
+               item_prefix AS "itemPrefix", house_account AS "houseAccount", notes, inactive,
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
                                    WHERE a.customer_code = customers.code),
@@ -249,10 +249,14 @@ export class CustomerRepo extends Context.Service<
         if (input.accountType) where.push(sql`account_type = ${input.accountType}`);
         if (input.repCode) where.push(sql`rep_code = ${input.repCode}`);
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+        if (input.houseAccount !== undefined) {
+          where.push(sql`house_account = ${input.houseAccount}`);
+        }
         return yield* sql`
           SELECT code, name, account_type AS "accountType", postcode, phone,
                  rep_code AS "repCode", credit_status AS "creditStatus",
-                 cash_account AS "cashAccount", inactive, created_at AS "createdAt"
+                 cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
+                 created_at AS "createdAt"
           FROM customers
           WHERE ${sql.and(where)}
           ORDER BY created_at DESC, code
@@ -288,7 +292,8 @@ export class CustomerRepo extends Context.Service<
         const rows = yield* sql`
           SELECT code, name, account_type AS "accountType", postcode, phone,
                  rep_code AS "repCode", credit_status AS "creditStatus",
-                 cash_account AS "cashAccount", inactive, created_at AS "createdAt"
+                 cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
+                 created_at AS "createdAt"
           FROM customers
           WHERE ${sql.and(where)}
           ORDER BY ${paging.orderBy}
@@ -358,11 +363,27 @@ export class CustomerRepo extends Context.Service<
               ? undefined
               : yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
           if (itemPrefix !== undefined) columns.item_prefix = itemPrefix;
+          if (input.houseAccount === true) {
+            // At most one house account (a partial unique index backs this up).
+            const [other] = yield* sql<{ code: string }>`
+              SELECT code FROM customers WHERE house_account AND code <> ${input.code}
+            `;
+            if (other) {
+              return yield* new ValidationFailed({
+                message: `${other.code} is the house account; clear it there first`,
+              });
+            }
+          }
           if (Object.keys(columns).length > 0) {
             yield* sql`
               UPDATE customers SET ${sql.update(columns)}, updated_at = now()
               WHERE code = ${input.code}
-            `;
+            `.pipe(
+              Effect.catchIf(
+                (error) => error.reason._tag === "UniqueViolation",
+                () => new ValidationFailed({ message: "Another account is the house account" }),
+              ),
+            );
           }
           const customer = yield* find(input.code);
           if (!customer) return yield* new CustomerNotFound({ code: input.code });

@@ -105,6 +105,7 @@ function OrderForm({
               value={code}
               onChange={onCode}
               allowNone={false}
+              buyersOnly
               placeholder="Pick a customer"
               disabled={entry.lines.length > 0}
             />

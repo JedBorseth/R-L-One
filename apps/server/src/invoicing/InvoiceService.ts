@@ -24,6 +24,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { isHouseAccount } from "../shared/houseAccount.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -58,6 +59,8 @@ const PartRow = Schema.Struct({
   specVersionId: Schema.NullOr(Schema.Int),
   sheetCost: Schema.Number,
   priceUnitCode: Schema.String,
+  /** Owned by the house account: a stock item any customer may buy. */
+  house: Schema.Boolean,
 });
 const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
 const decodeCosts = Schema.decodeUnknownEffect(
@@ -296,13 +299,15 @@ export class InvoiceService extends Context.Service<
           SELECT p.id, p.part_no AS "partNo", p.kind, p.description,
                  p.customer_code AS "customerCode", p.spec_version_id AS "specVersionId",
                  p.sheet_cost::float8 AS "sheetCost",
-                 coalesce(sv.price_unit_code, 'EAC') AS "priceUnitCode"
+                 coalesce(sv.price_unit_code, 'EAC') AS "priceUnitCode",
+                 ${sql.literal(isHouseAccount("p.customer_code"))} AS house
           FROM parts p LEFT JOIN spec_versions sv ON sv.id = p.spec_version_id
           WHERE p.id = ${partId}
         `.pipe(Effect.flatMap(decodePartRows), Effect.orDie);
         if (!part) return yield* new NotFound({ entity: "Part", key: String(partId) });
-        // Board and other stocked parts belong to nobody; a finished part to its customer.
-        if (part.customerCode !== null && part.customerCode !== customerCode) {
+        // Board and other stocked parts belong to nobody; a finished part to its customer,
+        // except a stock item (the house account's), which any customer may buy.
+        if (part.customerCode !== null && part.customerCode !== customerCode && !part.house) {
           return yield* new ValidationFailed({
             message: `Part ${part.partNo} belongs to another customer`,
           });

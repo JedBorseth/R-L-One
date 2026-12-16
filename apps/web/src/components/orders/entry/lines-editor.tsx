@@ -66,6 +66,7 @@ export function LinesEditor({
               key={line.key}
               line={line}
               number={firstNumber + i}
+              customerCode={customerCode}
               deliveryAddressId={deliveryAddressId}
               orderDate={orderDate}
               problem={entry.problemOf(line)}

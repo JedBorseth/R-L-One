@@ -44,7 +44,8 @@ export interface StockRow {
 /** The stock team's names for each kind of stock: the Stock tabs and every Type column. */
 export const categoryLabels: Record<StockCategory, string> = {
   stockSheets: "Stock sheets",
-  finished: "Finished",
+  finishedStock: "Finish stock",
+  finished: "Finish customer's product",
   rolls: "Rolls",
   trim: "Trim",
   overrun: "Overrun",

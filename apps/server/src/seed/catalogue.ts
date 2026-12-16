@@ -1584,7 +1584,20 @@ export const customers: ReadonlyArray<SeedCustomer> = [
   },
 ];
 
-export const customerCodes = customers.map((c) => c.code);
+/**
+ * The house account: it owns RL's own generic boxes (stock items), which any customer orders
+ * (`features.ts` loads it). Not in `customers`, so it takes no part in the year's trading.
+ */
+export const houseAccount = {
+  code: "ZZSTOCK",
+  name: "ZZ Stock Items",
+  products: [
+    { name: "Plain RSC shipper 12 x 10 x 8", size: [12, 10, 8] },
+    { name: "Plain RSC shipper 18 x 12 x 12", size: [18, 12, 12] },
+  ],
+} as const;
+
+export const customerCodes = [...customers.map((c) => c.code), houseAccount.code];
 export const supplierCodes = suppliers.map((s) => s.code);
 export const materialGrades = materials.map((m) => m.grade);
 export const sundryPartNos = sundries.map((s) => s.partNo);

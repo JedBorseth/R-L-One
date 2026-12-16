@@ -57,7 +57,8 @@ export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCha
 
 /**
  * Something a customer can order: the newest approved or live version of one of their specs
- * (only those can be ordered, go-live questionnaire Q5). Its part exists from the first order.
+ * or of the house account's (stock items, which any customer can order); only those can be
+ * ordered (go-live questionnaire Q5). Its part exists from the first order.
  */
 export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   specNo: ItemNo,
@@ -78,7 +79,9 @@ export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
   boughtIn: Schema.Boolean,
   /** A kit: its line raises a job for the kit and one for each component to make. */
   kit: Schema.Boolean,
-  /** Where the spec is usually delivered. */
+  /** A stock item: RL's own generic box, an item of the house account, not the customer's. */
+  stockItem: Schema.Boolean,
+  /** Where the spec is usually delivered; null for a stock item. */
   deliveryAddressId: Schema.NullOr(RowId),
   lastOrderedOn: Schema.NullOr(IsoDate),
   /** Finished stock not held for a job. */
@@ -148,6 +151,8 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
 export const PreviewOrderLineInput = Schema.Struct({
   specNo: ItemNo,
   versionNo: PositiveInt,
+  /** Whose prices and last order: defaults to the spec's customer; give it for a stock item. */
+  customerCode: Schema.optionalKey(AccountCode),
   quantity: Positive,
   /** Value the line at this price instead of the proposed one. */
   price: Schema.optionalKey(NonNegative),

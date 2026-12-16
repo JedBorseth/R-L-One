@@ -64,8 +64,13 @@ export const updatePendingInvoiceMutation = RlOneClient.mutation("updatePendingI
 export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefaults");
 
 /** The customer's parts, to pick manual invoice lines from. */
+/** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
-  RlOneClient.query("listParts", { customerCode, limit: 500 }, { timeToLive: "1 minute" });
+  RlOneClient.query(
+    "listParts",
+    { customerCode, withStockItems: true, limit: 500 },
+    { timeToLive: "1 minute" },
+  );
 
 export const companyKey = "company";
 /** RL Packaging's own details, for the letterhead and footer of printed invoices. */

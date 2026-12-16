@@ -133,19 +133,22 @@ export const stockPartKinds = ["finished", "board", "other", "roll"] as const;
  * one category from its kind and flags (the server's `PART_CATEGORY`); `overrun` is not a
  * part's but its pallets': finished goods a completed job left over and released to stock.
  * - `stockSheets`: stock-size board (`board`, `is_stock_board`).
- * - `finished`: a customer's finished goods.
+ * - `finishedStock`: RL's own generic boxes, sold to any customer: the finished parts of the
+ *   house account's items (`customers.house_account`).
  * - `rolls`: chipboard rolls.
  * - `trim`: reusable board offcuts (`board`, `is_trim`).
  * - `customSheets`: board bought for one job (`board`, neither stock nor trim).
+ * - `finished`: a customer's own product, made to their spec.
  * - `other`: tape, pallets, sundries and kit parts.
  */
 export const stockCategories = [
   "stockSheets",
-  "finished",
+  "finishedStock",
   "rolls",
   "trim",
   "overrun",
   "customSheets",
+  "finished",
   "other",
 ] as const;
 

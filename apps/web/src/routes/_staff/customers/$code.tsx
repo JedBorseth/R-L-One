@@ -19,6 +19,7 @@ import {
   CashAccountBadge,
   CreditStatusBadge,
   creditStatusMeta,
+  HouseAccountBadge,
 } from "@/components/customers/customer-meta";
 import { CustomerPrices } from "@/components/customers/customer-prices";
 import { CustomerSpecs } from "@/components/customers/customer-specs";
@@ -327,6 +328,7 @@ function RecordHeader({
               <TooltipContent>{credit.hint}</TooltipContent>
             </Tooltip>
             {customer.cashAccount && <CashAccountBadge />}
+            {customer.houseAccount && <HouseAccountBadge />}
             {customer.homeOrExport === "export" && <StatusBadge tone="info">Export</StatusBadge>}
             {customer.inactive && <StatusBadge tone="neutral">Inactive</StatusBadge>}
             <span className="hidden sm:inline">·</span>
@@ -335,7 +337,7 @@ function RecordHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {canCall("enterSalesOrder") && (
+        {canCall("enterSalesOrder") && !customer.houseAccount && (
           <Button size="sm" variant="outline" className="h-8" asChild>
             <Link to="/orders/new" search={{ customer: customer.code }}>
               <ShoppingCartIcon />
