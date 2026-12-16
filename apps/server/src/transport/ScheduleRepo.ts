@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { postCodeEntry } from "../freight/postCodeSql.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { estimatedPallets } from "./planningSql.ts";
@@ -31,7 +32,9 @@ const daysBetween = (from: string, to: string) =>
  * Open order lines due between two dates, one row per delivery still owed (a call-off line
  * has a row per instalment), with the stock that could cover the line, where its job and
  * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
- * job's pallets and the part's free pallets), and the board's is the board status's.
+ * job's pallets and the part's free pallets), and the board's is the board status's. Its
+ * zone is the delivery address's, else the zone its post code maps to (PCKm020), else the
+ * account's; its colour is its post code's.
  */
 const SCHEDULE_SELECT = (today: string) => `
   SELECT * FROM (
@@ -42,8 +45,9 @@ const SCHEDULE_SELECT = (today: string) => `
            coalesce(nullif(da.name, ''), c.name) AS "deliverToName",
            CASE WHEN da.id IS NULL THEN c.city ELSE da.city END AS city,
            CASE WHEN da.id IS NULL THEN c.postcode ELSE da.postcode END AS postcode,
-           CASE WHEN da.id IS NULL THEN c.zone_code ELSE coalesce(da.zone_code, c.zone_code) END
-             AS "zoneCode",
+           CASE WHEN da.id IS NULL THEN coalesce(c.zone_code, pc.zone_code)
+                ELSE coalesce(da.zone_code, pc.zone_code, c.zone_code) END AS "zoneCode",
+           pc.colour AS "postcodeColour",
            coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
            p.part_no AS "partNo",
            coalesce(nullif(sol.description, ''), p.description) AS description,
@@ -68,6 +72,9 @@ const SCHEDULE_SELECT = (today: string) => `
     JOIN parts p ON p.id = sol.part_id
     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
     LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+    LEFT JOIN LATERAL (
+      ${postCodeEntry("CASE WHEN da.id IS NULL THEN c.postcode ELSE da.postcode END")}
+    ) pc ON true
     LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
     LEFT JOIN trip_order_lines tol ON tol.sales_order_line_id = sol.id
     LEFT JOIN trips tr ON tr.trip_no = tol.trip_no

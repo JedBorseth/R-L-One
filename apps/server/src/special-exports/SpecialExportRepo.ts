@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { PIECES_PER_BOX } from "../production/pieces.ts";
 
 /** One quantity break of an item's latest version (or the item alone when it has none). */
 export const SpecExportRow = Schema.Struct({
@@ -27,6 +28,12 @@ export const SpecExportRow = Schema.Struct({
   depth16ths: Schema.Int,
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
+  /**
+   * What one item weighs, lb: its grade's weight (lb per MSF) times the board its blanks
+   * take, the first component's blank times its pieces a box plus the second component's.
+   * Null without a grade weight or a blank.
+   */
+  unitWeightLb: Schema.NullOr(Schema.Number),
   grade: Schema.NullOr(Schema.String),
   supplierCode: Schema.NullOr(Schema.String),
   joint: Schema.String,
@@ -150,6 +157,16 @@ export class SpecialExportRepo extends Context.Service<
                  v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                  v.depth_16ths AS "depth16ths", v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",
+                 (CASE WHEN coalesce(m.lbs_per_msf, bm.lbs_per_msf, 0) > 0
+                            AND v.blank_width_16ths > 0 AND v.blank_length_16ths > 0
+                       THEN round(coalesce(m.lbs_per_msf, bm.lbs_per_msf)
+                                  * (v.blank_width_16ths * v.blank_length_16ths
+                                       * ${sql.literal(PIECES_PER_BOX)}
+                                     + v.blank2_width_16ths * v.blank2_length_16ths
+                                       * coalesce((SELECT sc.quantity FROM style_components sc
+                                                   WHERE sc.style_id = v.style_id
+                                                     AND sc.component_no = 2), 1))
+                                  / 256.0 / 144 / 1000, 4) END)::float8 AS "unitWeightLb",
                  coalesce(m.grade, bm.grade) AS grade, sm.supplier_code AS "supplierCode",
                  v.joint, v.closure, v.die_cut AS "dieCut", v.die_ref AS "dieRef", v.printed,
                  v.print_method AS "printMethod", v.print_ref AS "printRef", v.colours,

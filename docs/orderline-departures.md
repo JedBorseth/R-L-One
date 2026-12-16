@@ -1190,8 +1190,9 @@ the acknowledgement.
 **RL One** keeps each document as a reference, a link to where it is kept (a web address,
 `file:` or a `\\server\share` path) and notes, with the same two reminder flags. It stores
 no file. The job sheet lists the documents marked "remind on job sheet" on one line under the
-notes, so the sheet still fits its page; the acknowledgement reminder is kept but not printed
-yet.
+notes, so the sheet still fits its page. The order acknowledgement prints the references of
+those marked "remind on acknowledgement" as enclosed, and the acknowledgement page lists them,
+with their links and notes, for staff to send with it.
 
 Why: a link points at the copy staff already keep and change, rather than a second copy in
 RL One that goes stale; storing files would need storage, size limits and virus checks. Migration

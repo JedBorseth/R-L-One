@@ -117,8 +117,43 @@ function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
           " The order has changed since: send the customer this one and mark it sent again."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
+      <SendWithIt ack={ack} />
       <AcknowledgementDocument ack={ack} />
     </PrintShell>
+  );
+}
+
+/**
+ * The spec documents marked "remind on acknowledgement" (PCKt001g): staff send them with it.
+ * The acknowledgement prints their references as enclosed.
+ */
+function SendWithIt({ ack }: { readonly ack: OrderAcknowledgement }) {
+  if (ack.documents.length === 0) return null;
+  return (
+    <section
+      aria-label="Send with this acknowledgement"
+      className="bg-warning-soft rounded-lg px-4 py-3 text-sm print:hidden"
+    >
+      <h2 className="font-medium">Send with this acknowledgement</h2>
+      <ul className="mt-1 space-y-1">
+        {ack.documents.map((d) => (
+          <li key={`${d.reference}-${d.lineNos.join(",")}`}>
+            {d.url ? (
+              <a href={d.url} target="_blank" rel="noreferrer" className="font-medium underline">
+                {d.reference}
+              </a>
+            ) : (
+              <span className="font-medium">{d.reference}</span>
+            )}
+            <span className="text-muted-foreground">
+              {" "}
+              · {d.lineNos.length === 1 ? "line" : "lines"} {d.lineNos.join(", ")}
+              {d.notes ? ` · ${d.notes}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

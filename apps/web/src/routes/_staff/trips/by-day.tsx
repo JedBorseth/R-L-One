@@ -9,6 +9,7 @@ import { materialFlag, orderText, whereText } from "@/components/trips/schedule"
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, qty, todayIso } from "@/lib/format";
+import { postCodeRowProps } from "@/lib/post-code-colours";
 import { searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { deliveryScheduleByDayAtom } from "@/rpc/trips";
@@ -101,9 +102,12 @@ function DayTable({ day }: { readonly day: ScheduleDay }) {
 
 function DayRow({ row }: { readonly row: ScheduleRow }) {
   const material = materialFlag(row);
+  // A covered row keeps its own highlight; its post code colour shows as the stripe alone.
+  const highlight = postCodeRowProps(row.postcodeColour, { tint: !row.covered });
   return (
     <tr
-      className={cn("border-t", row.covered && "bg-warning-soft")}
+      {...highlight}
+      className={cn("border-t", row.covered && "bg-warning-soft", highlight.className)}
       title={row.covered ? "Covered by stock" : `Where: ${whereText(row)}`}
       data-covered={row.covered ? "true" : undefined}
     >

@@ -387,6 +387,20 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
 }) {}
 
 /**
+ * A document on a line's spec marked "remind on acknowledgement" (OrderlineBOX `PCKt001g`):
+ * staff send it to the customer with the acknowledgement.
+ */
+export const AcknowledgementSpecDocument = Schema.Struct({
+  /** The order lines whose spec carries it. */
+  lineNos: Schema.Array(Schema.Int),
+  reference: Schema.String,
+  /** Where it is kept: a web address or a file share; "" when only the reference is known. */
+  url: Schema.String,
+  notes: Schema.String,
+});
+export type AcknowledgementSpecDocument = typeof AcknowledgementSpecDocument.Type;
+
+/**
  * Everything the order acknowledgement prints: who it is
  * for, their PO, our quote, the ship date, the terms, each line and charge with its price, and
  * the over/under tolerance. Prices come back null for staff without `prices.view`.
@@ -413,6 +427,8 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   currencyCode: Code,
   specialInstructions: Schema.String,
   lines: Schema.Array(AcknowledgementLine),
+  /** The lines' spec documents to send with the acknowledgement. */
+  documents: Schema.Array(AcknowledgementSpecDocument),
   /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
   charges: Schema.Array(SalesOrderCharge),
   /** Lines plus one-time charges; taxes are extra. */

@@ -138,6 +138,15 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       // The report lists the returns; values are blanked without costs.view.
       const listed = yield* returns.listSupplierReturns({ supplierCode: r.supplierCode });
       expect(listed.map((x) => x.quantity)).toEqual([2, 1, 7]);
+      // One return, for its returns note, with the receipt it came in on.
+      const [note] = yield* returns.listSupplierReturns({ id: made.id });
+      expect(note).toMatchObject({
+        id: made.id,
+        quantity: 7,
+        reason: "ZZ wrong colour",
+        supplierAdviceNo: r.grn.supplierAdviceNo,
+        receivedOn: r.grn.receivedOn,
+      });
       const hidden = yield* returns
         .listSupplierReturns({ grnNo: r.grn.grnNo })
         .pipe(asRoles(["readonly"]));

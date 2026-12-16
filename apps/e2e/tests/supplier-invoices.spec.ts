@@ -76,6 +76,19 @@ test("returns goods to the supplier from the receipt, and the PO line is expecte
   await expect(returned).toBeVisible({ timeout: 30_000 });
   await expect(returned).toContainText("To be sent again");
 
+  // Its returns note goes back to the supplier with the goods.
+  await returned.getByRole("link", { name: /^Returns note \d+$/ }).click();
+  const note = page.getByRole("article", { name: /^Returns note \d+$/ });
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  await expect(note).toContainText(`ZZ Supplier ${r.supplierCode}`);
+  await expect(note).toContainText(`${r.poNo} line 1`);
+  await expect(note).toContainText("ZZADV-9");
+  await expect(note).toContainText("ZZ wrong gauge");
+  await expect(note).toContainText("4 EAC");
+  await expect(note).toContainText("Please send a replacement");
+  await expect(page.getByRole("button", { name: /Print/ })).toBeVisible();
+  await page.goBack();
+
   // The PO line holds 6 now, with 4 to come again.
   const po = await rpc<{ lines: ReadonlyArray<{ receivedQty: number; outstandingQty: number }> }>(
     request,

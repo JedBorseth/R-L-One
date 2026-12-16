@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 153 | 97% |
 | Has a screen | 153 | 97% |
 | Browser-tested | 153 | 97% |
-| Done | 110 | 70% |
+| Done | 113 | 72% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
@@ -53,7 +53,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 40 | A document marked "remind on acknowledgement" (`PCKt001g`) is kept but not printed on the order acknowledgement. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 40 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -89,7 +89,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job.; A second component's blank (`dimwidth2`/`nodecal2`) is printed on the job sheet with its own sheets, but Board to order and the stock screen's board demand count only the first component's blanks: the second component's sheet size would need its own board proposal and cover. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
 | `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
@@ -119,8 +119,8 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 2 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
 | `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities. |
-| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).; A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
-| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone, though delivery post codes now map to zones (PCKm020). |
+| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
+| `PCKe019` | Collection Schedule | `phase-1` | `done` | 4 |  |
 | `PCKs003` | Delete Board Orders | `phase-1` | `e2e` | 2 | The range is by customer code only: OrderlineBOX also takes a customer ledger range. |
 | `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
 
@@ -164,14 +164,14 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm020` | Delivery Post Codes | `phase-1` | `e2e` | 4 | Post code colours are kept but do not yet highlight rows on the delivery schedules.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
+| `PCKm020` | Delivery Post Codes | `phase-1` | `e2e` | 4 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `done` | 5 |  |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
-| `PCKm031` | Collection Trips | `phase-1` | `e2e` | 8 | Driver mode shows only delivery trips, so a driver can't see or confirm their collections on the phone.; Plan the day does not know a truck is out on a collection trip that day.; A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.; The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types. |
+| `PCKm031` | Collection Trips | `phase-1` | `e2e` | 9 | A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.; The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types. |
 
 ## finance
 
@@ -246,7 +246,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp075` | Downtime Report | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp065` | Weight Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp067` | Board Volume Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKs011` | Export Specifications | `phase-1` | `e2e` | 1 | The export has no unit weight column: RL One does not work out a box's weight yet. |
+| `PCKs011` | Export Specifications | `phase-1` | `done` | 1 |  |
 | `SOPs016` | Export Customer Contacts | `phase-1` | `done` | 1 |  |
 | `PCKs023` | Export Supplier Contacts | `phase-1` | `done` | 1 |  |
 | `PCKs027` | Export Marketing Campaign Data | `phase-1` | `done` | 1 |  |

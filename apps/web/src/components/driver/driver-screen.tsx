@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type CollectionTrip,
   DELIVERY_OUTCOME_LABELS,
   type DeliveryOutcome,
   type DriverDay,
@@ -10,6 +11,7 @@ import {
   mapsRouteUrls,
   mapsStopUrl,
   type Trip,
+  type TripCollection,
   type TripStopOnTrip,
   tripLabel,
 } from "@rl-one/domain";
@@ -29,6 +31,7 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { mapStop } from "@/components/trips/trip-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,8 +47,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatPlace, todayIso } from "@/lib/format";
+import { formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { collectionKeys } from "@/rpc/collection-trips";
 import { driversAtom, transportSettingsAtom } from "@/rpc/transport";
 import { tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
@@ -65,6 +69,7 @@ export const driverKey = "driver";
 
 const recordDeliveryMutation = RlOneClient.mutation("recordDelivery");
 const markStopCalledMutation = RlOneClient.mutation("markStopCalled");
+const confirmCollectionMutation = RlOneClient.mutation("confirmCollection");
 
 /** Errors the server gives for a delivery it will never take: don't send it again. */
 const REFUSALS = new Set(["NotFound", "InvalidState", "ValidationFailed", "Forbidden"]);
@@ -244,22 +249,27 @@ export function DriverScreen({
               This account is not set up as a driver. The office adds your work email to your driver
               in Setup &gt; Transport.
             </p>
-          ) : day.trips.length === 0 ? (
+          ) : day.trips.length === 0 && day.collectionTrips.length === 0 ? (
             <p className="bg-card rounded-xl p-6 text-center text-sm">No trips for you today.</p>
           ) : (
-            day.trips.map((trip) => (
-              <TripStops
-                key={trip.tripNo}
-                trip={trip}
-                plant={settings?.plantLocation ?? null}
-                isDone={isDone}
-                queued={(no) => queue.items.find((q) => q.despatchNo === no)}
-                onDeliver={(stop) => {
-                  setScreen({ kind: "deliver", trip, stop });
-                  window.scrollTo(0, 0);
-                }}
-              />
-            ))
+            [
+              ...day.trips.map((trip) => (
+                <TripStops
+                  key={trip.tripNo}
+                  trip={trip}
+                  plant={settings?.plantLocation ?? null}
+                  isDone={isDone}
+                  queued={(no) => queue.items.find((q) => q.despatchNo === no)}
+                  onDeliver={(stop) => {
+                    setScreen({ kind: "deliver", trip, stop });
+                    window.scrollTo(0, 0);
+                  }}
+                />
+              )),
+              ...day.collectionTrips.map((trip) => (
+                <CollectionStops key={trip.tripNo} trip={trip} offline={offline} />
+              )),
+            ]
           ))}
       </div>
     </div>
@@ -446,6 +456,137 @@ function TripStops({
                     onClick={() => onDeliver(stop)}
                   >
                     Deliver
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * A collection trip on the driver's phone (PCKm031): each supplier's pick-ups in order, with
+ * navigate and call, and a Collected button the driver presses once the goods are on the
+ * truck. Pressing it needs signal: the office sees it at once.
+ */
+function CollectionStops({
+  trip,
+  offline,
+}: {
+  readonly trip: CollectionTrip;
+  readonly offline: boolean;
+}) {
+  const confirm = useAtomSet(confirmCollectionMutation, { mode: "promiseExit" });
+  const [busy, setBusy] = useState<number | null>(null);
+  const left = trip.collections.filter((c) => c.collectionStatus !== "collected").length;
+  const toggle = async (c: TripCollection, collected: boolean) => {
+    setBusy(c.poLineId);
+    const exit = await confirm({
+      payload: { tripNo: trip.tripNo, poLineId: c.poLineId, collected },
+      reactivityKeys: [driverKey, tripsKey, ...collectionKeys],
+    });
+    setBusy(null);
+    if (Exit.isFailure(exit))
+      toast.error(describeExit(exit) ?? "Couldn't record it: try again when there is signal");
+  };
+  return (
+    <section aria-label={`Collections ${tripLabel(trip.tripNo)}`} className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">
+          <span className="font-mono">{tripLabel(trip.tripNo)}</span> · Collections ·{" "}
+          {trip.truckName}
+        </h2>
+        <span className="text-muted-foreground text-sm">
+          {left === 0 ? "All collected" : `${left} of ${trip.collections.length} to collect`}
+          {trip.departAt && ` · leaves ${trip.departAt}`}
+        </span>
+      </div>
+      {trip.notes && <p className="bg-muted rounded-md p-2 text-sm">{trip.notes}</p>}
+      <ol className="grid gap-3">
+        {trip.collections.map((c) => {
+          const done = c.collectionStatus === "collected";
+          const address = [...c.collectFrom.lines, ...formatPlace(c.collectFrom)];
+          const place = address.join(", ").trim();
+          return (
+            <li
+              key={c.poLineId}
+              aria-label={`Collection ${c.seq}: ${c.supplierName}`}
+              className={cn("bg-card shadow-card grid gap-3 rounded-xl p-4", done && "opacity-70")}
+            >
+              <div className="flex items-start gap-3">
+                <span className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-full font-semibold">
+                  {c.seq}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{c.supplierName}</p>
+                  {c.collectFrom.name !== c.supplierName && (
+                    <p className="text-sm">{c.collectFrom.name}</p>
+                  )}
+                  {address.length > 0 && (
+                    <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
+                  )}
+                  <p className="mt-1 text-sm">
+                    {c.partNo && <span className="font-mono">{c.partNo} </span>}
+                    {c.description}
+                  </p>
+                  <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
+                    <span>
+                      PO {c.poNo}/{c.lineNo}
+                    </span>
+                    <span>
+                      {formatNumber(c.outstandingQty > 0 ? c.outstandingQty : c.quantity)}{" "}
+                      {c.unitCode}
+                    </span>
+                    <span>
+                      {c.pallets} pallet{c.pallets === 1 ? "" : "s"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              {done ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2Icon className="text-success size-4" />
+                    Collected
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy !== null || offline}
+                    onClick={() => void toggle(c, false)}
+                  >
+                    Not collected after all
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {place && (
+                    <Button variant="outline" size="lg" className="h-12" asChild>
+                      <a href={mapsStopUrl(place)} target="_blank" rel="noreferrer">
+                        <MapPinIcon />
+                        Navigate
+                      </a>
+                    </Button>
+                  )}
+                  {c.collectFrom.phone && (
+                    <Button variant="outline" size="lg" className="h-12" asChild>
+                      <a href={telHref(c.collectFrom.phone)}>
+                        <PhoneIcon />
+                        Call
+                      </a>
+                    </Button>
+                  )}
+                  <Button
+                    size="lg"
+                    className="col-span-2 h-12"
+                    aria-label={`Collected from ${c.supplierName}, PO ${c.poNo}/${c.lineNo}`}
+                    disabled={busy !== null || offline}
+                    onClick={() => void toggle(c, true)}
+                  >
+                    {busy === c.poLineId ? "Saving…" : "Collected"}
                   </Button>
                 </div>
               )}

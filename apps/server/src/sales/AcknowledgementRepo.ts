@@ -1,5 +1,6 @@
 import {
   AcknowledgementLine,
+  AcknowledgementSpecDocument,
   type CurrentUser,
   InvalidState,
   IsoDate,
@@ -46,6 +47,7 @@ const Header = Schema.Struct({
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(Header));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementLine));
+const decodeDocuments = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementSpecDocument));
 const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
 const decodeQuoteNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ quoteNo: Schema.String })),
@@ -139,6 +141,21 @@ export class AcknowledgementRepo extends Context.Service<
           ORDER BY l.line_no
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
 
+        // Documents on the lines' specs marked to remind staff on the acknowledgement
+        // (PCKt001g), once each with the lines they are for.
+        const documents = yield* sql`
+          SELECT array_agg(DISTINCT l.line_no ORDER BY l.line_no) AS "lineNos",
+                 d.reference, coalesce(d.url, '') AS url, coalesce(d.notes, '') AS notes
+          FROM sales_order_lines l
+          JOIN parts p ON p.id = l.part_id
+          JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN spec_documents d ON d.spec_id = v.spec_id
+          WHERE l.order_no = ${orderNo} AND l.status <> 'cancelled'
+            AND d.remind_on_acknowledgement
+          GROUP BY d.id
+          ORDER BY min(l.line_no), d.id
+        `.pipe(Effect.flatMap(decodeDocuments), Effect.orDie);
+
         const charges = yield* sql`
           SELECT id, description, value::float8 AS value, recurring, invoiced
           FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
@@ -176,6 +193,7 @@ export class AcknowledgementRepo extends Context.Service<
           quoteNos: quotes.map((q) => q.quoteNo),
           shipBy,
           lines,
+          documents,
           charges,
           total,
           overUnderPct,

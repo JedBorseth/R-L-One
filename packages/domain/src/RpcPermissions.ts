@@ -473,6 +473,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDriverDay: "signedIn",
   recordDelivery: "signedIn",
   markStopCalled: "signedIn",
+  confirmCollection: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

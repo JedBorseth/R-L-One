@@ -523,9 +523,10 @@ reaches any driver's.
 
 | RPC | What it does |
 | --- | --- |
-| `getDriverDay` | A driver's trips for a day with their stops; the signed-in driver's own unless despatch staff name another. |
+| `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
 | `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
+| `confirmCollection` | A collection picked up at the supplier, or not after all, from the driver's phone: the PO line is collected; the first puts a planned collection trip on the road and the last makes it done. |
 
 ### Quoting: `QuoteRpcs`
 
