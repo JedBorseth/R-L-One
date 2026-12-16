@@ -99,6 +99,9 @@ locally).
 
 ## Data and privacy
 
-The repository is private and holds RL Packaging's business documentation. Never commit
-secrets or `.env` files, and never put customer names, prices, or other live business data in
-code, tests, commits, or PR bodies. Use made-up records (codes starting `ZZ`) in tests.
+The repository is **public** for now (GitHub Actions is free for public repositories), so
+anyone can read every file, commit, pull request, and Actions log. It is meant to go private
+later; what was published by then stays published. Never commit secrets or `.env` files, and
+never put customer names, prices, or other live business data in code, tests, commits, PR
+bodies, or anything a workflow prints. Use made-up records (codes starting `ZZ`) in tests.
+GitHub refuses a push that contains a secret it recognises: take the secret out, never bypass it.

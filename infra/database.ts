@@ -28,6 +28,9 @@ export const DatabasePlacement = { region: "aws:us-east-2" } as const;
  */
 const PG_VERSION = 18;
 
+/** How far back production can be rewound: 7 days, the most Neon's Launch plan allows. */
+const PROD_HISTORY_SECONDS = 7 * 24 * 60 * 60;
+
 /** The Neon organization that owns the projects (not a secret). */
 const NEON_ORG_ID = "org-lucky-mountain-97660665";
 
@@ -86,6 +89,7 @@ export const Database = Effect.gen(function* () {
 
   const { stage } = yield* Alchemy.Stack;
   const preview = stage.startsWith("pr-");
+  const prod = stage === "prod";
   // Retained, the branch as well as the project: when a change here replaces either, the
   // old one and its data stay in Neon until someone deletes them by hand. The name matters
   // too. Alchemy deletes a project before replacing it when both have the same name, so a
@@ -98,11 +102,22 @@ export const Database = Effect.gen(function* () {
         region: NEON_REGION,
         orgId: NEON_ORG_ID,
         pgVersion: PG_VERSION,
+        ...(prod ? { historyRetentionSeconds: PROD_HISTORY_SECONDS } : {}),
       }).pipe(Alchemy.RemovalPolicy.retain());
 
-  const branch = yield* Neon.Branch("Branch", { project, migrations: MIGRATIONS }).pipe(
-    Alchemy.RemovalPolicy.retain(!preview),
-  );
+  // Neon takes scheduled snapshots only of a top-level branch, and the one way to create a
+  // second top-level branch is "schema-only" (from the project's empty default branch, so it
+  // starts empty and the migrations fill it). Changing `initSource` on a live stage replaces
+  // its branch with an EMPTY one: copy the data across (docs/ci.md, "Backups").
+  const branch = yield* Neon.Branch("Branch", {
+    project,
+    migrations: MIGRATIONS,
+    ...(prod ? { initSource: "schema-only" as const } : {}),
+    // A ceiling on the bill: Neon's own default on a paid plan is 8.
+    endpoints: [
+      { type: "read_write", autoscalingLimitMinCu: 0.25, autoscalingLimitMaxCu: prod ? 2 : 1 },
+    ],
+  }).pipe(Alchemy.RemovalPolicy.retain(!preview));
 
   const hyperdrive = yield* Cloudflare.Hyperdrive.Connection("Hyperdrive", {
     name: yield* resourceName(),

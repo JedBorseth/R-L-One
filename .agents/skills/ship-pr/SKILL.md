@@ -18,11 +18,10 @@ In those cases, say in the final reply what you left unpublished.
 
 ## Repository facts
 
-- Repository: `JedBorseth/R-L-One` (private). Default branch: `main`.
-- Branch protection is not available yet (the repository is private on a free plan), so
-  nothing stops a merge with failing checks and GitHub auto-merge is off. You are the gate:
-  never merge until every check on the head commit has passed. Once the "Protect main"
-  ruleset exists, it will require a pull request and passing CI (docs/ci.md says how).
+- Repository: `JedBorseth/R-L-One` (public for now). Default branch: `main`.
+- The "Protect main" ruleset requires a pull request and the `Lint, typecheck, test` check, but
+  not the browser tests, and GitHub auto-merge is off. You are the gate for the rest: never
+  merge until every check on the head commit has passed.
 - Merge method: squash only. The repository deletes the head branch after a merge, so do not
   pass `--delete-branch` (it fails in a worktree because `main` is checked out elsewhere).
 - CI is one workflow, `CI` (`.github/workflows/ci.yml`): Biome lint and format, typecheck,
@@ -30,8 +29,8 @@ In those cases, say in the final reply what you left unpublished.
   running under `alchemy dev`. There is no single gate check: every check must pass. After a
   merge, the push to `main` deploys staging.
   [docs/ci.md](../../../docs/ci.md) describes the pipeline.
-- The repository holds RL Packaging's business documentation. Never put secrets, customer
-  names, prices, or other live business data in commits, PR titles, or PR bodies.
+- Anyone can read the repository, its pull requests, and its Actions logs. Never put secrets,
+  customer names, prices, or other live business data in commits, PR titles, or PR bodies.
 - Other agents work in parallel and land their own PRs. Every rebase reruns all of CI, and the
   account runs only 20 jobs at once, so a PR that is merely behind `main` is merged as it is;
   step 7 says when it must be updated first.
@@ -89,10 +88,9 @@ with the PR attribution line your harness gives you, if any. Do not open it as a
 
 In T3 Code, link the PR to the thread with `link_pull_request` right after you create it.
 
-Do not run `gh pr merge` at this point, not even with `--auto`. Without a required check on
-`main`, `gh pr merge --auto` merges at once, before CI runs (it did once, on PR #5). Merge by
-hand in step 7 after every check passed. Once a "Protect main" ruleset requires CI,
-`gh pr merge <number> --auto --squash` becomes safe here; until then, never.
+Do not run `gh pr merge` at this point, not even with `--auto`: the ruleset does not wait for
+the browser tests, so `--auto` could merge before they finish. Merge by hand in step 7 after
+every check passed.
 
 ### 5. Wait for every check
 

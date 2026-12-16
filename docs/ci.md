@@ -11,11 +11,14 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 | Browser tests (alchemy dev, shard 1/4 to 4/4) | pull requests, merge queue, manual runs; not pushes to `main` | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 15 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 20-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Deploy staging | pushes to `main`, after the check job passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run against staging here: running all of them after every merge took 6–11 minutes and went over the Workers CPU limits |
 
-No ruleset is set, so agents check every CI check themselves before merging. There used to
-be a `CI passed` job that passed only when every other job did, as the one check a ruleset
-would require; it was removed because it took a job slot on every run and then waited 2–3
-minutes in the queue for a 3-second job. Add it back (`needs` every check job, `if:
-!cancelled()`, fail on any `failure` or `cancelled` result) when a ruleset is turned on.
+The **Protect main** ruleset (GitHub, Settings > Rules) refuses direct and force pushes to
+`main`, and merges only pull requests whose `Lint, typecheck, test` job passed. Renaming that job
+means changing the ruleset too, or nothing can merge. The browser tests are not in the ruleset,
+because their job names change with the number of shards, so agents still check every CI check
+themselves before merging. There used to be a `CI passed` job that passed only when every other
+job did; it was removed because it took a job slot on every run and then waited 2–3 minutes in
+the queue for a 3-second job. On a private repository rulesets need GitHub Pro (or a Team
+organization), so this one stops working if the repository goes private on the free plan.
 
 A new push to a pull request cancels that pull request's older run. Every push to `main` gets
 its own run (the concurrency group is keyed on the commit), so each commit on `main` is tested
@@ -72,6 +75,31 @@ To run the browser tests against staging, use Actions → **Deploy** → Run wor
 Production is deployed by hand: Actions → **Deploy** → Run workflow → stage `prod`
 (`.github/workflows/deploy.yml`). The browser tests are not run against production, because
 they create records.
+
+## Backups
+
+Production's database can be brought back two ways. Both are Neon features, on its Launch plan.
+
+| | Reaches back | Set in |
+| --- | --- | --- |
+| Instant restore | to any moment in the last 7 days | `infra/database.ts` (`PROD_HISTORY_SECONDS`) |
+| Daily snapshot, 08:00 UTC | 35 days | Neon only: the branch's backup schedule. A new branch needs it set again |
+
+- **Undo a recent mistake:** Neon Console > `rl-one-db` > Backup & restore, choose the moment,
+  preview the data, restore. The branch keeps its id and address, so nothing is redeployed. What
+  people saved after that moment is undone too; Neon keeps it in a branch named `…_old_…`.
+- **Go back further:** restore the snapshot to a **new** branch (multi-step restore), and copy what
+  is needed from there. Don't finish the restore over production: that gives production's name to
+  a branch with a different id, and the next deploy would still work on the old one.
+
+Neon takes scheduled snapshots only of a branch with no parent, so production's branch is made
+with `initSource: "schema-only"`. Staging's is an ordinary child branch and has no snapshots.
+Changing `initSource` on a live stage replaces its branch with an empty one, whose data must then
+be copied across, as "Changing the Postgres version" describes. Production moved this way on
+2026-12-16; its earlier branch is kept in Neon as `before-top-level-move-2026-12-16`.
+
+`infra/database.ts` also caps how large each database can grow under load (2 compute units for
+production, 1 for staging), because Neon's own default on a paid plan is 8.
 
 ## Demo data on staging
 
@@ -159,7 +187,7 @@ under `docs/` and `data/parity.json` don't count); those are updated and tested 
 Several finished pull requests can be combined into one so they share a test run. The run on
 `main` (lint, typecheck, Vitest and the seed) catches pull requests that pass alone but break
 together there, and staging deploys only if it passes; the next pull request's browser tests
-catch the rest. GitHub auto-merge turns on with branch protection. Agents follow the
+catch the rest. GitHub auto-merge stays off: it would not wait for the browser tests. Agents follow the
 [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
 
 ## Running it locally
