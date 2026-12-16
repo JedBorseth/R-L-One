@@ -38,7 +38,9 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18
+        # Docker Hub's official image, from AWS's public mirror: no login and no Docker Hub
+        # pull limits, which have failed whole CI runs.
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: rlone
           POSTGRES_PASSWORD: rlone
@@ -98,7 +100,9 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:18
+        # Docker Hub's official image, from AWS's public mirror: no login and no Docker Hub
+        # pull limits, which have failed whole CI runs.
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: rlone
           POSTGRES_PASSWORD: rlone
