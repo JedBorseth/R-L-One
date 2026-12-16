@@ -20,7 +20,9 @@ Despatch → **Create despatch…** → **Save as draft**. Open drafts are on th
 1. Tick the lines on Ready to despatch and click **Create despatch…**.
 2. Fill in quantities, pallets, date, haulier, delivery and notes as for a BOL.
 3. Click **Save as draft**. RL One says "Draft note D7 saved" and opens the draft's page.
-4. **Print draft note**: one letter page with a column to write in what was loaded.
+4. **Print draft note**: one letter page listing each line's order/line, Job # (to find its
+   pallets; "—" for bought-in and stock lines), PO, item and quantity, with a column to write
+   in what was loaded.
 5. When the truck is loaded, open the draft and click **Confirm despatch…**. Untick lines left
    behind, enter the **Loaded** quantity and **Pallets** for each, and the despatch date.
 6. Click **Despatch and invoice**. The BOL and invoice are made; the draft shows **Confirmed

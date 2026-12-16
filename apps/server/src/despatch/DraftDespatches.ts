@@ -220,6 +220,7 @@ export class DraftDespatches extends Context.Service<
         const lines = yield* sql`
           SELECT ddl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
                  sol.line_no AS "lineNo",
+                 CASE WHEN wo.status <> 'cancelled' THEN wo.wo_no END AS "woNo",
                  coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                  p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
                  coalesce(nullif(sol.description, ''), p.description) AS description,

@@ -65,6 +65,7 @@ export function DraftNoteDocument({ draft }: { readonly draft: DraftDespatch }) 
         <thead>
           <tr>
             <Th>Order / line</Th>
+            <Th>Job #</Th>
             <Th>Customer PO</Th>
             <Th>Item</Th>
             <Th>Description</Th>
@@ -82,6 +83,7 @@ export function DraftNoteDocument({ draft }: { readonly draft: DraftDespatch }) 
                   <div className="text-muted-foreground">Call-off {line.callOffSeq}</div>
                 )}
               </Td>
+              <Td className="tabular">{line.woNo ?? "—"}</Td>
               <Td>{line.customerPo || "—"}</Td>
               <Td className="font-mono">
                 {line.partNo}
@@ -104,6 +106,7 @@ export function DraftNoteDocument({ draft }: { readonly draft: DraftDespatch }) 
         <tfoot>
           <tr>
             <Td className="font-semibold">Total</Td>
+            <Td />
             <Td />
             <Td />
             <Td />

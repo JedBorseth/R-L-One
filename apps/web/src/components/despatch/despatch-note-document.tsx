@@ -24,7 +24,7 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
  *
  * A blind note (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind
  * pallet label it leaves off RL Packaging's logo and name and its own references (invoice and
- * account numbers, our order and part numbers, pallet ids, the barcode) and the customer's
+ * account numbers, our order, job and part numbers, pallet ids, the barcode) and the customer's
  * account address, and keeps the customer's PO and references, the ship-to address, the
  * quantities and the signatures (docs/orderline-departures.md, "Blind despatch notes").
  */
@@ -149,6 +149,7 @@ function StandardDespatchNote({
           <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
             <th className="py-1 pr-2 font-semibold">Customer PO</th>
             <th className="py-1 pr-2 font-semibold">Our order</th>
+            <th className="py-1 pr-2 font-semibold">Job #</th>
             <th className="py-1 pr-2 font-semibold">Item</th>
             <th className="py-1 pr-2 text-right font-semibold">Ordered</th>
             <th className="py-1 pr-2 text-right font-semibold">Shipped</th>
@@ -162,6 +163,7 @@ function StandardDespatchNote({
               <td className="py-1.5 pr-2 font-mono text-[11px]">
                 {l.orderNo}/{l.lineNo}
               </td>
+              <td className="py-1.5 pr-2 font-mono text-[11px]">{l.woNo ?? "—"}</td>
               <td className="py-1.5 pr-2">
                 <div className="font-medium">{l.description}</div>
                 <div className="text-muted-foreground text-[11px]">
@@ -195,7 +197,7 @@ function StandardDespatchNote({
         </tbody>
         <tfoot>
           <tr className="border-foreground border-t-2 font-semibold">
-            <td colSpan={4} className="py-1.5 pr-2 text-right">
+            <td colSpan={5} className="py-1.5 pr-2 text-right">
               Total
             </td>
             <td className="py-1.5 pr-2 text-right tabular">{formatInteger(d.totalQuantity)}</td>

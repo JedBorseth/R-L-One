@@ -64,6 +64,9 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   await expect(row).toContainText("400");
   await expect(row).toContainText("Part");
   await expect(row.getByRole("cell").last()).toHaveText("2");
+  // The job (works order) the line was made on, next to our order number.
+  await expect(note.getByRole("columnheader", { name: "Job #" })).toBeVisible();
+  await expect(row.getByRole("cell").nth(2)).toHaveText(String(woNo));
   await expect(note.getByText("Received by")).toBeVisible();
   await expect(note.getByText("Carrier", { exact: true }).first()).toBeVisible();
   // A despatch note carries no prices.
@@ -142,6 +145,7 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   await expect(note).not.toContainText("ZZ Print");
   await expect(note).not.toContainText("Account");
   await expect(note).not.toContainText(`${line.orderNo}/`);
+  await expect(note.getByRole("columnheader", { name: "Job #" })).toHaveCount(0);
   // The goods, the customer's PO, where they go and the signatures stay.
   await expect(note).toContainText("9 ZZ Yard");
   await expect(note).toContainText(`PO-${code}`);

@@ -615,8 +615,8 @@ prints the bill of lading without the company's details.
 **RL One** keeps a `blind` flag on the despatch, ticked when the despatch is created or later
 with "Blind (no RL Packaging)" on its print page, the same words as on the pallet label page.
 A blind note is titled "Packing slip" and leaves off R&L Packaging's logo and name, the
-customer's account address, our invoice, account, order and part numbers, pallet ids and the
-barcode; it keeps the note number and date, the ship-to address, the customer's PO and
+customer's account address, our invoice, account, order, job and part numbers, pallet ids and
+the barcode; it keeps the note number and date, the ship-to address, the customer's PO and
 references, quantities, carrier and the signature boxes. Only a despatch to a delivery address
 with a name can be blind: the server refuses one to the account address or to an unnamed
 delivery address, and the note never falls back to the customer's name or account address for

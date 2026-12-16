@@ -257,6 +257,8 @@ export const DespatchLine = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: RowId,
   lineNo: RowId,
+  /** The order line's job (works order) number; null for bought-in or stock lines. */
+  woNo: Schema.NullOr(RowId),
   customerPo: Schema.String,
   partId: RowId,
   partNo: Schema.String,
@@ -598,6 +600,8 @@ export const DraftDespatchLine = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: RowId,
   lineNo: RowId,
+  /** The order line's job (works order) number; null for bought-in or stock lines. */
+  woNo: Schema.NullOr(RowId),
   customerPo: Schema.String,
   partNo: Schema.String,
   customerRef: Schema.String,

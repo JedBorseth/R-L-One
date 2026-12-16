@@ -23,8 +23,8 @@ Tick **Blind BOL (no RL Packaging name, logo or address)** in the Create BOL dia
 
 ## What a blind slip leaves off
 
-Our logo and name, the customer's own name and account address, our invoice, account, order
-and part numbers, pallet ids and the barcode. It keeps the note number and date, the ship-to
+Our logo and name, the customer's own name and account address, our invoice, account, order,
+job and part numbers, pallet ids and the barcode. It keeps the note number and date, the ship-to
 address, the customer's PO and references, quantities, carrier and the signature boxes.
 
 ## Good to know
