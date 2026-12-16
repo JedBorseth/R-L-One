@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 153 | 97% |
 | Has a screen | 153 | 97% |
 | Browser-tested | 153 | 97% |
-| Done | 114 | 72% |
+| Done | 116 | 73% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
@@ -97,7 +97,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `done` | 18 |  |
-| `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built. |
+| `PCKp007` | Pallet Labels | `phase-1` | `done` | 1 |  |
 
 ## purchasing
 
@@ -140,7 +140,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp029` | Finished Parts Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp030` | Material Stocktake Valuation | `phase-1` | `done` | 2 |  |
 | `PCKp021` | Material Stocktake | `phase-1` | `done` | 3 |  |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 7 | Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval; whether it should waits on go-live questionnaire K6. |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `done` | 7 |  |
 | `PCKt012` | Transfer Spec Stock | `phase-1` | `done` | 1 |  |
 | `PCKs007` | Enter Stock Take | `phase-1` | `done` | 6 |  |
 | `PCKs028` | Import Stock Take | `phase-1` | `done` | 1 |  |
