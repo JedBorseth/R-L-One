@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
+import { boardSize, PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -441,7 +442,11 @@ function LineForm({
             <span className="text-muted-foreground">
               {kind === "board" ? "Board " : kind === "roll" ? "Roll " : "Product "}
             </span>
-            <span className="font-mono">{line.partNo}</span>
+            {line.partNo !== null && kind === "board" ? (
+              <PartNo partNo={line.partNo} inline />
+            ) : (
+              <span className="font-mono">{line.partNo}</span>
+            )}
             {line.worksOrderNo !== null && (
               <span className="text-muted-foreground"> · for job {line.worksOrderNo}</span>
             )}
@@ -644,7 +649,7 @@ function BoardPicker({
         id={id}
         autoComplete="off"
         autoFocus
-        placeholder="Search part number or grade"
+        placeholder="Search size, part number or grade"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -661,6 +666,7 @@ function BoardPicker({
                   p.active &&
                   (needle === "" ||
                     p.partNo.toLowerCase().includes(needle) ||
+                    (boardSize(p.partNo, p.deckle16ths, p.chop16ths) ?? "").includes(needle) ||
                     (p.grade ?? "").toLowerCase().includes(needle) ||
                     p.description.toLowerCase().includes(needle)),
               )
@@ -687,7 +693,12 @@ function BoardPicker({
                         selected?.id === p.id && "bg-muted",
                       )}
                     >
-                      <span className="font-mono">{p.partNo}</span>
+                      <PartNo
+                        partNo={p.partNo}
+                        width16ths={p.deckle16ths}
+                        length16ths={p.chop16ths}
+                        inline
+                      />
                       <span className="text-muted-foreground min-w-0 flex-1 truncate">
                         {p.grade ?? p.description}
                       </span>

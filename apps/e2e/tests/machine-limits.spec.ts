@@ -48,7 +48,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Panel from").fill("3");
   await dialog.getByLabel("Panel to").fill("40 1/2");
-  await dialog.getByLabel("Chop to").fill("100");
+  await dialog.getByLabel("Cut length to").fill("100");
   await dialog.getByLabel("Extra operators").fill("1");
   await dialog.getByLabel("On sheets wider than").fill("50");
   await dialog.getByLabel("Day starts").fill("06:00");
@@ -62,7 +62,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await expect(dialog.getByLabel("Panel to")).toHaveValue("40 1/2");
-  await expect(dialog.getByLabel("Chop to")).toHaveValue("100");
+  await expect(dialog.getByLabel("Cut length to")).toHaveValue("100");
   await expect(dialog.getByLabel("Extra operators")).toHaveValue("1");
   await expect(dialog.getByLabel("On sheets wider than")).toHaveValue("50");
   await expect(dialog.getByLabel("Day starts")).toHaveValue("06:00");

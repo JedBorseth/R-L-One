@@ -92,10 +92,10 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await choose(page, "Contact", `Zed ZZBuyer${code}`);
   await choose(page, "Classification", `${classification} · ZZ cartons`);
   await choose(page, "Selling price unit", "THO · Per thousand");
-  await sheet.getByLabel("Trim across, deckle (in)").fill("1");
-  await sheet.getByLabel("Trim along, chop (in)").fill("1");
+  await sheet.getByLabel("Width trim (in)").fill("1");
+  await sheet.getByLabel("Length trim (in)").fill("1");
   // An ordered sheet needs both sizes.
-  await sheet.getByLabel("Ordered sheet deckle (in)").fill("48");
+  await sheet.getByLabel("Ordered sheet width (in)").fill("48");
   await sheet.getByLabel("Custom sheet size").check();
   // Scores divide the blank, so they must add up to it.
   await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 3/8");
@@ -109,8 +109,8 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await sheet.getByLabel("Shrink wrap").check();
   await choose(page, "Shroud", "Base and top");
   await sheet.getByRole("button", { name: "Save" }).click();
-  await expect(sheet.getByRole("alert")).toContainText("both a deckle and a chop");
-  await sheet.getByLabel("Ordered sheet chop (in)").fill("66");
+  await expect(sheet.getByRole("alert")).toContainText("both a width and a length");
+  await sheet.getByLabel("Ordered sheet length (in)").fill("66");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByRole("alert")).toContainText("The mill scores add up to 23.625");
   await sheet.getByLabel("Mill scores (in)").fill("6 3/8, 10 7/8, 6 5/16");
@@ -129,8 +129,8 @@ test("sets an item's delivery, codes, trims, scores, hand holes and packing on s
   await expect(page.getByText(`1 · ZZ Dock ${code}`)).toBeVisible();
   await expect(page.getByText(`Zed ZZBuyer${code}`)).toBeVisible();
   await expect(page.getByText("· per thousand", { exact: true })).toBeVisible();
-  await expect(page.getByText("Trim 1″ across · 1″ along")).toBeVisible();
-  await expect(page.getByText("Ordered sheet 48″ deckle × 66″ chop · custom size")).toBeVisible();
+  await expect(page.getByText("Width trim 1″ · length trim 1″")).toBeVisible();
+  await expect(page.getByText("Ordered sheet 48″ × 66″ (W × L) · custom size")).toBeVisible();
   const saved = await rpc<SpecDetail>(request, "getSpec", { specNo });
   expect(saved).toMatchObject({
     deliveryAddressId: address.id,

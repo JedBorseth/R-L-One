@@ -1,7 +1,8 @@
 /**
  * Inches and millimetres for printed documents. RL One stores sizes in sixteenths of an inch;
- * the floor reads decimal inches, and the Jumbo works in millimetres, so every printed
- * dimension shows both (1 in = 25.4 mm, rounded to 1 mm).
+ * the floor reads decimal inches, and the Jumbo works in millimetres, so a box's printed
+ * sizes (its dimensions, blank and scores) show both (1 in = 25.4 mm, rounded to 1 mm).
+ * Board sheets are bought and stocked in inches and show inches only.
  */
 
 /**
@@ -39,24 +40,51 @@ export interface BoardSheet {
   readonly chop16ths: number;
 }
 
+/** One size in a board part number: four or more digits are sixteenths, else inches. */
+const partNoSize = (s: string) => (/^\d{4,}$/.test(s) ? Number(s) : Math.round(Number(s) * 16));
+
 /**
- * A board part number's grade and sheet size. RL One's board parts carry the size in
- * sixteenths after the grade: "ECT 32 C-0244x1004" is ECT 32 C, 15.25″ × 62.75″.
- * Anything else (a finished part, a sundry) is null.
+ * A board part number's grade and sheet size, width × length. RL One numbers new board
+ * parts in inches after the grade ("ECT 32 C-48x96", "ECT 32 C-39.25x78.5"); older ones,
+ * and those imported from OrderlineBOX, carry the size in zero-padded sixteenths
+ * ("ECT 32 C-0244x1004" is 15 1/4 × 62 3/4). Anything else (a finished part, a sundry) is
+ * null.
  */
 export const parseBoardPartNo = (partNo: string | null | undefined): BoardSheet | null => {
-  const m = /^(.*\S)\s*-\s*(\d{3,5})x(\d{3,5})$/.exec(partNo ?? "");
-  if (!m) return null;
-  const deckle16ths = Number(m[2]);
-  const chop16ths = Number(m[3]);
+  const m = /^(.*\S)\s*-\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)$/i.exec(partNo ?? "");
+  if (!m?.[2] || !m[3]) return null;
+  const deckle16ths = partNoSize(m[2]);
+  const chop16ths = partNoSize(m[3]);
   if (deckle16ths <= 0 || chop16ths <= 0) return null;
   return { grade: m[1] ?? "", deckle16ths, chop16ths };
 };
 
-/** "ECT 32 C · 15.25″ × 62.75″ (387 × 1594 mm)" for a board part, else the part number. */
+/** Sixteenths as inches and a reduced fraction, no inch mark: 628 → "39 1/4". */
+const fractionText = (sixteenths: number) => {
+  const whole = Math.floor(sixteenths / 16);
+  let num = sixteenths % 16;
+  let den = 16;
+  while (num > 0 && num % 2 === 0) {
+    num /= 2;
+    den /= 2;
+  }
+  if (num === 0) return String(whole);
+  return whole === 0 ? `${num}/${den}` : `${whole} ${num}/${den}`;
+};
+
+/** A board sheet, width × length in inches: "48 × 80 in", "39 1/4 × 78 1/2 in". */
+export const sheetSizeText = (width16ths: number, length16ths: number) =>
+  `${fractionText(width16ths)} × ${fractionText(length16ths)} in`;
+
+/** A board part's sheet size from its part number ("48 × 80 in"), else null. */
+export const boardSizeOf = (partNo: string | null | undefined) => {
+  const board = parseBoardPartNo(partNo);
+  return board ? sheetSizeText(board.deckle16ths, board.chop16ths) : null;
+};
+
+/** "ECT 32 C · 15 1/4 × 62 3/4 in" for a board part, else the part number. */
 export const describePartNo = (partNo: string) => {
   const board = parseBoardPartNo(partNo);
   if (!board) return partNo;
-  const sizes = [board.deckle16ths, board.chop16ths];
-  return `${board.grade} · ${sizeInches(sizes)} (${sizeMm(sizes)})`;
+  return `${board.grade} · ${sheetSizeText(board.deckle16ths, board.chop16ths)}`;
 };

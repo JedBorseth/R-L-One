@@ -173,8 +173,8 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
 
   await page.getByRole("tab", { name: "Sheet limits" }).click();
   const limits = page.getByRole("tabpanel", { name: "Sheet limits" });
-  await limits.getByRole("textbox", { name: "ZZ 32 Min deckle (in)" }).fill("20");
-  await limits.getByRole("textbox", { name: "ZZ 32 Min chop (in)" }).fill("30.5");
+  await limits.getByRole("textbox", { name: "ZZ 32 Min width (in)" }).fill("20");
+  await limits.getByRole("textbox", { name: "ZZ 32 Min length (in)" }).fill("30.5");
   await limits.getByRole("textbox", { name: "ZZ 32 Max scores" }).fill("4");
   await limits.getByRole("textbox", { name: "ZZ 32 Min score gap (in)" }).fill("1.25");
 
@@ -204,6 +204,6 @@ test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async 
   await page.getByRole("tab", { name: "Sheet limits" }).click();
   const deckle = page
     .getByRole("tabpanel", { name: "Sheet limits" })
-    .getByRole("textbox", { name: "ZZ 32 Min deckle (in)" });
+    .getByRole("textbox", { name: "ZZ 32 Min width (in)" });
   await expect(deckle).toHaveValue("20");
 });

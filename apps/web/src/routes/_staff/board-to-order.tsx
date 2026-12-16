@@ -32,6 +32,7 @@ import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
+import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -45,8 +46,9 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { date, formatMoney, formatNumber, inches, qty } from "@/lib/format";
+import { date, formatMoney, formatNumber, qty } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   jobBoardProposalsInRangeAtom,
@@ -203,8 +205,11 @@ function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean 
           {rows.map((r) => (
             <tr key={r.partId} className="border-b last:border-b-0">
               <td className="px-5 py-2">
-                <Code>{r.partNo}</Code>
-                {r.isStockBoard ? <span className="text-muted-foreground"> · stock</span> : null}
+                <PartNo partNo={r.partNo}>
+                  {r.isStockBoard ? (
+                    <span className="text-muted-foreground font-normal"> · stock</span>
+                  ) : null}
+                </PartNo>
               </td>
               <td className="px-3 py-2">{r.grade ?? "—"}</td>
               <td className="px-3 py-2 text-right tabular">{formatNumber(r.physical)}</td>
@@ -614,7 +619,7 @@ function ProposalCard({
                 <Code>{p.grade}</Code>
               </span>
               <span>
-                Sheet {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} ({p.numberUp} up,{" "}
+                Sheet {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)} ({p.numberUp} up,{" "}
                 {formatNumber(p.sheetFt2)} ft²)
               </span>
               {covered(p) > 0 ? (

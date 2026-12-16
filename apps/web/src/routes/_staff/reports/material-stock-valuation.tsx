@@ -15,6 +15,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { PartNo } from "@/components/stock/part-no";
 import { date, label, money, qty, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
@@ -88,7 +89,11 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
   {
     header: "Part",
     value: (r) => r.partNo,
-    cell: (r) => <PartLink partId={r.partId}>{r.partNo}</PartLink>,
+    cell: (r) => (
+      <PartLink partId={r.partId}>
+        <PartNo partNo={r.partNo} inline plain />
+      </PartLink>
+    ),
   },
   { header: "Kind", value: (r) => label(r.kind) },
   { header: "Description", value: (r) => r.description, className: "max-w-xs truncate" },

@@ -584,7 +584,7 @@ function MachineFormBody({
         <FieldSet>
           <FieldLegend>Sheet sizes it takes</FieldLegend>
           <p className="text-muted-foreground -mt-1 text-xs">
-            Inches; blank is no limit. Width runs along the deckle, length along the chop. Planning
+            Inches; blank is no limit. Width runs across the corrugator, length along it. Planning
             warns when a job's sheet is outside these and offers machines it fits.
           </p>
           <div className="grid gap-4 sm:grid-cols-4">
@@ -607,22 +607,22 @@ function MachineFormBody({
               {(f) => <f.TextField label="Panel to" autoComplete="off" />}
             </form.AppField>
             <form.AppField name="minChop">
-              {(f) => <f.TextField label="Chop from" autoComplete="off" />}
+              {(f) => <f.TextField label="Cut length from" autoComplete="off" />}
             </form.AppField>
             <form.AppField name="maxChop">
-              {(f) => <f.TextField label="Chop to" autoComplete="off" />}
+              {(f) => <f.TextField label="Cut length to" autoComplete="off" />}
             </form.AppField>
             <form.AppField name="deckleTrim">
-              {(f) => <f.TextField label="Trim across deckle" autoComplete="off" />}
+              {(f) => <f.TextField label="Width trim" autoComplete="off" />}
             </form.AppField>
             <form.AppField name="chopTrim">
-              {(f) => <f.TextField label="Trim across chop" autoComplete="off" />}
+              {(f) => <f.TextField label="Length trim" autoComplete="off" />}
             </form.AppField>
           </div>
           <p className="text-muted-foreground text-xs">
-            Panels are a box's length and width panels; the chop is the sheet length it cuts or
-            feeds. Trims are what a machine that does not die-cut takes off the sheet: a job needs
-            its blanks plus the trim on it, and its limits are checked against that sheet.
+            Panels are a box's length and width panels; the cut length is the sheet length it cuts
+            or feeds. Trims are what a machine that does not die-cut takes off the sheet: a job
+            needs its blanks plus the trim on it, and its limits are checked against that sheet.
           </p>
         </FieldSet>
 
@@ -681,7 +681,7 @@ function MachineFormBody({
           </div>
           <p className="text-muted-foreground text-xs">
             Blank is no limit. A job needs a scoring tool for each cross score line, and a knife for
-            each slit across the deckle (between its blanks, and both edges when the machine trims);
+            each slit across the width (between its blanks, and both edges when the machine trims);
             its route warns when it needs more. Reverse tools are kept, not checked: items do not
             record reverse scores.
           </p>

@@ -30,7 +30,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX } from "../production/pieces.ts";
-import { StockRepo } from "../stock/StockRepo.ts";
+import { newBoardPartNo, StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
 /** Jobs due in a range: either end may be left open. */
@@ -477,7 +477,6 @@ export class BoardPurchasing extends Context.Service<
         chop16ths: Schema.NullOr(Schema.Int),
       });
       const decodePartNos = Schema.decodeUnknownEffect(Schema.Array(PartNoRow));
-      const pad4 = (v: number) => String(v).padStart(4, "0");
 
       /**
        * The board part of the proposal's grade and size, added when there is none. Its part
@@ -490,10 +489,9 @@ export class BoardPurchasing extends Context.Service<
         if (proposal.boardPartId !== null) return proposal.boardPartId;
         const deckle16ths = proposal.sheetDeckle16ths;
         const chop16ths = proposal.sheetChop16ths;
-        const size = `${pad4(deckle16ths)}x${pad4(chop16ths)}`;
         for (const partNo of [
-          `${proposal.grade.slice(0, 10)}-${size}`,
-          `${proposal.grade}-${size}`,
+          newBoardPartNo(proposal.grade.slice(0, 10), deckle16ths, chop16ths),
+          newBoardPartNo(proposal.grade, deckle16ths, chop16ths),
         ]) {
           const [taken] = yield* sql`
             SELECT id, material_id AS "materialId", deckle_16ths AS "deckle16ths",
@@ -528,7 +526,7 @@ export class BoardPurchasing extends Context.Service<
           return part.id;
         }
         return yield* new ValidationFailed({
-          message: `Board part ${proposal.grade}-${size} already exists as another board: add the sheet size on the Stock screen`,
+          message: `Board part ${newBoardPartNo(proposal.grade, deckle16ths, chop16ths)} already exists as another board: add the sheet size on the Stock screen`,
         });
       });
 

@@ -10,7 +10,7 @@ test.use({ storageState: STAFF_STATE });
  */
 
 /**
- * A ZZ 32 ECT grade a ZZ mill sells at $90/MSF, and a 48" × 80 1/2" stock sheet of it with a
+ * A ZZ 32 ECT grade a ZZ mill sells at $90/MSF, and a 48 × 80 1/2 in stock sheet of it with a
  * minimum of 100 sheets and 30 in stock: 70 short.
  */
 async function sheetBelowMinimum(request: APIRequestContext) {
@@ -52,7 +52,7 @@ test("shows a stock sheet below its minimum and raises the board PO for it", asy
 }) => {
   test.setTimeout(90_000);
   const { grade, mill, partId } = await sheetBelowMinimum(request);
-  const size = `48" × 80 1/2"`;
+  const size = "48 × 80 1/2 in";
 
   await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
   await expect(page.getByRole("heading", { name: "Board stock", level: 1 })).toBeVisible();

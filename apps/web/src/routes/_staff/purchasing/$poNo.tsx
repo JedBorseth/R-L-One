@@ -57,6 +57,7 @@ import {
   ReceiptBar,
 } from "@/components/purchasing/po-meta";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+import { PartNo } from "@/components/stock/part-no";
 import {
   formatTons,
   isRoll,
@@ -591,7 +592,11 @@ function LinesTable({
                   </div>
                   <div className="text-muted-foreground flex gap-2 text-xs">
                     {line.partNo && (
-                      <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
+                      <PartNo
+                        partNo={line.partNo}
+                        inline
+                        className="text-muted-foreground text-[11.5px]"
+                      />
                     )}
                     {line.worksOrderNo !== null && (
                       <Link

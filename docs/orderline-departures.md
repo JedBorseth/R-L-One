@@ -2235,6 +2235,32 @@ functional spec asks for an append-only audit on money and stock documents
 (docs/functional/04-despatch-finance-reports-admin.md, 5.5). docs/change-history.md;
 migration `20270102200000_change_history.sql`; `asActor` in `apps/server/src/Authentication.ts`.
 
+## Board sizes are width and length, in inches
+
+**OrderlineBOX** names a board sheet's two sizes deckle (across the corrugator, the way the
+flutes run) and chop (along it), on screens, dockets and machine limits. RL One's first board
+part numbers carried the size in zero-padded sixteenths of an inch (`ECT 32 C-0768x1280`),
+and dockets printed each sheet size in millimetres beside the inches.
+
+**RL One** says **width** (was deckle) and **length** (was chop) everywhere staff read it, and
+writes a sheet size width × length in inches with fractions (`48 × 80 in`,
+`39 1/4 × 78 1/2 in`). A machine's chop limits are its **cut length** (the sheet length it
+cuts or feeds), apart from its sheet length limits. Wherever board parts are listed (the Board
+stock panel, the stock list and part page, PO lines and prints, receiving, valuations, the
+board pickers) the size leads and the part number is muted beside it (`PartNo` in
+`apps/web/src/components/stock/part-no.tsx`). New board parts are numbered in inches,
+`ECT 32 C-48x80` or `ECT 32 C-39.25x78.5` (`newBoardPartNo` in `StockRepo.ts`); existing and
+imported part numbers keep their sixteenths, since they are keys other records and the
+OrderlineBOX import match on, and adding a part for a grade and size that already has one,
+whatever its number, is refused. Board sheet sizes on dockets and the floor screen are inches
+only; a box's own sizes (dimensions, blank, scores) keep millimetres beside the inches for the
+Jumbo.
+
+Why: the shop does not say deckle or chop, and the sixteenths in board part numbers read as
+millimetres; RL Packaging buys and stocks board in inches (business feedback, 2026-12-16).
+Internal names (`deckle16ths`, `numberOutChop`, the database columns) keep OrderlineBOX's
+words so the import and the contract stay as they are.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

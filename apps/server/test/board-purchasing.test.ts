@@ -335,7 +335,7 @@ layer(TestLive)("job board proposals", (it) => {
       expect(l2!.price).toBe(100);
       // One board part for the grade and size, not a stock sheet.
       expect(l2!.partId).toBe(l1!.partId);
-      expect(l1!.partNo).toMatch(/-0602x0736$/);
+      expect(l1!.partNo).toMatch(/-37\.625x46$/);
       expect(l1!.dueOn).not.toBeNull();
       expect(orders[0]!.notes).toContain(`jobs ${first.woNo}, ${second.woNo}`);
       expect(orders[0]!.notes).toContain("±10%");

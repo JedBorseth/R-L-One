@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatInteger, todayIso } from "@/lib/format";
+import { boardSizeOf } from "@/lib/units";
 import {
   issueMaterialAtom,
   jobPalletsQuery,
@@ -157,6 +158,7 @@ function SheetPallets({ partId, onPick }: { readonly partId: number; readonly on
 }
 
 function PalletButton({ pallet, onPick }: { readonly pallet: StockPallet; readonly onPick: Pick }) {
+  const size = boardSizeOf(pallet.partNo);
   return (
     <Button
       type="button"
@@ -166,6 +168,7 @@ function PalletButton({ pallet, onPick }: { readonly pallet: StockPallet; readon
       onClick={() => onPick(pallet)}
     >
       #{pallet.id} · {pallet.partNo} · {formatInteger(pallet.quantity)}
+      {size && <span className="font-sans">· {size}</span>}
     </Button>
   );
 }

@@ -282,7 +282,7 @@ function SpecDesignFields({
       const sheetDeckle = sixteenths(value.sheetDeckle);
       const sheetChop = sixteenths(value.sheetChop);
       if ((sheetDeckle === 0) !== (sheetChop === 0)) {
-        setFormError("Give the ordered sheet both a deckle and a chop, or leave both blank.");
+        setFormError("Give the ordered sheet both a width and a length, or leave both blank.");
         return;
       }
       const millScores = parseScores(value.millScores) ?? [];
@@ -571,10 +571,10 @@ function SpecDesignFields({
         <Section title="Blank">
           <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="blankWidth">
-              {(f) => <f.TextField label="Blank width, deckle (in)" />}
+              {(f) => <f.TextField label="Blank width (in)" />}
             </form.AppField>
             <form.AppField name="blankLength">
-              {(f) => <f.TextField label="Blank length, chop (in)" />}
+              {(f) => <f.TextField label="Blank length (in)" />}
             </form.AppField>
             <form.AppField name="numberOutDeckle">
               {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
@@ -583,16 +583,16 @@ function SpecDesignFields({
               {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
             </form.AppField>
             <form.AppField name="trimDeckle">
-              {(f) => <f.TextField label="Trim across, deckle (in)" />}
+              {(f) => <f.TextField label="Width trim (in)" />}
             </form.AppField>
             <form.AppField name="trimChop">
-              {(f) => <f.TextField label="Trim along, chop (in)" />}
+              {(f) => <f.TextField label="Length trim (in)" />}
             </form.AppField>
             <form.AppField name="sheetDeckle">
-              {(f) => <f.TextField label="Ordered sheet deckle (in)" />}
+              {(f) => <f.TextField label="Ordered sheet width (in)" />}
             </form.AppField>
             <form.AppField name="sheetChop">
-              {(f) => <f.TextField label="Ordered sheet chop (in)" />}
+              {(f) => <f.TextField label="Ordered sheet length (in)" />}
             </form.AppField>
           </div>
           <form.AppField name="sheetCustom">

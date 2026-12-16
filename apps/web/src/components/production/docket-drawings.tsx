@@ -224,8 +224,9 @@ const DIM_TEXT = 14;
 const DIM_SMALL = 12;
 
 /**
- * "19.125" with " 486" (mm) after it, centred on (x, y). The drawings leave off the inch
- * mark to keep the labels short; the docket's sizes below keep it.
+ * "19.125" with " 486" (mm) after it, centred on (x, y); `inchesOnly` leaves the millimetres
+ * off (board sheets are bought and stocked in inches). The drawings leave off the inch mark
+ * to keep the labels short; the docket's sizes below keep it.
  */
 function Dim({
   x,
@@ -234,6 +235,7 @@ function Dim({
   anchor = "middle",
   rotate,
   small,
+  inchesOnly,
 }: {
   readonly x: number;
   readonly y: number;
@@ -241,6 +243,7 @@ function Dim({
   readonly anchor?: "start" | "middle" | "end";
   readonly rotate?: boolean;
   readonly small?: boolean;
+  readonly inchesOnly?: boolean | undefined;
 }) {
   return (
     <text
@@ -254,10 +257,12 @@ function Dim({
       {...halo}
     >
       <tspan fontWeight={600}>{inchText(size)}</tspan>
-      <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
-        {" "}
-        {toMm(size)}
-      </tspan>
+      {!inchesOnly && (
+        <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
+          {" "}
+          {toMm(size)}
+        </tspan>
+      )}
     </text>
   );
 }
@@ -550,11 +555,21 @@ const scoreStyle = { stroke: INK, strokeWidth: 0.9, strokeDasharray: "4 3" } as 
 const cutStyle = { stroke: INK, strokeWidth: 1.4 } as const;
 
 /** Overall size labels under and left of a flat shape. */
-function OverallDims({ p, w, h }: { readonly p: Plan; readonly w: number; readonly h: number }) {
+function OverallDims({
+  p,
+  w,
+  h,
+  inchesOnly,
+}: {
+  readonly p: Plan;
+  readonly w: number;
+  readonly h: number;
+  readonly inchesOnly?: boolean;
+}) {
   return (
     <>
-      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 16} size={w} />
-      <Dim x={p.x0 - 15} y={p.y0 + (h * p.k) / 2} size={h} rotate />
+      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 16} size={w} inchesOnly={inchesOnly} />
+      <Dim x={p.x0 - 15} y={p.y0 + (h * p.k) / 2} size={h} rotate inchesOnly={inchesOnly} />
     </>
   );
 }
@@ -1236,7 +1251,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** How the blanks sit on the board sheet, number out deckle × chop, with the trim. */
+/** How the blanks sit on the board sheet, number out width × length, with the trim; inches only. */
 export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("horizontal");
   const board = sheet.board;
@@ -1284,7 +1299,7 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
           />
         );
       })}
-      <OverallDims p={p} w={deckle} h={chop} />
+      <OverallDims p={p} w={deckle} h={chop} inchesOnly />
     </Figure>
   );
 }

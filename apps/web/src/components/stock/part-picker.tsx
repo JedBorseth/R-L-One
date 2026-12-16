@@ -12,6 +12,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PartNo } from "./part-no";
 
 /** What the picker shows of a part. */
 export interface PickablePart {
@@ -56,7 +57,7 @@ export function PartPicker({
         >
           {selected ? (
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="font-mono text-[12.5px] font-medium">{selected.partNo}</span>
+              <PartNo partNo={selected.partNo} inline />
               <span className="text-muted-foreground truncate text-sm">{selected.description}</span>
             </span>
           ) : (
@@ -83,7 +84,7 @@ export function PartPicker({
                   <CheckIcon
                     className={cn("size-4", r.id === value ? "opacity-100" : "opacity-0")}
                   />
-                  <span className="font-mono text-[12.5px] font-medium">{r.partNo}</span>
+                  <PartNo partNo={r.partNo} inline />
                   <span className="text-muted-foreground truncate">{r.description}</span>
                   <span className="text-muted-foreground ml-auto text-xs tabular">
                     {r.note ?? (r.physical === undefined ? "" : formatNumber(r.physical))}
