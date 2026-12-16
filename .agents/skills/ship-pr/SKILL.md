@@ -22,12 +22,12 @@ In those cases, say in the final reply what you left unpublished.
 - Branch protection is not available yet (the repository is private on a free plan), so
   nothing stops a merge with failing checks and GitHub auto-merge is off. You are the gate:
   never merge until every check on the head commit has passed. Once the "Protect main"
-  ruleset exists, it will require a pull request and the `CI passed` check.
+  ruleset exists, it will require a pull request and passing CI (docs/ci.md says how).
 - Merge method: squash only. The repository deletes the head branch after a merge, so do not
   pass `--delete-branch` (it fails in a worktree because `main` is checked out elsewhere).
 - CI is one workflow, `CI` (`.github/workflows/ci.yml`): Biome lint and format, typecheck,
   migrations and tests against Postgres, and Playwright browser tests against the stack
-  running under `alchemy dev`. `CI passed` passes only when every check job did. After a
+  running under `alchemy dev`. There is no single gate check: every check must pass. After a
   merge, the push to `main` deploys staging.
   [docs/ci.md](../../../docs/ci.md) describes the pipeline.
 - The repository holds RL Packaging's business documentation. Never put secrets, customer
@@ -91,7 +91,7 @@ In T3 Code, link the PR to the thread with `link_pull_request` right after you c
 
 Do not run `gh pr merge` at this point, not even with `--auto`. Without a required check on
 `main`, `gh pr merge --auto` merges at once, before CI runs (it did once, on PR #5). Merge by
-hand in step 7 after every check passed. Once the "Protect main" ruleset requires `CI passed`,
+hand in step 7 after every check passed. Once a "Protect main" ruleset requires CI,
 `gh pr merge <number> --auto --squash` becomes safe here; until then, never.
 
 ### 5. Wait for every check
@@ -132,7 +132,9 @@ A PR whose checks passed may merge while it is behind `main`. Update it first, a
 on the new commit, only when one of these is true:
 
 - it conflicts with `main`;
-- it adds a database migration and `main` has moved;
+- it adds a database migration and `.github/scripts/check-migrations.sh` fails, because
+  `main` has since added a migration that sorts after it (a migration on `main` that sorts
+  before yours is fine, and `main` moving is not by itself a reason to update);
 - `main` has since changed a file the PR also changes, other than `docs/` and
   `data/parity.json`.
 
@@ -141,6 +143,7 @@ git fetch origin
 base=$(git merge-base origin/main HEAD)
 git rev-list --count HEAD..origin/main      # commits behind; 0 means current
 git diff --name-only "$base" HEAD -- apps/server/migrations   # migrations it adds
+.github/scripts/check-migrations.sh          # fails if main now has a later migration
 comm -12 <(git diff --name-only "$base" HEAD | sort) \
   <(git diff --name-only "$base" origin/main | sort) |
   grep -vE '^(docs/|data/parity\.json$)'                      # files both changed
@@ -155,8 +158,10 @@ git switch --detach && git merge --no-edit origin/main && pnpm parity check; git
 
 If that fails, the PR needs updating: merge `main`, run `pnpm parity report`, and push.
 
-If it needs updating, go back to step 3. PRs that add migrations merge one at a time, in the
-order of their file names. If someone else pushed to your branch, run `git pull --ff-only`
+Each update reruns all of CI and the account runs only 20 jobs at once, so update only for
+the reasons above, and never push to a PR again while its checks are still running unless they
+already failed. If it needs updating, go back to step 3. PRs that add migrations merge one at
+a time, in the order of their file names. If someone else pushed to your branch, run `git pull --ff-only`
 first and look at what they changed.
 
 When several finished PRs are waiting and would each need updating after the one before, put
