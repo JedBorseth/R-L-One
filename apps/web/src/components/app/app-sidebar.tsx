@@ -7,6 +7,8 @@ import {
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
+  PinIcon,
+  PinOffIcon,
   SearchIcon,
   SunIcon,
 } from "lucide-react";
@@ -34,6 +36,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -48,6 +51,14 @@ import type { SessionUser } from "@/server/session";
 import { BrandMark } from "./brand";
 import { type NavSection, navItemFor, visibleNavSections } from "./nav";
 import { readNavFolds, rememberNavFold } from "./nav-folds";
+import {
+  type NavPins,
+  pinnable,
+  readNavPins,
+  rememberNavPins,
+  togglePin,
+  withPins,
+} from "./nav-pins";
 
 export function AppSidebar({
   user,
@@ -67,6 +78,12 @@ export function AppSidebar({
   // On a phone the sidebar is a sheet over the page: close it once a screen is picked.
   const { setOpenMobile } = useSidebar();
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
+  const [pins, setPins] = useState(readNavPins);
+  const onTogglePin = (to: string) => {
+    const next = togglePin(pins, to);
+    setPins(next);
+    rememberNavPins(next);
+  };
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -106,8 +123,14 @@ export function AppSidebar({
 
       <SidebarContent className="gap-0">
         <nav aria-label="Main">
-          {visibleNavSections(user).map((section) => (
-            <NavGroup key={section.label} section={section} activeTo={active?.to} />
+          {withPins(visibleNavSections(user), pins).map((section) => (
+            <NavGroup
+              key={section.label}
+              section={section}
+              activeTo={active?.to}
+              pins={pins}
+              onTogglePin={onTogglePin}
+            />
           ))}
         </nav>
       </SidebarContent>
@@ -203,9 +226,13 @@ export function AppSidebar({
 function NavGroup({
   section,
   activeTo,
+  pins,
+  onTogglePin,
 }: {
   readonly section: NavSection;
   readonly activeTo: string | undefined;
+  readonly pins: NavPins;
+  readonly onTogglePin: (to: string) => void;
 }) {
   const foldable = section.label !== "Overview";
   const [open, setOpen] = useState(
@@ -237,6 +264,7 @@ function NavGroup({
         <SidebarMenu className="gap-0.5">
           {items.map((item) => {
             const isActive = activeTo === item.to;
+            const isPinned = pins.includes(item.to);
             return (
               <SidebarMenuItem key={item.to}>
                 <SidebarMenuButton
@@ -250,6 +278,17 @@ function NavGroup({
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>
+                {(isPinned || pinnable(item)) && (
+                  <SidebarMenuAction
+                    showOnHover
+                    aria-label={`${isPinned ? "Unpin" : "Pin"} ${item.title}`}
+                    title={isPinned ? "Unpin from the top" : "Pin to the top"}
+                    onClick={() => onTogglePin(item.to)}
+                    className="text-muted-foreground"
+                  >
+                    {isPinned ? <PinOffIcon /> : <PinIcon />}
+                  </SidebarMenuAction>
+                )}
               </SidebarMenuItem>
             );
           })}
