@@ -2425,7 +2425,7 @@ invoice keeps the gaps it was issued with.
 
 Why: staff asked to control the spacing. Pending invoices are the ones staff still correct
 freely; an issued invoice is amended only with a reason, which spacing does not warrant.
-Migration `20270105200000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
+Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.updatePending`; `invoice-document.tsx`.
 
 ## Looked at and kept
