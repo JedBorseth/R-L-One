@@ -2300,14 +2300,11 @@
       "screens": [
         "apps/web/src/routes/_staff/production/$woNo_.labels.tsx"
       ],
-      "gaps": [
-        "One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built."
-      ],
       "e2e": [
         "apps/e2e/tests/pallet-labels.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/orderline-departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/orderline-departures.md). A supplier label names a supplier's PO for the job (outwork or the whole item bought in) and the supplier; a blank address leaves a ruled line to write the delivery address in (`supplierOrders` on the job sheet). Two layouts, as the owner asked (go-live questionnaire E5, 2026-12-14): RL Packaging's own label and a blind (generic) one without RL's name; OrderlineBOX's customer-specific label formats are not built (docs/orderline-departures.md, \"Pallet labels fold into the pallet and carry no barcode\")."
     },
     "SOPp043": {
       "area": "finance",
@@ -3171,9 +3168,6 @@
         "allocatePallet",
         "adjustPalletStock"
       ],
-      "gaps": [
-        "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval; whether it should waits on go-live questionnaire K6."
-      ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
         "apps/web/src/routes/_staff/stock/$partId.tsx"
@@ -3182,7 +3176,8 @@
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-actions.spec.ts",
         "apps/e2e/tests/stock-parity.spec.ts"
-      ]
+      ],
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14)."
     },
     "PCKt012": {
       "area": "stock",

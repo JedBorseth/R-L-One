@@ -560,12 +560,16 @@ the customer and the customer PO, and in a box at the bottom the product with it
 the quantity, centred. A bundled product shows its whole
 bundles under the quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no
 count.
+OrderlineBOX's customer-specific label formats (`labeltype`) are not built: the regular and
+blind labels are the only two.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
 2026-12-14). If scanning starts, the barcode goes back. RL Packaging prints labels on regular
 office printers, not a label printer (go-live questionnaire E6, 2026-12-14), so a label fills
-a letter page instead of needing cutting down, and nothing sends ZPL. `PalletLabel` in
+a letter page instead of needing cutting down, and nothing sends ZPL. The owner needs RL's standard
+label and a generic one; customer formats may come later, and most customers that need their
+own label send it once the order is complete (go-live questionnaire E5, 2026-12-14). `PalletLabel` in
 `apps/web/src/components/production/pallet-labels.tsx`, `LABEL_PAGE` in
 `apps/web/src/components/print/print-page.tsx`.
 
@@ -915,8 +919,9 @@ Why: the owner asked that RL One propose POs and a buyer confirm (go-live questi
 2026-12-14), and orders "the amount that is needed only", sometimes adding sheets near a price
 break or up to the 5 MSF minimum, with stock sheets often working out better (U2). Choices made
 where the answers left it open: the minimum is per order to a supplier and the premium a sum per
-order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out,
-since stock board re-ordering and reserving board for its job are still open (U3, U4).
+order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out
+of Board to order, because stock sheets are re-ordered against their minimum (U3) rather than
+per job. Board bought for a job is held for that job (U4: "reserved for its job").
 Ordering from order entry counts as the buyer's confirm: the person entering the order has the
 same purchasing right and sees the same proposal (PCKt030). Migrations
 `20261219211000_board_po_proposals.sql`, `20270101070000_board_required_on.sql`; `BoardPurchasing`,
@@ -1146,8 +1151,9 @@ Why: the owner wants stocktakes counted on a scanner or tablet (go-live question
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
 barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
 the pallet and carry no barcode"). Entering counts by sheet, per-row posting and stocktake
-reason codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
-still open, so posting needs no approval; it needs the stock adjustment permission. Migration
+reason codes are left out: the owner wants adjustment reasons typed, not picked from a list
+(K4), and no approval of shared-stock adjustments (K6, both 2026-12-14), so posting needs no
+approval; it needs the stock adjustment permission. Migration
 `20261220160000_stocktakes.sql` (count sheets: `20261230020000_stock_parity.sql`); `StocktakeRepo` in `apps/server/src/stock`.
 
 ## Stock reports value stock at pallet cost
