@@ -206,6 +206,11 @@ export const NewOrderLineInput = Schema.Struct({
    */
   orderBoard: Schema.optionalKey(Schema.Boolean),
   /**
+   * Send the job to whoever decides where its board comes from (`BoardDecision.ts`) instead
+   * of ordering it now; not with `orderBoard`. A job that takes no mill board sends none.
+   */
+  sendForBoardDecision: Schema.optionalKey(Schema.Boolean),
+  /**
    * A bought-in line: raise its back-to-back supplier PO with the order (OrderlineBOX
    * PCKt001ebp), from `supplierCode` (default: the cheapest supplier with a price on file) at
    * `price` (default: that supplier's price). Needs `purchasing.edit`.

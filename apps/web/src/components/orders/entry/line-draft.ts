@@ -34,6 +34,8 @@ export interface LineDraft {
   readonly boardRequiredOn: string;
   /** Raise the job's board PO with the order. */
   readonly orderBoard: boolean;
+  /** Send the job to whoever decides where its board comes from (not with `orderBoard`). */
+  readonly sendForBoardDecision: boolean;
   /** A bought-in line: raise its supplier PO with the order. */
   readonly buy: boolean;
 }
@@ -55,6 +57,7 @@ export const newLine = (key: number, item: OrderItem): LineDraft => ({
   callOffs: [],
   boardRequiredOn: "",
   orderBoard: false,
+  sendForBoardDecision: false,
   buy: false,
 });
 
@@ -189,6 +192,9 @@ export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderL
     ? { boardRequiredOn: line.boardRequiredOn as IsoDate }
     : {}),
   ...(makesJob(line) && line.orderBoard ? { orderBoard: true } : {}),
+  ...(makesJob(line) && line.sendForBoardDecision && !line.orderBoard
+    ? { sendForBoardDecision: true }
+    : {}),
   ...(line.item.boughtIn && line.buy ? { buy: {} } : {}),
 });
 

@@ -392,6 +392,17 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // Kit part proposals carry what each part costs.
   listKitPartProposals: "costs.view",
   raiseKitPartPurchaseOrders: "purchasing.edit",
+  // Board sourcing decisions (BoardDecision.ts): the office sends a job, the decider decides
+  // or sends it back, and whoever raises board POs processes it. Sending (or sending again)
+  // and cancelling are the office's: the handlers also need `orders.edit` or
+  // `purchasing.edit` (BOARD_DECISION_OFFICE). Prices are blanked without `costs.view`.
+  listBoardDecisions: "purchasing.view",
+  sendForBoardDecision: "purchasing.view",
+  getBoardDecisionOptions: "purchasing.decide",
+  decideBoardSourcing: "purchasing.decide",
+  returnBoardDecision: "purchasing.decide",
+  processBoardDecision: "purchasing.edit",
+  cancelBoardDecision: "purchasing.view",
 
   // Stock
   listParts: "stock.view",

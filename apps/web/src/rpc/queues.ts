@@ -1,4 +1,5 @@
 import type { IsoDate } from "@rl-one/domain";
+import { boardDecisionsKey } from "@/rpc/board-decisions";
 import { collectionTripsKey } from "@/rpc/collection-trips";
 import { crmTasksKey } from "@/rpc/customers";
 import { despatchKey } from "@/rpc/despatch";
@@ -40,6 +41,7 @@ export const workQueuesQuery = (today: string) =>
         tripsKey,
         collectionTripsKey,
         invoicesKey,
+        boardDecisionsKey,
       ],
     },
   );

@@ -115,7 +115,12 @@ export function LineCard({
   const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
   const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
   const showMore =
-    more || line.callOffs.length > 0 || line.orderBoard || line.buy || line.boardRequiredOn !== "";
+    more ||
+    line.callOffs.length > 0 ||
+    line.orderBoard ||
+    line.sendForBoardDecision ||
+    line.buy ||
+    line.boardRequiredOn !== "";
 
   return (
     <section
@@ -476,13 +481,33 @@ function LineOptions({
               <Checkbox
                 id={`${id}-order-board`}
                 checked={line.orderBoard}
-                onCheckedChange={(checked) => onChange({ orderBoard: checked === true })}
+                onCheckedChange={(checked) =>
+                  onChange({
+                    orderBoard: checked === true,
+                    ...(checked === true ? { sendForBoardDecision: false } : {}),
+                  })
+                }
               />
               <Label htmlFor={`${id}-order-board`} className="font-normal">
                 Order the board now: the item's board supplier, the sheets the job needs, its price
               </Label>
             </div>
           )}
+          <div className="col-span-2 flex items-center gap-2 pb-2">
+            <Checkbox
+              id={`${id}-board-decision`}
+              checked={line.sendForBoardDecision}
+              onCheckedChange={(checked) =>
+                onChange({
+                  sendForBoardDecision: checked === true,
+                  ...(checked === true ? { orderBoard: false } : {}),
+                })
+              }
+            />
+            <Label htmlFor={`${id}-board-decision`} className="font-normal">
+              Send for a board decision: stock sheets or an order, and from which supplier
+            </Label>
+          </div>
         </div>
       )}
       {item.boughtIn && canBuy && (

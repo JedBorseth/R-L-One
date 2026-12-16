@@ -35,6 +35,9 @@ const HAND_OFFS: ReadonlyArray<keyof WorkQueues> = [
   "quotesToApprove",
   "specsToApprove",
   "ordersToAcknowledge",
+  "boardDecisionsAwaiting",
+  "boardDecisionsReturned",
+  "boardDecisionsToProcess",
   "jobsNeedingBoard",
   "boughtInToOrder",
   "latePurchaseOrderLines",
@@ -60,6 +63,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "quotesToApprove",
       "specsToApprove",
       "ordersToAcknowledge",
+      "boardDecisionsReturned",
     ],
   },
   estimating: {
@@ -79,6 +83,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     queues: [
       "planArrears",
       "jobsWithoutRoute",
+      "boardDecisionsAwaiting",
       "jobsNeedingBoard",
       "boardToIssue",
       "jobsToBookToStock",
@@ -94,6 +99,9 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     label: "Purchasing",
     description: "Board and parts to order, goods due in and what's ready to go out.",
     queues: [
+      "boardDecisionsAwaiting",
+      "boardDecisionsToProcess",
+      "boardDecisionsReturned",
       "jobsNeedingBoard",
       "stockBoardToReorder",
       "boughtInToOrder",

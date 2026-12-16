@@ -52,6 +52,7 @@ import {
   ShieldCheckIcon,
   ShoppingCartIcon,
   SmartphoneIcon,
+  SplitIcon,
   StoreIcon,
   TabletIcon,
   TagsIcon,
@@ -285,6 +286,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "costs.view",
         icon: LayersIcon,
         keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
+      },
+      {
+        title: "Board decisions",
+        to: "/board-decisions",
+        requires: "purchasing.view",
+        icon: SplitIcon,
+        keywords: ["stock sheets", "board sourcing", "approval", "decide board"],
       },
       {
         title: "PO order book",
