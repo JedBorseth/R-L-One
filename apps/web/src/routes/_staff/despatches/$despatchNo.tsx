@@ -1,12 +1,15 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { DespatchLine } from "@rl-one/domain";
 import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon } from "lucide-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { RecordFiles } from "@/components/app/record-files";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
+import { CustomerReturnList, RecordReturnDialog } from "@/components/despatch/customer-returns";
 import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
@@ -20,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
@@ -66,6 +70,11 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const [changingDelivery, setChangingDelivery] = useState(false);
   const mayChangeFreight = canCall("setDespatchFreight") && prices;
   const [changingFreight, setChangingFreight] = useState(false);
+  const seesReturns = canCall("listCustomerReturns");
+  const mayReturn = canCall("recordCustomerReturn") && seesReturns;
+  const [returning, setReturning] = useState(false);
+  const returnsResult = useAtomValue(customerReturnsAtom({ despatchNo }));
+  const returns = AsyncResult.getOrElse(returnsResult, () => []);
   const atom = despatchAtom(despatchNo);
   return (
     <QueryView
@@ -102,6 +111,12 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 />
                 {d.status === "confirmed" && (
                   <>
+                    {mayReturn && (
+                      <Button variant="outline" onClick={() => setReturning(true)}>
+                        <Undo2Icon />
+                        Record return
+                      </Button>
+                    )}
                     {freightEditable && (
                       <Button variant="outline" onClick={() => setChangingFreight(true)}>
                         <ReceiptIcon />
@@ -146,6 +161,14 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 despatch={d}
                 open={changingFreight}
                 onOpenChange={setChangingFreight}
+              />
+            )}
+            {mayReturn && d.status === "confirmed" && (
+              <RecordReturnDialog
+                despatch={d}
+                returns={returns}
+                open={returning}
+                onOpenChange={setReturning}
               />
             )}
             {mayCancel && (
@@ -215,6 +238,15 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 empty="No lines."
               />
             </Section>
+            {seesReturns && returns.length > 0 && (
+              <Section title="Returns" description="Goods the customer sent back against this BOL.">
+                <CustomerReturnList
+                  returns={returns}
+                  showCosts={can("costs.view")}
+                  empty="Nothing has come back."
+                />
+              </Section>
+            )}
             <RecordFiles kind="despatch" recordKey={String(d.despatchNo)} />
           </Page>
         );

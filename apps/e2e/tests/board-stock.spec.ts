@@ -1,0 +1,88 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/**
+ * Board stock (OrderlineBOX `PCKm007` with the minimum stock rule): stock sheet sizes on their
+ * own page, each against its minimum, and re-ordering the ones that are short. ZZ data only.
+ */
+
+/**
+ * A ZZ 32 ECT grade a ZZ mill sells at $90/MSF, and a 48" × 80 1/2" stock sheet of it with a
+ * minimum of 100 sheets and 30 in stock: 70 short.
+ */
+async function sheetBelowMinimum(request: APIRequestContext) {
+  const code = testCode(8);
+  const mill = { code: testCode(10), name: `ZZ Mill ${code}` };
+  await rpc(request, "createSupplier", { code: mill.code, name: mill.name });
+  const grade = `ZZ ${code} C`;
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade,
+    description: "ZZ e2e stock board",
+    ect: 32,
+  });
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: material.id,
+    supplierCode: mill.code,
+    bands: [{ fromFt2: 0, toFt2: 999999, pricePerMsf: 90 }],
+  });
+  const sheet = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId: material.id,
+    deckle16ths: 768,
+    chop16ths: 1288,
+    isStockBoard: true,
+    sheetCost: 2.5,
+    minStock: 100,
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: sheet.id,
+    quantityDelta: 30,
+    reasonText: "ZZ e2e board stock",
+  });
+  return { grade, mill, partId: sheet.id };
+}
+
+test("shows a stock sheet below its minimum and raises the board PO for it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { grade, mill, partId } = await sheetBelowMinimum(request);
+  const size = `48" × 80 1/2"`;
+
+  await page.goto(`/stock/board?q=${encodeURIComponent(grade)}`);
+  await expect(page.getByRole("heading", { name: "Board stock", level: 1 })).toBeVisible();
+  const row = page.getByTestId(`board-${partId}`);
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  // The size in inches with its grade's test, its figures and the minimum it is short of.
+  await expect(row).toContainText(grade);
+  await expect(row).toContainText("32 ECT");
+  await expect(row).toContainText(size);
+  await expect(row).toContainText("Below min");
+  await expect(row.getByRole("cell").nth(8)).toHaveText("30"); // available
+  await expect(row.getByRole("cell").nth(9)).toHaveText("100"); // min
+
+  // Tick it: the re-order brings it back to its minimum, from the mill that sells the grade.
+  await row.getByRole("checkbox", { name: `Order ${grade} ${size}` }).check();
+  const reorder = page.getByRole("list", { name: "Sizes to order" });
+  await expect(reorder.getByLabel(`Sheets of ${grade} ${size}`)).toHaveValue("70");
+  await expect(
+    reorder.getByRole("combobox", { name: `Supplier for ${grade} ${size}` }),
+  ).toContainText(mill.name);
+  // 70 sheets of 26.833 ft² = 1.878 MSF at $90.
+  await expect(reorder).toContainText("$169.05");
+
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await expect(raised).toContainText(mill.name);
+  await expect(raised.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
+
+  // The order counts towards the minimum: on order 70, available 100, no longer short.
+  await expect(row.getByRole("cell").nth(6)).toHaveText("70");
+  await expect(row).toContainText("In stock");
+});

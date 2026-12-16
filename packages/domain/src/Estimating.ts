@@ -328,8 +328,21 @@ export class Material extends Schema.Class<Material>("Material")({
   boardType: BoardType,
   description: Schema.String,
   lbsPerMsf: NonNegative,
+  /** Edge crush test, lb/in ("32 ECT"); null when the grade is not ECT-rated or not known. */
+  ect: Schema.NullOr(Schema.Int),
+  /** Mullen burst test, lb/in² ("200#"); null when the grade is not burst-rated or not known. */
+  burstLbs: Schema.NullOr(Schema.Int),
   active: Schema.Boolean,
 }) {}
+
+/** An edge crush test value, lb/in. */
+export const EctValue = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
+);
+/** A Mullen burst test value, lb/in². */
+export const BurstValue = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: 1, maximum: 2000 })),
+);
 
 const MaterialPatchFields = {
   fluteCode: Schema.optionalKey(Schema.NullOr(FluteCode)),
@@ -337,8 +350,23 @@ const MaterialPatchFields = {
   boardType: Schema.optionalKey(BoardType),
   description: Schema.optionalKey(Schema.String),
   lbsPerMsf: Schema.optionalKey(NonNegative),
+  /** Null clears it. On create, omitted: read from the grade's name ("ECT 32 C" is 32). */
+  ect: Schema.optionalKey(Schema.NullOr(EctValue)),
+  /** Null clears it. On create, omitted: read from the grade's name ("200# C" is 200). */
+  burstLbs: Schema.optionalKey(Schema.NullOr(BurstValue)),
   active: Schema.optionalKey(Schema.Boolean),
 };
+
+/**
+ * Add rl-erp's standard grades (`BOARD_TESTS` keys) in one flute, named as OrderlineBOX names
+ * them ("ECT 32 C"), each with its test. A grade already set up under that name is left as it
+ * is and not returned.
+ */
+export const AddStandardMaterialsInput = Schema.Struct({
+  fluteCode: FluteCode,
+  keys: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMinLength(1))),
+});
+export type AddStandardMaterialsInput = typeof AddStandardMaterialsInput.Type;
 
 export const CreateMaterialInput = Schema.Struct({
   grade: Schema.NonEmptyString,
@@ -934,6 +962,12 @@ export class EstimatingRpcs extends RpcGroup.make(
     payload: UpdateMaterialInput,
     success: Material,
     error: Schema.Union([AlreadyExists, NotFound]),
+  }),
+  /** The grades it added; refuses (ValidationFailed) a key that is not a standard grade. */
+  Rpc.make("addStandardMaterials", {
+    payload: AddStandardMaterialsInput,
+    success: Schema.Array(Material),
+    error: Schema.Union([NotFound, ValidationFailed]),
   }),
 
   Rpc.make("listSupplierMaterials", {

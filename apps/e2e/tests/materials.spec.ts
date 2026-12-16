@@ -188,3 +188,47 @@ test("sets a grade's board type and a supplier's contract prices, then deletes t
   await expect(price).toBeHidden();
   await expect(priceRow).toHaveCount(0);
 });
+
+test("adds standard grades with their ECT and burst tests in a flute", async ({
+  page,
+  request,
+}) => {
+  // A made-up two-letter flute: double wall, so its grades are 42 to 82 ECT and 200# to 400#.
+  const flute = testCode(6);
+  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  try {
+    await openMaterials(page);
+    await page.getByRole("button", { name: "Add standard grades" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add standard grades" });
+    await dialog.getByRole("combobox", { name: "Flute" }).click();
+    await page.getByRole("option", { name: new RegExp(`^${flute}`) }).click();
+    await expect(dialog).toContainText(`Double wall grades in ${flute} flute`);
+    await dialog.getByRole("checkbox", { name: "51 ECT" }).check();
+    await dialog.getByRole("checkbox", { name: "275# test" }).check();
+    await dialog.getByRole("button", { name: "Add grades" }).click();
+    await expect(dialog).toBeHidden();
+
+    const added = await rpc<Array<{ id: number }>>(request, "listMaterials", { fluteCode: flute });
+    for (const m of added) gradesToRetire.push(m.id);
+    expect(added).toHaveLength(2);
+
+    await page.getByLabel("Search").fill(flute);
+    const ect = page.getByRole("row").filter({ hasText: `ECT 51 ${flute}` });
+    await expect(ect).toContainText("51 ECT");
+    await expect(ect).toContainText("Double wall");
+    await expect(page.getByRole("row").filter({ hasText: `275# ${flute}` })).toContainText(
+      "275# test",
+    );
+
+    // The test is kept on the grade, and can be changed there.
+    await ect.getByRole("button", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: `Edit ECT 51 ${flute}` });
+    await expect(edit.getByLabel("ECT (lb/in)")).toHaveValue("51");
+    await edit.getByLabel("ECT (lb/in)").fill("48");
+    await edit.getByRole("button", { name: "Save grade" }).click();
+    await expect(edit).toBeHidden();
+    await expect(ect).toContainText("48 ECT");
+  } finally {
+    await rpc(request, "upsertFlute", { code: flute, active: false });
+  }
+});

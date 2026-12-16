@@ -352,7 +352,21 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/stock",
         requires: "stock.view",
         icon: WarehouseIcon,
-        keywords: ["inventory", "parts"],
+        keywords: ["inventory", "parts", "finished goods"],
+      },
+      {
+        title: "Board stock",
+        to: "/stock/board",
+        requires: "stock.view",
+        icon: LayersIcon,
+        keywords: [
+          "stock board",
+          "stock sheets",
+          "sheet sizes",
+          "minimum",
+          "re-order",
+          "stock board prices",
+        ],
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
@@ -415,6 +429,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "despatch.view",
         icon: SendIcon,
         keywords: ["bill of lading"],
+      },
+      {
+        title: "Customer returns",
+        to: "/returns",
+        requires: "despatch.view",
+        icon: Undo2Icon,
+        keywords: ["returned goods", "restock", "scrap", "rma", "credit"],
       },
       {
         title: "Delivery requirements",

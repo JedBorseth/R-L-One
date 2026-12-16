@@ -51,6 +51,7 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       listMaterials: (query) => repo.listMaterials(query),
       createMaterial: (input) => repo.createMaterial(input),
       updateMaterial: (input) => repo.updateMaterial(input),
+      addStandardMaterials: (input) => repo.addStandardMaterials(input),
       listSupplierMaterials: (query) =>
         seenAll(redactSupplierMaterial)(repo.listSupplierMaterials(query)),
       upsertSupplierMaterial: (input) => supplierMaterial(repo.upsertSupplierMaterial(input)),

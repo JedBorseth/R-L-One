@@ -1,0 +1,671 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  bandPrice,
+  boardLineValue,
+  boardMsf,
+  boardTestLabel,
+  IsoDate,
+  type PurchaseOrder,
+  type StockBoardLevel,
+  type StockBoardLine,
+} from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
+  AlertTriangleIcon,
+  CircleAlertIcon,
+  LayersIcon,
+  Loader2Icon,
+  PackageCheckIcon,
+  PlusIcon,
+  TruckIcon,
+} from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatusBadge,
+  type Tone,
+} from "@/components/app/page";
+import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
+import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { PartFormDialog } from "@/components/stock/part-form-dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { formatInteger, formatMoney, formatNumber, inches } from "@/lib/format";
+import { boolean, searchParams, string } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
+import { purchasingKey } from "@/rpc/purchasing";
+import { raiseStockBoardPurchaseOrdersAtom, stockBoardAtom, stockKey } from "@/rpc/stock";
+
+/**
+ * Board stock (OrderlineBOX Maintain Stock Board, `PCKm007`): the stock sheet sizes RL keeps
+ * for any job, apart from finished goods and other stocked items. Each size shows its sheets
+ * against its minimum and re-order level; a buyer ticks the sizes that are short and raises the
+ * board POs from here.
+ */
+const boardStockSearch = searchParams({
+  q: string,
+  /** Only sizes due a re-order. */
+  reorder: boolean,
+  /** Also board bought for one job. */
+  job: boolean,
+});
+
+export const Route = createFileRoute("/_staff/stock/board")({
+  validateSearch: boardStockSearch,
+  component: BoardStockPage,
+});
+
+const levelLabel: Record<StockBoardLevel, string> = {
+  below_min: "Below min",
+  reorder: "Re-order",
+  ok: "In stock",
+};
+const levelTone: Record<StockBoardLevel, Tone> = {
+  below_min: "warning",
+  reorder: "info",
+  ok: "success",
+};
+
+/** "48 × 80 1/2" in inches, fractions to the 16th: width (across the corrugator) × length. */
+const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
+  `${inches(l.width16ths)} × ${inches(l.length16ths)}`;
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/** What the buyer has made of one ticked size. */
+interface Draft {
+  readonly supplierCode: string;
+  readonly sheets: number | undefined;
+  /** Typed over the supplier's price per MSF; undefined = the supplier's for the area. */
+  readonly price: number | undefined;
+  readonly dueOn: string;
+}
+
+const draftOf = (l: StockBoardLine): Draft => ({
+  supplierCode: l.supplierCode ?? "",
+  sheets: l.reorderSheets > 0 ? l.reorderSheets : undefined,
+  price: undefined,
+  dueOn: "",
+});
+
+function BoardStockPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const { canCall } = useAccess();
+  const [newSize, setNewSize] = useState(false);
+  return (
+    <Page>
+      <PageHeader
+        title="Board stock"
+        description="Stock sheet sizes kept for any job, by grade, with sheets on hand, held for jobs and on order against each size's minimum. Tick the sizes that are short and raise the board POs."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link to="/board-to-order">
+                <TruckIcon />
+                Board to order for jobs
+              </Link>
+            </Button>
+            {canCall("createPart") && (
+              <Button onClick={() => setNewSize(true)}>
+                <PlusIcon />
+                New sheet size
+              </Button>
+            )}
+          </>
+        }
+      />
+      <FilterBar>
+        <SearchFilter
+          label="Search"
+          placeholder="Grade or part"
+          value={search.q ?? ""}
+          onChange={(q) => setSearch({ q: q || undefined })}
+        />
+        <CheckboxFilter
+          label="Due a re-order only"
+          checked={search.reorder ?? false}
+          onChange={(reorder) => setSearch({ reorder: reorder || undefined })}
+        />
+        <CheckboxFilter
+          label="Include job board"
+          checked={search.job ?? false}
+          onChange={(job) => setSearch({ job: job || undefined })}
+        />
+      </FilterBar>
+      <ClientOnly fallback={<LoadingState />}>
+        <BoardStockContent
+          q={search.q ?? ""}
+          reorderOnly={search.reorder ?? false}
+          includeJobBoard={search.job ?? false}
+        />
+      </ClientOnly>
+      <PartFormDialog
+        mode={newSize ? { kind: "new", board: true } : null}
+        onOpenChange={(open) => !open && setNewSize(false)}
+      />
+    </Page>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[110px] rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </div>
+  );
+}
+
+function BoardStockContent({
+  q,
+  reorderOnly,
+  includeJobBoard,
+}: {
+  readonly q: string;
+  readonly reorderOnly: boolean;
+  readonly includeJobBoard: boolean;
+}) {
+  const result = useAtomValue(stockBoardAtom(includeJobBoard ? { includeJobBoard: true } : {}));
+  return AsyncResult.builder(result)
+    .onInitial(() => <LoadingState />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load the board stock"
+          description="Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((lines) => <BoardStockLoaded lines={lines} q={q} reorderOnly={reorderOnly} />)
+    .render();
+}
+
+function BoardStockLoaded({
+  lines,
+  q,
+  reorderOnly,
+}: {
+  readonly lines: ReadonlyArray<StockBoardLine>;
+  readonly q: string;
+  readonly reorderOnly: boolean;
+}) {
+  const { can, canCall } = useAccess();
+  const canRaise = canCall("raiseStockBoardPurchaseOrders") && can("costs.view");
+  const raise = useAtomSet(raiseStockBoardPurchaseOrdersAtom, { mode: "promiseExit" });
+  const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
+
+  const shown = useMemo(() => {
+    const needle = q.trim().toUpperCase();
+    return lines.filter(
+      (l) =>
+        (!reorderOnly || l.level !== "ok") &&
+        (needle === "" ||
+          l.grade.toUpperCase().includes(needle) ||
+          l.partNo.toUpperCase().includes(needle) ||
+          l.description.toUpperCase().includes(needle)),
+    );
+  }, [lines, q, reorderOnly]);
+  const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
+  const orderable = (l: StockBoardLine) => l.isStockBoard && l.active;
+  const due = lines.filter((l) => l.level !== "ok" && orderable(l));
+
+  const toggle = (l: StockBoardLine, on: boolean) =>
+    setDrafts((m) => {
+      const next = new Map(m);
+      if (on) next.set(l.partId, m.get(l.partId) ?? draftOf(l));
+      else next.delete(l.partId);
+      return next;
+    });
+  const setDraft = (partId: number, patch: Partial<Draft>) =>
+    setDrafts((m) => {
+      const current = m.get(partId);
+      return current ? new Map(m).set(partId, { ...current, ...patch }) : m;
+    });
+
+  /** Each ticked size priced: its MSF and value at the chosen supplier. */
+  const ticked = useMemo(
+    () =>
+      [...drafts].flatMap(([partId, draft]) => {
+        const line = byId.get(partId);
+        if (!line) return [];
+        const option = line.suppliers.find((s) => s.supplierCode === draft.supplierCode);
+        const sheets = draft.sheets ?? 0;
+        const listPrice = option ? bandPrice(option.bands, sheets * line.sheetFt2) : null;
+        const price = draft.price ?? listPrice;
+        return [
+          {
+            line,
+            draft,
+            option,
+            msf: boardMsf(sheets, line.sheetFt2),
+            price,
+            value: price === null ? null : boardLineValue(sheets, line.sheetFt2, price),
+          },
+        ];
+      }),
+    [drafts, byId],
+  );
+  const pos = useMemo(() => {
+    const bySupplier = new Map<
+      string,
+      { name: string; lines: number; msf: number; value: number }
+    >();
+    for (const t of ticked) {
+      if (!t.option) continue;
+      const po = bySupplier.get(t.option.supplierCode) ?? {
+        name: t.option.supplierName,
+        lines: 0,
+        msf: 0,
+        value: 0,
+      };
+      po.lines += 1;
+      po.msf += t.msf;
+      po.value += t.value ?? 0;
+      bySupplier.set(t.option.supplierCode, po);
+    }
+    return [...bySupplier.entries()];
+  }, [ticked]);
+
+  const submit = async () => {
+    setError(null);
+    const payload = [];
+    for (const t of ticked) {
+      const name = `${t.line.grade} ${sizeText(t.line)}`;
+      if (!t.option) return setError(`Choose a supplier for ${name}.`);
+      const sheets = t.draft.sheets;
+      if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
+        return setError(`Enter a whole number of sheets for ${name}.`);
+      }
+      if (t.price === null) return setError(`Enter a price per MSF for ${name}.`);
+      payload.push({
+        partId: t.line.partId,
+        supplierCode: t.option.supplierCode,
+        quantity: sheets,
+        ...(t.draft.price === undefined ? {} : { pricePerMsf: t.draft.price }),
+        ...(t.draft.dueOn ? { dueOn: toIsoDate(t.draft.dueOn) } : {}),
+      });
+    }
+    if (payload.length === 0) return setError("Tick the sizes to order.");
+    setBusy(true);
+    const exit = await raise({
+      payload: { lines: payload },
+      reactivityKeys: [purchasingKey, stockKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      const nos = exit.value.map((po) => po.poNo).join(", ");
+      toast.success(`${exit.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
+      setRaised(exit.value);
+      setDrafts(new Map());
+    } else {
+      setError(describeExit(exit));
+    }
+  };
+
+  const belowMin = lines.filter((l) => l.level === "below_min").length;
+  const atReorder = lines.filter((l) => l.level === "reorder").length;
+  const onOrder = lines.reduce((s, l) => s + l.onOrder, 0);
+
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Sheet sizes" icon={LayersIcon} value={formatInteger(lines.length)} />
+        <StatCard
+          label="Below minimum"
+          icon={AlertTriangleIcon}
+          value={formatInteger(belowMin)}
+          footer={
+            belowMin === 0 ? (
+              <StatusBadge tone="success">Every size covered</StatusBadge>
+            ) : undefined
+          }
+        />
+        <StatCard
+          label="At re-order level"
+          icon={AlertTriangleIcon}
+          value={formatInteger(atReorder)}
+        />
+        <StatCard label="Sheets on order" icon={TruckIcon} value={formatNumber(onOrder)} />
+      </div>
+
+      {raised.length > 0 && (
+        <div
+          role="status"
+          className="bg-success-soft text-success-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-4 py-3 text-sm"
+        >
+          <PackageCheckIcon className="size-4 shrink-0" />
+          <span>Raised:</span>
+          {raised.map((po) => (
+            <span key={po.poNo}>
+              <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
+              {formatMoney(po.totalValue)})
+            </span>
+          ))}
+        </div>
+      )}
+
+      <Panel
+        title="Sheet sizes"
+        description="Available is on hand less what is held for jobs, plus what is on order for stock. A size is below its minimum when available is under it, and due a re-order at or under its re-order level."
+        action={
+          canRaise && due.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="-my-1 h-7"
+              onClick={() =>
+                setDrafts((m) => {
+                  const next = new Map(m);
+                  for (const l of due) if (!next.has(l.partId)) next.set(l.partId, draftOf(l));
+                  return next;
+                })
+              }
+            >
+              Tick all {formatInteger(due.length)} due a re-order
+            </Button>
+          ) : undefined
+        }
+        contentClassName="px-0 pb-1"
+      >
+        {shown.length === 0 ? (
+          <EmptyMessage
+            icon={LayersIcon}
+            title={lines.length === 0 ? "No stock sheet sizes yet" : "No sizes match"}
+            description={
+              lines.length === 0
+                ? "Add the sheet sizes you keep with New sheet size, and give each a minimum."
+                : "Try another search or clear the filters."
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm" aria-label="Board stock">
+              <thead className="text-muted-foreground text-xs">
+                <tr className="border-b text-left">
+                  {canRaise && (
+                    <th className="w-10 py-2 pl-5">
+                      <span className="sr-only">Order</span>
+                    </th>
+                  )}
+                  <th className={cn("py-2 pr-3 font-medium", !canRaise && "pl-5")}>Grade</th>
+                  <th className="px-3 py-2 font-medium">Test</th>
+                  <th className="px-3 py-2 font-medium">Width × Length (in)</th>
+                  <th className="px-3 py-2 text-right font-medium">On hand</th>
+                  <th className="px-3 py-2 text-right font-medium">Allocated</th>
+                  <th className="px-3 py-2 text-right font-medium">On order</th>
+                  <th className="px-3 py-2 text-right font-medium">Required</th>
+                  <th className="px-3 py-2 text-right font-medium">Available</th>
+                  <th className="px-3 py-2 text-right font-medium">Min</th>
+                  <th className="px-3 py-2 text-right font-medium">Re-order</th>
+                  <th className="px-5 py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((l) => {
+                  const label = `${l.grade} ${sizeText(l)}`;
+                  return (
+                    <tr
+                      key={l.partId}
+                      data-testid={`board-${l.partId}`}
+                      className={cn(
+                        "border-b last:border-b-0",
+                        l.level === "below_min" && "bg-warning-soft/40",
+                        drafts.has(l.partId) && "bg-primary/5",
+                      )}
+                    >
+                      {canRaise && (
+                        <td className="py-2 pl-5">
+                          <Checkbox
+                            checked={drafts.has(l.partId)}
+                            disabled={!orderable(l)}
+                            aria-label={`Order ${label}`}
+                            onCheckedChange={(v) => toggle(l, v === true)}
+                          />
+                        </td>
+                      )}
+                      <td className={cn("py-2 pr-3", !canRaise && "pl-5")}>
+                        <PartLink partId={l.partId}>
+                          <span className="font-medium">{l.grade}</span>
+                        </PartLink>
+                        {l.fluteCode && (
+                          <span className="text-muted-foreground"> · {l.fluteCode} flute</span>
+                        )}
+                        {!l.isStockBoard && (
+                          <span className="text-muted-foreground"> · job board</span>
+                        )}
+                        {!l.active && <span className="text-muted-foreground"> · inactive</span>}
+                      </td>
+                      <td className="text-muted-foreground px-3 py-2 whitespace-nowrap">
+                        {boardTestLabel(l) ?? "—"}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap tabular">{sizeText(l)}</td>
+                      <td className="px-3 py-2 text-right tabular">{formatNumber(l.onHand)}</td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {formatNumber(l.allocated)}
+                      </td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {formatNumber(l.onOrder)}
+                      </td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {formatNumber(l.required)}
+                      </td>
+                      <td
+                        className={cn(
+                          "px-3 py-2 text-right font-medium tabular",
+                          l.level === "below_min" && "text-warning-ink",
+                        )}
+                      >
+                        {formatNumber(l.available)}
+                      </td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {l.minStock > 0 ? formatNumber(l.minStock) : "—"}
+                      </td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {l.reorderLevel > 0 ? formatNumber(l.reorderLevel) : "—"}
+                      </td>
+                      <td className="px-5 py-2 whitespace-nowrap">
+                        <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      {canRaise && ticked.length > 0 && (
+        <Panel
+          title="Re-order"
+          description="One board PO per supplier, to general stock. The sheets proposed bring each size back up to its re-order level or minimum, whichever is higher; the supplier is the one it was last ordered from, else the cheapest."
+          contentClassName="grid gap-3"
+        >
+          <ul className="grid gap-3" aria-label="Sizes to order">
+            {ticked.map((t) => (
+              <ReorderRow
+                key={t.line.partId}
+                line={t.line}
+                draft={t.draft}
+                price={t.price}
+                value={t.value}
+                msf={t.msf}
+                onChange={(patch) => setDraft(t.line.partId, patch)}
+                onRemove={() => toggle(t.line, false)}
+              />
+            ))}
+          </ul>
+          {error && (
+            <div
+              role="alert"
+              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+            >
+              <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <ul className="grid gap-0.5 text-sm tabular">
+              {pos.map(([code, po]) => (
+                <li key={code}>
+                  <span className="font-medium">{po.name}</span>: {po.lines}{" "}
+                  {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
+                  {formatMoney(po.value)}
+                </li>
+              ))}
+            </ul>
+            <Button onClick={submit} disabled={busy}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
+            </Button>
+          </div>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function ReorderRow({
+  line: l,
+  draft: d,
+  price,
+  value,
+  msf,
+  onChange,
+  onRemove,
+}: {
+  readonly line: StockBoardLine;
+  readonly draft: Draft;
+  readonly price: number | null;
+  readonly value: number | null;
+  readonly msf: number;
+  readonly onChange: (patch: Partial<Draft>) => void;
+  readonly onRemove: () => void;
+}) {
+  const id = useId();
+  const label = `${l.grade} ${sizeText(l)}`;
+  return (
+    <li className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_6.5rem_7.5rem_9.5rem_minmax(0,1fr)] sm:items-end">
+      <div className="grid gap-0.5 text-sm">
+        <span className="font-medium">{l.grade}</span>
+        <span className="text-muted-foreground tabular">
+          {sizeText(l)} in · {formatNumber(l.available)} available
+          {l.minStock > 0 && ` of ${formatNumber(l.minStock)} min`}
+        </span>
+      </div>
+      <label className="grid gap-1.5" htmlFor={`${id}-supplier`}>
+        <span className="text-muted-foreground text-xs">Supplier</span>
+        {l.suppliers.length === 0 ? (
+          <span className="text-critical-ink text-sm">
+            No supplier sells {l.grade}: add a price on Setup › Board grades.
+          </span>
+        ) : (
+          <Select
+            value={d.supplierCode}
+            onValueChange={(supplierCode) => onChange({ supplierCode, price: undefined })}
+          >
+            <SelectTrigger
+              id={`${id}-supplier`}
+              aria-label={`Supplier for ${label}`}
+              className="w-full"
+            >
+              <SelectValue placeholder="Choose a supplier" />
+            </SelectTrigger>
+            <SelectContent>
+              {l.suppliers.map((s) => (
+                <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                  {s.supplierName}
+                  {s.preferred ? " (last ordered)" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </label>
+      <label className="grid gap-1.5" htmlFor={`${id}-sheets`}>
+        <span className="text-muted-foreground text-xs">Sheets</span>
+        <Input
+          id={`${id}-sheets`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          className="tabular"
+          aria-label={`Sheets of ${label}`}
+          value={d.sheets ?? ""}
+          onChange={(e) =>
+            onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
+          }
+        />
+      </label>
+      <label className="grid gap-1.5" htmlFor={`${id}-price`}>
+        <span className="text-muted-foreground text-xs">$ / MSF</span>
+        <Input
+          id={`${id}-price`}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="any"
+          className="tabular"
+          aria-label={`Price per MSF for ${label}`}
+          placeholder={price === null ? "No price" : String(price)}
+          value={d.price ?? ""}
+          onChange={(e) =>
+            onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
+          }
+        />
+      </label>
+      <label className="grid gap-1.5" htmlFor={`${id}-due`}>
+        <span className="text-muted-foreground text-xs">Due</span>
+        <Input
+          id={`${id}-due`}
+          type="date"
+          aria-label={`Due date for ${label}`}
+          value={d.dueOn}
+          onChange={(e) => onChange({ dueOn: e.target.value })}
+        />
+      </label>
+      <div className="flex items-end justify-between gap-2 sm:justify-end">
+        <div className="grid gap-0.5 text-sm tabular sm:text-right">
+          <span className="text-muted-foreground text-xs">
+            {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
+          </span>
+          <span className="font-semibold">{value === null ? "No price" : formatMoney(value)}</span>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${label}`}>
+          Remove
+        </Button>
+      </div>
+    </li>
+  );
+}

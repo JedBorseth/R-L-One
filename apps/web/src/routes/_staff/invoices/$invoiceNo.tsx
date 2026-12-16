@@ -2,6 +2,7 @@ import type { InvoiceAmendment, InvoiceLine, InvoiceSummary } from "@rl-one/doma
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
+import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
@@ -18,6 +19,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
+import { queryIf } from "@/rpc/allowed";
+import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { invoiceAmendmentsAtom, periodLabel } from "@/rpc/finance";
 import { invoiceAtom } from "@/rpc/invoices";
 
@@ -99,6 +102,39 @@ function AmendmentHistory({ invoiceNo }: { readonly invoiceNo: number }) {
         rows.length === 0 ? null : (
           <Section title="Amendments">
             <DataTable rows={rows} columns={amendmentColumns} rowKey={(a) => a.id} />
+          </Section>
+        )
+      }
+    </QueryView>
+  );
+}
+
+/**
+ * The customer returns a credit note credits, or that came back against an invoice's BOL.
+ * Hidden when there are none, or for staff who may not see returns.
+ */
+function InvoiceReturns({
+  filter,
+  title,
+}: {
+  readonly filter: { creditNoteNo: number } | { despatchNo: number };
+  readonly title: string;
+}) {
+  const { can, canCall } = useAccess();
+  return (
+    <QueryView
+      atom={queryIf(canCall("listCustomerReturns"), () => customerReturnsAtom(filter))}
+      loading={null}
+    >
+      {(rows) =>
+        rows === null || rows.length === 0 ? null : (
+          <Section title={title}>
+            <CustomerReturnList
+              returns={rows}
+              showDespatch
+              showCosts={can("costs.view")}
+              empty="None."
+            />
           </Section>
         )
       }
@@ -258,6 +294,16 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             />
           </Section>
           <AmendmentHistory invoiceNo={inv.invoiceNo} />
+          {inv.type === "credit_note" ? (
+            <InvoiceReturns filter={{ creditNoteNo: inv.invoiceNo }} title="Returns it credits" />
+          ) : (
+            inv.despatchNo !== null && (
+              <InvoiceReturns
+                filter={{ despatchNo: inv.despatchNo }}
+                title="Goods returned against its BOL"
+              />
+            )
+          )}
           {inv.creditNotes.length > 0 && (
             <Section title="Credit notes against this invoice">
               <DataTable

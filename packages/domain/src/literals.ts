@@ -13,6 +13,19 @@ export const crmTaskStatuses = ["open", "completed", "all"] as const;
 
 export const despatchStatuses = ["confirmed", "cancelled"] as const;
 
+/** Why a customer sent goods back (`recordCustomerReturn`). */
+export const customerReturnReasons = [
+  "damaged",
+  "wrong_item",
+  "quality",
+  "over_delivered",
+  "not_ordered",
+  "other",
+] as const;
+
+/** What happens to goods a customer sent back: back into stock, or thrown away. */
+export const customerReturnDispositions = ["restock", "scrap"] as const;
+
 export const docketTypes = ["box", "laminated", "labour", "pad_die_cut", "partition"] as const;
 
 export const machineCapabilities = [
@@ -106,6 +119,7 @@ export const stockMovementTypes = [
   "supplier_return",
   "allocation",
   "stocktake",
+  "customer_return",
 ] as const;
 
 /**

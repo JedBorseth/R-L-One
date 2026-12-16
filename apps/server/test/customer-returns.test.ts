@@ -1,0 +1,357 @@
+import { expect, layer } from "@effect/vitest";
+import { CustomerReturnRpcs, DespatchRpcs, InvoiceRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { CustomerReturnHandlers } from "../src/despatch/returnHandlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+/** Customer returns against a despatch (docs/quote-to-invoice-gaps.md 5.10). */
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const LineState = Schema.Struct({
+  status: Schema.String,
+  despatchedQty: Schema.Number,
+  orderStatus: Schema.String,
+});
+const decodeLineState = Schema.decodeUnknownEffect(Schema.Array(LineState));
+const decodeValues = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ value: Schema.Number })),
+);
+
+/**
+ * An order of one line for 400 boxes at 2.50, made from stock costing 1.25 a box, despatched
+ * in full: the order is complete and its invoice pending.
+ */
+const despatched = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 13 });
+  const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+  const { specVersionId } = yield* fixtures.spec(customerCode);
+  const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+  const orderNo = yield* (yield* Sequences).next("sales_order");
+  yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+  const [line] = yield* sql`
+    INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+    VALUES (${orderNo}, 1, ${partId}, 'sales_only', 400, 2.5, '2026-12-01')
+    RETURNING id
+  `.pipe(Effect.flatMap(decodeIds));
+  yield* (yield* StockLedger).receive({
+    type: "production_receipt",
+    partId,
+    quantity: 400,
+    unitCost: 1.25,
+    reference: "ZZ test stock",
+  });
+  const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
+    customerCode,
+    lines: [{ salesOrderLineId: line!.id, quantity: 400 }],
+  });
+  return {
+    customerCode,
+    partId,
+    orderNo,
+    salesOrderLineId: line!.id,
+    despatchNo: despatch.despatchNo,
+    despatchLineId: despatch.lines[0]!.id,
+    invoiceNo: despatch.invoiceNo!,
+  };
+}).pipe(Effect.orDie);
+
+const lineState = (salesOrderLineId: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql`
+      SELECT l.status, l.despatched_qty::float8 AS "despatchedQty", so.status AS "orderStatus"
+      FROM sales_order_lines l JOIN sales_orders so ON so.order_no = l.order_no
+      WHERE l.id = ${salesOrderLineId}
+    `.pipe(Effect.flatMap(decodeLineState), Effect.orDie);
+    return row!;
+  });
+
+const stockOf = (partId: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql`
+      SELECT coalesce(sum(quantity), 0)::float8 AS value FROM pallets WHERE part_id = ${partId}
+    `.pipe(Effect.flatMap(decodeValues), Effect.orDie);
+    return row!.value;
+  });
+
+const TestLive = testLayer(
+  Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CustomerReturnHandlers),
+);
+
+layer(TestLive)("customer returns", (it) => {
+  it.effect(
+    "restocks goods on a new pallet at the despatched cost, leaving the order as it was",
+    () =>
+      Effect.gen(function* () {
+        const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+        const d = yield* despatched;
+        expect(yield* stockOf(d.partId)).toBe(0);
+
+        const ret = yield* returns.recordCustomerReturn({
+          despatchNo: d.despatchNo,
+          reason: "damaged",
+          notes: "ZZ crushed corners",
+          lines: [{ despatchLineId: d.despatchLineId, quantity: 50, disposition: "restock" }],
+        });
+        expect(ret).toMatchObject({
+          despatchNo: d.despatchNo,
+          invoiceNo: d.invoiceNo,
+          customerCode: d.customerCode,
+          reason: "damaged",
+          notes: "ZZ crushed corners",
+          locationCode: "WHSE",
+          reopenLines: false,
+          creditNoteNo: null,
+          totalQuantity: 50,
+          scrappedValue: 0,
+        });
+        const [line] = ret.lines;
+        expect(line).toMatchObject({
+          orderNo: d.orderNo,
+          quantity: 50,
+          disposition: "restock",
+          unitCost: 1.25,
+          value: 62.5,
+        });
+        expect(line!.palletId).not.toBeNull();
+        expect(yield* stockOf(d.partId)).toBe(50);
+
+        // The pallet came back on a movement of its own, free of any job, where it was put.
+        const sql = yield* SqlClient.SqlClient;
+        const [movement] = yield* sql`
+        SELECT m.type, p.location_code AS location, p.unit_cost::float8 AS cost,
+               p.works_order_no AS wo
+        FROM stock_movements m JOIN pallets p ON p.id = m.pallet_id
+        WHERE m.pallet_id = ${line!.palletId}
+      `;
+        expect(movement).toMatchObject({
+          type: "customer_return",
+          location: "WHSE",
+          cost: 1.25,
+          wo: null,
+        });
+
+        // The order line stays shipped.
+        expect(yield* lineState(d.salesOrderLineId)).toEqual({
+          status: "complete",
+          despatchedQty: 400,
+          orderStatus: "complete",
+        });
+
+        // Never more than was despatched, over several returns.
+        const tooMany = yield* returns
+          .recordCustomerReturn({
+            despatchNo: d.despatchNo,
+            reason: "other",
+            lines: [{ despatchLineId: d.despatchLineId, quantity: 351, disposition: "scrap" }],
+          })
+          .pipe(Effect.flip);
+        expect(tooMany._tag).toBe("InvalidState");
+
+        // Listed against the despatch, the order and the customer.
+        const byDespatch = yield* returns.listCustomerReturns({ despatchNo: d.despatchNo });
+        expect(byDespatch.map((r) => r.returnNo)).toEqual([ret.returnNo]);
+        const byOrder = yield* returns.listCustomerReturns({ orderNo: d.orderNo });
+        expect(byOrder.map((r) => r.returnNo)).toEqual([ret.returnNo]);
+        expect(
+          (yield* returns.listCustomerReturns({ customerCode: d.customerCode, credited: false }))
+            .length,
+        ).toBe(1);
+
+        // A despatch goods came back on is not cancelled: it is credited.
+        const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+        const cancel = yield* despatch
+          .cancelDespatch({ despatchNo: d.despatchNo, reason: "ZZ" })
+          .pipe(Effect.flip);
+        expect(cancel._tag).toBe("InvalidState");
+      }),
+  );
+
+  it.effect("scraps goods as a loss, with no stock, and can reopen the line to ship again", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const d = yield* despatched;
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "quality",
+        reopenLines: true,
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 100, disposition: "scrap" }],
+      });
+      expect(ret).toMatchObject({ locationCode: null, reopenLines: true, scrappedValue: 125 });
+      expect(ret.lines[0]).toMatchObject({ disposition: "scrap", palletId: null, value: 125 });
+      expect(yield* stockOf(d.partId)).toBe(0);
+      // 100 are to ship again: the line and the order are open.
+      expect(yield* lineState(d.salesOrderLineId)).toEqual({
+        status: "open",
+        despatchedQty: 300,
+        orderStatus: "open",
+      });
+
+      // Shipping the 100 again closes it.
+      yield* (yield* StockLedger).receive({
+        type: "production_receipt",
+        partId: d.partId,
+        quantity: 100,
+        unitCost: 1.25,
+        reference: "ZZ remake",
+      });
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const again = yield* despatch.createDespatch({
+        customerCode: d.customerCode,
+        lines: [{ salesOrderLineId: d.salesOrderLineId, quantity: 100 }],
+      });
+      expect(yield* lineState(d.salesOrderLineId)).toMatchObject({
+        status: "complete",
+        despatchedQty: 400,
+      });
+      // Cancelling the second despatch keeps the return: the line owes the 100 again.
+      yield* despatch.cancelDespatch({ despatchNo: again.despatchNo, reason: "ZZ wrong truck" });
+      expect(yield* lineState(d.salesOrderLineId)).toEqual({
+        status: "open",
+        despatchedQty: 300,
+        orderStatus: "open",
+      });
+
+      // A location means nothing when nothing goes back into stock.
+      const located = yield* returns
+        .recordCustomerReturn({
+          despatchNo: d.despatchNo,
+          reason: "quality",
+          locationCode: "WHSE",
+          lines: [{ despatchLineId: d.despatchLineId, quantity: 1, disposition: "scrap" }],
+        })
+        .pipe(Effect.flip);
+      expect(located._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("raises a credit note from the return, once the invoice is issued", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const d = yield* despatched;
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "wrong_item",
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 40, disposition: "restock" }],
+      });
+
+      const pending = yield* returns
+        .creditCustomerReturn({ returnNo: ret.returnNo })
+        .pipe(Effect.flip);
+      expect(pending._tag).toBe("InvalidState");
+
+      yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+      const credited = yield* returns.creditCustomerReturn({ returnNo: ret.returnNo });
+      expect(credited.creditNoteNo).not.toBeNull();
+      expect(credited.creditNoteStatus).toBe("pending");
+      const note = yield* invoices.getInvoice({ invoiceNo: credited.creditNoteNo! });
+      // 40 at 2.50 plus 13% tax, credited without taking the goods back a second time.
+      expect(note).toMatchObject({
+        type: "credit_note",
+        creditedInvoiceNo: d.invoiceNo,
+        returnGoods: false,
+        goodsTotal: 100,
+        taxTotal: 13,
+        creditRef: `Return ${ret.returnNo}`,
+      });
+      expect(note.narrative).toContain("Wrong item sent");
+      expect(yield* stockOf(d.partId)).toBe(40);
+
+      // Once only, and found from the credit note.
+      const twice = yield* returns
+        .creditCustomerReturn({ returnNo: ret.returnNo })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+      const byCredit = yield* returns.listCustomerReturns({ creditNoteNo: note.invoiceNo });
+      expect(byCredit.map((r) => r.returnNo)).toEqual([ret.returnNo]);
+    }),
+  );
+
+  it.effect("links an existing credit note, but not one that took the goods back itself", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const d = yield* despatched;
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "over_delivered",
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 10, disposition: "restock" }],
+      });
+      yield* invoices.issueInvoices({ invoiceNos: [d.invoiceNo] });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: d.invoiceNo });
+      const lineId = invoice.lines.find((l) => l.partId === d.partId)!.id;
+
+      const restocking = yield* invoices.createCreditNote({
+        invoiceNo: d.invoiceNo,
+        narrative: "ZZ goods back",
+        returnGoods: true,
+        lines: [{ invoiceLineId: lineId, quantity: 5 }],
+      });
+      const twice = yield* returns
+        .linkCustomerReturnCredit({ returnNo: ret.returnNo, creditNoteNo: restocking.invoiceNo })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("ValidationFailed");
+      const notCredit = yield* returns
+        .linkCustomerReturnCredit({ returnNo: ret.returnNo, creditNoteNo: d.invoiceNo })
+        .pipe(Effect.flip);
+      expect(notCredit._tag).toBe("ValidationFailed");
+
+      const plain = yield* invoices.createCreditNote({
+        invoiceNo: d.invoiceNo,
+        narrative: "ZZ over-delivery",
+        lines: [{ invoiceLineId: lineId, quantity: 10 }],
+      });
+      const linked = yield* returns.linkCustomerReturnCredit({
+        returnNo: ret.returnNo,
+        creditNoteNo: plain.invoiceNo,
+      });
+      expect(linked.creditNoteNo).toBe(plain.invoiceNo);
+      const unlinked = yield* returns.linkCustomerReturnCredit({
+        returnNo: ret.returnNo,
+        creditNoteNo: null,
+      });
+      expect(unlinked.creditNoteNo).toBeNull();
+
+      // Another customer's credit note is not this return's.
+      const other = yield* despatched;
+      yield* invoices.issueInvoices({ invoiceNos: [other.invoiceNo] });
+      const otherInvoice = yield* invoices.getInvoice({ invoiceNo: other.invoiceNo });
+      const otherCredit = yield* invoices.createCreditNote({
+        invoiceNo: other.invoiceNo,
+        narrative: "ZZ other",
+        lines: [{ invoiceLineId: otherInvoice.lines[0]!.id, quantity: 1 }],
+      });
+      const foreign = yield* returns
+        .linkCustomerReturnCredit({ returnNo: ret.returnNo, creditNoteNo: otherCredit.invoiceNo })
+        .pipe(Effect.flip);
+      expect(foreign._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("blanks what the goods cost without costs.view", () =>
+    Effect.gen(function* () {
+      const d = yield* despatched;
+      const returns = yield* RpcTest.makeClient(CustomerReturnRpcs);
+      const ret = yield* returns.recordCustomerReturn({
+        despatchNo: d.despatchNo,
+        reason: "damaged",
+        lines: [{ despatchLineId: d.despatchLineId, quantity: 5, disposition: "scrap" }],
+      });
+      const seen = yield* returns
+        .getCustomerReturn({ returnNo: ret.returnNo })
+        .pipe(asRoles(["readonly"]));
+      expect(seen.scrappedValue).toBeNull();
+      expect(seen.lines[0]).toMatchObject({ unitCost: null, value: null, quantity: 5 });
+    }),
+  );
+});

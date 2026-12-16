@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { StockPart } from "@rl-one/domain";
+import { materialOptionLabel, type StockPart } from "@rl-one/domain";
 import { parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -35,7 +35,8 @@ import { mutationErrorMessage } from "./rpc-errors";
 
 /** Opens the form for a new part, or for editing an existing one. */
 export type PartFormMode =
-  | { readonly kind: "new" }
+  /** `board`: start on a stock board size (Board stock's New sheet size). */
+  | { readonly kind: "new"; readonly board?: boolean }
   | { readonly kind: "edit"; readonly part: StockPart };
 
 const optionalAmount = Schema.UndefinedOr(
@@ -126,7 +127,12 @@ function PartFormBody({
   const showCost = useAccess().can("costs.view");
 
   const defaultValues: PartFormValues = {
-    kind: editing?.kind === "board" || editing?.kind === "roll" ? editing.kind : "other",
+    kind:
+      editing?.kind === "board" || editing?.kind === "roll"
+        ? editing.kind
+        : mode.kind === "new" && mode.board
+          ? "board"
+          : "other",
     partNo: editing?.partNo ?? "",
     description: editing?.description ?? "",
     materialId: "",
@@ -136,7 +142,7 @@ function PartFormBody({
     rollWidthIn: undefined,
     lbPerMsf: editing?.lbPerMsf ?? undefined,
     unitCode: editing?.unitCode ?? "",
-    isStockBoard: editing?.isStockBoard ?? false,
+    isStockBoard: editing?.isStockBoard ?? (mode.kind === "new" && mode.board === true),
     sheetCost: editing?.sheetCost ?? undefined,
     minStock: editing?.minStock,
     reorderLevel: editing?.reorderLevel,
@@ -451,7 +457,7 @@ function MaterialField({ form }: { readonly form: PartForm }) {
           placeholder={materials.length === 0 ? "No board grades set up" : "Choose a grade"}
           options={materials.map((m) => ({
             value: String(m.id),
-            label: m.description ? `${m.grade} · ${m.description}` : m.grade,
+            label: materialOptionLabel(m),
           }))}
         />
       )}

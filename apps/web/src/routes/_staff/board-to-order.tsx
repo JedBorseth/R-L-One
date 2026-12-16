@@ -10,7 +10,7 @@ import {
   type JobWithoutBoard,
   type PurchaseOrder,
 } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -150,11 +150,19 @@ function BoardStockPanel() {
       title="Board stock"
       description="Each board grade and sheet size: sheets in stock, on order and needed by every open job, and what is left. Negative is short."
       action={
-        <CheckboxFilter
-          label="Stock board only"
-          checked={stockBoardOnly}
-          onChange={setStockBoardOnly}
-        />
+        <div className="flex items-center gap-3">
+          <Link
+            to="/stock/board"
+            className="text-sm font-medium underline-offset-4 hover:underline"
+          >
+            Re-order stock sheets
+          </Link>
+          <CheckboxFilter
+            label="Stock board only"
+            checked={stockBoardOnly}
+            onChange={setStockBoardOnly}
+          />
+        </div>
       }
       contentClassName="px-0 pb-1"
     >
