@@ -3249,7 +3249,7 @@
       "e2e": [
         "apps/e2e/tests/finance.spec.ts"
       ],
-      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link."
+      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. After the invoice tax total it has one column per tax charged (Invoice GST, PST, HST, QST), split as the printed invoice is. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link."
     },
     "PCKs011": {
       "area": "reports",

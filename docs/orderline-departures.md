@@ -480,6 +480,14 @@ stays pending until accounting issues it.
 Why: in British Columbia GST and PST are separate taxes, and a customer claiming input tax
 credits needs the GST amount and RL Packaging's GST number on the invoice.
 
+The invoice page, the invoice sheet and the invoice export file (PCKs013, one "Invoice GST",
+"Invoice PST", "Invoice HST" or "Invoice QST" column per tax charged) split the tax the same
+way. Migration `20270103000000_canadian_tax_codes.sql` sets up accounting's codes with their
+parts: G (GST 5%), P (PST 7%), GP (GST 5% + PST 7%), H (HST 13% ON), GQ (GST 5% + QST
+9.975%), GPS (GST 5% + PST 6% SK) and GE (GST exempt). Rates are not looked up anywhere: when a
+government changes one, accounting changes the code on Setup > Codes, and invoice lines keep
+the rate they were charged at.
+
 ## Acknowledgements are marked sent, not printed
 
 **OrderlineBOX** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
