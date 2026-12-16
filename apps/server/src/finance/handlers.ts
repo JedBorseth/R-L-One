@@ -35,6 +35,9 @@ export const FinanceHandlers = FinanceRpcs.toLayer(
             taxValue: prices ? row.taxValue : null,
             invoiceGoods: prices ? row.invoiceGoods : null,
             invoiceTax: prices ? row.invoiceTax : null,
+            invoiceTaxes: prices
+              ? row.invoiceTaxes
+              : row.invoiceTaxes.map((t) => ({ ...t, taxValue: null })),
             invoiceTotal: prices ? row.invoiceTotal : null,
             costPrice: costs ? row.costPrice : null,
           }));

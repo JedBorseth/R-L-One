@@ -44,17 +44,23 @@ async function bcInvoice(request: Parameters<typeof rpc>[0]) {
       { description: "ZZ print plates", quantity: 2, price: 150 },
     ],
   });
-  return { code, invoice };
+  return { code, taxCode, invoice };
 }
 
 test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   page,
   request,
 }) => {
-  const { code, invoice } = await bcInvoice(request);
+  const { code, taxCode, invoice } = await bcInvoice(request);
   const no = invoice.invoiceNo;
   await stubPrint(page);
   await page.goto(`/invoices/${no}`);
+  // The invoice page splits the tax as the printed invoice does, then gives the total.
+  await expect(page.getByText(`GST 5% (${taxCode})`)).toBeVisible();
+  await expect(page.getByText("$65.00 on $1,300.00")).toBeVisible();
+  await expect(page.getByText(`PST 7% (${taxCode})`)).toBeVisible();
+  await expect(page.getByText("$91.00 on $1,300.00")).toBeVisible();
+  await expect(page.getByText("Total tax", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Print manual invoice" }).click();
   await expect(page).toHaveURL(new RegExp(`/invoices/${no}/print$`));
 

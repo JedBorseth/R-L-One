@@ -5,7 +5,12 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
-import { lineAdjustments, linePallets, shipmentFacts } from "@/components/invoices/invoice-meta";
+import {
+  invoiceTaxLabel,
+  lineAdjustments,
+  linePallets,
+  shipmentFacts,
+} from "@/components/invoices/invoice-meta";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -173,7 +178,15 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
               <DetailList
                 items={[
                   ["Goods", money(inv.goodsTotal)],
-                  ["Tax", money(inv.taxTotal)],
+                  // Each tax on its own line (GST and PST apart), as the invoice prints it.
+                  ...inv.taxes.map(
+                    (t) =>
+                      [
+                        `${invoiceTaxLabel(t)}${t.taxCode ? ` (${t.taxCode})` : ""}`,
+                        `${money(t.taxValue)} on ${money(t.goodsValue)}`,
+                      ] as const,
+                  ),
+                  ...(inv.taxes.length === 1 ? [] : [["Total tax", money(inv.taxTotal)] as const]),
                   ["Total", `${money(inv.total)} ${inv.currencyCode}`],
                 ]}
               />

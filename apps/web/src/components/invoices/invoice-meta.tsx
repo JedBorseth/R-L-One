@@ -3,6 +3,7 @@ import type {
   InvoiceLine,
   InvoiceStatus,
   InvoiceSummary,
+  InvoiceTax,
   InvoiceType,
 } from "@rl-one/domain";
 import { FileMinusIcon, FilePenLineIcon, FileTextIcon } from "lucide-react";
@@ -128,3 +129,12 @@ export const linePallets = (line: InvoiceLine): string | null =>
     : `${line.pallets.length === 1 ? "Pallet" : "Pallets"} ${line.pallets
         .map((p) => `${p.palletId} (${formatNumber(p.quantity)})`)
         .join(", ")}`;
+
+/**
+ * How one line of an invoice's tax summary reads: "GST 5%", "PST 7%", "No tax". A code that is
+ * not split prints its description, which often names the rate already ("HST 13%").
+ */
+export const invoiceTaxLabel = (tax: Pick<InvoiceTax, "name" | "ratePct">): string =>
+  tax.name === "No tax" || tax.name.includes("%")
+    ? tax.name
+    : `${tax.name} ${formatNumber(tax.ratePct)}%`;
