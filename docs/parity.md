@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 153 | 97% |
 | Has a screen | 153 | 97% |
 | Browser-tested | 153 | 97% |
-| Done | 115 | 73% |
+| Done | 116 | 73% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
@@ -91,7 +91,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job.; A second component's blank (`dimwidth2`/`nodecal2`) is printed on the job sheet with its own sheets, but Board to order and the stock screen's board demand count only the first component's blanks: the second component's sheet size would need its own board proposal and cover. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
-| `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
+| `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |

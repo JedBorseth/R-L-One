@@ -263,7 +263,34 @@ export class WorksOrderSummary extends Schema.Class<WorksOrderSummary>("WorksOrd
   WorksOrderSummaryFields,
 ) {}
 
-/** What a job has cost so far. Stock still goes in at the order line's cost price. */
+/**
+ * What a job's board costs it (docs/orderline-departures.md, "Board issued costs the job"):
+ * finished stock goes in at the cost price plus, for each box, its sheets times what the board
+ * issued cost a sheet less the planned cost.
+ */
+export class JobBoardCosting extends Schema.Class<JobBoardCosting>("JobBoardCosting")({
+  /** Sheets of board the job needs (no overs), outer board only on a laminated job. */
+  plannedSheets: Schema.Number,
+  /** What a sheet of the spec's board is planned to cost; null when it is not known. */
+  plannedSheetCost: Schema.NullOr(Schema.Number),
+  /**
+   * Where the planned cost comes from: the stock sheet's register cost, what the spec's own
+   * board issued to the job cost, or what its own board held for the job cost.
+   */
+  plannedFrom: Schema.NullOr(Schema.Literals(["register", "issued", "held"])),
+  /** Board issued, net of returns (a laminated job's inner-sleeve board not counted). */
+  issuedSheets: Schema.Number,
+  /** What that board cost, at its pallets' cost. */
+  issuedCost: Schema.Number,
+  /** The order line's cost price (a component or stock job's own unit cost). */
+  baseUnitCost: Schema.Number,
+  /** Added to each unit for board issued at a cost other than planned (negative: less). */
+  adjustmentEach: Schema.Number,
+  /** What finished stock booked from the job now goes in at, each. */
+  stockUnitCost: Schema.Number,
+}) {}
+
+/** What a job has cost so far. */
 export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
   /** Material issued, net of returns, at the pallets' cost. */
   material: Schema.Number,
@@ -274,6 +301,8 @@ export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
   labour: Schema.Number,
   /** Outwork received, at its purchase order price, in the order's currency. */
   outwork: Schema.Number,
+  /** The board's cost, planned and issued; null when the job's spec names no board. */
+  board: Schema.NullOr(JobBoardCosting),
 }) {}
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({

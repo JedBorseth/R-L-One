@@ -965,9 +965,7 @@ a separate, unused screen.
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
   quantity issued) and can be a substitute board. A board pallet that does not hold the spec's
   board is refused unless issued as a substitute. The issue records the substitute at its own
-  pallet cost, but it does not yet change the job's cost: finished stock booked from the job is
-  valued at the order line's cost price (a component job's unit cost) whatever board went in,
-  so costing the job from what was issued is still to build.
+  pallet cost, and the job is costed with it (see "Board issued costs the job").
 
 Why: the owner's answers to the go-live questionnaire (2026-12-14): reasons to pick from, "not
 always needed" (P4); every booking names the operator (P5); record damaged or short sheets and
@@ -979,6 +977,41 @@ written off; nor can completing it by hand, for a blanket line's stock waits on 
 pallets for months. So the line closes when nothing is left to ship. A line that will ship short
 is closed by amending its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
+
+## Board issued costs the job
+
+**OrderlineBOX** records a cost per unit on each material issue (`PCKt011`) and feeds the issues
+to material WIP valuation, but its finished stock is valued at selling price, board cost or
+total spec cost (`PCKp016`), not from what was issued. Replace Material (`PCKt011a`), its
+substitute board, is not used.
+
+**RL One** costs a job's finished stock with the board actually issued to it. The order line's
+cost price (a component or stock job's own unit cost) takes the job's board at a planned cost a
+sheet; stock booked from the job goes in at that cost price plus, for each box, its sheets
+(the board the job needs, no overs, over its quantity) times what the board issued so far cost
+a sheet less the planned cost.
+
+- The planned cost of a sheet is the spec's stock sheet's register cost; for a mill grade, or a
+  sheet with no register cost, what the spec's own board issued to the job cost, else what its
+  own board held for the job cost. With none of those (only substitute board issued to a mill
+  grade's job, none of its own in), it is not known and stock goes in at the cost price.
+- So a substitute board, or the spec's own stock sheet at a pallet cost other than its register
+  cost, changes the cost; the spec's own mill board, bought for the job against the price book
+  the cost price came from, does not. It is the cost a sheet that counts: issuing part of the
+  board, or more than the job needs, does not move the cost. Returns come off what was issued.
+- Each receipt keeps the cost it went in at: board issued or returned later changes stock booked
+  after, not stock already booked. Leftover stock written off to the order when the job is
+  completed (P11) goes at the cost its pallets carry, so it is charged with the same board.
+- Labour and other conversion costs stay in the cost price; a laminated job's inner-sleeve board
+  is not counted, as it is costed with the outer's cost price.
+- The job page's costs show the board planned (sheets, cost a sheet and where it came from)
+  against the board issued, and what stock goes in at.
+
+Why: the owner wants a job given a substitute board costed with it (go-live questionnaire P7,
+2026-12-14). Comparing the cost a sheet, not the total, keeps stock booked before all the board
+is issued at a sound cost, and needs no labour or waste model. Only the cost the job's own stock
+carries changes: selling prices, quotes and the month-end valuation method (A17, still open) do
+not. `jobBoardCosting.ts`, `BookingService.bookToStock`.
 
 ## Completing and reopening jobs
 

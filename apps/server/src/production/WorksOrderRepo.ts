@@ -57,6 +57,7 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
+import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
@@ -191,7 +192,8 @@ const DETAIL_LISTS = `
     'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
                                 WHERE i.wo_no = w.wo_no), 0), 2)::float8,
     'labour', round(${LABOUR_COST}, 2)::float8,
-    'outwork', round(${OUTWORK_COST}, 2)::float8) AS costs`;
+    'outwork', round(${OUTWORK_COST}, 2)::float8,
+    'board', ${JOB_BOARD_COSTING_JSON}) AS costs`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
 const decodeScheduled = Schema.decodeUnknownEffect(Schema.Array(ScheduledOperation));
 
