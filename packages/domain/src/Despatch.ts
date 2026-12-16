@@ -7,8 +7,11 @@ import {
   InsufficientStock,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -140,6 +143,12 @@ export const ListDespatchableLinesPayload = Schema.Struct({
   ...Paging,
 });
 export type ListDespatchableLinesPayload = typeof ListDespatchableLinesPayload.Type;
+
+/** `listDespatchableLines` a page at a time, with no cap (`pageDespatchableLines`). */
+export const PageDespatchableLinesPayload = Schema.Struct({
+  ...ListDespatchableLinesPayload.fields,
+  ...PageRequest,
+});
 
 export const DespatchPalletInput = Schema.Struct({
   palletId: RowId,
@@ -408,6 +417,26 @@ export const ListDespatchesPayload = Schema.Struct({
   ...Paging,
 });
 export type ListDespatchesPayload = typeof ListDespatchesPayload.Type;
+
+/** The columns the despatch history can be sorted by on the server. */
+export const despatchSorts = ["despatchNo", "despatchDate", "customer"] as const;
+
+/**
+ * One page of despatch notes (`pageDespatches`), searched, filtered and sorted on the server.
+ * Newest first unless `sort` says otherwise.
+ */
+export const PageDespatchesPayload = Schema.Struct({
+  customerCode: Schema.optionalKey(AccountCode),
+  /** Despatch number, invoice number, customer code or name contains it. */
+  search: Schema.optionalKey(Schema.String),
+  statuses: Schema.optionalKey(Schema.Array(DespatchStatus)),
+  /** Despatch dates from/to, inclusive. */
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+  sort: Schema.optionalKey(ListSort(despatchSorts)),
+  ...PageRequest,
+});
+export type PageDespatchesPayload = typeof PageDespatchesPayload.Type;
 
 /**
  * Change how a confirmed despatch goes: its delivery terms and carrier. Fields left out stay
@@ -680,6 +709,10 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: ListDespatchableLinesPayload,
     success: Schema.Array(DespatchableLine),
   }),
+  Rpc.make("pageDespatchableLines", {
+    payload: PageDespatchableLinesPayload,
+    success: ListPage(DespatchableLine),
+  }),
   Rpc.make("createDespatch", {
     payload: CreateDespatchPayload,
     success: DespatchDetail,
@@ -699,6 +732,10 @@ export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("listDespatches", {
     payload: ListDespatchesPayload,
     success: Schema.Array(DespatchSummary),
+  }),
+  Rpc.make("pageDespatches", {
+    payload: PageDespatchesPayload,
+    success: ListPage(DespatchSummary),
   }),
   Rpc.make("getDespatch", {
     payload: { despatchNo: DespatchNo },

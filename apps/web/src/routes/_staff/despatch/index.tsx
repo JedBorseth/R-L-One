@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type DespatchSummary, type DraftDespatchSummary, tripLabel } from "@rl-one/domain";
+import {
+  type DespatchStatus,
+  type DespatchSummary,
+  type DraftDespatchSummary,
+  despatchSorts,
+  tripLabel,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -30,6 +36,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableLoadMore, useTableStateQuery } from "@/components/data-table/infinite";
 import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
 import { DespatchSheet } from "@/components/despatch/despatch-sheet";
 import {
@@ -59,11 +66,13 @@ import {
   formatNumber,
   todayIso,
 } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
+  confirmedDespatchesFromAtom,
   despatchableLinesAtom,
-  despatchesAtom,
+  despatchHistoryPaging,
   noOrderLinesAtom,
   openDraftsAtom,
   outstandingOrderLinesAtom,
@@ -343,6 +352,10 @@ const statusOptions = (["confirmed", "cancelled"] as const).map((v) => ({
   label: despatchStatusLabels[v],
 }));
 
+/** The history's columns the server can sort by, and how it starts: newest BOL first. */
+const historySorts: ReadonlyArray<string> = despatchSorts;
+const historySort = [{ id: "despatchNo", desc: true }];
+
 const historyColumns = historyHelper.columns([
   historyHelper.accessor("despatchNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="BOL" />,
@@ -479,7 +492,7 @@ function DespatchScreen() {
   const today = todayIso();
   const { can, canCall } = useAccess();
   // Order lines only give the value ready, so staff who can't see prices skip the query.
-  const prices = can("prices.view") && canCall("listOrderLines");
+  const prices = can("prices.view") && canCall("pageOrderLines");
   const canDespatch = canCall("createDespatch");
   const search = Route.useSearch();
   const navigate = useNavigate();
@@ -494,11 +507,24 @@ function DespatchScreen() {
   const draftsResult = useAtomValue(openDraftsAtom);
   const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
   const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
-  const historyResult = useAtomValue(despatchesAtom);
+  const history = useTableStateQuery<DespatchSummary>({ sorting: historySort });
+  const historyPayload = useMemo((): PagedPayload<"pageDespatches"> => {
+    const { search: text, filters, sort } = history.query;
+    return {
+      ...(text ? { search: text } : {}),
+      ...(filters.status ? { statuses: filters.status as ReadonlyArray<DespatchStatus> } : {}),
+      ...(sort && historySorts.includes(sort.by)
+        ? { sort: sort as { by: (typeof despatchSorts)[number]; desc: boolean } }
+        : {}),
+    };
+  }, [history.query]);
+  const historyList = useInfiniteList("pageDespatches", historyPayload, despatchHistoryPaging);
+  const historyResult = historyList.result;
+  const weekResult = useAtomValue(confirmedDespatchesFromAtom(startOfWeek(today)));
 
   const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
   const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
-  const history = AsyncResult.isSuccess(historyResult) ? historyResult.value : undefined;
+  const despatchedThisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
 
   const { isLot } = usePriceUnits();
   const readyRows = useMemo(
@@ -522,14 +548,16 @@ function DespatchScreen() {
     initialState: { sorting: [{ id: "despatchDate", desc: false }] },
   });
   const historyTable = useDataTable({
-    data: history,
+    server: { sorts: historySorts },
+    data: historyList.rows,
     columns: historyColumns,
     getRowId: (d) => String(d.despatchNo),
     initialState: {
-      sorting: [{ id: "despatchNo", desc: true }],
+      sorting: historySort,
       columnVisibility: { invoiceTotal: prices },
     },
   });
+  history.bind(historyTable);
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -581,7 +609,12 @@ function DespatchScreen() {
   return (
     <Page className={cn(showBar && "pb-24 lg:pb-24")}>
       <Header />
-      <DespatchStats readyRows={readyRows} history={history} today={today} prices={prices} />
+      <DespatchStats
+        readyRows={readyRows}
+        thisWeek={despatchedThisWeek}
+        weekStart={startOfWeek(today)}
+        prices={prices}
+      />
       {trip && (
         <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
           <p>
@@ -610,7 +643,11 @@ function DespatchScreen() {
           </TabsTrigger>
           <TabsTrigger value="history">
             History
-            {history && <TabCount>{history.length >= 500 ? "500+" : history.length}</TabCount>}
+            {historyList.rows && (
+              <TabCount>
+                {historyList.hasMore ? `${historyList.rows.length}+` : historyList.rows.length}
+              </TabCount>
+            )}
           </TabsTrigger>
         </TabsList>
 
@@ -694,7 +731,7 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTablePagination table={historyTable} truncated={{ at: 500, noun: "BOLs" }} />
+                  <DataTableLoadMore list={historyList} noun="BOLs" />
                 </>
               ))
               .render()}
@@ -788,13 +825,14 @@ function SelectionBar({
 
 function DespatchStats({
   readyRows,
-  history,
-  today,
+  thisWeek,
+  weekStart,
   prices,
 }: {
   readonly readyRows: ReadonlyArray<ReadyRow> | undefined;
-  readonly history: ReadonlyArray<DespatchSummary> | undefined;
-  readonly today: string;
+  /** The despatches confirmed this week. */
+  readonly thisWeek: ReadonlyArray<DespatchSummary> | undefined;
+  readonly weekStart: string;
   /** Without, the value tiles give pieces instead of money. */
   readonly prices: boolean;
 }) {
@@ -803,8 +841,6 @@ function DespatchStats({
   const readyQty = ready?.reduce((s, r) => s + r.shipQty, 0);
   const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
   const late = readyRows?.filter((r) => r.dueBucket === "late");
-  const weekStart = startOfWeek(today);
-  const thisWeek = history?.filter((d) => d.status === "confirmed" && d.despatchDate >= weekStart);
   const thisWeekValue = thisWeek?.reduce((s, d) => s + (d.invoiceTotal ?? 0), 0);
 
   return (

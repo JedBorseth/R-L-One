@@ -9,8 +9,11 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   PositiveInt,
   RowId,
@@ -301,6 +304,52 @@ export const ListCustomersInput = Schema.Struct({
 });
 export type ListCustomersInput = typeof ListCustomersInput.Type;
 
+/** The columns the customer list can be sorted by on the server. */
+export const customerSorts = [
+  "code",
+  "name",
+  "accountType",
+  "rep",
+  "creditStatus",
+  "postcode",
+  "status",
+  "createdAt",
+] as const;
+
+/**
+ * One page of the customer list (`pageCustomers`), searched, filtered and sorted on the
+ * server. Newest first unless `sort` says otherwise.
+ */
+export const PageCustomersInput = Schema.Struct({
+  /** Matches code, name or postcode (case-insensitive, contains). */
+  search: Schema.optionalKey(Schema.String),
+  /** Any of these account types. */
+  accountTypes: Schema.optionalKey(Schema.Array(CustomerAccountType)),
+  /** Any of these reps; "" for accounts with none. */
+  repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Any of these credit statuses. */
+  creditStatuses: Schema.optionalKey(Schema.Array(CreditStatus)),
+  /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
+  inactive: Schema.optionalKey(Schema.Boolean),
+  sort: Schema.optionalKey(ListSort(customerSorts)),
+  ...PageRequest,
+});
+export type PageCustomersInput = typeof PageCustomersInput.Type;
+
+/** The customer list's headline numbers, over every account. */
+export class CustomerListSummary extends Schema.Class<CustomerListSummary>("CustomerListSummary")({
+  /** Active accounts that are not prospects. */
+  active: Schema.Int,
+  inactive: Schema.Int,
+  /** Active prospects. */
+  prospects: Schema.Int,
+  /** Active accounts on stop, over their limit or referred. */
+  attention: Schema.Int,
+  onStop: Schema.Int,
+  /** Accounts added each month, the last twelve ending with this one ("2026-12"). */
+  newByMonth: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Int })),
+}) {}
+
 // Contacts ------------------------------------------------------------------------------
 
 export class Contact extends Schema.Class<Contact>("Contact")({
@@ -555,6 +604,14 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("listCustomers", {
     payload: ListCustomersInput,
     success: Schema.Array(CustomerSummary),
+  }),
+  Rpc.make("pageCustomers", {
+    payload: PageCustomersInput,
+    success: ListPage(CustomerSummary),
+  }),
+  Rpc.make("customerListSummary", {
+    payload: Schema.Struct({}),
+    success: CustomerListSummary,
   }),
   Rpc.make("getCustomer", {
     payload: { code: CustomerCode },

@@ -11,7 +11,8 @@ import {
   customerActivitiesAtom,
   customerAtom,
   customerInvoicesAtom,
-  customerListAtom,
+  customerListFirstPage,
+  customerListSummaryAtom,
   customerOrdersAtom,
   customerTasksAtom,
   deliveryAddressesAtom,
@@ -19,15 +20,15 @@ import {
 import { invoiceAtom, invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
 import { orderKitsQuery } from "@/rpc/kits";
 import {
+  orderBookFirstPage,
   orderBookSummaryQuery,
   orderDespatchesQuery,
   orderInvoicesQuery,
   salesOrderQuery,
-  salesOrdersQuery,
 } from "@/rpc/orders";
 import {
   outstandingLinesAtom,
-  purchaseOrdersAtom,
+  outstandingPurchaseOrdersAtom,
   supplierPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { quoteQuery, quotesQuery } from "@/rpc/quotes";
@@ -64,7 +65,7 @@ const isCustomerCode = Schema.is(CustomerCode);
  * purchase order pages are left out while they are being rewritten.
  */
 const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Query>>> = {
-  "/customers": () => [customerListAtom],
+  "/customers": () => [customerListFirstPage, customerListSummaryAtom],
   "/customers/$code": ({ code = "" }) => {
     const c = code.toUpperCase();
     if (!isCustomerCode(c)) return [];
@@ -78,7 +79,7 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
       customerActivitiesAtom(c),
     ];
   },
-  "/suppliers": () => [suppliersAtom, purchaseOrdersAtom, outstandingLinesAtom],
+  "/suppliers": () => [suppliersAtom, outstandingPurchaseOrdersAtom, outstandingLinesAtom],
   "/suppliers/$code": ({ code = "" }) => {
     const c = code.toUpperCase();
     return [
@@ -89,7 +90,7 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
       supplierAddressesAtom(c),
     ];
   },
-  "/orders": () => [salesOrdersQuery({ status: "open" }), orderBookSummaryQuery(todayIso(), 12)],
+  "/orders": () => [orderBookFirstPage({ status: "open" }), orderBookSummaryQuery(todayIso(), 12)],
   "/orders/$orderNo": ({ orderNo }) => {
     const n = positive(orderNo);
     if (n === undefined) return [];

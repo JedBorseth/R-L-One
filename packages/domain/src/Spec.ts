@@ -7,8 +7,11 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   PositiveInt,
   RowId,
@@ -396,6 +399,28 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   createdAt: Schema.Date,
 }) {}
 
+/** The columns the spec catalogue can be sorted by on the server. */
+export const specSorts = ["specNo", "customer", "description", "status", "created"] as const;
+
+/**
+ * One page of the spec catalogue (`pageSpecs`), searched, filtered and sorted on the server.
+ * Newest first unless `sort` says otherwise.
+ */
+export const PageSpecsInput = Schema.Struct({
+  customerCode: Schema.optionalKey(AccountCode),
+  /** Item number, customer ref, alternate ref, description or customer contains. */
+  search: Schema.optionalKey(Schema.String),
+  /** Any of these statuses. */
+  statuses: Schema.optionalKey(Schema.Array(SpecStatus)),
+  /** List archived specs instead of current ones. */
+  archived: Schema.optionalKey(Schema.Boolean),
+  /** Only specs with finished stock on hand. */
+  stockedOnly: Schema.optionalKey(Schema.Boolean),
+  sort: Schema.optionalKey(ListSort(specSorts)),
+  ...PageRequest,
+});
+export type PageSpecsInput = typeof PageSpecsInput.Type;
+
 /** A size search hit: `difference16ths` is |ΔL| + |ΔW| + |ΔD|. */
 export class SpecSizeMatch extends Schema.Class<SpecSizeMatch>("SpecSizeMatch")({
   spec: SpecSummary,
@@ -609,6 +634,10 @@ export class SpecRpcs extends RpcGroup.make(
       ...Paging,
     },
     success: Schema.Array(SpecSummary),
+  }),
+  Rpc.make("pageSpecs", {
+    payload: PageSpecsInput,
+    success: ListPage(SpecSummary),
   }),
   Rpc.make("searchSpecsBySize", {
     payload: {

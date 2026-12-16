@@ -15,6 +15,7 @@ import {
   type ListOrderLinesInput,
   type ListSalesOrdersInput,
   NotFound,
+  type PageSalesOrdersInput,
   type RollBackOrderLinePricesInput,
   SalesOrder,
   SalesOrderCharge,
@@ -24,6 +25,7 @@ import {
   SalesOrderSummary,
   type SalesOrderType,
   type SetOrderChargesInput,
+  type salesOrderSorts,
   type UnknownReference,
   type UpdateOrderLineInput,
   type UpdateSalesOrderInput,
@@ -34,6 +36,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+import { containsPattern } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { settleJobBoard } from "../production/jobBoard.ts";
@@ -42,6 +46,7 @@ import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -228,6 +233,25 @@ const MAX_LINES = 99;
 
 const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
 
+/** How `pageSalesOrders` orders each sort; the order number makes every order unique. */
+const orderNoKey: SortKey<SalesOrderSummary> = {
+  sql: "so.order_no",
+  type: "int",
+  value: (o) => o.orderNo,
+};
+const orderSortKeys: Record<
+  (typeof salesOrderSorts)[number],
+  ReadonlyArray<SortKey<SalesOrderSummary>>
+> = {
+  orderDate: [{ sql: "so.order_date", type: "date", value: (o) => o.orderDate }, orderNoKey],
+  orderNo: [orderNoKey],
+  customer: [{ sql: "so.customer_name", type: "text", value: (o) => o.customerName }, orderNoKey],
+  customerPo: [
+    { sql: "coalesce(so.customer_po, '')", type: "text", value: (o) => o.customerPo },
+    orderNoKey,
+  ],
+};
+
 /** Spec version statuses that can be ordered. */
 const ORDERABLE = new Set(["approved", "live"]);
 
@@ -303,6 +327,7 @@ export class SalesOrderRepo extends Context.Service<
   SalesOrderRepo,
   {
     readonly list: (input: ListSalesOrdersInput) => Effect.Effect<ReadonlyArray<SalesOrderSummary>>;
+    readonly page: (input: PageSalesOrdersInput) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
     readonly listLines: (
       input: ListOrderLinesInput,
     ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
@@ -420,12 +445,9 @@ export class SalesOrderRepo extends Context.Service<
         );
       });
 
-      /**
-       * A page of orders with their line totals. The page is cut first, so the lines are
-       * read (one index scan) only for the orders returned.
-       */
-      const list = Effect.fn("SalesOrderRepo.list")(function* (input: ListSalesOrdersInput) {
-        const where = [];
+      /** The conditions both `list` and `page` take, on the `so` of `orderSummaries`. */
+      const orderFilters = (input: ListSalesOrdersInput | PageSalesOrdersInput) => {
+        const where: Array<Statement.Fragment> = [];
         if (input.customerCode !== undefined) {
           where.push(sql`so.customer_code = ${input.customerCode}`);
         }
@@ -434,25 +456,41 @@ export class SalesOrderRepo extends Context.Service<
         if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
         if (input.awaitingAcknowledgement) {
           where.push(sql`so.status = 'open'`);
-          where.push(sql.literal(`(so.ack_sent_at IS NULL OR ${ACK_CHANGED("so")})`));
+          where.push(sql`so.acknowledgement <> 'sent'`);
         }
-        const rows = yield* sql`
+        return where;
+      };
+
+      /**
+       * A page of orders with their line totals. The page is cut first, so the lines are
+       * read (one index scan) only for the orders returned. `so` holds the order with its
+       * customer's name and acknowledgement state, so filters and sort keys can use them.
+       */
+      const orderSummaries = (
+        where: ReadonlyArray<Statement.Fragment>,
+        orderBy: Statement.Fragment,
+        limit: number,
+        offset = 0,
+      ) =>
+        sql`
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
-                 c.name AS "customerName", so.order_date::text AS "orderDate",
+                 so.customer_name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status,
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
-                 so.created_at AS "createdAt",
-                 CASE WHEN so.ack_sent_at IS NULL THEN 'not_sent'
-                      WHEN ${sql.literal(ACK_CHANGED("so"))} THEN 'changed'
-                      ELSE 'sent' END AS acknowledgement
+                 so.created_at AS "createdAt", so.acknowledgement
           FROM (
-            SELECT so.* FROM sales_orders so
+            SELECT * FROM (
+              SELECT so.*, c.name AS customer_name,
+                     CASE WHEN so.ack_sent_at IS NULL THEN 'not_sent'
+                          WHEN ${sql.literal(ACK_CHANGED("so"))} THEN 'changed'
+                          ELSE 'sent' END AS acknowledgement
+              FROM sales_orders so JOIN customers c ON c.code = so.customer_code
+            ) so
             WHERE ${sql.and(where)}
-            ORDER BY so.order_date DESC, so.order_no DESC
-            LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
+            ORDER BY ${orderBy}
+            LIMIT ${limit} OFFSET ${offset}
           ) so
-          JOIN customers c ON c.code = so.customer_code
           CROSS JOIN LATERAL (
             SELECT count(*)::int AS line_count,
                    coalesce(sum(${sql.literal(LINE_VALUE)})
@@ -463,9 +501,40 @@ export class SalesOrderRepo extends Context.Service<
                      AS next_due_on
             FROM sales_order_lines l WHERE l.order_no = so.order_no
           ) t
-          ORDER BY so.order_date DESC, so.order_no DESC
-        `.pipe(Effect.orDie);
-        return yield* decodeSummaries(rows).pipe(Effect.orDie);
+          ORDER BY ${orderBy}
+        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+
+      const list = Effect.fn("SalesOrderRepo.list")(function* (input: ListSalesOrdersInput) {
+        return yield* orderSummaries(
+          orderFilters(input),
+          sql.literal("so.order_date DESC, so.order_no DESC"),
+          listLimit(input.limit),
+          input.offset ?? 0,
+        );
+      });
+
+      const page = Effect.fn("SalesOrderRepo.page")(function* (input: PageSalesOrdersInput) {
+        const where = orderFilters(input);
+        if (input.search?.trim()) {
+          const pattern = containsPattern(input.search);
+          where.push(
+            sql`(so.order_no::text ILIKE ${pattern} OR so.customer_po ILIKE ${pattern}
+                 OR so.customer_code ILIKE ${pattern} OR so.customer_name ILIKE ${pattern})`,
+          );
+        }
+        if (input.statuses?.length) where.push(sql`so.status IN ${sql.in(input.statuses)}`);
+        if (input.acknowledgements?.length) {
+          where.push(sql`so.acknowledgement IN ${sql.in(input.acknowledgements)}`);
+        }
+        const sort = input.sort ?? { by: "orderDate", desc: true };
+        const paging = keysetPage(sql, orderSortKeys[sort.by], {
+          after: input.after,
+          limit: input.limit,
+          flip: sort.desc,
+        });
+        if (paging.where) where.push(paging.where);
+        const rows = yield* orderSummaries(where, paging.orderBy, paging.limit);
+        return paging.page(rows);
       });
 
       const listLines = Effect.fn("SalesOrderRepo.listLines")(function* (
@@ -1295,6 +1364,7 @@ export class SalesOrderRepo extends Context.Service<
       return SalesOrderRepo.of({
         rollBackPrices,
         list,
+        page,
         listLines,
         get,
         createFromSpec,

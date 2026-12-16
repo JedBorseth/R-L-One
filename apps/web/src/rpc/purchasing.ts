@@ -1,24 +1,35 @@
-import type { IsoDate } from "@rl-one/domain";
+import type { IsoDate, PurchaseOrderSummary } from "@rl-one/domain";
+import { firstPageAtom, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every purchasing query. */
 export const purchasingKey = "purchasing";
 
-/** The server caps a page at 500 rows. */
-export const PURCHASE_ORDER_PAGE_LIMIT = 500;
+/** How the purchase order list pages (`useInfiniteList("pagePurchaseOrders", …)`). */
+export const purchaseOrderListPaging = {
+  reactivityKeys: [purchasingKey],
+  rowKey: (po: PurchaseOrderSummary) => po.poNo,
+};
 
-/** The most recent purchase orders, up to `PURCHASE_ORDER_PAGE_LIMIT`. */
-export const purchaseOrdersAtom = RlOneClient.query(
-  "listPurchaseOrders",
-  { limit: PURCHASE_ORDER_PAGE_LIMIT },
-  { reactivityKeys: [purchasingKey] },
+/** The purchase order list as it first opens (open and part received), for a prefetch. */
+export const purchaseOrderListFirstPage = firstPageAtom(
+  "pagePurchaseOrders",
+  { statuses: ["open", "part_received"] },
+  purchaseOrderListPaging,
 );
 
-/** Open and part-received lines: due dates, chasing, overdue counts. */
-export const outstandingLinesAtom = RlOneClient.query(
-  "listPurchaseOrderLines",
-  { outstandingOnly: true, limit: 500 },
-  { reactivityKeys: [purchasingKey] },
+/** Every purchase order with an open or part-received line, page by page. */
+export const outstandingPurchaseOrdersAtom = wholeListAtom(
+  "pagePurchaseOrders",
+  { outstandingOnly: true },
+  purchaseOrderListPaging,
+);
+
+/** Every open and part-received line, page by page: due dates, chasing, overdue counts. */
+export const outstandingLinesAtom = wholeListAtom(
+  "pagePurchaseOrderLines",
+  { outstandingOnly: true },
+  { reactivityKeys: [purchasingKey], rowKey: (line) => line.id },
 );
 
 export const supplierPurchaseOrdersAtom = (supplierCode: string) =>

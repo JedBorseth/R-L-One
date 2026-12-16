@@ -49,8 +49,9 @@ test("starts the stock location and sales coordinator from the user's preference
     accessHours: null,
   });
 
-  // Lists start at their rows per page (OrderlineBOX "Max Search Results").
-  await user.goto("/customers");
+  // Paged lists start at their rows per page (OrderlineBOX "Max Search Results"). The big
+  // lists (customers, orders) load more as you scroll instead.
+  await user.goto("/suppliers");
   await expect(user.getByRole("combobox", { name: "Rows per page" })).toHaveText("10", {
     timeout: 30_000,
   });

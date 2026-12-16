@@ -26,7 +26,8 @@ export default function FacetedFilterMenu({
   readonly title: string;
   readonly choices: ReadonlyArray<FacetOption>;
   readonly selected: ReadonlySet<string>;
-  readonly counts: Map<unknown, number>;
+  /** Rows per option; left out for a list the server filters, whose rows are not all here. */
+  readonly counts: Map<unknown, number> | undefined;
   readonly onToggle: (value: string) => void;
   readonly onClear: () => void;
 }) {
@@ -53,9 +54,11 @@ export default function FacetedFilterMenu({
                 </div>
                 {Icon && <Icon className="text-muted-foreground size-4" />}
                 <span>{option.label}</span>
-                <span className="text-muted-foreground ml-auto font-mono text-xs tabular">
-                  {counts.get(option.value) ?? 0}
-                </span>
+                {counts && (
+                  <span className="text-muted-foreground ml-auto font-mono text-xs tabular">
+                    {counts.get(option.value) ?? 0}
+                  </span>
+                )}
               </CommandItem>
             );
           })}

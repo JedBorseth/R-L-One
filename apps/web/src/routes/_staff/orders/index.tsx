@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  AcknowledgementState,
-  IsoDate,
-  ListSalesOrdersInput,
-  SalesOrderSummary,
+import {
+  type AcknowledgementState,
+  type IsoDate,
+  type SalesOrderStatus,
+  type SalesOrderSummary,
+  salesOrderSorts,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -29,13 +30,13 @@ import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { salesOrderCsvColumns } from "@/components/exports/list-columns";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
@@ -64,8 +65,9 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
-import { ORDER_PAGE_LIMIT, orderBookSummaryQuery, salesOrdersQuery } from "@/rpc/orders";
+import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
 /** `acknowledge`: open orders whose acknowledgement was never sent, or changed since. */
 const views = ["open", "acknowledge", "all"] as const;
@@ -427,31 +429,46 @@ function DueCell({ due }: { readonly due: string | null }) {
   );
 }
 
+/** The order book's columns the server can sort by. */
+const serverSorts: ReadonlyArray<string> = salesOrderSorts;
+
 function OrderBook() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const view: View = search.view ?? "open";
   const range: Range = search.range ?? "all";
+  const query = useServerListQuery();
 
-  const payload = useMemo((): ListSalesOrdersInput => {
+  const payload = useMemo((): PagedPayload<"pageSalesOrders"> => {
     const today = todayIso();
+    const { status, acknowledgement } = query.filters;
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
+      ...(query.search ? { search: query.search } : {}),
+      ...(status ? { statuses: status as ReadonlyArray<SalesOrderStatus> } : {}),
+      ...(acknowledgement
+        ? { acknowledgements: acknowledgement as ReadonlyArray<AcknowledgementState> }
+        : {}),
+      ...(query.sort && serverSorts.includes(query.sort.by)
+        ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
+        : {}),
     };
-  }, [view, range]);
+  }, [view, range, query]);
 
   const prices = useAccess().can("prices.view");
-  const result = useAtomValue(salesOrdersQuery(payload));
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
+  const { result, rows } = list;
   const table = useDataTable({
     urlState: true,
+    server: { sorts: serverSorts },
     data: rows,
     columns,
     getRowId: (r) => String(r.orderNo),
     initialState: { columnVisibility: { orderValue: prices, outstandingValue: prices } },
   });
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
 
   const setView = (next: string) =>
     navigate({
@@ -496,7 +513,12 @@ function OrderBook() {
         </Select>
       </div>
       <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
-        <ExportCsvButton table={table} columns={salesOrderCsvColumns} filename="sales-orders" />
+        <ExportCsvButton
+          table={table}
+          columns={salesOrderCsvColumns}
+          filename="sales-orders"
+          fetchAll={list.fetchAll}
+        />
       </DataTableToolbar>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={7} />)
@@ -519,9 +541,9 @@ function OrderBook() {
               emptyState={
                 <EmptyMessage
                   icon={ShoppingCartIcon}
-                  title={rows?.length ? "No orders match" : "No orders here"}
+                  title={filtered ? "No orders match" : "No orders here"}
                   description={
-                    rows?.length
+                    filtered
                       ? "Try another search or clear the filters."
                       : view === "acknowledge"
                         ? "Every open order's acknowledgement has been sent, and none has changed since."
@@ -532,14 +554,7 @@ function OrderBook() {
                 />
               }
             />
-            <DataTablePagination
-              table={table}
-              truncated={{
-                at: ORDER_PAGE_LIMIT,
-                noun: "orders",
-                hint: "Narrow the date range to see older ones.",
-              }}
-            />
+            <DataTableLoadMore list={list} noun="orders" />
           </>
         ))
         .render()}

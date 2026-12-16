@@ -5,6 +5,7 @@ import {
   ItemNo,
   itemNumber,
   NotFound,
+  type PageSpecsInput,
   SpecArchiveCandidate,
   SpecArchivePreview,
   SpecCharge,
@@ -23,6 +24,7 @@ import {
   type SpecStatus,
   SpecSummary,
   SpecVersionSummary,
+  type specSorts,
   type ToolKind,
   ToolLocation,
   type UnknownReference,
@@ -40,6 +42,7 @@ import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/
 import { actorId } from "../shared/Actor.ts";
 import { ItemNumbers, References } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
 /** A quote's number, which the item made from it takes. */
@@ -54,6 +57,24 @@ export interface SpecRef {
   readonly specNo: string;
   readonly versionNo?: number;
 }
+
+/** How `pageSpecs` orders each sort; the item number makes every spec unique. */
+const itemNoKey: SortKey<SpecSummary> = { sql: "s.item_no", type: "text", value: (r) => r.specNo };
+const specSortKeys: Record<(typeof specSorts)[number], ReadonlyArray<SortKey<SpecSummary>>> = {
+  specNo: [itemNoKey],
+  customer: [{ sql: "c.name", type: "text", value: (r) => r.customerName }, itemNoKey],
+  description: [{ sql: "v.description", type: "text", value: (r) => r.description }, itemNoKey],
+  status: [{ sql: "v.status", type: "text", value: (r) => r.status }, itemNoKey],
+  // To the millisecond, as the row carries it.
+  created: [
+    {
+      sql: "date_trunc('milliseconds', s.created_at)",
+      type: "timestamptz",
+      value: (r) => r.createdAt.toISOString(),
+    },
+    itemNoKey,
+  ],
+};
 
 export interface SpecListQuery {
   readonly customerCode?: string;
@@ -280,6 +301,7 @@ export class SpecRepo extends Context.Service<
   SpecRepo,
   {
     readonly list: (query: SpecListQuery) => Effect.Effect<ReadonlyArray<SpecSummary>>;
+    readonly page: (query: PageSpecsInput) => Effect.Effect<ListPageOf<SpecSummary>>;
     readonly searchBySize: (query: SpecSizeQuery) => Effect.Effect<ReadonlyArray<SpecSizeMatch>>;
     readonly get: (ref: SpecRef) => Effect.Effect<SpecDetail, NotFound>;
     /**
@@ -589,6 +611,38 @@ export class SpecRepo extends Context.Service<
           ORDER BY s.id DESC
           LIMIT ${page.limit} OFFSET ${page.offset}
         `);
+      });
+
+      const page = Effect.fn("SpecRepo.page")(function* (query: PageSpecsInput) {
+        const search = query.search?.trim();
+        const sort = query.sort ?? { by: "created", desc: true };
+        const paging = keysetPage(sql, specSortKeys[sort.by], {
+          after: query.after,
+          limit: query.limit,
+          flip: sort.desc,
+        });
+        const where = sql.and([
+          sql`s.archived = ${query.archived ?? false}`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`s.customer_code = ${query.customerCode}`,
+          query.statuses?.length ? sql`v.status IN ${sql.in(query.statuses)}` : sql`true`,
+          query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
+          !search
+            ? sql`true`
+            : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
+                   OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
+                   OR v.alt_ref ILIKE ${`%${search}%`} OR v.description ILIKE ${`%${search}%`}
+                   OR s.customer_code ILIKE ${`%${search}%`} OR c.name ILIKE ${`%${search}%`})`,
+          paging.where ?? sql`true`,
+        ]);
+        const rows = yield* decodeSummaries(sql`
+          ${summaryFrom} ${summaryJoins}
+          WHERE ${where}
+          ORDER BY ${paging.orderBy}
+          LIMIT ${paging.limit}
+        `);
+        return paging.page(rows);
       });
 
       const searchBySize = Effect.fn("SpecRepo.searchBySize")(function* (query: SpecSizeQuery) {
@@ -1660,6 +1714,7 @@ export class SpecRepo extends Context.Service<
 
       return SpecRepo.of({
         list,
+        page,
         setPotentialValue,
         searchBySize,
         get,

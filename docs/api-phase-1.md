@@ -45,6 +45,13 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   `stock_movements` row. Writes that move stock (goods-in, bookings, issues, despatch) take an
   optional `idempotencyKey` so a retried request does not double the stock.
 - **Lists** take `limit` (default 100, max 500) and `offset`, newest or most urgent first.
+- <a id="paged-lists"></a>**Paged lists.** The big staff lists also have a `page*` RPC that
+  has no cap. It takes `after` (the `next` cursor from the page before; leave it out for the
+  first page) and `limit` (default 100, max 500), and returns `{ rows, next }`; `next` is null
+  on the last page. Search, filters and sort run on the server. Where the sort allows it the
+  cursor is a keyset (the last row's sort values plus a unique tiebreaker), so a row added
+  while somebody scrolls does not shift or repeat rows; the rest use an offset. A cursor is
+  opaque: pass it back unchanged with the same filters.
 
 ## Groups
 
@@ -75,6 +82,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
+| `pageCustomers`, `customerListSummary` | The customer list a page at a time with no cap: search, account types, reps, credit statuses and active or inactive on the server, sorted by any of its columns ([paging](#paged-lists)). `customerListSummary` gives the list's headline numbers over every account. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including the two to five letters its item and quote numbers start with (unique, not XXX). |
 | `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
@@ -122,6 +130,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | RPC | What |
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
+| `pageSpecs` | The catalogue a page at a time with no cap: search (also by customer), statuses, archived and with stock on the server ([paging](#paged-lists)). |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
 | `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
@@ -152,7 +161,9 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | RPC | What |
 | --- | --- |
 | `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
+| `pageSalesOrders` | The order book a page at a time with no cap: `listSalesOrders`' filters plus a search (order, customer PO, customer), statuses and acknowledgement states, sorted by date, number, customer or PO ([paging](#paged-lists)). |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
+| `pageOrderLines` | `listOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. |
@@ -269,7 +280,9 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | RPC | What |
 | --- | --- |
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
+| `pagePurchaseOrders` | The purchase order list a page at a time with no cap: search (PO, supplier), types, statuses (part received is open with goods in) and outstanding only, sorted by number, supplier, type or date ([paging](#paged-lists)). |
 | `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule), or by collection status. Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), the pallets and area still to come, its collection status and the collection trip it is on (with that trip's date). |
+| `pagePurchaseOrderLines` | `listPurchaseOrderLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
@@ -360,6 +373,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | RPC | What |
 | --- | --- |
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
+| `pageParts` | `listParts` a page at a time with no cap ([paging](#paged-lists)). |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
 | `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
 | `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference and a job. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
@@ -418,6 +432,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | RPC | What |
 | --- | --- |
 | `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. Filters by customer, due-from and due-to dates and delivery address; each row gives the post code, customer reference, pallets required, its value (with `prices.view`) and how many notes its order has. Each row names the open draft note it is on (`draftNo`; `onDraft` filters on it for the report types "despatch note not printed" and "despatch not confirmed"), the back-to-back PO that delivers it straight to the customer (`dropShipPoNo`, listed even with no stock) and the trip it is planned on (`tripNo`, also a filter). |
+| `pageDespatchableLines` | `listDespatchableLines` a page at a time with no cap ([paging](#paged-lists)). |
 | `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. Records the pallet count, the pallets by size (which must hold what ships) and each line's pallets; takes a BOL number keyed by hand (unused, below the series); `moveOrdersToAddress` ships to another delivery address and moves the orders there. A line bought on a back-to-back PO delivered to the customer can ship direct from the supplier (`dropShip`), taking no stock. `tripNo` puts the new BOL on a planned trip as its last stop (despatching the trip's drops for one customer). |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending, with a reason: stock back on its pallets, each order line's despatched quantity worked out again from its other live despatches less what came back on returns that reopened it (reopened while anything is left to ship), one-off charges back on the order, invoice void. Refused once the invoice is issued or goods have come back against it (credit it instead). |
 | `recordCustomerReturn` | Goods a customer sent back against a BOL (docs/quote-to-invoice-gaps.md 5.10): lines and quantities (never more than is left of each), a reason from a list and notes. Each line goes back into stock on a new pallet at what it cost when despatched (`customer_return` movement, WHSE unless another location is given) or is scrapped (no stock, a loss at that cost). `reopenLines` takes the quantity off the order lines' despatched quantity, reopening them and their order to ship it again. |
@@ -425,6 +440,7 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `creditCustomerReturn` | Raise a credit note for a return against its BOL's issued invoice, each returned line at the invoiced price, without restocking the goods again; the return records it. Once per return (unless that credit note is voided). |
 | `linkCustomerReturnCredit` | Link a credit note raised by hand for the same customer to a return, or unlink it (null). Refused for a void credit note or one that took the goods back itself. |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
+| `pageDespatches` | Despatch history a page at a time with no cap: search (BOL, invoice, customer), statuses and dates, sorted by BOL, date or customer ([paging](#paged-lists)). |
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead and carrier; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `setDespatchFreight` | Change or remove the freight line on a despatch whose invoice is still pending, or work it out again from the freight settings. `createDespatch` adds the freight the settings give unless it is given one (`freight`) or told none (null) ([transport.md](transport.md), "Freight"). |

@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { CustomerSummary } from "@rl-one/domain";
+import {
+  type CreditStatus,
+  type CustomerAccountType,
+  type CustomerSummary,
+  customerSorts,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, SparklesIcon, UserPlusIcon, UsersIcon } from "lucide-react";
@@ -13,24 +18,25 @@ import {
   creditStatusOptions,
 } from "@/components/customers/customer-meta";
 import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
-import { RepLabel } from "@/components/customers/rep-label";
+import { RepLabel, useRepNames } from "@/components/customers/rep-label";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
-import { createDataTableColumns } from "@/components/data-table/features";
+import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
+import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, initials, monthKey, todayIso } from "@/lib/format";
+import { formatDate, formatInteger, initials } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
-import { CUSTOMER_PAGE_LIMIT, customerListAtom } from "@/rpc/customers";
+import { customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/")({
   validateSearch: tableSearch,
@@ -68,14 +74,7 @@ function CustomersPage() {
 function CustomersLoading() {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {["active", "prospects", "credit", "new"].map((k) => (
-          <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="mt-4 h-7 w-16" />
-          </div>
-        ))}
-      </div>
+      <StatsLoading />
       <Panel>
         <DataTableSkeleton columns={7} />
       </Panel>
@@ -83,71 +82,52 @@ function CustomersLoading() {
   );
 }
 
+function StatsLoading() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {["active", "prospects", "credit", "new"].map((k) => (
+        <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
+          <Skeleton className="h-3.5 w-28" />
+          <Skeleton className="mt-4 h-7 w-16" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CustomersContent() {
-  const result = useAtomValue(customerListAtom);
-  return AsyncResult.builder(result)
-    .onInitial(() => <CustomersLoading />)
-    .onFailure(() => (
-      <Panel>
-        <EmptyMessage
-          icon={CircleAlertIcon}
-          title="Couldn't load customers"
-          description="The server didn't answer. Check your connection and reload the page."
-        />
-      </Panel>
-    ))
-    .onSuccess((customers) => (
-      <>
-        <CustomerStats customers={customers} />
-        <CustomerTable customers={customers} />
-      </>
-    ))
-    .render();
+  return (
+    <>
+      <CustomerStats />
+      <CustomerTable />
+    </>
+  );
 }
 
 /* -------------------------------------------------------------------------------------------- */
 /* Headline numbers                                                                             */
 /* -------------------------------------------------------------------------------------------- */
 
-const attentionStatuses = new Set(["on_stop", "limit_exceeded", "refer"]);
-
-function CustomerStats({ customers }: { readonly customers: ReadonlyArray<CustomerSummary> }) {
-  // Counted over the rows the server sent: past its cap there may be more, so "at least".
-  const atLeast = customers.length >= CUSTOMER_PAGE_LIMIT ? "+" : "";
-  const stats = useMemo(() => {
-    const today = todayIso();
-    const months = Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11));
-    const newByMonth = new Map(months.map((m) => [m, 0]));
-    let active = 0;
-    let inactive = 0;
-    let prospects = 0;
-    let attention = 0;
-    let onStop = 0;
-    for (const c of customers) {
-      const month = localMonth(c.createdAt);
-      if (newByMonth.has(month)) newByMonth.set(month, (newByMonth.get(month) ?? 0) + 1);
-      if (c.inactive) {
-        inactive++;
-        continue;
-      }
-      if (c.accountType === "prospect") prospects++;
-      else active++;
-      if (attentionStatuses.has(c.creditStatus)) attention++;
-      if (c.creditStatus === "on_stop") onStop++;
-    }
-    const series = months.map((m) => newByMonth.get(m) ?? 0);
-    const thisMonth = series[11] ?? 0;
-    const lastMonth = series[10] ?? 0;
-    return { active, inactive, prospects, attention, onStop, series, thisMonth, lastMonth };
-  }, [customers]);
-
+function CustomerStats() {
+  const result = useAtomValue(customerListSummaryAtom);
+  const summary = AsyncResult.isSuccess(result) ? result.value : undefined;
+  if (summary === undefined) {
+    return AsyncResult.isFailure(result) ? null : <StatsLoading />;
+  }
+  const series = summary.newByMonth.map((m) => m.count);
+  const stats = {
+    ...summary,
+    series,
+    thisMonth: series.at(-1) ?? 0,
+    lastMonth: series.at(-2) ?? 0,
+  };
   const diff = stats.thisMonth - stats.lastMonth;
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Active accounts"
         icon={UsersIcon}
-        value={`${formatInteger(stats.active)}${atLeast}`}
+        value={formatInteger(stats.active)}
         footer={
           <span>
             {stats.inactive > 0 ? `${formatInteger(stats.inactive)} inactive` : "None inactive"}
@@ -157,13 +137,13 @@ function CustomerStats({ customers }: { readonly customers: ReadonlyArray<Custom
       <StatCard
         label="Prospects"
         icon={SparklesIcon}
-        value={`${formatInteger(stats.prospects)}${atLeast}`}
+        value={formatInteger(stats.prospects)}
         footer={<span>Not trading yet</span>}
       />
       <StatCard
         label="Credit attention"
         icon={CircleAlertIcon}
-        value={`${formatInteger(stats.attention)}${atLeast}`}
+        value={formatInteger(stats.attention)}
         footer={
           <span>
             {stats.onStop > 0
@@ -187,143 +167,188 @@ function CustomerStats({ customers }: { readonly customers: ReadonlyArray<Custom
   );
 }
 
-/** "2026-12" for an instant, in the user's calendar. */
-const localMonth = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-
 /* -------------------------------------------------------------------------------------------- */
 /* The list                                                                                     */
 /* -------------------------------------------------------------------------------------------- */
 
 const columnHelper = createDataTableColumns<CustomerSummary>();
 
-const columns = columnHelper.columns([
-  columnHelper.accessor("code", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "Code" },
-    enableHiding: false,
-  }),
-  columnHelper.accessor("name", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
-    cell: (info) => {
-      const row = info.row.original;
-      return (
-        <div className={cn("flex min-w-0 items-center gap-2.5", row.inactive && "opacity-60")}>
-          <span
-            aria-hidden
-            className="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold"
-          >
-            {initials(row.name)}
-          </span>
-          <span className="text-foreground max-w-[22rem] truncate font-medium">{row.name}</span>
-          {row.inactive && (
-            <span className="text-muted-foreground border-border rounded border px-1 text-[11px]">
-              Inactive
+/** The list's columns; the rep filter offers the reps in the code table. */
+const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
+  columnHelper.columns([
+    columnHelper.accessor("code", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+      cell: (info) => <Code>{info.getValue()}</Code>,
+      meta: { label: "Code" },
+      enableHiding: false,
+    }),
+    columnHelper.accessor("name", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+      cell: (info) => {
+        const row = info.row.original;
+        return (
+          <div className={cn("flex min-w-0 items-center gap-2.5", row.inactive && "opacity-60")}>
+            <span
+              aria-hidden
+              className="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold"
+            >
+              {initials(row.name)}
             </span>
-          )}
-        </div>
-      );
-    },
-    meta: { label: "Name" },
-    enableHiding: false,
-  }),
-  columnHelper.accessor("accountType", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
-    cell: (info) => <AccountTypeBadge type={info.getValue()} />,
-    filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: accountTypeOptions } },
-  }),
-  columnHelper.accessor((row) => row.repCode ?? "", {
-    id: "rep",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
-    cell: (info) => <RepLabel code={info.getValue() || null} />,
-    filterFn: "oneOf",
-    meta: { label: "Rep", facet: {} },
-  }),
-  columnHelper.accessor("creditStatus", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Credit" />,
-    cell: (info) => <CreditStatusBadge status={info.getValue()} />,
-    filterFn: "oneOf",
-    meta: { label: "Credit", facet: { options: creditStatusOptions } },
-  }),
-  columnHelper.accessor("phone", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
-    cell: (info) => <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>,
-    enableSorting: false,
-    meta: { label: "Phone" },
-  }),
-  columnHelper.accessor("postcode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Postcode" />,
-    cell: (info) => (
-      <span className="text-muted-foreground font-mono text-[12.5px]">
-        {info.getValue() || "—"}
-      </span>
-    ),
-    meta: { label: "Postcode" },
-  }),
-  columnHelper.accessor((row) => (row.inactive ? "inactive" : "active"), {
-    id: "status",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => (info.getValue() === "inactive" ? "Inactive" : "Active"),
-    filterFn: "oneOf",
-    meta: {
-      label: "Status",
-      facet: {
-        options: [
-          { value: "active", label: "Active" },
-          { value: "inactive", label: "Inactive" },
-        ],
+            <span className="text-foreground max-w-[22rem] truncate font-medium">{row.name}</span>
+            {row.inactive && (
+              <span className="text-muted-foreground border-border rounded border px-1 text-[11px]">
+                Inactive
+              </span>
+            )}
+          </div>
+        );
       },
-    },
-  }),
-  columnHelper.accessor("createdAt", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Added" />,
-    cell: (info) => (
-      <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
-    ),
-    sortFn: "datetime",
-    meta: { label: "Added", align: "right" },
-  }),
-]);
+      meta: { label: "Name" },
+      enableHiding: false,
+    }),
+    columnHelper.accessor("accountType", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+      cell: (info) => <AccountTypeBadge type={info.getValue()} />,
+      filterFn: "oneOf",
+      meta: { label: "Type", facet: { options: accountTypeOptions } },
+    }),
+    columnHelper.accessor((row) => row.repCode ?? "", {
+      id: "rep",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+      cell: (info) => <RepLabel code={info.getValue() || null} />,
+      filterFn: "oneOf",
+      meta: { label: "Rep", facet: { options: reps } },
+    }),
+    columnHelper.accessor("creditStatus", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Credit" />,
+      cell: (info) => <CreditStatusBadge status={info.getValue()} />,
+      filterFn: "oneOf",
+      meta: { label: "Credit", facet: { options: creditStatusOptions } },
+    }),
+    columnHelper.accessor("phone", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
+      cell: (info) => (
+        <span className="text-muted-foreground tabular">{info.getValue() || "—"}</span>
+      ),
+      enableSorting: false,
+      meta: { label: "Phone" },
+    }),
+    columnHelper.accessor("postcode", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Postcode" />,
+      cell: (info) => (
+        <span className="text-muted-foreground font-mono text-[12.5px]">
+          {info.getValue() || "—"}
+        </span>
+      ),
+      meta: { label: "Postcode" },
+    }),
+    columnHelper.accessor((row) => (row.inactive ? "inactive" : "active"), {
+      id: "status",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+      cell: (info) => (info.getValue() === "inactive" ? "Inactive" : "Active"),
+      filterFn: "oneOf",
+      meta: {
+        label: "Status",
+        facet: {
+          options: [
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ],
+        },
+      },
+    }),
+    columnHelper.accessor("createdAt", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Added" />,
+      cell: (info) => (
+        <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
+      ),
+      sortFn: "datetime",
+      meta: { label: "Added", align: "right" },
+    }),
+  ]);
 
-function CustomerTable({ customers }: { readonly customers: ReadonlyArray<CustomerSummary> }) {
+const serverSorts: ReadonlyArray<string> = customerSorts;
+
+function CustomerTable() {
+  const repNames = useRepNames();
+  const columns = useMemo(
+    () =>
+      makeColumns([
+        ...[...repNames].map(([value, label]) => ({ value, label })),
+        { value: "", label: "No rep" },
+      ]),
+    [repNames],
+  );
+  const initialState = { columnVisibility: { status: false } };
+  const query = useServerListQuery();
+  const payload = useMemo((): PagedPayload<"pageCustomers"> => {
+    const { accountType, rep, creditStatus, status } = query.filters;
+    return {
+      ...(query.search ? { search: query.search } : {}),
+      ...(accountType ? { accountTypes: accountType as ReadonlyArray<CustomerAccountType> } : {}),
+      ...(rep ? { repCodes: rep } : {}),
+      ...(creditStatus ? { creditStatuses: creditStatus as ReadonlyArray<CreditStatus> } : {}),
+      ...(status?.length === 1 ? { inactive: status[0] === "inactive" } : {}),
+      ...(query.sort && serverSorts.includes(query.sort.by)
+        ? { sort: query.sort as { by: (typeof customerSorts)[number]; desc: boolean } }
+        : {}),
+    };
+  }, [query]);
+  const list = useInfiniteList("pageCustomers", payload, customerListPaging);
   const table = useDataTable({
     urlState: true,
-    data: customers,
+    server: { sorts: serverSorts },
+    data: list.rows,
     columns,
     getRowId: (row) => row.code,
-    initialState: { columnVisibility: { status: false } },
+    initialState,
   });
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
 
-  if (customers.length === 0) {
-    return (
+  return AsyncResult.builder(list.result)
+    .onInitial(() => (
+      <Panel>
+        <DataTableSkeleton columns={7} />
+      </Panel>
+    ))
+    .onFailure(() => (
       <Panel>
         <EmptyMessage
-          icon={UsersIcon}
-          title="No customers yet"
-          description="Add the first account with “New customer”. Prospects live here too."
+          icon={CircleAlertIcon}
+          title="Couldn't load customers"
+          description="The server didn't answer. Check your connection and reload the page."
         />
       </Panel>
-    );
-  }
-
-  return (
-    <Panel contentClassName="space-y-4">
-      <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…">
-        <ExportCsvButton table={table} columns={customerCsvColumns} filename="customers" />
-      </DataTableToolbar>
-      <DataTable
-        table={table}
-        getRowLink={(row) => ({ to: "/customers/$code", params: { code: row.code } })}
-        emptyState={
-          <EmptyMessage title="No matching customers" description="Try a different search." />
-        }
-      />
-      <DataTablePagination
-        table={table}
-        truncated={{ at: CUSTOMER_PAGE_LIMIT, noun: "accounts" }}
-      />
-    </Panel>
-  );
+    ))
+    .onSuccess(({ rows }) =>
+      rows.length === 0 && !filtered ? (
+        <Panel>
+          <EmptyMessage
+            icon={UsersIcon}
+            title="No customers yet"
+            description="Add the first account with “New customer”. Prospects live here too."
+          />
+        </Panel>
+      ) : (
+        <Panel contentClassName="space-y-4">
+          <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…">
+            <ExportCsvButton
+              table={table}
+              columns={customerCsvColumns}
+              filename="customers"
+              fetchAll={list.fetchAll}
+            />
+          </DataTableToolbar>
+          <DataTable
+            table={table}
+            getRowLink={(row) => ({ to: "/customers/$code", params: { code: row.code } })}
+            emptyState={
+              <EmptyMessage title="No matching customers" description="Try a different search." />
+            }
+          />
+          <DataTableLoadMore list={list} noun="accounts" />
+        </Panel>
+      ),
+    )
+    .render();
 }
