@@ -25,8 +25,8 @@ Manager, Admin).
 
 ## Good to know
 
-- The job takes the item's route, so its steps are ready to plan. It is not planned yet: it
-  waits in the [planning board](planning-board.md)'s drawer.
+- The job takes the item's route and is planned on its suggested days straight away (see
+  [Plan the week](plan-the-week.md)); move steps on the [planning board](planning-board.md).
 - Its stock goes in at the item's cost for that quantity.
 - A job with no steps shows under **Jobs with no route** on Planning. Add steps on the job (see
   [Change a job's route](change-a-job-route.md)) and set the item's route for next time.

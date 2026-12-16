@@ -15,15 +15,16 @@ machine.
 
 1. **A job is raised.** Saving a sales order raises one job per line (a kit raises one for the
    kit and one per component; a bought-in line raises none). A job for stock is raised by hand
-   with **New stock job**. Jobs are numbered from one series (10001 on). New jobs are
-   **not planned**: they wait in the planning board's drawer.
+   with **New stock job**. Jobs are numbered from one series (10001 on). A new job is
+   **planned on its suggested days** as it is made: its last step finishes the planning
+   buffer before the due date, each earlier step the working day before the next.
 2. **Board is sorted out.** Purchasing orders the board or takes it from stock sheets (see the
    Purchasing help). The job's page and the planning board show where its board is.
 3. **The job is planned.** A planner drags each step onto a machine and day on **Planning**, sets
    the run order and the week's crew, and prints the morning plan and work-to lists.
 4. **The job sheet is printed.** Printing the docket marks the job "printed" (released to the
    floor).
-5. **Board is issued** to the job off its pallet. Nothing can be booked until it is.
+5. **Board is issued** to the job from stock. Nothing can be booked until it is.
 6. **The machines run it.** Operators time setup, run and downtime on the tablet, and book good
    and scrap. The office can book by hand or in a batch instead.
 7. **Finished goods are booked to stock** on pallets, and pallet labels printed.
@@ -84,7 +85,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - **Timer**: the clock on the tablet. Stopping it makes a booking.
 - **Crew**: the operators on a machine for the week, or the people on a hand-work job.
 - **Hand work**: assembly, stripping and labour-only work, booked by crew, not timed.
-- **Issue**: taking board off a pallet and giving it to a job.
+- **Issue**: giving board from stock to a job (by board and sheets; RL One picks the pallets).
 - **Book to stock**: putting finished goods off the job into stock, on pallets.
 - **Job sheet / docket**: the printed sheet the floor works from.
 - **Die**: a cutting die. **Plate**: a printing plate set. Both are kept in a register.

@@ -41,7 +41,7 @@ What you see depends on your permissions and the job's state.
 | --- | --- | --- |
 | Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
 | Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
-| Issue material | Board off a pallet to the job | [Issue board](issue-board.md) |
+| Issue material | Board from stock to the job | [Issue board](issue-board.md) |
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
 | Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |

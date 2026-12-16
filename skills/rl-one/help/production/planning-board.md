@@ -7,8 +7,8 @@ roles: [production, manager, admin, readonly]
 
 # The planning board
 
-Planning shows each machine's work by day for the week, the jobs nobody has planned yet, and
-each machine's crew. Planners drag jobs onto machines and days here.
+Planning shows each machine's work by day for the week, the steps that have no date yet, and
+each machine's crew. New jobs arrive already planned; planners move steps between machines and days here.
 
 ## Where
 
@@ -53,7 +53,8 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
 
 ## Good to know
 
-- New jobs are not planned for you: they wait in the drawer, earliest due first.
+- New jobs arrive planned on their suggested days. The drawer holds steps that still have no
+  date, earliest due first.
 - A machine that shares a line (a **planning resource**) shows on that machine's row.
 - The board updates by itself when someone else plans or books.
 

@@ -1,13 +1,15 @@
 ---
 title: Plan the week
-summary: Put unplanned jobs onto machines and days, set the run order, accept suggested days, lock dates and unschedule.
+summary: Check and adjust the plan new jobs arrive with, plan steps that have no date, set the run order, lock dates and unschedule.
 screens: ["/planning"]
 roles: [production, manager, admin]
 ---
 
 # Plan the week
 
-New jobs arrive unplanned. Plan each step onto a machine and a day on the planning board.
+New jobs arrive already planned on their suggested days. The planner's work is checking that
+plan on the planning board, moving steps where a machine is too full, and planning the steps
+that still have no date.
 
 ## Where
 
@@ -26,9 +28,18 @@ Production → **Planning**. Needs `production.edit` (Production / Planning, Man
 
 ## Suggested days
 
-RL One suggests a day for each unplanned step, working back from the due date less the
-planning buffer. The drawer card shows "Suggested 12 Dec". Press **Plan** on a card for that
-job, or **Plan all suggested** for every one shown. Nothing is planned until you do.
+Every job made from an order line, a stock job or a kit is planned as it is made: the last
+step finishes the planning buffer (working days) before the due date, and each earlier step
+the working day before the next. A job that's already behind is planned from today, one step
+after another; if that ends after the due date, the board shows "After due" or "Overdue".
+A step added to a planned job goes on its suggested day too.
+
+Some steps still arrive with no date: older jobs, a route built step by step on a job that had
+none, jobs from the OrderlineBOX import, and steps someone unscheduled. They wait in the
+drawer, where the card shows "Suggested 12 Dec". Press **Plan** on a card for that job, or
+**Plan all suggested** for every one shown.
+
+Changing a job's due date never moves days that are already planned.
 
 ## Good to know
 

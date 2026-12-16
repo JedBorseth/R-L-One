@@ -16,7 +16,7 @@ job stays open and says "Finished on this machine."
 
 ## Steps
 
-- **Issue board**: take the board off its pallet for this job. See [Issue board](issue-board.md).
+- **Issue board**: give this job its board from stock. See [Issue board](issue-board.md).
 - **Book to stock**: put the finished boxes into stock on pallets. See
   [Book to stock](book-to-stock.md).
 - **Print labels**: print a label for each pallet. See [Pallet labels](pallet-labels.md).
