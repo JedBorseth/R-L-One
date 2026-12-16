@@ -201,6 +201,7 @@ export const slottedPieceInputs = (
       D: r4(piece.D),
       glueTab: piece.glueTab ?? 1.625,
       gpPct: 0,
+      gpByCol: {},
       columns: { mode: "qty", values: [...qtys] },
       extras: {},
       scoreNote: "",
@@ -243,7 +244,7 @@ export const priceSlottedPiece = (
     "style" in piece
       ? normalizeBoxes(
           "slotted",
-          { ...piece, gpPct: 0, columns: { mode: "qty", values: [...qtys] } },
+          { ...piece, gpPct: 0, gpByCol: {}, columns: { mode: "qty", values: [...qtys] } },
           R,
           ctx,
         )

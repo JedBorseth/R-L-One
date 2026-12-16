@@ -1,6 +1,6 @@
 import type { BoardSpec } from "../../../Quote.ts";
 import { defaultBoardSpec } from "../../board.ts";
-import { clamp, clone, normalizeColumns, num, numOr } from "../../common.ts";
+import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
 import type { ColumnsInput, QuotingContext } from "../../types.ts";
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
@@ -63,8 +63,10 @@ export interface BoxesInputs {
   readonly machines: Readonly<Record<string, boolean>>;
   /** Gluing difficulty 1-4 (× the gluing $/pc). */
   readonly difficulty: number;
-  /** Gross profit %. */
+  /** Gross profit %, for every break that has none of its own in `gpByCol`. */
   readonly gpPct: number;
+  /** Gross profit % chosen for single breaks, by column key (`q1000`, `s20000`, `small`). */
+  readonly gpByCol: Readonly<Record<string, number>>;
   readonly freight: {
     /** Truck rate, $. 0 = no freight rows. */
     readonly truck: number;
@@ -128,6 +130,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     machines: { gluing: true, jumboprint: true },
     difficulty: 1,
     gpPct: boxesRates(ctx?.savedRates(BOXES_RATES_KEY)).gpPct,
+    gpByCol: {},
     freight: {
       truck: 0,
       perPallet: 0,
@@ -350,6 +353,7 @@ export const normalizeBoxes = (
     machines: flags(machinesRaw, d.machines),
     difficulty: clamp(Math.round(n(o.difficulty, d.difficulty)) || 1, 1, 4),
     gpPct: clamp(n(o.gpPct ?? o.gp, d.gpPct), 0, 95),
+    gpByCol: normalizeGpByCol(o.gpByCol),
     freight: {
       truck: Math.max(0, n(fr.truck, d.freight.truck)),
       perPallet: Math.max(0, n(fr.perPallet, d.freight.perPallet)),

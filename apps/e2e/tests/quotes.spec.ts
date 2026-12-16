@@ -121,6 +121,20 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(strip).toContainText("1,000 boxes");
   await expect(strip).toContainText("$3.250");
 
+  // Each break can have its own gross profit, chosen in the price table or the Margin card.
+  const formGp = (label: string) =>
+    page.getByRole("combobox", { name: `Gross profit, ${label}`, exact: true });
+  await formGp("all breaks").selectOption("25");
+  await expect(formGp("2,500")).toHaveValue("25");
+  const gp2500 = page.getByRole("combobox", { name: "Price table gross profit, 2,500" });
+  await gp2500.selectOption("40");
+  await expect(formGp("2,500")).toHaveValue("40");
+  await expect(formGp("5,000")).toHaveValue("25");
+  await formGp("5,000").selectOption("35");
+  await expect(page.getByRole("combobox", { name: "Price table gross profit, 5,000" })).toHaveValue(
+    "35",
+  );
+
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ shipper");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
@@ -136,13 +150,19 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
     "3.25",
   );
   expect(await columnValues(page)).toEqual(["1,000", nearQty, "2,500", "5,000", "10,000"]);
+  await expect(formGp("2,500")).toHaveValue("40");
+  await expect(formGp("5,000")).toHaveValue("35");
+  await expect(formGp("10,000")).toHaveValue("25");
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
-  // Discard puts every unsaved change back.
+  // Discard puts every unsaved change back. Gross profit for all breaks clears each break's own.
   await page.getByRole("textbox", { name: "Length" }).fill("24");
+  await formGp("all breaks").selectOption("30");
+  await expect(formGp("2,500")).toHaveValue("30");
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
+  await expect(formGp("2,500")).toHaveValue("40");
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 

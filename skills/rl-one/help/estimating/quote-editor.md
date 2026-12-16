@@ -60,7 +60,8 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
 - **Price by volume**: the price table, CAD per box or piece. Type in **Your price / pc** to
   override a column; clear it to go back to the calculated price. Margins under the minimum
-  are flagged. Warnings and **Alternatives** (cheaper ways to make it, with **Use**) show here.
+  are flagged. On box quotes (with costs access) each break's **Gross profit** in the table is
+  a list: pick a different gross profit for that quantity and its price follows. Warnings and **Alternatives** (cheaper ways to make it, with **Use**) show here.
 - **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each column lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;

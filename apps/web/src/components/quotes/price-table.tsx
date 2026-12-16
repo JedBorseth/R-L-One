@@ -2,6 +2,7 @@ import {
   type CalcColumn,
   type CalcResult,
   type CellFormat,
+  gpOptions,
   intText,
   overrideKey,
   type PricedBreak,
@@ -80,6 +81,7 @@ const firstCell =
  * manual override keyed by quantity, with the calculated price and a reset under it), the
  * real margin and the break total. Without `showCosts` only the quoted price and total show:
  * the engine's rows are its cost workings, and the margin compares price with cost.
+ * With `onGpChange`, a row the engine flags `perBreakGp` is a gross-profit choice per break.
  */
 export function PriceTable({
   result,
@@ -89,6 +91,7 @@ export function PriceTable({
   unit,
   readOnly,
   showCosts = true,
+  onGpChange,
 }: {
   readonly result: CalcResult;
   readonly overrides: Readonly<Record<string, number>>;
@@ -99,6 +102,8 @@ export function PriceTable({
   readonly readOnly?: boolean | undefined;
   /** Show the engine's cost rows and the margin (staff with `costs.view`). */
   readonly showCosts?: boolean | undefined;
+  /** Choose one break's gross profit % (column key, %); omit to show the row as text. */
+  readonly onGpChange?: ((colKey: string, gpPct: number) => void) | undefined;
 }) {
   const cols = result.columns;
   if (!cols.length) {
@@ -167,11 +172,21 @@ export function PriceTable({
                 >
                   <span title={r.hint}>{r.label}</span>
                 </th>
-                {cols.map((c) => (
-                  <td key={c.key} className={cellBase}>
-                    {formatCell(c.values[r.key], r.fmt)}
-                  </td>
-                ))}
+                {cols.map((c) =>
+                  r.perBreakGp && onGpChange && !readOnly ? (
+                    <td key={c.key} className="px-2 py-1 text-right">
+                      <GpSelect
+                        value={Number(c.values[r.key] ?? 0)}
+                        label={`Price table ${r.label.toLowerCase()}, ${c.label}`}
+                        onChange={(gp) => onGpChange(c.key, gp)}
+                      />
+                    </td>
+                  ) : (
+                    <td key={c.key} className={cellBase}>
+                      {formatCell(c.values[r.key], r.fmt)}
+                    </td>
+                  ),
+                )}
               </tr>
             </Fragment>
           ))}
@@ -227,6 +242,58 @@ export function PriceTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Gross-profit choices, 0–80% in 2.5s, plus the current value when it is off the list. */
+export const gpChoices = (current: number): ReadonlyArray<number> => {
+  const list = gpOptions(80, 2.5);
+  return list.some((v) => Math.abs(v - current) < 1e-9)
+    ? list
+    : [...list, current].sort((a, b) => a - b);
+};
+
+/**
+ * `gpByCol` with one break's gross profit set, keeping only breaks still on the quote (a
+ * removed break's choice does not come back if the quantity is added again).
+ */
+export const withBreakGp = (
+  gpByCol: Readonly<Record<string, number>> | undefined,
+  columns: ReadonlyArray<CalcColumn>,
+  colKey: string,
+  gp: number,
+): Readonly<Record<string, number>> => {
+  const out: Record<string, number> = {};
+  for (const c of columns) {
+    const v = c.key === colKey ? gp : gpByCol?.[c.key];
+    if (v !== undefined) out[c.key] = v;
+  }
+  return out;
+};
+
+/** One break's gross profit, chosen from a list (the bottom table's Gross profit row). */
+function GpSelect({
+  value,
+  label,
+  onChange,
+}: {
+  readonly value: number;
+  readonly label: string;
+  readonly onChange: (gp: number) => void;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={String(value)}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="border-input bg-background focus-visible:ring-ring/50 h-8 rounded-md border px-1.5 text-right text-sm tabular-nums shadow-xs outline-none focus-visible:ring-[3px]"
+    >
+      {gpChoices(value).map((v) => (
+        <option key={v} value={String(v)}>
+          {v}%
+        </option>
+      ))}
+    </select>
   );
 }
 

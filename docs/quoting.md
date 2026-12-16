@@ -113,6 +113,14 @@ editor from it) and, if they use corrugated board, a `BoardSpec` priced with
 warning and uses the manual $/MSF override field the form offers, as rl-erp does. A margin is a
 gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
 
+**Gross profit per break** (box quotes; RL One, not rl-erp, which has one `gp` a quote). A box
+quote's `gpByCol` holds a gross profit for single price breaks by column key (`q1000`,
+`s20000`, `small`); a break not listed takes `gpPct` (`breakGp` in `common.ts`). The engine
+flags its Gross profit row `perBreakGp`, and the price table then shows a choice per break
+there; the Margin & freight card has the same choice per break beside **Gross profit, all
+breaks**, which sets `gpPct` and clears every break's own. An engine opts in by reading
+`gpByCol` and flagging its row; the others still take one margin a quote.
+
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
 `modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
 from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price

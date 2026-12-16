@@ -1,6 +1,7 @@
 import type { BoardSpec, QuotingSettingsValue } from "../../../Quote.ts";
 import type { BoardResolution } from "../../board.ts";
 import {
+  breakGp,
   ceilInt,
   clamp,
   columnLabel,
@@ -403,7 +404,7 @@ export const calcBoxes = (
   }
   const actualSqft = g.actualSqft;
   const diff = difficultyOf(inp);
-  const gp = clamp(num(inp.gpPct), 0, 95);
+  const quoteGp = clamp(num(inp.gpPct), 0, 95);
   const ticked = M.filter((m) => inp.machines[m.key]);
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
@@ -442,6 +443,7 @@ export const calcBoxes = (
 
   const cols = plan.map((c) => {
     const qty = c.qty;
+    const gp = clamp(breakGp(inp.gpByCol, c.key, quoteGp), 0, 95);
     const msf = c.small
       ? Math.max((qty * actualSqft) / 1000, R.smallSqft / 1000)
       : c.bracket !== null
@@ -641,7 +643,7 @@ export const calcBoxes = (
       strong: true,
       section: "Price",
     },
-    { key: "gp", label: "Gross profit", fmt: "pct" },
+    { key: "gp", label: "Gross profit", fmt: "pct", perBreakGp: true },
   );
   if (print)
     rows.push({
