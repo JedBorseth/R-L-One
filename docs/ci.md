@@ -45,12 +45,13 @@ running. Each run therefore uses few jobs:
   a couple of minutes more per run.
 - The demo-data seed runs in the lint, typecheck and test job instead of a job of its own.
 - No `CI passed` gate job (above).
-- Each shard runs 4 Playwright workers instead of the default 2 (half the runner's 4 CPUs):
-  the tests mostly wait on the browser, workerd and Postgres.
 - `navigation.spec.ts` opens ten screens per test rather than one. Playwright splits the suite
   across shards by test count, so 79 three-second tests used to land in one or two shards.
 - `playwright install-deps` runs only when Chromium is missing a library (`ldd`), not on
   every job.
+
+Each shard keeps Playwright's default of 2 workers. 4 was tried (PR #189): the dev stack then
+answered too slowly and tests across the suite failed on their 15-second waits.
 
 ### Migration file names
 

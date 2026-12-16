@@ -15,9 +15,9 @@ export default defineConfig({
   fullyParallel: true,
   // Locally, several agents run this suite at once, each with its own stack, and Playwright's
   // default (half the CPU threads per run) ran the machine out of memory. E2E_WORKERS overrides.
-  // In CI the tests mostly wait on the browser, workerd and Postgres, so each 4-CPU runner runs
-  // 4 at once instead of the default 2.
-  workers: Number(process.env.E2E_WORKERS ?? (process.env.CI ? 4 : 6)),
+  // CI keeps the default (2 on its 4-CPU runners): 4 workers made the dev stack answer too
+  // slowly and failed tests across the suite on 15-second waits.
+  ...(process.env.CI ? {} : { workers: Number(process.env.E2E_WORKERS ?? 6) }),
   forbidOnly: !!process.env.CI,
   // CI retries once; .github/scripts/e2e-summary.mjs lists what only passed on retry.
   retries: process.env.CI ? 1 : 0,
