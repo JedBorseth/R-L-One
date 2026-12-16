@@ -1487,6 +1487,16 @@ carries its minimum and set-up. Why: rl-erp is the owner's source for how prices
 spec cost alike. The PO line is still priced at the unit cost; the buyer rounds up to the
 minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtInEach`.
 
+A product quoted in pieces: **OrderlineBOX** keeps a partition's A and B pieces as components 1
+and 2 of one spec (`dimwidth2`, `nodecal2`) and one board. **RL One** converts a quote whose
+pieces each need their own blank and sheet (a partition's long and short pieces, a custom quote's
+board lines) into a kit with an item per piece, the kit taking as many of each as the quote
+puts in a unit; the pieces are approved with the kit's order (docs/quoting.md, "Kits and
+pieces"). A laminated box stays one item, its inner sleeve with its own board. Why: Board to
+order, the job sheet and the stock screen count only a spec's first blank, and a custom quote's
+lines can be on different boards; as items, each piece's board is proposed, cut and booked like
+any job's, through the kit machinery that already exists. `ConvertQuote`, `SpecDraft.kit`.
+
 ## Outwork
 
 **OrderlineBOX** routes a supplier's step through a work centre made for it (RL's `OP1`, outside

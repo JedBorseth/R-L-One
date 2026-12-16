@@ -7,8 +7,9 @@ test.use({ storageState: STAFF_STATE });
 
 /**
  * Converting a quote into a job that can be bought for and made (docs/quote-to-invoice-gaps.md
- * 1.1 to 1.3, 1.6, 2.5): the convert dialog carries the quote's board, style and packing, warns
- * of steps with no machine, raises the order by default, and the job reaches Board to order.
+ * 1.1 to 1.6, 2.5): the convert dialog carries the quote's board, style and packing, warns
+ * of steps with no machine, raises the order by default, and the job reaches Board to order. A
+ * kitted quote asks for its components; a partition becomes a kit of an item per piece.
  * Made-up ZZ data only.
  */
 
@@ -202,5 +203,121 @@ test("estimating converts without an order: the item is marked as waiting for ap
     await expect(page.getByText("Pending").first()).toBeVisible();
   } finally {
     await page.context().close();
+  }
+});
+
+test("a kitted quote converts to a kit of the components the dialog names (1.4)", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const customer = await newCustomer(request);
+  // An approved item that goes into the kit, two to a kit.
+  const { specNo: componentNo } = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer.code,
+    description: "ZZ kit insert",
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: componentNo,
+    breaks: [{ quantity: 1000, totalCostPer1000: 400, priceEach: 0.6 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: componentNo, status: "approved" });
+  const quote = await newQuote(request, {
+    quoteType: "kitting",
+    customerCode: customer.code,
+    title: "ZZ kit to convert",
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { desc: "ZZ box with two inserts", columns: { mode: "qty", values: [500, 1000] } },
+  });
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const components = dialog.getByRole("group", { name: "Kit components" });
+  await expect(components).toBeVisible();
+  // The order waits for the components.
+  await expect(dialog.getByRole("button", { name: "Create item and order" })).toBeDisabled();
+  await components.getByRole("textbox", { name: "Component 1 item" }).fill(componentNo);
+  await components.getByRole("spinbutton", { name: "Component 1 per kit" }).fill("2");
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+  await expect(banner).toBeVisible();
+  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const specNo = match?.[1] ?? "";
+  const orderNo = Number(match?.[2]);
+
+  // The order's line is the kit's job, with a job to make the insert for 2 a kit.
+  const kits = await rpc<
+    ReadonlyArray<{
+      quantity: number;
+      components: ReadonlyArray<{ specNo: string | null; requiredQty: number }>;
+    }>
+  >(request, "listOrderKits", { orderNo });
+  expect(kits).toHaveLength(1);
+  expect(kits[0]?.components.map((c) => [c.specNo, c.requiredQty])).toEqual([
+    [componentNo, (kits[0]?.quantity ?? 0) * 2],
+  ]);
+
+  // The kit's item lists the component.
+  await banner.getByRole("link", { name: specNo }).click();
+  await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
+  await expect(page.getByRole("table", { name: "Components" })).toContainText(componentNo);
+});
+
+test("a partition converts to a kit of its long and short pieces, each on Board to order (1.5)", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const { grade, book } = await boardOnFile(request);
+  const customer = await newCustomer(request);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ partition to convert",
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      cellType: "12 cell - 3 x 4",
+      material: "board",
+      board: { wall: "SW", flute: "C", grade, liner: "kraft", upgrades: {}, supplier: book },
+    },
+  });
+
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  const pieces = dialog.getByTestId("convert-pieces");
+  await expect(pieces).toContainText("Made of 2 pieces");
+  // Each piece gets the board on file that matches the quote's.
+  await expect(pieces.getByRole("combobox", { name: /^Long pieces/ })).toContainText(`${grade} C`);
+  await expect(pieces.getByRole("combobox", { name: /^Short pieces/ })).toContainText(`${grade} C`);
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
+  await expect(banner).toBeVisible();
+  const orderNo = Number(/with order (\d+)/.exec((await banner.textContent()) ?? "")?.[1]);
+
+  // Each piece is made on its own job, and Board to order buys each one's board.
+  const kits = await rpc<
+    ReadonlyArray<{ components: ReadonlyArray<{ jobs: ReadonlyArray<{ woNo: number }> }> }>
+  >(request, "listOrderKits", { orderNo });
+  const jobs = kits[0]?.components.map((c) => c.jobs[0]?.woNo) ?? [];
+  expect(jobs).toHaveLength(2);
+  await page.goto("/board-to-order");
+  await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
+  for (const woNo of jobs) {
+    const card = page
+      .getByRole("list", { name: "Board to order" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(card).toContainText(grade);
   }
 });

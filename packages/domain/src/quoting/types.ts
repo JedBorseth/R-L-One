@@ -236,6 +236,48 @@ export interface SpecDraft {
    * out on one), inches: conversion prefers a stock board part of this size.
    */
   readonly stockSheet?: { readonly w: number; readonly l: number };
+  /**
+   * A laminated box's inner sleeve: the board the quote priced it on. Conversion sets it as
+   * the spec's inner board, so the job sheet prints it.
+   */
+  readonly innerBoard?: { readonly board: BoardSpec; readonly boardLabel: string };
+  /**
+   * A product made of pieces that each need their own blank (a partition's long and short
+   * pieces, a custom quote's board lines): conversion makes one item per piece and the
+   * product a kit of them (docs/quoting.md, "Pieces"). `route` is the finished unit's own
+   * steps (assembly); each piece carries the steps that cut it.
+   */
+  readonly kit?: {
+    readonly pieces: ReadonlyArray<SpecPieceDraft>;
+    readonly route: ReadonlyArray<SpecRouteDraft>;
+  };
+}
+
+/** One piece of a product made of several, as its own item (`SpecDraft.kit`). */
+export interface SpecPieceDraft {
+  /** Stable within the quote: "long", "short", "line0". */
+  readonly key: string;
+  /** "Long pieces", "Insert". */
+  readonly label: string;
+  readonly description: string;
+  /** Pieces in one finished unit. */
+  readonly perUnit: number;
+  /** The piece, inches. */
+  readonly blankWidthIn: number;
+  readonly blankLengthIn: number;
+  readonly numberUp: number;
+  readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
+  readonly orderedSheet?: {
+    readonly widthIn: number;
+    readonly lengthIn: number;
+    readonly custom: boolean;
+  };
+  readonly stockSheet?: { readonly w: number; readonly l: number };
+  readonly dieCut: boolean;
+  readonly board: BoardSpec | null;
+  readonly boardLabel: string | null;
+  readonly route: ReadonlyArray<SpecRouteDraft>;
+  readonly jobNotes: ReadonlyArray<string>;
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */

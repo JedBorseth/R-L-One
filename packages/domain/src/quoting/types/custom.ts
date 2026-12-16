@@ -26,6 +26,7 @@ import type {
   QuoteEngine,
   QuotingContext,
   SpecDraft,
+  SpecPieceDraft,
   SpecRouteDraft,
 } from "../types.ts";
 
@@ -1089,6 +1090,45 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
   const blankW = I.blank?.w ?? first?.sheetW ?? 0;
   const blankL = I.blank?.l ?? first?.sheetL ?? 0;
   const d = describe(I, ctx);
+  const orderSheets = orderSheetsFor(I, b, ctx, eff.wastePct);
+  // Several board lines (a box and its insert): each is an item of its own and the unit a kit
+  // of them (docs/quoting.md, "Pieces"). A sheet-basis step that names a line cuts that line;
+  // one that counts every line runs on each; a unit-basis step is the unit's own (assembly).
+  const made = I.board
+    .map((ln, i) => ({ ln, i }))
+    .filter(({ ln }) => ln.sheetW > 0 && ln.sheetL > 0 && ln.piecesPerUnit > 0);
+  const pieces: Array<SpecPieceDraft> = made.map(({ ln, i }) => {
+    const outs = ln.outs > 0 ? Math.round(ln.outs) : 1;
+    // The first line's blank is the quote's; the others are a share of their sheet.
+    const own = i === 0 && I.blank ? I.blank : null;
+    const label = lineName(ln, i);
+    const boardLabel = boardLabelOf(ln, ctx) || null;
+    return {
+      key: `line${i}`,
+      label,
+      description: `${label} for ${d.title}`,
+      perUnit: ln.piecesPerUnit,
+      blankWidthIn: own ? own.w : ln.sheetW,
+      blankLengthIn: own ? own.l : Math.floor((ln.sheetL / outs) * 16) / 16,
+      numberUp: outs,
+      ...(own ? {} : { layout: { across: 1, along: outs, turned: false } }),
+      orderedSheet: { widthIn: ln.sheetW, lengthIn: ln.sheetL, custom: true },
+      dieCut: I.style === "Die-cut",
+      board: ln.board,
+      boardLabel,
+      route: route.filter((_, k) => {
+        const op = I.ops[k];
+        return op?.basis === "sheets" && (op.boardIdx === null || op.boardIdx === i);
+      }),
+      jobNotes: [
+        `${label}: ${ln.piecesPerUnit} a unit of ${d.title}`,
+        `Sheet ${frac(ln.sheetW)} × ${frac(ln.sheetL)} · ${outs} out${boardLabel ? ` · ${boardLabel}` : ""}`,
+        ...(own
+          ? []
+          : ["Blank worked out from the sheet and its number out: check it on the item"]),
+      ],
+    };
+  });
   return {
     style: I.style || "Custom",
     description: d.title,
@@ -1104,8 +1144,11 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
     board: first?.board ?? null,
     boardLabel: d.boardLabel,
     route,
-    sheets: orderSheetsFor(I, b, ctx, eff.wastePct),
+    sheets: orderSheets,
     jobNotes: notes,
+    ...(pieces.length >= 2
+      ? { kit: { pieces, route: route.filter((_, k) => I.ops[k]?.basis !== "sheets") } }
+      : {}),
   };
 };
 
