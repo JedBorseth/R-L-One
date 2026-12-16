@@ -1958,16 +1958,19 @@ collection status.
 
 **RL One** makes a collection trip a trip of kind collection in the same table as delivery
 trips: the same trucks, drivers, RT- numbers and three statuses, planned, out and done
-([transport.md](transport.md), "Collection trips"). Done marks the trip's lines Collected.
-Booking in is not a trip status: the goods are received on goods-in as before, and the trip's
-page links to Receive by supplier for each of its suppliers. A PO line is on one collection
-trip at most and stays on it once the trip is done. A collection trip has no estimated times
+([transport.md](transport.md), "Collection trips"). Done records what each line collected
+and marks it Collected once nothing is left to collect. Booking in is not a trip status: the
+goods are received on goods-in as before, and the trip's page links to Receive by supplier
+for each of its suppliers. A PO line is on at most one trip that has yet to collect it; the
+rest of a line collected in part goes on another trip, and each done trip keeps what it
+collected. A collection trip has no estimated times
 or Google Maps route: suppliers are not on the map. The collection statuses are OrderlineBOX's
 four, set by staff; Late is not worked out from the due date.
 
 Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
 already follows rl-erp's three trip statuses. Keeping booking in on goods-in means one way to
-receive goods. Migration `20270101080000_collection_trips.sql`.
+receive goods. Migrations `20270101080000_collection_trips.sql` and
+`20270101130000_collection_trip_quantities.sql`.
 
 ## Delivery notes over several POs, and back-to-back orders
 

@@ -22,12 +22,12 @@ export const DriverHandlers = DriverRpcs.toLayer(
             collectionTrips: day.collectionTrips.map((t) => collectionTripFor(user, t)),
           };
         }),
-      confirmCollection: ({ tripNo, poLineId, collected }) =>
+      confirmCollection: ({ tripNo, poLineId, collected, quantity }) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
           return collectionTripFor(
             user,
-            yield* drivers.confirmCollection(tripNo, poLineId, collected),
+            yield* drivers.confirmCollection(tripNo, poLineId, collected, quantity),
           );
         }),
       recordDelivery: (input) => visible(drivers.record(input)),

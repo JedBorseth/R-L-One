@@ -298,9 +298,22 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   areaFt2: Schema.NullOr(Schema.Number),
   /** The collection schedule's status (OrderlineBOX On Order / Ready / Collected / Late). */
   collectionStatus: CollectionStatus,
-  /** The collection trip the line is on, and that trip's date; null when on none. */
+  /**
+   * The collection trip the line is on, and that trip's date: the trip still to collect it,
+   * else the last that collected some of it; null when on none.
+   */
   collectionTripNo: Schema.NullOr(Schema.Int),
   collectionTripDate: Schema.NullOr(IsoDate),
+  /**
+   * That trip has collected its part, so what is left to collect (`toCollectQty`) can go on
+   * another trip.
+   */
+  collectionTripCollected: Schema.Boolean,
+  /**
+   * What is left to collect: the line's quantity less what it has received or trips have
+   * collected, whichever is more; 0 once received in full or closed.
+   */
+  toCollectQty: Schema.Number,
   /**
    * The zone its collection address's post code maps to (PCKm020) and the colour that post
    * code highlights it in on the collection schedule: the PO's supplier address, else the

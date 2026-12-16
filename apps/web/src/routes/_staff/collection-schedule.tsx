@@ -315,13 +315,14 @@ function CollectionSchedulePage() {
               {tripLabel(l.collectionTripNo)}
             </Link>
           );
-        const planned =
-          l.collectionTripNo === null || plannedTrips.some((t) => t.tripNo === l.collectionTripNo);
-        if (!canPlan || !planned || (plannedTrips.length === 0 && l.collectionTripNo === null))
-          return onTrip ?? "—";
-        return (
+        // A trip that collected part of the line leaves the rest to plan on another.
+        const rest = l.collectionTripCollected && l.toCollectQty > 0;
+        const free = l.collectionTripNo === null || rest;
+        const planned = free || plannedTrips.some((t) => t.tripNo === l.collectionTripNo);
+        if (!canPlan || !planned || (plannedTrips.length === 0 && free)) return onTrip ?? "—";
+        const select = (
           <Select
-            value={l.collectionTripNo === null ? NO_TRIP : String(l.collectionTripNo)}
+            value={free ? NO_TRIP : String(l.collectionTripNo)}
             onValueChange={async (next) => {
               const exit = await plan({
                 payload: {
@@ -342,7 +343,9 @@ function CollectionSchedulePage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NO_TRIP}>Not on a trip</SelectItem>
+              <SelectItem value={NO_TRIP}>
+                {rest ? "Rest not on a trip" : "Not on a trip"}
+              </SelectItem>
               {plannedTrips.map((t) => (
                 <SelectItem key={t.tripNo} value={String(t.tripNo)}>
                   {tripLabel(t.tripNo)} · {date(t.tripDate)}
@@ -350,6 +353,15 @@ function CollectionSchedulePage() {
               ))}
             </SelectContent>
           </Select>
+        );
+        if (!rest) return select;
+        return (
+          <div className="flex items-center gap-2">
+            <span className="text-muted-foreground text-xs">
+              {onTrip} collected part; {qty(l.toCollectQty)} left
+            </span>
+            {select}
+          </div>
         );
       },
     },

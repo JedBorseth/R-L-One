@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 153 | 97% |
 | Has a screen | 153 | 97% |
 | Browser-tested | 153 | 97% |
-| Done | 113 | 72% |
+| Done | 114 | 72% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
@@ -171,7 +171,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
-| `PCKm031` | Collection Trips | `phase-1` | `e2e` | 9 | A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.; The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types. |
+| `PCKm031` | Collection Trips | `phase-1` | `done` | 9 |  |
 
 ## finance
 

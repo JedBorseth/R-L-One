@@ -199,3 +199,69 @@ test("zones and colours the schedule, and a driver collects on the phone", async
     await rpc(request, "deleteDeliveryPostCode", { postcode });
   }
 });
+
+test("collects part of a line with its pallets by type, and plans the rest on a second trip", async ({
+  page,
+  request,
+}) => {
+  const { supplierCode, po, truckCode } = await setUp(request);
+  const date = businessDaysFromToday(4);
+  const line = po.lines[1]!; // 20 EAC
+  const name = `PO ${po.poNo}/${line.lineNo}`;
+  const palletType = testCode(8);
+  await rpc(request, "upsertReferenceCode", {
+    kind: "pallet_type",
+    code: palletType,
+    description: "ZZ e2e pallet",
+    attributes: { weightKg: 20 },
+  });
+  const first = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+    tripDate: date,
+    truckCode,
+    poLineIds: [line.id],
+  });
+  const second = await rpc<{ tripNo: number }>(request, "createCollectionTrip", {
+    tripDate: date,
+    truckCode,
+  });
+  const tripQty = async (tripNo: number) =>
+    (
+      await rpc<{ collections: ReadonlyArray<{ tripQty: number }> }>(request, "getCollectionTrip", {
+        tripNo,
+      })
+    ).collections[0]?.tripQty;
+
+  // The first trip is to fetch 5 of the 20, on two pallets of the new type.
+  await page.goto(`/trips/collections/${first.tripNo}`);
+  const quantity = page.getByRole("spinbutton", { name: `Quantity to collect for ${name}` });
+  await expect(quantity).toBeVisible({ timeout: 30_000 });
+  await quantity.fill("5");
+  await quantity.press("Tab");
+  await expect.poll(() => tripQty(first.tripNo), { timeout: 15_000 }).toBe(5);
+
+  await page.getByRole("button", { name: `Pallet types for ${name}` }).click();
+  const types = page.getByRole("dialog", { name: `Pallets for ${name}` });
+  await types.getByRole("spinbutton", { name: `${palletType} pallets` }).fill("2");
+  await expect(types.getByTestId("pallet-types-total")).toHaveText("2 pallets in all");
+  await types.getByRole("button", { name: "Save" }).click();
+  await expect(types).toBeHidden();
+  const collections = page.getByRole("list", { name: `Collections on RT-${first.tripNo}` });
+  await expect(collections).toContainText(`2 × ${palletType}`);
+  await expect(page.getByRole("spinbutton", { name: `Pallets for ${name}` })).toHaveValue("2");
+
+  // Out and back: it collected 5 of the 20.
+  await page.getByRole("button", { name: "Truck has left" }).click();
+  await page.getByRole("button", { name: "Back with the goods" }).click();
+  await expect(collections).toContainText("5 of 20 EAC collected");
+
+  // The schedule offers the rest for another trip.
+  await page.goto(`/collection-schedule?supplier=${supplierCode}`);
+  const row = page.getByRole("row").filter({ hasText: "ZZ collect 2" });
+  await expect(row).toContainText("collected part; 15 left", { timeout: 30_000 });
+  await row.getByRole("combobox", { name: `Collection trip for ${name}` }).click();
+  await page.getByRole("option", { name: new RegExp(`^RT-${second.tripNo} ·`) }).click();
+  await expect(row.getByRole("combobox", { name: `Collection trip for ${name}` })).toContainText(
+    `RT-${second.tripNo}`,
+  );
+  expect(await tripQty(second.tripNo)).toBe(15);
+});

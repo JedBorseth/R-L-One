@@ -503,7 +503,7 @@ purchasing's (`purchasing.edit`).
 | `getCollectionTrip` | One collection trip with its PO lines in collection order, pallets, suppliers and area. |
 | `createCollectionTrip` | A collection trip on a truck, with the truck's usual driver unless another is given, and PO lines if given. |
 | `updateCollectionTrip` | Change a planned collection trip's day, truck, driver, departure time or notes. |
-| `setTripCollections` | A planned trip's PO lines in order, with pallets set by hand; replaces those it had. |
+| `setTripCollections` | A planned trip's PO lines in order, with the quantity to collect, pallets or pallets by type set by hand; replaces those it had. A line a trip has collected part of goes on another for the rest. |
 | `setCollectionTripStatus` | Planned, out or done; done marks its lines collected. |
 | `deleteCollectionTrip` | Delete a planned collection trip; its lines can go on another. |
 | `planCollections` | Put outstanding PO lines on a planned collection trip from the collection schedule, or take them off. |
@@ -526,7 +526,7 @@ reaches any driver's.
 | `getDriverDay` | A driver's trips for a day with their stops, and their collection trips with what to pick up; the signed-in driver's own unless despatch staff name another. |
 | `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
 | `markStopCalled` | The call-ahead tick, from the driver's phone. |
-| `confirmCollection` | A collection picked up at the supplier, or not after all, from the driver's phone: the PO line is collected; the first puts a planned collection trip on the road and the last makes it done. |
+| `confirmCollection` | A collection picked up at the supplier (all of it, or the quantity given), or not after all, from the driver's phone: the trip records what it collected, and the PO line is collected once nothing is left; the first puts a planned collection trip on the road and the last makes it done. |
 
 ### Quoting: `QuoteRpcs`
 

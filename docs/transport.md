@@ -287,25 +287,38 @@ collection trip that day.
 
 - **A collection trip** has a day, a truck, a driver (the truck's usual one unless changed), a
   departure time and notes. What it carries is PO lines in collection order, each from its
-  PO's supplier address (else the supplier's own). A line is on one collection trip at most,
-  and only a line still to come goes on one.
-- **The load.** A line takes the pallets set by hand on the trip, else its quantity still to
-  come over the bought item's pallet quantity, at least one. The trip shows its pallets
-  against the truck's (red when over), how many suppliers it calls at, and the area (ft²) of
-  board or blanks it fetches. Weight is not counted: PO lines carry none.
+  PO's supplier address (else the supplier's own). Only a line with something left to collect
+  goes on one.
+- **What a trip collects.** Each line on a trip has a quantity: all that is left to collect
+  unless set by hand on the trip's page ("collect 600 of the 1,000"). What is left to collect
+  is the line's quantity less what it has received or what other trips have collected,
+  whichever is more, so goods collected but not yet booked in are not fetched twice. When the
+  trip collects the line (the driver's Collected, or the trip done) it records what it
+  collected: the driver can say they collected only part, else it is the trip's quantity.
+- **A line on several trips.** A line is on at most one trip that has yet to collect it. Once
+  a trip has collected part of it, the rest goes on another trip from the schedule, which
+  shows "collected part; N left" beside the earlier trip. Each trip keeps what it collected,
+  and the trip's page says which other trips the line is on. The line becomes **Collected** on
+  the schedule only once nothing is left to collect.
+- **The load.** A line takes its pallet types' total when it has any (OrderlineBOX's PCKm031p:
+  how many of each pallet type, from Setup > Codes), else the pallets set by hand on the trip,
+  else the trip's quantity over the bought item's pallet quantity, at least one. The trip
+  shows its pallets against the truck's (red when over), how many suppliers it calls at, and
+  the area (ft²) of board or blanks it fetches. Weight is not counted: PO lines carry none.
 - **Planning.** A line goes on a planned trip from its row on the collection schedule
-  (OrderlineBOX's PCKm031s), at the end; the trip's page reorders its lines, sets pallets and
-  takes lines off.
+  (OrderlineBOX's PCKm031s), at the end; the trip's page reorders its lines, sets the
+  quantity to collect, pallets and pallet types, and takes lines off.
 - **Status.** Planned: it can change. Out: the truck has left and the trip is locked; back
-  to planned to change it. Done: the truck is back, and every line on it becomes
-  **Collected**. A trip with nothing to collect can't leave, and only a planned trip can be
+  to planned to change it. Done: the truck is back, and every line on it is collected: each
+  records what it collected, and becomes **Collected** if nothing is left. A trip with nothing to collect can't leave, and only a planned trip can be
   deleted. A done trip keeps its lines: that is each line's trip and trip date on the
   schedule.
 - **Booking in.** The goods come in on goods-in as before: once the trip has left, its page
   links to Receive by supplier for each supplier on it.
 - **Driver mode.** The driver's phone lists their collection trips for the day after their
   delivery trips: each pick-up in order with the supplier's address, navigate and call, what
-  to fetch and its pallets. **Collected** marks the line collected; the first puts a planned
+  to fetch and its pallets. **Collected** marks the line collected (**Collected only part**
+  records how much, leaving the rest for another trip); the first puts a planned
   trip on the road and the last makes it done. "Not collected after all" takes one back (and
   a done trip back on the road). Confirming needs signal, unlike a delivery, which waits on
   the phone.
@@ -332,7 +345,8 @@ date.
 Code: `packages/domain/src/CollectionTrip.ts` (contract),
 `apps/server/src/transport/CollectionTripService.ts`,
 `apps/web/src/routes/_staff/trips/collections/`, `apps/web/src/components/trips/collection-trip.tsx`,
-migration `20270101080000_collection_trips.sql`.
+migrations `20270101080000_collection_trips.sql` and
+`20270101130000_collection_trip_quantities.sql`.
 
 ## Decisions still open
 

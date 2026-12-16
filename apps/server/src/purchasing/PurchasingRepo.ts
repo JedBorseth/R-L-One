@@ -56,6 +56,7 @@ import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { toCollectSql } from "../transport/collectionSql.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
 
@@ -784,6 +785,8 @@ export class PurchasingRepo extends Context.Service<
                    l.collection_status AS "collectionStatus",
                    ctr.trip_no AS "collectionTripNo",
                    ctr.trip_date::text AS "collectionTripDate",
+                   coalesce(ctr.collected, false) AS "collectionTripCollected",
+                   ${sql.literal(toCollectSql(null))}::float8 AS "toCollectQty",
                    pc.zone_code AS "zoneCode", pc.colour AS "postcodeColour"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
@@ -793,8 +796,15 @@ export class PurchasingRepo extends Context.Service<
               ${sql.literal(postCodeEntry("CASE WHEN csa.id IS NULL THEN s.postcode ELSE csa.postcode END"))}
             ) pc ON true
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
-            LEFT JOIN trip_collections tc ON tc.purchase_order_line_id = l.id
-            LEFT JOIN trips ctr ON ctr.trip_no = tc.trip_no
+            -- The line's collection trip: the one still to collect it, else the last that did.
+            LEFT JOIN LATERAL (
+              SELECT ct.trip_no, ct.trip_date, tc.collected_qty IS NOT NULL AS collected
+              FROM trip_collections tc
+              JOIN trips ct ON ct.trip_no = tc.trip_no
+              WHERE tc.purchase_order_line_id = l.id
+              ORDER BY tc.collected_qty IS NULL DESC, ct.trip_date DESC, ct.trip_no DESC
+              LIMIT 1
+            ) ctr ON true
             -- What supplier invoices have billed for the line's receipts.
             CROSS JOIN LATERAL (
               SELECT coalesce(sum(il.quantity), 0) AS qty, coalesce(sum(il.value), 0) AS value
