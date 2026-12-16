@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 153 | 97% |
 | Has a screen | 153 | 97% |
 | Browser-tested | 153 | 97% |
-| Done | 116 | 73% |
+| Done | 117 | 74% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
