@@ -8,7 +8,10 @@ under `apps/web/src/routes/_staff/`.
 - **Shell**: an inset sidebar (`components/app/app-sidebar.tsx`) on a warm off-white plane, with
   the page content on a floating white panel. The top bar (`app-header.tsx`) shows breadcrumbs
   derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
-  `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it.
+  `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it. Every sidebar
+  group folds from its heading, and the browser remembers which (`nav-folds.ts`); a folded
+  group still shows the screen you are on. An entry marked `hiddenOnProduction` (Progress vs
+  OrderlineBOX) shows everywhere but production.
 - **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
   `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
   the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One"). Name a

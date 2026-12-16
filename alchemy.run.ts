@@ -38,6 +38,7 @@ const ASSET_HEADERS = `/assets/*
 export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
   Effect.gen(function* () {
+    const { stage } = yield* Alchemy.Stack;
     return {
       name: yield* resourceName(),
       rootDir: "apps/web",
@@ -46,6 +47,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
       assets: { headers: ASSET_HEADERS },
       env: {
         BACKEND: Backend,
+        STAGE: stage,
         HYPERDRIVE: yield* Hyperdrive,
         BETTER_AUTH_URL: Cloudflare.Workers.URL,
         ...(yield* AuthEnv),
