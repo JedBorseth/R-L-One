@@ -308,7 +308,7 @@ export async function openQuoteTab(
 /** Opens a part of the Quote tab's More row (closed at first); returns it. */
 export async function openMore(
   page: Page,
-  title: "Pallets and freight" | "Dies, plates and tooling" | "Terms and customer's copy" | "Notes",
+  title: "Pallets and freight" | "Tooling" | "Customer's copy" | "Notes",
 ) {
   const button = page.getByRole("button", { name: new RegExp(`^${title}`) });
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();

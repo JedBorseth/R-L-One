@@ -39,7 +39,7 @@ print, and nor does the sheet we order from the board supplier or how many come 
 stay on the quote's **Sheets to order**).
 
 Set on the quote and saved with it. **Send**, **Customer's name for it** and **Ship to** are in
-view on the Quote tab; the rest is under **More** → **Terms and customer's copy**:
+view on the Quote tab; the rest is under **More** → **Customer's copy**:
 
 | Field | Does |
 | --- | --- |

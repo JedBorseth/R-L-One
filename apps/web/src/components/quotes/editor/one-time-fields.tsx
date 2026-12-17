@@ -62,7 +62,7 @@ export function OneTimeFields({
         }
       >
         {list.length > 0 && (
-          <ul aria-label="Dies, plates and tooling" className="space-y-1.5">
+          <ul aria-label="Tooling" className="space-y-1.5">
             {list.map((c, i) => {
               const what = c.label.trim() || `Charge ${i + 1}`;
               return (

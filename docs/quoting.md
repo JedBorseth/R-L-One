@@ -485,7 +485,7 @@ paper, carrying the same information as rl-erp's form:
 
 They are stored on the quote (`Quote.copy`, `QuoteCopy`; `quotes.our_ref`, `your_ref`,
 `join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the Quote
-tab's "Terms and customer's copy" and Job sections and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
+tab's "Customer's copy" and Job sections and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
 sent like the rest of the quote; a requote carries them, and a copy for another customer drops
 the ship-to and attention. When several quotes print together, the note, attention, special
 instructions, signer and ship-to come from the first quote that sets each. Several quotes reach
@@ -862,7 +862,7 @@ Customer price increases do not move it.
 A one-time charge (`CalcResult.oneTime`) is billed once, as its own line, and never in the unit
 price. Where a type needs one it has a field: plates where it prints, the die on die cut and die-cut
 partitions, the tooling list on a custom quote. Any other job can need one too, so every type takes
-a list of more (`BaseInputs.oneTimeCharges`, More › **Dies, plates and tooling**): `QUOTE_ENGINES`
+a list of more (`BaseInputs.oneTimeCharges`, More › **Tooling**): `QUOTE_ENGINES`
 wraps each engine in `withOneTimeCharges` (`quoting/one-time.ts`), which reads the list and adds it
 to the engine's own. Left out when empty, so an older quote reads back as it was saved.
 

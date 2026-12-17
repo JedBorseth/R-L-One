@@ -90,10 +90,10 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     this job's pallet and stack height, and a picture of one layer.
-  - **Dies, plates and tooling** (not on a custom quote, which has its own tooling list): charges
+  - **Tooling** (not on a custom quote, which has its own tooling list): charges
     billed once that the quote has no field for. Add **Cutting die**, **Printing plates** or
     **Tooling**, type its amount, or tick **To be confirmed**.
-  - **Terms and customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
+  - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
     ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
   - **Notes**: for the customer (on the quote), and internal (never shown to the customer).

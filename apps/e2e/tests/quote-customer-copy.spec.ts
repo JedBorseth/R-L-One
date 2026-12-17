@@ -44,7 +44,7 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
   await page.getByRole("combobox", { name: "Ship to" }).click();
   await page.getByRole("option", { name: /ZZ Warehouse/ }).click();
-  const panel = await openMore(page, "Terms and customer's copy");
+  const panel = await openMore(page, "Customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await panel.getByRole("combobox", { name: "Join" }).click();
   await page.getByRole("option", { name: "Stitched", exact: true }).click();

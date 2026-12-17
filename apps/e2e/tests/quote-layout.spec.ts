@@ -186,9 +186,15 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
     await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
     await expect(priceOf(page, "1,000")).toBeVisible();
     const last = page.locator('[data-slot="quote-section"]').last();
-    await expect(last).toContainText("Terms and customer's copy");
+    await expect(last).toContainText("Customer's copy");
     await expect(last).toBeInViewport({ ratio: 1 });
     const bottom = await last.evaluate((el) => el.getBoundingClientRect().bottom);
+    // The More buttons sit on one row: another would push this off the screen.
+    const buttons = last.getByRole("button");
+    const tops = await buttons.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().top),
+    );
+    expect(new Set(tops).size, "the More buttons are on one row").toBe(1);
     expect(bottom).toBeLessThanOrEqual(900);
     await expect(pricePanel(page)).toBeInViewport({ ratio: 1 });
 

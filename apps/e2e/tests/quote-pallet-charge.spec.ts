@@ -219,7 +219,7 @@ test("plates and a die can be quoted to be confirmed, and converting asks for th
   await page.getByRole("checkbox", { name: "Plates to be confirmed" }).check();
   await expect(page.getByRole("textbox", { name: "Plates (one-time)" })).toBeDisabled();
   // A slotted box has no die field of its own.
-  const tooling = await openMore(page, "Dies, plates and tooling");
+  const tooling = await openMore(page, "Tooling");
   await tooling.getByRole("button", { name: "Cutting die", exact: true }).click();
   await tooling.getByRole("textbox", { name: "Cutting die amount" }).fill("250");
   await expect(pricePanel(page)).toContainText("Printing plates to be confirmed");

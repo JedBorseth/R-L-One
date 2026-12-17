@@ -486,7 +486,7 @@ export function QuoteEditor({
       : [
           {
             key: "tooling",
-            title: "Dies, plates and tooling",
+            title: "Tooling",
             says: extraCharges > 0 ? String(extraCharges) : undefined,
             filled: extraCharges > 0,
             content: (
@@ -501,7 +501,7 @@ export function QuoteEditor({
         ]),
     {
       key: "copy",
-      title: "Terms and customer's copy",
+      title: "Customer's copy",
       says: `${draft.header.validDays} days`,
       filled: copyFilled,
       content: (
