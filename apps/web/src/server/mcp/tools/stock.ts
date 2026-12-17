@@ -1,0 +1,91 @@
+import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
+
+/** Stock: parts and their figures, pallets, movements, minimums and stock sheets to re-order. */
+export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
+  readTool("pageParts", {
+    title: "Find stock parts",
+    description:
+      "Stock parts with how much there is, by part number: physical (on hand), allocated (held " +
+      "for jobs), free (physical less allocated), onOrder from suppliers, minimum and re-order " +
+      "level. kind is finished (customers' boxes; the part number is the item number), board " +
+      "(sheets), roll (chipboard, in pounds) or other. search takes part of the part number or " +
+      "description; stockBoardOnly keeps stock sheet sizes, inStockOnly parts with stock, " +
+      "customerCode one customer's boxes. Board sizes are in sixteenths of an inch (deckle is " +
+      "width, chop is length). The id is the partId other stock tools take. next is the cursor " +
+      "to pass as after for more; null means that was all.",
+    defaults: { limit: PAGE },
+  }),
+  readTool("listPallets", {
+    title: "List pallets",
+    description:
+      "Pallets with stock on them, newest first: part, quantity, location, and the job each is " +
+      "held for (worksOrderNo; null is free stock). Filter by partId, worksOrderNo, " +
+      "locationCode, stockClass (finished or material), or freeOnly. boardToIssue keeps board " +
+      "that has arrived for a job with no board issued yet: board in and waiting to go to the " +
+      "machine. includeClosed adds emptied pallets.",
+    defaults: { limit: PAGE },
+  }),
+  readTool("locationStock", {
+    title: "Find where stock is",
+    description:
+      "Stock added up per part and location: pallets, physical, allocated to jobs and free. Use " +
+      "it for where a part is (search takes part of its number or description) or what is in one " +
+      "place (locationCode). Also filters by partId, customerCode and stockClass (finished or " +
+      "material). For each pallet on its own, use listPallets.",
+    defaults: { limit: PAGE },
+  }),
+  readTool("listStockMovements", {
+    title: "List stock movements",
+    description:
+      "The stock audit, newest first: every change to a part's stock, with the quantity in " +
+      "(positive) or out (negative), the reason and reference, and the part's stock after it. " +
+      "Use it for why a stock figure changed. Filter by partId (from pageParts), palletId, from " +
+      "and to (days, both included), or type: goods_receipt, production_receipt, despatch_issue, " +
+      "material_issue, material_return, adjustment, transfer_out, transfer_in, stocktake, " +
+      "customer_return and others.",
+    defaults: { limit: PAGE },
+  }),
+  readTool("minimumStockList", {
+    title: "List parts below minimum stock",
+    description:
+      "Parts with a minimum or re-order level that are due a re-order, by part number, with " +
+      "physical, free, on order, what open orders or jobs need (required) and the shortfall. " +
+      "mode picks the figure checked: available (free plus on order, unless you say), " +
+      "physical, or availableLessOrders (less what is required too); all lists every part with a " +
+      "level, due or not. Filter by kind, customerCode, styleNo, or partFrom and partTo. For " +
+      "board sheets use listStockBoard: here board on order for a job counts as on order.",
+  }),
+  readTool("listStockBoard", {
+    title: "List stock sheets to re-order",
+    description:
+      "Board sheet sizes kept in stock for any job that are due a re-order: on hand, " +
+      "allocated, on order for stock, available against the minimum and re-order level, level " +
+      "(below_min or reorder), the sheets to order to get back up (reorderSheets), and each " +
+      "supplier's price for them with the one proposed (suppliers is empty for someone who may " +
+      "not see costs). Sizes are in sixteenths of an inch. " +
+      "Pass toReorderOnly: false for every size, which may be too large to return: for one size " +
+      "or grade, use pageParts. It orders nothing: POs are raised on the Board stock screen.",
+    defaults: { toReorderOnly: true },
+  }),
+  readTool("customerStockStatus", {
+    title: "Customer stock against orders",
+    description:
+      "One customer's finished stock against their open orders, per part: physical, allocated, " +
+      "free, still to make on open jobs (inProduction), outstanding on orders (ordered), balance " +
+      "(physical less ordered; negative is short) and each order line with its due date. Use it " +
+      "for whether we can ship what a customer wants from stock. Always pass customerCode: " +
+      "every customer at once is too large. orderedOnly leaves out parts with no open order.",
+  }),
+  writeTool("updatePart", {
+    name: "setPartMinimums",
+    title: "Set a part's minimum stock",
+    description:
+      "Sets a stock part's minimum stock and re-order level: send id (from pageParts), minStock " +
+      "and reorderLevel, in the part's own unit; one left out stays as it is, and 0 turns it off. " +
+      "It does not change how much is in stock, and orders nothing." +
+      CONFIRM,
+    only: ["id", "minStock", "reorderLevel"],
+    destructive: true,
+    idempotent: true,
+  }),
+];

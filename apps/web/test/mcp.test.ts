@@ -1,147 +1,32 @@
-import * as NodePath from "node:path";
-import { PgClient } from "@effect/sql-pg";
-import {
-  isWrite,
-  RlOneRpcs,
-  type Role,
-  RPC_PERMISSIONS,
-  type RpcName,
-  staffUserWithRoles,
-} from "@rl-one/domain";
-import { RpcHandlers } from "@rl-one/server";
-import * as Config from "effect/Config";
-import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as HttpEffect from "effect/http/HttpEffect";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
-import { RpcSerialization, RpcServer } from "effect/rpc";
-import * as Scope from "effect/Scope";
-import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { devDatabaseUrl } from "../../../infra/dev-database.ts";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { isWrite, type Role, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
+import { describe, expect, it } from "vitest";
+import { WRITE_SCOPE } from "../src/server/auth-options.ts";
 import { staffUserFromAccessToken } from "../src/server/bearer.ts";
-import { type BackendFetch, callBackend } from "../src/server/mcp/backend.ts";
+import { makeMcpHandler, READ_ONLY_CONNECTION } from "../src/server/mcp/server.ts";
 import {
-  type McpAuthentication,
-  makeMcpHandler,
-  READ_ONLY_CONNECTION,
-} from "../src/server/mcp/server.ts";
-import { MCP_TOOLS, readTool, WRITE_SCOPE, writeTool } from "../src/server/mcp/tools.ts";
+  CONFIRM,
+  inputSchema,
+  readTool,
+  rpcFor,
+  toolPayload,
+  writeTool,
+} from "../src/server/mcp/tool.ts";
+import { MCP_TOOLS } from "../src/server/mcp/tools.ts";
+import {
+  backend,
+  callRpc,
+  callTool,
+  handlerAs,
+  pool,
+  post,
+  refused,
+  rpc,
+  staff,
+  zz,
+} from "./support/mcp.ts";
 import { issueMcpAccessToken, makeTestAuth, TEST_RESOURCE } from "./support/oauth.ts";
-
-// Runs against DATABASE_URL (CI), or locally this checkout's migrated database, like the
-// server tests. The backend is the real one, in process: every handler and the real
-// `Authentication` middleware, so permissions are enforced as on the deployed worker.
-const connectionString =
-  process.env.DATABASE_URL ?? devDatabaseUrl(NodePath.resolve(import.meta.dirname, "../../.."));
-const pool = new pg.Pool({ connectionString });
-
-const scope = Effect.runSync(Scope.make());
-let backend: BackendFetch;
-
-beforeAll(async () => {
-  // The made-up member of staff `staff()` gives, as a user, since changes record who made them.
-  await pool.query(
-    `INSERT INTO auth_user (id, name, email, email_verified)
-     VALUES ('zz-mcp-user', 'ZZ MCP', 'zz-mcp@rlpackaging.ca', true) ON CONFLICT DO NOTHING`,
-  );
-  backend = await Effect.runPromise(
-    Effect.gen(function* () {
-      const services = yield* Layer.buildWithScope(
-        Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson).pipe(
-          Layer.provide(
-            PgClient.layerConfig({ url: Config.succeed(Redacted.make(connectionString)) }),
-          ),
-        ),
-        scope,
-      );
-      const http = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
-        Effect.provideContext(services),
-        Scope.provide(scope),
-      );
-      return HttpEffect.toWebHandler(http);
-    }),
-  );
-});
-
-afterAll(async () => {
-  await Effect.runPromise(Scope.close(scope, Exit.void));
-  await pool.end();
-});
-
-const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const zz = () => {
-  let code = "ZZM";
-  while (code.length < 10) code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return code;
-};
-
-/**
- * A made-up member of staff holding `roles`, as the bearer-token check would give them, on a
- * connection granted `scopes` (by default, allowed to make changes).
- */
-const staff = (
-  roles: ReadonlyArray<Role>,
-  scopes: ReadonlyArray<string> = ["offline_access", WRITE_SCOPE],
-): McpAuthentication => {
-  const user = staffUserWithRoles(
-    { id: "zz-mcp-user", email: "zz-mcp@rlpackaging.ca", name: "ZZ MCP" },
-    roles,
-  );
-  return {
-    ok: true,
-    user: { ...user, roles: [...user.roles], permissions: [...user.permissions] },
-    scopes,
-  };
-};
-
-const refused = (): McpAuthentication => ({
-  ok: false,
-  response: new Response(null, {
-    status: 401,
-    headers: {
-      "www-authenticate":
-        'Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource"',
-    },
-  }),
-});
-
-const handlerAs = (auth: () => McpAuthentication) =>
-  makeMcpHandler({ authenticate: async () => auth(), backend: (r) => backend(r), version: "test" });
-
-let nextId = 1;
-const post = (handler: (r: Request) => Promise<Response>, body: unknown, headers = {}) =>
-  handler(
-    new Request("http://localhost/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        ...headers,
-      },
-      body: JSON.stringify(body),
-    }),
-  );
-
-const rpc = async (
-  handler: (r: Request) => Promise<Response>,
-  method: string,
-  params: object = {},
-) => {
-  const response = await post(handler, { jsonrpc: "2.0", id: nextId++, method, params });
-  expect(response.status).toBe(200);
-  return (await response.json()) as {
-    result?: Record<string, unknown>;
-    error?: { code: number; message: string };
-  };
-};
-
-const callTool = async (handler: (r: Request) => Promise<Response>, name: string, args: object) => {
-  const { result } = await rpc(handler, "tools/call", { name, arguments: args });
-  const content = result?.content as Array<{ type: string; text: string }>;
-  return { isError: result?.isError === true, text: content[0]!.text };
-};
 
 describe("the MCP endpoint", () => {
   it("refuses a request without a valid token with the OAuth challenge", async () => {
@@ -267,6 +152,10 @@ describe("the MCP endpoint", () => {
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain("CustomerNotFound");
 
+    // Why the backend refused it, not only what kind of refusal.
+    const bad = await callTool(handler, "weekCrew", { weekOf: "2026-01-06" });
+    expect(bad).toEqual({ isError: true, text: expect.stringMatching(/^ValidationFailed: \S+/) });
+
     const unknown = await rpc(handler, "tools/call", { name: "createSpec", arguments: {} });
     expect(unknown.error?.code).toBe(-32602);
   });
@@ -370,26 +259,13 @@ describe("the MCP write tools", () => {
       "INSERT INTO materials (grade, description) VALUES ($1, 'ZZ MCP board') RETURNING id",
       [`ZZG${zz().slice(3, 9)}`],
     );
-    const admin = staff(["admin"]);
-    if (!admin.ok) throw new Error("unreachable");
-    const { id, email, name, roles, permissions } = admin.user;
-    const set = await Effect.runPromise(
-      callBackend(
-        backend,
-        JSON.stringify({ id, email, name, roles, permissions }),
-        "upsertSupplierMaterial",
-        {
-          materialId: rows[0]!.id,
-          supplierCode,
-          bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
-        },
-      ),
-    );
-    expect(Exit.isSuccess(set), String(Exit.isFailure(set) && JSON.stringify(set.cause))).toBe(
-      true,
-    );
+    await callRpc(["admin"], "upsertSupplierMaterial", {
+      materialId: rows[0]!.id,
+      supplierCode,
+      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+    });
 
-    const handler = handlerAs(() => admin);
+    const handler = handlerAs(() => staff(["admin"]));
     const change = { supplierCode, method: "pct", value: 10, rounding: "nearest" };
     const preview = await callTool(handler, "previewSupplierPriceChange", change);
     expect(json(preview.text)).toMatchObject({
@@ -441,7 +317,7 @@ describe("the MCP endpoint with a real access token", () => {
           admins: [],
           production: false,
         }),
-      backend: (r) => backend(r),
+      backend,
       version: "test",
     });
   };
@@ -535,6 +411,47 @@ describe("the MCP tools", () => {
   it("are marked as writes exactly when their RPC writes", () => {
     for (const tool of MCP_TOOLS) expect(isWrite(tool.rpc), tool.name).toBe(tool.writes);
     expect(new Set(MCP_TOOLS.map((t) => t.name)).size).toBe(MCP_TOOLS.length);
+  });
+
+  it("fill in today and the caller, and need no argument they fill in", () => {
+    const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
+    const brief = MCP_TOOLS.find((t) => t.name === "operationsBrief")!;
+    expect(toolPayload(brief, {}, caller)).toMatchObject({ asOf: "2026-12-17" });
+    expect(toolPayload(brief, { asOf: "2026-12-01" }, caller)).toMatchObject({
+      asOf: "2026-12-01",
+    });
+    expect(inputSchema(brief)).not.toHaveProperty("required");
+    expect(inputSchema(brief).properties).toHaveProperty("asOf");
+
+    // A fixed argument wins over whatever is sent, and isn't in the schema.
+    const mine = MCP_TOOLS.find((t) => t.name === "listMyCrmTasks")!;
+    expect(toolPayload(mine, { assignedTo: "zz-other@rlpackaging.ca" }, caller)).toMatchObject({
+      assignedTo: "zz@rlpackaging.ca",
+    });
+    expect(inputSchema(mine).properties).not.toHaveProperty("assignedTo");
+  });
+
+  it("name only fields their RPC takes, and say so when they change something", () => {
+    const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
+    for (const tool of MCP_TOOLS) {
+      const payload = (rpcFor(tool.rpc)!.payloadSchema as { fields?: object }).fields ?? {};
+      const named = [
+        ...Object.keys(toolPayload(tool, {}, caller)),
+        ...Object.keys(tool.fields),
+        ...(tool.only ?? []),
+      ];
+      for (const field of named) expect(Object.keys(payload), tool.name).toContain(field);
+      // A preview changes nothing although its RPC needs an edit permission.
+      if (tool.writes && !tool.name.startsWith("preview")) {
+        expect(tool.description.endsWith(CONFIRM), tool.name).toBe(true);
+      }
+    }
+  });
+
+  it("are all listed in docs/mcp.md", () => {
+    const docs = readFileSync(resolve(import.meta.dirname, "../../../docs/mcp.md"), "utf8");
+    const missing = MCP_TOOLS.filter((t) => !docs.includes(`\`${t.name}\``)).map((t) => t.name);
+    expect(missing).toEqual([]);
   });
 
   it("can't make a read-only tool from an RPC that writes, or a write tool from a read", () => {

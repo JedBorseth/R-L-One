@@ -1,12 +1,14 @@
-import type { StaffUser } from "@rl-one/domain";
+import { businessDate, type StaffUser } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { WRITE_SCOPE } from "../auth-options.ts";
 import { type BackendFetch, callBackend } from "./backend.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
-import { inputSchema, MCP_TOOLS, type McpTool, rpcFor, WRITE_SCOPE } from "./tools.ts";
+import { inputSchema, type McpTool, rpcFor, type ToolCaller, takes, toolPayload } from "./tool.ts";
+import { MCP_TOOLS } from "./tools.ts";
 
 /**
  * The MCP protocol revisions served, newest first. All are the session-era revisions:
@@ -110,8 +112,12 @@ const describeFailure = (error: unknown): string => {
       return `Forbidden: the signed-in person's RL One roles don't allow this (it needs the "${permission}" permission). An RL One admin can change their roles.`;
     }
     if (_tag === "Unauthorized") return "Unauthorized: sign in to RL One again.";
-    const detail = Object.keys(fields).length > 0 ? ` ${JSON.stringify(fields)}` : "";
-    return `${String(_tag)}${detail}`;
+    // An error's `message` (why it was refused) isn't enumerable, so the spread leaves it out.
+    const { message } = error as { readonly message?: unknown };
+    const reason = typeof message === "string" && message !== "" ? `: ${message}` : "";
+    const { message: _message, ...rest } = fields as { readonly message?: unknown };
+    const detail = Object.keys(rest).length > 0 ? ` ${JSON.stringify(rest)}` : "";
+    return `${String(_tag)}${reason}${detail}`;
   }
   return "RL One could not answer this call.";
 };
@@ -122,13 +128,20 @@ export const READ_ONLY_CONNECTION =
   "To let Claude make changes, disconnect RL One in Claude (Settings → Connectors), connect " +
   "it again and leave “Let it make changes as you” ticked on RL One's page.";
 
+/** The member of staff a request is from, as the tools and the backend need them. */
+interface Caller {
+  readonly userHeader: string;
+  readonly scopes: ReadonlyArray<string>;
+  readonly caller: ToolCaller;
+}
+
 /**
  * Runs the tool: checks its arguments against the RPC's payload (and its typed fields), adds
- * its fixed arguments, calls the backend as the person.
+ * its defaults and fixed arguments, calls the backend as the person.
  */
 const callTool = (
   options: McpServerOptions,
-  auth: { readonly userHeader: string; readonly scopes: ReadonlyArray<string> },
+  auth: Caller,
   tool: McpTool,
   args: Readonly<Record<string, unknown>>,
 ) =>
@@ -145,13 +158,12 @@ const callTool = (
           Schema.decodeUnknownOption(schema as Schema.Codec<unknown, unknown>)(args[key]),
         ),
     );
-    const payload = typedFieldsOk
-      ? yield* Schema.decodeUnknownEffect(payloadSchema)({
-          ...tool.defaults,
-          ...args,
-          ...tool.fixed,
-        }).pipe(Effect.option)
-      : Option.none();
+    const payload =
+      typedFieldsOk && Object.keys(args).every((key) => takes(tool, key))
+        ? yield* Schema.decodeUnknownEffect(payloadSchema)(
+            toolPayload(tool, args, auth.caller),
+          ).pipe(Effect.option)
+        : Option.none();
     if (Option.isNone(payload)) {
       // A tool error rather than a protocol one, so the model can fix its arguments.
       return text(
@@ -166,7 +178,8 @@ const callTool = (
       return text(describeFailure(Option.getOrUndefined(error)), true);
     }
     const encoded = yield* Schema.encodeUnknownEffect(successSchema)(exit.value).pipe(Effect.orDie);
-    const body = JSON.stringify(encoded);
+    // A change that returns nothing still has to say it was made.
+    const body = encoded === undefined ? JSON.stringify({ ok: true }) : JSON.stringify(encoded);
     return body.length > MAX_RESULT_CHARS
       ? text(
           `The result is too large to return (${body.length} characters). Narrow the search, or pass a smaller limit.`,
@@ -180,7 +193,7 @@ const callTool = (
 
 const handleMessage = (
   options: McpServerOptions,
-  auth: { readonly userHeader: string; readonly scopes: ReadonlyArray<string> },
+  auth: Caller,
   message: JsonRpcMessage,
 ): Effect.Effect<Reply | undefined> =>
   Effect.gen(function* () {
@@ -262,9 +275,10 @@ export const makeMcpHandler =
     const auth = await options.authenticate(request);
     if (!auth.ok) return auth.response;
     const { id, email, name, roles, permissions } = auth.user;
-    const caller = {
+    const caller: Caller = {
       userHeader: JSON.stringify({ id, email, name, roles, permissions }),
       scopes: auth.scopes,
+      caller: { email, today: businessDate() },
     };
 
     const body = decodeBody(await request.json().catch(() => undefined));

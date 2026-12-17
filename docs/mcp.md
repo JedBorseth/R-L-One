@@ -1,10 +1,10 @@
 # Claude connector (MCP)
 
 Staff can connect RL One to Claude as a custom connector. Claude can then look things up in RL
-One for them (a customer, a style, a board grade, a similar spec, a die) and, if they allowed
-it when connecting, make changes: so far setup (tax codes and other codes, dies and plates,
-supplier board prices). It acts **as the person who connected it**, with exactly their roles
-and permissions, and asks them before each change.
+One for them, from what needs attention today to one customer, order, job, purchase order or
+delivery, and, if they allowed it when connecting, make changes: follow-ups, order lines, the
+production plan, purchase order dates, delivery trips and some setup. It acts **as the person who
+connected it**, with exactly their roles and permissions, and asks them before each change.
 
 The connector is the website's `/mcp` endpoint, speaking the
 [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP:
@@ -126,44 +126,149 @@ sessions in memory, which Worker isolates don't share. Revisit when Claude speak
   `readOnlyHint: true`; write tools `readOnlyHint: false` with `destructiveHint` and
   `idempotentHint` set honestly, so Claude asks before calling them.
 - **Changes go through the same RPCs as the screens.** The backend checks the person's
-  permission (`production.edit` for dies, `setup.edit` for codes and supplier prices) and
+  permission (`sales.edit` for a CRM task, `production.edit` for the plan) and
   runs the call in its write transaction, so History records the change under their name.
   It doesn't yet record that it came through Claude.
 - **Confirm first.** Every write tool's description, and the server instructions, tell Claude
   to say what it will change and get the person's go-ahead; bulk changes have a preview tool
-  (`previewSupplierPriceChange`). There are no delete tools: codes and tools are retired.
+  (`previewSupplierPriceChange`, `previewOrderLineAmendment`, `planWhatIf`). There are no delete
+  tools: codes and tools are retired. A tool offers only the fields it is for (`only`): moving a
+  PO line's date can't change its price.
 - **The backend is unchanged** and still has no public URL.
 - **Browsers.** A request with an `Origin` other than the site's own is refused.
 
 ## Tools
 
+Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
+
+### Reads
+
 | Tool | RPC permission | What it gives |
 | --- | --- | --- |
-| `listCustomers` | `sales.view` | customers by code, name or postcode (50 unless `limit`) |
-| `getCustomer` | `sales.view` | one customer by code |
-| `listStyles` / `getStyle` | signed in | box styles; one style with components and route |
-| `listFlutes` | signed in | flutes |
-| `listMaterials` | signed in | board grades |
-| `listSupplierMaterials` | `setup.view` | suppliers' prices for each grade |
-| `listSpecs` | `estimating.view` | specs by number, reference or description (50 unless `limit`) |
-| `searchSpecsBySize` | `estimating.view` | specs near a size, in sixteenths of an inch |
-| `getSpec` | `estimating.view` | one spec |
+| **Overview** (`overview.ts`) | | |
+| `operationsBrief` | signed in; each section its own `view` | what needs attention today ([below](#the-operations-brief)) |
+| `workQueues` | signed in | how many things wait at each hand-off, for this person |
+| `dashboardSummary` / `orderBookSummary` | `orders.view` | the dashboard's figures; order intake by month and the open book |
+| `morningNumbers` | `production.view` | on-time shipping, downtime, quotes won, efficiency, revenue per labour hour |
+| `globalSearch` | signed in | any record by number, code or name |
+| `listStaffDirectory` | signed in | colleagues' names and work emails |
+| **Customers and CRM** (`customers.ts`) | | |
+| `listCustomers` / `getCustomer` | `sales.view` | customers by code, name or postcode; one customer |
+| `listContacts` / `listDeliveryAddresses` | `sales.view` | a customer's people; its delivery addresses |
+| `listCustomerActivities` | `sales.view` | a customer's contact log, latest first |
+| `listMyCrmTasks` / `listCrmTasks` | `sales.view` | the signed-in person's CRM tasks (`assignedTo` fixed to them); anyone's |
+| `listCustomerRequests` | `sales.view` | quote and repeat-order requests from status links |
+| `listCreditOverrides` | `sales.view` | overrides for accounts on stop |
+| **Estimating** (`estimating.ts`) | | |
+| `listStyles` / `getStyle`, `listFlutes`, `listMaterials` | signed in | box styles, flutes, board grades |
+| `listSpecs` / `searchSpecsBySize` / `getSpec` | `estimating.view` | specs by number or text; near a size; one spec |
+| `listSpecSamples` | `estimating.view` | sample requests and the customer's answers |
+| `listQuotes` / `getQuote` / `summarizeQuotes` | `estimating.view` | quotes by status, customer or date; one in full; pipeline, won, and lost by reason |
+| `listCustomerPrices` / `listCustomerPriceHistory` | `prices.view` | a customer's price lists; price changes |
+| `listStockSheets` | `estimating.view` | free stock sheets of one board |
+| **Orders and invoices** (`orders.ts`) | | |
+| `searchSalesOrders` / `getSalesOrder` | `orders.view` | orders, including those still to acknowledge; one order |
+| `listOverdueOrderLines` / `listOrderLines` | `orders.view` | late lines; lines by next delivery, customer, item or order date |
+| `outstandingOrdersReport` | `orders.view` | outstanding lines with free stock and job status |
+| `listCallOffs` | `orders.view` | an order's call-off schedules |
+| `listOrderNotes` | `despatch.view` | staff notes on an order |
+| `listInvoices` / `getInvoice` / `invoiceSummary` | `invoicing.view` | invoices and credit notes, including those to issue or post; one; by month |
+| **Production** (`production.ts`) | | |
+| `listWorksOrders` / `getWorksOrder` | `production.view` | jobs: overdue, job sheets to print, by customer, machine or date; one job |
+| `productionPlan` | `production.view` | jobs due by a date with their board; `board: "short"` for shortages |
+| `machineSchedule` / `machineJobs` | `production.view` | planned steps, and hours against capacity by day; one machine's run order |
+| `planArrears`, `unplannedOperations`, `planSuggestions`, `listJobsWithoutRoute` | `production.view` | steps behind, steps with no day, suggested days, jobs with no steps |
+| `planWhatIf` | `production.view` | the plan after some moves, saving nothing |
+| `stockOnOrder` | `production.view` | stock still to come, and jobs planned before it arrives |
+| `listMachines` | signed in | machines: codes, speeds, crew, sheet limits |
+| `weekCrew`, `runningTimers` | `production.view` | who is on which machine; what is running now |
+| `listOutwork` | `production.view` | work with suppliers, and what is still to order |
+| `productionReport`, `productionDowntime`, `productionWaste`, `productionOee` | `production.view` | what was made; down hours; scrap; OEE |
 | `listTooling` / `getTooling` | `production.view` | dies and plates |
-| `listReferenceCodes` | signed in | one code table (tax codes, reps, units, reasons, …) |
-| `listSuppliers` | `purchasing.view` | suppliers by code, name or postcode (50 unless `limit`) |
-| `previewSupplierPriceChange` | `costs.view` | what a supplier price change would set |
-| `listSupplierPriceChanges` / `listSupplierPriceHistory` | `costs.view` | changes applied; old and new bands |
+| **Purchasing** (`purchasing.ts`) | | |
+| `listSuppliers` / `listSupplierContacts` | `purchasing.view` | suppliers; a supplier's people |
+| `listSupplierMaterials` | `setup.view` | suppliers' prices for each grade |
+| `previewSupplierPriceChange`, `listSupplierPriceChanges`, `listSupplierPriceHistory` | `costs.view` | what a price change would set; changes applied; old and new bands |
+| `pagePurchaseOrders` / `getPurchaseOrder` | `purchasing.view` | POs by number, supplier or status; one PO |
+| `pagePurchaseOrderLines` | `purchasing.view` | PO lines overdue, due soon, not acknowledged, or for a job |
+| `listJobsWithoutBoard` | `purchasing.view` | jobs whose item names no board |
+| `listJobBoardProposals` | `costs.view` | Board to order: jobs short of board and the proposed order |
+| `listBoardDecisions`, `listBoughtInLinesToOrder`, `listPurchaseFollowUps` | `purchasing.view` | board decisions; bought-in lines to buy; goods to take up with suppliers |
+| `listGoodsReceipts`, `listSupplierReturns`, `listSupplierRequests` | `purchasing.view` | deliveries booked in; goods sent back; supplier quote requests |
+| `listPurchaseInvoices`, `listUnallocatedReceipts` | `purchasing.view` and `costs.view` | supplier invoices; goods received and not invoiced |
+| **Stock** (`stock.ts`) | | |
+| `pageParts`, `listPallets`, `locationStock`, `listStockMovements` | `stock.view` | parts with on hand, held and free; pallets; where stock is; the stock audit |
+| `minimumStockList`, `listStockBoard` | `stock.view` | parts and stock sheets due a re-order |
+| `customerStockStatus` | `stock.view` | one customer's stock against their orders |
+| **Despatch** (`despatch.ts`) | | |
+| `deliverySchedule` | `despatch.view` | deliveries due (seven days by default), with stock, job and trip |
+| `listDespatchableLines` | `despatch.view` | order lines with stock to ship |
+| `getTripBoard`, `listTrips` / `getTrip`, `listCollectionTrips` | `despatch.view` | a day's trips; trips across days; trips to fetch goods |
+| `listDespatches` / `getDespatch`, `listDespatchHistory` | `despatch.view` | despatch notes, including those with no proof of delivery; what shipped early, on time or late |
+| `listCustomerReturns` | `despatch.view` | goods sent back, and whether credited |
+| `listTrucks`, `listDrivers` | signed in | trucks; drivers |
+| **Setup** (`setup.ts`) | | |
+| `listReferenceCodes` | signed in | one code table (tax codes, reps, units, reasons, task types, …) |
 
-Tools that change records (they need `rlone:write`):
+### Changes
+
+They need `rlone:write`.
 
 | Tool | RPC (permission) | What it changes |
 | --- | --- | --- |
+| `createCrmTask` / `updateCrmTask` | `sales.edit` | adds or changes a follow-up |
+| `completeCrmTask` | `sales.edit` (`specStatus` also `estimating.edit`) | completes a task; can add the next, or set its item live or dead |
+| `logCustomerActivity` | `sales.edit` | adds to the contact log; can add a follow-up |
+| `createContact` / `updateContact` | `sales.edit` | adds or changes a contact |
+| `replySpecSample` | `estimating.edit` | records a sample as approved or rejected, once |
+| `markQuoteLost` | `setQuoteStatus` (`estimating.edit`), `status` fixed | marks a quote lost, with its reason |
+| `previewOrderLineAmendment` | `orders.edit` | nothing: what `amendOrderLine` would do |
+| `amendOrderLine` | `orders.edit` (re-pricing also `prices.edit`, PO lines `purchasing.edit`) | a line's quantity, due date or price, and its job |
+| `updateSalesOrder` | `orders.edit` | an order's PO, delivery address or instructions |
+| `setCallOffs` | `orders.edit` | replaces a line's whole call-off schedule |
+| `addOrderNote` | `despatch.edit` | adds a staff note |
+| `planOperation` / `moveOperation` / `unplanOperation` | `production.edit` | puts a step on a day; moves it to a machine, day or place; takes it off the plan |
+| `replanWorksOrder`, `rescheduleArrears`, `acceptPlanSuggestions` | `production.edit` | re-plans a job from a day; moves late steps to one day; plans steps on their suggested days |
+| `updateWorksOrder` | `production.edit` | a job's quantity, due date and notes |
+| `createTooling` / `updateTooling` / `retireTooling` | `production.edit` | adds, changes or retires a die or plate |
+| `setPurchaseOrderLineDueDate` | `updatePurchaseOrderLine` (`purchasing.edit`), `only` the date | a PO line's due date; refused while the PO is locked (printed or sent) |
+| `setPurchaseOrderLineAcknowledged` | `purchasing.edit` | records or clears the supplier's acknowledgement |
+| `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |
+| `setPartMinimums` | `updatePart` (`stock.edit`), `only` the levels | a part's minimum and re-order level |
+| `rescheduleDeliveries` | `despatch.edit` | due dates of order lines (their live jobs follow) or call-off instalments |
+| `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
+| `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
+| `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |
 | `saveTaxCode` | `upsertReferenceCode` (`setup.edit`), kind `tax_code` | adds or changes a tax code and its rate and components |
 | `setReferenceCodeActive` | `setup.edit` | retires or restores a code in any code table |
-| `createTooling` | `production.edit` | adds a die or plate |
-| `updateTooling` | `production.edit` | changes a die or plate |
-| `retireTooling` | `production.edit` | retires a die or plate |
 | `applySupplierPriceChange` | `setup.edit` | raises or lowers a supplier's board prices (not idempotent) |
+
+`previewOrderLineAmendment` changes nothing, but its RPC needs an edit permission, so it counts as
+a write: it needs `rlone:write` too.
+
+**Left out on purpose**, to be done on screen: deletes; users and roles; entering or cancelling
+orders; raising, sending or cancelling POs; receiving goods; stock adjustments; production
+bookings, and completing or cancelling jobs; creating or cancelling despatch notes; issuing,
+posting, voiding, crediting or amending invoices; closing periods; credit overrides; and anything
+that sends to a customer.
+
+### The operations brief
+
+`operationsBrief` (`packages/domain/src/Brief.ts`, `apps/server/src/brief/`) answers "what needs
+attention today" in one call, with the screens' own SQL so the two agree:
+
+| Section | What is in it |
+| --- | --- |
+| `tasks` | the person's own CRM tasks: overdue, due today, completed in the last 7 days |
+| `overdueJobs` | open and in-progress jobs due before today |
+| `planFlags` | jobs with work planned after their due date; machines in the next 14 days with more hours planned than they have, or work on a closed day |
+| `boardShortages` | jobs planned from today to the next working day whose board isn't here |
+| `deliveriesAtRisk` | deliveries due in the next 7 days short of stock, or on no trip when they go on our truck |
+| `overduePurchaseOrders` | PO lines due before today not fully received, board and others |
+| `outstandingJobSheets` | job sheets not printed, planned or due by the next working day |
+
+A section is null for staff without its `view` permission. Each list has a full `count` and its
+most urgent rows: 15 from the tool unless `limit` asks for more (up to 50).
 
 The server's `instructions` (`apps/web/src/server/mcp/instructions.ts`) tell Claude how RL One
 writes things: account codes rather than names, sizes in sixteenths of an inch, spec numbers
@@ -171,26 +276,29 @@ and versions.
 
 ## Adding a tool
 
-1. Pick the RPC. Add an entry to `MCP_TOOLS` in `apps/web/src/server/mcp/tools.ts`:
+1. Pick the RPC. Add an entry to its area's file in `apps/web/src/server/mcp/tools/`:
    `readTool("<rpcName>", { title, description, defaults? })` for a read,
-   `writeTool("<rpcName>", { title, description, destructive, idempotent })` for a change.
-   The tool's name is the RPC's and its input schema is the RPC's payload `Schema` (field
-   doc comments don't reach Claude, so the description explains the fields: units, what an
-   omitted field does, what to look up first). Give list tools a `limit` default; results over
-   100,000 characters are refused.
+   `writeTool("<rpcName>", { title, description, destructive, idempotent })` for a change
+   (`tool.ts`). The tool's name is the RPC's and its input schema is the RPC's payload `Schema`
+   (field doc comments don't reach Claude, so the description explains the fields: units, what
+   an omitted field does, what to look up first). Give list tools a `limit` default; results
+   over 100,000 characters are refused. `defaults` and `fixed` can use who is calling and the
+   plant's date: `({ today }) => ({ asOf: today })`. A required field with a default is optional.
 2. A general RPC can back a narrower tool: `name` gives the tool its own name, `fixed` sets
    payload fields the tool always sends (hidden from its input), and `fields` types a loose
    field (`saveTaxCode` fixes `kind: "tax_code"` and checks `attributes` against
-   `TaxCodeAttributes`).
+   `TaxCodeAttributes`). `only` lists the fields to offer when the RPC takes others the tool
+   shouldn't touch (`setPartMinimums`); a call that sends another is refused.
 3. For a write: end the description with the `CONFIRM` sentence, mark it `destructive` if it
    overwrites or takes away and `idempotent` only if repeating it changes nothing more. If a
    preview RPC exists, offer it too and say to preview first. Leave hard deletes out.
-4. Add the tool to the tables above and extend `apps/web/test/mcp.test.ts` with a round trip
-   for a write.
+4. Add the tool to the tables above (a test checks) and to its area's test,
+   `apps/web/test/mcp-<area>.test.ts`: the right rows and one that must stay out for a read, a
+   round trip and a refused role for a write.
 
 ## Testing locally
 
-`pnpm dev` serves `/mcp` too. `apps/web/test/mcp.test.ts` runs the handler against the real
+`pnpm dev` serves `/mcp` too. `apps/web/test/mcp.test.ts` and the areas' `mcp-*.test.ts` run the handler against the real
 backend handlers in process, and `apps/web/test/mcp-oauth.test.ts` runs the whole OAuth flow
 (registration, authorize, consent, token, refresh) against Better Auth. Claude itself can only
 reach a deployed stage: try the staging URL from claude.ai before connecting production.

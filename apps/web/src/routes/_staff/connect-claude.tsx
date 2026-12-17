@@ -77,9 +77,14 @@ function ConnectClaudePage() {
           <Panel title="What Claude can and can't do">
             <ul className="grid list-disc gap-2 pl-5 text-sm">
               <li>
-                It can look things up in RL One and, if you let it when you connect, make some
-                changes: so far setup (tax codes and other codes, dies and plates, supplier board
-                prices). Claude asks you before each change, and History records it under your name.
+                Ask it “What needs my attention today?” for your follow-ups, overdue jobs, board
+                shortages, deliveries at risk and late purchase orders, or ask about any customer,
+                order, job or item.
+              </li>
+              <li>
+                If you let it when you connect, it can make some changes: follow-ups, order lines,
+                the production plan, purchase order dates, delivery trips and some setup. Claude
+                asks you before each change, and History records it under your name.
               </li>
               <li>
                 It acts as you, with your permissions: it sees and changes only what your roles let
