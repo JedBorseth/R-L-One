@@ -546,7 +546,7 @@ while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line
 code is refused.
 
 OrderlineBOX's numeric tax codes are not kept on customers. Accounting's letter codes replace
-them (migration `20270114800000_orderline_tax_codes_to_letters.sql`, and the import maps them
+them (migration `20270115050000_orderline_tax_codes_to_letters.sql`, and the import maps them
 the same way): 1, under which OrderlineBOX charged GST 5%, became G; 4, used by customers in the
 US and charged at 0%, became Z (zero-rated export, a new code); 5, charged at 0%, became GE
 (GST exempt). The old codes stay retired with those rates, so a line already raised under one
