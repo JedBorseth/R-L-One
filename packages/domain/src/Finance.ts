@@ -149,6 +149,9 @@ export const InvoiceExportRow = Schema.Struct({
   partNo: Schema.String,
   description: Schema.String,
   isCharge: Schema.Boolean,
+  /** The income account the line is charged to, and its description; "" for none. */
+  incomeAccount: Schema.String,
+  incomeAccountName: Schema.String,
   quantity: Schema.Number,
   price: Schema.NullOr(Schema.Number),
   priceUnitCode: Schema.String,
@@ -179,6 +182,7 @@ export const InvoiceAmendmentField = Schema.Literals([
   "priceUnit",
   "taxCode",
   "costPrice",
+  "incomeAccount",
 ]);
 export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
 
@@ -192,6 +196,8 @@ export const IssuedInvoiceLineChange = Schema.Struct({
   taxCode: Schema.optionalKey(Code),
   costPrice: Schema.optionalKey(NonNegative),
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  /** The income account the line is charged to (an active `income_account` code). */
+  incomeAccount: Schema.optionalKey(Code),
 });
 export type IssuedInvoiceLineChange = typeof IssuedInvoiceLineChange.Type;
 

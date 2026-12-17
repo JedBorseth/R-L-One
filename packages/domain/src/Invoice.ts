@@ -82,6 +82,14 @@ export const InvoiceLine = Schema.Struct({
   costPrice: Schema.NullOr(Schema.Number),
   isCharge: Schema.Boolean,
   /**
+   * The income account (an `income_account` code) the line is charged to, for accounting to
+   * key it into QuickBooks; null on lines raised before there were accounts. Never printed
+   * on the customer's invoice.
+   */
+  incomeAccount: Schema.NullOr(Schema.String),
+  /** The account's description; "" when there is none. */
+  incomeAccountName: Schema.String,
+  /**
    * A blank gap printed above the line, to set it apart (a new invoice puts one before its
    * first charge when goods come first). Layout only: values and the export ignore it.
    */
@@ -305,6 +313,16 @@ export const ManualInvoiceLineInput = Schema.Struct({
   taxCode: Schema.optionalKey(Code),
   partId: Schema.optionalKey(RowId),
   /**
+   * A charge item (an active `charge_type` code) the line bills, instead of a part: its
+   * description, price, unit, tax code and income account fill whatever the line leaves out.
+   */
+  chargeType: Schema.optionalKey(Code),
+  /**
+   * The income account the line is charged to (an active `income_account` code). Defaults to
+   * the charge item's, else the default income account.
+   */
+  incomeAccount: Schema.optionalKey(Code),
+  /**
    * Defaults to the part's cost. Required for a part that has none ('ENTER COST PRICE');
    * 0 for a line without a part.
    */
@@ -389,13 +407,15 @@ export const PendingInvoiceLineChange = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   /** A blank gap printed above the line; layout only. */
   spaceBefore: Schema.optionalKey(Schema.Boolean),
+  /** The income account the line is charged to (an active `income_account` code). */
+  incomeAccount: Schema.optionalKey(Code),
 });
 export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
- * on the header, and each line's price, tax code, PO and the gap printed above it. The totals
- * are worked out again.
+ * on the header, and each line's price, tax code, PO, income account and the gap printed above
+ * it. The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
 export const UpdatePendingInvoicePayload = Schema.Struct({

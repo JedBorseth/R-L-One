@@ -18,7 +18,13 @@ export type RpcName = Exclude<
  * may read (code tables, flutes, styles, board grades, machines, the calendar), because
  * screens across every area fill their pickers from them.
  */
-export type RpcPermission = Permission | "signedIn";
+export type RpcPermission = Permission | "signedIn" | AnyOf;
+
+/**
+ * Any one of these permissions: for a write two areas share, whose handler narrows what each
+ * may change (the codes accounting keeps on Setup > Codes, `invoicingCodeKinds`).
+ */
+type AnyOf = readonly [Permission, Permission, ...Array<Permission>];
 
 /**
  * The permission each RPC needs. The backend's `Authentication` middleware refuses a call
@@ -31,8 +37,8 @@ export type RpcPermission = Permission | "signedIn";
 export const RPC_PERMISSIONS = {
   // Reference: code tables and document numbers
   listReferenceCodes: "signedIn",
-  upsertReferenceCode: "setup.edit",
-  setReferenceCodeActive: "setup.edit",
+  upsertReferenceCode: ["setup.edit", "invoicing.edit"],
+  setReferenceCodeActive: ["setup.edit", "invoicing.edit"],
   // Outside process contracts: costs are blanked without `costs.view`.
   listOutsideProcessContracts: "signedIn",
   upsertOutsideProcessContract: "setup.edit",
@@ -699,8 +705,17 @@ export const RPC_PERMISSIONS = {
 
 /** True when `permissions` allow calling `rpc`. */
 export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): boolean => {
-  const needed = RPC_PERMISSIONS[rpc];
-  return needed === "signedIn" ? permissions.length > 0 : permissions.includes(needed);
+  const needed: RpcPermission = RPC_PERMISSIONS[rpc];
+  if (needed === "signedIn") return permissions.length > 0;
+  return typeof needed === "string"
+    ? permissions.includes(needed)
+    : needed.some((p) => permissions.includes(p));
+};
+
+/** The permission to name when a call is refused: the first of several. */
+export const permissionNeeded = (rpc: RpcName): string => {
+  const needed: RpcPermission = RPC_PERMISSIONS[rpc];
+  return typeof needed === "string" ? needed : needed[0];
 };
 
 /**
@@ -746,6 +761,7 @@ export const isWrite = (name: RpcName): boolean => {
   const permission: RpcPermission = RPC_PERMISSIONS[name];
   return (
     (WRITES_ON_READ_PERMISSION as ReadonlyArray<string>).includes(name) ||
+    typeof permission !== "string" ||
     !(permission === "signedIn" || permission.endsWith(".view"))
   );
 };

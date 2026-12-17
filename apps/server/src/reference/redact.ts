@@ -1,8 +1,8 @@
 import { ReferenceCode, type ReferenceCodeKind, type StaffUser } from "@rl-one/domain";
 
 /**
- * The attributes of a code kind `user` may not see: a delivery code's or zone's price is a
- * selling price (`prices.view`); a classification's target margins and a cost centre's costing
+ * The attributes of a code kind `user` may not see: a delivery code's, zone's or charge
+ * item's price is a selling price (`prices.view`); a classification's target margins and a cost centre's costing
  * percentages need `costs.view`.
  */
 export const hiddenAttributes = (
@@ -12,6 +12,7 @@ export const hiddenAttributes = (
   switch (kind) {
     case "delivery_code":
     case "zone":
+    case "charge_type":
       return user.can("prices.view") ? [] : ["price"];
     case "classification":
       return user.can("costs.view") ? [] : ["marginFromPct", "marginToPct"];

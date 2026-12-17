@@ -10,10 +10,11 @@ import type {
   UpdatePendingInvoicePayload,
 } from "@rl-one/domain";
 import {
+  ChargeTypeAttributes,
   InsufficientStock,
   InvalidState,
   NotFound,
-  type UnknownReference,
+  UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -103,6 +104,10 @@ const CreditableLine = Schema.Struct({
   creditedTax: Schema.Number,
 });
 const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
+/** A charge item (`charge_type` code); attributes it does not know are ignored. */
+const decodeChargeItems = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ description: Schema.String, attributes: ChargeTypeAttributes })),
+);
 const decodeEditableLines = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -455,6 +460,40 @@ export class InvoiceService extends Context.Service<
             let price = line.price;
             let priceUnitCode = line.priceUnitCode ?? "EAC";
             let costPrice = line.costPrice ?? 0;
+            let lineTaxCode = line.taxCode;
+            let incomeAccount = line.incomeAccount;
+            if (line.chargeType !== undefined) {
+              if (line.partId !== undefined) {
+                return yield* new ValidationFailed({
+                  message: `Line ${index + 1} bills a part or a charge item, not both`,
+                });
+              }
+              // A charge item fills what the line leaves out (QuickBooks' service items).
+              const [charge] = yield* sql`
+                SELECT description, attributes FROM reference_codes
+                WHERE kind = 'charge_type' AND code = ${line.chargeType} AND active
+              `.pipe(Effect.flatMap(decodeChargeItems), Effect.orDie);
+              if (!charge) {
+                return yield* new UnknownReference({
+                  field: `lines[${index}].chargeType`,
+                  value: line.chargeType,
+                });
+              }
+              if (description === "") description = charge.description;
+              price ??= charge.attributes.price;
+              priceUnitCode = line.priceUnitCode ?? charge.attributes.priceUnit ?? "EAC";
+              lineTaxCode ??= charge.attributes.taxCode;
+              incomeAccount ??= charge.attributes.incomeAccount;
+              yield* references.checkAll([
+                [`lines[${index}].priceUnitCode`, "unit", priceUnitCode],
+                [`lines[${index}].taxCode`, "tax_code", lineTaxCode],
+              ]);
+            }
+            yield* references.check(
+              `lines[${index}].incomeAccount`,
+              "income_account",
+              incomeAccount,
+            );
             if (line.pallets !== undefined && (invoiceOnly || line.partId === undefined)) {
               return yield* new ValidationFailed({
                 message: `Line ${index + 1}: pallets are only named for a part on an invoice that also despatches`,
@@ -504,10 +543,11 @@ export class InvoiceService extends Context.Service<
             if (price === undefined) {
               return yield* new ValidationFailed({ message: `Line ${index + 1} needs a price` });
             }
-            const taxCode = line.taxCode ?? defaultTaxCode;
+            const taxCode = lineTaxCode ?? defaultTaxCode;
             lines.push({
               description,
               partId: line.partId ?? null,
+              ...(incomeAccount !== undefined ? { incomeAccount } : {}),
               quantity: line.quantity,
               price,
               priceUnitCode,
@@ -965,7 +1005,10 @@ export class InvoiceService extends Context.Service<
         function* (input: UpdatePendingInvoicePayload) {
           const changes = input.lines ?? [];
           for (const [index, change] of changes.entries()) {
-            yield* references.check(`lines[${index}].taxCode`, "tax_code", change.taxCode);
+            yield* references.checkAll([
+              [`lines[${index}].taxCode`, "tax_code", change.taxCode],
+              [`lines[${index}].incomeAccount`, "income_account", change.incomeAccount],
+            ]);
           }
           yield* sql.withTransaction(
             Effect.gen(function* () {
@@ -1012,13 +1055,14 @@ export class InvoiceService extends Context.Service<
                   UPDATE invoice_lines l
                   SET price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
                       customer_po = v.customer_po, space_before = v.space_before,
+                      income_account = v.income_account,
                       goods_value = v.goods,
                       tax_value = CASE WHEN v.repriced OR ${newCode}
                                        THEN round(v.goods * v.rate / 100, 2)
                                        ELSE l.tax_value END
                   FROM (
                     SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po, x.space_before,
-                           x.repriced,
+                           x.income_account, x.repriced,
                            CASE WHEN NOT x.repriced THEN x.goods_value
                                 WHEN x.is_charge THEN round(x.quantity * x.price, 2)
                                 ELSE round(priced_value(x.quantity, x.price, x.price_unit_code)
@@ -1036,7 +1080,9 @@ export class InvoiceService extends Context.Service<
                              coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)
                                AS customer_po,
                              coalesce(${change.spaceBefore ?? null}::boolean, space_before)
-                               AS space_before
+                               AS space_before,
+                             coalesce(${change.incomeAccount ?? null}::text, income_account)
+                               AS income_account
                       FROM invoice_lines WHERE id = ${line.id}
                     ) x
                   ) v

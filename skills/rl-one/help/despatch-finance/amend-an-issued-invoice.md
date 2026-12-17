@@ -19,7 +19,8 @@ The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Nee
 
 1. Open the invoice and click **Amend**.
 2. Change what's wrong: **Customer PO**, **Invoice date**, **Notes**, and on each line
-   **Quantity**, **Price**, **Per**, **Tax code**, **Cost** and **PO**.
+   **Quantity**, **Price**, **Per**, **Tax code**, **Cost** and **PO**, and the income account
+   under its description.
 3. Type the **Reason for the amendment**. It is required.
 4. Click **Save amendment**. RL One says "Invoice … amended" with the new total.
 5. Reprint it and send the customer the new copy: they already have the old one.
