@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SearchHandlers } from "../src/search/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(SearchRpcs);
 
@@ -81,6 +81,27 @@ const quote = (customer: string, title: string) =>
     `;
     return { quoteNo, reference: `ZZT${String(quoteNo).padStart(4, "0")}` };
   }).pipe(Effect.orDie);
+
+/**
+ * More live customers than a search reads newest first (250), all older than now, so a
+ * record made after them is the newest and an inactive one is behind them all.
+ */
+const liveCustomers = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO customers (code, name, created_at)
+    SELECT ${zz("F").slice(0, 7)} || lpad(i::text, 3, '0'), 'Test filler', now() - interval '1 hour'
+    FROM generate_series(1, 260) i
+  `.pipe(Effect.orDie);
+});
+
+const inactiveCustomer = (code: string, name = "Test Customer") =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* fixtures.customer(code, { name });
+    yield* sql`UPDATE customers SET inactive = true WHERE code = ${code}`.pipe(Effect.orDie);
+    return code;
+  });
 
 layer(testLayer(SearchHandlers))("global search", (it) => {
   it.effect("needs every word, in any order and any case", () =>
@@ -198,6 +219,70 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
           `customer ${customer}`,
         ]);
       }
+    }),
+  );
+
+  it.effect("finds a match older than the newest documents it reads first", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const name = word();
+        // Two live matches among the newest customers, three far behind them.
+        const old = [];
+        for (let i = 0; i < 3; i++) old.push(yield* inactiveCustomer(zz("C"), `Test ${name}`));
+        yield* liveCustomers;
+        const live = [
+          yield* fixtures.customer(undefined, { name: `Test ${name}` }),
+          yield* fixtures.customer(undefined, { name: `Test ${name}` }),
+        ];
+        const found = yield* keys({ query: name, kinds: ["customer"] });
+        expect(found.slice(0, 2).sort()).toEqual(live.map((c) => `customer ${c}`).sort());
+        expect(found.slice(2).sort()).toEqual(old.map((c) => `customer ${c}`).sort());
+      }),
+    ),
+  );
+
+  it.effect("looks for two letters only in the newest records, and as a whole code", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const letters = "QJ";
+        const exact = yield* inactiveCustomer(letters);
+        const older = yield* inactiveCustomer(`${letters}${zz().slice(2, 8)}`);
+        yield* liveCustomers;
+        const newest = yield* fixtures.customer(`${letters}${zz().slice(2, 8)}`);
+        const found = yield* keys({ query: letters.toLowerCase(), kinds: ["customer"] });
+        // The code typed whole, wherever it is, then codes that start with it among the newest.
+        expect(found.slice(0, 2)).toEqual([`customer ${exact}`, `customer ${newest}`]);
+        expect(found).not.toContain(`customer ${older}`);
+        // Three letters are looked up in every record.
+        expect(yield* keys({ query: older.slice(0, 3), kinds: ["customer"] })).toContain(
+          `customer ${older}`,
+        );
+      }),
+    ),
+  );
+
+  it.effect("looks for a phone number's digits only where phone numbers are", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const last = String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
+      const digits = `778${last}`;
+      const phone = `778-${last.slice(0, 3)}-${last.slice(3)}`;
+      const contacts = yield* sql<{ id: number }>`
+        INSERT INTO contacts (customer_code, surname, mobile) VALUES (${customer}, 'Zzperson', ${phone})
+        RETURNING id
+      `.pipe(Effect.orDie);
+      const orderNo = yield* order(customer, { customerPo: digits });
+      const contact = `contact ${contacts[0]!.id}`;
+
+      // Punctuated, it is a phone number, which orders don't hold.
+      expect(yield* keys({ query: `(778) ${last.slice(0, 3)} ${last.slice(3)}` })).toEqual([
+        contact,
+      ]);
+      // As bare digits, it is also a number anything may hold.
+      expect(new Set(yield* keys({ query: digits }))).toEqual(
+        new Set([contact, `order ${orderNo}`]),
+      );
     }),
   );
 
@@ -370,6 +455,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
 
   it.effect("offers accounts with a similar name when nothing matches", () =>
     Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
       const rpc = yield* client;
       const name = word();
       const customer = yield* fixtures.customer(undefined, { name: `${name} Packaging` });
@@ -380,6 +466,13 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       expect(found.approximate).toBe(true);
       expect(found.hits.map((h) => h.key)).toContain(customer);
       expect(new Set(found.hits.map((h) => h.kind))).not.toContain("order");
+      // Suppliers too.
+      const supplier = yield* fixtures.supplier();
+      yield* sql`UPDATE suppliers SET name = ${`${name} Mills`} WHERE code = ${supplier}`.pipe(
+        Effect.orDie,
+      );
+      const suppliers = yield* rpc.globalSearch({ query, kinds: ["supplier"] });
+      expect(suppliers).toMatchObject({ approximate: true, hits: [{ key: supplier }] });
 
       // The words must be like a name, and the kinds asked for must include accounts.
       const nothing = { hits: [], approximate: false };
