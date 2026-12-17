@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { PartPicker } from "@/components/stock/part-picker";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -30,7 +31,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatMoney, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatMoney, formatPlace, todayIso } from "@/lib/format";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
   createManualInvoiceMutation,
@@ -112,12 +114,11 @@ const lineGoods = (units: ReadonlyArray<ReferenceCode>, line: LineValues) => {
   return round2(((line.quantity ?? 0) / per) * line.price);
 };
 
-const taxRate = (taxCodes: ReadonlyArray<ReferenceCode>, code: string | null) => {
-  const rate = taxCodes.find((t) => t.code === code)?.attributes.ratePct;
-  return typeof rate === "number" ? rate : 0;
-};
+/** A code with no rate set adds no tax to the preview; the dialog warns about it instead. */
+const taxRate = (taxCodes: ReadonlyArray<ReferenceCode>, code: string | null) =>
+  taxCodeRate(taxCodes, code) ?? 0;
 
-/** What stops the invoice being raised, checked when it is submitted. */
+/** What stops the invoice being created, checked when it is submitted. */
 const checkInvoice = (value: ManualInvoiceValues): string | null => {
   if (value.customerCode === "") return "Choose the customer to invoice.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.invoiceDate)) return "Pick the invoice date.";
@@ -142,7 +143,7 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
 };
 
 /**
- * Raises an invoice that no despatch made: tooling, a one-off charge, a price
+ * Creates an invoice that no despatch made: tooling, a one-off charge, a price
  * correction, goods sent outside a despatch. A line can be one of the customer's parts: its
  * price then starts at the spec's break or the customer's price, and its cost at the part's.
  * It joins the register as pending, for accounting to issue like any other.
@@ -228,7 +229,7 @@ function ManualInvoiceBody({
       reactivityKeys: value.invoiceOnly ? [invoicesKey] : [invoicesKey, stockKey],
     });
     if (Exit.isSuccess(exit)) {
-      toast.success(`Manual invoice ${exit.value.invoiceNo} raised`, {
+      toast.success(`Manual invoice ${exit.value.invoiceNo} created`, {
         description: `${formatMoney(exit.value.total)} for ${exit.value.customerName}. It waits for accounting to issue.`,
       });
       onCreated(exit.value.invoiceNo);
@@ -372,7 +373,7 @@ function ManualInvoiceBody({
           Cancel
         </Button>
         <form.AppForm>
-          <form.SubmitButton>Raise invoice</form.SubmitButton>
+          <form.SubmitButton>Create invoice</form.SubmitButton>
         </form.AppForm>
       </DialogFooter>
     </form>
@@ -430,6 +431,26 @@ function CustomerSection({
                 taxCodes={taxCodes}
                 defaultTax={defaultTax}
               />
+              <form.Subscribe selector={(s) => s.values.lines}>
+                {(lines) => {
+                  const unrated = new Set<string>();
+                  for (const line of lines) {
+                    const code = line.taxCode === DEFAULT_TAX ? defaultTax : line.taxCode;
+                    if (code !== null && taxCodeRate(taxCodes, code) === null) unrated.add(code);
+                  }
+                  return unrated.size > 0 ? (
+                    <div
+                      data-testid="manual-invoice-tax-warning"
+                      className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+                    >
+                      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+                      Tax code {[...unrated].join(", ")} has no rate set, so this invoice can't be
+                      issued until accounting sets the rate on Setup &gt; Codes. Pick another tax
+                      code to issue it now.
+                    </div>
+                  ) : null;
+                }}
+              </form.Subscribe>
               <form.Subscribe selector={(s) => s.values.lines}>
                 {(lines) => {
                   let goods = 0;
@@ -533,16 +554,11 @@ function Lines({
   const taxOptions = [
     {
       value: DEFAULT_TAX,
-      label: defaultTax
-        ? `${defaultTax} (${formatNumber(taxRate(taxCodes, defaultTax))}%)`
-        : "No tax",
+      label: defaultTax ? taxCodeLabel(taxCodes, defaultTax) : "No tax",
     },
     ...taxCodes
-      .filter((t) => t.code !== defaultTax)
-      .map((t) => ({
-        value: t.code,
-        label: `${t.code} (${formatNumber(taxRate(taxCodes, t.code))}%)`,
-      })),
+      .filter((t) => t.active && t.code !== defaultTax)
+      .map((t) => ({ value: t.code, label: taxCodeLabel(taxCodes, t.code) })),
   ];
   return (
     <form.Field name="lines" mode="array">
@@ -558,8 +574,22 @@ function Lines({
                   <th className="w-24 text-right">Quantity</th>
                   <th className="w-28 text-right">Price</th>
                   <th className="w-28 text-left">Per</th>
-                  <th className="w-36 text-left">Tax</th>
-                  <th className="w-24 text-right">Cost</th>
+                  <th className="w-44 text-left">Tax</th>
+                  <th className="w-24 text-right">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          className="cursor-help underline decoration-dotted underline-offset-2"
+                        >
+                          Cost
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-xs">
+                        What the line cost us, for the margin. Not printed on the invoice.
+                      </TooltipContent>
+                    </Tooltip>
+                  </th>
                   <th className="w-24 text-right">Amount</th>
                   <th className="w-10" />
                 </tr>

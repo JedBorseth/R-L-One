@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -110,8 +111,7 @@ function EditInvoiceForm({
   const rateOf = (code: string, line: InvoiceLine) => {
     if (code === NO_TAX) return 0;
     if (code === line.taxCode) return line.taxRatePct;
-    const rate = taxCodes.find((t) => t.code === code)?.attributes.ratePct;
-    return typeof rate === "number" ? rate : 0;
+    return taxCodeRate(taxCodes, code) ?? 0;
   };
 
   /** The line's goods and tax as the server will work them out. */
@@ -302,15 +302,17 @@ function EditInvoiceForm({
                             No tax code
                           </SelectItem>
                         )}
-                        {taxCodes.map((t) => (
-                          <SelectItem key={t.code} value={t.code}>
-                            {t.code} ({formatNumber(rateOf(t.code, line))}%)
-                          </SelectItem>
-                        ))}
+                        {taxCodes
+                          .filter((t) => t.active || t.code === line.taxCode)
+                          .map((t) => (
+                            <SelectItem key={t.code} value={t.code}>
+                              {taxCodeLabel(taxCodes, t.code)}
+                            </SelectItem>
+                          ))}
                         {line.taxCode !== null &&
                           !taxCodes.some((t) => t.code === line.taxCode) && (
                             <SelectItem value={line.taxCode}>
-                              {line.taxCode} ({formatNumber(line.taxRatePct)}%)
+                              {line.taxCode} · {formatNumber(line.taxRatePct)}%
                             </SelectItem>
                           )}
                       </SelectContent>

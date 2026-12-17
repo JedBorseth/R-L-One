@@ -1,11 +1,11 @@
 ---
-title: Raise a manual invoice
+title: Create a manual invoice
 summary: Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines or a customer's parts.
 screens: ["/invoices"]
 roles: [accounts, manager, admin]
 ---
 
-# Raise a manual invoice
+# Create a manual invoice
 
 For anything not invoiced by a despatch: a cutting die, a one-off charge, or goods sent another
 way.
@@ -26,9 +26,11 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    part's quantity then comes off its free pallets, oldest first.
 5. **Lines** (**Add line** for more): pick a **Part** to start from its price, or leave "No
    part" and type a **Description** ("Cutting die"). Enter **Quantity**, **Price**, **Per**,
-   **Tax** and, for a part, **Cost** (asked for when the part has none).
+   **Tax** and, for a part, **Cost** (asked for when the part has none). **Tax** starts at the
+   customer's (or delivery address's) code, shown with its name, such as "G · GST 5%".
+   **Cost** is what the line cost RL, for the margin; it is not printed on the invoice.
 6. **Notes**: printed on the invoice.
-7. Check Goods, Tax and Total and click **Raise invoice**. It waits as **To issue**.
+7. Check Goods, Tax and Total and click **Create invoice**. It waits as **To issue**.
 
 ## Good to know
 
@@ -38,6 +40,12 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
   [house account](../sales/edit-a-customer.md#the-house-account)'s), and parts belonging to no
   customer can be picked. The house account itself can't be invoiced.
 - A free-text line's cost is 0 unless typed.
+- A tax code that reads "no rate set" has no rate yet, and the dialog warns about it. The invoice
+  can be created but not issued until accounting sets the code's rate on Setup → Codes; pick
+  another tax code to issue it now.
+- Customers that came from OrderlineBOX on its numeric tax codes were moved to the letter
+  codes: 1 to G (GST 5%), 4 to Z (zero-rated export) and 5 to GE (GST exempt). Code 3 is left
+  for accounting to decide.
 - Unticking **Invoice only** ships goods, so an account **on stop** needs a **One despatch**
   [credit override](credit-overrides.md), used up by the invoice, as a BOL does. Invoice only
   needs none.

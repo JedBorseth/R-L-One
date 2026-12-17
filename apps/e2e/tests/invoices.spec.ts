@@ -147,7 +147,7 @@ test("the status tabs filter the register", async ({ page }) => {
   for (const no of invoiceNos) await expect(rowOf(page, no)).toBeVisible();
 });
 
-test("raises a manual invoice from the register", async ({ page }) => {
+test("creates a manual invoice from the register", async ({ page }) => {
   const code = testCode();
   await rpc(page.request, "createCustomer", {
     code,
@@ -177,7 +177,7 @@ test("raises a manual invoice from the register", async ({ page }) => {
   // 125 + 2000 / 1000 x 40; the made-up account has no tax code.
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");
 
-  await dialog.getByRole("button", { name: "Raise invoice" }).click();
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible({
@@ -187,6 +187,49 @@ test("raises a manual invoice from the register", async ({ page }) => {
   await expect(sheet.getByText("ZZ printing plates")).toBeVisible();
   await expect(sheet.getByText(`ZZPO-${code}`)).toBeVisible();
   await expect(page).toHaveURL(/invoice=7\d{5}/);
+});
+
+test("names each tax code on a manual invoice and warns about one with no rate", async ({
+  page,
+}) => {
+  const { request } = page;
+  const rated = await newTaxCode(request, 5);
+  // Like a code imported from OrderlineBOX: no description and no rate.
+  const unrated = testCode("TX", 10);
+  await rpc(request, "upsertReferenceCode", { kind: "tax_code", code: unrated, description: "" });
+  const code = testCode();
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Tax Label ${code}`,
+    taxCode: unrated,
+    addressLines: ["1 Test Lane"],
+    postcode: "Z0Z 0Z0",
+  });
+
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await dialog.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(code);
+  await page.getByRole("option", { name: new RegExp(code) }).click();
+
+  // The customer's code has no rate: it says so rather than passing for 0%.
+  const taxPicker = dialog.getByRole("combobox", { name: "Tax code, line 1" });
+  await expect(taxPicker).toHaveText(`${unrated} · no rate set`);
+  const warning = dialog.getByTestId("manual-invoice-tax-warning");
+  await expect(warning).toContainText(`Tax code ${unrated} has no rate set`);
+  await expect(warning).toContainText("Setup > Codes");
+
+  // A code with a rate reads by its description, and the warning goes.
+  await taxPicker.click();
+  await page.getByRole("option", { name: rated.label, exact: true }).click();
+  await expect(taxPicker).toHaveText(rated.label);
+  await expect(warning).toBeHidden();
+
+  // The cost column explains itself.
+  await dialog.getByRole("button", { name: "Cost", exact: true }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("Not printed on the invoice");
 });
 
 test("voids a pending manual invoice after asking for a reason", async ({ page }) => {
