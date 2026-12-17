@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
-  type IsoDate,
+  businessDate,
   PurchaseInvoiceRpcs,
   PurchasingRpcs,
   SupplierReturnRpcs,
@@ -37,7 +37,8 @@ const numberOf = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
     Effect.orDie,
   );
 
-const TODAY = new Date().toISOString().slice(0, 10) as IsoDate;
+/** The business date the server dates receipts and returns by, not the UTC date. */
+const TODAY = businessDate();
 
 /** A stocked `other` part, a sundry PO of 10 at 2.50 for it from a new supplier, received. */
 const receivedPo = Effect.gen(function* () {
@@ -273,7 +274,7 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       expect(JSON.stringify(again)).toContain("already on supplier invoices");
 
       // As at yesterday the receipt was not even received: nothing to accrue then either.
-      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) as IsoDate;
+      const yesterday = businessDate(new Date(Date.now() - 86_400_000));
       expect(
         yield* invoices.listUnallocatedReceipts({
           supplierCode: r.supplierCode,
