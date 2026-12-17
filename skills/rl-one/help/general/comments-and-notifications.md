@@ -35,6 +35,8 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 
 To read what you've been sent, click the **bell**. A red number shows how many are unread.
 Click a notification to go straight to the comment; **Mark all read** clears the number.
+A notification you've read leaves the bell after 7 days. Only the notification goes: the
+comment stays on its record, under **Comments**, for good.
 
 ### Turn on notifications on your phone or computer
 
