@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX, PIECES2_PER_BOX } from "./pieces.ts";
-import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
+import { BOARD_OVERAGE_PCT, ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 
 /**
  * The job sheet (production docket) of a works order: the job with its order line, customer
@@ -184,6 +184,7 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.hand_holes, 'none') AS "handHoles",
                  coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no),
                           0)::float8 AS "issuedQty",
+                 ${sql.literal(BOARD_OVERAGE_PCT)}::float8 AS "boardOveragePct",
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
                  v.id AS "versionId", w.sales_order_line_id AS "salesOrderLineId"
           FROM works_orders w

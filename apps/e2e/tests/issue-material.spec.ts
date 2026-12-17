@@ -10,6 +10,8 @@ test.describe.configure({ timeout: 120_000 });
  * Issuing material by board, not by pallet (the owner, 2026-12-16): a board's stock is one,
  * whichever pallets it sits on; boards show as their size in inches; one issue can take
  * several boards; and a board other than the job's is a substitute the job is costed with.
+ * Stock board goes out with 5% more than the job needs unless that is turned off (Mike,
+ * 2026-12-17; docs/orderline-departures.md, "Stock board is issued with an overage").
  */
 
 /** A 30 x 60 inch ZZ board part with pallets of the given quantities in stock. */
@@ -63,6 +65,11 @@ test("issues two boards at once from their stock, one as a substitute", async ({
   await expect(issue.getByRole("button", { name: /30 × 60 in/, pressed: true })).toBeVisible();
   await expect(issue.getByText("Substitute", { exact: true })).toHaveCount(0);
 
+  // Exactly what the job needs: no stock board overage this time.
+  await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
+  await issue.getByRole("checkbox", { name: /Add 5% overage/ }).click();
+  await expect(issue.getByText(/500\s*sheets needed\s*·\s*0\s*issued/)).toBeVisible();
+
   // More than one pallet holds: 350 comes off both.
   await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("350");
 
@@ -91,4 +98,82 @@ test("issues two boards at once from their stock, one as a substitute", async ({
   expect(ofPart(own.id).map((i) => i.quantity)).toEqual(expect.arrayContaining([300, 50]));
   expect(ofPart(own.id).every((i) => !i.substitute)).toBe(true);
   expect(ofPart(other.id)).toEqual([expect.objectContaining({ quantity: 150, substitute: true })]);
+});
+
+test("issues stock board with 5% more by default, added once over part issues", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const own = await board(request, `${code}O`, [1000]);
+  // 1,000 boxes two up: 500 sheets; stock board goes out with 5% more, 525.
+  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+
+  const openIssue = async () => {
+    await page.getByRole("button", { name: "Issue material" }).first().click();
+    return page.getByRole("dialog", { name: "Issue material" });
+  };
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+
+  let issue = await openIssue();
+  await expect(issue.getByText(/500\s*needed \+ 5% =\s*525\s*sheets/)).toBeVisible();
+  await expect(issue.getByRole("checkbox", { name: /Add 5% overage/ })).toBeChecked();
+  await expect(issue.getByText("25 extra sheets", { exact: false })).toBeVisible();
+  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("525");
+  // Part of it now: the overage is not added again on the rest.
+  await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("300");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+  await expect(
+    page.getByText(/525\s*sheets\s*·\s*300\s*issued\s*·\s*225\s*to issue/),
+  ).toBeVisible();
+
+  issue = await openIssue();
+  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("225");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+  // Issued up to the overage: all issued, not over.
+  await expect(page.getByText(/525\s*sheets\s*·\s*525\s*issued\s*·\s*all issued/)).toBeVisible();
+  await expect(page.getByText(/\d+\s*over$/)).toHaveCount(0);
+});
+
+test("issues what stock there is when it is short of the overage, and says so", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const own = await board(request, `${code}T`, [510]);
+  const { woNo } = await newJob(request, { stockBoardPartId: own.id, numberOutDeckle: 2 });
+
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Issue material" }).first().click();
+  const issue = page.getByRole("dialog", { name: "Issue material" });
+  // 525 wanted, 510 there: the line takes all of it and says how many short.
+  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("510");
+  await expect(
+    issue.getByText(/15\s*short of the\s*525\s*to issue with the overage/),
+  ).toBeVisible();
+  // Without the overage, 500 is enough.
+  await issue.getByRole("checkbox", { name: /Add 5% overage/ }).click();
+  await expect(issue.getByRole("spinbutton", { name: "Sheets 1" })).toHaveValue("500");
+  await expect(issue.getByText(/short of the/)).toHaveCount(0);
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+  await expect(
+    page.getByText(/500\s*sheets needed\s*·\s*500\s*issued\s*·\s*all issued/),
+  ).toBeVisible();
+  const job = await rpc<{ boardOverage: boolean; boardTargetQty: number }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  expect(job).toMatchObject({ boardOverage: false, boardTargetQty: 500 });
 });

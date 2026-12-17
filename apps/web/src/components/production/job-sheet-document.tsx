@@ -1,4 +1,4 @@
-import type { DocketType, JobSheet } from "@rl-one/domain";
+import { type DocketType, type JobSheet, withOverage } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -189,6 +189,7 @@ function DocketPage({
             <BoardBlock
               board={sheet.board}
               issuedQty={sheet.issuedQty}
+              overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
             />
           </Box>
@@ -661,10 +662,13 @@ function Missing({ children }: { readonly children: ReactNode }) {
 function BoardBlock({
   board,
   issuedQty = 0,
+  overagePct = 0,
   orders = [],
 }: {
   readonly board: JobSheet["board"];
   readonly issuedQty?: number;
+  /** Stock board's overage at issue, percent; 0 for none. */
+  readonly overagePct?: number;
   readonly orders?: JobSheet["boardOrders"];
 }) {
   if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
@@ -693,6 +697,12 @@ function BoardBlock({
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
+        {board.source === "stock" && overagePct > 0 && (
+          <Row label="To issue">
+            {formatInteger(withOverage(board.sheetsRequired, overagePct))}
+            <span className="text-muted-foreground font-normal"> (+{overagePct}% at issue)</span>
+          </Row>
+        )}
         {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}
       </dl>
       {/* Room to write in the sheets that came in, delivery by delivery. */}

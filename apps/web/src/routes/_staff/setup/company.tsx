@@ -27,7 +27,7 @@ function CompanyPage() {
   return (
     <Page
       title="Company"
-      description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and BOLs."
+      description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and BOLs, and the overage stock board is issued with."
     >
       <QueryView atom={companySettingsAtom}>
         {(settings) => <CompanyForm key={settings.updatedAt.toISOString()} settings={settings} />}
@@ -48,6 +48,7 @@ interface CompanyValues {
   taxRegistrations: Array<{ name: string; number: string }>;
   paymentInstructions: string;
   revenueTarget: string;
+  overagePct: string;
 }
 
 const ADDRESS_LINES = 4;
@@ -75,6 +76,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         settings.revenuePerLabourHourTarget === null
           ? ""
           : String(settings.revenuePerLabourHourTarget),
+      overagePct: String(settings.stockBoardOveragePct),
     } as CompanyValues,
     onSubmit: async ({ value }) => {
       setError(null);
@@ -95,6 +97,12 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         setError("The revenue target is an amount per labour hour, such as 150.");
         return;
       }
+      const overageText = value.overagePct.trim().replace(/%$/, "").trim();
+      const overagePct = overageText === "" ? 0 : Number(overageText);
+      if (!(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= 25)) {
+        setError("The stock board overage is a percentage from 0 to 25, such as 5.");
+        return;
+      }
       const exit = await save({
         payload: {
           name: value.name.trim(),
@@ -108,6 +116,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           taxRegistrations: registrations as CompanySettings["taxRegistrations"],
           paymentInstructions: value.paymentInstructions.trim(),
           ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
+          stockBoardOveragePct: overagePct,
         },
         reactivityKeys: [companyKey],
       });
@@ -222,6 +231,23 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
                   label="How to pay"
                   placeholder="e.g. Cheques payable to RL Packaging, or EFT to account …"
                   rows={3}
+                />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section
+          title="Issuing stock board"
+          description="A job cut from stock sheets is issued this many percent more sheets than it needs, rounded up, unless whoever issues it turns the overage off. Board bought for a job gets none. 0 issues exactly what jobs need."
+        >
+          <div className="max-w-xs">
+            <form.AppField name="overagePct">
+              {(f) => (
+                <f.TextField
+                  label="Stock board overage (%)"
+                  inputMode="decimal"
+                  autoComplete="off"
                 />
               )}
             </form.AppField>

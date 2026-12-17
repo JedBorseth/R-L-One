@@ -342,7 +342,8 @@ test.describe("at the tablet", () => {
     await issue.getByRole("spinbutton", { name: "Sheets 1" }).fill("120");
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
-    await expect(job).toContainText("100 sheets needed · 120 issued · 20 over");
+    // Stock board is to be issued with 5% more (105): beyond that is over.
+    await expect(job).toContainText("100 needed + 5% = 105 sheets · 120 issued · 15 over");
     await expect(controls.getByRole("button", { name: "Start run" })).toBeVisible();
 
     // The run finishes the job; what is left at the machine is its stock and labels.

@@ -15,7 +15,7 @@ README: what the area is for, its screens and its words.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
-- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, morning numbers, quote figures).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
@@ -148,7 +148,7 @@ README: what the area is for, its screens and its words.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
-- [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), record damaged or short sheets, use a substitute, or return board to stock.
+- [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), with 5% extra on stock board unless you turn the overage off, record damaged or short sheets, use a substitute, or return board to stock.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
 - [Morning plan](production/morning-plan.md): Print where every operator starts the day, from the week's crew and the day's run order, changed by hand as needed.
 - [OEE by machine](production/report-oee.md): Overall equipment effectiveness per machine, availability times performance times quality, and how each figure is worked out.

@@ -34,7 +34,8 @@ Planning, Manager, Admin) record the print.
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
 - The board: grade, sheet size (width × length), number up, sheets needed, and a "Sheets
-  received" box to write in.
+  received" box to write in. On stock board, "To issue" adds the overage stores issue with
+  ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any.
 

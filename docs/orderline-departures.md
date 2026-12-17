@@ -1049,6 +1049,8 @@ a separate, unused screen.
   pallets, splitting one if need be. A line with nothing left to despatch closes; a line still
   owed stock stays open and keeps it. The job screen offers the close-out only once the order
   needs nothing more. A stock job keeps its stock.
+- Stock board is issued with an overage (5% by default) unless the person issuing turns it off
+  (see "Stock board is issued with an overage").
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
   quantity issued) and can be a substitute board. Board other than the spec's is refused
   unless issued as a substitute. The issue records the substitute at its own pallet cost, and
@@ -1130,6 +1132,38 @@ many pallets it sits on.
 Why: the owner (2026-12-16): "we just want it all one stock. It doesn't matter the pallet that
 we're gonna use", sheet sizes in inches, several boards in one issue, and a substitute that
 does something. `BookingService.issue`, `issue-material-dialog.tsx`.
+
+## Stock board is issued with an overage
+
+**OrderlineBOX** issues whatever quantity is typed against the job's material line; the
+sheets the job needs carry no overs, and nothing adds extra board for the job.
+
+**RL One** issues stock board with an overage by default:
+
+- A job cut from stock sheets (the spec's stock sheet, or stock sheets chosen on a board
+  decision) is to be issued the sheets it needs plus a percentage, rounded up: 400 needed with
+  5% is 420. The percentage is on Setup → Company (5 unless changed, 0 to 25).
+- Board bought for a job (the spec's mill grade, or a board decision to order) gets none: it is
+  ordered at exactly the sheets needed, and the supplier may ship up to 10% either way.
+- The overage is on the job's target, not on each issue: issued in parts, it is 420 in all
+  less what has gone out. Issuing up to 420 is not shown as over; beyond it is.
+- The issue dialog's **Add 5% overage** box is ticked for stock board, and the dialog shows
+  "400 needed + 5% = 420 sheets". Unticked, the issue goes out at exactly what is needed, and
+  the choice is kept on the job (`works_orders.board_no_overage`) until a later issue ticks it
+  again. Short of free stock for the extra, the line takes what there is and the dialog says how
+  many short it is.
+- A board decision keeps the exact sheets needed (board-to-order and decisions show and order
+  those); the overage is added at issue only. The job sheet prints the exact sheets and, under
+  them, "To issue 420 (+5% at issue)".
+- The extra sheets leave stock for the job, so they are in its material cost. The cost a sheet
+  its finished stock goes in at does not change (see "Board issued costs the job": issuing more
+  than the job needs does not move the cost a sheet).
+
+Why: Mike (board decisions), 2026-12-17: "When issuing stock board for product can we issue 5%
+more sheets than needed by default and have an option for no overages". A setting rather than
+a constant so the percentage can change without a release. Migration
+`20270111100000_stock_board_overage.sql`; `BOARD_TARGET` in `rows.ts`, `BookingService.issue`,
+`issue-material-dialog.tsx`.
 
 ## Completing and reopening jobs
 

@@ -97,9 +97,9 @@ test("issues board against what the job needs, on a chosen date, and books palle
   });
 
   await openJob(page, woNo);
-  // 1,000 boxes two up: 500 sheets, no overs.
+  // 1,000 boxes two up: 500 sheets, no overs; stock board is issued with 5% more.
   await expect(
-    page.getByText(/500\s*sheets needed\s*·\s*0\s*issued\s*·\s*500\s*to issue/),
+    page.getByText(/500\s*needed \+ 5% =\s*525\s*sheets\s*·\s*0\s*issued\s*·\s*525\s*to issue/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Issue", exact: true }).first().click();
   const issue = page.getByRole("dialog");
@@ -111,7 +111,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   await issue.getByRole("button", { name: "Issue", exact: true }).click();
   await expect(issue).toBeHidden();
   await expect(
-    page.getByText(/500\s*sheets needed\s*·\s*200\s*issued\s*·\s*300\s*to issue/),
+    page.getByText(/525\s*sheets\s*·\s*200\s*issued\s*·\s*325\s*to issue/),
   ).toBeVisible();
   const issued = await rpc<{ materialIssues: ReadonlyArray<{ issuedAt: string }> }>(
     request,

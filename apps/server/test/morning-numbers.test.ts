@@ -346,6 +346,14 @@ layer(
           revenuePerLabourHourTarget: null,
         });
         expect(cleared.revenuePerLabourHourTarget).toBeNull();
+        // The stock board overage is kept the same way (5% unless changed).
+        expect(settings.stockBoardOveragePct).toBe(5);
+        const { stockBoardOveragePct: _o, ...rest } = fields;
+        expect(
+          (yield* company.updateCompanySettings({ ...rest, stockBoardOveragePct: 7.5 }))
+            .stockBoardOveragePct,
+        ).toBe(7.5);
+        expect((yield* company.updateCompanySettings(rest)).stockBoardOveragePct).toBe(7.5);
       }),
     ),
   );

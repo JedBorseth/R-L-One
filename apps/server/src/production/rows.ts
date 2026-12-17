@@ -185,6 +185,33 @@ export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
     + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
   END)::int`;
 
+/**
+ * Job `w` (spec version `v`) is cut from stock sheets: its spec names a stock sheet, or its
+ * latest board decision chose stock sheets. Board bought for a job is not stock board.
+ */
+export const STOCK_BOARD_JOB = `(v.stock_board_part_id IS NOT NULL OR coalesce((
+    SELECT sbd.choice = 'stock' FROM board_decisions sbd
+    WHERE sbd.wo_no = w.wo_no AND sbd.status IN ('decided', 'processed')
+    ORDER BY sbd.id DESC LIMIT 1), false))`;
+
+/**
+ * The overage, percent, job `w`'s stock board is issued with (Setup > Company); null when its
+ * board is not stock board or it needs none (docs/orderline-departures.md, "Stock board is
+ * issued with an overage").
+ */
+export const STOCK_BOARD_OVERAGE_PCT = `(CASE WHEN ${NEEDS_BOARD} AND ${STOCK_BOARD_JOB}
+    THEN (SELECT cs.stock_board_overage_pct FROM company_settings cs WHERE cs.id) END)`;
+
+/** The overage percent that applies to job `w`'s board now: 0 when none does. */
+export const BOARD_OVERAGE_PCT = `(CASE WHEN w.board_no_overage THEN 0
+    ELSE coalesce(${STOCK_BOARD_OVERAGE_PCT}, 0) END)`;
+
+/**
+ * Sheets to issue to job `w` in all: `BOARD_REQUIRED` plus the overage that applies, rounded
+ * up (domain `withOverage`). Null when it needs no board.
+ */
+export const BOARD_TARGET = `(ceil(${BOARD_REQUIRED} * (100 + ${BOARD_OVERAGE_PCT}) / 100))::int`;
+
 /** Good quantity booked on job `w`'s last operation: what it has made (0 with no route). */
 export const MADE_QTY = `coalesce((
     SELECT mo.booked_qty FROM job_operations mo WHERE mo.wo_no = w.wo_no
