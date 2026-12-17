@@ -1,6 +1,6 @@
 ---
 title: Dashboard panels and morning numbers
-summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
+summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, quote figures, quote follow-ups, ready to send, lead times).
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -30,6 +30,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Below minimum stock | Parts under their minimum | Production, Purchasing |
 | On stop | Customers whose orders and despatches need a credit override | Accounts |
 | Accounting period | The open period invoices go into, days to period end, still to issue | Accounts |
+| My orders this week | Your customers' open orders due in the next 7 days or late, and where production has got to with each (below) | Sales |
 | Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Quoting |
 | Quote follow-ups | Your sent quotes due a chase today or earlier, in two groups: first follow-up and second follow-up (below) | Sales |
 | Ready to send | Your draft quotes (or everyone's) that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
@@ -91,6 +92,20 @@ it was sent; click it to open the quote. The heading counts them.
 - Won, converted or lost, the quote's follow-ups complete themselves and leave the panel.
 - Nothing is sent to you: the panel and **My follow-ups due** in Waiting on you are where they
   show.
+
+## My orders this week
+
+The open orders of the customers you are the rep for, with a line due in the next 7 days or
+already late. A line across the top counts them: how many are due, how many are late, and how
+many are at each production stage ([Orders by stage](#orders-by-stage) says what each means).
+Then the orders, the soonest due first (late ones in amber), each with its customer, PO, due date
+and stage. It shows eight; **View all** opens Sales orders on **Due this week** with the rest.
+
+- **Mine** (the default) lists your customers' orders; **Everyone** lists every rep's. This
+  browser remembers your choice.
+- You are a rep when an admin sets your **Sales rep** in
+  [User preferences](user-preferences.md). Until then the panel is called **Orders this week**
+  and lists everyone's.
 
 ## Ready to send
 

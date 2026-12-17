@@ -1,24 +1,44 @@
 import { useAtomValue } from "@effect/atom-react";
-import { addLeadDays, type QuoteFollowUpDue, type QuoteSummary } from "@rl-one/domain";
+import {
+  addLeadDays,
+  type IsoDate,
+  ORDER_STAGES,
+  type QuoteFollowUpDue,
+  type QuoteSummary,
+  type SalesOrderSummary,
+} from "@rl-one/domain";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
+import { useMyRepCode, useRepNames } from "@/components/customers/rep-label";
+import { OrderStageBadge, orderStageLabel } from "@/components/orders/order-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoneyCompact } from "@/lib/format";
+import {
+  formatDate,
+  formatDayMonth,
+  formatDue,
+  formatInteger,
+  formatMoneyCompact,
+  weekAhead,
+} from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
+import { despatchKey } from "@/rpc/despatch";
+import { ORDER_PAGE_LIMIT, salesOrdersKey } from "@/rpc/orders";
 import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
 import { quotingSetupAtom } from "@/rpc/quoting-setup";
 import { leadTimesAtom } from "@/rpc/setup";
+import { RlOneClient } from "@/rpc-client";
 
 /*
- * Panels a sales rep asked for (docs/auth.md, "Dashboards"): the quotes ready to go out, the
- * lead times to promise, and the sent quotes due a follow-up. Each loads on its own and
+ * Panels a sales rep asked for (docs/auth.md, "Dashboards"): their orders due this week and
+ * how far production has got with each, the quotes ready to go out, the lead times to promise,
+ * and the sent quotes due a follow-up. Each loads on its own and
  * renders nothing when the user may not call what it needs.
  */
 
@@ -29,23 +49,232 @@ const row = "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 
 
 type Whose = "mine" | "everyone";
 
-/** Whose quotes Ready to send lists, kept in this browser per user (default: their own). */
-const whoseKey = (userId: string) => `rl-one:ready-to-send:${userId}`;
-const readWhose = (userId: string): Whose => {
+/** A panel that shows the viewer's own or everyone's. */
+type WhosePanel = "ready-to-send" | "my-orders";
+
+/** Whose a panel lists, kept in this browser per user (default: their own). */
+const whoseKey = (panel: WhosePanel, userId: string) => `rl-one:${panel}:${userId}`;
+const readWhose = (panel: WhosePanel, userId: string): Whose => {
   // Storage can be blocked, so every access may throw.
   try {
-    return localStorage.getItem(whoseKey(userId)) === "everyone" ? "everyone" : "mine";
+    return localStorage.getItem(whoseKey(panel, userId)) === "everyone" ? "everyone" : "mine";
   } catch {
     return "mine";
   }
 };
-const storeWhose = (userId: string, whose: Whose) => {
+const storeWhose = (panel: WhosePanel, userId: string, whose: Whose) => {
   try {
-    localStorage.setItem(whoseKey(userId), whose);
+    localStorage.setItem(whoseKey(panel, userId), whose);
   } catch {
     // The panel works without remembering.
   }
 };
+
+/** Mine / Everyone, for a panel's header. */
+function WhoseToggle({
+  label,
+  whose,
+  onChange,
+}: {
+  readonly label: string;
+  readonly whose: Whose;
+  readonly onChange: (whose: Whose) => void;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      aria-label={label}
+      value={whose}
+      onValueChange={(v) => {
+        if (v === "mine" || v === "everyone") onChange(v);
+      }}
+    >
+      <ToggleGroupItem value="mine" className="h-7 px-2 text-xs">
+        Mine
+      </ToggleGroupItem>
+      <ToggleGroupItem value="everyone" className="h-7 px-2 text-xs">
+        Everyone
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+/** Open orders with a line due by `dueBy`, of one rep's customers or everyone's. */
+const ordersDueQuery = (dueBy: string, repCode: string | null) =>
+  RlOneClient.query(
+    "pageSalesOrders",
+    {
+      status: "open",
+      dueBy: dueBy as IsoDate,
+      ...(repCode === null ? {} : { repCodes: [repCode] }),
+      limit: ORDER_PAGE_LIMIT,
+    },
+    { reactivityKeys: [salesOrdersKey, despatchKey] },
+  );
+
+/**
+ * The orders a rep has to watch this week: their customers' open orders with a line due in
+ * the next 7 days, late ones first, and how far production has got with each. A rep (Setup › Users)
+ * sees theirs and can switch to everyone's; anyone else sees everyone's.
+ */
+export function MyOrdersPanel({ today }: { readonly today: string }) {
+  const { user } = useRouteContext({ from: "/_staff" });
+  const myRep = useMyRepCode();
+  const repNames = useRepNames();
+  const [chosen, setChosen] = useState<Whose>(() => readWhose("my-orders", user.id));
+  const mine = myRep ? chosen === "mine" : false;
+  const dueBy = weekAhead(today);
+  const atom = useMemo(
+    () => (myRep === undefined ? null : ordersDueQuery(dueBy, mine ? myRep : null)),
+    [dueBy, mine, myRep],
+  );
+  return (
+    <Panel
+      title={mine ? "My orders this week" : "Orders this week"}
+      description={
+        mine && myRep
+          ? `${repNames.get(myRep) ?? myRep}'s open orders due by ${formatDate(dueBy)} or late, and where production has got to`
+          : `Open orders due by ${formatDate(dueBy)} or late, and where production has got to`
+      }
+      action={
+        <div className="flex items-center gap-1">
+          {myRep && (
+            <WhoseToggle
+              label="Whose orders"
+              whose={chosen}
+              onChange={(v) => {
+                setChosen(v);
+                storeWhose("my-orders", user.id, v);
+              }}
+            />
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground -mr-2 h-7 gap-1 px-2"
+            asChild
+          >
+            <Link
+              to="/orders"
+              search={myRep && !mine ? { view: "week", rep: "all" } : { view: "week" }}
+            >
+              View all
+              <ArrowRightIcon className="size-3.5" />
+            </Link>
+          </Button>
+        </div>
+      }
+    >
+      {atom === null ? <ListSkeleton /> : <OrdersDue atom={atom} today={today} mine={mine} />}
+      {myRep === null && (
+        <p className="text-muted-foreground mt-3 text-xs">
+          To see only your customers' orders here, ask an admin to set your sales rep in Setup ›
+          Users.
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+function OrdersDue({
+  atom,
+  today,
+  mine,
+}: {
+  readonly atom: ReturnType<typeof ordersDueQuery>;
+  readonly today: string;
+  readonly mine: boolean;
+}) {
+  const result = useAtomValue(atom);
+  const orders = useMemo(
+    () =>
+      AsyncResult.isSuccess(result)
+        ? [...result.value.rows].sort(
+            (a, b) => (a.nextDueOn ?? "").localeCompare(b.nextDueOn ?? "") || a.orderNo - b.orderNo,
+          )
+        : undefined,
+    [result],
+  );
+  if (AsyncResult.isFailure(result)) return <Failed />;
+  if (!orders) return <ListSkeleton />;
+  if (orders.length === 0) {
+    return (
+      <Empty>{mine ? "None of your orders is due this week." : "No order is due this week."}</Empty>
+    );
+  }
+  const late = orders.filter((o) => o.nextDueOn !== null && o.nextDueOn < today).length;
+  const stages = ORDER_STAGES.map((stage) => ({
+    stage,
+    count: orders.filter((o) => o.stage === stage).length,
+  })).filter((s) => s.count > 0);
+  return (
+    <div className="space-y-3">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Orders this week by stage">
+        <li>
+          <span className="font-semibold tabular">{formatInteger(orders.length)}</span>{" "}
+          <span className="text-muted-foreground">due</span>
+        </li>
+        {late > 0 && (
+          <li className="text-warning-ink">
+            <span className="font-semibold tabular">{formatInteger(late)}</span> late
+          </li>
+        )}
+        {stages.map(({ stage, count }) => (
+          <li key={stage}>
+            <span className="font-semibold tabular">{formatInteger(count)}</span>{" "}
+            <span className="text-muted-foreground">{orderStageLabel[stage].toLowerCase()}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="-mx-2" aria-label="Orders due this week">
+        {orders.slice(0, SHOWN).map((o) => (
+          <li key={o.orderNo}>
+            <OrderDueRow order={o} today={today} />
+          </li>
+        ))}
+      </ul>
+      {orders.length > SHOWN && (
+        <p className="text-muted-foreground text-xs">
+          {formatInteger(orders.length - SHOWN)} more in View all.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function OrderDueRow({
+  order,
+  today,
+}: {
+  readonly order: SalesOrderSummary;
+  readonly today: string;
+}) {
+  const due = order.nextDueOn;
+  const late = due !== null && due < today;
+  return (
+    <Link to="/orders/$orderNo" params={{ orderNo: String(order.orderNo) }} className={row}>
+      <Code>{order.orderNo}</Code>
+      <span className="min-w-0 flex-1 truncate">
+        {order.customerName}
+        {order.customerPo && (
+          <span className="text-muted-foreground"> · PO {order.customerPo}</span>
+        )}
+      </span>
+      {due !== null && (
+        <span
+          className={
+            late ? "text-warning-ink text-xs tabular" : "text-muted-foreground text-xs tabular"
+          }
+        >
+          {formatDayMonth(due)} · {formatDue(due, today)}
+        </span>
+      )}
+      <OrderStageBadge stage={order.stage} />
+    </Link>
+  );
+}
 
 /**
  * Drafts that can go to the customer now: priced, and approved or not needing approval. The
@@ -55,7 +284,7 @@ const storeWhose = (userId: string, whose: Whose) => {
 export function ReadyToSendPanel() {
   const { can, canCall } = useAccess();
   const { user } = useRouteContext({ from: "/_staff" });
-  const [whose, setWhose] = useState<Whose>(() => readWhose(user.id));
+  const [whose, setWhose] = useState<Whose>(() => readWhose("ready-to-send", user.id));
   const mine = whose === "mine";
   const result = useAtomValue(queryIf(canCall("listQuotes"), () => readyToSendQuery(mine)));
   const quotes = AsyncResult.isSuccess(result) ? result.value : undefined;
@@ -70,25 +299,14 @@ export function ReadyToSendPanel() {
       }
       action={
         <div className="flex items-center gap-1">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            aria-label="Whose quotes"
-            value={whose}
-            onValueChange={(v) => {
-              if (v !== "mine" && v !== "everyone") return;
+          <WhoseToggle
+            label="Whose quotes"
+            whose={whose}
+            onChange={(v) => {
               setWhose(v);
-              storeWhose(user.id, v);
+              storeWhose("ready-to-send", user.id, v);
             }}
-          >
-            <ToggleGroupItem value="mine" className="h-7 px-2 text-xs">
-              Mine
-            </ToggleGroupItem>
-            <ToggleGroupItem value="everyone" className="h-7 px-2 text-xs">
-              Everyone
-            </ToggleGroupItem>
-          </ToggleGroup>
+          />
           <ViewAll to="/quotes" search={{ tab: "draft" }} />
         </div>
       }

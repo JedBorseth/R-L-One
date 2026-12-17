@@ -42,11 +42,16 @@ const locationsAtom = RlOneClient.query(
   { kind: "location", limit: 500 },
   { reactivityKeys: [keys.referenceCodes] },
 );
+const repsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "rep", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
 
 /**
  * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
- * location screens start from, and whether a document opens the print dialog as soon as it is
- * ready.
+ * location screens start from, which sales rep they are (their orders are those of customers
+ * with that rep), and whether a document opens the print dialog as soon as it is ready.
  */
 export function StaffPreferencesDialog({
   member,
@@ -84,12 +89,15 @@ function CodeChoice({
   atom,
   value,
   onChange,
+  hint,
 }: {
   readonly id: string;
   readonly label: string;
   readonly atom: typeof locationsAtom;
   readonly value: string;
   readonly onChange: (value: string) => void;
+  /** A line under the field on what it does. */
+  readonly hint?: string;
 }) {
   const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
   const known = codes.some((c) => c.code === value);
@@ -113,6 +121,7 @@ function CodeChoice({
           ))}
         </SelectContent>
       </Select>
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
     </div>
   );
 }
@@ -130,6 +139,7 @@ function PreferencesForm({
 }) {
   const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
+  const [rep, setRep] = useState(preferences.repCode ?? "");
   const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
   const [pageSize, setPageSize] = useState<ListPageSize | null>(preferences.listPageSize);
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
@@ -150,6 +160,7 @@ function PreferencesForm({
       payload: {
         userId: member.id,
         defaultLocationCode: location === "" ? null : location,
+        repCode: rep === "" ? null : rep,
         printImmediately,
         listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
@@ -180,6 +191,14 @@ function PreferencesForm({
           atom={locationsAtom}
           value={location}
           onChange={setLocation}
+        />
+        <CodeChoice
+          id="pref-rep"
+          label="Sales rep"
+          atom={repsAtom}
+          value={rep}
+          onChange={setRep}
+          hint="Sales orders and the Sales dashboard open on the orders of customers with this rep."
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>

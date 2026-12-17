@@ -37,7 +37,8 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
    ([Waiting on you](waiting-on-you.md)).
 2. Panels and figures for your role: late work, orders taken, sales, production load, orders
    by stage, suppliers' on-time deliveries, stock below minimum, accounts on stop, the morning
-   numbers; on Sales also the quote follow-ups due,
+   numbers; on Sales also your orders due this week and where production has got to, the
+   quote follow-ups due,
    the quotes ready to send and the lead times ([Dashboard panels](dashboard-panels.md)).
 3. Buttons at the top right for the screens your role opens most: **CRM** and **Order book**
    for Sales; **Items** and **Quotes** for Quoting; **Jobs** and **Planning board** for

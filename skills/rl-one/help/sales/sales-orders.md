@@ -1,6 +1,6 @@
 ---
 title: Sales orders
-summary: The order book: every customer order, what it is worth, what is left to ship, and which acknowledgements still need sending.
+summary: The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
 screens: ["/orders"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
 ---
@@ -21,30 +21,41 @@ Four figures across the top: **Open orders**, **Outstanding value** (what is lef
 money figures are left out. [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list)
 folds them away.
 
-Three tabs:
+Four tabs:
 
 - **Open**: orders with something left to ship (the default).
+- **Due this week**: open orders with a line due in the next 7 days, and late ones.
 - **To acknowledge**: open orders whose acknowledgement was never sent, or that changed since it
   was.
 - **All orders**: open, complete and cancelled.
 
-Beside them, a date range for when orders were placed: Today, This week, This month, Last 30
-days, Last 90 days, Last 12 months, Any time.
+Beside them:
+
+- **Whose orders**: **My orders** (the orders of customers whose rep you are), **All reps**, one
+  rep, or **No rep**. A sales rep opens on My orders; everyone else on All reps. You are a rep
+  when an admin sets your **Sales rep** in [User preferences](../general/user-preferences.md).
+- A date range for when orders were placed: Today, This week, This month, Last 30 days, Last 90
+  days, Last 12 months, Any time.
+
+To check a rep's week: **Due this week**, then pick the rep (or My orders), and read the
+**Production** column.
 
 | Column | What it is |
 | --- | --- |
 | Customer PO | The customer's PO number, with our order number beside it. |
 | Order | Our order number. |
 | Customer | The account. |
+| Rep | The customer's sales rep. |
 | Ordered | The order date. |
 | Next due | The earliest date still to ship. |
 | Status | Open, **Late** (open and past its next due date), Complete or Cancelled. |
+| Production | How far an open order has got: Waiting for materials, Waiting for production, In production, Ready to ship or Part shipped, as [Orders by stage](../general/dashboard-panels.md#orders-by-stage) decides. Blank once the order is closed. |
 | Acknowledgement | Not sent, Sent, or Changed since sent. |
 | Lines | How many lines. |
 | Value, Outstanding | Hidden without `prices.view`. |
 
 **Search orders, customers, POs…** finds an order by any of those. Filter by **Customer**,
-**Status** and **Acknowledgement**; click a heading to sort. Click a row to open the order
+**Status**, **Production** and **Acknowledgement**; click a heading to sort. Click a row to open the order
 ([A sales order](sales-order-record.md)).
 
 ## Actions
@@ -59,7 +70,10 @@ days, Last 90 days, Last 12 months, Any time.
 - An order is **Complete** when every line has shipped or closed, **Cancelled** when every line
   was cancelled.
 - A line with call-offs is late when its next unshipped instalment's date has passed.
-- The Dashboard's "orders taken" figures open this list for today or this month.
+- The Dashboard's "orders taken" figures open this list for today or this month; **My orders
+  this week** opens Due this week.
+- The figures across the top are for the whole order book, whoever's orders the list shows.
+- **Export CSV** includes the Rep and Production columns.
 
 ## Coming from OrderlineBOX
 
