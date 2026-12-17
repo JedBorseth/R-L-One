@@ -2,6 +2,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   CustomerCode,
+  type DeliveryAddress,
   type InvoiceSummary,
   type SalesOrderSummary,
 } from "@rl-one/domain";
@@ -9,7 +10,7 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
@@ -41,6 +42,7 @@ import {
   showOnboarding,
 } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
+import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
 import { deliveryTermsText } from "@/components/delivery/delivery-terms";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
@@ -191,6 +193,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const newTask = canCall("createCrmTask") ? (
     <NewCrmTaskButton customer={{ code, name: customer.name }} />
   ) : null;
+  const [tab, setTab] = useState(seeOrders ? "orders" : "contacts");
   const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown> | null, unknown>) =>
     AsyncResult.isSuccess(r) ? r.value?.length : undefined;
   const openTasks = AsyncResult.isSuccess(tasks)
@@ -203,7 +206,15 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
-          <Tabs defaultValue={seeOrders ? "orders" : "contacts"} className="min-w-0 gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <AddressesPanel
+              customer={customer}
+              addresses={addresses}
+              onShowAddresses={() => setTab("addresses")}
+            />
+            <StandingInstructionsPanel customer={customer} canEdit={canCall("updateCustomer")} />
+          </div>
+          <Tabs value={tab} onValueChange={setTab} className="min-w-0 gap-4">
             <div className="overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none]">
               <TabsList variant="line" className="h-10 gap-1 p-0">
                 {seeOrders && <RecordTab value="orders" label="Orders" count={count(orders)} />}
@@ -263,7 +274,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
           <DetailsPanel customer={customer} />
           <SalesPanel customer={customer} />
           <StatusLinksPanel scope={{ customerCode: customer.code }} />
-          {(customer.notes || customer.deliveryInstructions) && <NotesPanel customer={customer} />}
+          {customer.notes && <NotesPanel customer={customer} />}
         </aside>
       </div>
     </>
@@ -500,19 +511,9 @@ function Fact({
 }
 
 function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
-  const address = [...c.addressLines.filter((l) => l.trim()), ...formatPlace(c)];
   return (
     <Panel title="Details">
       <Facts>
-        <Fact label="Address">
-          {address.length > 0 ? (
-            <address className="not-italic">
-              {address.map((line) => (
-                <div key={line}>{line}</div>
-              ))}
-            </address>
-          ) : null}
-        </Fact>
         <Fact label="Phone">
           {c.phone ? (
             <a href={`tel:${c.phone}`} className="tabular hover:underline">
@@ -616,21 +617,98 @@ function SalesPanel({ customer: c }: { readonly customer: Customer }) {
 
 function NotesPanel({ customer: c }: { readonly customer: Customer }) {
   return (
-    <Panel title="Notes">
-      <div className="space-y-3 text-[13px] leading-relaxed">
-        {c.deliveryInstructions && (
-          <div>
-            <div className="text-muted-foreground mb-0.5 text-xs font-medium">Delivery</div>
-            <p className="whitespace-pre-line">{c.deliveryInstructions}</p>
-          </div>
-        )}
-        {c.notes && (
-          <div>
-            <div className="text-muted-foreground mb-0.5 text-xs font-medium">Account</div>
-            <p className="whitespace-pre-line">{c.notes}</p>
-          </div>
-        )}
+    <Panel title="Account notes">
+      <p className="text-[13px] leading-relaxed whitespace-pre-line">{c.notes}</p>
+    </Panel>
+  );
+}
+
+/**
+ * Bill-to and default ship-to side by side. Goods go to the default delivery address when
+ * there is one (what order entry, quote printouts and conversion pick), else to the billing
+ * address.
+ */
+function AddressesPanel({
+  customer: c,
+  addresses,
+  onShowAddresses,
+}: {
+  readonly customer: Customer;
+  readonly addresses: AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>;
+  readonly onShowAddresses: () => void;
+}) {
+  const billing = [...c.addressLines.filter((l) => l.trim()), ...formatPlace(c)];
+  const list = AsyncResult.isSuccess(addresses) ? addresses.value : undefined;
+  const shipTo = list?.find((a) => a.isDefault && a.active);
+  const others = list?.filter((a) => a.active && a !== shipTo).length ?? 0;
+  return (
+    <Panel
+      title="Addresses"
+      action={
+        <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={onShowAddresses}>
+          Delivery addresses
+          {others > 0 && (
+            <span className="text-muted-foreground text-xs tabular">+{formatInteger(others)}</span>
+          )}
+        </Button>
+      }
+    >
+      <div className="grid gap-5 sm:grid-cols-2">
+        <section aria-label="Bill to">
+          <AddressHeading title="Bill to" hint="Invoices and quotes" />
+          <AddressLinesOrNone lines={billing} />
+        </section>
+        <section aria-label="Default ship to">
+          <AddressHeading title="Default ship to" hint="New orders, quotes and freight" />
+          {list === undefined ? (
+            <Skeleton className="h-12 w-40" />
+          ) : shipTo ? (
+            <>
+              <div className="text-[13px] font-medium">
+                {shipTo.name || `Address ${shipTo.number}`}
+              </div>
+              <AddressLinesOrNone
+                lines={[...shipTo.addressLines.filter((l) => l.trim()), ...formatPlace(shipTo)]}
+              />
+            </>
+          ) : (
+            <>
+              <div className="text-[13px] font-medium">Same as billing address</div>
+              <AddressLinesOrNone lines={billing} muted />
+            </>
+          )}
+        </section>
       </div>
     </Panel>
+  );
+}
+
+function AddressHeading({ title, hint }: { readonly title: string; readonly hint: string }) {
+  return (
+    <div className="mb-1.5">
+      <h3 className="text-xs font-semibold tracking-wide uppercase">{title}</h3>
+      <p className="text-muted-foreground text-xs">{hint}</p>
+    </div>
+  );
+}
+
+function AddressLinesOrNone({
+  lines,
+  muted,
+}: {
+  readonly lines: ReadonlyArray<string>;
+  readonly muted?: boolean;
+}) {
+  if (lines.length === 0) {
+    return <p className="text-muted-foreground/70 text-[13px]">No address on file</p>;
+  }
+  return (
+    <address
+      className={cn("text-[13px] not-italic leading-relaxed", muted && "text-muted-foreground")}
+    >
+      {lines.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    </address>
   );
 }

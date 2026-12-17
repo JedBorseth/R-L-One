@@ -33,7 +33,7 @@ Stores, Manager, Admin).
 8. Optional: **Gross weight (lb)**, **Net weight (lb)**, **Volume (ft³)**, **Pallets**, and a
    **Pallet breakdown** ("2 pallets of 500"); the groups must hold everything despatched.
    When every item names the same pallet type, the dialog says what the empty pallets weigh.
-9. **Notes**: anything particular to this BOL. The customer's delivery instructions are shown
+9. **Notes**: anything particular to this BOL. The customer's standing instructions are shown
    above it and print on every BOL anyway.
 10. Tick **Blind BOL** if it ships without our name ([blind BOL](blind-bol.md)).
 11. If freight is set up, check the freight line (**Change freight**, **Remove freight**).
@@ -58,10 +58,10 @@ Or click **Save as draft** to print a note for picking first ([drafts](draft-des
 
 Replaces `PCKt004` and `PCKt009`. BOLs and invoices are numbered apart (BOL 600001 on,
 invoices 500xxx); OrderlineBOX gave both one number. The notes start empty instead of copying
-the customer's narrative, because delivery instructions already print on every BOL.
+the customer's narrative, because the customer's standing instructions already print on every BOL.
 
 ## Related
 
 - [Part shipments and over/under](part-shipments-and-over-under.md)
 - [Print a BOL](print-a-bol.md)
-- [Edit a customer](../sales/edit-a-customer.md) (delivery terms, delivery instructions)
+- [Edit a customer](../sales/edit-a-customer.md) (delivery terms, standing instructions)

@@ -253,12 +253,31 @@ const CustomerFields = {
   lapsedReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
 };
 
+/**
+ * Where a new account's goods go when that is not its own (billing) address. It becomes the
+ * account's default delivery address (#1), the ship-to new orders, quotes and freight use.
+ */
+export const NewShipToAddress = Schema.Struct({
+  /** The site or consignee; a blind BOL shows only this name and the address. */
+  name: Schema.NonEmptyString,
+  addressLines: Schema.optionalKey(AddressLines(4)),
+  ...AddressPlaceInput,
+  postcode: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+});
+export type NewShipToAddress = typeof NewShipToAddress.Type;
+
 export const CreateCustomerInput = Schema.Struct({
   code: CustomerCode,
   name: Schema.NonEmptyString,
   /** Defaults to `customer`. */
   accountType: Schema.optionalKey(CustomerAccountType),
   ...CustomerFields,
+  /**
+   * Ship somewhere other than the account's own (billing) address: created in the same step
+   * as its default delivery address. Omit when goods go to the billing address.
+   */
+  shipTo: Schema.optionalKey(NewShipToAddress),
 });
 export type CreateCustomerInput = typeof CreateCustomerInput.Type;
 

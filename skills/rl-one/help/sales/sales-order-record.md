@@ -44,7 +44,9 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
   last change.
 - **Customer status link**: [Send a customer an order-status link](order-status-links.md).
 - **Charges**: plates, dies, pallets and other extras ([Charges on an order](order-charges.md)).
-- **Files** and **Special instructions**.
+- **Files** and **Special instructions** (for this order only). Under them, the customer's
+  **standing instructions** (what applies to every order, from the customer's record), when it
+  has any.
 
 ## A line's menu
 

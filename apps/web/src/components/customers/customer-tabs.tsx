@@ -646,13 +646,20 @@ export function AddressesTab({
             <EmptyMessage
               icon={MapPinIcon}
               title="No delivery addresses"
-              description="Goods go to the account's own address."
+              description="Goods ship to the billing address. Add one when they go somewhere else; the default one is the ship-to for new orders, quotes and freight."
               action={addAddress}
             />
           </Panel>
         ) : (
           <div className="grid gap-4">
-            {addAddress && <div className="flex justify-end">{addAddress}</div>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-muted-foreground text-sm">
+                {addresses.some((a) => a.isDefault && a.active)
+                  ? "New orders, quotes and freight use the Default address unless changed."
+                  : "None is the default, so new orders ship to the billing address unless changed."}
+              </p>
+              {addAddress}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
               {[...addresses]
                 .sort((a, b) => Number(b.active) - Number(a.active) || a.number - b.number)

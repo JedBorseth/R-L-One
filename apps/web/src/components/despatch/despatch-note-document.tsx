@@ -321,7 +321,7 @@ function ShippingFacts({
       <div className="space-y-1">
         {d.deliveryInstructions && (
           <p>
-            <span className="text-muted-foreground">Delivery: </span>
+            <span className="text-muted-foreground">Delivery instructions: </span>
             {d.deliveryInstructions}
           </p>
         )}

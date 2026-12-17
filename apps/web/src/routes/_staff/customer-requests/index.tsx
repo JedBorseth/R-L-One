@@ -1,6 +1,7 @@
 import type { CustomerRequest } from "@rl-one/domain";
 import { portalRequestKinds, portalRequestStatuses } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { InfoIcon } from "lucide-react";
 import {
   kindLabel,
   RequestStatusBadge,
@@ -11,6 +12,7 @@ import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, OrderLink, QuoteLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { dateTime, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { customerRequestsQuery } from "@/rpc/portal-requests";
@@ -77,11 +79,32 @@ function CustomerRequestsPage() {
     ...(search.kind ? { kind: search.kind } : {}),
     ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
   });
+  const filtered = Boolean(search.status || search.kind || search.customer);
   return (
     <Page
       title="Customer requests"
-      description="Quotes and repeat orders customers asked for on their status link. Each waits for you to accept or decline it; nothing is raised by itself."
+      description="Customers send these from the order-status link we give them: a request for a quote on something new, or to order an item again. Nothing happens until you open one and accept it (it becomes a quote or an order) or decline it."
     >
+      <Alert role="note">
+        <InfoIcon />
+        <AlertTitle>Not for standing instructions</AlertTitle>
+        <AlertDescription>
+          <p>
+            Something a customer wants on every order, like “no overhang on the pallet” or “dock
+            open mornings only”, goes on{" "}
+            <Link
+              {...(search.customer
+                ? { to: "/customers/$code", params: { code: search.customer.toUpperCase() } }
+                : { to: "/customers" })}
+              className="text-foreground underline underline-offset-4"
+            >
+              {search.customer ? "their customer record" : "the customer's record"}
+            </Link>{" "}
+            under <strong>Standing instructions</strong>. It then shows on every order and prints on
+            every BOL. Something only for one item goes on the item's Packing.
+          </p>
+        </AlertDescription>
+      </Alert>
       <Section title="Requests">
         <div className="space-y-4">
           <FilterBar>
@@ -112,7 +135,18 @@ function CustomerRequestsPage() {
                 rowKey={(r) => r.id}
                 linkRows
                 limit={LIMIT}
-                empty="No requests match."
+                empty={
+                  filtered ? (
+                    "No requests match."
+                  ) : (
+                    <>
+                      No requests yet. One arrives when a customer presses{" "}
+                      <strong>Ask for a quote</strong> or <strong>Order again</strong> on their
+                      order-status page. They can only do that on a link sent with “Let them send
+                      requests” ticked (the customer record's Customer status link panel).
+                    </>
+                  )
+                }
               />
             )}
           </QueryView>

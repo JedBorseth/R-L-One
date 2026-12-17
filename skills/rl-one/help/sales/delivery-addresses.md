@@ -8,13 +8,17 @@ roles: [sales, manager, admin]
 # Manage delivery addresses
 
 A customer with more than one site, or goods shipped to a third party, has delivery addresses.
-With none, goods go to the account's own address.
+The **default** one is the customer's ship-to: new orders and quotes ship there and freight is
+priced to it. With no default (or no delivery addresses at all), goods go to the billing
+address. The record's **Addresses** panel shows **Bill to** and **Default ship to** side by
+side; its **Delivery addresses** button opens this tab.
 
 ## Where
 
 Sales → Customers → the account → **Delivery addresses** tab. Needs `sales.edit` (Sales / CSR,
 Manager, Admin) to add or change. You can also add one while entering an order (**New address**
-beside Deliver to).
+beside Deliver to), or enter the first one when you add the customer (untick **Ships to the
+billing address**; see [Add a customer](add-a-customer.md)).
 
 ## Add an address
 
@@ -29,7 +33,8 @@ beside Deliver to).
 7. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
 8. **Trade delivery** if it applies.
-9. **Default address**: new orders for this customer go here unless changed.
+9. **Default address**: new orders and quotes for this customer go here unless changed, and
+   freight is priced to it.
 10. Press **Add address**.
 
 ## Change an address

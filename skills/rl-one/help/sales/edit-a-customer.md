@@ -1,6 +1,6 @@
 ---
 title: Edit a customer's details
-summary: Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, make it inactive, or make it the house account for stock items.
+summary: Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -19,8 +19,10 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 
 1. Change what you need. The sheet is in sections:
    - **Account**: Name, Rep, and **Status** (Active or Inactive).
-   - **Contact**: Phone, Fax, Email, Address (street lines, one per row, up to 4), City,
-     Province (two letters, like ON) and Postcode.
+   - **Contact**: Phone, Fax and Email.
+   - **Billing address (bill-to)**: Street address (one line per row, up to 4), City, Province
+     (two letters, like ON) and Postcode. Invoices and quotes are addressed here; goods ship
+     here too unless the customer has a default delivery address.
    - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax number.
    - **Tax and currency**: Tax code and Currency.
    - **Trading**: Home or export, **Cash account**, **Apply delivery charge**, **PO number
@@ -29,8 +31,9 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      numbers (`ZZA` gives `ZZA1000`).
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
      (Prepaid, Collect, Third party), Delivery window (Any time, Morning, Afternoon, or Between
-     set times), **Call ahead** with a note for the driver, **Account address on the map** (paste
-     a Google Maps link or coordinates; used to plan trips), and **Delivery instructions**.
+     set times), **Call ahead** with a note for the driver, and **Billing address on the map**
+     (paste a Google Maps link or coordinates; used to plan trips that deliver there).
+   - **Standing instructions**: what applies to every order and delivery (see below).
    - **Notes**: Account notes.
 2. Press **Save**. "Customer saved" confirms it.
 
@@ -39,7 +42,14 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 - **Inactive** greys the account out in the list. Nothing is deleted.
 - **PO number required**: order entry warns when an order is entered without the customer's PO
   number. Saving a second time goes ahead without it.
-- **Delivery instructions** print on every BOL for the account.
+- **Standing instructions** apply to every order and delivery for the account: they show on
+  the record, in order entry and on each sales order, print on every BOL and show to the driver.
+  You can also change them straight from the record's **Standing instructions** panel
+  (**Add** or **Change**). Something for one item only, like no overhang or a fixed pallet
+  quantity, goes on that item's **Packing** instead ([An item's page](../estimating/item-page.md)),
+  and something for one order only goes in that order's **Special instructions**.
+- **Where goods ship**: to the default delivery address, else to the billing address. Change
+  that on the [Delivery addresses](delivery-addresses.md) tab.
 - **Cash account** is shown as a badge on the account and its orders. What else it should change
   is still being decided.
 - **Tax code**: once set it can't be cleared here, only changed. A delivery address can carry its

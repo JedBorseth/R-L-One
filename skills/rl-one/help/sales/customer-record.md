@@ -1,6 +1,6 @@
 ---
 title: A customer's record
-summary: One account on one page: its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
+summary: One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 screens: ["/customers/$code"]
 roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
 ---
@@ -36,6 +36,20 @@ Four tiles: **Ordered, 12 months** (with the date of the last order), **Open ord
 left to despatch), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
 Without `prices.view` the tiles count orders and invoices instead of showing money.
 
+## Addresses and standing instructions
+
+Under the highlights:
+
+- **Addresses**: **Bill to** (the account's own address, which invoices and quotes go to) and
+  **Default ship to** side by side. The default ship-to is the default delivery address, or
+  "Same as billing address" when there is none; new orders, quotes and freight use it. The
+  **Delivery addresses** button opens that tab (with a count of the other sites).
+- **Standing instructions**: what applies to every order and delivery for this customer, like
+  how pallets are wrapped or when the dock is open. They show in order entry and on each sales
+  order, print on every BOL and show to the driver. **Add** or **Change** (`sales.edit`) edits
+  them in place. Something for one item only goes on the item's Packing; something for one order
+  only goes in its Special instructions.
+
 ## Tabs
 
 | Tab | What it holds | Who sees it |
@@ -59,7 +73,7 @@ emails): drop files on it or choose **Upload files**.
 
 - **Account opening** (prospects, and customers converted in RL One): the new customer form and
   credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
-- **Details**: address, phone, email, rep, coordinator, home or export, cash account, delivery
+- **Details**: phone, email, rep, coordinator, home or export, cash account, delivery
   terms, call ahead, delivery charge, payment terms, credit limit, tax code ("Not set: invoices
   can't be issued" when missing), currency, whether a PO number is required on every order,
   tax number, invoices by email, item letters, and its area, classification, sector and market.
@@ -67,7 +81,7 @@ emails): drop files on it or choose **Upload files**.
   when one is set. These dates are worked out from the contact log, quotes and orders.
 - **Customer status link**: links that show this customer all their open orders. See
   [Send a customer an order-status link](order-status-links.md).
-- **Notes**: the account's delivery instructions and account notes, when there are any.
+- **Account notes**: the account's notes, when there are any.
 
 ## Good to know
 

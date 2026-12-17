@@ -1,5 +1,6 @@
 import {
   type CompleteCrmTaskInput,
+  type CreateCustomerInput,
   CrmTaskCompletion,
   CurrentUser,
   CustomerRpcs,
@@ -94,12 +95,31 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
     });
 
+    /**
+     * Opens the account and, with `shipTo`, its default delivery address, in one transaction:
+     * either both exist afterwards or neither does.
+     */
+    const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* (
+      input: CreateCustomerInput,
+    ) {
+      const { shipTo, ...account } = input;
+      return yield* Effect.gen(function* () {
+        const customer = yield* customers.create(account);
+        if (shipTo) {
+          yield* addresses
+            .create({ customerCode: customer.code, ...shipTo, isDefault: true })
+            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+        }
+        return customer;
+      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+    });
+
     return {
       listCustomers: (input) => customers.list(input),
       pageCustomers: (input) => customers.page(input),
       customerListSummary: () => customers.summary(),
       getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
-      createCustomer: (input) => customers.create(input).pipe(visible(redactCustomer)),
+      createCustomer: (input) => createCustomer(input).pipe(visible(redactCustomer)),
       updateCustomer: (input) =>
         Effect.gen(function* () {
           // Which account is the house account changes how its items sell: setup only.

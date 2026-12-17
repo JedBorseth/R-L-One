@@ -58,9 +58,9 @@ README: what the area is for, its screens and its words.
 ## Sales and CRM
 
 - [Sales and CRM](sales/README.md): Customers and prospects, CRM follow-ups, customer prices and increases, sales orders, and what customers ask for through their status links.
-- [A customer's record](sales/customer-record.md): One account on one page: its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
+- [A customer's record](sales/customer-record.md): One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 - [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
-- [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, tax code and currency.
+- [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, tax code, currency, billing address and where its goods ship.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
 - [Add, edit and complete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, and close it with an outcome and the next step.
@@ -74,7 +74,7 @@ README: what the area is for, its screens and its words.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
 - [Customer requests](sales/customer-requests.md): Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
 - [Customers](sales/customers.md): The list of trading accounts and prospects, with credit standing, rep and headline numbers.
-- [Edit a customer's details](sales/edit-a-customer.md): Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, make it inactive, or make it the house account for stock items.
+- [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
