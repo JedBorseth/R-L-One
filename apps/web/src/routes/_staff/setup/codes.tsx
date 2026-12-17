@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
+import { invoicingCodeKinds, type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
 import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
@@ -62,11 +62,12 @@ const kindLabels: Record<Kind, string> = {
   warehouse: "Warehouses",
   location: "Stock locations",
   standard_po_note: "Standard PO notes",
-  charge_type: "Charge types",
+  charge_type: "Charge items",
   downtime_reason: "Downtime reasons",
   waste_reason: "Waste reasons",
   buyer: "Buyers",
   ink: "Stock inks",
+  income_account: "Income accounts",
 };
 
 const kindOptions = ReferenceCodeKind.literals
@@ -111,8 +112,10 @@ function CodesPage() {
 
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const access = useAccess();
-  const canEdit = access.canCall("upsertReferenceCode");
-  const canRetire = access.canCall("setReferenceCodeActive");
+  // Accounting (`invoicing.edit`) keeps the income accounts and charge items; setup the rest.
+  const mayEditKind = access.can("setup.edit") || invoicingCodeKinds.includes(kind);
+  const canEdit = access.canCall("upsertReferenceCode") && mayEditKind;
+  const canRetire = access.canCall("setReferenceCodeActive") && mayEditKind;
   // The form sits above the list: bring it into view when a row far down is picked.
   const edit = (c: ReferenceCode) => {
     setDraft({

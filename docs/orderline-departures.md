@@ -545,6 +545,16 @@ invoice that uses one, and once the code has a rate, issuing charges it on lines
 while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line onto such a
 code is refused.
 
+OrderlineBOX's numeric tax codes are not kept on customers. Accounting's letter codes replace
+them (migration `20270116100000_orderline_tax_codes_to_letters.sql`, and the import maps them
+the same way): 1, under which OrderlineBOX charged GST 5%, became G; 4, used by customers in the
+US and charged at 0%, became Z (zero-rated export, a new code); 5, charged at 0%, became GE
+(GST exempt). The old codes stay retired with those rates, so a line already raised under one
+still issues, and an invoice line keeps the code and rate it was raised under. Code 3 had no
+imported invoices to show its rate and is left as it is, with no rate, for accounting to set
+or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
+and show a code with no rate as "no rate set", never as 0%.
+
 ## Acknowledgements are marked sent, not printed
 
 **OrderlineBOX** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
@@ -591,7 +601,7 @@ invoice is pending. A charge typed on the order still works and still bills as t
 
 Why: sales feedback (December 2026). The price depends on the item, not the customer, and the
 number of pallets is only known once the goods ship. docs/quoting.md, "The pallet charge";
-migration `20270116200000_pallet_charge.sql`.
+migration `20270116500000_pallet_charge.sql`.
 
 ## Planning board
 
@@ -1759,6 +1769,56 @@ checked.
 Why: free-text lines are how RL Packaging bills tooling today; checking credits against the
 invoice keeps credit notes from crediting more than was billed.
 
+## Manual invoices from an open order
+
+**OrderlineBOX** takes "Our order no." on a manual invoice (`PCKt007`) as a reference, checked
+against the customer (`ValidateOrder`); the lines are keyed by hand, and nothing on the order
+records that they were billed. In Sage, accounting picks one of the customer's open orders and
+the invoice fills from it.
+
+**RL One** offers the customer's open orders under "Our order no." (`invoiceableOrders`): each
+with its date, PO and, for staff who see prices, the value left to invoice. Choosing one fills
+the PO, the delivery address, a line per order line with something left to invoice (its part,
+price, unit, cost and PO; the quantity starts at what is left) and a line per one-off charge not
+invoiced. Lines can be removed, quantities lowered, prices changed and free-text lines added. A
+number typed that is not an open order is kept as a reference, as before.
+
+What it bills **counts as invoiced on the order**:
+
+- An order line billed this way is billed *ahead of despatch* (`invoice_lines.bills_ahead`). The
+  despatch that ships it uses that quantity up first (`despatch_lines.prebilled_qty`) and bills
+  only the rest: a despatch billed ahead in full has no invoice line for it, and none at all
+  when nothing else is left to bill. An over-shipment beyond what was billed ahead is billed.
+  The line's description says how much was invoiced ahead.
+- What a line has left to invoice is its quantity, less what has shipped, less what is billed
+  ahead and not shipped yet. `createManualInvoice` refuses more (`OverInvoiced`), a line of
+  another order, a line made without invoicing, or a cancelled one. A lot price is billed once,
+  whether by a despatch or a manual invoice.
+- A one-off charge billed this way is marked invoiced, so no despatch bills it again. A charge
+  billed on every despatch is not offered.
+- Lines from the order are **invoice only**: the goods ship later, on a BOL. Unticking "Invoice
+  only" (goods leave with the invoice, from free pallets) is refused for them, because only a
+  despatch moves an order line's shipped quantity and closes it; a manual invoice that took the
+  stock without closing the line would let the goods ship twice.
+- **Voiding** the manual invoice hands its quantity and charges back to the order, unless a
+  despatch has since shipped some of what it billed: then the void is refused (cancel that
+  despatch first, or issue the invoice and credit what did not ship). Cancelling a despatch
+  gives back what it used.
+- **Crediting** a billed-ahead line gives back as much of the credited quantity as has not
+  shipped yet (`invoice_lines.prebill_released_qty`); the next despatch bills it. What has
+  shipped stays shipped, as on any credit. Voiding that credit note is refused once a despatch
+  has billed what it gave back. A billed-ahead line is credited without returning goods (none
+  went with the invoice: goods that come back are a return on their BOL), and an issued one's
+  quantity is not amended.
+- The order page shows each line's quantity invoiced ahead under what has shipped.
+
+Manual invoices imported from OrderlineBOX keep their order lines for reference but are not
+billed ahead: their despatches billed as usual.
+
+Why: accounting bills deposits, tooling and goods ahead of delivery from the order, as in Sage
+(go-live feedback from accounting). Billing ahead without recording it would bill the goods
+again on the despatch. Migration `20270116300000_invoice_order_lines_ahead.sql`.
+
 ## Invoice weights come from the despatch
 
 **OrderlineBOX** shows gross weight, net weight, volume and stillages on the invoice enquiry
@@ -2680,6 +2740,25 @@ Why: staff asked to control the spacing. Pending invoices are the ones staff sti
 freely; an issued invoice is amended only with a reason, which spacing does not warrant.
 Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.updatePending`; `invoice-document.tsx`.
+
+## Income accounts on invoice lines, and charge items
+
+**OrderlineBOX** has no account on an invoice line: its manual invoice (PCKt007) takes a part
+or free text, and the posting export (PCKs013) leaves accounting to decide which ledger account
+each line goes to. Its charge types are only a code list.
+
+**RL One** charges every invoice line to an income account, a code table accounting keeps on
+Setup > Codes, with one default for goods. Charge types become charge items, as QuickBooks and
+Sage keep service items: each can name its account, usual price, unit and tax code, and picking
+one on a manual invoice line fills the line. The account shows on the staff invoice screens and
+in the export file, never on the printed invoice. Accounting (`invoicing.edit`) edits these two
+code tables without needing `setup.edit`.
+
+Why: accounting asked which account a typed charge ("Admin Fee", "Tariff code charge") goes to,
+to be able to add and change accounts themselves, and to pick charges rather than type them; the
+owner chose QuickBooks-style charge items (docs/finance.md, "Income accounts and charge items").
+Migration `20270116200000_charge_items_income_accounts.sql`; `InvoiceStore.insertLine`;
+`InvoiceService.createManualInvoice`; `ReferenceHandlers`.
 
 ## Lists have no pages
 

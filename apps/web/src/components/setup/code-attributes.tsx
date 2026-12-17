@@ -17,13 +17,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { keys, RlOneClient } from "@/rpc-client";
 
 /**
  * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
  * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
- * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone), as the add/change form edits them. Other kinds keep whatever they hold:
+ * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone, the default
+ * income account, a charge item's account, price, unit and tax), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
 export type AttributeKind =
@@ -38,7 +39,9 @@ export type AttributeKind =
   | "operation_code"
   | "outside_process"
   | "crm_task_type"
-  | "rep";
+  | "rep"
+  | "income_account"
+  | "charge_type";
 
 export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
   switch (kind) {
@@ -53,6 +56,8 @@ export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null =
     case "outside_process":
     case "crm_task_type":
     case "rep":
+    case "income_account":
+    case "charge_type":
       return kind;
     case "delivery_code":
     case "zone":
@@ -98,6 +103,9 @@ export interface AttributeDraft {
   phone: string;
   /** A rep's other attributes, which the form neither shows nor changes. */
   kept: Readonly<Record<string, unknown>>;
+  /** A charge item's income account and tax code; "" for none. */
+  incomeAccount: string;
+  taxCode: string;
 }
 
 export const emptyAttributes: AttributeDraft = {
@@ -128,6 +136,8 @@ export const emptyAttributes: AttributeDraft = {
   email: "",
   phone: "",
   kept: {},
+  incomeAccount: "",
+  taxCode: "",
 };
 
 const NO_UNIT = "__none";
@@ -199,6 +209,8 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     kept: Object.fromEntries(
       Object.entries(attributes).filter(([k]) => k !== "email" && k !== "phone"),
     ),
+    incomeAccount: str(attributes.incomeAccount),
+    taxCode: str(attributes.taxCode),
   };
 }
 
@@ -320,6 +332,22 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       attributes = { ...draft.kept, ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
       break;
     }
+    case "income_account":
+      attributes = draft.isDefault ? { isDefault: true } : {};
+      break;
+    case "charge_type": {
+      const price = numberOf(draft.price);
+      if (price !== undefined && (!Number.isFinite(price) || price < 0)) {
+        return { error: "Enter the usual price, or leave it blank." };
+      }
+      attributes = {
+        ...(price !== undefined ? { price } : {}),
+        ...(draft.priceUnit.trim() ? { priceUnit: draft.priceUnit.trim() } : {}),
+        ...(draft.taxCode.trim() ? { taxCode: draft.taxCode.trim() } : {}),
+        ...(draft.incomeAccount.trim() ? { incomeAccount: draft.incomeAccount.trim() } : {}),
+      };
+      break;
+    }
     case "outside_process": {
       const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
       attributes = codes.length > 0 ? { expenseCodes: codes } : {};
@@ -405,6 +433,18 @@ export function describeAttributes(
       return [a.email, a.phone].filter((v) => typeof v === "string").join(" · ") || "—";
     case "crm_task_type":
       return a.defaultTask === true ? "Initial default task" : "—";
+    case "income_account":
+      return a.isDefault === true ? "Default: goods lines are charged here" : "—";
+    case "charge_type": {
+      const parts = [
+        ...(a.price !== undefined
+          ? [`${formatMoney(Number(a.price))}${a.priceUnit ? ` per ${String(a.priceUnit)}` : ""}`]
+          : []),
+        ...(a.taxCode ? [`Tax ${String(a.taxCode)}`] : []),
+        `Account ${a.incomeAccount ? String(a.incomeAccount) : "(default)"}`,
+      ];
+      return parts.join(" · ");
+    }
     case "outside_process":
       return Array.isArray(a.expenseCodes) && a.expenseCodes.length > 0
         ? `Expense ${(a.expenseCodes as ReadonlyArray<unknown>).map(String).join(", ")}`
@@ -536,6 +576,76 @@ export function AttributeFields({
           checked={value.defaultTask}
           onChange={(defaultTask) => set({ defaultTask })}
         />
+      );
+    case "income_account":
+      return (
+        <FlagField
+          id="code-default"
+          label="Default income account"
+          hint="Goods lines, and any line with no account of its own, are charged to it. One account is the default; ticking this moves it here."
+          checked={value.isDefault}
+          onChange={(isDefault) => set({ isDefault })}
+        />
+      );
+    case "charge_type":
+      return (
+        <div className="grid gap-3">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+            <div className="grid gap-2 sm:w-64">
+              <Label htmlFor="code-income-account">Income account</Label>
+              <ClientOnly
+                fallback={<Input id="code-income-account" disabled value={value.incomeAccount} />}
+              >
+                <CodeSelect
+                  id="code-income-account"
+                  atom={incomeAccountCodesAtom}
+                  none="The default account"
+                  value={value.incomeAccount}
+                  onChange={(incomeAccount) => set({ incomeAccount })}
+                />
+              </ClientOnly>
+            </div>
+            <div className="grid gap-2 sm:w-32">
+              <Label htmlFor="code-price">Usual price</Label>
+              <Input
+                id="code-price"
+                inputMode="decimal"
+                value={value.price}
+                onChange={(e) => set({ price: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2 sm:w-48">
+              <Label htmlFor="code-price-unit">Per</Label>
+              <ClientOnly
+                fallback={<Input id="code-price-unit" disabled value={value.priceUnit} />}
+              >
+                <CodeSelect
+                  id="code-price-unit"
+                  atom={unitCodesAtom}
+                  none="Each"
+                  value={value.priceUnit}
+                  onChange={(priceUnit) => set({ priceUnit })}
+                />
+              </ClientOnly>
+            </div>
+            <div className="grid gap-2 sm:w-48">
+              <Label htmlFor="code-tax-code">Tax code</Label>
+              <ClientOnly fallback={<Input id="code-tax-code" disabled value={value.taxCode} />}>
+                <CodeSelect
+                  id="code-tax-code"
+                  atom={taxCodesAtom}
+                  none="The customer's"
+                  value={value.taxCode}
+                  onChange={(taxCode) => set({ taxCode })}
+                />
+              </ClientOnly>
+            </div>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            Picked on a manual invoice line, a charge item fills its description, price, unit and
+            tax code, and charges the line to its income account. Each stays editable on the line.
+          </p>
+        </div>
       );
     case "warehouse":
       return (
@@ -721,6 +831,16 @@ const locationCodesAtom = RlOneClient.query("listReferenceCodes", {
   kind: "location",
   limit: 500,
 });
+const taxCodesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "tax_code", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+const incomeAccountCodesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "income_account", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
 
 /** A tick box with its label and a line saying what it means. */
 function FlagField({
@@ -748,18 +868,30 @@ function FlagField({
 }
 
 /** One of the active stock locations, or none. */
-function LocationSelect({
-  id,
-  none,
-  value,
-  onChange,
-}: {
+function LocationSelect(props: {
   readonly id: string;
   readonly none: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
-  const codes = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  return <CodeSelect {...props} atom={locationCodesAtom} />;
+}
+
+/** One of the active codes `atom` lists, or none (`none` names what none means). */
+function CodeSelect({
+  id,
+  atom,
+  none,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly atom: typeof locationCodesAtom;
+  readonly none: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
   const known = codes.some((c) => c.code === value);
   return (
     <Select

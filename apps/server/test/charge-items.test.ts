@@ -1,0 +1,331 @@
+import { expect, layer } from "@effect/vitest";
+import { DespatchRpcs, FinanceRpcs, InvoiceRpcs, ReferenceRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { FinanceHandlers } from "../src/finance/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { ReferenceHandlers } from "../src/reference/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+
+/**
+ * Income accounts and charge items (docs/finance.md, "Income accounts and charge items"):
+ * accounting keeps both on Setup > Codes; each invoice line is charged to an account, shown
+ * to staff and in the export. The default account is company-wide, so every test that sets
+ * one runs rolled back.
+ */
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+const customer = () =>
+  Effect.gen(function* () {
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+    return { customerCode, taxCode };
+  });
+
+/** A new income account, made the default when `isDefault`. */
+const account = (isDefault = false) =>
+  Effect.gen(function* () {
+    const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+    const code = zz("IA");
+    yield* codes.upsertReferenceCode({
+      kind: "income_account",
+      code,
+      description: `Account ${code}`,
+      attributes: isDefault ? { isDefault: true } : {},
+    });
+    return code;
+  });
+
+/** A despatch invoice for 100 boxes at 2.00, plus an order charge. */
+const despatchInvoice = (customerCode: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`INSERT INTO sales_orders (order_no, customer_code) VALUES (${orderNo}, ${customerCode})`;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_only', 100, 2, '2026-12-01')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    yield* sql`
+      INSERT INTO sales_order_charges (order_no, description, value)
+      VALUES (${orderNo}, 'ZZ plates', 40)
+    `;
+    yield* (yield* StockLedger).receive({
+      type: "production_receipt",
+      partId,
+      quantity: 100,
+      unitCost: 1,
+      reference: "test stock",
+    });
+    const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
+      customerCode,
+      lines: [{ salesOrderLineId: line!.id, quantity: 100 }],
+    });
+    return despatch.invoiceNo!;
+  }).pipe(Effect.orDie);
+
+layer(
+  testLayer(Layer.mergeAll(ReferenceHandlers, InvoiceHandlers, DespatchHandlers, FinanceHandlers)),
+)("charge items and income accounts", (it) => {
+  it.effect("keeps one default income account and checks a charge item's codes", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const first = yield* account(true);
+        const second = yield* account(true);
+        const accounts = yield* codes.listReferenceCodes({ kind: "income_account", limit: 500 });
+        expect(accounts.filter((a) => a.attributes.isDefault === true).map((a) => a.code)).toEqual([
+          second,
+        ]);
+        // The default can't just be unticked: another account takes it over instead.
+        const unticked = yield* codes
+          .upsertReferenceCode({ kind: "income_account", code: second, attributes: {} })
+          .pipe(Effect.flip);
+        expect(unticked._tag).toBe("ValidationFailed");
+
+        const charge = zz("CH");
+        const saved = yield* codes.upsertReferenceCode({
+          kind: "charge_type",
+          code: charge,
+          description: "ZZ admin fee",
+          attributes: { incomeAccount: first, price: 25, priceUnit: "EAC" },
+        });
+        expect(saved.attributes).toEqual({ incomeAccount: first, price: 25, priceUnit: "EAC" });
+        const unknownAccount = yield* codes
+          .upsertReferenceCode({
+            kind: "charge_type",
+            code: charge,
+            attributes: { incomeAccount: zz("NOPE") },
+          })
+          .pipe(Effect.flip);
+        expect(unknownAccount).toMatchObject({ _tag: "ValidationFailed" });
+        expect(unknownAccount.message).toMatch(/not an active income account/);
+        const misspelt = yield* codes
+          .upsertReferenceCode({ kind: "charge_type", code: charge, attributes: { prcie: 1 } })
+          .pipe(Effect.flip);
+        expect(misspelt._tag).toBe("ValidationFailed");
+
+        // Staff without prices.view don't see a charge item's price.
+        const [blind] = (yield* codes
+          .listReferenceCodes({ kind: "charge_type", limit: 500 })
+          .pipe(asRoles(["production"]))).filter((c) => c.code === charge);
+        expect(blind!.attributes).toEqual({ incomeAccount: first, priceUnit: "EAC" });
+      }),
+    ),
+  );
+
+  it.effect("lets accounting keep accounts and charge items, and no other codes", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const asAccounts = asRoles(["accounts"]);
+        const code = zz("IA");
+        yield* codes
+          .upsertReferenceCode({ kind: "income_account", code, description: "ZZ sales" })
+          .pipe(asAccounts);
+        yield* codes
+          .upsertReferenceCode({ kind: "charge_type", code: zz("CH"), description: "ZZ fee" })
+          .pipe(asAccounts);
+        const retired = yield* codes
+          .setReferenceCodeActive({ kind: "income_account", code, active: false })
+          .pipe(asAccounts);
+        expect(retired.active).toBe(false);
+
+        const rep = yield* codes
+          .upsertReferenceCode({ kind: "rep", code: zz("R"), description: "ZZ rep" })
+          .pipe(asAccounts, Effect.flip);
+        expect(rep).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+        const retireRep = yield* codes
+          .setReferenceCodeActive({ kind: "unit", code: "EAC", active: false })
+          .pipe(asAccounts, Effect.flip);
+        expect(retireRep._tag).toBe("Forbidden");
+        const readOnly = yield* codes
+          .upsertReferenceCode({ kind: "income_account", code: zz("IA") })
+          .pipe(asRoles(["readonly"]), Effect.flip);
+        expect(readOnly._tag).toBe("Forbidden");
+      }),
+    ),
+  );
+
+  it.effect("fills a manual invoice line from a charge item and charges it to its account", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const codes = yield* RpcTest.makeClient(ReferenceRpcs);
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const { customerCode, taxCode } = yield* customer();
+        const goodsAccount = yield* account(true);
+        const feeAccount = yield* account();
+        const otherAccount = yield* account();
+        const feeTax = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
+        const fee = zz("CH");
+        yield* codes.upsertReferenceCode({
+          kind: "charge_type",
+          code: fee,
+          description: "ZZ admin fee",
+          attributes: { incomeAccount: feeAccount, price: 25, taxCode: feeTax },
+        });
+        const plain = zz("CH");
+        yield* codes.upsertReferenceCode({
+          kind: "charge_type",
+          code: plain,
+          description: "ZZ tariff charge",
+        });
+
+        const invoice = yield* invoices.createManualInvoice({
+          customerCode,
+          lines: [
+            // Everything from the charge item.
+            { description: "", quantity: 2, chargeType: fee },
+            // The line's own values win.
+            {
+              description: "ZZ admin fee, rush",
+              quantity: 1,
+              price: 40,
+              taxCode,
+              chargeType: fee,
+              incomeAccount: otherAccount,
+            },
+            // A charge item with no account of its own: the default.
+            { description: "", quantity: 1, price: 12.5, chargeType: plain },
+            // A typed line.
+            { description: "ZZ sundries", quantity: 1, price: 5 },
+          ],
+        });
+        expect(invoice.lines.map((l) => [l.description, l.price, l.taxCode])).toEqual([
+          ["ZZ admin fee", 25, feeTax],
+          ["ZZ admin fee, rush", 40, taxCode],
+          ["ZZ tariff charge", 12.5, taxCode],
+          ["ZZ sundries", 5, taxCode],
+        ]);
+        expect(invoice.lines.map((l) => l.incomeAccount)).toEqual([
+          feeAccount,
+          otherAccount,
+          goodsAccount,
+          goodsAccount,
+        ]);
+        expect(invoice.lines[0]!).toMatchObject({
+          goodsValue: 50,
+          taxValue: 0,
+          incomeAccountName: `Account ${feeAccount}`,
+        });
+
+        // Still pending: the account can be changed, and only to an active account.
+        const changed = yield* invoices.updatePendingInvoice({
+          invoiceNo: invoice.invoiceNo,
+          lines: [{ invoiceLineId: invoice.lines[3]!.id, incomeAccount: feeAccount }],
+        });
+        expect(changed.lines[3]!.incomeAccount).toBe(feeAccount);
+        expect(changed.lines[3]!.goodsValue).toBe(5);
+        const unknown = yield* invoices
+          .updatePendingInvoice({
+            invoiceNo: invoice.invoiceNo,
+            lines: [{ invoiceLineId: invoice.lines[3]!.id, incomeAccount: zz("NOPE") }],
+          })
+          .pipe(Effect.flip);
+        expect(unknown).toMatchObject({
+          _tag: "UnknownReference",
+          field: "lines[0].incomeAccount",
+        });
+      }),
+    ),
+  );
+
+  it.effect("refuses a line that names a part and a charge item, or an unknown one", () =>
+    Effect.gen(function* () {
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const charge = yield* fixtures.referenceCode("charge_type", zz("CH"), {});
+      const both = yield* invoices
+        .createManualInvoice({
+          customerCode,
+          lines: [{ description: "x", quantity: 1, price: 1, partId, chargeType: charge }],
+        })
+        .pipe(Effect.flip);
+      expect(both._tag).toBe("ValidationFailed");
+      const unknown = yield* invoices
+        .createManualInvoice({
+          customerCode,
+          lines: [{ description: "x", quantity: 1, price: 1, chargeType: zz("NOPE") }],
+        })
+        .pipe(Effect.flip);
+      expect(unknown).toMatchObject({ _tag: "UnknownReference", field: "lines[0].chargeType" });
+      const noPrice = yield* invoices
+        .createManualInvoice({
+          customerCode,
+          lines: [{ description: "", quantity: 1, chargeType: charge }],
+        })
+        .pipe(Effect.flip);
+      expect(noPrice).toMatchObject({ _tag: "ValidationFailed" });
+      const noAccount = yield* invoices
+        .createManualInvoice({
+          customerCode,
+          lines: [{ description: "x", quantity: 1, price: 1, incomeAccount: zz("NOPE") }],
+        })
+        .pipe(Effect.flip);
+      expect(noAccount).toMatchObject({
+        _tag: "UnknownReference",
+        field: "lines[0].incomeAccount",
+      });
+    }),
+  );
+
+  it.effect("charges despatch lines to the default and a credit to the line it credits", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const finance = yield* RpcTest.makeClient(FinanceRpcs);
+        const { customerCode } = yield* customer();
+        const goodsAccount = yield* account(true);
+        const otherAccount = yield* account();
+        const invoiceNo = yield* despatchInvoice(customerCode);
+        const invoice = yield* invoices.getInvoice({ invoiceNo });
+        expect(invoice.lines.map((l) => [l.isCharge, l.incomeAccount])).toEqual([
+          [false, goodsAccount],
+          [true, goodsAccount],
+        ]);
+
+        yield* invoices.issueInvoices({ invoiceNos: [invoiceNo] });
+        const amended = yield* finance.amendIssuedInvoice({
+          invoiceNo,
+          reason: "ZZ plates are other income",
+          lines: [{ invoiceLineId: invoice.lines[1]!.id, incomeAccount: otherAccount }],
+        });
+        expect(amended.lines[1]).toMatchObject({ incomeAccount: otherAccount, goodsValue: 40 });
+        const history = yield* finance.listInvoiceAmendments({ invoiceNo });
+        expect(history.map((h) => [h.field, h.oldValue, h.newValue])).toEqual([
+          ["incomeAccount", goodsAccount, otherAccount],
+        ]);
+
+        const credit = yield* invoices.createCreditNote({
+          invoiceNo,
+          narrative: "ZZ plates not needed",
+          lines: [{ invoiceLineId: invoice.lines[1]!.id, quantity: 1 }],
+        });
+        expect(credit.lines[0]!.incomeAccount).toBe(otherAccount);
+        yield* invoices.issueInvoices({ invoiceNos: [credit.invoiceNo] });
+
+        // The export names each line's account, which accounting keys it to.
+        const rows = yield* finance.exportInvoiceLines({
+          invoiceNos: [invoiceNo, credit.invoiceNo],
+        });
+        expect(rows.map((r) => [r.invoiceNo, r.lineNo, r.incomeAccount, r.goodsValue])).toEqual([
+          [invoiceNo, 1, goodsAccount, 200],
+          [invoiceNo, 2, otherAccount, 40],
+          [credit.invoiceNo, 1, otherAccount, -40],
+        ]);
+        expect(rows[0]!.incomeAccountName).toBe(`Account ${goodsAccount}`);
+      }),
+    ),
+  );
+});

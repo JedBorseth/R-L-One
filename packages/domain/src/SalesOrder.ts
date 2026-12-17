@@ -217,6 +217,11 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   customerPo: Schema.String,
   deliveryRef: Schema.String,
   despatchedQty: Schema.Number,
+  /**
+   * Billed on a manual invoice ahead of despatch and not shipped yet: the despatch that ships
+   * it does not bill it again (docs/orderline-departures.md).
+   */
+  billedAheadQty: Schema.Number,
   outstandingQty: Schema.Number,
   status: SalesOrderStatus,
   worksOrderNo: Schema.NullOr(Schema.Int),

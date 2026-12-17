@@ -44,6 +44,7 @@ import { settleJobBoard } from "../production/jobBoard.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -79,6 +80,9 @@ const LINE_COLUMNS = `
   ${NEXT_DUE}::text AS "nextDueOn",
   so.order_date::text AS "orderDate", l.customer_po AS "customerPo",
   l.delivery_ref AS "deliveryRef", l.despatched_qty::float8 AS "despatchedQty",
+  (CASE WHEN EXISTS (SELECT 1 FROM invoice_lines ba0
+                     WHERE ba0.sales_order_line_id = l.id AND ba0.bills_ahead)
+        THEN greatest(${BILLED_AHEAD_LEFT("l.id")}, 0) ELSE 0 END)::float8 AS "billedAheadQty",
   (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
     AS "outstandingQty",
   l.status, (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)

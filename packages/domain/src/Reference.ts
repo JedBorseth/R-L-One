@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
@@ -146,8 +146,51 @@ export const CrmTaskTypeAttributes = Schema.Struct({
   defaultTask: Schema.optionalKey(Schema.Boolean),
 });
 
+/**
+ * An income account: an account in QuickBooks that sales are charged to, as accounting keys
+ * it (the code is its number or name there, the description what it is). Invoice lines carry
+ * one; accounting keys each line to it. Exactly one active account is the default (`isDefault`),
+ * which goods lines and any line without an account of its own are charged to. RL One keeps no
+ * chart of accounts of its own: accounting adds the accounts it uses
+ * (docs/finance.md, "Income accounts and charge items").
+ */
+export const IncomeAccountAttributes = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
+});
+
+/**
+ * A charge item (a `charge_type` code): something billed that is not a part, such as an admin
+ * fee, a tariff charge or freight, as QuickBooks and Sage keep service items. Picked on a manual
+ * invoice line, it fills the line's description, price, unit and tax code, and charges the line
+ * to its income account. Each value is optional; the line's own values win.
+ */
+export const ChargeTypeAttributes = Schema.Struct({
+  /** An active `income_account` code; omitted = the default income account. */
+  incomeAccount: Schema.optionalKey(Code),
+  /** The usual price, per `priceUnit`. */
+  price: Schema.optionalKey(NonNegative),
+  /** An active unit code; omitted = each (EAC). */
+  priceUnit: Schema.optionalKey(Code),
+  /** An active tax code; omitted = the customer's (or the delivery address's). */
+  taxCode: Schema.optionalKey(Code),
+});
+export type ChargeTypeAttributes = typeof ChargeTypeAttributes.Type;
+
 /** The kinds where exactly one active code is the default (`isDefault`). */
-export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = ["warehouse", "cost_centre"];
+export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = [
+  "warehouse",
+  "cost_centre",
+  "income_account",
+];
+
+/**
+ * The code tables accounting keeps as well as whoever edits setup: staff with
+ * `invoicing.edit` may add, change and retire these codes on Setup > Codes.
+ */
+export const invoicingCodeKinds: ReadonlyArray<ReferenceCodeKind> = [
+  "income_account",
+  "charge_type",
+];
 
 /** A delivery code or transport zone with its delivery price per unit. */
 export const DeliveryPriceAttributes = Schema.Struct({
@@ -200,6 +243,10 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return CrmTaskTypeAttributes;
     case "rep":
       return RepAttributes;
+    case "income_account":
+      return IncomeAccountAttributes;
+    case "charge_type":
+      return ChargeTypeAttributes;
     default:
       return LooseAttributes;
   }
@@ -298,7 +345,8 @@ export class ReferenceRpcs extends RpcGroup.make(
   /**
    * Add a code or change one. Omitted fields keep their value (new codes get defaults).
    * `attributes` replaces the stored attributes and must match the kind's schema; an
-   * attribute the caller may not see (a price or margin) keeps its stored value.
+   * attribute the caller may not see (a price or margin) keeps its stored value. Staff with
+   * `invoicing.edit` but not `setup.edit` may change only `invoicingCodeKinds` (`Forbidden`).
    */
   Rpc.make("upsertReferenceCode", {
     payload: {
@@ -309,13 +357,16 @@ export class ReferenceRpcs extends RpcGroup.make(
       sortOrder: Schema.optionalKey(Schema.Int),
     },
     success: ReferenceCode,
-    error: ValidationFailed,
+    error: Schema.Union([ValidationFailed, Forbidden]),
   }),
-  /** Retire (`active: false`) or restore a code. Codes are never deleted. */
+  /**
+   * Retire (`active: false`) or restore a code. Codes are never deleted. As for
+   * `upsertReferenceCode`, `invoicing.edit` alone reaches only `invoicingCodeKinds`.
+   */
   Rpc.make("setReferenceCodeActive", {
     payload: { kind: ReferenceCodeKind, code: Code, active: Schema.Boolean },
     success: ReferenceCode,
-    error: NotFound,
+    error: Schema.Union([NotFound, Forbidden]),
   }),
   /** The supplier contracts of one outside process, or of all; preferred first. */
   Rpc.make("listOutsideProcessContracts", {

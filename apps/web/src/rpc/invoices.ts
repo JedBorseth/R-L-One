@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import { monthKey, todayIso } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
-import { RlOneClient } from "@/rpc-client";
+import { keys, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the invoicing screens. Every mutation here passes `invoicesKey`, so the
@@ -63,7 +63,17 @@ export const updatePendingInvoiceMutation = RlOneClient.mutation("updatePendingI
 /** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */
 export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefaults");
 
-/** The customer's parts, to pick manual invoice lines from. */
+/**
+ * The customer's open orders with something left to invoice ("Our order no." on a manual
+ * invoice): lines billed ahead of despatch, one-off charges.
+ */
+export const invoiceableOrdersAtom = (customerCode: string) =>
+  RlOneClient.query(
+    "invoiceableOrders",
+    { customerCode: customerCode as CustomerCode },
+    { reactivityKeys: [invoicesKey, despatchKey] },
+  );
+
 /** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
   RlOneClient.query(
@@ -101,11 +111,31 @@ export const priceUnitsAtom = RlOneClient.query(
   { timeToLive: "5 minutes" },
 );
 
-/** Tax codes with their rates, for manual invoice lines and the totals preview. */
+/**
+ * Tax codes with their rates, for invoice lines and the totals preview: retired ones too, so a
+ * line under a retired code still reads by name. Offer only the active ones.
+ */
 export const invoiceTaxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "tax_code", limit: 500 },
+  { kind: "tax_code", includeInactive: true, limit: 500 },
   { timeToLive: "5 minutes" },
+);
+
+/**
+ * The income accounts lines are charged to (Setup > Codes), the default one marked
+ * `isDefault`. Refetched when codes change, so an account added in Setup shows at once.
+ */
+export const incomeAccountsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "income_account", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
+/** The charge items (charge type codes) a manual invoice line can bill. */
+export const chargeItemsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "charge_type", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
 );
 
 /**

@@ -59,7 +59,7 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
 
 /**
  * What happens in the plant to an order someone watches, told of the order itself: one of its
- * jobs or BOLs changed (`note_order_change`, migration `20270116100000`).
+ * jobs or BOLs changed (`note_order_change`, migration `20270116400000`).
  */
 const ORDER_CHANGES: Readonly<
   Record<string, { readonly by: CommentKind; readonly say: (key: string) => string }>

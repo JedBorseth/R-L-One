@@ -5,6 +5,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
+import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,6 +52,8 @@ interface LineDraft {
   taxCode: string;
   customerPo: string;
   spaceBefore: boolean;
+  /** "" = no account (a line raised before there were accounts). */
+  incomeAccount: string;
 }
 
 const NO_TAX = "__none__";
@@ -90,6 +94,7 @@ function EditInvoiceForm({
 }) {
   const update = useAtomSet(updatePendingInvoiceMutation, { mode: "promiseExit" });
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
+  const accounts = useIncomeAccounts();
   const [customerPo, setCustomerPo] = useState(invoice.customerPo);
   const [narrative, setNarrative] = useState(invoice.narrative);
   const [lines, setLines] = useState<Record<number, LineDraft>>(() =>
@@ -102,6 +107,7 @@ function EditInvoiceForm({
           taxCode: l.taxCode ?? NO_TAX,
           customerPo: l.customerPo,
           spaceBefore: l.spaceBefore,
+          incomeAccount: l.incomeAccount ?? "",
         },
       ]),
     ),
@@ -112,8 +118,7 @@ function EditInvoiceForm({
   const rateOf = (code: string, line: InvoiceLine) => {
     if (code === NO_TAX) return 0;
     if (code === line.taxCode) return line.taxRatePct;
-    const rate = taxCodes.find((t) => t.code === code)?.attributes.ratePct;
-    return typeof rate === "number" ? rate : 0;
+    return taxCodeRate(taxCodes, code) ?? 0;
   };
 
   /** The line's goods and tax as the server will work them out. */
@@ -170,6 +175,9 @@ function EditInvoiceForm({
           ? { customerPo: draft.customerPo.trim() }
           : {}),
         ...(draft.spaceBefore !== line.spaceBefore ? { spaceBefore: draft.spaceBefore } : {}),
+        ...(draft.incomeAccount !== "" && draft.incomeAccount !== (line.incomeAccount ?? "")
+          ? { incomeAccount: draft.incomeAccount }
+          : {}),
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
@@ -275,6 +283,13 @@ function EditInvoiceForm({
                         </Label>
                       </div>
                     )}
+                    <IncomeAccountSelect
+                      className="mt-1 h-7 w-full text-xs"
+                      label={`Income account, line ${line.lineNo}`}
+                      accounts={accounts}
+                      value={draft.incomeAccount}
+                      onChange={(incomeAccount) => setLine(line.id, { incomeAccount })}
+                    />
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {/* Goods bill what was despatched; a charge (the pallets) can be recounted. */}
@@ -326,15 +341,17 @@ function EditInvoiceForm({
                             No tax code
                           </SelectItem>
                         )}
-                        {taxCodes.map((t) => (
-                          <SelectItem key={t.code} value={t.code}>
-                            {t.code} ({formatNumber(rateOf(t.code, line))}%)
-                          </SelectItem>
-                        ))}
+                        {taxCodes
+                          .filter((t) => t.active || t.code === line.taxCode)
+                          .map((t) => (
+                            <SelectItem key={t.code} value={t.code}>
+                              {taxCodeLabel(taxCodes, t.code)}
+                            </SelectItem>
+                          ))}
                         {line.taxCode !== null &&
                           !taxCodes.some((t) => t.code === line.taxCode) && (
                             <SelectItem value={line.taxCode}>
-                              {line.taxCode} ({formatNumber(line.taxRatePct)}%)
+                              {line.taxCode} · {formatNumber(line.taxRatePct)}%
                             </SelectItem>
                           )}
                       </SelectContent>

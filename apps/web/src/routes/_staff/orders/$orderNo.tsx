@@ -579,6 +579,14 @@ const lineColumns = lineHelper.columns([
             {formatInteger(info.getValue())}
           </span>
           <ShippedBar shipped={line.despatchedQty} total={line.quantity} />
+          {line.billedAheadQty > 0 && (
+            <span
+              className="text-muted-foreground text-[11px] whitespace-nowrap"
+              title="Billed on a manual invoice ahead of despatch: the despatch won't bill it again"
+            >
+              {formatInteger(line.billedAheadQty)} invoiced ahead
+            </span>
+          )}
         </div>
       );
     },

@@ -105,7 +105,8 @@ export interface SeedReferenceCode {
     | "operator"
     | "location"
     | "charge_type"
-    | "buyer";
+    | "buyer"
+    | "income_account";
   readonly code: string;
   readonly description: string;
   readonly attributes?: Record<string, unknown>;
@@ -263,10 +264,17 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
     ["BOARD", "Board store"],
     ["STORES", "Consumables store"],
   ]),
+  // Made-up accounts: accounting enters the real ones on Setup > Codes. Charge items name no
+  // account here (the default applies), as codes are saved concurrently.
+  ...codes("income_account", [
+    ["SALES", "Product sales", { isDefault: true }],
+    ["OTHER", "Other income"],
+  ]),
   ...codes("charge_type", [
     ["TOOL", "Tooling"],
     ["PLATE", "Print plates"],
     ["FREIGHT", "Freight"],
+    ["ADMIN", "Admin fee", { price: 25, priceUnit: "EAC" }],
   ]),
   ...codes("buyer", [
     ["BRDBUY", "Board buyer"],

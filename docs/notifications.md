@@ -98,7 +98,7 @@ not ship after all. A kit's component jobs are its order's too.
 - A job's page shows **Watching order** to someone who watches its order
   (`RecordWatch.throughOrderNo`); stopping there stops the order.
 
-The triggers are `order_changes_noted` (migration `20270116100000`); they call
+The triggers are `order_changes_noted` (migration `20270116400000`); they call
 `note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
 in `ORDER_CHANGES` (`ChangeNotices.ts`).
 
@@ -241,7 +241,7 @@ The service worker caches nothing: RL One always needs the network.
 | Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
 | Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116100000_order_following.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270116400000_order_following.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |

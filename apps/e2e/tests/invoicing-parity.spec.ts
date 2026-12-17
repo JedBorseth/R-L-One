@@ -53,8 +53,8 @@ test("raises a manual invoice from a part at its item price, then reprints it as
   await page.getByRole("option", { name: new RegExp(code) }).click();
 
   // Pick the part, then the quantity: the price comes from the spec's 500 break.
-  await dialog.getByRole("combobox", { name: "Part, line 1" }).click();
-  await page.getByPlaceholder("Search part no. or description…").fill(partNo);
+  await dialog.getByRole("combobox", { name: "Part or charge, line 1" }).click();
+  await page.getByPlaceholder("Search part no., charge or description…").fill(partNo);
   await page.getByRole("option", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
   await expect(dialog.getByLabel("Description, line 1")).toHaveValue("ZZ parity carton");
   await dialog.getByLabel("Quantity, line 1").fill("500");
@@ -65,11 +65,11 @@ test("raises a manual invoice from a part at its item price, then reprints it as
 
   // The part has no cost price, so one is asked for before the invoice is raised.
   await expect(dialog.getByText("Enter a cost")).toBeVisible();
-  await dialog.getByRole("button", { name: "Raise invoice" }).click();
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog.getByRole("alert")).toContainText("no cost price");
   await dialog.getByLabel("Cost, line 1").fill("1.1");
   await dialog.getByLabel("Haulier").fill("ZZ Freight");
-  await dialog.getByRole("button", { name: "Raise invoice" }).click();
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const sheet = page.getByRole("dialog");
@@ -118,8 +118,8 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   await dialog.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
   await page.getByRole("option", { name: new RegExp(code) }).click();
-  await dialog.getByRole("combobox", { name: "Part, line 1" }).click();
-  await page.getByPlaceholder("Search part no. or description…").fill(partNo);
+  await dialog.getByRole("combobox", { name: "Part or charge, line 1" }).click();
+  await page.getByPlaceholder("Search part no., charge or description…").fill(partNo);
   await page.getByRole("option", { name: new RegExp(partNo.replace(".", "\\.")) }).click();
   await dialog.getByLabel("Quantity, line 1").fill("500");
   await dialog.getByLabel("Quantity, line 1").blur();
@@ -129,7 +129,7 @@ test("a manual invoice that is not invoice-only issues the part's stock from its
   // Unticked 'Invoice only': the 500 come off the part's free pallet.
   await expect(dialog.getByLabel("Invoice only")).toBeChecked();
   await dialog.getByLabel("Invoice only").uncheck();
-  await dialog.getByRole("button", { name: "Raise invoice" }).click();
+  await dialog.getByRole("button", { name: "Create invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 
   const sheet = page.getByRole("dialog");
