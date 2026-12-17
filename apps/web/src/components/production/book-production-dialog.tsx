@@ -24,6 +24,7 @@ import {
   productionKey,
   wasteReasonsAtom,
 } from "@/rpc/production";
+import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
 /**
@@ -58,7 +59,8 @@ const BookFormSchema = Schema.Struct({
   ),
   downtimeReasonCode: Schema.String,
   wasteReasonCode: Schema.String,
-  completeOperation: Schema.Boolean,
+  /** Undefined until somebody sets the box: it follows the good quantity. */
+  completeOperation: Schema.UndefinedOr(Schema.Boolean),
   goodQty: nonNegative("Enter the good quantity (0 for time only)"),
   scrapQty: Schema.UndefinedOr(nonNegative("Scrap can't be negative")),
   setupHours: optionalHours,
@@ -73,7 +75,7 @@ interface BookValues {
   crewSize: number | undefined;
   downtimeReasonCode: string;
   wasteReasonCode: string;
-  completeOperation: boolean;
+  completeOperation: boolean | undefined;
   goodQty: number | undefined;
   scrapQty: number | undefined;
   setupHours: number | undefined;
@@ -131,6 +133,7 @@ function BookProductionForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const bookable = useMemo(() => job.operations.filter(isBookable), [job.operations]);
   const lastSeq = Math.max(...job.operations.map((o) => o.seq));
+  const isLast = (op: JobOperation) => op.seq === lastSeq;
   const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
   const downtimeReasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
   const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
@@ -146,7 +149,7 @@ function BookProductionForm({
     crewSize: undefined,
     downtimeReasonCode: NONE,
     wasteReasonCode: NONE,
-    completeOperation: false,
+    completeOperation: undefined,
     goodQty: undefined,
     scrapQty: undefined,
     setupHours: undefined,
@@ -166,13 +169,16 @@ function BookProductionForm({
         setServerError("Enter how many people are on the crew.");
         return;
       }
+      const good = value.goodQty ?? 0;
       const exit = await book({
         payload: {
           operationId: Number(value.operationId),
-          goodQty: value.goodQty ?? 0,
+          goodQty: good,
           operatorCode: value.operatorCode,
           idempotencyKey,
-          ...(value.completeOperation ? { completeOperation: true } : {}),
+          ...(op
+            ? completePayload(value.completeOperation, good, { ...op, last: isLast(op) })
+            : {}),
           ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
           ...(!crew && value.downHours && value.downtimeReasonCode !== NONE
             ? { downtimeReasonCode: value.downtimeReasonCode }
@@ -190,16 +196,14 @@ function BookProductionForm({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(
-          `Booked ${formatInteger(value.goodQty ?? 0)} good on ${op?.machineCode ?? "the operation"}`,
+          `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}`,
           { description: `Job ${job.woNo}` },
         );
-        const good = value.goodQty ?? 0;
-        // The last step completes when ticked, or once its good quantity reaches the plan.
         const finishedLast =
           op !== undefined &&
-          op.seq === lastSeq &&
+          isLast(op) &&
           op.bookedQty + good > 0 &&
-          (value.completeOperation || op.bookedQty + good >= op.plannedQty);
+          isComplete(value.completeOperation, good);
         onDone(finishedLast);
       } else {
         setServerError(describeFailure(exit));
@@ -371,22 +375,38 @@ function BookProductionForm({
               )
             }
           </form.Subscribe>
-          <form.Subscribe selector={(s) => s.values.operationId}>
-            {(id) => {
-              const last = bookable.find((o) => String(o.id) === id)?.seq === lastSeq;
+          <form.Subscribe
+            selector={(s) =>
+              [s.values.operationId, s.values.goodQty, s.values.completeOperation] as const
+            }
+          >
+            {([id, goodQty, chosen]) => {
+              const op = bookable.find((o) => String(o.id) === id);
+              // Ticked when the form opens; a good quantity has to be entered before it books.
+              const unset = goodQty === undefined || isComplete(undefined, goodQty);
+              const short =
+                op && goodQty !== undefined && (chosen ?? unset) ? shortOfPlan(op, goodQty) : null;
               return (
-                <form.AppField name="completeOperation">
-                  {(f) => (
-                    <f.CheckboxField
-                      label="Operation complete"
-                      description={
-                        last
-                          ? "This is the last operation: completing it completes the job. It also completes once its good quantity reaches the planned quantity."
-                          : "Tick when all of it is done."
-                      }
-                    />
+                <div className="grid gap-2">
+                  <form.AppField name="completeOperation">
+                    {(f) => (
+                      <f.CheckboxField
+                        label="Operation complete"
+                        unset={unset}
+                        description={
+                          op && isLast(op)
+                            ? "This is the last operation: completing it completes the job. Untick it for a partial run."
+                            : "Untick it for a partial run."
+                        }
+                      />
+                    )}
+                  </form.AppField>
+                  {short && (
+                    <p role="status" className="text-warning-ink text-sm">
+                      {short}
+                    </p>
                   )}
-                </form.AppField>
+                </div>
               );
             }}
           </form.Subscribe>

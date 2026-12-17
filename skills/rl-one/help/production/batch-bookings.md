@@ -20,7 +20,8 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
    - type a **Job no.** and press **Add job**.
 2. Pick the batch's **Operator** (who ran it).
 3. On each line type **Good**, **Scrap**, **Setup h**, **Run h**, **Down h**. Change the line's
-   **Operator** if someone else ran it. Tick **Complete** when the step is done.
+   **Operator** if someone else ran it. **Complete** ticks itself when
+   you enter a good quantity: untick it for a partial run.
 4. Press **Book 5 lines** (it counts the lines with figures).
 
 ## Good to know
@@ -29,6 +30,10 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
 - Each line is booked on its own, with the same rules as one booking. A refused line stays on
   the screen with the reason; the rest are booked.
 - Board must be issued to each job first.
+- A line with hours or scrap but no good is not ticked **Complete**. Once you set the box yourself
+  it stays as you set it.
+- If a ticked line is short of the plan, it says by how much. You can still book it.
+- Completing a job's last step completes the job.
 - Remove a line with its remove button.
 
 ## Coming from OrderlineBOX
