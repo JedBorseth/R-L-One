@@ -101,10 +101,13 @@ export const priceUnitsAtom = RlOneClient.query(
   { timeToLive: "5 minutes" },
 );
 
-/** Tax codes with their rates, for manual invoice lines and the totals preview. */
+/**
+ * Tax codes with their rates, for invoice lines and the totals preview: retired ones too, so a
+ * line under a retired code still reads by name. Offer only the active ones.
+ */
 export const invoiceTaxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
-  { kind: "tax_code", limit: 500 },
+  { kind: "tax_code", includeInactive: true, limit: 500 },
   { timeToLive: "5 minutes" },
 );
 

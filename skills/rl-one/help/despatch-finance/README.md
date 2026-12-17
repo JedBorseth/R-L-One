@@ -84,7 +84,7 @@ Invoicing and finance:
 - [Which correction?](which-correction.md): [edit](correct-a-pending-invoice.md),
   [amend](amend-an-issued-invoice.md), [credit note](raise-a-credit-note.md),
   [void](void-an-invoice.md).
-- [Raise a manual invoice](raise-a-manual-invoice.md).
+- [Create a manual invoice](raise-a-manual-invoice.md).
 - [Accounting periods](accounting-periods.md) and [close a period](close-a-period.md).
 - [Invoice export](invoice-export.md) and [credit overrides](credit-overrides.md).
 - [Connect QuickBooks](quickbooks.md): the link to QuickBooks Online.

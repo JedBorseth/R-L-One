@@ -245,6 +245,7 @@ README: what the area is for, its screens and its words.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
 - [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
 - [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Despatch staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
+- [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
 - [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due for despatch between two dates, stock or not; reschedule them and note the order.
@@ -274,7 +275,6 @@ README: what the area is for, its screens and its words.
 - [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
 - [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the despatch, and find BOLs still missing one.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
-- [Raise a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines or a customer's parts.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.

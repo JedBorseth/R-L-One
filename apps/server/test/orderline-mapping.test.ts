@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   accountCode,
+  accountTaxCode,
   blankLayout,
   boardPartNo,
   handHoles,
@@ -31,6 +32,16 @@ describe("OrderlineBOX value mapping", () => {
     expect(accountCode("#ZZ12001")).toBe("ZZ12001");
     expect(accountCode("#")).toBeNull();
     expect(accountCode("ZZ12345678901")).toBeNull();
+  });
+
+  it("gives accounts accounting's letter tax codes for OrderlineBOX's numeric ones", () => {
+    expect(accountTaxCode("1")).toBe("G");
+    expect(accountTaxCode(" 4 ")).toBe("Z");
+    expect(accountTaxCode("5")).toBe("GE");
+    // Code 3's rate is not known: accounting decides it.
+    expect(accountTaxCode("3")).toBe("3");
+    expect(accountTaxCode("GP")).toBe("GP");
+    expect(accountTaxCode(null)).toBe("");
   });
 
   it("knows hand-work centres by their descriptions", () => {

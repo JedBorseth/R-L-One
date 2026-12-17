@@ -8,6 +8,19 @@ import { provinceCodes, usStates } from "@rl-one/domain";
 export const text = (value: string | number | null | undefined): string =>
   value === null || value === undefined ? "" : String(value).trim();
 
+/**
+ * OrderlineBOX's numeric tax codes that accounting replaced with its letter codes: 1 charged
+ * GST 5%, 4 nothing (customers in the US) and 5 nothing (GST exempt). Code 3's rate is not
+ * known, so it comes across as it is (docs/orderline-departures.md).
+ */
+const ACCOUNT_TAX_CODES: Readonly<Record<string, string>> = { "1": "G", "4": "Z", "5": "GE" };
+
+/** The tax code a customer or prospect takes in RL One for its OrderlineBOX code. */
+export const accountTaxCode = (value: string | null | undefined): string => {
+  const code = text(value);
+  return ACCOUNT_TAX_CODES[code] ?? code;
+};
+
 /** A finite number, else `fallback`. */
 export const num = (value: number | string | null | undefined, fallback = 0): number => {
   if (value === null || value === undefined || value === "") return fallback;

@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { taxCodeLabel } from "@/components/invoices/tax-codes";
 import { FormAlert } from "@/components/stock/form-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -318,11 +319,13 @@ function AmendForm({
                           !taxCodes.some((t) => t.code === line.taxCode) && (
                             <SelectItem value={line.taxCode}>{line.taxCode}</SelectItem>
                           )}
-                        {taxCodes.map((t) => (
-                          <SelectItem key={t.code} value={t.code}>
-                            {t.code}
-                          </SelectItem>
-                        ))}
+                        {taxCodes
+                          .filter((t) => t.active || t.code === line.taxCode)
+                          .map((t) => (
+                            <SelectItem key={t.code} value={t.code}>
+                              {taxCodeLabel(taxCodes, t.code)}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </td>

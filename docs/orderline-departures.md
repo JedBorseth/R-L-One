@@ -545,6 +545,16 @@ invoice that uses one, and once the code has a rate, issuing charges it on lines
 while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line onto such a
 code is refused.
 
+OrderlineBOX's numeric tax codes are not kept on customers. Accounting's letter codes replace
+them (migration `20270114800000_orderline_tax_codes_to_letters.sql`, and the import maps them
+the same way): 1, under which OrderlineBOX charged GST 5%, became G; 4, used by customers in the
+US and charged at 0%, became Z (zero-rated export, a new code); 5, charged at 0%, became GE
+(GST exempt). The old codes stay retired with those rates, so a line already raised under one
+still issues, and an invoice line keeps the code and rate it was raised under. Code 3 had no
+imported invoices to show its rate and is left as it is, with no rate, for accounting to set
+or replace on Setup > Codes. Invoice screens name each code by its description ("G · GST 5%")
+and show a code with no rate as "no rate set", never as 0%.
+
 ## Acknowledgements are marked sent, not printed
 
 **OrderlineBOX** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
