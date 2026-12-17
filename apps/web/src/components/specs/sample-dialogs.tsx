@@ -50,6 +50,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { describeExit } from "@/lib/errors";
 import { date, formatInteger, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { productionKey } from "@/rpc/production";
 import {
   createSpecSampleMutation,
   replySpecSampleMutation,
@@ -527,7 +528,7 @@ function EditSampleFields({
           // Blank for staff who can't see contacts: only send it when it was changed.
           ...(requestedBy !== sample.requestedBy ? { requestedBy } : {}),
         },
-        reactivityKeys: [specSamplesKey],
+        reactivityKeys: [specSamplesKey, productionKey],
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Sample ${exit.value.sampleNo} changed`, {
@@ -554,6 +555,10 @@ function EditSampleFields({
         <DialogDescription>
           Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}, requested{" "}
           {date(sample.requestedOn)}.
+          {sample.job !== null &&
+            (sample.job.status === "complete"
+              ? ` Job ${sample.job.woNo} has made it, so its quantity and due date no longer change.`
+              : ` Job ${sample.job.woNo} follows a new due date, and a new quantity until work starts on it.`)}
         </DialogDescription>
       </DialogHeader>
 
@@ -712,6 +717,13 @@ function SampleReplyFields({
           {date(sample.requestedOn)}.
         </DialogDescription>
       </DialogHeader>
+
+      {(sample.job?.status === "open" || sample.job?.status === "in_progress") && (
+        <p role="status" className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
+          Job {sample.job.woNo} is still making this sample. Recording the reply leaves the job as
+          it is; cancel or complete it if the sample is no longer needed.
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field name="status">

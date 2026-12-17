@@ -19,8 +19,13 @@ export const redactIssue = (user: StaffUser, issue: MaterialIssue): MaterialIssu
 export const redactReceipt = (user: StaffUser, receipt: JobReceipt): JobReceipt =>
   user.can("costs.view") ? receipt : new JobReceipt({ ...receipt, unitCost: null });
 
-export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =>
-  user.can("costs.view")
+export const redactWorksOrder = (user: StaffUser, shown: WorksOrder): WorksOrder => {
+  // A sample request's notes are masked here as they are on the Samples list.
+  const job =
+    shown.sampleNotes === "" || seesContacts(user)
+      ? shown
+      : new WorksOrder({ ...shown, sampleNotes: withoutContacts(shown.sampleNotes) });
+  return user.can("costs.view")
     ? job
     : new WorksOrder({
         ...job,
@@ -30,6 +35,7 @@ export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =
         // A leftover's unit cost is not nullable: zero stands for "not shown".
         leftovers: job.leftovers.map((l) => new JobLeftover({ ...l, unitCost: 0 })),
       });
+};
 
 /** Downtime at standard rates is a cost: null without `costs.view`. */
 export const redactDowntimeLine = (user: StaffUser, line: DowntimeLine): DowntimeLine =>
@@ -48,4 +54,5 @@ export const redactJobSheet = (user: StaffUser, sheet: JobSheet): JobSheet =>
         invoiceAddress: sheet.invoiceAddress && nameOnly(sheet.invoiceAddress),
         deliveryAddress: sheet.deliveryAddress && nameOnly(sheet.deliveryAddress),
         orderInstructions: withoutContacts(sheet.orderInstructions),
+        sampleNotes: withoutContacts(sheet.sampleNotes),
       });

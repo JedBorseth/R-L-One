@@ -18,6 +18,7 @@ import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { sampleText } from "./job-sample";
 
 /**
  * The job sheet (production docket) the floor works from, one letter page per job and never
@@ -98,6 +99,11 @@ export function JobSheetDocument({
 
 const jobNotes = (sheet: JobSheet) =>
   [
+    sheet.sample
+      ? `${sampleText(sheet.sample)}: for the customer's approval, not for stock.${
+          sheet.sampleNotes.trim() ? ` ${sheet.sampleNotes.trim()}` : ""
+        }`
+      : "",
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
     sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
@@ -322,6 +328,7 @@ function DocketHeader({
         <div className="min-w-0">
           <div className="text-2xl leading-tight font-bold tracking-[0.06em] uppercase">
             {title}
+            {sheet.sample && ` · ${sampleText(sheet.sample)}`}
           </div>
           {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}
         </div>
@@ -356,7 +363,9 @@ function DocketHeader({
             {specRef || sheet.partNo}
           </Fact>
           <Fact label="Our order" mono>
-            {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+            {sheet.orderNo !== null
+              ? `${sheet.orderNo}/${sheet.lineNo}`
+              : (sampleText(sheet.sample) ?? "Stock")}
           </Fact>
           <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
         </div>

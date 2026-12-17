@@ -14,6 +14,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { boardGradeText, boardWhereText } from "@/components/production/job-board";
+import { sampleText } from "@/components/production/job-sample";
 import { shownStep, stepLine } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { date, formatInteger, formatNumber, todayIso } from "@/lib/format";
@@ -206,6 +207,7 @@ function WorkToSheet({ day, list }: { readonly day: string; readonly list: Resou
               </td>
               <td className="py-1 pr-2">
                 {op.customerName ?? "Stock job"}
+                {op.sample && <span className="block font-semibold">{sampleText(op.sample)}</span>}
                 {op.orderNo !== null && (
                   <span className="text-muted-foreground block">
                     {op.customerPo ? `PO ${op.customerPo} · ` : ""}

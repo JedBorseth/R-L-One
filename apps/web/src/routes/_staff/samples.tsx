@@ -1,5 +1,5 @@
-import { type SpecSample, SpecSampleStatus } from "@rl-one/domain";
-import { specSampleStatuses } from "@rl-one/domain/literals";
+import { type SpecSample, SpecSampleMaking, SpecSampleStatus } from "@rl-one/domain";
+import { specSampleMakings, specSampleStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -14,6 +14,7 @@ import {
   PendingSampleActions,
   SampleReplyDialog,
 } from "@/components/specs/sample-dialogs";
+import { SampleMaking, sampleMakingLabel } from "@/components/specs/sample-job";
 import { formatDimensions } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ const LIMIT = 200;
 
 const samplesSearch = searchParams({
   status: literal(specSampleStatuses),
+  making: literal(specSampleMakings),
   customer: string,
 });
 
@@ -53,6 +55,7 @@ const sampleColumns = (
   { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
   { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
+  { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
   { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
   {
     header: "Reply",
@@ -85,6 +88,7 @@ function SamplesPage() {
 
   const atom = specSamplesQuery({
     ...(search.status ? { status: search.status } : {}),
+    ...(search.making ? { making: search.making } : {}),
     ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
     limit: LIMIT,
   });
@@ -92,7 +96,7 @@ function SamplesPage() {
   return (
     <Page
       title="Samples"
-      description="Sample requests and the customer's reply to each."
+      description="Sample requests, the job making each, and the customer's reply."
       actions={
         canCall("createSpecSample") ? (
           <Button onClick={() => setCreating(true)}>
@@ -113,6 +117,12 @@ function SamplesPage() {
               value={search.status}
               options={SpecSampleStatus.literals}
               onChange={(status) => setSearch({ status })}
+            />
+            <SelectFilter
+              label="Making"
+              value={search.making}
+              options={SpecSampleMaking.literals.map((m) => [m, sampleMakingLabel[m]] as const)}
+              onChange={(making) => setSearch({ making })}
             />
             <SearchFilter
               label="Customer code"

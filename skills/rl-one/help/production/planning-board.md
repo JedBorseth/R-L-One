@@ -30,7 +30,8 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 
 ## The cards
 
-A card is one step of a job: job number, quantity left, customer. Its edge is:
+A card is one step of a job: job number, quantity left, customer. A job that
+makes a sample says **Sample 1** before the customer. Its edge is:
 
 - **red** when something is wrong, **blue** once it has started, **amber** when planned.
 

@@ -59,6 +59,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { SAMPLE_ONLY_PART } from "../shared/sampleParts.ts";
 import { addDays, daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
@@ -85,6 +86,8 @@ import {
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  JOB_SAMPLE_JSON,
+  JOB_SAMPLE_NOTES,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
   LOADED_QTY,
@@ -186,6 +189,7 @@ const DETAIL_LISTS = `
      WHERE jl.wo_no = w.wo_no`,
     `x.id`,
   )} AS leftovers,
+  ${JOB_SAMPLE_NOTES} AS "sampleNotes",
   ${NEEDS_BOARD} AS "needsBoard",
   ${JOB_BOARD_PART} AS "boardPartId",
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
@@ -398,10 +402,11 @@ const BOOKED_TO_STOCK = `coalesce((SELECT sum(r.quantity) FROM job_receipts r
 /**
  * Job `w` (with its order line `l`) has finished goods still to book to stock: made beyond
  * what is in stock, or complete with nothing in stock. Not once its order line is closed, nor a
- * kit's assembly (`assembleKits`), a whole item bought in (goods in receives it) or a job
- * brought over from OrderlineBOX (its stock came over as pallets).
+ * kit's assembly (`assembleKits`), a sample's job (its boxes go to the customer, never to stock),
+ * a whole item bought in (goods in receives it) or a job brought over from OrderlineBOX (its
+ * stock came over as pallets).
  */
-export const TO_BOOK_TO_STOCK = `(w.status <> 'cancelled'
+export const TO_BOOK_TO_STOCK = `(w.status <> 'cancelled' AND w.spec_sample_id IS NULL
   AND (l.id IS NULL OR l.status = 'open')
   AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
@@ -716,14 +721,24 @@ export class WorksOrderRepo extends Context.Service<
         input: CreateStockWorksOrderInput,
       ) {
         const woNo = yield* Effect.gen(function* () {
-          const parts = yield* sql<{ kind: string }>`
-            SELECT kind FROM parts WHERE id = ${input.partId}
+          const parts = yield* sql<{ kind: string; sampleOnly: boolean }>`
+            SELECT p.kind,
+                   (coalesce(v.status NOT IN ('approved', 'live'), false)
+                    AND ${sql.literal(SAMPLE_ONLY_PART("p"))}) AS "sampleOnly"
+            FROM parts p LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            WHERE p.id = ${input.partId}
           `;
           const [part] = parts;
           if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
           if (part.kind !== "finished") {
             return yield* new ValidationFailed({
               message: "a job needs a finished part (an item version)",
+            });
+          }
+          if (part.sampleOnly) {
+            // Its part is there only because a sample of it was made.
+            return yield* new ValidationFailed({
+              message: "the item is not approved yet: only a sample of it can be made",
             });
           }
           const woNo = yield* sequences.next("job");
@@ -1555,7 +1570,7 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(BOOKABLE)} AS bookable,
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
-                 ${sql.literal(JOB_STEP_JSON)} AS step
+                 ${sql.literal(JOB_STEP_JSON)} AS step, ${sql.literal(JOB_SAMPLE_JSON)} AS sample
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}

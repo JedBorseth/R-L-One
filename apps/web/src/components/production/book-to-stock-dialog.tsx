@@ -66,7 +66,7 @@ export function ToBookToStock({
   readonly onBook: (() => void) | undefined;
 }) {
   const waiting = job.madeQty - job.bookedToStockQty;
-  if (job.status === "cancelled" || waiting <= 0) return null;
+  if (job.status === "cancelled" || job.sample !== null || waiting <= 0) return null;
   return (
     <div
       role="status"

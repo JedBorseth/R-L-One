@@ -32,6 +32,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
 type SpecRef = { readonly specNo: string; readonly versionNo?: number };
@@ -188,11 +189,9 @@ export class SpecCostingRepo extends Context.Service<
 
       const ordered = (spec: SpecDetail) =>
         sql<{ ordered: boolean }>`
-          SELECT EXISTS (
-            SELECT 1 FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
-            JOIN specs s ON s.id = v.spec_id
-            WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
-          ) AS ordered
+          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered
+          FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+          WHERE s.item_no = ${spec.specNo} AND v.version_no = ${spec.versionNo}
         `.pipe(
           Effect.map((rows) => rows[0]?.ordered ?? false),
           Effect.orDie,

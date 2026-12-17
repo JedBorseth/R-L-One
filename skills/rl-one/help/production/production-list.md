@@ -23,7 +23,7 @@ Production → **Production**. Needs `production.view`.
 - A search box: type a job number, order, customer, or part.
 - A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
   stock, Late, Open, In progress, Complete, Cancelled, All jobs.
-- The table: job, customer (or "For stock"), item, quantity, status, next machine, how much is
+- The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, next machine, how much is
   booked to stock, and whether the job sheet is printed.
 - Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
 
@@ -45,6 +45,8 @@ Press a row to open the job.
 
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open says so on its page: complete it so it leaves Production and Planning.
+
+- A sample's job says **Not for stock** and never shows under **To book to stock**.
 
 ## Coming from OrderlineBOX
 

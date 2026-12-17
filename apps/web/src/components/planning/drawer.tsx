@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/confirm";
+import { sampleText } from "@/components/production/job-sample";
 import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -182,6 +183,7 @@ function Unscheduled({
         item.machineCode,
         item.orderNo === null ? "" : String(item.orderNo),
         item.customerPo,
+        sampleText(item.sample) ?? "",
       ].some((v) => v.toLowerCase().includes(needle));
     });
   }, [unplanned, byCode, machine, search]);

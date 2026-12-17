@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { WORKS_ORDER_FROM } from "./rows.ts";
+import { JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
 /**
@@ -61,6 +61,7 @@ export class ProductionPlanRepo extends Context.Service<
                    coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                    coalesce(v.customer_ref, '') AS "customerRef",
                    c.code AS "customerCode", c.name AS "customerName",
+                   ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
                    p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
                    coalesce(nullif(l.description, ''), nullif(p.description, ''),
                             v.description, '') AS description,
