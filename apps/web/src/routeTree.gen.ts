@@ -28,7 +28,6 @@ import { Route as StaffOrderLinesRouteImport } from './routes/_staff/order-lines
 import { Route as StaffPlanningRouteImport } from './routes/_staff/planning'
 import { Route as StaffPoLinesRouteImport } from './routes/_staff/po-lines'
 import { Route as StaffPricesRouteImport } from './routes/_staff/prices'
-import { Route as StaffProgressRouteImport } from './routes/_staff/progress'
 import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
@@ -261,11 +260,6 @@ const StaffPoLinesRoute = StaffPoLinesRouteImport.update({
 const StaffPricesRoute = StaffPricesRouteImport.update({
   id: '/prices',
   path: '/prices',
-  getParentRoute: () => StaffRoute,
-} as any)
-const StaffProgressRoute = StaffProgressRouteImport.update({
-  id: '/progress',
-  path: '/progress',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffSamplesRoute = StaffSamplesRouteImport.update({
@@ -1030,7 +1024,6 @@ export interface FileRoutesByFullPath {
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
   '/prices': typeof StaffPricesRoute
-  '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
@@ -1189,7 +1182,6 @@ export interface FileRoutesByTo {
   '/planning': typeof StaffPlanningRoute
   '/po-lines': typeof StaffPoLinesRoute
   '/prices': typeof StaffPricesRoute
-  '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
@@ -1351,7 +1343,6 @@ export interface FileRoutesById {
   '/_staff/planning': typeof StaffPlanningRoute
   '/_staff/po-lines': typeof StaffPoLinesRoute
   '/_staff/prices': typeof StaffPricesRoute
-  '/_staff/progress': typeof StaffProgressRoute
   '/_staff/samples': typeof StaffSamplesRoute
   '/_staff/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
@@ -1514,7 +1505,6 @@ export interface FileRouteTypes {
     | '/planning'
     | '/po-lines'
     | '/prices'
-    | '/progress'
     | '/samples'
     | '/schedule'
     | '/api/live'
@@ -1673,7 +1663,6 @@ export interface FileRouteTypes {
     | '/planning'
     | '/po-lines'
     | '/prices'
-    | '/progress'
     | '/samples'
     | '/schedule'
     | '/api/live'
@@ -1834,7 +1823,6 @@ export interface FileRouteTypes {
     | '/_staff/planning'
     | '/_staff/po-lines'
     | '/_staff/prices'
-    | '/_staff/progress'
     | '/_staff/samples'
     | '/_staff/schedule'
     | '/api/live'
@@ -2126,13 +2114,6 @@ declare module '@tanstack/react-router' {
       path: '/prices'
       fullPath: '/prices'
       preLoaderRoute: typeof StaffPricesRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/progress': {
-      id: '/_staff/progress'
-      path: '/progress'
-      fullPath: '/progress'
-      preLoaderRoute: typeof StaffProgressRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/samples': {
@@ -3125,7 +3106,6 @@ interface StaffRouteChildren {
   StaffPlanningRoute: typeof StaffPlanningRoute
   StaffPoLinesRoute: typeof StaffPoLinesRoute
   StaffPricesRoute: typeof StaffPricesRoute
-  StaffProgressRoute: typeof StaffProgressRoute
   StaffSamplesRoute: typeof StaffSamplesRoute
   StaffScheduleRoute: typeof StaffScheduleRoute
   StaffIndexRoute: typeof StaffIndexRoute
@@ -3274,7 +3254,6 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffPlanningRoute: StaffPlanningRoute,
   StaffPoLinesRoute: StaffPoLinesRoute,
   StaffPricesRoute: StaffPricesRoute,
-  StaffProgressRoute: StaffProgressRoute,
   StaffSamplesRoute: StaffSamplesRoute,
   StaffScheduleRoute: StaffScheduleRoute,
   StaffIndexRoute: StaffIndexRoute,

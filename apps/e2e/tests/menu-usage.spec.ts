@@ -27,7 +27,7 @@ async function openMenu(page: Page) {
  * sidebar link loads the whole page, and arriving that way isn't counted.
  */
 async function start(page: Page) {
-  await page.goto("/progress");
+  await page.goto("/connect-claude");
   const { option, mostUsed, close } = await openMenu(page);
   await expect(option("Customers")).toBeAttached();
   await expect(mostUsed).toHaveCount(0);
