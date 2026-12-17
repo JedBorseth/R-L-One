@@ -61,9 +61,9 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   list, finds the quote in search, and becomes the item's customer ref when the quote is
   converted.
 - **The quote type's cards**: sizes, board, print, die, extras. A box takes its inside Length,
-  Width and Depth in inches (type `12 3/8` or `12.375`), and a Glue tab; hints show the blank,
-  inside and outside sizes, number up and trim as you type. See [Box sizes, blanks and
-  scores](box-geometry.md).
+  Width and Depth in inches (type `12.375` or `12 3/8`; it shows as 12.375), and a Glue tab;
+  hints show the blank, inside and outside sizes, number up and trim as you type. See
+  [Box sizes, blanks and scores](box-geometry.md).
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
   book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
   stock sheets of matching board with free stock; **Use** cuts the job from one.

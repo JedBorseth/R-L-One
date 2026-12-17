@@ -117,7 +117,7 @@ test("lists stock on order until it has all come in", async ({ page, request }) 
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("link", { name: String(job.poNo) })).toBeVisible();
   await expect(line).toContainText(`ZZ Mill ${job.mill}`);
-  await expect(line).toContainText("37 5/8 × 46");
+  await expect(line).toContainText("37.625 × 46");
   await expect(line).toContainText(`ZZ On order ${job.customer}`);
   await expect(line).toContainText("350 sheets");
   await expect(line).toContainText(job.machineCode);

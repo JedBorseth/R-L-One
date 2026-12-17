@@ -9,7 +9,7 @@ import {
   breakGp,
   type CalcResult,
   defaultBoxesRates,
-  frac,
+  inchesText,
   intText,
   type QuotingContext,
   round16,
@@ -129,10 +129,12 @@ export function AllowanceHint({
       )}
       <br />
       <span className="text-muted-foreground">
-        {g.dims.flute} flute allowances: length +{frac(a?.l ?? 0)}, width +{frac(a?.w ?? 0)}, depth
-        +{frac(a?.d ?? 0)} per panel
+        {g.dims.flute} flute allowances: length +{inchesText(a?.l ?? 0)}, width +
+        {inchesText(a?.w ?? 0)}, depth +{inchesText(a?.d ?? 0)} per panel
         {g.blank.kind === "tray" ? "; sides get half the depth allowance" : ""}
-        {g.blank.kind === "slotted" && g.blank.panels ? `; flaps ${frac(g.blank.panels.flap)}` : ""}
+        {g.blank.kind === "slotted" && g.blank.panels
+          ? `; flaps ${inchesText(g.blank.panels.flap)}`
+          : ""}
       </span>
     </LiveLine>
   );

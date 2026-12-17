@@ -29,7 +29,7 @@ Last used, Items.
 1. Press **New die** (or **New plate**).
 2. **Die number** / **Plate number**: the number marked on it, e.g. ZZ-0310.
 3. Dies: **Die type** (Flatbed, Rotary, Jumbo). Plates: **Colours**, separated by commas (up to 6).
-4. **Description**, **Length (in)**, **Width (in)** (e.g. 48 1/2), **Number up**.
+4. **Description**, **Length (in)**, **Width (in)** (e.g. 48.5), **Number up**.
 5. **Location** (e.g. "Shelf 12 B"), **Made by**.
 6. **Condition** and a **Condition note** (e.g. "Nicks on the rule").
 7. Press **Add die** (or **Add plate**).

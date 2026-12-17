@@ -1,5 +1,7 @@
+import { sizeSpellings } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */
 export const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
@@ -9,6 +11,15 @@ export const pageOf = (input: { readonly limit?: number; readonly offset?: numbe
 
 /** A case-insensitive "contains" pattern for ILIKE, with LIKE wildcards escaped. */
 export const containsPattern = (text: string) => `%${text.trim().replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * Whether a column (a name, never input) contains `text`, with a size in it matched in decimals
+ * or in fractions: descriptions saved before sizes were shown in decimals hold "12 1/4".
+ */
+export const containsSized = (sql: SqlClient.SqlClient, column: string, text: string) =>
+  sql.or(
+    sizeSpellings(text.trim()).map((t) => sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`),
+  );
 
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 

@@ -3,7 +3,7 @@ import {
   type CalcColumn,
   type CalcResult,
   type ColumnsInput,
-  frac,
+  inchesText,
   intText,
   type NearBreak,
   type OneTimeCharge,
@@ -192,7 +192,7 @@ export function OneTimeCharges({ charges }: { readonly charges: ReadonlyArray<On
 
 /** "48 × 96 · 4 up". */
 const sheetSize = (s: OrderSheet) =>
-  `${frac(s.sheetW)} × ${frac(s.sheetL)} · ${Math.abs(s.up - Math.round(s.up)) < 1e-9 ? Math.round(s.up) : formatNumber(s.up)} up`;
+  `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)} · ${Math.abs(s.up - Math.round(s.up)) < 1e-9 ? Math.round(s.up) : formatNumber(s.up)} up`;
 
 /**
  * The sheets to buy from the board supplier for each column: a row per sheet line, a column

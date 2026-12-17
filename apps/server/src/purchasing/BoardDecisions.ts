@@ -7,6 +7,7 @@ import {
   type CurrentUser,
   type DecideBoardSourcingInput,
   InvalidState,
+  inchesText,
   NotFound,
   type PurchaseOrder,
   StockBoardSheet,
@@ -85,21 +86,11 @@ const decodeSheets = Schema.decodeUnknownEffect(
   ),
 );
 
-/** 16ths of an inch as inches, e.g. 602 → "37 5/8". */
-export const inchesText = (sixteenths: number): string => {
-  const whole = Math.floor(sixteenths / 16);
-  let num = sixteenths % 16;
-  let den = 16;
-  while (num > 0 && num % 2 === 0) {
-    num /= 2;
-    den /= 2;
-  }
-  return num === 0 ? String(whole) : whole === 0 ? `${num}/${den}` : `${whole} ${num}/${den}`;
-};
-
-/** A sheet, width × length in inches, as staff read it: "37 5/8 × 46 in". */
+/** A sheet, width × length in inches, as staff read it: "37.625 × 46 in". */
 const sizeText = (width16ths: number | null, length16ths: number | null) =>
-  width16ths && length16ths ? `${inchesText(width16ths)} × ${inchesText(length16ths)} in` : null;
+  width16ths && length16ths
+    ? `${inchesText(width16ths / 16)} × ${inchesText(length16ths / 16)} in`
+    : null;
 
 const count = (n: number) => n.toLocaleString("en-CA");
 

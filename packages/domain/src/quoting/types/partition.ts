@@ -9,6 +9,7 @@ import {
   normalizeColumns,
   num,
   numOr,
+  r4,
   type SheetLine,
   sheetOrder,
 } from "../common.ts";
@@ -169,7 +170,8 @@ export interface PartitionGeometry {
   readonly cellsAcross: number;
 }
 
-const d3 = (v: number) => String(Math.round(num(v) * 1000) / 1000);
+/** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
+const inText = (v: number) => String(r4(num(v)));
 const div = (a: number, b: number) => (b && Number.isFinite(b) ? a / b : 0);
 const money2Format = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
@@ -360,14 +362,14 @@ export const partitionOrderLines = (
   });
 };
 
-const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? `${d3(w)} × ${d3(l)}` : "—");
+const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? `${inText(w)} × ${inText(l)}` : "—");
 const upText = (u: number) =>
   `${Math.abs(u - Math.round(u)) < 1e-9 ? String(Math.round(u)) : String(Math.round(u * 100) / 100)} up`;
 
 const layText = (p: PartitionPart) => {
   const lay = p.lay as PartitionPieceLayout;
-  return `${lay.up} up (${lay.cols} × ${lay.rows}) on ${d3(lay.sheetW)} × ${d3(lay.sheetL)}${
-    lay.roll ? ` from a ${d3(num(lay.rollW))}" roll` : ""
+  return `${lay.up} up (${lay.cols} × ${lay.rows}) on ${inText(lay.sheetW)} × ${inText(lay.sheetL)}${
+    lay.roll ? ` from a ${inText(num(lay.rollW))}" roll` : ""
   }${lay.trimPct > 0.05 ? ` · trim ${lay.trimPct.toFixed(1)}%` : " · no trim"}`;
 };
 
@@ -743,10 +745,10 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     for (const p of g.parts) {
       if (p.lay && p.lay.up > 0) continue;
       warnings.push(
-        `${p.label} (${d3(p.w)} × ${d3(p.l)}) don’t fit ${
+        `${p.label} (${inText(p.w)} × ${inText(p.l)}) don’t fit ${
           g.mode === "roll"
             ? "on the roll width / sheet length — check the roll width and longest sheet."
-            : `on the ${d3(I.sheet.stockW)} × ${d3(I.sheet.stockL)} sheet — enter a larger stock sheet.`
+            : `on the ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)} sheet — enter a larger stock sheet.`
         }`,
       );
     }
@@ -832,7 +834,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     },
     {
       label: "Size (L × W × H)",
-      value: `${d3(g.L)} × ${d3(g.W)} × ${d3(g.H)} in${
+      value: `${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in${
         I.metric
           ? ` (from ${num(I.mmL)} × ${num(I.mmW)} × ${num(I.mmH)} mm × ${numOr(R.metricFactor, 0.03937)})`
           : ""
@@ -867,7 +869,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   }
   if (!g.cell.pad && g.cell.name) {
     const cs = partitionCellSize(I, g, R, ctx);
-    summary.push({ label: "Cell size (about)", value: `${d3(cs.l)} × ${d3(cs.w)} in` });
+    summary.push({ label: "Cell size (about)", value: `${inText(cs.l)} × ${inText(cs.w)} in` });
   }
   if (on.rotary || on.flatbed) {
     const dc = num(I.dieCost);
@@ -890,8 +892,8 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   }
   if (!g.cell.pad) {
     summary.push(
-      { label: "Rule inches — large piece", value: `${g.ruleLarge.toFixed(3)}"` },
-      { label: "Rule inches — small piece", value: `${g.ruleSmall.toFixed(3)}"` },
+      { label: "Rule inches — large piece", value: `${inText(g.ruleLarge)}"` },
+      { label: "Rule inches — small piece", value: `${inText(g.ruleSmall)}"` },
     );
   }
   if (on.slotter && !g.cell.pad) {
@@ -998,9 +1000,11 @@ const sheetAlternative = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<
   const label =
     other === "custom"
       ? `Custom no-trim sheets (${g.parts
-          .map((p) => `${d3(num(p.lay?.custom?.sheetW))} × ${d3(num(p.lay?.custom?.sheetL))}`)
+          .map(
+            (p) => `${inText(num(p.lay?.custom?.sheetW))} × ${inText(num(p.lay?.custom?.sheetL))}`,
+          )
           .join(", ")})`
-      : `Stock sheet ${d3(I.sheet.stockW)} × ${d3(I.sheet.stockL)}`;
+      : `Stock sheet ${inText(I.sheet.stockW)} × ${inText(I.sheet.stockL)}`;
   return [{ key: `sheet-${other}`, label, pricePerPc: prices, patch: { sheet } }];
 };
 
@@ -1165,12 +1169,12 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
   const material = boardLabelOf(I, ctx);
   return {
     title: g.cell.pad
-      ? `Pad ${d3(g.L)} × ${d3(g.W)}`
-      : `${g.cell.name} partition ${d3(g.L)} × ${d3(g.W)} × ${d3(g.H)}`,
+      ? `Pad ${inText(g.L)} × ${inText(g.W)}`
+      : `${g.cell.name} partition ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)}`,
     dims: { length: d3n(g.L), width: d3n(g.W), depth: d3n(g.H) },
     dimsAre: "ID",
     lines: [
-      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells)`}, ${g.L.toFixed(3)} × ${g.W.toFixed(3)} × ${g.H.toFixed(3)} in`,
+      `${g.cell.name}${g.cell.pad ? "" : ` partition (${g.cellsAlong} × ${g.cellsAcross} cells)`}, ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in`,
       material,
       I.assembly ? "Assembled" : "Shipped knocked down (unassembled)",
     ],
@@ -1219,7 +1223,7 @@ export const partitionRollOrders = (
 };
 
 const rollOrderText = (r: RollOrder) =>
-  `Sheet ${r.label.toLowerCase()} off a ${r.grade} roll ${d3(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${d3(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
+  `Sheet ${r.label.toLowerCase()} off a ${r.grade} roll ${inText(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${inText(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
 
 /** Hand stripping speed on the route, sheets per hour (rl-erp's fixed 1,000). */
 const STRIP_SHEETS_PER_HOUR = 1000;
@@ -1267,7 +1271,12 @@ const partitionToSpec = (
       ] as const) {
         if (!(n > 0)) continue;
         forPiece = nm;
-        op(k, mc, `${mc.label} — ${nm} pieces ${d3(g.H)} × ${d3(len)}, ${n}/partition`, basis);
+        op(
+          k,
+          mc,
+          `${mc.label} — ${nm} pieces ${inText(g.H)} × ${inText(len)}, ${n}/partition`,
+          basis,
+        );
         forPiece = null;
       }
       continue;
@@ -1320,9 +1329,9 @@ const partitionToSpec = (
           .filter((p) => p.lay && p.lay.up > 0)
           .map((p) => {
             const lay = p.lay as PartitionPieceLayout;
-            return `Cut ${p.label.toLowerCase()} ${d3(p.w)} × ${d3(p.l)}: ${lay.up} up (${lay.cols} × ${lay.rows}) from ${d3(lay.sheetW)} × ${d3(lay.sheetL)}${
+            return `Cut ${p.label.toLowerCase()} ${inText(p.w)} × ${inText(p.l)}: ${lay.up} up (${lay.cols} × ${lay.rows}) from ${inText(lay.sheetW)} × ${inText(lay.sheetL)}${
               g.mode === "roll"
-                ? ` sheeted from a ${d3(num(lay.rollW))}" roll, trim ${lay.trimPct.toFixed(1)}%`
+                ? ` sheeted from a ${inText(num(lay.rollW))}" roll, trim ${lay.trimPct.toFixed(1)}%`
                 : g.mode === "custom"
                   ? " custom sheet, no trim"
                   : ` stock sheet, trim ${lay.trimPct.toFixed(1)}%`
@@ -1345,11 +1354,11 @@ const partitionToSpec = (
   ];
   const jobNotes = [
     `Partition: ${g.cell.name}`,
-    `Size ${g.L.toFixed(3)} × ${g.W.toFixed(3)} × ${g.H.toFixed(3)} in (L × W × H)`,
+    `Size ${inText(g.L)} × ${inText(g.W)} × ${inText(g.H)} in (L × W × H)`,
     ...layTxt,
     g.cell.pad
       ? ""
-      : `${g.long} long + ${g.short} short pieces · rule inches: large ${g.ruleLarge.toFixed(3)}", small ${g.ruleSmall.toFixed(3)}"`,
+      : `${g.long} long + ${g.short} short pieces · rule inches: large ${inText(g.ruleLarge)}", small ${inText(g.ruleSmall)}"`,
     `Material: ${material}${I.costFromSheets ? " (costed from the ordered sheets)" : ""}`,
     `Quantity: ${intText(qty)} ${g.cell.pad ? "pads" : "partitions"}`,
     ...orderTxt,
@@ -1372,7 +1381,7 @@ const partitionToSpec = (
       {
         key: p.key,
         label: p.label,
-        description: `${p.label} ${d3(p.w)} × ${d3(p.l)}, ${slots} slot${slots === 1 ? "" : "s"}, for ${desc.title}`,
+        description: `${p.label} ${inText(p.w)} × ${inText(p.l)}, ${slots} slot${slots === 1 ? "" : "s"}, for ${desc.title}`,
         perUnit: p.ppu,
         blankWidthIn: d3n(p.w),
         blankLengthIn: d3n(p.l),
@@ -1389,7 +1398,7 @@ const partitionToSpec = (
         route: route.filter((_, i) => stepPiece[i] === null || stepPiece[i] === p.key),
         jobNotes: [
           `${p.label} for partition ${g.cell.name}: ${p.ppu} a partition`,
-          `Piece ${d3(p.w)} × ${d3(p.l)} in (H × length), ${slots} slot${slots === 1 ? "" : "s"} cut halfway ${p.key === "long" ? "down from the top" : "up from the bottom"}`,
+          `Piece ${inText(p.w)} × ${inText(p.l)} in (H × length), ${slots} slot${slots === 1 ? "" : "s"} cut halfway ${p.key === "long" ? "down from the top" : "up from the bottom"}`,
           ...(sheet && sheet.sheetW > 0
             ? [`Sheet ${sizeText(sheet.sheetW, sheet.sheetL)} · ${upText(sheet.up)} · ${material}`]
             : []),

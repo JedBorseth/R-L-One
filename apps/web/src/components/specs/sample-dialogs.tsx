@@ -756,7 +756,7 @@ function SampleReplyFields({
               label="Notes"
               rows={2}
               className="sm:col-span-2"
-              placeholder="e.g. Flaps too short, needs 1/4 in. more"
+              placeholder="e.g. Flaps too short, needs 0.25 in. more"
             />
           )}
         </form.AppField>

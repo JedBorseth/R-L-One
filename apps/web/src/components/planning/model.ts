@@ -488,7 +488,7 @@ export const dueIn = (dueOn: string, today: string): string => {
   return diff === -1 ? "1 day late" : `${-diff} days late`;
 };
 
-/** A sheet as width × length in inches: `29 1/4" × 46"`. */
+/** A sheet as width × length in inches: `29.25" × 46"`. */
 export const sheetText = (sheet: SheetSize) =>
   `${inches(sheet.width16ths)} × ${inches(sheet.length16ths)}`;
 

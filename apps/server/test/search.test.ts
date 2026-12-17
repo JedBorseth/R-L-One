@@ -337,12 +337,31 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         UPDATE spec_versions SET length_16ths = 342, width_16ths = 608, depth_16ths = 32
         WHERE id = ${spec.specVersionId}
       `.pipe(Effect.orDie);
-      for (const size of ["21 3/8x38x2", "21-3/8x38", "21.375 x 38 x 2", '21 3/8" × 38"']) {
+      for (const size of [
+        "21 3/8x38x2",
+        "21-3/8x38",
+        "21.375 x 38 x 2",
+        '21 3/8" × 38"',
+        // As screens show it.
+        "21.375 × 38 × 2",
+        "21.375 × 38 × 2 in",
+        "21.375″ × 38″ × 2″",
+      ]) {
         expect(yield* keys({ query: `${code} ${size}`, kinds: ["spec"] }), size).toEqual([
           `spec ${spec.specNo}`,
         ]);
       }
       expect(yield* keys({ query: `${code} 21x38x2`, kinds: ["spec"] })).toEqual([]);
+      // A description holds a size one way only: in decimals, or in fractions if saved earlier.
+      for (const written of ["14.25 × 12 × 9.5", "14 1/4 × 12 × 9 1/2"]) {
+        const saved = yield* fixtures.customer(undefined, { name: `${word()} ${written} ID` });
+        for (const size of ["14 1/4", "14-1/4 x 12", "14.25 × 12 × 9.5", "14.25x12x9 1/2", "9.5"]) {
+          expect(yield* keys({ query: `${saved} ${size}` }), `${size} in ${written}`).toEqual([
+            `customer ${saved}`,
+          ]);
+        }
+        expect(yield* keys({ query: `${saved} 14.5x12` })).toEqual([]);
+      }
       // The same goes for a size written in a description.
       const tray = yield* fixtures.customer(undefined, { name: `${word()} 24 x 355 mL tray` });
       for (const size of ["24 x 355", "24x355 ml", "24 × 355 mL tray", "355"]) {

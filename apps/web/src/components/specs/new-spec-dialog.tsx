@@ -97,7 +97,7 @@ function NewSpecForm({
     const width16ths = parseSixteenths(size.width);
     const depth16ths = parseSixteenths(size.depth);
     if (length16ths === undefined || width16ths === undefined || depth16ths === undefined) {
-      return setError("Enter the sizes in inches, e.g. 18 5/16.");
+      return setError("Enter the sizes in inches, e.g. 18.3125.");
     }
     setPending(true);
     setError(null);

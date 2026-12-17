@@ -12,7 +12,7 @@ import type {
   QuoteConversionPreview,
   Style,
 } from "@rl-one/domain";
-import { breakForQuantity } from "@rl-one/domain/quoting";
+import { breakForQuantity, inchesText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -105,13 +105,12 @@ const choiceOf = (b: ConversionBoard | null): ConversionBoardChoice | null =>
       ? { supplierMaterialId: b.id }
       : { stockBoardPartId: b.id };
 
-/** Inches as the dialog shows a piece's blank: to three places, no trailing zeros. */
-const inches = (v: number) => String(Math.round(v * 1000) / 1000);
-
 const boardText = (b: ConversionBoard) =>
   b.kind === "stock"
     ? `${b.grade} · stock ${b.partNo ?? ""}${
-        b.sheetW !== null && b.sheetL !== null ? ` (${b.sheetW} × ${b.sheetL} in)` : ""
+        b.sheetW !== null && b.sheetL !== null
+          ? ` (${inchesText(b.sheetW)} × ${inchesText(b.sheetL)} in)`
+          : ""
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
 
@@ -654,8 +653,8 @@ function ConvertForm({
                     {piece.label}
                     <span className="text-muted-foreground font-normal">
                       {" "}
-                      · {formatInteger(piece.perUnit)} a unit · {inches(piece.blankW)} ×{" "}
-                      {inches(piece.blankL)} in
+                      · {formatInteger(piece.perUnit)} a unit · {inchesText(piece.blankW)} ×{" "}
+                      {inchesText(piece.blankL)} in
                     </span>
                   </Label>
                   <BoardPicker

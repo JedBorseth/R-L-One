@@ -26,8 +26,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    cut shapes, **Die cut**; anything unusual, **Custom (free-form)**. The quote opens priced from
    a worked example.
 3. Under **Box & size**, type the inside **Length**, **Width** and **Depth** in inches
-   (`12 3/8`), the flap style and the **Glue tab** (standard 1 5/8"). Check the blank and the
-   inside/outside sizes in the hints.
+   (`12.375` or `12 3/8`), the flap style and the **Glue tab** (standard 1.625"). Check the
+   blank and the inside/outside sizes in the hints.
 4. Choose the board: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book.
 5. Set print colours, gluing, die and extras on the remaining cards.

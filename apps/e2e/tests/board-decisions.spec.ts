@@ -142,7 +142,7 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await page.goto("/board-decisions?view=process");
   const ordered = decisionCard(page, orderJob);
   await expect(ordered.getByTestId(`decision-${orderJob}`)).toContainText(
-    `Order 360 sheets of 37 5/8 × 46 in, 2 up, from ${mill.name}`,
+    `Order 360 sheets of 37.625 × 46 in, 2 up, from ${mill.name}`,
     { timeout: 30_000 },
   );
   await expect(ordered).toContainText("Ten spare for set-up");

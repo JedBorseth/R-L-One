@@ -193,8 +193,8 @@ function PartFormBody({
       const deckle16ths = toSixteenths(value.deckle);
       const chop16ths = toSixteenths(value.chop);
       if (!value.materialId) return setServerError("Choose the board grade.");
-      if (deckle16ths === null) return setServerError("Enter the width in inches, e.g. 48 1/2.");
-      if (chop16ths === null) return setServerError("Enter the length in inches, e.g. 62 3/4.");
+      if (deckle16ths === null) return setServerError("Enter the width in inches, e.g. 48.5.");
+      if (chop16ths === null) return setServerError("Enter the length in inches, e.g. 62.75.");
       board = { materialId: Number(value.materialId), deckle16ths, chop16ths };
     } else if (value.kind === "roll") {
       if (!value.grade.trim()) return setServerError("Enter the grade, e.g. 40pt chipboard.");
@@ -299,12 +299,12 @@ function PartFormBody({
                 <div className="grid gap-5 sm:grid-cols-2">
                   <form.AppField name="deckle">
                     {(f) => (
-                      <f.TextField label="Width (in)" placeholder="48 1/2" inputMode="decimal" />
+                      <f.TextField label="Width (in)" placeholder="48.5" inputMode="decimal" />
                     )}
                   </form.AppField>
                   <form.AppField name="chop">
                     {(f) => (
-                      <f.TextField label="Length (in)" placeholder="62 3/4" inputMode="decimal" />
+                      <f.TextField label="Length (in)" placeholder="62.75" inputMode="decimal" />
                     )}
                   </form.AppField>
                 </div>

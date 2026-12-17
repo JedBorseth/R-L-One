@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CustomerCode } from "@rl-one/domain";
 import {
   type CalcResult,
-  frac,
+  inchesText,
   intText,
   priceBreaks,
   type QuoteDescription,
@@ -86,7 +86,7 @@ export function QuoteAtAGlance({
         <Fact label={dims && description.dimsAre === "OD" ? "Outside size" : "Inside size"}>
           {dims && dims.length > 0
             ? `${[dims.length, dims.width, ...(dims.depth > 0 ? [dims.depth] : [])]
-                .map(frac)
+                .map(inchesText)
                 .join(" × ")} in`
             : ""}
         </Fact>
@@ -107,7 +107,7 @@ export function QuoteAtAGlance({
         )}
         <Fact label="Pallet">
           {pallet && pallet.perPallet > 0
-            ? `${intText(pallet.perPallet)} per pallet, ${frac(pallet.load.pallet.w)} × ${frac(
+            ? `${intText(pallet.perPallet)} per pallet, ${inchesText(pallet.load.pallet.w)} × ${inchesText(
                 pallet.load.pallet.l,
               )} in`
             : ""}

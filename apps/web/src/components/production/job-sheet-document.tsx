@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
  * A die-cut or printed job cannot be missed: the title says die cut, and a bold band under
  * the heading names the die or plate and where it is kept. A printed job is told to take the
  * print from the CAD and to check the scores against it, or the print will not line up. A
- * die-cut blank's ½″ perimeter all round is in its band and drawn on the blank. Every docket
+ * die-cut blank's 0.5″ perimeter all round is in its band and drawn on the blank. Every docket
  * says whether the board is kraft or white, beside the product and on the board.
  *
  * The page is filled top to bottom: the drawings grow into room to spare, and the write-in
@@ -544,7 +544,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
           <BandFact label="Kept at">
             {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
           </BandFact>
-          <BandFact label="Blank">½″ perimeter all round</BandFact>
+          <BandFact label="Blank">0.5″ perimeter all round</BandFact>
         </Band>
       )}
       {sheet.printed && (

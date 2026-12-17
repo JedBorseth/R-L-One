@@ -215,12 +215,12 @@ describe("corrugator scores and slotter panels (order only)", () => {
     if (!col) throw new Error("no column");
     const spec = slottedEngine.toSpec(inp, col, ctx);
     expect(spec.jobNotes).toContain(
-      "Blank to order 22 9/16 × 44 1/4 in · corrugator scores 4 5/8 – 13 3/8 – 4 9/16",
+      "Blank to order 22.5625 × 44.25 in · corrugator scores 4.625 – 13.375 – 4.5625",
     );
     expect(spec.jobNotes).toContain(
-      "Slotter panels: 1 5/8 | 9 3/16 | 12 3/16 | 9 3/16 | 12 1/16 in (glue tab | W | L | W | L)",
+      "Slotter panels: 1.625 | 9.1875 | 12.1875 | 9.1875 | 12.0625 in (glue tab | W | L | W | L)",
     );
-    expect(spec.sheets[0]?.scores).toBe("4 5/8 – 13 3/8 – 4 9/16");
+    expect(spec.sheets[0]?.scores).toBe("4.625 – 13.375 – 4.5625");
     expect(spec.route).toEqual([
       {
         machineKey: "aopack",
@@ -641,7 +641,7 @@ describe("normalize", () => {
   it("describes the box with both sizes", () => {
     const d = slottedEngine.describe(slotted(), ctx);
     expect(d.title).toBe("SW RSC 12 × 9 × 13 ID");
-    expect(d.lines[0]).toBe("SW RSC · 12 × 9 × 13 in ID (outside 12 5/16 × 9 5/16 × 13 5/8)");
+    expect(d.lines[0]).toBe("SW RSC · 12 × 9 × 13 in ID (outside 12.3125 × 9.3125 × 13.625)");
     expect(d.dimsAre).toBe("ID");
   });
 });

@@ -104,7 +104,7 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
 
   // Exactly the sheets the job needs, from the spec's mill, at its price for that area.
   await expect(line).toContainText("Needs 350 sheets");
-  await expect(line).toContainText("37 5/8 × 46 in");
+  await expect(line).toContainText("37.625 × 46 in");
   await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("350");
   await expect(line.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
     millA.name,
@@ -170,7 +170,7 @@ test("proposes a second component's sheet as its own line and orders it", async 
   await expect(box).toContainText("Needs 350 sheets");
   await expect(insert).toContainText("Component 2");
   await expect(insert).toContainText("Needs 234 sheets");
-  await expect(insert).toContainText("37 1/2 × 37 1/2 in (6 up");
+  await expect(insert).toContainText("37.5 × 37.5 in (6 up");
   await expect(insert.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("234");
   await expect(insert.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
     millA.name,

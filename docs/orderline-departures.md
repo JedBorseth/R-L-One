@@ -392,8 +392,8 @@ workbooks for jobs the OrderlineBOX sheet does not fit.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
 descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
 Every size prints in decimal inches, to four places (18.3125″, not 18 5/16″), with
-millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens and the tooling register show
-decimal inches too. Scores are
+millimetres beside it (1 in = 25.4 mm, to 1 mm), as every screen does (see "Sizes in decimal
+inches"). Scores are
 stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
@@ -402,7 +402,7 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
-DIE CUT band also says the blank has a ½″ perimeter all round, and the die-cut blank is drawn
+DIE CUT band also says the blank has a 0.5″ perimeter all round, and the die-cut blank is drawn
 with that perimeter shaded and labelled and the size inside it. Every docket says whether
 the board is kraft or white, as text after the style and flute beside the product's name and
 on the board box ("Liner"), read from the board grade's words (White, KW, Coated; none means
@@ -950,7 +950,7 @@ Orders (`PCKt005`). A grade's ECT is only in its name ("ECT 32 B").
 
 **RL One** gives stock board its own page, Stock › Board stock (`/stock/board`), and leaves board
 off the general Stock list, which keeps finished goods, rolls and other items. Each size shows
-its grade and ECT, width × length in inches (fractions to the 16th), sheets on hand, held for
+its grade and ECT, width × length in inches (in decimals), sheets on hand, held for
 jobs, on order for stock and needed by open jobs, and available (on hand less held, plus on
 order for stock) against its minimum and re-order level. A size is below its minimum when
 available is under it, and due a re-order at or under its re-order level. Filters narrow the
@@ -2462,8 +2462,8 @@ part numbers carried the size in zero-padded sixteenths of an inch (`ECT 32 C-07
 and dockets printed each sheet size in millimetres beside the inches.
 
 **RL One** says **width** (was deckle) and **length** (was chop) everywhere staff read it, and
-writes a sheet size width × length in inches with fractions (`48 × 80 in`,
-`39 1/4 × 78 1/2 in`). A machine's chop limits are its **cut length** (the sheet length it
+writes a sheet size width × length in inches (`48 × 80 in`, `39.25 × 78.5 in`; "Sizes in decimal
+inches" below). A machine's chop limits are its **cut length** (the sheet length it
 cuts or feeds), apart from its sheet length limits. Wherever board parts are listed (the Board
 stock panel, the stock list and part page, PO lines and prints, receiving, valuations, the
 board pickers) the size leads and the part number is muted beside it (`PartNo` in
@@ -2479,6 +2479,25 @@ Why: the shop does not say deckle or chop, and the sixteenths in board part numb
 millimetres; RL Packaging buys and stocks board in inches (business feedback, 2026-12-16).
 Internal names (`deckle16ths`, `numberOutChop`, the database columns) keep OrderlineBOX's
 words so the import and the contract stay as they are.
+
+## Sizes in decimal inches
+
+**OrderlineBOX** takes a size as whole inches and a sixteenths list (18 and 5/16). RL One first
+showed a quote's sizes, board sheets, flutes and machine limits as fractions (18 5/16) and an
+item's and a docket's as decimals.
+
+**RL One** shows every size in decimal inches, to four places with no trailing zeros (14.25,
+18.3125, 8): on screens, documents, emails, generated descriptions and what the Claude connector
+says. Sizes are still kept to the sixteenth, and a size between two shows as the nearer (a
+partition's cells and a size worked out from millimetres show unrounded). People may type a
+fraction anywhere they type a size, and ⌘K, the quote, item, order entry and job searches and
+the board pickers find a size typed either way. Text saved earlier is not reworded: a title, a
+note or an item description with 12 1/4 in it keeps it. A quote's printed size lines are worked
+out from its inputs each time it is opened, so a quote sent before the change now prints
+decimals there; its sizes, prices, approval and status are untouched.
+
+Why: office staff work in decimals, and a size typed as 14.25 turned into 14 1/4 (business
+feedback, 2026-12-17). `packages/domain/src/Inches.ts`.
 
 ## Board sourcing is decided, then processed
 

@@ -50,10 +50,10 @@ test("finds items near a size, closest first, and leaves out those beyond the to
   const nearRow = table.getByRole("row").filter({ hasText: `ZZ near ${code}` });
   await expect(exactRow).toContainText(exact.specNo, { timeout: 30_000 });
   await expect(exactRow).toContainText('0"');
-  await expect(exactRow).toContainText("18 5/16 × 12 1/2 × 10 1/2");
+  await expect(exactRow).toContainText("18.3125 × 12.5 × 10.5");
   await expect(nearRow).toContainText(near.specNo);
-  await expect(nearRow).toContainText('1/2"');
-  await expect(nearRow).toContainText("18 13/16 × 12 1/2 × 10 1/2");
+  await expect(nearRow).toContainText('0.5"');
+  await expect(nearRow).toContainText("18.8125 × 12.5 × 10.5");
   await expect(table.getByRole("row").filter({ hasText: far.specNo })).toHaveCount(0);
   // Closest first: the exact match is the first data row.
   await expect(table.getByRole("row").nth(1)).toContainText(`ZZ exact ${code}`);
@@ -62,7 +62,7 @@ test("finds items near a size, closest first, and leaves out those beyond the to
   await page.getByLabel("Tolerance (default 3)").fill("7");
   await expect(page).toHaveURL(/tol=(%22)?7(%22)?(&|$)/);
   await expect(table.getByRole("row").filter({ hasText: `ZZ far ${code}` })).toContainText(
-    '6 11/16"',
+    '6.6875"',
   );
 
   // Nothing within a tight tolerance of a size no item has.

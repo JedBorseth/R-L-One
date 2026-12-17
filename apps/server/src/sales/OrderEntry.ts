@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsSized } from "../customers/sqlHelpers.ts";
 import { BoardDecisions } from "../purchasing/BoardDecisions.ts";
 import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
@@ -141,7 +142,7 @@ export class OrderEntry extends Context.Service<
                 sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
                      OR s.spec_no::text LIKE ${`${search}%`}
                      OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
-                     OR v.description ILIKE ${like}
+                     OR ${containsSized(sql, "v.description", search)}
                      OR EXISTS (SELECT 1 FROM customer_prices cp
                                 WHERE cp.part_id = p.id AND cp.customer_part_no ILIKE ${like}))`,
               ]

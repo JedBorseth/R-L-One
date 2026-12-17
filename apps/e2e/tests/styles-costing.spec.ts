@@ -43,7 +43,7 @@ test("records a flute's board flutes, take-up and end cell difference", async ({
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toContainText("B + C");
   await expect(row).toContainText("1.43");
-  await expect(row).toContainText('1/8" – 1/4"');
+  await expect(row).toContainText('0.125" – 0.25"');
 });
 
 test("gives a style components and route conditions, and copies it", async ({ page, request }) => {

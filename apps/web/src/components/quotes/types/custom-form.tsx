@@ -19,7 +19,7 @@ import {
   customRates,
   customSuggestBlank,
   defaultBoardSpec,
-  frac,
+  inchesText,
   mergeRates,
   newCustomBoardLine,
   newCustomOp,
@@ -157,7 +157,7 @@ function JobSection({
         </Button>
         {inputs.blank && (
           <span className="text-muted-foreground text-xs">
-            Blank on the quote: {frac(inputs.blank.w)} × {frac(inputs.blank.l)} in
+            Blank on the quote: {inchesText(inputs.blank.w)} × {inchesText(inputs.blank.l)} in
           </span>
         )}
       </div>
@@ -174,7 +174,7 @@ function JobSection({
             <>
               <p>
                 <b>
-                  Blank ≈ {frac(blank.w)} × {frac(blank.l)} in
+                  Blank ≈ {inchesText(blank.w)} × {inchesText(blank.l)} in
                 </b>{" "}
                 <span className="text-muted-foreground text-xs">
                   ({formatNumber((blank.w * blank.l) / 144)} sq ft · {inputs.style}, {flute} flute,
@@ -194,8 +194,8 @@ function JobSection({
                     disabled={outs < 1}
                   >
                     {outs >= 1
-                      ? `Cut from the ${frac(first.sheetW)} × ${frac(first.sheetL)} sheet: ${outs} out`
-                      : `Doesn't fit the ${frac(first.sheetW)} × ${frac(first.sheetL)} sheet`}
+                      ? `Cut from the ${inchesText(first.sheetW)} × ${inchesText(first.sheetL)} sheet: ${outs} out`
+                      : `Doesn't fit the ${inchesText(first.sheetW)} × ${inchesText(first.sheetL)} sheet`}
                   </Button>
                 )}
               </div>

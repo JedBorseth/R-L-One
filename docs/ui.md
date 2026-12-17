@@ -68,10 +68,15 @@ under `apps/web/src/routes/_staff/`.
   `OrderRef` (`components/links.tsx`), or `orderText` (`lib/order-ref.ts`) in a sentence: the
   customer's PO first, then our number. In a table with both columns, Customer PO comes first.
   A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never
-  deckle and chop, written width × length in inches with fractions: `sheetSizeText` in
-  `lib/units.ts` ("39 1/4 × 78 1/2 in"). Show a board part with `PartNo`
+  deckle and chop, written width × length in inches: `sheetSizeText` in `lib/units.ts`
+  ("39.25 × 78.5 in"). Show a board part with `PartNo`
   (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
   are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
+- **Sizes** show in decimal inches, to four places with no trailing zeros (14.25, 18.3125, 8),
+  never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes
+  them; `inches` and `size` (`lib/format.ts`) and `inchText` (`lib/units.ts`) take sixteenths.
+  A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
+  over saved text looks for a size both ways (`sizeSpellings`).
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
   (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and

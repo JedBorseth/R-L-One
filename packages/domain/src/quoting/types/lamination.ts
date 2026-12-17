@@ -5,7 +5,7 @@ import {
   clamp,
   clone,
   columnLabel,
-  frac,
+  inchesText,
   intText,
   marginOf,
   mergeRates,
@@ -486,7 +486,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     { key: "labourHrs", label: "Labour hrs", fmt: "num", hint: "Person-hours" },
   );
 
-  const dimTxt = (d: LaminationDims) => [d.L, d.W, d.D].map(frac).join(" × ");
+  const dimTxt = (d: LaminationDims) => [d.L, d.W, d.D].map(inchesText).join(" × ");
   const summary: Array<{ label: string; value: string }> = [
     { label: "Box inside", value: `${dimTxt({ L: I.L, W: I.W, D: I.D })} in (L × W × D)` },
   ];
@@ -502,7 +502,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const per = pieceSummaryValue(p, "$/MSF");
     summary.push({
       label: `${label} blank`,
-      value: `${frac(g.blank.w)} × ${frac(g.blank.l)} in · ${fixed(g.sqftBox, 3)} sq ft${per ? ` · ${per}` : ""}`,
+      value: `${inchesText(g.blank.w)} × ${inchesText(g.blank.l)} in · ${fixed(g.sqftBox, 3)} sq ft${per ? ` · ${per}` : ""}`,
     });
   }
   summary.push({
@@ -534,7 +534,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
 // ---------------------------------------------------------------------------------------
 // Describe and spec
 
-const boxText = (I: LaminationInputs) => [I.L, I.W, I.D].map(frac).join(" × ");
+const boxText = (I: LaminationInputs) => [I.L, I.W, I.D].map(inchesText).join(" × ");
 
 const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription => {
   const colours = Math.max(1, Math.round(num(I.outer.print.colours)) || 1);
@@ -598,16 +598,16 @@ const sleeveSheet = (
     msf: (sheets * depth * length) / 144 / 1000,
     boardLabel,
     yieldPct: null,
-    scores: `across at the outer's panels ${panels.map(frac).join(" | ")}`,
+    scores: `across at the outer's panels ${panels.map(inchesText).join(" | ")}`,
   };
 };
 
 const sleeveNotes = (sheet: OrderSheet | null, boardLabel: string) =>
   sheet
     ? [
-        `  Sleeve, the same size as the outer: ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in, scored where the outer's panels are`,
+        `  Sleeve, the same size as the outer: ${inchesText(sheet.sheetW)} × ${inchesText(sheet.sheetL)} in, scored where the outer's panels are`,
         `  Board: ${boardLabel || "—"}`,
-        `  Order: ${intText(sheet.sheets)} sheets ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
+        `  Order: ${intText(sheet.sheets)} sheets ${inchesText(sheet.sheetW)} × ${inchesText(sheet.sheetL)} in${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
       ]
     : ["  Sleeve, the same size as the outer: cut to the outer's blank and cross scores"];
 

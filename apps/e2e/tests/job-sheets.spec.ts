@@ -249,7 +249,7 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   const die = sheet.getByRole("region", { name: "Die cut" });
   await expect(die).toContainText(spec.dieRef);
   await expect(die).toContainText(`Die rack ${code.slice(-2)}`);
-  await expect(die).toContainText("½″ perimeter all round");
+  await expect(die).toContainText("0.5″ perimeter all round");
   // White board says so beside the product and on the board.
   await expect(sheet).toContainText("· White");
   await expect(sheet).toContainText("LinerWhite");
@@ -262,9 +262,9 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(sheet.getByRole("img", { name: "Finished box · printed" })).not.toContainText(
     "PRINTED",
   );
-  const blank = sheet.getByRole("img", { name: "Die-cut blank, ½″ perimeter all round" });
+  const blank = sheet.getByRole("img", { name: "Die-cut blank, 0.5″ perimeter all round" });
   await expect(blank).toContainText("PRINTED");
-  await expect(blank).toContainText("½″ perimeter all round");
+  await expect(blank).toContainText("0.5″ perimeter all round");
 
   // Before printing, the box drawing can give way to SEE CAD.
   await page.getByLabel("SEE CAD instead of the box drawing").check();

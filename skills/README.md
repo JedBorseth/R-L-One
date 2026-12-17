@@ -67,7 +67,7 @@ Rules:
   paths the page covers, as in nav.ts and the route tree, `$param` for parameters), `roles`
   (from `packages/domain/src/Permissions.ts`: admin, manager, sales, estimating, production,
   shopfloor, purchasing, accounts, readonly, driver).
-- **Shop language.** Sizes in inches (RL One stores sixteenths: 12 3/8"). Board is width and
+- **Shop language.** Sizes in decimal inches (12.375"; RL One stores sixteenths). Board is width and
   length, never deckle/chop, never millimetres. Customers and suppliers by code.
 - **No live business data.** Examples use made-up `ZZ` codes (customer `ZZACME`, item
   `ZZ1001`), no real customer names, prices or people.

@@ -149,7 +149,7 @@ test("keeps a machine's alternates in order with their sheet widths", async ({ p
   await expect(dialog.getByRole("combobox", { name: "Alternate 1 machine" })).toContainText(
     alternate,
   );
-  await expect(dialog.getByLabel("Alternate 1 width to")).toHaveValue("60 1/2");
+  await expect(dialog.getByLabel("Alternate 1 width to")).toHaveValue("60.5");
   const saved = await rpc<{ alternates: ReadonlyArray<{ machineCode: string }> }>(
     request,
     "getMachine",

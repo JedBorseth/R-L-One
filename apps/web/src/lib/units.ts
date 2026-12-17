@@ -5,11 +5,12 @@
  * Board sheets are bought and stocked in inches and show inches only.
  */
 
+import { inchesText } from "@rl-one/domain";
+
 /**
- * Sixteenths as decimal inches, rounded to 4 places with trailing zeros dropped, no unit
- * mark: 244 → "15.25", 293 → "18.3125", 192 → "12". A sixteenth is exactly 0.0625″.
+ * Sixteenths as decimal inches, to 4 places with trailing zeros dropped, no unit mark: 244 → "15.25", 293 → "18.3125", 192 → "12". A sixteenth is exactly 0.0625″.
  */
-export const inchText = (sixteenths: number) => String(Number((sixteenths / 16).toFixed(4)));
+export const inchText = (sixteenths: number) => inchesText(sixteenths / 16);
 
 /** Sixteenths of an inch to whole millimetres: 244 → 387. */
 export const toMm = (sixteenths: number) => Math.round((sixteenths / 16) * 25.4);
@@ -47,7 +48,7 @@ const partNoSize = (s: string) => (/^\d{4,}$/.test(s) ? Number(s) : Math.round(N
  * A board part number's grade and sheet size, width × length. RL One numbers new board
  * parts in inches after the grade ("ECT 32 C-48x96", "ECT 32 C-39.25x78.5"); older ones,
  * and those imported from OrderlineBOX, carry the size in zero-padded sixteenths
- * ("ECT 32 C-0244x1004" is 15 1/4 × 62 3/4). Anything else (a finished part, a sundry) is
+ * ("ECT 32 C-0244x1004" is 15.25 × 62.75). Anything else (a finished part, a sundry) is
  * null.
  */
 export const parseBoardPartNo = (partNo: string | null | undefined): BoardSheet | null => {
@@ -59,22 +60,9 @@ export const parseBoardPartNo = (partNo: string | null | undefined): BoardSheet 
   return { grade: m[1] ?? "", deckle16ths, chop16ths };
 };
 
-/** Sixteenths as inches and a reduced fraction, no inch mark: 628 → "39 1/4". */
-const fractionText = (sixteenths: number) => {
-  const whole = Math.floor(sixteenths / 16);
-  let num = sixteenths % 16;
-  let den = 16;
-  while (num > 0 && num % 2 === 0) {
-    num /= 2;
-    den /= 2;
-  }
-  if (num === 0) return String(whole);
-  return whole === 0 ? `${num}/${den}` : `${whole} ${num}/${den}`;
-};
-
-/** A board sheet, width × length in inches: "48 × 80 in", "39 1/4 × 78 1/2 in". */
+/** A board sheet, width × length in inches: "48 × 80 in", "39.25 × 78.5 in". */
 export const sheetSizeText = (width16ths: number, length16ths: number) =>
-  `${fractionText(width16ths)} × ${fractionText(length16ths)} in`;
+  `${inchText(width16ths)} × ${inchText(length16ths)} in`;
 
 /** A board part's sheet size from its part number ("48 × 80 in"), else null. */
 export const boardSizeOf = (partNo: string | null | undefined) => {
@@ -82,7 +70,7 @@ export const boardSizeOf = (partNo: string | null | undefined) => {
   return board ? sheetSizeText(board.deckle16ths, board.chop16ths) : null;
 };
 
-/** "ECT 32 C · 15 1/4 × 62 3/4 in" for a board part, else the part number. */
+/** "ECT 32 C · 15.25 × 62.75 in" for a board part, else the part number. */
 export const describePartNo = (partNo: string) => {
   const board = parseBoardPartNo(partNo);
   if (!board) return partNo;
