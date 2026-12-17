@@ -546,7 +546,7 @@ while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line
 code is refused.
 
 OrderlineBOX's numeric tax codes are not kept on customers. Accounting's letter codes replace
-them (migration `20270115050000_orderline_tax_codes_to_letters.sql`, and the import maps them
+them (migration `20270116100000_orderline_tax_codes_to_letters.sql`, and the import maps them
 the same way): 1, under which OrderlineBOX charged GST 5%, became G; 4, used by customers in the
 US and charged at 0%, became Z (zero-rated export, a new code); 5, charged at 0%, became GE
 (GST exempt). The old codes stay retired with those rates, so a line already raised under one
@@ -1801,7 +1801,7 @@ billed ahead: their despatches billed as usual.
 
 Why: accounting bills deposits, tooling and goods ahead of delivery from the order, as in Sage
 (go-live feedback from accounting). Billing ahead without recording it would bill the goods
-again on the despatch. Migration `20270115200000_invoice_order_lines_ahead.sql`.
+again on the despatch. Migration `20270116300000_invoice_order_lines_ahead.sql`.
 
 ## Invoice weights come from the despatch
 
@@ -2740,7 +2740,7 @@ code tables without needing `setup.edit`.
 Why: accounting asked which account a typed charge ("Admin Fee", "Tariff code charge") goes to,
 to be able to add and change accounts themselves, and to pick charges rather than type them; the
 owner chose QuickBooks-style charge items (docs/finance.md, "Income accounts and charge items").
-Migration `20270115100000_charge_items_income_accounts.sql`; `InvoiceStore.insertLine`;
+Migration `20270116200000_charge_items_income_accounts.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.createManualInvoice`; `ReferenceHandlers`.
 
 ## Lists have no pages
