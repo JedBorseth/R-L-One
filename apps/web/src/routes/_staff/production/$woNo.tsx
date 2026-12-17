@@ -20,6 +20,7 @@ import {
   ClipboardListIcon,
   FileCheckIcon,
   FileTextIcon,
+  FlaskConicalIcon,
   PackageCheckIcon,
   PackageIcon,
   PackageOpenIcon,
@@ -71,6 +72,7 @@ import {
   canReplan,
   ReplanJobDialog,
 } from "@/components/production/job-plan-dialogs";
+import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { OperationRoute } from "@/components/production/operation-route";
 import {
   AddOperationDialog,
@@ -209,6 +211,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     (isKitJob
       ? canCall("assembleKits") && outstanding
       : canCall("bookToStock") &&
+        job.sample === null &&
         job.status !== "cancelled" &&
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
@@ -295,6 +298,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Job <span className="font-mono">{job.woNo}</span>
             </span>
             <WorksOrderStatusBadge status={job.status} />
+            <SampleBadge sample={job.sample} />
             <JobBoardBadge woNo={job.woNo} />
           </span>
         }
@@ -375,6 +379,31 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 
       <RunningTimers woNo={job.woNo} />
 
+      {job.sample && (
+        <div
+          role="status"
+          className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <FlaskConicalIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            This job makes {sampleText(job.sample)?.toLowerCase()} of the item for the customer. Its
+            boxes don't go into stock: complete the job when they are made.
+            {job.sampleNotes.trim() && (
+              <span className="mt-1 block font-medium whitespace-pre-wrap">{job.sampleNotes}</span>
+            )}
+          </span>
+          {canCall("listSpecSamples") && (
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                to="/samples"
+                search={job.customerCode !== null ? { customer: job.customerCode } : {}}
+              >
+                See the request
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
       {outstanding && bought && (
         <div
           role="status"
@@ -394,7 +423,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         >
           <TriangleAlertIcon className="size-4 shrink-0" />
           <span className="flex-1">
-            Board has not been issued to this job, so production and stock can't be booked yet.
+            Board has not been issued to this job, so production
+            {job.sample === null && " and stock"} can't be booked yet.
           </span>
           {canIssue && (
             <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
@@ -471,7 +501,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <Panel
           title="Route"
-          description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}, stock out`}
+          description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}${job.sample === null ? ", stock out" : ""}`}
           className="lg:col-span-2"
           contentClassName="pt-5"
           action={
@@ -501,7 +531,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         </Panel>
         <div className="flex flex-col gap-6">
           <JobBoardPanel woNo={job.woNo} />
-          {job.costs !== null && <CostsPanel costs={job.costs} quantity={job.quantity} />}
+          {job.costs !== null && (
+            <CostsPanel costs={job.costs} quantity={job.quantity} toStock={job.sample === null} />
+          )}
           <Panel title="Special requirements">
             {job.specialRequirements.trim() ? (
               <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm whitespace-pre-wrap">
@@ -565,13 +597,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             <EmptyMessage icon={FileTextIcon} title="No material issued" />
           )}
         </Panel>
-        <Panel title="Stock received" description="Finished goods booked off the job into stock">
-          {job.receipts.length > 0 ? (
-            <ReceiptsTable rows={job.receipts} woNo={job.woNo} />
-          ) : (
-            <EmptyMessage icon={PackageCheckIcon} title="Nothing in stock yet" />
-          )}
-        </Panel>
+        {job.sample === null && (
+          <Panel title="Stock received" description="Finished goods booked off the job into stock">
+            {job.receipts.length > 0 ? (
+              <ReceiptsTable rows={job.receipts} woNo={job.woNo} />
+            ) : (
+              <EmptyMessage icon={PackageCheckIcon} title="Nothing in stock yet" />
+            )}
+          </Panel>
+        )}
       </div>
 
       <Panel
@@ -702,7 +736,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 }
 
 /** What the job has cost so far, for staff who can see costs. */
-function CostsPanel({ costs, quantity }: { readonly costs: JobCosts; readonly quantity: number }) {
+function CostsPanel({
+  costs,
+  quantity,
+  toStock,
+}: {
+  readonly costs: JobCosts;
+  readonly quantity: number;
+  readonly toStock: boolean;
+}) {
   const total = costs.material + costs.labour + costs.outwork;
   return (
     <Panel title="Cost so far" description="Material issued, labour booked and outwork received">
@@ -729,7 +771,7 @@ function CostsPanel({ costs, quantity }: { readonly costs: JobCosts; readonly qu
           )}
         </dd>
       </dl>
-      {costs.board !== null && <BoardCostingFacts board={costs.board} />}
+      {costs.board !== null && <BoardCostingFacts board={costs.board} toStock={toStock} />}
     </Panel>
   );
 }
@@ -747,7 +789,14 @@ const PLANNED_FROM: Record<NonNullable<JobBoardCosting["plannedFrom"]>, string> 
  * The board the job is costed with, planned against issued, and what that makes its finished
  * stock cost (docs/orderline-departures.md, "Board issued costs the job").
  */
-function BoardCostingFacts({ board }: { readonly board: JobBoardCosting }) {
+function BoardCostingFacts({
+  board,
+  toStock,
+}: {
+  readonly board: JobBoardCosting;
+  /** False for a sample's job: nothing it makes is valued. */
+  readonly toStock: boolean;
+}) {
   const issuedEach = board.issuedSheets > 0 ? board.issuedCost / board.issuedSheets : null;
   const unknown = board.plannedSheetCost === null && board.issuedSheets > 0;
   return (
@@ -773,19 +822,26 @@ function BoardCostingFacts({ board }: { readonly board: JobBoardCosting }) {
           {formatInteger(board.issuedSheets)} sheets
           {issuedEach !== null && ` at ${unitCost(issuedEach)} = ${formatMoney(board.issuedCost)}`}
         </dd>
-        <dt className="border-t pt-2 font-medium">Stock goes in at</dt>
-        <dd className="border-t pt-2 text-right font-medium tabular" data-testid="board-stock-cost">
-          {unitCost(board.stockUnitCost)} each
-          <span className="text-muted-foreground block text-xs font-normal">
-            {board.adjustmentEach === 0
-              ? unknown
-                ? "the cost price: what the item's own board costs is not known"
-                : "the cost price"
-              : `cost price ${unitCost(board.baseUnitCost)}, board ${
-                  board.adjustmentEach > 0 ? "+" : ""
-                }${unitCost(board.adjustmentEach)} each`}
-          </span>
-        </dd>
+        {toStock && (
+          <>
+            <dt className="border-t pt-2 font-medium">Stock goes in at</dt>
+            <dd
+              className="border-t pt-2 text-right font-medium tabular"
+              data-testid="board-stock-cost"
+            >
+              {unitCost(board.stockUnitCost)} each
+              <span className="text-muted-foreground block text-xs font-normal">
+                {board.adjustmentEach === 0
+                  ? unknown
+                    ? "the cost price: what the item's own board costs is not known"
+                    : "the cost price"
+                  : `cost price ${unitCost(board.baseUnitCost)}, board ${
+                      board.adjustmentEach > 0 ? "+" : ""
+                    }${unitCost(board.adjustmentEach)} each`}
+              </span>
+            </dd>
+          </>
+        )}
       </dl>
     </div>
   );
@@ -793,7 +849,9 @@ function BoardCostingFacts({ board }: { readonly board: JobBoardCosting }) {
 
 function JobFacts({ job }: { readonly job: WorksOrder }) {
   const { canCall } = useAccess();
-  const toStock = job.quantity > 0 ? job.bookedToStockQty / job.quantity : 0;
+  // A sample's job shows what it has made: none of it goes into stock.
+  const stocked = job.sample === null ? job.bookedToStockQty : job.madeQty;
+  const toStock = job.quantity > 0 ? stocked / job.quantity : 0;
   return (
     <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
       <Fact label="Quantity">
@@ -801,10 +859,10 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
           {formatInteger(job.quantity)}
         </span>
       </Fact>
-      <Fact label="Booked to stock">
+      <Fact label={job.sample === null ? "Booked to stock" : "Made"}>
         <div className="flex items-baseline gap-2">
           <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
-            {formatInteger(job.bookedToStockQty)}
+            {formatInteger(stocked)}
           </span>
           <span className="text-muted-foreground text-xs tabular">
             {Math.round(toStock * 100)}%
@@ -814,7 +872,7 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
           value={toStock}
           tone={toStock >= 1 ? "success" : "brand"}
           className="mt-2"
-          label="Booked to stock"
+          label={job.sample === null ? "Booked to stock" : "Made"}
         />
       </Fact>
       <Fact label="Due">
@@ -834,7 +892,9 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
             />
           </span>
         ) : (
-          <span className="text-muted-foreground text-sm">Stock job</span>
+          <span className="text-muted-foreground text-sm">
+            {sampleText(job.sample) ?? "Stock job"}
+          </span>
         )}
         {job.customerCode && (
           <div className="text-muted-foreground mt-0.5 font-mono text-xs">{job.customerCode}</div>

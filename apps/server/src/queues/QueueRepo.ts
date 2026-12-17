@@ -167,6 +167,8 @@ export class QueueRepo extends Context.Service<
               AS "boardToIssue",
             (SELECT count(*)::int FROM works_orders w
              WHERE w.status = 'complete'
+               -- A sample's boxes never go into stock.
+               AND w.spec_sample_id IS NULL
                AND w.created_by IS DISTINCT FROM ${IMPORT_USER.id}
                AND EXISTS (SELECT 1 FROM job_operations o
                            WHERE o.wo_no = w.wo_no AND o.booked_qty > 0)

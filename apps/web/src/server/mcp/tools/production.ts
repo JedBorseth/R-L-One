@@ -18,7 +18,8 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "outstandingOnly with dueTo set to yesterday (dueFrom and dueTo include their day). Job " +
       "sheets still to print: outstandingOnly with jobSheetPrinted: false. machineCode keeps " +
       "jobs with a step not complete on that machine; toBookToStock those with goods made but " +
-      "not in stock; search matches job or order number, customer, part number or description. " +
+      "not in stock; a job with sample set makes that sample of its item for the customer, never " +
+      "stock; search matches job or order number, customer, part number or description. " +
       "50 rows unless limit; page with offset. operationsBrief lists today's overdue jobs and " +
       "sheets in one call.",
     defaults: { limit: PAGE },

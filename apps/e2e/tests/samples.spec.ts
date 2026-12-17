@@ -237,3 +237,94 @@ test("changes a pending sample request and shows the item's reference and size",
   await expect(panelRow).toContainText("Approved");
   await expect(panelRow.getByRole("button", { name: /Change sample/ })).toHaveCount(0);
 });
+
+test("makes a requested sample on a job of its own, and nothing goes into stock", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const code = testCode();
+  const machineCode = `ZZ${code.slice(-4)}`;
+  const operator = `ZZOP${code.slice(-4)}`;
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${code}B`,
+    description: "ZZ e2e sample board",
+  });
+  const sheet = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId: material.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    sheetCost: 1.25,
+  });
+  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: sheet.id,
+    quantityDelta: 50,
+    reasonText: "ZZ e2e board",
+  });
+  await rpc(request, "createMachine", { code: machineCode, description: "ZZ sample table" });
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operator,
+    description: `ZZ Operator ${code}`,
+  });
+  const { specNo } = await newSpec(request);
+  await rpc(request, "createSpecSample", {
+    specNo,
+    quantity: 4,
+    dueOn: businessDaysFromToday(7),
+    notes: "ZZ two plain, two printed",
+  });
+
+  // The item is not approved, which is no bar; what it lacks is named.
+  await page.goto("/samples?making=to_make");
+  const row = page.getByRole("row").filter({ hasText: specNo });
+  await expect(row).toContainText("To make");
+  const make = row.getByRole("button", { name: `Make sample 1 of item ${specNo}` });
+  await make.click();
+  await expect(page.getByText(/It still needs a route, a board and a sheet size/)).toBeVisible();
+
+  await rpc(request, "updateSpecVersion", { specNo, stockBoardPartId: sheet.id });
+  await rpc(request, "setSpecRoute", { specNo, route: [{ seq: 10, machineCode }] });
+  await page.goto(`/specs/${specNo}`);
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Samples", exact: true }),
+  });
+  const panelRow = panel.getByRole("row").filter({ hasText: "ZZ two plain" });
+  await panelRow.getByRole("button", { name: /Make sample 1/ }).click();
+  await expect(panelRow).toContainText("Being made");
+  await expect(panelRow).toContainText(`0 of 4 made · next on ${machineCode}`);
+
+  // The job says what it is, on its page and on its sheet.
+  await panelRow.getByRole("link", { name: /^\d+$/ }).click();
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByText("Sample 1", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("ZZ two plain, two printed")).toBeVisible();
+  const woNo = Number(new URL(page.url()).pathname.split("/").at(-1));
+  await page.goto(`/production/${woNo}/print`);
+  await expect(page.getByText(/ · Sample 1/)).toBeVisible();
+  await expect(page.getByText(/not for stock\. ZZ two plain, two printed/)).toBeVisible();
+
+  // Made like any job: board issued, then its last step booked complete.
+  await rpc(request, "issueMaterial", { woNo, palletId: pallet.id, quantity: 4 });
+  const job = await rpc<{ operations: Array<{ id: number }> }>(request, "getWorksOrder", { woNo });
+  await page.goto(`/production/${woNo}`);
+  await rpc(request, "bookProduction", {
+    operationId: job.operations[0]!.id,
+    goodQty: 4,
+    runHours: 0.5,
+    operatorCode: operator,
+    completeOperation: true,
+  });
+  await page.reload();
+  await expect(page.getByText("Complete", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Book to stock" })).toHaveCount(0);
+  await expect(page.getByText(/not booked to stock yet/)).toHaveCount(0);
+
+  // Made, and still waiting for the customer.
+  await page.goto("/samples?making=made");
+  await expect(row).toContainText("Made");
+  await expect(row).toContainText("4 of 4 made");
+  await expect(row).toContainText("Pending");
+});

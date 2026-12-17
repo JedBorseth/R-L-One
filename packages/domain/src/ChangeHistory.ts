@@ -184,6 +184,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   delivery_address_id: "Delivery address",
   contact_id: "Contact",
   sales_order_line_id: "Order line",
+  spec_sample_id: "Sample",
   job_operation_id: "Operation",
   customer_po: "Customer PO",
   tax_code: "Tax code",

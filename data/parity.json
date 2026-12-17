@@ -889,12 +889,13 @@
         "listSpecSamples",
         "createSpecSample",
         "replySpecSample",
-        "updateSpecSample"
+        "updateSpecSample",
+        "makeSpecSample"
       ],
       "screens": [
         "apps/web/src/routes/_staff/samples.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status.",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/orderline-departures.md, \"Samples are made on a job of their own\").",
       "e2e": [
         "apps/e2e/tests/samples.spec.ts"
       ]

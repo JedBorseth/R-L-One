@@ -58,7 +58,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
 | `PCKe022` | Stereo List | `phase-1` | `done` | 5 |  |
-| `PCKe023` | Samples List | `phase-1` | `done` | 4 |  |
+| `PCKe023` | Samples List | `phase-1` | `done` | 5 |  |
 | `PCKt015` | Approve Prices | `phase-1` | `done` | 4 |  |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 26 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 2 | Batch-printed quotations cannot be emailed from RL One. |

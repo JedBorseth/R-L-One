@@ -59,6 +59,8 @@ The clock starts. Its colour tells you what it is timing.
 
 ## Good to know
 
+- A job marked **Sample 1** makes a sample for a customer. Read its notes: they say what was asked
+  for. Its boxes don't go to stock, so the tablet has no **Book to stock** for it.
 - Setup shows minutes left of the planned setup. Run shows how many should be made by now. It
   is a guide only.
 - One timer runs on a machine at a time (except multi-op work, timed together).

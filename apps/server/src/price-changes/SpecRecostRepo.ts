@@ -21,6 +21,7 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { actorId } from "../shared/Actor.ts";
+import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { SpecCostingRepo } from "../specs/SpecCostingRepo.ts";
 
 export interface RecostScope {
@@ -158,7 +159,7 @@ export class SpecRecostRepo extends Context.Service<
           SELECT v.id AS "versionId", s.item_no AS "specNo", v.version_no AS "versionNo",
                  s.customer_code AS "customerCode", c.name AS "customerName", v.description,
                  v.status, sc.quote_type AS "quoteType", sc.inputs,
-                 EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id) AS ordered,
+                 ${sql.literal(VERSION_ORDERED("v"))} AS ordered,
                  coalesce((
                    SELECT json_agg(json_build_object(
                             'quantity', b.quantity,

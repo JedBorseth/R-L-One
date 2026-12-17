@@ -90,6 +90,8 @@ const ReceivingJob = Schema.Struct({
   isKit: Schema.Boolean,
   /** Made for an order line or a kit still open: its stock is held for that, not free. */
   allocates: Schema.Boolean,
+  /** Made as a sample: its boxes go to the customer, not into stock. */
+  isSample: Schema.Boolean,
 });
 const decodeReceivingJobs = Schema.decodeUnknownEffect(Schema.Array(ReceivingJob));
 
@@ -823,6 +825,7 @@ export class BookingService extends Context.Service<
                    ${sql.literal(JOB_STOCK_UNIT_COST)}::float8 AS "costPrice",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit",
+                   w.spec_sample_id IS NOT NULL AS "isSample",
                    (w.sales_order_line_id IS NOT NULL
                     OR EXISTS (SELECT 1 FROM works_orders kw
                                WHERE kw.wo_no = w.kit_wo_no
@@ -843,6 +846,14 @@ export class BookingService extends Context.Service<
           if (job.isKit) {
             // Kits reach stock with their components issued (docs/orderline-departures.md, "Kits").
             return yield* jobState(job.woNo, "a kit job's kits go to stock with assembleKits");
+          }
+          if (job.isSample) {
+            // Never saleable stock (docs/orderline-departures.md, "Samples are made on a job of
+            // their own"): completing the job is all there is to do.
+            return yield* jobState(
+              job.woNo,
+              "the job makes a sample, which never goes into stock: complete the job instead",
+            );
           }
           yield* requireBoard(job.woNo, "booking to stock");
           const pallets = input.pallets ?? [{ quantity: input.quantity }];

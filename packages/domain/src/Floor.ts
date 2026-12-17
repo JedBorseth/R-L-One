@@ -16,6 +16,7 @@ import {
 } from "./Common.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
+import { JobSample } from "./Spec.ts";
 
 /**
  * The shop floor: a tablet at each machine shows the machine's jobs for the day and keeps
@@ -111,6 +112,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   customerName: Schema.NullOr(Schema.String),
   partNo: Schema.String,
   description: Schema.String,
+  /** The sample the job makes; null (or absent) for every other job. */
+  sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
   /** Its place in the job's route, and whether it is the one to run. */

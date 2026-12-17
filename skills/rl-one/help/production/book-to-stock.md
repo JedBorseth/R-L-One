@@ -44,6 +44,8 @@ Under **Stock received** on the job:
 - Booking more than was made is allowed, with a reason; it is not refused.
 - A kit job shows **Assemble kits** instead: the crew's kits use up the components and go to
   stock.
+- A job that makes a sample has no **Book to stock**: its boxes go to the customer. Complete the
+  job when they are made.
 - Stock goes in at the job's cost, adjusted for the board actually issued.
 
 ## Coming from OrderlineBOX
