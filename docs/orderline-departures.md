@@ -2525,7 +2525,8 @@ who checked it. The notes can quote prices read from the file, so they need `pri
 
 Why: the owner wants years of quotes and specs in RL One without keying each one, and says
 what the AI read is not approved until a person has checked it (2026-12-16). The importer
-itself is separate work; this is the flag it sets. `SpecRepo.setStatus`, `QuoteRepo`
+for the won quotes on the shared drive is [docs/quote-import.md](quote-import.md)
+(`pnpm import:quotes`); this is the flag it sets. `SpecRepo.setStatus`, `QuoteRepo`
 (`refuseUnchecked`), `ConvertQuote`.
 
 ## Stock is split by the stock team's types, with Trim and Overrun

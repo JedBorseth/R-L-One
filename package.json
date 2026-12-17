@@ -12,6 +12,7 @@
     "db:seed": "pnpm --filter @rl-one/server seed",
     "import:orderline": "pnpm --filter @rl-one/server import-orderline",
     "import:rl-erp": "pnpm --filter @rl-one/server import-rl-erp",
+    "import:quotes": "pnpm --filter @rl-one/server import-quotes",
     "db:up": "tools/db-up.sh",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
