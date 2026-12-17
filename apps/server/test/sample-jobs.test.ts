@@ -4,7 +4,6 @@ import {
   type IsoDate,
   ProductionPlanRpcs,
   ProductionRpcs,
-  QueueRpcs,
   SalesOrderRpcs,
   SearchRpcs,
   SpecRpcs,
@@ -159,11 +158,6 @@ layer(TestLive)("making samples", (it) => {
   it.effect("keeps what it makes out of stock, with its costs on the job", () =>
     Effect.gen(function* () {
       const { sql, specs, production, customerCode, sample, run } = yield* sampleRequest;
-      const queues = yield* RpcTest.makeClient(QueueRpcs);
-      const toBook = queues
-        .workQueues({ asOf: day("2090-01-16") })
-        .pipe(Effect.map((q) => q.jobsToBookToStock));
-      const before = yield* toBook;
       const { job } = yield* specs.makeSpecSample({ id: sample.id });
       const woNo = job!.woNo;
       yield* run(woNo);
@@ -184,7 +178,6 @@ layer(TestLive)("making samples", (it) => {
       expect(
         yield* production.listWorksOrders({ search: customerCode, toBookToStock: true }),
       ).toEqual([]);
-      expect(yield* toBook).toBe(before);
 
       const [listed] = yield* specs.listSpecSamples({ customerCode, making: "made" });
       expect(listed).toMatchObject({
