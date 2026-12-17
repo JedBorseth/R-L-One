@@ -1,6 +1,6 @@
 ---
 title: Quotes list
-summary: Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost.
+summary: Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
 screens: ["/quotes"]
 roles: [sales, estimating, manager, admin, readonly, accounts]
 ---
@@ -55,6 +55,20 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 
 Search with **Search quote, customer, title…**; the column filters narrow by customer, type,
 status, approval and author. Click a row to open the quote.
+
+## Print several quotes together
+
+Staff who can print customer copies (`prices.view` and the quote workings: Sales / CSR,
+Estimating, Manager, Admin) get a tick box on each row.
+
+1. Tick the quotes to send: they must all be for one customer. Searching for the customer first
+   helps; ticks stay as you change tab or page.
+2. The bar above the list says how many are picked and for whom. Click **Print together**: they
+   open as one [customer's copy](quote-customers-copy.md), to print or save as one PDF.
+
+If the ticked quotes are for different customers, the bar says so and **Print together** stays
+greyed out: one document is for one customer. The same goes for a quote that needs approval,
+was converted by AI and not checked, or has no customer. **Clear** unticks them all.
 
 ## Good to know
 
