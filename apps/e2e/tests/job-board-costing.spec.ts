@@ -76,7 +76,7 @@ test("costs a job's stock with the substitute board issued to it", async ({ page
 
   // The rest of the board is a substitute, issued at its own pallet cost.
   await page.getByRole("button", { name: "Issue material" }).first().click();
-  const issue = page.getByRole("dialog");
+  const issue = page.getByRole("dialog", { name: "Issue material" });
   await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
   // Swapping the first line's board for another makes it a substitute, shown on the line.
   await issue.getByRole("combobox", { name: "Board 1" }).click();
