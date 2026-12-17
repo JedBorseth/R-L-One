@@ -105,9 +105,12 @@ test("sets up a customer site, moves the customer's stock there and lists it by 
   });
   await expect(siteRow).toBeVisible();
 
-  // Located stock lists the bin and marks it as the customer's.
+  // Stock by location's warehouse bin view lists the bin and marks it as the customer's. The
+  // old Located stock address lands there, its filters kept.
   await page.goto(`/stock/located?location=${site}`);
-  await expect(page.getByRole("heading", { name: "Located stock", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/stock\/locations\?.*view=bin/);
+  await expect(page.getByRole("heading", { name: "Stock by location", level: 1 })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "By warehouse bin" })).toBeChecked();
   const bin = page.getByRole("row").filter({ hasText: partNo });
   await expect(bin).toContainText(`At customer ${code}`, { timeout: 30_000 });
   await expect(bin.getByRole("cell", { name: "25", exact: true }).first()).toBeVisible();

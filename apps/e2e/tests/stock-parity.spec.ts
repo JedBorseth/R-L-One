@@ -76,12 +76,23 @@ test("sums stock per part per location, and tells finished stock from material",
   await addStock(request, part.id, 3, location);
 
   await page.goto(`/stock/locations?q=${part.partNo}`);
-  await expect(page.getByRole("heading", { name: "Location stock", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stock by location", level: 1 })).toBeVisible();
   const bay = page.getByRole("row").filter({ hasText: location });
   await expect(bay).toBeVisible({ timeout: 30_000 });
   await expect(bay).toContainText("ZZ e2e parity widget");
   await expect(bay.getByRole("cell", { name: "8", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "WHSE" })).toContainText("10");
+
+  // The warehouse bin view keeps the part filter and adds the warehouse and oldest pallet.
+  await page.getByRole("radio", { name: "By warehouse bin" }).click();
+  await expect(page).toHaveURL(/view=bin/);
+  await expect(page.getByRole("columnheader", { name: "Oldest pallet" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Warehouse" })).toBeVisible();
+  const bin = page.getByRole("row").filter({ hasText: location });
+  await expect(bin).toBeVisible({ timeout: 30_000 });
+  await expect(bin.getByRole("cell", { name: "8", exact: true }).first()).toBeVisible();
+  await page.getByRole("radio", { name: "By part" }).click();
+  await expect(page).not.toHaveURL(/view=bin/);
 
   await page.getByRole("combobox", { name: "Stock" }).click();
   await page.getByRole("option", { name: "Finished" }).click();

@@ -1,7 +1,7 @@
 ---
 title: Adjust stock
 summary: Correct the stock on a pallet, change several pallets at once, or add new pallets, with a reason for the audit.
-screens: ["/stock", "/stock/$partId"]
+screens: ["/stock", "/stock/$partId", "/stock/movements", "/stock/pallets", "/stock/locations", "/stock/board"]
 roles: [purchasing, manager, admin]
 ---
 
@@ -13,10 +13,19 @@ full count, run a [stocktake](run-a-stocktake.md) instead.
 
 ## Where
 
-Needs `stock.adjust` (Purchasing / Stores, Manager, Admin).
+Needs `stock.adjust` (Purchasing / Stores, Manager, Admin). Without it there is no **Adjust
+stock** button; the Stock list, a part's page and the other stock screens say "Adjusting stock
+needs Purchasing / Stores, Manager or Admin" where it would be. Ask one of them.
 
 - Stock → **Adjust stock** (or **Adjust stock** on a part's sheet): one pallet at a time.
+- **Adjust stock** on the [Stock audit](stock-audit.md), [Pallets](pallets.md),
+  [Stock by location](stock-by-location.md) and Board stock screens, and on the material and
+  finished stock reports: the same one-pallet adjustment.
+- ⌘K → type "adjust": the same, from any screen.
 - A part's page → **Adjust stock**: every pallet of the part at once.
+
+The Stock audit only lists movements; you can't change stock from its rows. Use **Adjust stock**
+at the top of it.
 
 ## One pallet (Stock list)
 

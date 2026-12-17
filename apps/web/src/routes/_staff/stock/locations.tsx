@@ -1,21 +1,33 @@
-import type { Code, LocationStockLine } from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import type { Code, LocatedStockLine, LocationStockLine } from "@rl-one/domain";
 import { stockClasses } from "@rl-one/domain/literals";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
-import { label, qty, text } from "@/lib/format";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
+import { Badge } from "@/components/ui/badge";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { formatDate, label, qty, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
-import { stockKey } from "@/rpc/stock";
+import { stockKey, warehouseCodesAtom } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 500;
 
+/** `part`: each part's total at each location (PCKp046). `bin`: warehouse, bin, part (PCKp078). */
+const views = ["part", "bin"] as const;
+type View = (typeof views)[number];
+const viewLabels: Record<View, string> = { part: "By part", bin: "By warehouse bin" };
+
 const locationSearch = searchParams({
+  view: literal(views),
   stock: literal(stockClasses),
+  warehouse: string,
   location: string,
   customer: string,
   q: string,
@@ -23,36 +35,38 @@ const locationSearch = searchParams({
 
 export const Route = createFileRoute("/_staff/stock/locations")({
   validateSearch: locationSearch,
-  component: LocationStockPage,
+  component: StockByLocationPage,
 });
 
-const columns: ReadonlyArray<Column<LocationStockLine>> = [
+const descriptionColumn = {
+  header: "Description",
+  cell: (l: { readonly description: string }) => (
+    <span className="block max-w-xs truncate" title={l.description}>
+      {text(l.description)}
+    </span>
+  ),
+};
+
+/** The location, linking to its pallets of the part. */
+const locationCell = (l: { readonly partId: number; readonly locationCode: string }) => (
+  <Link
+    to="/stock/pallets"
+    search={{ part: l.partId, location: l.locationCode }}
+    className="text-primary font-mono underline-offset-4 hover:underline"
+  >
+    {l.locationCode}
+  </Link>
+);
+
+const byPartColumns: ReadonlyArray<Column<LocationStockLine>> = [
   { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
-  {
-    header: "Description",
-    cell: (l) => (
-      <span className="block max-w-xs truncate" title={l.description}>
-        {text(l.description)}
-      </span>
-    ),
-  },
+  descriptionColumn,
   { header: "Kind", cell: (l) => label(l.kind) },
   {
     header: "Customer",
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
-  {
-    header: "Location",
-    cell: (l) => (
-      <Link
-        to="/stock/pallets"
-        search={{ part: l.partId, location: l.locationCode }}
-        className="text-primary underline-offset-4 hover:underline"
-      >
-        {l.locationCode}
-      </Link>
-    ),
-  },
+  { header: "Location", cell: locationCell },
   { header: "Pallets", cell: (l) => qty(l.pallets), numeric: true },
   { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
   { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
@@ -60,40 +74,89 @@ const columns: ReadonlyArray<Column<LocationStockLine>> = [
   { header: "Unit", cell: (l) => l.unitCode },
 ];
 
-/** Location Stock (`PCKp046`): each part's stock summed per location, finished or material. */
-function LocationStockPage() {
+const byBinColumns: ReadonlyArray<Column<LocatedStockLine>> = [
+  { header: "Warehouse", cell: (l) => l.warehouseCode ?? "—" },
+  {
+    header: "Location",
+    cell: (l) => (
+      <span className="flex items-center gap-2">
+        {locationCell(l)}
+        {l.locationCustomerCode !== null && (
+          <Badge variant="secondary">At customer {l.locationCustomerCode}</Badge>
+        )}
+      </span>
+    ),
+  },
+  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  descriptionColumn,
+  { header: "Kind", cell: (l) => label(l.kind) },
+  {
+    header: "Customer",
+    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+  },
+  { header: "Pallets", cell: (l) => qty(l.pallets), numeric: true },
+  { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
+  { header: "Allocated", cell: (l) => qty(l.allocated), numeric: true },
+  { header: "Free", cell: (l) => qty(l.free), numeric: true },
+  { header: "Unit", cell: (l) => l.unitCode },
+  { header: "Oldest pallet", cell: (l) => formatDate(l.oldestPalletAt) },
+];
+
+/**
+ * Stock by location: where stock is, summed from its pallets. One screen for OrderlineBOX's
+ * Location Stock (`PCKp046`, the By part view) and Located Stock (`PCKp078`, the By warehouse
+ * bin view), which staff could not tell apart (docs/orderline-departures.md, "One stock by
+ * location screen").
+ */
+function StockByLocationPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-
-  const customerCode = accountCode(search.customer);
-  const atom = RlOneClient.query(
-    "locationStock",
-    {
-      ...(search.stock ? { stockClass: search.stock } : {}),
-      ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
-      ...(customerCode ? { customerCode } : {}),
-      ...(search.q ? { search: search.q } : {}),
-      limit: LIMIT,
-    },
-    { reactivityKeys: [stockKey] },
-  );
+  const view: View = search.view ?? "part";
 
   return (
     <Page
-      title="Location stock"
-      description="Physical stock of each part at each location, allocated to jobs and free."
+      title="Stock by location"
+      description="Where stock is, added up from its pallets. By part lists each part's stock at each location; By warehouse bin goes warehouse, then bin, then part, with the oldest pallet in each bin."
       actions={
-        <Link
-          to="/stock/pallets"
-          className="text-primary text-sm underline-offset-4 hover:underline"
-        >
-          Every pallet
-        </Link>
+        <>
+          <Link
+            to="/stock/pallets"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            Every pallet
+          </Link>
+          <Link
+            to="/stock/customer-locations"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            Customer location stock
+          </Link>
+          <AdjustStockAction />
+        </>
       }
     >
-      <Section title="Stock by location">
+      <Section
+        title={viewLabels[view]}
+        actions={
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label="View"
+            value={view}
+            onValueChange={(next) =>
+              next && setSearch({ view: next === "part" ? undefined : (next as View) })
+            }
+          >
+            {views.map((v) => (
+              <ToggleGroupItem key={v} value={v}>
+                {viewLabels[v]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        }
+      >
         <div className="space-y-4">
           <FilterBar>
             <SelectFilter
@@ -102,6 +165,12 @@ function LocationStockPage() {
               options={stockClasses}
               onChange={(stock) => setSearch({ stock })}
             />
+            {view === "bin" && (
+              <WarehouseFilter
+                value={search.warehouse}
+                onChange={(warehouse) => setSearch({ warehouse })}
+              />
+            )}
             <LocationFilter
               value={search.location}
               onChange={(location) => setSearch({ location })}
@@ -117,19 +186,102 @@ function LocationStockPage() {
               onChange={(q) => setSearch({ q: q || undefined })}
             />
           </FilterBar>
-          <QueryView atom={atom}>
-            {(lines) => (
-              <DataTable
-                rows={lines}
-                columns={columns}
-                rowKey={(l) => `${l.partId}:${l.locationCode}`}
-                limit={LIMIT}
-                empty="No stock matches."
-              />
-            )}
-          </QueryView>
+          {view === "bin" ? <ByBin search={search} /> : <ByPart search={search} />}
         </div>
       </Section>
     </Page>
   );
+}
+
+type Search = ReturnType<typeof Route.useSearch>;
+
+/** The filters both views take. */
+const commonQuery = (search: Search) => {
+  const customerCode = accountCode(search.customer);
+  return {
+    ...(search.stock ? { stockClass: search.stock } : {}),
+    ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
+    ...(customerCode ? { customerCode } : {}),
+    ...(search.q ? { search: search.q } : {}),
+    limit: LIMIT,
+  };
+};
+
+function ByPart({ search }: { readonly search: Search }) {
+  const atom = RlOneClient.query("locationStock", commonQuery(search), {
+    reactivityKeys: [stockKey],
+  });
+  return (
+    <QueryView atom={atom}>
+      {(lines) => (
+        <DataTable
+          rows={lines}
+          columns={byPartColumns}
+          rowKey={(l) => `${l.partId}:${l.locationCode}`}
+          limit={LIMIT}
+          empty="No stock matches."
+        />
+      )}
+    </QueryView>
+  );
+}
+
+function ByBin({ search }: { readonly search: Search }) {
+  const atom = RlOneClient.query(
+    "locatedStock",
+    {
+      ...commonQuery(search),
+      ...(search.warehouse ? { warehouseCode: search.warehouse as typeof Code.Type } : {}),
+    },
+    { reactivityKeys: [stockKey] },
+  );
+  return (
+    <QueryView atom={atom}>
+      {(lines) => (
+        <DataTable
+          rows={lines}
+          columns={byBinColumns}
+          rowKey={(l) => `${l.warehouseCode}:${l.locationCode}:${l.partId}`}
+          limit={LIMIT}
+          empty="No stock matches."
+        />
+      )}
+    </QueryView>
+  );
+}
+
+function WarehouseFilter({
+  value,
+  onChange,
+}: {
+  readonly value: string | undefined;
+  readonly onChange: (value: string | undefined) => void;
+}) {
+  const fallback = (
+    <SelectFilter
+      label="Warehouse"
+      value={value}
+      options={value ? [value] : []}
+      onChange={onChange}
+    />
+  );
+  return (
+    <ClientOnly fallback={fallback}>
+      <LoadedWarehouseFilter value={value} onChange={onChange} />
+    </ClientOnly>
+  );
+}
+
+function LoadedWarehouseFilter({
+  value,
+  onChange,
+}: {
+  readonly value: string | undefined;
+  readonly onChange: (value: string | undefined) => void;
+}) {
+  const codes = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
+  const options = codes.map(
+    (c) => [c.code, c.description ? `${c.code} · ${c.description}` : c.code] as const,
+  );
+  return <SelectFilter label="Warehouse" value={value} options={options} onChange={onChange} />;
 }

@@ -15,6 +15,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartNo } from "@/components/stock/part-no";
 import { date, label, money, qty, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
@@ -146,6 +147,7 @@ function MaterialValuationPage() {
   return (
     <StockReportPage
       title="Material stock valuation"
+      actions={<AdjustStockAction quiet />}
       description="Board, rolls and bought-in material on hand at the end of a day, rebuilt from the stock audit."
       filters={
         <FilterBar>

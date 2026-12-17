@@ -44,6 +44,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/supplier-invoices", "Supplier invoices"],
   ["/stock", "Stock"],
   ["/stock/pallets", "Pallets"],
+  ["/stock/locations", "Stock by location"],
   ["/stock/movements", "Stock audit"],
   ["/stock/valuation", "Valuation and minimums"],
   ["/stock/stocktakes", "Stocktakes"],
@@ -93,6 +94,7 @@ const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/schedule", /\/planning$/],
   ["/production?view=schedule", /\/planning$/],
   ["/purchase-orders", /\/purchasing$/],
+  ["/stock/located", /\/stock\/locations\?view=bin$/],
 ];
 
 /**

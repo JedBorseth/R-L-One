@@ -6,6 +6,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";
@@ -67,7 +68,8 @@ function MovementsPage() {
   return (
     <Page
       title="Stock audit"
-      description="Every stock movement, newest first: goods in, production, despatch, issues, adjustments and transfers."
+      description="Every stock movement, newest first: goods in, production, despatch, issues, adjustments and transfers. This screen only shows them: to correct a quantity, use Adjust stock."
+      actions={<AdjustStockAction />}
     >
       <Section title="Movements">
         <div className="space-y-4">

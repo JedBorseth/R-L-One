@@ -32,6 +32,8 @@ export interface LocatedStockInput {
   readonly stockClass?: StockClass;
   readonly warehouseCode?: string;
   readonly locationCode?: string;
+  readonly customerCode?: string;
+  readonly search?: string;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -181,6 +183,13 @@ export class CustomerLocationRepo extends Context.Service<
               : []),
           ...(input.warehouseCode ? [sql`${warehouse} = ${input.warehouseCode}`] : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          ...(input.search
+            ? [
+                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`}
+                     OR v.description ILIKE ${`%${input.search}%`})`,
+              ]
+            : []),
         ];
         return yield* sql`
           SELECT ${warehouse} AS "warehouseCode", pl.location_code AS "locationCode",

@@ -6,6 +6,7 @@ import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/compone
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, money, price, qty, text } from "@/lib/format";
@@ -92,12 +93,15 @@ function PalletsPage() {
       title="Pallets"
       description="Every pallet by part, job and location."
       actions={
-        <Link
-          to="/stock/locations"
-          className="text-primary text-sm underline-offset-4 hover:underline"
-        >
-          Stock by location
-        </Link>
+        <>
+          <Link
+            to="/stock/locations"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+          >
+            Stock by location
+          </Link>
+          <AdjustStockAction />
+        </>
       }
     >
       <Section title="Pallets">

@@ -93,6 +93,9 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     for (const name of ["New part", "Adjust stock"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
+    // Where the button would be, it says who can adjust stock.
+    const whoCan = "Adjusting stock needs Purchasing / Stores, Manager or Admin.";
+    await expect(page.getByText(whoCan)).toBeVisible();
     await page.getByPlaceholder("Search parts…").fill(partNo);
     await page.getByRole("row").filter({ hasText: partNo }).click();
     const sheet = page.getByRole("dialog", { name: partNo });
@@ -109,6 +112,12 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     for (const name of ["Adjust stock", "Transfer", "Allocate", "Edit part"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
+    await expect(page.getByText(whoCan)).toBeVisible();
+
+    await page.goto("/stock/movements");
+    await expect(page.getByRole("heading", { name: "Stock audit", level: 1 })).toBeVisible();
+    await expect(page.getByText(whoCan)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Adjust stock" })).toHaveCount(0);
   } finally {
     await page.context().close();
   }

@@ -152,6 +152,15 @@ layer(testLayer(Layer.mergeAll(StockHandlers, DespatchHandlers, ReferenceHandler
         expect(yield* stock.locatedStock({ locationCode: site, stockClass: "material" })).toEqual(
           [],
         );
+        // It filters by the part's customer and by part number, like the By part view.
+        const partNo = located[0]?.partNo ?? "";
+        expect(
+          yield* stock.locatedStock({ locationCode: site, customerCode, search: partNo }),
+        ).toHaveLength(1);
+        expect(yield* stock.locatedStock({ locationCode: site, customerCode: zz("C") })).toEqual(
+          [],
+        );
+        expect(yield* stock.locatedStock({ locationCode: site, search: zz("NOPART") })).toEqual([]);
       }),
     );
 

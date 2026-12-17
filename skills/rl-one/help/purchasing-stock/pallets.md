@@ -30,8 +30,9 @@ Stock → **Pallets**. Needs `stock.view`.
 
 ## Good to know
 
-- **Stock by location** jumps to [Location stock](stock-by-location.md), which sums pallets per
-  part and location.
+- **Stock by location** jumps to [Stock by location](stock-by-location.md), which sums pallets per
+  part and location, or per warehouse bin.
+- **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)).
 - Each pallet keeps the cost it came in at; valuations use it.
 - Pallet labels are printed from the job (see the [production area](../production/README.md)).
 
