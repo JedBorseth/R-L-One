@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   IsoDate,
   type SpecSample,
+  SpecStatus,
   type SpecSummary,
   type SpecVersionSummary,
 } from "@rl-one/domain";
@@ -20,6 +21,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command,
   CommandEmpty,
@@ -36,7 +38,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { describeExit } from "@/lib/errors";
@@ -50,7 +58,7 @@ import {
   specSearchQuery,
   updateSpecSampleMutation,
 } from "@/rpc/specs";
-import { formatDimensions } from "./spec-format";
+import { formatDimensions, SpecStatusBadge } from "./spec-format";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
@@ -70,6 +78,11 @@ function ServerError({ message }: { readonly message: string | null }) {
 
 // ---------------------------------------------------------------------------------------
 // New sample request
+
+const isApproved = (status: SpecStatus) => status === "approved" || status === "live";
+
+/** What the picker offers by default: a sample usually comes before the item is approved. */
+const notApprovedStatuses = SpecStatus.literals.filter((status) => !isApproved(status));
 
 const SampleRequestForm = Schema.Struct({
   specNo: Schema.NonEmptyString,
@@ -137,6 +150,7 @@ function NewSampleForm({
   const create = useAtomSet(createSpecSampleMutation, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
   const [picked, setPicked] = useState<SpecSummary | null>(null);
+  const [includeApproved, setIncludeApproved] = useState(false);
 
   const defaultValues: SampleRequestValues = {
     specNo: spec?.specNo ?? "",
@@ -215,6 +229,7 @@ function NewSampleForm({
                     <SpecPicker
                       id="sample-spec"
                       value={picked}
+                      includeApproved={includeApproved}
                       onChange={(s) => {
                         setPicked(s);
                         field.handleChange(s.specNo);
@@ -227,6 +242,29 @@ function NewSampleForm({
                 );
               }}
             </form.Field>
+            <Field orientation="horizontal" className="sm:col-span-2">
+              <Checkbox
+                id="sample-include-approved"
+                checked={includeApproved}
+                onCheckedChange={(checked) => {
+                  const include = checked === true;
+                  setIncludeApproved(include);
+                  if (!include && picked && isApproved(picked.status)) {
+                    setPicked(null);
+                    form.setFieldValue("specNo", "");
+                    form.setFieldValue("versionNo", "");
+                  }
+                }}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor="sample-include-approved" className="font-normal">
+                  Include approved items
+                </FieldLabel>
+                <FieldDescription>
+                  Approved and live items, for a sample of a product you already make.
+                </FieldDescription>
+              </FieldContent>
+            </Field>
             {picked && <PickedVersionSelect form={form} specNo={picked.specNo} />}
           </>
         )}
@@ -325,14 +363,19 @@ function PickedVersionSelect({
   );
 }
 
-/** Search the spec catalogue by number, customer reference or description. */
+/**
+ * Search the spec catalogue by number, customer, reference or description. Approved and live
+ * specs are left out unless `includeApproved`.
+ */
 function SpecPicker({
   id,
   value,
+  includeApproved,
   onChange,
 }: {
   readonly id?: string;
   readonly value: SpecSummary | null;
+  readonly includeApproved: boolean;
   readonly onChange: (spec: SpecSummary) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -342,8 +385,10 @@ function SpecPicker({
     const timer = setTimeout(() => setSearch(draft.trim()), 250);
     return () => clearTimeout(timer);
   }, [draft]);
-  const result = useAtomValue(specSearchQuery(search));
-  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  const result = useAtomValue(
+    specSearchQuery(search, includeApproved ? undefined : notApprovedStatuses),
+  );
+  const rows = AsyncResult.isSuccess(result) ? result.value.rows : [];
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -377,7 +422,11 @@ function SpecPicker({
           />
           <CommandList>
             <CommandEmpty>
-              {AsyncResult.isSuccess(result) ? "No items match." : "Searching…"}
+              {!AsyncResult.isSuccess(result)
+                ? "Searching…"
+                : includeApproved
+                  ? "No items match."
+                  : "No unapproved items match. Tick “Include approved items” to look through those too."}
             </CommandEmpty>
             <CommandGroup>
               {rows.map((s) => (
@@ -407,6 +456,7 @@ function SpecPicker({
                   <span className="text-muted-foreground font-mono text-[11.5px]">
                     {s.customerCode}
                   </span>
+                  <SpecStatusBadge status={s.status} />
                 </CommandItem>
               ))}
             </CommandGroup>

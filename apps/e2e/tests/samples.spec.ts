@@ -90,6 +90,78 @@ test("requests a sample from the samples list and records the customer's approva
   await expect(row.getByRole("button", { name: /Record reply/ })).toHaveCount(0);
 });
 
+test("picks an approved item for a sample only once approved items are included", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  // An item needs a price on every quantity break before it is approved.
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+
+  await page.goto(`/samples?customer=${code}`);
+  await expect(page.getByText("No samples match.")).toBeVisible();
+  await page.getByRole("button", { name: "New sample request" }).click();
+  const dialog = page.getByRole("dialog", { name: "New sample request" });
+  const item = dialog.getByRole("combobox", { name: "Item" });
+  const includeApproved = dialog.getByRole("checkbox", { name: "Include approved items" });
+  const search = page.getByPlaceholder("Item no., customer ref or description…");
+  const option = page.getByRole("option").filter({ hasText: specNo });
+  await expect(includeApproved).not.toBeChecked();
+
+  // Approved items are left out to start with, and the empty list says how to see them.
+  await item.click();
+  await search.fill(`REF-${code}`);
+  await expect(
+    page.getByText(
+      "No unapproved items match. Tick “Include approved items” to look through those too.",
+    ),
+  ).toBeVisible();
+  await expect(option).toHaveCount(0);
+  // Escape closes the picker, not the dialog.
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(dialog).toBeVisible();
+
+  await includeApproved.check();
+  await item.click();
+  await search.fill(`REF-${code}`);
+  await expect(option).toContainText("Approved");
+  await option.click();
+  await expect(item).toContainText(specNo);
+
+  // Leaving approved items out again clears the approved item that was picked.
+  await includeApproved.uncheck();
+  await expect(item).toContainText("Choose an item…");
+
+  await includeApproved.check();
+  await item.click();
+  await search.fill(`REF-${code}`);
+  await option.click();
+  await expect(item).toContainText(specNo);
+  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("1");
+  await dialog.getByRole("button", { name: "Request sample" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(specNo);
+  await expect(row).toContainText("Pending");
+
+  // From the item's own page the item is already chosen, so there is nothing to include.
+  await page.goto(`/specs/${specNo}`);
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Samples", exact: true }),
+  });
+  await expect(panel.getByRole("row").filter({ hasText: "Pending" })).toHaveCount(1);
+  await panel.getByRole("button", { name: "New sample" }).click();
+  await expect(dialog).toContainText(`A sample of item ${specNo}`);
+  await expect(includeApproved).toHaveCount(0);
+});
+
 test("requests a sample on the item page and records a rejection", async ({ page, request }) => {
   const { specNo } = await newSpec(request);
 
