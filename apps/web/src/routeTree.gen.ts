@@ -35,6 +35,7 @@ import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as FilesSplatRouteImport } from './routes/files/$'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
+import { Route as QuickbooksCallbackRouteImport } from './routes/quickbooks/callback'
 import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffBookingsBatchRouteImport } from './routes/_staff/bookings_.batch'
 import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
@@ -111,6 +112,7 @@ import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flut
 import { Route as StaffSetupFreightRouteImport } from './routes/_staff/setup/freight'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
+import { Route as StaffSetupQuickbooksRouteImport } from './routes/_staff/setup/quickbooks'
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
 import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
@@ -294,6 +296,11 @@ const OauthConsentRoute = OauthConsentRouteImport.update({
 const OauthSignInRoute = OauthSignInRouteImport.update({
   id: '/oauth/sign-in',
   path: '/oauth/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuickbooksCallbackRoute = QuickbooksCallbackRouteImport.update({
+  id: '/quickbooks/callback',
+  path: '/quickbooks/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const STokenRoute = STokenRouteImport.update({
@@ -699,6 +706,11 @@ const StaffSetupMaterialsRoute = StaffSetupMaterialsRouteImport.update({
   path: '/setup/materials',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupQuickbooksRoute = StaffSetupQuickbooksRouteImport.update({
+  id: '/setup/quickbooks',
+  path: '/setup/quickbooks',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupQuotingRatesRoute = StaffSetupQuotingRatesRouteImport.update({
   id: '/setup/quoting-rates',
   path: '/setup/quoting-rates',
@@ -1025,6 +1037,7 @@ export interface FileRoutesByFullPath {
   '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
+  '/quickbooks/callback': typeof QuickbooksCallbackRoute
   '/s/$token': typeof STokenRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
@@ -1087,6 +1100,7 @@ export interface FileRoutesByFullPath {
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
+  '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
@@ -1182,6 +1196,7 @@ export interface FileRoutesByTo {
   '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
+  '/quickbooks/callback': typeof QuickbooksCallbackRoute
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/bookings/batch': typeof StaffBookingsBatchRoute
@@ -1245,6 +1260,7 @@ export interface FileRoutesByTo {
   '/setup/freight': typeof StaffSetupFreightRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
+  '/setup/quickbooks': typeof StaffSetupQuickbooksRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
@@ -1342,6 +1358,7 @@ export interface FileRoutesById {
   '/files/$': typeof FilesSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
+  '/quickbooks/callback': typeof QuickbooksCallbackRoute
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/bookings_/batch': typeof StaffBookingsBatchRoute
@@ -1405,6 +1422,7 @@ export interface FileRoutesById {
   '/_staff/setup/freight': typeof StaffSetupFreightRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
+  '/_staff/setup/quickbooks': typeof StaffSetupQuickbooksRoute
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
   '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
@@ -1503,6 +1521,7 @@ export interface FileRouteTypes {
     | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
+    | '/quickbooks/callback'
     | '/s/$token'
     | '/bookings/batch'
     | '/customer-requests/$id'
@@ -1565,6 +1584,7 @@ export interface FileRouteTypes {
     | '/setup/freight'
     | '/setup/machines'
     | '/setup/materials'
+    | '/setup/quickbooks'
     | '/setup/quoting-rates'
     | '/setup/sequences'
     | '/setup/supplier-prices'
@@ -1660,6 +1680,7 @@ export interface FileRouteTypes {
     | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
+    | '/quickbooks/callback'
     | '/s/$token'
     | '/'
     | '/bookings/batch'
@@ -1723,6 +1744,7 @@ export interface FileRouteTypes {
     | '/setup/freight'
     | '/setup/machines'
     | '/setup/materials'
+    | '/setup/quickbooks'
     | '/setup/quoting-rates'
     | '/setup/sequences'
     | '/setup/supplier-prices'
@@ -1819,6 +1841,7 @@ export interface FileRouteTypes {
     | '/files/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
+    | '/quickbooks/callback'
     | '/s/$token'
     | '/_staff/'
     | '/_staff/bookings_/batch'
@@ -1882,6 +1905,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/freight'
     | '/_staff/setup/machines'
     | '/_staff/setup/materials'
+    | '/_staff/setup/quickbooks'
     | '/_staff/setup/quoting-rates'
     | '/_staff/setup/sequences'
     | '/_staff/setup/supplier-prices'
@@ -1963,6 +1987,7 @@ export interface RootRouteChildren {
   FilesSplatRoute: typeof FilesSplatRoute
   OauthConsentRoute: typeof OauthConsentRoute
   OauthSignInRoute: typeof OauthSignInRoute
+  QuickbooksCallbackRoute: typeof QuickbooksCallbackRoute
   STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
@@ -2150,6 +2175,13 @@ declare module '@tanstack/react-router' {
       path: '/oauth/sign-in'
       fullPath: '/oauth/sign-in'
       preLoaderRoute: typeof OauthSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quickbooks/callback': {
+      id: '/quickbooks/callback'
+      path: '/quickbooks/callback'
+      fullPath: '/quickbooks/callback'
+      preLoaderRoute: typeof QuickbooksCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/s/$token': {
@@ -2684,6 +2716,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupMaterialsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/quickbooks': {
+      id: '/_staff/setup/quickbooks'
+      path: '/setup/quickbooks'
+      fullPath: '/setup/quickbooks'
+      preLoaderRoute: typeof StaffSetupQuickbooksRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/quoting-rates': {
       id: '/_staff/setup/quoting-rates'
       path: '/setup/quoting-rates'
@@ -3151,6 +3190,7 @@ interface StaffRouteChildren {
   StaffSetupFreightRoute: typeof StaffSetupFreightRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
+  StaffSetupQuickbooksRoute: typeof StaffSetupQuickbooksRoute
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
   StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
@@ -3306,6 +3346,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupFreightRoute: StaffSetupFreightRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
+  StaffSetupQuickbooksRoute: StaffSetupQuickbooksRoute,
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
   StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
@@ -3393,6 +3434,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilesSplatRoute: FilesSplatRoute,
   OauthConsentRoute: OauthConsentRoute,
   OauthSignInRoute: OauthSignInRoute,
+  QuickbooksCallbackRoute: QuickbooksCallbackRoute,
   STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,

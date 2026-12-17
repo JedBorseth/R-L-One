@@ -27,6 +27,7 @@ import {
   HashIcon,
   HourglassIcon,
   InboxIcon,
+  LandmarkIcon,
   LayersIcon,
   LayoutDashboardIcon,
   ListChecksIcon,
@@ -762,6 +763,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "setup.view",
         icon: ReceiptIcon,
         keywords: ["delivery charge", "delivery costs", "post codes", "zip codes", "zones"],
+      },
+      {
+        title: "QuickBooks",
+        to: "/setup/quickbooks",
+        requires: "setup.view",
+        icon: LandmarkIcon,
+        keywords: ["accounting", "quickbooks online", "qbo", "intuit", "books"],
       },
       {
         title: "Production calendar",

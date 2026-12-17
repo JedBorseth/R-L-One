@@ -26,6 +26,7 @@ import { PurchaseInvoiceHandlers, SupplierReturnHandlers } from "./purchasing/in
 import { StockBoardHandlers } from "./purchasing/stockBoardHandlers.ts";
 import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
+import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
@@ -104,4 +105,5 @@ export const RpcHandlers = Layer.mergeAll(
   SupplierRequestHandlers,
   AttachmentHandlers,
   BoardDecisionHandlers,
+  QuickBooksHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));
