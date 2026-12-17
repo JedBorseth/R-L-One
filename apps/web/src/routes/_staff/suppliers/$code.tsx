@@ -33,6 +33,7 @@ import {
   StatusBadge,
 } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { SupplierDeliveriesPanel } from "@/components/dashboard/supplier-on-time";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { errorTag } from "@/components/purchasing/po-meta";
@@ -62,10 +63,15 @@ import {
   formatNumber,
   formatPlace,
   initials,
+  todayIso,
 } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
-import { outstandingLinesAtom, supplierPurchaseOrdersAtom } from "@/rpc/purchasing";
+import {
+  outstandingLinesAtom,
+  supplierOnTimeQuery,
+  supplierPurchaseOrdersAtom,
+} from "@/rpc/purchasing";
 import { supplierAddressesAtom, supplierAtom, supplierContactsAtom } from "@/rpc/suppliers";
 
 export const Route = createFileRoute("/_staff/suppliers/$code")({
@@ -119,6 +125,7 @@ function SupplierContent({ code }: { readonly code: string }) {
   // The side panels need only the code: start their queries with the supplier's.
   useAtomMount(supplierPurchaseOrdersAtom(code));
   useAtomMount(outstandingLinesAtom);
+  useAtomMount(supplierOnTimeQuery(todayIso(), code));
   useAtomMount(supplierContactsAtom(code));
   useAtomMount(supplierAddressesAtom(code));
   return AsyncResult.builder(result)
@@ -197,6 +204,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
             currency={supplier.currencyCode}
             showCosts={can("costs.view")}
           />
+          <SupplierDeliveriesPanel code={supplier.code} today={todayIso()} />
           <RecordTabs
             kind="supplier"
             recordKey={supplier.code}

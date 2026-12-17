@@ -18,7 +18,7 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 - **Waiting on you**: Board decisions, Board decisions to process, Jobs needing board, Stock board
   below min, Bought-in lines to order, Goods due in today, PO lines overdue, Supplier follow-ups,
   Lines ready to ship, Trips today, Proofs of delivery missing.
-- Below minimum stock, Production load, Late, Needs attention.
+- Supplier on-time, Below minimum stock, Late, Production load, Needs attention.
 - Buttons for **Goods in** and **Purchase orders**.
 
 ## What you'll do most

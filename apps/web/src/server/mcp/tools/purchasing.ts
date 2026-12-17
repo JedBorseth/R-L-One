@@ -13,6 +13,16 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
       "turn a supplier's name into the account code the other tools take.",
     defaults: { limit: PAGE },
   }),
+  readTool("supplierOnTime", {
+    title: "Check supplier on-time deliveries",
+    description:
+      "How suppliers delivered against their due dates this month and last: for every supplier, " +
+      "worst first, or one supplierCode. Counts purchase order lines: received (all in), judged " +
+      "(those with a due date), onTime, overdue (past due and not all in, counted as late), " +
+      "rate (onTime over judged, 1 = 100%), and the average calendar days late and days from " +
+      "ordering to the last delivery. suppliers covers both months together.",
+    defaults: ({ today }) => ({ asOf: today }),
+  }),
   readTool("listSupplierMaterials", {
     title: "List supplier board prices",
     description:

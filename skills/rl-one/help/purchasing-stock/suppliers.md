@@ -1,6 +1,6 @@
 ---
 title: Suppliers
-summary: The supplier list and a supplier's page: open POs, contacts, addresses, board and product prices.
+summary: The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 screens: ["/suppliers", "/suppliers/$code"]
 roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
 ---
@@ -33,6 +33,12 @@ Inactive. Buttons: **Email** (when it has an email address) and **Edit**.
 
 Across the top: **Open POs**, **On order** (costs only), **Overdue lines** and **Last ordered**.
 
+**On-time deliveries** covers last month and this month so far: the share of PO lines on time,
+**Lines received**, **Avg days late** (when late) and **Avg days to deliver** (from ordering to the
+last delivery). A line counts on its last delivery, once it is all in, and an overdue one counts as
+late. The dashboard's **Supplier on-time** panel compares every supplier
+([how lines count](../general/dashboard-panels.md#supplier-on-time)).
+
 Tabs:
 
 - **Purchase orders**: every PO with the supplier, newest first. Click one to open it.
@@ -58,7 +64,7 @@ board minimum in MSF, the small-order premium under it (when known), and the shi
 
 ## Coming from OrderlineBOX
 
-Replaces Supplier Details (`POPm004`). Buyers are a code list on Setup › Code tables, not a
+Replaces Supplier Details (`POPm004`) and P/O Supplier Performance (`PCKp018`, a printed report). Buyers are a code list on Setup › Code tables, not a
 separate table, and are not tied to a login.
 
 ## Related
