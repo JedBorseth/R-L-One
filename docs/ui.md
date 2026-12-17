@@ -10,11 +10,12 @@ under `apps/web/src/routes/_staff/`.
   derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
   `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it. Every sidebar
   group folds from its heading, and the browser remembers which (`nav-folds.ts`); a folded
-  group still shows the screen you are on. An entry marked `hiddenOnProduction` (Progress vs
-  OrderlineBOX) shows everywhere but production.
+  group still shows the screen you are on. An entry marked `hiddenOnStaging` (Connect
+  Claude) shows everywhere but staging.
 - **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
   `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
-  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One"). Name a
+  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One").
+  Staging calls itself "RL One (Staging)" there and at the top of the sidebar (`server/app-name.ts`). Name a
   new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
   param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
   number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.

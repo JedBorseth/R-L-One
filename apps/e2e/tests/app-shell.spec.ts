@@ -6,6 +6,9 @@ import { rpc, testCode } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
+/** A tab title for `trail`: it ends "RL One", or "RL One (Staging)" when run against staging. */
+const tabTitle = (trail: string) => new RegExp(`^${trail} · RL One( \\(Staging\\))?$`);
+
 /** A ZZ customer with an approved spec and an order on it. */
 async function newOrder(request: Parameters<typeof rpc>[0]) {
   const code = testCode();
@@ -37,7 +40,7 @@ test("an unknown address shows the not-found page inside the app", async ({ page
   await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(
     "Page not found",
   );
-  await expect(page).toHaveTitle("Page not found · RL One");
+  await expect(page).toHaveTitle(tabTitle("Page not found"));
   await page.getByRole("link", { name: "Go to the dashboard" }).click();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -63,20 +66,20 @@ test("breadcrumbs and tab titles name the list, the record and the sub-page", as
   const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
 
   await page.goto("/orders");
-  await expect(page).toHaveTitle("Sales orders · RL One");
+  await expect(page).toHaveTitle(tabTitle("Sales orders"));
 
   await page.goto(`/orders/${orderNo}`);
-  await expect(page).toHaveTitle(`Order ${orderNo} · Sales orders · RL One`);
+  await expect(page).toHaveTitle(tabTitle(`Order ${orderNo} · Sales orders`));
 
   await page.goto(`/orders/${orderNo}/acknowledgement`);
-  await expect(page).toHaveTitle(`Acknowledgement · Order ${orderNo} · Sales orders · RL One`);
+  await expect(page).toHaveTitle(tabTitle(`Acknowledgement · Order ${orderNo} · Sales orders`));
   await expect(crumbs).toContainText("Acknowledgement");
   await crumbs.getByRole("link", { name: `Order ${orderNo}` }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
 
   await page.goto("/quotes/new");
   await expect(crumbs).toContainText("New quote");
-  await expect(page).toHaveTitle("New quote · Quotes · RL One");
+  await expect(page).toHaveTitle(tabTitle("New quote · Quotes"));
 });
 
 test("the command menu jumps to an order by its number", async ({ page, request }) => {

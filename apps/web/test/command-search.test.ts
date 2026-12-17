@@ -12,7 +12,7 @@ import {
 import { allowedCreateCommands } from "../src/components/app/create-commands.ts";
 import { visibleNavSections } from "../src/components/app/nav.ts";
 
-const screens = visibleNavSections({ permissions: PERMISSIONS, production: false }).flatMap(
+const screens = visibleNavSections({ permissions: PERMISSIONS }).flatMap(
   (section) => section.items,
 );
 const titles = (typed: string) => matchScreens(typed, screens).map((s) => s.title);

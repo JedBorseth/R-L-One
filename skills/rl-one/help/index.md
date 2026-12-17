@@ -42,7 +42,6 @@ README: what the area is for, its screens and its words.
 - [Operator accounts](general/operator-accounts.md): Link each machine operator code to the operator's own Microsoft 365 account, so the shop floor tablet books their timers to them.
 - [Preview as a role](general/preview-as-a-role.md): See RL One exactly as a role sees it (screens, buttons, prices hidden), then go back to yourself.
 - [Printing](general/printing.md): How documents print from RL One (quotes, acknowledgements, job sheets, labels, POs, BOLs, invoices), save as PDF, and print as soon as they're ready.
-- [Progress vs OrderlineBOX](general/progress-vs-orderlinebox.md): The build team's tracker of how far RL One is with each OrderlineBOX program; shown on staging, not on production.
 - [Recent records and most-used screens](general/recent-and-most-used.md): The command menu remembers the records you opened and the screens you use most, and lists them first.
 - [Reports](general/reports.md): Every report under Reports in the sidebar, what it's for, who can open it, and how reports print and download.
 - [Roles and permissions](general/roles-and-permissions.md): The ten roles in RL One, what each can see and do, and how roles add up when you hold more than one.

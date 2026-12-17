@@ -28,8 +28,6 @@ export interface SessionUser {
   readonly previewRole?: Role;
   /** The hours a `restricted` user may use RL One. */
   readonly accessHours?: { readonly from: string; readonly until: string };
-  /** Whether this is the production deploy, which leaves out what is only for building RL One. */
-  readonly production: boolean;
 }
 
 /**

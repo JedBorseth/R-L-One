@@ -315,7 +315,6 @@ describe("the MCP endpoint with a real access token", () => {
         staffUserFromAccessToken(auth, pool, request, {
           resource: TEST_RESOURCE,
           admins: [],
-          production: false,
         }),
       backend,
       version: "test",

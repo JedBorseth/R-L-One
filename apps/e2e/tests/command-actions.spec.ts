@@ -46,7 +46,7 @@ test("opens the new order page", async ({ page }) => {
 
 test("opens every other create form over the current page", async ({ page }) => {
   test.slow();
-  await page.goto("/progress");
+  await page.goto("/connect-claude");
   for (const [action, title] of [
     ["New sample request", "New sample request"],
     ["New customer", "New customer"],
@@ -70,7 +70,7 @@ test("opens every other create form over the current page", async ({ page }) => 
       await expect(form).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(form).toBeHidden();
-      await expect(page).toHaveURL(/\/progress$/);
+      await expect(page).toHaveURL(/\/connect-claude$/);
     });
   }
 });

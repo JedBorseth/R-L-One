@@ -149,7 +149,8 @@ People who used OrderlineBOX may use its words. RL One says:
   **record only** keeps one the prices already include. **Roll back** returns a line to its
   old price.
 - **Price list**: the bands a customer pays for one part.
-- **Production / staging**: the real RL One, and a test copy with made-up data.
+- **Production / staging**: the real RL One, and a test copy with made-up data. The browser tab
+  and the top of the sidebar say "RL One (Staging)" on the test copy.
 - **Proof of delivery (POD)**: the signed receipt or scan kept on the BOL.
 - **Quote / quote type / quote status**: a priced worksheet; which engine prices it; Draft,
   Sent, Won, Lost. **Requote**: a new draft version of a sent quote.

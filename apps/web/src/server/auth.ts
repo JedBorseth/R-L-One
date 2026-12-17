@@ -71,7 +71,7 @@ export const sessionUserFor = async (headers: Headers): Promise<SessionUser | nu
     if (!session) return null;
     const { id, email, name } = session.user;
     const access = await lookUpAccess(pool, { id, email }, previewRoleFrom(headers));
-    return { id, email, name, ...access, production: env.STAGE === "prod" };
+    return { id, email, name, ...access };
   });
 };
 
@@ -97,7 +97,6 @@ export const staffUserForBearer = async (request: Request): Promise<BearerAuth> 
     staffUserFromAccessToken(auth, pool, request, {
       resource,
       admins: configuredAdmins(),
-      production: env.STAGE === "prod",
     }),
   );
 };

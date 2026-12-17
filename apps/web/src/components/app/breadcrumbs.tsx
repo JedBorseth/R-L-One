@@ -1,5 +1,11 @@
 import type { LinkProps } from "@tanstack/react-router";
-import { useMatches, useRouter, useRouterState } from "@tanstack/react-router";
+import {
+  rootRouteId,
+  useLoaderData,
+  useMatches,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import type { FileRoutesById } from "@/routeTree.gen";
 import { navItemFor, navSections } from "./nav";
@@ -97,13 +103,15 @@ const titleCase = (segment: string) => {
  * page: "Sales › Sales orders › Order 12 › Add lines". Every crumb but the last links, so
  * a sub-page leads back to its record, unless the record has no page of its own (a trip is
  * only a card on the trips board). Also gives the tab title, most specific part first
- * because tabs truncate: "Add lines · Order 12 · Sales orders · RL One".
+ * because tabs truncate: "Add lines · Order 12 · Sales orders · RL One" (on staging it ends
+ * "RL One (Staging)").
  */
 export function useBreadcrumbs(): {
   readonly crumbs: ReadonlyArray<Crumb>;
   readonly title: string;
 } {
   const router = useRouter();
+  const appName = useLoaderData({ from: rootRouteId });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const leaf = useMatches({ select: (matches) => matches[matches.length - 1] });
   const label = useSyncExternalStore(
@@ -150,19 +158,20 @@ export function useBreadcrumbs(): {
   if (lastCrumb) crumbs[crumbs.length - 1] = { label: lastCrumb.label };
 
   const named = sectionCrumb && crumbs.length > 1 ? crumbs.slice(1) : crumbs;
-  const title = [...named.map((crumb) => crumb.label).reverse(), "RL One"].join(" · ");
+  const title = [...named.map((crumb) => crumb.label).reverse(), appName].join(" · ");
   return { crumbs, title };
 }
 
 /** Keeps the tab's title on `title` while mounted. */
 export function useDocumentTitle(title: string) {
+  const appName = useLoaderData({ from: rootRouteId });
   useEffect(() => {
     document.title = title;
   }, [title]);
   useEffect(
     () => () => {
-      document.title = "RL One";
+      document.title = appName;
     },
-    [],
+    [appName],
   );
 }

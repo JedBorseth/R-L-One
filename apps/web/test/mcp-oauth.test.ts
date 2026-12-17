@@ -33,7 +33,7 @@ beforeAll(() => {
   auth = makeTestAuth(pool);
 });
 
-const config = { resource: TEST_RESOURCE, admins: [], production: false };
+const config = { resource: TEST_RESOURCE, admins: [] };
 
 const mcpRequest = (token?: string) =>
   new Request(TEST_RESOURCE, {
@@ -57,7 +57,7 @@ describe("MCP OAuth", () => {
 
     const result = await staffUserFromAccessToken(auth, pool, mcpRequest(accessToken), config);
     if (!result.ok) throw new Error(`refused: ${await result.response.text()}`);
-    expect(result.user).toMatchObject({ id: userId, email, roles: ["sales"], production: false });
+    expect(result.user).toMatchObject({ id: userId, email, roles: ["sales"] });
     expect([...result.user.permissions].sort()).toEqual([...permissionsFor(["sales"])].sort());
     expect(result.user.previewRole).toBeUndefined();
   });
