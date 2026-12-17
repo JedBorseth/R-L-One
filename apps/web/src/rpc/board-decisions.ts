@@ -1,6 +1,7 @@
 import type { BoardDecisionStatus } from "@rl-one/domain";
 import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
+import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -39,3 +40,13 @@ export const decideBoardSourcingAtom = RlOneClient.mutation("decideBoardSourcing
 export const returnBoardDecisionAtom = RlOneClient.mutation("returnBoardDecision");
 export const processBoardDecisionAtom = RlOneClient.mutation("processBoardDecision");
 export const cancelBoardDecisionAtom = RlOneClient.mutation("cancelBoardDecision");
+
+/** Every stock board sheet with free stock, of any grade: the stock board picker's list. */
+export const stockBoardSheetsAtom = RlOneClient.query(
+  "listStockBoardSheets",
+  {},
+  { reactivityKeys: [...boardDecisionKeys, stockKey] },
+);
+
+/** Board to order's "Use stock board": decides stock sheets for a job in one step. */
+export const stockBoardForJobAtom = RlOneClient.mutation("useStockBoardForJob");

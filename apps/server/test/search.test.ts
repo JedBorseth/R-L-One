@@ -523,6 +523,23 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds a quote by what the customer calls the item, and shows it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rpc = yield* client;
+      const customer = yield* fixtures.customer();
+      const { quoteNo } = yield* quote(customer, "ZZ shipper");
+      const ref = word();
+      expect(yield* keys({ query: ref, kinds: ["quote"] })).toEqual([]);
+      yield* sql`UPDATE quotes SET your_ref = ${ref} WHERE quote_no = ${quoteNo}`.pipe(
+        Effect.orDie,
+      );
+      const { hits } = yield* rpc.globalSearch({ query: ref, kinds: ["quote"] });
+      expect(hits.map((h) => `${h.kind} ${h.key}`)).toEqual([`quote ${quoteNo}`]);
+      expect(hits[0]!.subtitle).toContain(ref);
+    }).pipe(rolledBack),
+  );
+
   it.effect("follows lines and contacts as they are added, changed and deleted", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -633,6 +650,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
         sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
         sql`UPDATE quotes SET status = 'won', item_no = 'ZZU' || quote_no WHERE customer_code = ${customer}`,
+        sql`UPDATE quotes SET your_ref = 'ZZ-BOX32' WHERE customer_code = ${customer}`,
         sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
             WHERE sales_order_line_id = ${lineId}`,
         sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,

@@ -17,7 +17,8 @@ import { ItemNo } from "./ItemNumber.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { BoardProposal, PurchaseOrder } from "./Purchasing.ts";
-import { stockSheetFit } from "./quoting/stock-sheets.ts";
+import { gradeLabel } from "./quoting/board.ts";
+import { parseStockGrade, stockGradeKey, stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
  * Board sourcing decisions (docs/orderline-departures.md, "Board sourcing is decided, then
@@ -170,6 +171,10 @@ export class BoardDecisionOptions extends Schema.Class<BoardDecisionOptions>(
  * stock-sheet hint and the quote's stock sheets lay them out: `up` blanks a sheet, turned when
  * `rotate` allows it and that fits more, and the rows across the deckle and down the chop when
  * they are laid out unturned. Zero `up` when a blank does not fit.
+ *
+ * `usedPct` is the % of the sheet used: the area of the `up` blanks cut from it over the
+ * sheet's area (100 less the quote's trim %), 0 when a blank does not fit. Number up and % used
+ * come from the one layout, so they always agree.
  */
 export const blanksOnSheet = (
   blankW: number,
@@ -182,12 +187,90 @@ export const blanksOnSheet = (
   readonly across: number;
   readonly down: number;
   readonly turned: boolean;
+  readonly usedPct: number;
 } => {
-  const up = stockSheetFit(sheetW, sheetL, [{ w: blankW, l: blankL }], rotate).up ?? 0;
+  const fit = stockSheetFit(sheetW, sheetL, [{ w: blankW, l: blankL }], rotate);
+  const up = fit.up ?? 0;
   const across = blankW > 0 ? Math.floor(sheetW / blankW + 1e-9) : 0;
   const down = blankL > 0 ? Math.floor(sheetL / blankL + 1e-9) : 0;
-  return { up, across, down, turned: up > across * down };
+  return {
+    up,
+    across,
+    down,
+    turned: up > across * down,
+    usedPct: up > 0 ? Math.min(100, Math.max(0, 100 - fit.trimPct)) : 0,
+  };
 };
+
+/**
+ * A stock board sheet any job may be cut from (`listStockBoardSheets`): every active stock
+ * board part with a sheet size and free stock, of any grade. `gradeKey`, `flute` and `liner`
+ * are read from the grade's text (`parseStockGrade`) so the picker can filter on them; null
+ * when the text is special board it cannot read.
+ */
+export class StockBoardSheet extends Schema.Class<StockBoardSheet>("StockBoardSheet")({
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The board's grade as entered ("ECT 32 C"), and its material's flute code. */
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  /** "ECT32", "200#"; null when the grade is not one RL One can read. */
+  gradeKey: Schema.NullOr(Schema.String),
+  flute: Schema.NullOr(Schema.String),
+  liner: Schema.NullOr(Schema.String),
+  /** Deckle and chop, inches. */
+  sheetW: Schema.Number,
+  sheetL: Schema.Number,
+  /** Sheets on pallets not held for any job. */
+  free: Schema.Number,
+  /** What a free sheet cost (pallet cost, else the part's sheet cost); 0 without `costs.view`. */
+  unitCost: Schema.Number,
+}) {}
+
+/** A board's grade text and flute code, as an item or a stock sheet names it. */
+export interface BoardGradeText {
+  readonly grade: string;
+  readonly fluteCode: string | null;
+}
+
+/**
+ * How a stock sheet's board differs from the board the item names, in words for the picker
+ * ("44 ECT, not 32 ECT", "B flute, not C", "white, not kraft"); empty when it is the same
+ * board. A grade either side cannot read is compared as text.
+ */
+export const boardDifferences = (item: BoardGradeText, sheet: BoardGradeText): Array<string> => {
+  const a = parseStockGrade(item.grade, item.fluteCode);
+  const b = parseStockGrade(sheet.grade, sheet.fluteCode);
+  if (a === null || b === null) {
+    const norm = (g: BoardGradeText) =>
+      `${stockGradeKey(g.grade)}|${(g.fluteCode ?? "").trim().toUpperCase()}`;
+    return norm(item) === norm(sheet) ? [] : [`${sheet.grade.trim()}, not ${item.grade.trim()}`];
+  }
+  const out: Array<string> = [];
+  if (a.grade !== b.grade) out.push(`${gradeLabel(b.grade)}, not ${gradeLabel(a.grade)}`);
+  if (a.flute !== null && b.flute !== null && a.flute !== b.flute) {
+    out.push(`${b.flute} flute, not ${a.flute}`);
+  } else if (a.flute !== null && b.flute === null) {
+    out.push(`flute not known, item is ${a.flute}`);
+  }
+  if (a.liner !== b.liner) out.push(`${b.liner}, not ${a.liner}`);
+  return out;
+};
+
+/**
+ * Putting a job on stock board straight from Board to order: sends it for a board decision
+ * (or takes its open one) and decides stock sheets in one step. The office then processes it
+ * as any other stock decision, and the job leaves Board to order at once.
+ */
+export const UseStockBoardInput = Schema.Struct({
+  woNo: PositiveInt,
+  stockPartId: RowId,
+  /** Sheets the job takes from stock, with no overs (issuing adds any overage). */
+  sheets: PositiveInt,
+  note: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+});
+export type UseStockBoardInput = typeof UseStockBoardInput.Type;
 
 /** The decider's choice. `stock` needs `stockPartId`; `order` needs `supplierCode`. */
 export const DecideBoardSourcingInput = Schema.Struct({
@@ -238,6 +321,23 @@ export class BoardDecisionRpcs extends RpcGroup.make(
   /** Decides, or changes a decision the office has not processed yet. */
   Rpc.make("decideBoardSourcing", {
     payload: DecideBoardSourcingInput,
+    success: BoardDecision,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * Every stock board sheet with free stock, of any grade, for the stock board picker on
+   * Board decisions and Board to order. Costs are blanked without `costs.view`.
+   */
+  Rpc.make("listStockBoardSheets", {
+    payload: {},
+    success: Schema.Array(StockBoardSheet),
+  }),
+  /**
+   * Board to order's "Use stock board": puts a job on stock sheets, as deciding stock sheets on
+   * Board decisions does (sending it for a decision first when it has none open).
+   */
+  Rpc.make("useStockBoardForJob", {
+    payload: UseStockBoardInput,
     success: BoardDecision,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),

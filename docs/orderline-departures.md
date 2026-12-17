@@ -1053,7 +1053,8 @@ a separate, unused screen.
   (see "Stock board is issued with an overage").
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
   quantity issued) and can be a substitute board. Board other than the spec's is refused
-  unless issued as a substitute. The issue records the substitute at its own pallet cost, and
+  unless issued as a substitute; a stock sheet a board decision chose for the job counts as
+  the spec's (see "Board sourcing is decided, then processed"). The issue records the substitute at its own pallet cost, and
   the job is costed with it (see "Board issued costs the job"). Board is issued by board, not
   by pallet (see "Board is issued from its stock as one").
 
@@ -2490,7 +2491,13 @@ job's page, or ticks "Send for a board decision" on the order line. Whoever hold
 `purchasing.decide` (the Purchasing / Stores role by default; no person is named anywhere)
 works the Board decisions queue and chooses:
 
-- stock sheets: a stock sheet of the job's grade with free stock, and the sheets to use;
+- stock sheets: any stock sheet with free stock, of any grade, and the sheets to use. The stock
+  board picker lists every stock board, filtered by grade (ECT), flute and liner, by whether the
+  blank fits and by whether there is enough free stock, and marks a sheet whose board is not
+  the item's ("44 ECT, not 32 ECT; B flute, not C"). For each sheet it shows the number up,
+  the **% of the sheet used** (the area of the blanks cut from one sheet over the sheet's area;
+  the rest is trim), the sheets the job needs and, with `costs.view`, what they cost at the
+  free pallets' cost. Best use first;
 - or an order: a supplier of the grade, the sheets, price and due date, prefilled from Board to
   order's proposal;
 
@@ -2499,16 +2506,30 @@ an order raises the board PO for the job through the same path as Board to order
 if the job's board is covered by then, so it is never ordered twice), and a stock decision
 opens the job sheet, which prints the stock sheet, its size, number up and sheets. Each step
 is kept with who and when on the job's page. A job on a stock decision leaves Board to order
-and shows as from stock. Cancelling or completing the job cancels its open decision.
+at once (not when its board is issued) and shows as from stock. Cancelling or completing the
+job cancels its open decision.
+
+Board to order offers the same choice on each job's line: "Use stock board" opens the stock
+board picker, and saving it sends the job for a decision (or takes its open one) and decides
+stock sheets in one step, so it needs `purchasing.decide` like deciding on Board decisions.
+The office processes it as any other stock decision. A job decided onto a stock sheet takes
+that sheet as its own board: it is issued without being a substitute, and the sheets it needs
+(on the job, the issue dialog and the job sheet) are the sheets decided. The decision records
+the sheets the job needs with no overs; any overage is added when the board is issued. For
+costing, a decided sheet of another grade still costs the job as board other than the item's
+(see "Board issued costs the job").
 
 Not done: the stock sheets are not reserved or issued to the job by the decision (reserving
 board waits on go-live questionnaire U3/U4), and the order takes the item's grade and sheet
-size: changing either means changing the item. Who processes a stock decision is
+size: changing either means changing the item. A decision covers the item's first component;
+"Use stock board" is offered only on that line. Who processes a stock decision is
 `purchasing.edit`, as for a board order.
 
 Why: RL Packaging's office asked that one person decide whether a job runs from stock sheets or
 from board ordered for it, and from where, then hand it back to the office to raise the PO or
-print the docket. Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
+print the docket. The decider asked for the % of the sheet used to choose the best stock
+sheet, for every stock board with flute and ECT filters, and to switch a job to stock board
+from Board to order (Trello cards 16 and 18). Migration `20270104200000_board_decisions.sql`; `BoardDecisionRpcs`
 (packages/domain/src/BoardDecision.ts).
 
 ## Gaps between invoice lines

@@ -17,7 +17,8 @@ Sales → Items → click an item → **Open full item**, or any link to an item
 
 ## The header
 
-The item number with version (`ZZ1001.1`) and status, the description, the customer, the old
+The item number with version (`ZZ1001.1`) and status, the description, **Customer ref** (what
+the customer calls it, BOX32) when it has one, the customer, the old
 OrderlineBOX number if it came from there, "From quote …" if it was converted from a quote, and
 **Go to latest** when you are looking at an older version.
 
@@ -73,7 +74,9 @@ OrderlineBOX number if it came from there, "From quote …" if it was converted 
 
 ## The design form (Edit)
 
-Sections: **Product** (Description, Customer ref, Alt ref, Classification, Selling price unit),
+Sections: **Product** (Description, **Customer's name for it**: the customer ref, what the
+customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice; Alt
+ref, Classification, Selling price unit),
 **Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
 Joint, Closure, Glue flap), **Blank** (Blank width and length, Number out across and along, Width
 and Length trim, Ordered sheet width and length, Custom sheet size, Mill scores, Cross scores,

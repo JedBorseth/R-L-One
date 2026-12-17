@@ -7,9 +7,14 @@ roles: [sales, estimating, production, purchasing, accounts, manager, admin, rea
 
 # Customer requests
 
-What customers asked for on their order-status page: a **quote** for something new, or a
-**repeat order** of an item they have ordered before. Nothing is raised by itself: each request
-waits here for someone to accept or decline it.
+Customers send these from the order-status link we give them: a request for a **quote** on
+something new, or to **order an item again**. Nothing happens until someone opens the request
+and accepts it (it becomes a quote or an order) or declines it.
+
+This is not the place for standing instructions. Something a customer wants on every order,
+like "no overhang on the pallet" or "dock open mornings only", goes on the customer's record
+under **Standing instructions** ([Edit a customer's details](edit-a-customer.md)); the screen
+says so at the top.
 
 ## Where
 
@@ -46,6 +51,9 @@ On a new request: **Create quote** or **Create order**, and **Decline**. See
 [Handle a customer request](handle-a-customer-request.md).
 
 ## Good to know
+
+- A request arrives when the customer presses **Ask for a quote** or **Order again** on their
+  order-status page. With no requests yet, the list says so.
 
 - Requests come only through a customer's status link opened to requests ("Let them send
   requests"). See [Send a customer an order-status link](order-status-links.md).

@@ -170,17 +170,37 @@ export const BOARD_ISSUED = `coalesce((
     SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
     WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8`;
 
+/** Job `w`'s latest board decision to cut it from stock sheets (decided or processed). */
+const DECIDED_STOCK = (column: string) => `(
+    SELECT bdd.${column} FROM board_decisions bdd
+    WHERE bdd.wo_no = w.wo_no AND bdd.choice = 'stock' AND bdd.status IN ('decided', 'processed')
+    ORDER BY bdd.id DESC LIMIT 1)`;
+
+/**
+ * The stock board part a board decision chose for job `w` (decided or processed), else null:
+ * the job is cut from that stock sheet instead of board bought for it, and that sheet is the
+ * job's own board when it is issued (not a substitute).
+ */
+export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
+
+/**
+ * The job's own board part: the stock sheet its spec names, else the one a board decision
+ * chose for it.
+ */
+export const JOB_BOARD_PART = `coalesce(v.stock_board_part_id, ${DECIDED_STOCK_PART})`;
+
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
  * per box over the number up, rounded up, with no overs (RL orders no extra board), plus the
  * second component's sheets when the spec has one, plus one inner-sleeve sheet a box on a
  * laminated job, as the job sheet works them out (`JobSheetRepo`, `PIECES_PER_BOX`,
- * `SECOND_COMPONENT_SHEETS`). Null when the job needs no board.
+ * `SECOND_COMPONENT_SHEETS`). A job a board decision put on stock sheets needs the sheets
+ * decided for its first component, as its job sheet prints. Null when the job needs no board.
  */
 export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
-    ceil(w.quantity
+    coalesce(${DECIDED_STOCK("sheets")}, ceil(w.quantity
          * ${PIECES_PER_BOX}
-         / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
+         / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)))
     + ${SECOND_COMPONENT_SHEETS}
     + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
   END)::int`;

@@ -196,7 +196,7 @@
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
       ],
-      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (OrderlineBOX's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers."
+      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md). One account can be the house account, which holds RL's generic stock items (OrderlineBOX's STOCK customer): a House account box on the Edit sheet for setup.edit, a badge on the record, and a houseAccount filter on listCustomers. The account's own address is its bill-to; adding an account can take a separate ship-to (createCustomer shipTo), saved in the same transaction as its default delivery address, which new orders, quotes and freight use (else the bill-to). The record shows Bill to and Default ship to side by side, and the account's delivery instructions as Standing instructions, editable in place and shown in order entry and on each sales order as well as on every BOL."
     },
     "PCKm008": {
       "area": "finance",
@@ -1160,7 +1160,9 @@
         "decideBoardSourcing",
         "returnBoardDecision",
         "processBoardDecision",
-        "cancelBoardDecision"
+        "cancelBoardDecision",
+        "listStockBoardSheets",
+        "useStockBoardForJob"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx",
@@ -1181,7 +1183,7 @@
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).",
         "A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's."
       ],
-      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/orderline-departures.md, \"Board sourcing is decided, then processed\"). A spec with a second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size."
+      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\"). A job can also be sent for a board decision: whoever holds purchasing.decide chooses stock sheets or an order and from which supplier, and the office raises the PO or prints the job sheet with the stock sheet (docs/orderline-departures.md, \"Board sourcing is decided, then processed\") Stock sheets are chosen in a stock board picker of every stock board with free stock, filtered by grade, flute and liner, showing the number up and % of the sheet used; Board to order's \"Use stock board\" decides stock sheets for a job in one step, and the decided sheet is issued as the job's own board. A spec with a second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`) gets a second proposal for that component's sheet, on the spec's grade and supplier, covered only by board of that sheet size."
     },
     "PCKp046": {
       "area": "stock",
@@ -2267,6 +2269,7 @@
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
+        "apps/e2e/tests/quote-customer-ref.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",

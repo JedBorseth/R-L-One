@@ -184,7 +184,8 @@ const DETAIL_LISTS = `
             l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
             l.sales_order_charge_id AS "salesOrderChargeId",
             l.sales_order_no AS "orderNo", l.customer_po AS "customerPo", l.part_id AS "partId",
-            p.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
+            p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
+            l.description, l.quantity::float8 AS quantity,
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
@@ -197,6 +198,7 @@ const DETAIL_LISTS = `
                       FROM invoice_line_pallets ilp WHERE ilp.invoice_line_id = l.id),
                      '[]'::json) AS pallets
      FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
+     LEFT JOIN spec_versions v ON v.id = p.spec_version_id
      WHERE l.invoice_id = h.id`,
     `x."lineNo"`,
   )} AS lines,

@@ -38,6 +38,7 @@ import {
   decodeReceipts,
   HAND_WORK,
   ISSUE_COLUMNS,
+  JOB_BOARD_PART,
   RECEIPT_COLUMNS,
   receiptReference,
 } from "./rows.ts";
@@ -266,7 +267,8 @@ export class BookingService extends Context.Service<
                   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
                   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no))
                    AS "needsBoard",
-                 v.stock_board_part_id AS "boardPartId", sm.material_id AS "millMaterialId",
+                 ${sql.literal(JOB_BOARD_PART)} AS "boardPartId",
+                 sm.material_id AS "millMaterialId",
                  coalesce((SELECT sum(i.quantity) FROM material_issues i
                            JOIN parts ip ON ip.id = i.part_id
                            WHERE i.wo_no = w.wo_no AND ip.kind IN ${sql.literal(BOARD_KINDS)}),

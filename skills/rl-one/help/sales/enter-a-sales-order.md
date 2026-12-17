@@ -19,13 +19,16 @@ CSR, Manager, Admin).
 ## Steps
 
 1. **Customer**: pick the account (type part of its name or code). Its credit status, credit
-   limit and cash account flag show underneath. The house account is not offered: it never
-   orders.
+   limit and cash account flag show underneath, and so do the customer's **standing
+   instructions** (what applies to every order) when it has any. The house account is not
+   offered: it never orders.
 2. **Customer PO**: their purchase order number.
 3. **Order date**: today by default. Prices are as of this date.
-4. **Deliver to**: the account's own address or one of its delivery addresses (**New address**
-   adds one). An address with its own price list is priced from that list.
-5. **Special instructions**, if any.
+4. **Deliver to**: starts as the customer's default delivery address, else the billing
+   (account) address; pick another of its delivery addresses if needed (**New address** adds
+   one). An address with its own price list is priced from that list.
+5. **Special instructions**, if any, for this order only. What the customer wants on every
+   order belongs in its standing instructions on the customer's record.
 6. Press **Add line** and pick the item. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
    first, the customer's own before stock items.

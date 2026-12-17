@@ -33,6 +33,8 @@ Needs `invoicing.view`.
 - A blank gap sets the charges apart from the goods. Move or remove gaps before the invoice is
   issued: [correct a pending invoice](correct-a-pending-invoice.md).
 - Each line shows its own order and PO when the invoice covers more than one.
+- A line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
+  customer ref.
 - "Too many to print at once": narrow the range.
 
 ## Coming from OrderlineBOX

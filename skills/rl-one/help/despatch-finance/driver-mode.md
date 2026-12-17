@@ -24,7 +24,7 @@ Manager and Admin but not Purchasing / Stores.
 - Each delivery trip (RT-…) with "… of … to go" and **Navigate the trip** (Google Maps, in legs
   of up to nine stops).
 - Each **stop**, in order: customer, address, PO, BOL, delivery window, ETA, pallets, the
-  delivery instructions and, when the customer wants a call, **Call ahead** with
+  customer's standing (delivery) instructions and, when the customer wants a call, **Call ahead** with
   the note and a tick for "called".
 - On each stop: **Navigate** (Google Maps to the stop), **Call** (rings its phone) and
   **Deliver**.

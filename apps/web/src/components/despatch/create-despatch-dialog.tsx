@@ -767,7 +767,7 @@ function CreateDespatchBody({
         {customer?.deliveryInstructions && (
           <div className="text-sm">
             <p className="text-muted-foreground text-xs">
-              The customer's delivery instructions (printed on every BOL)
+              The customer's standing instructions (printed on every BOL)
             </p>
             <p className="whitespace-pre-line">{customer.deliveryInstructions}</p>
           </div>

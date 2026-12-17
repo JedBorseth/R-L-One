@@ -13,7 +13,8 @@ proposes for it. Nothing is ordered until you raise the POs.
 ## Where
 
 Purchasing → **Board to order**. Needs `costs.view` to open (proposals carry prices);
-raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
+raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin); **Use stock
+board** needs `purchasing.decide`.
 
 ## What each line shows
 
@@ -28,8 +29,26 @@ raising POs needs `purchasing.edit` (Purchasing / Stores, Manager, Admin).
   reaching a cheaper price break, a cheaper supplier (**Switch**), a stock sheet on hand that
   works out cheaper, and the supplier's shipping tolerance. A hint with a quantity has an
   **Order N** button.
+- **Use stock board** (with `purchasing.decide`): cut the job from stock sheets instead of
+  ordering it. See below.
 - If the job was sent for a [board decision](decide-where-board-comes-from.md), its status shows
   with a link: wait for the decision rather than ordering here.
+
+## Use stock board instead
+
+1. On the job's line click **Use stock board**.
+2. Pick a sheet in the stock board picker. It lists every stock board with free sheets, of any
+   grade, with filters for **Grade** (ECT), **Flute**, **Liner**, **Item's board only**,
+   **Blank fits** and **Enough free stock**. Each sheet shows how many up, the **% used** (the
+   area of the blanks cut from one sheet over the sheet's area; the rest is trim), the sheets
+   needed and their cost. A sheet that is not the item's board says how it differs.
+3. Check **Sheets to use**, add a **Note for the office** if needed, and click **Use stock
+   sheets**.
+
+The job leaves Board to order at once. It is a [board decision](decide-where-board-comes-from.md)
+like any other: the office processes it on Board decisions and the job sheet prints the stock
+sheet. The chosen sheet is issued to the job as its own board, not as a substitute. Only the
+item's first component's line offers it.
 
 ## Steps
 

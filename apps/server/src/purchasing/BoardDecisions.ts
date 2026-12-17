@@ -9,9 +9,12 @@ import {
   InvalidState,
   NotFound,
   type PurchaseOrder,
+  StockBoardSheet,
   UnknownReference,
+  type UseStockBoardInput,
   ValidationFailed,
 } from "@rl-one/domain";
+import { parseStockGrade } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -62,6 +65,22 @@ const decodeStockPart = Schema.decodeUnknownEffect(
       deckle16ths: Schema.NullOr(Schema.Int),
       chop16ths: Schema.NullOr(Schema.Int),
       free: Schema.Number,
+    }),
+  ),
+);
+
+const decodeSheets = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      partId: Schema.Int,
+      partNo: Schema.String,
+      description: Schema.String,
+      grade: Schema.String,
+      fluteCode: Schema.NullOr(Schema.String),
+      deckle16ths: Schema.Int,
+      chop16ths: Schema.Int,
+      free: Schema.Number,
+      unitCost: Schema.Number,
     }),
   ),
 );
@@ -139,6 +158,15 @@ export class BoardDecisions extends Context.Service<
       readonly id: number;
       readonly reason?: string;
     }) => Effect.Effect<BoardDecision, NotFound | InvalidState, CurrentUser>;
+    /** Every stock board sheet with free stock, of any grade, for the stock board picker. */
+    readonly stockSheets: () => Effect.Effect<ReadonlyArray<StockBoardSheet>>;
+    /**
+     * Board to order's "Use stock board": sends the job for a decision when it has none open
+     * (or sends a returned one again), then decides stock sheets on it.
+     */
+    readonly useStock: (
+      input: UseStockBoardInput,
+    ) => Effect.Effect<BoardDecision, DecideErrors, CurrentUser>;
   }
 >()("rl-one/purchasing/BoardDecisions") {
   static readonly layer = Layer.effect(
@@ -571,7 +599,71 @@ export class BoardDecisions extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      const stockSheets = Effect.fn("BoardDecisions.stockSheets")(function* () {
+        const rows = yield* sql`
+          SELECT p.id AS "partId", p.part_no AS "partNo", coalesce(p.description, '') AS description,
+                 m.grade, m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
+                 p.chop_16ths AS "chop16ths", f.free::float8 AS free,
+                 (CASE WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
+                       ELSE coalesce(p.sheet_cost, 0) END)::float8 AS "unitCost"
+          FROM parts p
+          JOIN materials m ON m.id = p.material_id
+          CROSS JOIN LATERAL (
+            SELECT coalesce(sum(pl.quantity), 0) AS free,
+                   coalesce(sum(pl.quantity * pl.unit_cost), 0) AS cost
+            FROM pallets pl
+            WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
+          ) f
+          WHERE p.kind = 'board' AND p.is_stock_board AND p.active AND f.free > 0
+            AND p.deckle_16ths > 0 AND p.chop_16ths > 0
+          ORDER BY m.grade, p.part_no
+        `.pipe(Effect.flatMap(decodeSheets), Effect.orDie);
+        return rows.map((r) => {
+          const parsed = parseStockGrade(r.grade, r.fluteCode);
+          return new StockBoardSheet({
+            partId: r.partId,
+            partNo: r.partNo,
+            description: r.description,
+            grade: r.grade,
+            fluteCode: r.fluteCode,
+            gradeKey: parsed?.grade ?? null,
+            flute: parsed?.flute ?? (r.fluteCode?.trim().toUpperCase() || null),
+            liner: parsed?.liner ?? null,
+            sheetW: r.deckle16ths / 16,
+            sheetL: r.chop16ths / 16,
+            free: r.free,
+            unitCost: Math.round(r.unitCost * 10000) / 10000,
+          });
+        });
+      });
+
+      const useStock = Effect.fn("BoardDecisions.useStock")(
+        function* (input: UseStockBoardInput) {
+          const [open] = yield* sql`
+            SELECT id, wo_no AS "woNo", status FROM board_decisions
+            WHERE wo_no = ${input.woNo} AND status IN ('awaiting_decision', 'decided', 'returned')
+            ORDER BY id DESC LIMIT 1
+          `.pipe(Effect.flatMap(decodeLock), Effect.orDie);
+          const id =
+            open && open.status !== "returned"
+              ? open.id
+              : (yield* send({ woNo: input.woNo, note: "Put on stock board from Board to order" }))
+                  .id;
+          return yield* decide({
+            id,
+            choice: "stock",
+            stockPartId: input.stockPartId,
+            sheets: input.sheets,
+            ...(input.note !== undefined ? { note: input.note } : {}),
+          });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       return BoardDecisions.of({
+        stockSheets,
+        useStock,
         list,
         get,
         send,

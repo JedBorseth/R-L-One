@@ -77,6 +77,7 @@ import {
   decodeSummaries,
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
+  JOB_BOARD_PART,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
   LOADED_QTY,
@@ -179,7 +180,7 @@ const DETAIL_LISTS = `
     `x.id`,
   )} AS leftovers,
   ${NEEDS_BOARD} AS "needsBoard",
-  v.stock_board_part_id AS "boardPartId",
+  ${JOB_BOARD_PART} AS "boardPartId",
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
   ${BOARD_ISSUED}
     AS "boardIssuedQty",

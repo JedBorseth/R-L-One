@@ -322,7 +322,9 @@ processes it ([departures](orderline-departures.md#board-sourcing-is-decided-the
 | `listBoardDecisions` | Decisions by status or job (open ones by default), each with its job, the board it needs and has on order, held or issued, the decision and its history. Prices need `costs.view`. |
 | `sendForBoardDecision` | Sends an open job on mill board for a decision, with a note; one sent back goes again on the same decision. Needs `orders.edit` or `purchasing.edit`. Order entry offers it per line. |
 | `getBoardDecisionOptions` | What the decider chooses from: the job's proposed board order (sheet size, sheets still short, suppliers with their price bands) and the free stock sheets of its grade. |
-| `decideBoardSourcing` | Stock sheets (a stock sheet of the grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
+| `decideBoardSourcing` | Stock sheets (any stock sheet, of any grade, sheets no more than are free; the blank must fit) or an order (a supplier of the grade, sheets, price, due date), with a note; changeable until processed. |
+| `listStockBoardSheets` | Every stock board sheet with free stock, of any grade, with its grade, flute and liner read from the grade's text, size, free sheets and cost (blanked without `costs.view`): the stock board picker's list. |
+| `useStockBoardForJob` | Board to order's "Use stock board": sends the job for a decision (or takes its open one) and decides stock sheets on it in one step (`purchasing.decide`). |
 | `returnBoardDecision` | Sends a decision back to the office with a question. |
 | `processBoardDecision` | Raises the board PO for an order decision, for the job, refused once its board is covered; marks a stock decision processed, its job sheet printing the stock sheet. |
 | `cancelBoardDecision` | Cancels an open decision with a reason; cancelling or completing the job cancels it too. Needs `orders.edit` or `purchasing.edit`. |

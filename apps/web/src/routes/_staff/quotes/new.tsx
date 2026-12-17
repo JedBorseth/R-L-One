@@ -12,6 +12,7 @@ import { QuoteTypePicker } from "@/components/quotes/type-picker";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
 import { createQuoteMutation, quotesKey } from "@/rpc/quotes";
 
@@ -71,9 +72,10 @@ function NewQuoteForm() {
   const create = useAtomSet(createQuoteMutation, { mode: "promiseExit" });
   const [customerCode, setCustomerCode] = useState<string | null>(search.customer ?? null);
   const [title, setTitle] = useState("");
+  const [yourRef, setYourRef] = useState("");
   const [pending, setPending] = useState<QuoteTypeId | null>(null);
   const pendingRef = useRef(false);
-  const ids = { customer: useId(), title: useId() };
+  const ids = { customer: useId(), title: useId(), yourRef: useId() };
 
   const pick = async (quoteType: QuoteTypeId) => {
     if (pendingRef.current) return;
@@ -84,6 +86,7 @@ function NewQuoteForm() {
         quoteType,
         ...(customerCode ? { customerCode } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
+        ...(yourRef.trim() ? { yourRef: yourRef.trim() } : {}),
       },
       reactivityKeys: [quotesKey],
     });
@@ -102,8 +105,8 @@ function NewQuoteForm() {
 
   return (
     <>
-      <Panel title="For" description="Both optional: you can fill them in on the quote.">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Panel title="For" description="All optional: you can fill them in on the quote.">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,2fr)]">
           <QField label="Customer" htmlFor={ids.customer}>
             <CustomerPicker
               id={ids.customer}
@@ -119,6 +122,16 @@ function NewQuoteForm() {
               disabled={pending !== null}
               placeholder="e.g. Shipper for 12 × 750 ml"
               onChange={(e) => setTitle(e.target.value)}
+              className="h-9"
+            />
+          </QField>
+          <QField label={CUSTOMER_REF_LABEL} htmlFor={ids.yourRef} hint={CUSTOMER_REF_HINT}>
+            <Input
+              id={ids.yourRef}
+              value={yourRef}
+              disabled={pending !== null}
+              placeholder="e.g. BOX32"
+              onChange={(e) => setYourRef(e.target.value)}
               className="h-9"
             />
           </QField>

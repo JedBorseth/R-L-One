@@ -78,6 +78,10 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Customer / prospect**: an account that has ordered, or one being quoted that hasn't yet.
 - **Customer location**: a customer's own site where RL keeps that customer's stock.
 - **Customer PO**: the customer's purchase order number, shown before our order number.
+- **Customer ref / Customer's name for it / Your ref**: what the customer calls an item,
+  their part number or name ("BOX32"). One field: typed as **Customer's name for it** on a quote
+  or item, shown as **Customer ref** on our screens, printed as **Your ref** on their quote,
+  acknowledgement, BOL and invoice.
 - **Customer request**: a quote or repeat order a customer asked for on their status link.
 - **Customer return**: goods sent back against a BOL, restocked or scrapped.
 - **Dashboard**: your home page. **Waiting on you**: its counts of work that is your turn.

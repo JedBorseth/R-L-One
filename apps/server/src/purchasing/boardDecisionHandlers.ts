@@ -9,6 +9,7 @@ import {
   CurrentUser,
   canSendForBoardDecision,
   Forbidden,
+  StockBoardSheet,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -42,6 +43,8 @@ const blankOptions = (o: BoardDecisionOptions) =>
     proposal: o.proposal === null ? null : blankProposal(o.proposal),
   });
 
+const blankSheet = (s: StockBoardSheet) => new StockBoardSheet({ ...s, unitCost: 0 });
+
 /** Sending, sending again and cancelling are the office's (`BOARD_DECISION_OFFICE`). */
 const office = Effect.gen(function* () {
   const user = yield* CurrentUser;
@@ -59,6 +62,8 @@ export const BoardDecisionHandlers = BoardDecisionRpcs.toLayer(
         office.pipe(Effect.andThen(decisions.send(input)), withCosts(blankDecision)),
       getBoardDecisionOptions: ({ id }) => decisions.options(id).pipe(withCosts(blankOptions)),
       decideBoardSourcing: (input) => decisions.decide(input).pipe(withCosts(blankDecision)),
+      listStockBoardSheets: () => decisions.stockSheets().pipe(withCosts(eachOf(blankSheet))),
+      useStockBoardForJob: (input) => decisions.useStock(input).pipe(withCosts(blankDecision)),
       returnBoardDecision: (input) => decisions.sendBack(input).pipe(withCosts(blankDecision)),
       processBoardDecision: ({ id }) =>
         decisions.process(id).pipe(

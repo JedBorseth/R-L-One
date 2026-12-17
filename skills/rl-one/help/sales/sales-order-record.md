@@ -32,7 +32,8 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
 ## Panels
 
 - **Lines**: #, Part, Ordered, Despatched, **To ship**, Price, Value, Due and Status, with the
-  line's flags (Exact quantity, Disposable pallets…). Price and value are hidden without
+  description, **Customer ref** (what the customer calls the item, BOX32) when the item has one,
+  and the line's flags (Exact quantity, Disposable pallets…). Price and value are hidden without
   `prices.view`. Click a line to open its menu.
 - **Line changes**: every quantity, due date and price amendment, newest first.
 - **Kit on line n**: each kit's components and their progress (kits only).
@@ -44,7 +45,9 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
   last change.
 - **Customer status link**: [Send a customer an order-status link](order-status-links.md).
 - **Charges**: plates, dies, pallets and other extras ([Charges on an order](order-charges.md)).
-- **Files** and **Special instructions**.
+- **Files** and **Special instructions** (for this order only). Under them, the customer's
+  **standing instructions** (what applies to every order, from the customer's record), when it
+  has any.
 
 ## A line's menu
 

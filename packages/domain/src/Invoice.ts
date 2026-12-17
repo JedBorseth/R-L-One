@@ -65,6 +65,11 @@ export const InvoiceLine = Schema.Struct({
   customerPo: Schema.String,
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
+  /**
+   * What the customer calls the item (BOX32): its part's spec customer ref, printed as
+   * "Your ref". "" when not set or not a made item.
+   */
+  customerRef: Schema.String,
   description: Schema.String,
   quantity: Schema.Number,
   price: Schema.NullOr(Schema.Number),
