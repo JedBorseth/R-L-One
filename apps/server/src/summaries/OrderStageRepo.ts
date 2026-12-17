@@ -4,21 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { WHOLE_ITEM_PO } from "../production/outworkSql.ts";
-import { JOB_BOARD_PART } from "../production/rows.ts";
-import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
-
-/**
- * Job `w` can't start for want of board: none is here or issued to it, or it is cut from a
- * stock sheet there are none free of. (Any board still to come is missing, late or not, so
- * `boardState`'s "today" doesn't matter.)
- */
-const BOARD_MISSING = `(CASE ${boardState("current_date")}
-  WHEN 'to_order' THEN true WHEN 'ordered' THEN true WHEN 'late' THEN true
-  WHEN 'from_stock' THEN NOT EXISTS (
-    SELECT 1 FROM pallets fb
-    WHERE fb.part_id = ${JOB_BOARD_PART} AND fb.quantity > 0 AND fb.works_order_no IS NULL)
-  ELSE false END)`;
+import { LINE_STAGE_JOINS, UNSHIPPED_LINE_STAGE } from "./lineStageSql.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(OrdersByStage);
 
@@ -50,39 +36,10 @@ export class OrderStageRepo extends Context.Service<
             FROM sales_orders so WHERE so.status = 'open' AND ${ofCustomer}
           ),
           line_stages AS (
-            SELECT l.order_no,
-                   CASE
-                     WHEN stock.qty >= l.quantity THEN 'ready_to_ship'
-                     WHEN job.wo_no IS NULL AND l.order_type IN ('sales_and_works', 'works_only')
-                       THEN 'waiting_production'
-                     WHEN job.wo_no IS NULL THEN 'waiting_materials'
-                     -- Finished a little short, or the last of it isn't on a pallet yet.
-                     WHEN job.status = 'complete' AND stock.qty > 0 THEN 'ready_to_ship'
-                     WHEN work.started THEN 'in_production'
-                     WHEN work.missing THEN 'waiting_materials'
-                     ELSE 'waiting_production'
-                   END AS stage
+            SELECT l.order_no, ${sql.literal(UNSHIPPED_LINE_STAGE)} AS stage
             FROM open_orders oo
             JOIN sales_order_lines l ON l.order_no = oo.order_no AND l.status = 'open'
-            LEFT JOIN works_orders job
-              ON job.sales_order_line_id = l.id AND job.status <> 'cancelled'
-            CROSS JOIN LATERAL (
-              SELECT coalesce(sum(pa.quantity), 0) AS qty FROM pallets pa
-              WHERE pa.part_id = l.part_id AND pa.quantity > 0
-                AND (pa.works_order_no IS NULL OR pa.works_order_no = job.wo_no)
-            ) stock
-            -- The line's job, and for a kit the jobs making its components.
-            LEFT JOIN LATERAL (
-              SELECT bool_or(w.status <> 'open') AS started,
-                     bool_or(w.status = 'open'
-                             AND (${sql.literal(BOARD_MISSING)}
-                                  OR ${sql.literal(WHOLE_ITEM_PO)} IS NOT NULL)) AS missing
-              FROM works_orders w
-              JOIN parts p ON p.id = w.part_id
-              LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-              ${sql.literal(BOARD_FIGURES)}
-              WHERE (w.wo_no = job.wo_no OR w.kit_wo_no = job.wo_no) AND w.status <> 'cancelled'
-            ) work ON job.wo_no IS NOT NULL
+            ${sql.literal(LINE_STAGE_JOINS)}
             WHERE NOT oo.shipped
           ),
           placed AS (

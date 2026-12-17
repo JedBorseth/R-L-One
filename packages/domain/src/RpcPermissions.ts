@@ -81,6 +81,8 @@ export const RPC_PERMISSIONS = {
   getRecordWatch: "signedIn",
   setRecordWatch: "signedIn",
   listWatchedRecords: "signedIn",
+  // Leaves out the kinds the user can't open.
+  listStars: "signedIn",
 
   // The ⌘K menu: the handler leaves out kinds of record the user can't open
   // (SEARCH_KIND_PERMISSIONS).
@@ -231,6 +233,8 @@ export const RPC_PERMISSIONS = {
   morningNumbers: "production.view",
   // Counts of orders by stage, no prices.
   ordersByStage: "orders.view",
+  // The orders someone follows, line by line: no prices.
+  listFollowedLines: "orders.view",
   listOrderLines: "orders.view",
   pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",

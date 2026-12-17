@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { IsoDate, RowId, ValidationFailed } from "./Common.ts";
+import { FollowFilters, IsoDate, RowId, ValidationFailed } from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
 import { PostCodeColour } from "./Freight.ts";
 import { JobBoardState } from "./JobBoard.ts";
@@ -93,6 +93,7 @@ export const DeliverySchedulePayload = Schema.Struct({
   stock: Schema.optionalKey(ScheduleStock),
   /** Default `due`. */
   sortBy: Schema.optionalKey(ScheduleSort),
+  ...FollowFilters,
 });
 export type DeliverySchedulePayload = typeof DeliverySchedulePayload.Type;
 
@@ -116,7 +117,7 @@ export class DeliveryScheduleRpcs extends RpcGroup.make(
    * is shut shows on the working day before it.
    */
   Rpc.make("deliveryScheduleByDay", {
-    payload: { from: IsoDate },
+    payload: { from: IsoDate, ...FollowFilters },
     success: Schema.Array(ScheduleDay),
   }),
 ).middleware(Authentication) {}

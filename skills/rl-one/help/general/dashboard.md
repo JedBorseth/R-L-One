@@ -37,7 +37,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
    ([Waiting on you](waiting-on-you.md)).
 2. Panels and figures for your role: late work, orders taken, sales, production load, orders
    by stage, suppliers' on-time deliveries, stock below minimum, accounts on stop, the morning
-   numbers; on Sales also the quote follow-ups due,
+   numbers; on Sales also the orders you follow, the quote follow-ups due,
    the quotes ready to send and the lead times ([Dashboard panels](dashboard-panels.md)).
 3. Buttons at the top right for the screens your role opens most: **CRM** and **Order book**
    for Sales; **Items** and **Quotes** for Quoting; **Jobs** and **Planning board** for
@@ -60,7 +60,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 - Only panels you're allowed to see are offered: money panels need the right to see selling
   prices; Ready to send and Quote follow-ups are for people who send quotes.
 - **Reset to the … default** puts back your role's panels (greyed while you haven't changed it).
-- Panels sit two to a row on a wide screen; a wide panel (Waiting on you, Quote figures,
+- Panels sit two to a row on a wide screen; a wide panel (Waiting on you, Orders I'm following, Quote figures,
   Recent orders, Morning numbers) takes the whole row.
 - An admin previewing a role sees that role's default and has no Customize.
 
@@ -80,5 +80,6 @@ to customize.
 
 ## Related
 
+- [Follow orders to delivery](../sales/follow-orders.md)
 - [Waiting on you](waiting-on-you.md)
 - [Dashboard panels](dashboard-panels.md)

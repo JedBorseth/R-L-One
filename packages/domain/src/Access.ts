@@ -90,7 +90,7 @@ export const withinAccessHours = (hours: AccessHours | null, now: Date): boolean
 /**
  * A user's preferences and limits (OrderlineBOX `UTLm001`), set by an admin on Setup › Users
  * and roles: the stock location screens start from, whether a document opens the print dialog
- * as soon as it is ready, and the hours they may sign in.
+ * as soon as it is ready, the rep they are, and the hours they may sign in.
  */
 /** How many rows a user's lists can load at a time. */
 export const LIST_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -142,6 +142,11 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   dashboards: Schema.Array(DashboardLayout),
   /** Show the office screens tighter, with more rows on screen. Their own choice; off by default. */
   compactView: Schema.Boolean,
+  /**
+   * The rep they are (a `rep` code), set by an admin; null for anyone who isn't one. Their
+   * customers are "My customers" in lists and on the dashboard.
+   */
+  repCode: Schema.NullOr(Code),
 }) {}
 
 export const SetStaffPreferencesInput = Schema.Struct({
@@ -151,6 +156,8 @@ export const SetStaffPreferencesInput = Schema.Struct({
   /** Omit to keep the user's current page size. */
   listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),
   accessHours: Schema.NullOr(AccessHours),
+  /** Omit to keep the rep the user is linked to. */
+  repCode: Schema.optionalKey(Schema.NullOr(Code)),
 });
 export type SetStaffPreferencesInput = typeof SetStaffPreferencesInput.Type;
 

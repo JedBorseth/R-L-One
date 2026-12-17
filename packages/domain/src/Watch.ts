@@ -3,7 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import { CommentKind, CommentRecord } from "./Comment.ts";
-import { NotFound } from "./Common.ts";
+import { NotFound, RowId } from "./Common.ts";
 
 /**
  * Watching records (docs/notifications.md): anyone who can open a record may watch it, and is
@@ -22,6 +22,20 @@ export class RecordWatch extends Schema.Class<RecordWatch>("RecordWatch")({
   watching: Schema.Boolean,
   /** Everyone else who does, by name. */
   others: Schema.Array(RecordWatcher),
+  /**
+   * A job: the sales order it is made for, when the signed-in user watches that, so they hear
+   * when the job starts and is completed. Null otherwise, and for every other kind.
+   */
+  throughOrderNo: Schema.NullOr(RowId),
+}) {}
+
+/**
+ * What the signed-in user watches that a list can star: one call serves every list, however
+ * long. A row stands for its sales order; a job made for stock, for itself.
+ */
+export class Stars extends Schema.Class<Stars>("Stars")({
+  orderNos: Schema.Array(RowId),
+  jobNos: Schema.Array(RowId),
 }) {}
 
 export class WatchedRecord extends Schema.Class<WatchedRecord>("WatchedRecord")({
@@ -58,6 +72,10 @@ export class WatchRpcs extends RpcGroup.make(
     payload: { ...CommentRecord.fields, watching: Schema.Boolean },
     success: RecordWatch,
     error: Schema.Union([Forbidden, NotFound]),
+  }),
+  /** The sales orders and jobs the signed-in user watches: the stars on lists. */
+  Rpc.make("listStars", {
+    success: Stars,
   }),
   /** Everything the signed-in user watches and may still open. */
   Rpc.make("listWatchedRecords", {

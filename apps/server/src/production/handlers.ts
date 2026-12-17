@@ -1,6 +1,7 @@
 import { CurrentUser, ProductionRpcs, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
@@ -43,8 +44,8 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const issue = visible(redactIssue);
     const receipt = visible(redactReceipt);
     return {
-      listWorksOrders: (input) => jobs.list(input),
-      pageWorksOrders: (input) => offsetPage(jobs.list, input),
+      listWorksOrders: (input) => forViewer(input, jobs.list),
+      pageWorksOrders: (input) => forViewer(input, (mine) => offsetPage(jobs.list, mine)),
       worksOrderCounts: ({ asOf }) => jobs.counts(asOf),
       getWorksOrder: ({ woNo }) => job(jobs.get(woNo)),
       createStockWorksOrder: (input) => job(jobs.createStock(input)),

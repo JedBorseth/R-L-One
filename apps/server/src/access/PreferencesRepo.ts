@@ -22,6 +22,7 @@ const PreferenceRow = Schema.Struct({
   accessUntil: Schema.NullOr(Schema.String),
   dashboards: Schema.Unknown,
   compactView: Schema.Boolean,
+  repCode: Schema.NullOr(Schema.String),
 });
 /** Stored layouts, skipping any that no longer decode (a dashboard since renamed). */
 const layoutsOf = (value: unknown): ReadonlyArray<DashboardLayout> =>
@@ -35,6 +36,7 @@ const DEFAULTS = new StaffPreferences({
   accessHours: null,
   dashboards: [],
   compactView: false,
+  repCode: null,
 });
 
 /**
@@ -77,7 +79,7 @@ export class PreferencesRepo extends Context.Service<
                  list_page_size AS "listPageSize",
                  to_char(access_from, 'HH24:MI') AS "accessFrom",
                  to_char(access_until, 'HH24:MI') AS "accessUntil",
-                 dashboards, compact_view AS "compactView"
+                 dashboards, compact_view AS "compactView", rep_code AS "repCode"
           FROM staff_preferences WHERE user_id = ${userId}
         `.pipe(
           Effect.flatMap(decodeRows),
@@ -94,6 +96,7 @@ export class PreferencesRepo extends Context.Service<
                       : { from: row.accessFrom, until: row.accessUntil },
                   dashboards: layoutsOf(row.dashboards),
                   compactView: row.compactView,
+                  repCode: row.repCode,
                 }),
           ),
           Effect.orDie,
@@ -131,6 +134,9 @@ export class PreferencesRepo extends Context.Service<
           yield* ensureUser(input.userId);
           yield* checkCode("defaultLocationCode", "location", input.defaultLocationCode);
           const before = yield* read(input.userId);
+          const repCode = input.repCode === undefined ? before.repCode : input.repCode;
+          // A code since retired stays with whoever has it until an admin picks another.
+          if (repCode !== before.repCode) yield* checkCode("repCode", "rep", repCode);
           const hours = input.accessHours;
           const sameHours =
             (hours === null && before.accessHours === null) ||
@@ -146,16 +152,18 @@ export class PreferencesRepo extends Context.Service<
           yield* sql`
             INSERT INTO staff_preferences (user_id, default_location_code, print_immediately,
                                            list_page_size, access_from, access_until,
-                                           updated_by)
+                                           rep_code, updated_by)
             VALUES (${input.userId}, ${input.defaultLocationCode}, ${input.printImmediately},
                     ${input.listPageSize === undefined ? before.listPageSize : input.listPageSize}::int,
-                    ${hours?.from ?? null}::time, ${hours?.until ?? null}::time, ${actorId})
+                    ${hours?.from ?? null}::time, ${hours?.until ?? null}::time,
+                    ${repCode}, ${actorId})
             ON CONFLICT (user_id) DO UPDATE
               SET default_location_code = EXCLUDED.default_location_code,
                   print_immediately = EXCLUDED.print_immediately,
                   list_page_size = EXCLUDED.list_page_size,
                   access_from = EXCLUDED.access_from,
                   access_until = EXCLUDED.access_until,
+                  rep_code = EXCLUDED.rep_code,
                   updated_by = EXCLUDED.updated_by,
                   updated_at = now()
           `.pipe(Effect.orDie);

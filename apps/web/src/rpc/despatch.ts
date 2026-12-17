@@ -1,7 +1,13 @@
-import type { CustomerCode, DespatchSummary, IsoDate, SalesOrderLine } from "@rl-one/domain";
+import type {
+  CustomerCode,
+  DespatchableLine,
+  DespatchSummary,
+  IsoDate,
+  SalesOrderLine,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { wholeListAtom } from "@/lib/paged-list";
+import { type PagedPayload, wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -18,15 +24,21 @@ const despatchableKey = (line: {
   readonly callOffId: number | null;
 }) => `${line.salesOrderLineId}:${line.callOffId ?? ""}`;
 
-/** Every open order line with stock that can ship against it, page by page. */
-export const despatchableLinesAtom = wholeListAtom(
-  "pageDespatchableLines",
-  {},
-  {
-    ...keys,
-    rowKey: despatchableKey,
-  },
-);
+/**
+ * Every open order line with stock that can ship against it, page by page: everyone's, or
+ * those `follow` narrows it to (`followPayload`).
+ */
+export const despatchableLinesAtom = (
+  follow: Pick<
+    PagedPayload<"pageDespatchableLines">,
+    "repCode" | "myCustomers" | "starredOnly"
+  > = {},
+) => wholeListAtom("pageDespatchableLines", follow, { ...keys, rowKey: despatchableKey });
+
+/** Stands in for `despatchableLinesAtom` where it isn't shown: no request. */
+export const noDespatchableLinesAtom: Atom.Atom<
+  AsyncResult.AsyncResult<ReadonlyArray<DespatchableLine>, never>
+> = Atom.make(AsyncResult.success([]));
 
 /** Every open order line, page by page, for the value of what is ready to ship. */
 export const outstandingOrderLinesAtom = wholeListAtom(

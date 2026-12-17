@@ -29,7 +29,8 @@ Three tabs:
   Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
   (the address and its city), Due,
   Outstanding, In stock and Value ready. Sorted by due date. Search and filter by customer or
-  delivery address.
+  delivery address, and by **Rep** or **Starred only**; the star on a row follows its order
+  ([Follow orders to delivery](../sales/follow-orders.md)). The figures above stay for everyone.
 - **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Customer,
   Deliver to, Lines, Quantity, Trip). Open one to print or confirm it.
 - **History**: BOLs made, newest first (BOL, Date, Customer, Lines, Quantity, Value, Invoice,

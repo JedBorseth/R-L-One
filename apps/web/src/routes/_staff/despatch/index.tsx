@@ -60,6 +60,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  FollowFilterControls,
+  followPayload,
+  isFollowing,
+} from "@/components/watching/follow-filters";
+import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import {
@@ -72,12 +78,13 @@ import {
   todayIso,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
-import { number, searchParams, string } from "@/lib/search-params";
+import { followSearch, number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
   confirmedDespatchesFromAtom,
   despatchableLinesAtom,
   despatchHistoryPaging,
+  noDespatchableLinesAtom,
   noOrderLinesAtom,
   openDraftsAtom,
   outstandingOrderLinesAtom,
@@ -88,6 +95,7 @@ const despatchSearch = searchParams({
   /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
   trip: number,
   customer: string,
+  ...followSearch,
 });
 
 export const Route = createFileRoute("/_staff/despatch/")({
@@ -199,6 +207,16 @@ const readyColumns = readyHelper.columns([
     cell: (info) => <SelectCell row={info.row.original} />,
     enableHiding: false,
     meta: { cellClassName: "w-10 pr-0" },
+  }),
+  readyHelper.display({
+    id: "star",
+    header: () => starHeader,
+    cell: (info) => {
+      const { orderNo } = info.row.original.line;
+      return <StarButton row={{ orderNo }} name={`order ${orderNo}`} />;
+    },
+    enableHiding: false,
+    meta: { cellClassName: "w-9 pr-0" },
   }),
   readyHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
@@ -509,8 +527,13 @@ function DespatchScreen() {
       ? { tripNo: search.trip, customerCode: search.customer.toUpperCase() }
       : null;
   const linesResult = useAtomValue(
-    trip ? tripDespatchableLinesAtom(trip.tripNo, trip.customerCode) : despatchableLinesAtom,
+    trip
+      ? tripDespatchableLinesAtom(trip.tripNo, trip.customerCode)
+      : despatchableLinesAtom(followPayload(search)),
   );
+  // The figures are everyone's, whoever the list is narrowed to.
+  const everyoneResult = useAtomValue(trip ? noDespatchableLinesAtom : despatchableLinesAtom());
+  const starred = useStarred();
   const draftsResult = useAtomValue(openDraftsAtom);
   const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
   const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
@@ -535,6 +558,15 @@ function DespatchScreen() {
   const readyRows = useMemo(
     () => (lines ? buildReadyRows(lines, orderLines, today, isLot) : undefined),
     [lines, orderLines, today, isLot],
+  );
+  const everyone = AsyncResult.isSuccess(everyoneResult) ? everyoneResult.value : undefined;
+  const figureRows = useMemo(
+    () =>
+      trip === null && isFollowing(search)
+        ? everyone && buildReadyRows(everyone, orderLines, today, isLot)
+        : readyRows,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trip === null, search.rep, search.starred, everyone, readyRows, orderLines, today, isLot],
   );
 
   const readyTable = useDataTable({
@@ -615,7 +647,7 @@ function DespatchScreen() {
     <Page className={cn(showBar && "pb-24 lg:pb-24")}>
       <Header />
       <PageFigures page="/despatch">
-        <DespatchStats readyRows={readyRows} weekStart={startOfWeek(today)} prices={prices} />
+        <DespatchStats readyRows={figureRows} weekStart={startOfWeek(today)} prices={prices} />
       </PageFigures>
       {trip && (
         <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
@@ -636,24 +668,40 @@ function DespatchScreen() {
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <Panel contentClassName="space-y-4">
           <ListHead className="space-y-3">
-            <TabsList>
-              <TabsTrigger value="ready">
-                Ready to despatch
-                {readyRows && <TabCount>{readyRows.length}</TabCount>}
-              </TabsTrigger>
-              <TabsTrigger value="drafts">
-                Draft notes
-                {drafts && <TabCount>{drafts.length}</TabCount>}
-              </TabsTrigger>
-              <TabsTrigger value="history">
-                History
-                {historyList.rows && (
-                  <TabCount>
-                    {historyList.hasMore ? `${historyList.rows.length}+` : historyList.rows.length}
-                  </TabCount>
-                )}
-              </TabsTrigger>
-            </TabsList>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <TabsList>
+                <TabsTrigger value="ready">
+                  Ready to despatch
+                  {readyRows && <TabCount>{readyRows.length}</TabCount>}
+                </TabsTrigger>
+                <TabsTrigger value="drafts">
+                  Draft notes
+                  {drafts && <TabCount>{drafts.length}</TabCount>}
+                </TabsTrigger>
+                <TabsTrigger value="history">
+                  History
+                  {historyList.rows && (
+                    <TabCount>
+                      {historyList.hasMore
+                        ? `${historyList.rows.length}+`
+                        : historyList.rows.length}
+                    </TabCount>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+              {tab === "ready" && trip === null && (
+                <FollowFilterControls
+                  search={search}
+                  onChange={(patch) =>
+                    void navigate({
+                      to: "/despatch",
+                      search: (prev) => ({ ...prev, ...patch }),
+                      replace: true,
+                    })
+                  }
+                />
+              )}
+            </div>
             {tab === "ready" && readyRows && (
               <DataTableToolbar table={readyTable} searchPlaceholder="Search lines…" />
             )}
@@ -673,6 +721,7 @@ function DespatchScreen() {
                 <SelectionContext.Provider value={selection}>
                   <DataTable
                     table={readyTable}
+                    rowProps={(r) => starredRowProps(starred({ orderNo: r.line.orderNo }))}
                     onRowClick={(row) => {
                       if (!canDespatch || row.original.shipQty <= 0) return;
                       if (blockedReason(anchor, row.original) !== null) return;
@@ -681,7 +730,11 @@ function DespatchScreen() {
                     emptyState={
                       <EmptyMessage
                         icon={PackageCheckIcon}
-                        title="Nothing ready to ship"
+                        title={
+                          trip === null && isFollowing(search)
+                            ? "None of these is ready to ship"
+                            : "Nothing ready to ship"
+                        }
                         description="Open order lines show here once finished stock is on a pallet."
                       />
                     }

@@ -38,6 +38,7 @@ Screens:
 
 Tasks:
 
+- [Follow orders to delivery](follow-orders.md): star an order, and narrow lists to one rep.
 - [Add a customer or prospect](add-a-customer.md)
 - [Edit a customer's details](edit-a-customer.md)
 - [Convert a prospect to a customer](convert-a-prospect.md)

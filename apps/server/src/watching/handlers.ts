@@ -13,6 +13,7 @@ export const WatchHandlers = WatchRpcs.toLayer(
         mayOpen(kind).pipe(Effect.flatMap((user) => repo.get(user, kind, key))),
       setRecordWatch: (input) =>
         mayOpen(input.kind).pipe(Effect.flatMap((user) => repo.set(user, input))),
+      listStars: () => CurrentUser.use((user) => repo.stars(user)),
       listWatchedRecords: () => CurrentUser.use((user) => repo.list(user)),
     };
   }),

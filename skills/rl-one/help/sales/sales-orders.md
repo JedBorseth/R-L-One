@@ -31,8 +31,12 @@ Three tabs:
 Beside them, a date range for when orders were placed: Today, This week, This month, Last 30
 days, Last 90 days, Last 12 months, Any time.
 
+Next to it, **Rep** shows one rep's customers (or **My customers**) and **Starred only** the orders
+you starred ([Follow orders to delivery](follow-orders.md)).
+
 | Column | What it is |
 | --- | --- |
+| Star | Click to follow the order, again to stop. Starred rows are highlighted. |
 | Customer PO | The customer's PO number, with our order number beside it. |
 | Order | Our order number. |
 | Customer | The account. |
@@ -68,5 +72,6 @@ Replaces the order list of Sales Order (`PCKt014`). RL One leads with the custom
 
 ## Related
 
+- [Follow orders to delivery](follow-orders.md)
 - [Order lines](order-lines.md)
 - [Enter a sales order](enter-a-sales-order.md)

@@ -52,6 +52,13 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  FollowFilterControls,
+  type FollowSearch,
+  followPayload,
+  isFollowing,
+} from "@/components/watching/follow-filters";
+import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import {
   addDays,
@@ -68,6 +75,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { followSearch, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
@@ -122,14 +130,17 @@ const rangeDates = (
   }
 };
 
-interface OrdersSearch extends TableSearch {
+interface OrdersSearch extends TableSearch, FollowSearch {
   readonly view?: View;
   readonly range?: Range;
 }
 
+const followFilters = searchParams(followSearch);
+
 export const Route = createFileRoute("/_staff/orders/")({
   validateSearch: (search: Record<string, unknown>): OrdersSearch => ({
     ...tableSearch(search),
+    ...followFilters(search),
     ...(views.includes(search.view as View) && search.view !== "open"
       ? { view: search.view as View }
       : {}),
@@ -334,6 +345,15 @@ function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState 
 const columnHelper = createDataTableColumns<SalesOrderSummary>();
 
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "star",
+    header: () => starHeader,
+    cell: ({ row }) => (
+      <StarButton row={{ orderNo: row.original.orderNo }} name={`order ${row.original.orderNo}`} />
+    ),
+    enableHiding: false,
+    meta: { cellClassName: "w-9 pr-0" },
+  }),
   columnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
@@ -450,6 +470,7 @@ function OrderBook() {
       ...(view === "open" ? { status: "open" as const } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
+      ...followPayload({ rep: search.rep, starred: search.starred }),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SalesOrderStatus> } : {}),
       ...(acknowledgement
@@ -459,7 +480,7 @@ function OrderBook() {
         ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [view, range, query]);
+  }, [view, range, query, search.rep, search.starred]);
 
   const prices = useAccess().can("prices.view");
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
@@ -472,7 +493,9 @@ function OrderBook() {
     getRowId: (r) => String(r.orderNo),
     initialState: { columnVisibility: { orderValue: prices, outstandingValue: prices } },
   });
-  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  const starred = useStarred();
+  const filtered =
+    query.search !== undefined || Object.keys(query.filters).length > 0 || isFollowing(search);
 
   const setView = (next: string) =>
     navigate({
@@ -503,18 +526,26 @@ function OrderBook() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Select value={range} onValueChange={setRange}>
-            <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {ranges.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {rangeLabel[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <FollowFilterControls
+              search={search}
+              onChange={(patch) =>
+                navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+              }
+            />
+            <Select value={range} onValueChange={setRange}>
+              <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {ranges.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {rangeLabel[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
           <ExportCsvButton
@@ -539,6 +570,7 @@ function OrderBook() {
             <DataTable
               table={table}
               linkColumn="orderNo"
+              rowProps={(row) => starredRowProps(starred({ orderNo: row.orderNo }))}
               getRowLink={(row) => ({
                 to: "/orders/$orderNo",
                 params: { orderNo: String(row.orderNo) },

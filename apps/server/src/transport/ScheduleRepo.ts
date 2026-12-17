@@ -18,6 +18,7 @@ import type * as Statement from "effect/sql/Statement";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { estimatedPallets } from "./planningSql.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
@@ -110,9 +111,11 @@ export class ScheduleRepo extends Context.Service<
   ScheduleRepo,
   {
     readonly schedule: (
-      input: DeliverySchedulePayload,
+      input: DeliverySchedulePayload & Followed,
     ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
-    readonly byDay: (from: IsoDate) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
+    readonly byDay: (
+      input: { readonly from: IsoDate } & Followed,
+    ) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
     /**
      * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
      * are on no trip, soonest first; each row's `total` counts them all.
@@ -144,8 +147,11 @@ export class ScheduleRepo extends Context.Service<
           LIMIT ${SCHEDULE_LIMIT}
         `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
 
+      const followed = (input: Followed) =>
+        followFilters(sql, input, { customer: 'l."customerCode"', order: 'l."orderNo"' });
+
       const schedule = Effect.fn("ScheduleRepo.schedule")(function* (
-        input: DeliverySchedulePayload,
+        input: DeliverySchedulePayload & Followed,
       ) {
         if (input.to < input.from)
           return yield* new ValidationFailed({ message: "The last due date is before the first" });
@@ -154,6 +160,7 @@ export class ScheduleRepo extends Context.Service<
             message: `A schedule covers at most ${SCHEDULE_MAX_DAYS} days`,
           });
         const filters = [
+          ...followed(input),
           ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
           ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
           ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
@@ -175,7 +182,10 @@ export class ScheduleRepo extends Context.Service<
        * The plant's working days from `from`: a day works when the plant calendar gives it
        * hours, else when the company's week does.
        */
-      const byDay = Effect.fn("ScheduleRepo.byDay")(function* (from: IsoDate) {
+      const byDay = Effect.fn("ScheduleRepo.byDay")(function* (
+        input: { readonly from: IsoDate } & Followed,
+      ) {
+        const { from } = input;
         const calendar = yield* sql`
           SELECT g.day::date::text AS day,
                  coalesce(cd.hours, ww.hours, 0) > 0 AS working
@@ -197,7 +207,7 @@ export class ScheduleRepo extends Context.Service<
         const found = yield* rows(
           from,
           last,
-          [sql`true`],
+          followed(input),
           sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
         );
         return days.map((date, i) => ({

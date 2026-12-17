@@ -20,6 +20,9 @@ interface StageDefinition {
   readonly list?: { readonly link: LinkProps; readonly allowed: (access: Access) => boolean };
 }
 
+/** What each stage is called, here and on "Orders I'm following". */
+export const stageLabel = (stage: OrderStage): string => STAGES[stage].label;
+
 const STAGES: Record<OrderStage, StageDefinition> = {
   waiting_materials: {
     label: "Waiting for materials",

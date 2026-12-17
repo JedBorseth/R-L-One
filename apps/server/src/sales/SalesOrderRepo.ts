@@ -44,6 +44,7 @@ import { settleJobBoard } from "../production/jobBoard.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
@@ -337,9 +338,11 @@ export class SalesOrderRepo extends Context.Service<
   SalesOrderRepo,
   {
     readonly list: (input: ListSalesOrdersInput) => Effect.Effect<ReadonlyArray<SalesOrderSummary>>;
-    readonly page: (input: PageSalesOrdersInput) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
+    readonly page: (
+      input: PageSalesOrdersInput & Followed,
+    ) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
     readonly listLines: (
-      input: ListOrderLinesInput,
+      input: ListOrderLinesInput & Followed,
     ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
     readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
     readonly createFromSpec: (
@@ -523,8 +526,13 @@ export class SalesOrderRepo extends Context.Service<
         );
       });
 
-      const page = Effect.fn("SalesOrderRepo.page")(function* (input: PageSalesOrdersInput) {
+      const page = Effect.fn("SalesOrderRepo.page")(function* (
+        input: PageSalesOrdersInput & Followed,
+      ) {
         const where = orderFilters(input);
+        where.push(
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
+        );
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
@@ -548,9 +556,11 @@ export class SalesOrderRepo extends Context.Service<
       });
 
       const listLines = Effect.fn("SalesOrderRepo.listLines")(function* (
-        input: ListOrderLinesInput,
+        input: ListOrderLinesInput & Followed,
       ) {
-        const where = [];
+        const where = [
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "l.order_no" }),
+        ];
         if (input.customerCode !== undefined) {
           where.push(sql`so.customer_code = ${input.customerCode}`);
         }

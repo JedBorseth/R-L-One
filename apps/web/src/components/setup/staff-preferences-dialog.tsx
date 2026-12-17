@@ -43,9 +43,15 @@ const locationsAtom = RlOneClient.query(
   { reactivityKeys: [keys.referenceCodes] },
 );
 
+const repsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "rep", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
 /**
  * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
- * location screens start from, and whether a document opens the print dialog as soon as it is
+ * location screens start from, the rep they are, and whether a document opens the print dialog as soon as it is
  * ready.
  */
 export function StaffPreferencesDialog({
@@ -84,9 +90,11 @@ function CodeChoice({
   atom,
   value,
   onChange,
+  hint,
 }: {
   readonly id: string;
   readonly label: string;
+  readonly hint?: string;
   readonly atom: typeof locationsAtom;
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -106,13 +114,16 @@ function CodeChoice({
         <SelectContent>
           <SelectItem value={NONE}>None</SelectItem>
           {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
-          {codes.map((c) => (
-            <SelectItem key={c.code} value={c.code}>
-              {c.description ? `${c.code} · ${c.description}` : c.code}
-            </SelectItem>
-          ))}
+          {codes
+            .filter((c) => c.active || c.code === value)
+            .map((c) => (
+              <SelectItem key={c.code} value={c.code}>
+                {c.description ? `${c.code} · ${c.description}` : c.code}
+              </SelectItem>
+            ))}
         </SelectContent>
       </Select>
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
     </div>
   );
 }
@@ -130,6 +141,7 @@ function PreferencesForm({
 }) {
   const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
+  const [rep, setRep] = useState(preferences.repCode ?? "");
   const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
   const [pageSize, setPageSize] = useState<ListPageSize | null>(preferences.listPageSize);
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
@@ -153,6 +165,7 @@ function PreferencesForm({
         printImmediately,
         listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
+        repCode: rep === "" ? null : rep,
       },
       reactivityKeys: [staffKey],
     });
@@ -170,16 +183,24 @@ function PreferencesForm({
       <DialogHeader>
         <DialogTitle>Preferences for {who}</DialogTitle>
         <DialogDescription>
-          Where their screens start from, and when they may use RL One.
+          Where their screens start from, whose customers are theirs, and when they may use RL One.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <CodeChoice
           id="pref-location"
           label="Default stock location"
           atom={locationsAtom}
           value={location}
           onChange={setLocation}
+        />
+        <CodeChoice
+          id="pref-rep"
+          label="Sales rep"
+          hint="Who they are as a rep. Their customers are then “My customers” in lists and on their dashboard."
+          atom={repsAtom}
+          value={rep}
+          onChange={setRep}
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>

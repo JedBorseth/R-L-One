@@ -1,6 +1,6 @@
 ---
 title: Dashboard panels and morning numbers
-summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
+summary: What each panel and figure on the dashboards shows (late, orders I'm following, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -16,6 +16,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Panel | Shows | On |
 | --- | --- | --- |
 | Morning numbers | The plant's daily figures (below) | Overview, Production, Shop floor |
+| Orders I'm following | The orders you starred, each line from the customer's PO to delivery; or your customers' if you are linked to a rep ([Follow orders](../sales/follow-orders.md)) | Sales |
 | Orders by stage | How many open sales orders are waiting for materials, waiting for production, in production, ready to ship or part shipped (below) | Overview, Production |
 | Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |

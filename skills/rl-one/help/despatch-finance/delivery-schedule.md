@@ -24,9 +24,11 @@ Where (the job's last machine with goods booked, "Not started", "Done", "Stock" 
 Flags (Late, Board to order, Board on order, Board late) and Trip.
 
 Filters: **Due from** / **Due to**, **Trips** (Planned or Unplanned), **Stock** (Sufficient or
-Insufficient) and **Sort by** (Due date, Customer, Zone, Trip).
+Insufficient), **Sort by** (Due date, Customer, Zone, Trip), **Rep** (one rep's customers) and
+**Starred only**. The star beside an order number follows it
+([Follow orders to delivery](../sales/follow-orders.md)).
 
-**Download CSV** and **Print** (landscape, with the filters printed under the title).
+**Download CSV** and **Print** (landscape, with the filters printed under the title) give the rows shown.
 
 ## Good to know
 

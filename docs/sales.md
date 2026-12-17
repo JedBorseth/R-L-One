@@ -163,3 +163,43 @@ editor.
   changed meanwhile, so a charge a despatch has just invoiced is never put back to bill again.
 - **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
   `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.
+
+## Following orders
+
+A rep stars the orders they care about and follows each from the customer's PO to delivery, and
+narrows the order, production and despatch lists to one rep's customers.
+
+**A star is watching.** There is one record of who follows what, `record_watches`
+([notifications.md](notifications.md#watching)). On an order, order line, job or delivery the star
+watches the sales order the row belongs to (a kit's component job, the kit's order), so one star
+follows the order everywhere; a job made for stock has no order and stars itself. A job someone
+watches from its own page shows a star too, and taking the star off a row stops whatever it is
+followed through. Lists read every star in one call, `listStars`, whatever they show
+(`apps/web/src/components/watching/stars.tsx`).
+
+**A rep is a person** once an admin links them to a rep code in their preferences (Setup › Users and
+roles, `staff_preferences.rep_code`); nobody is by default. An order has no rep of its own: it is its
+customer's (`customers.rep_code`), as it stands now, so moving a customer to another rep moves its
+open orders too.
+
+**The filters** are the same on every list (`FollowFilters` in the domain, `followFilters` in
+`apps/server/src/shared/`): `repCode`, `myCustomers` (the signed-in user's rep) and `starredOnly`.
+The server applies them, so paging and CSV exports follow. In the address they are `?rep=` (a code,
+or `mine`, which means whoever opens the link) and `?starred=true`. Whoever may see a list may narrow
+it; no list shows anything more for it. The figures above a list stay for everyone, as they do for
+its other filters. The planning board has neither filter: its loads only mean something whole.
+
+**"Orders I'm following"** (`listFollowedLines`, `FollowedLineRepo`) is a dashboard panel with a row
+per order line followed through its order, its job or its item, or every line of the user's own
+customers. Its six steps are PO received, materials, production, ready to ship, shipped, delivered.
+
+- A line nothing has shipped of is at the stage "Orders by stage" would put it at: both read
+  `UNSHIPPED_LINE_STAGE` (`apps/server/src/summaries/lineStageSql.ts`), and a test checks an order
+  counts at its furthest-behind followed line. An order that has shipped something counts as part
+  shipped there, while each of its lines here says where it is.
+- **PO received** is the customer's PO number being on the order, so it can come after later steps.
+- **Delivered** is when every BOL of the line was delivered: the driver recorded it (short and
+  damaged count, refused does not), or its signed proof of delivery is in. One known only by its
+  proof counts as delivered the day it left, because proofs are often filed later.
+- A delivered line stays 7 days (`FOLLOWED_LINE_DAYS`). With no delivery recorded, it goes 7 days
+  after it shipped, or carrier and pick-up orders would stay for good.

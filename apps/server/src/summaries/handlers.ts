@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { redactInvoiceSummary } from "../invoicing/redact.ts";
 import { ProductionCalendar } from "../production/Calendar.ts";
 import { ProductionReportRepo } from "../production/ProductionReportRepo.ts";
+import { FollowedLineRepo } from "./FollowedLineRepo.ts";
 import { MorningNumbersRepo } from "./MorningNumbersRepo.ts";
 import { OrderStageRepo } from "./OrderStageRepo.ts";
 import {
@@ -21,6 +22,7 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
     const morning = yield* MorningNumbersRepo;
     const suppliers = yield* SupplierOnTimeRepo;
     const stages = yield* OrderStageRepo;
+    const followed = yield* FollowedLineRepo;
     return {
       morningNumbers: (input) =>
         Effect.gen(function* () {
@@ -28,6 +30,7 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
         }),
       supplierOnTime: (input) => suppliers.get(input),
       ordersByStage: (input) => stages.get(input),
+      listFollowedLines: (input) => CurrentUser.use((user) => followed.list(user, input)),
       dashboardSummary: (input) =>
         Effect.gen(function* () {
           return redactDashboard(yield* CurrentUser, yield* repo.dashboard(input));
@@ -53,6 +56,7 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
   Layer.provide(MorningNumbersRepo.layer),
   Layer.provide(SupplierOnTimeRepo.layer),
   Layer.provide(OrderStageRepo.layer),
+  Layer.provide(FollowedLineRepo.layer),
   Layer.provide(ProductionReportRepo.layer),
   Layer.provide(ProductionCalendar.layer),
 );

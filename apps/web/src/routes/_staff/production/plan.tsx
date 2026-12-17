@@ -14,8 +14,9 @@ import {
   ReportParameters,
   ReportTable,
 } from "@/components/report/report";
+import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
 import { addDays, date, formatInteger, todayIso } from "@/lib/format";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { productionPlanQuery } from "@/rpc/production-plan";
 
 /**
@@ -32,6 +33,7 @@ const planSearch = searchParams({
   /** Due on or before; omitted, two weeks from today. */
   to: string,
   board: literal(boardFilters),
+  ...followSearch,
 });
 
 export const Route = createFileRoute("/_staff/production/plan")({
@@ -132,6 +134,7 @@ function ProductionPlanPage() {
     dueTo: to,
     ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
     ...(search.board ? { board: search.board } : {}),
+    ...followPayload(search),
   });
 
   return (
@@ -150,6 +153,8 @@ function ProductionPlanPage() {
         facts={[
           ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
           ["Board", search.board ? boardLabel[search.board] : "All"],
+          ["Rep", <RepName key="rep" rep={search.rep} />],
+          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
         ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
@@ -168,6 +173,7 @@ function ProductionPlanPage() {
               allLabel="All jobs"
               onChange={(board) => setSearch({ board })}
             />
+            <FollowFilterFields search={search} onChange={setSearch} />
           </FilterBar>
         </ListHead>
         <QueryView atom={atom}>

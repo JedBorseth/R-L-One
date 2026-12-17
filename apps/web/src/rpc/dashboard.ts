@@ -1,4 +1,4 @@
-import type { IsoDate } from "@rl-one/domain";
+import type { IsoDate, ListFollowedLinesInput } from "@rl-one/domain";
 import { despatchKey } from "@/rpc/despatch";
 import { companyKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
@@ -6,6 +6,7 @@ import { productionKey } from "@/rpc/production";
 import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
 import { stockKey } from "@/rpc/stock";
+import { watchesKey } from "@/rpc/watching";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -51,3 +52,23 @@ export const ordersByStageAtom = RlOneClient.query(
   {},
   { reactivityKeys: [salesOrdersKey, productionKey, purchasingKey, stockKey, despatchKey] },
 );
+
+/** How many lines "Orders I'm following" shows before its link to the rest. */
+export const FOLLOWED_SHOWN = 10;
+
+/** The order lines the user starred, or those of their customers, from PO to delivery. */
+export const followedLinesQuery = (today: string, show: ListFollowedLinesInput["show"]) =>
+  RlOneClient.query(
+    "listFollowedLines",
+    { asOf: today as IsoDate, show, limit: FOLLOWED_SHOWN },
+    {
+      reactivityKeys: [
+        watchesKey,
+        salesOrdersKey,
+        productionKey,
+        purchasingKey,
+        stockKey,
+        despatchKey,
+      ],
+    },
+  );

@@ -6,6 +6,7 @@ import {
   RecordWatch,
   RecordWatcher,
   type StaffUser,
+  Stars,
   WATCHED_RECORDS_LIMIT,
   WatchedRecord,
   WatchedRecords,
@@ -29,6 +30,10 @@ const decodeKeys = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ kind: Schema.String, key: Schema.String })),
 );
 
+const decodeOrders = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ orderNo: Schema.Int })),
+);
+
 /** Who watches which record (docs/notifications.md, "Watching"). */
 export class WatchRepo extends Context.Service<
   WatchRepo,
@@ -45,6 +50,8 @@ export class WatchRepo extends Context.Service<
       user: StaffUser,
       input: { readonly kind: CommentKind; readonly key: string; readonly watching: boolean },
     ) => Effect.Effect<RecordWatch, NotFound>;
+    /** The sales orders and jobs `user` watches and may open. */
+    readonly stars: (user: StaffUser) => Effect.Effect<Stars>;
     /** What `user` watches and may open, the latest first. */
     readonly list: (user: StaffUser) => Effect.Effect<WatchedRecords>;
     /**
@@ -88,6 +95,22 @@ export class WatchRepo extends Context.Service<
       const watchers = (kind: CommentKind, key: string) =>
         watchersOf(kind, [key]).pipe(Effect.map((found) => found.get(key) ?? []));
 
+      /** The sales order job `key` is made for, if `user` watches that and may open it. */
+      const watchedOrderOf = Effect.fn("WatchRepo.watchedOrderOf")(function* (
+        user: StaffUser,
+        key: string,
+      ) {
+        if (key === "" || !user.can(COMMENT_KIND_PERMISSIONS.salesOrder)) return null;
+        const [row] = yield* sql`
+          SELECT j.order_no AS "orderNo"
+          FROM (SELECT job_order_no(w.sales_order_line_id, w.kit_wo_no) AS order_no
+                FROM works_orders w WHERE w.wo_no = ${Number(key)}) j
+          JOIN record_watches rw ON rw.record_kind = 'salesOrder'
+            AND rw.record_key = j.order_no::text AND rw.user_id = ${user.id} AND rw.watching
+        `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+        return row?.orderNo ?? null;
+      });
+
       const get = Effect.fn("WatchRepo.get")(function* (
         user: StaffUser,
         kind: CommentKind,
@@ -98,9 +121,11 @@ export class WatchRepo extends Context.Service<
           SELECT watching FROM record_watches
           WHERE user_id = ${user.id} AND record_kind = ${kind} AND record_key = ${key}
         `.pipe(Effect.flatMap(decodeWatching), Effect.orDie);
+        const throughOrderNo = kind === "job" ? yield* watchedOrderOf(user, key) : null;
         const others = (yield* watchers(kind, key)).filter((person) => person.id !== user.id);
         return new RecordWatch({
           watching: mine?.watching ?? false,
+          throughOrderNo,
           others: others
             .map((person) => new RecordWatcher({ email: person.email, name: person.name }))
             .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
@@ -123,6 +148,19 @@ export class WatchRepo extends Context.Service<
           WHERE record_watches.watching <> EXCLUDED.watching
         `.pipe(Effect.orDie);
         return yield* get(user, input.kind, key);
+      });
+
+      const stars = Effect.fn("WatchRepo.stars")(function* (user: StaffUser) {
+        const rows = yield* sql`
+          SELECT record_kind AS kind, record_key AS key FROM record_watches
+          WHERE user_id = ${user.id} AND watching AND record_kind IN ('salesOrder', 'job')
+          ORDER BY record_key::int
+        `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+        const numbers = (kind: "salesOrder" | "job") =>
+          user.can(COMMENT_KIND_PERMISSIONS[kind])
+            ? rows.filter((row) => row.kind === kind).map((row) => Number(row.key))
+            : [];
+        return new Stars({ orderNos: numbers("salesOrder"), jobNos: numbers("job") });
       });
 
       const list = Effect.fn("WatchRepo.list")(function* (user: StaffUser) {
@@ -171,7 +209,7 @@ export class WatchRepo extends Context.Service<
         `.pipe(Effect.orDie);
       });
 
-      return { watchers, watchersOf, get, set, list, commented };
+      return { watchers, watchersOf, get, set, stars, list, commented };
     }),
   ).pipe(Layer.provide(NotificationSettingsRepo.layer));
 }
