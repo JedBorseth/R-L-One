@@ -1,22 +1,24 @@
 ---
-title: Estimating and items
+title: Quoting and items
 summary: Quotes, items (specs), samples and the board and quoting setup behind them; what each page covers and the words used.
 screens: []
 roles: [sales, estimating, manager, admin]
 ---
 
-# Estimating and items
+# Quoting and items
 
-Estimating is where a box is priced and its design kept. In RL One you **quote** a box on the
+This is where a box is priced and its design kept. In RL One you **quote** a box on the
 quote engine (board from the suppliers' price books, labour from the quoting rates), get the
 quote approved, send it, and when the customer says yes, **convert** it into an **item**: the
 design, board, route and price breaks the factory makes it to and the order is entered from.
 Items made without a quote are created and costed on the same engine.
 
-Who uses it: Estimating builds and approves quotes and items; Sales / CSR quote, send, chase and
-convert; Managers and Admins look after the setup (flutes, styles, board grades, price books,
+Who uses it: staff with the Quoting role build and approve quotes and items; Sales / CSR quote,
+send, chase and convert; Managers and Admins look after the setup (flutes, styles, board grades, price books,
 quoting rates). Read-only, Production, Purchasing and Shop floor staff can look at items and see
 a read-only summary of a quote.
+
+OrderlineBOX called this area Estimating.
 
 ## Screens
 

@@ -17,7 +17,7 @@ Setup → **Users and roles** → **Activity** tab. Admins only.
 
 - **When** the change was made.
 - **User**: whose access changed (name and email).
-- **Change**: "Given Sales / CSR", "Estimating taken away", "Disabled" or "Enabled".
+- **Change**: "Given Sales / CSR", "Quoting taken away", "Disabled" or "Enabled".
 - **By**: the admin who made it, or "Configuration (ADMIN_EMAILS)" when RL One gave the Admin
   role to someone listed as an admin by configuration.
 

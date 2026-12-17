@@ -144,7 +144,7 @@ test.describe("an admin", () => {
     await page.getByRole("tab", { name: "Roles" }).click();
     await page
       .getByRole("button", { name: "Preview", exact: true })
-      .nth(5) // Admin, Manager, Sales, Estimating, Production, Shop floor
+      .nth(5) // Admin, Manager, Sales, Quoting, Production, Shop floor
       .click();
     await expect(page.getByTestId("preview-banner")).toContainText("Shop floor");
     // The shop floor can't manage users or see customers.

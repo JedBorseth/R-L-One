@@ -18,12 +18,12 @@ clears it. A queue listed on your dashboard but not held by your role isn't show
 
 | Queue | Means | Opens | On dashboards | Held by |
 | --- | --- | --- | --- | --- |
-| Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Estimating | Sales, Estimating |
+| Customer requests | quotes and orders asked for by customers | Customer requests, new ones | Overview, Sales, Quoting | Sales, Quoting |
 | My follow-ups due | your CRM tasks due today or overdue | CRM tasks, yours | Sales | Sales |
-| Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Estimating | Sales, Estimating |
-| Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Estimating | Estimating |
-| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Estimating | Sales, Estimating |
-| Samples pending | waiting for the customer's verdict | Samples, pending | Estimating | Sales, Estimating |
+| Quotes out | sent, waiting for the customer | Quotes, sent | Sales, Quoting | Sales, Quoting |
+| Quotes to approve | waiting for your approval | Quotes, approval | Overview, Sales, Quoting | Quoting |
+| Items to approve | pending or unapproved | Items, awaiting | Overview, Sales, Quoting | Sales, Quoting |
+| Samples pending | waiting for the customer's verdict | Samples, pending | Quoting | Sales, Quoting |
 | Orders to acknowledge | not sent, or changed since | Sales orders, to acknowledge | Overview, Sales | Sales |
 | Plan arrears | steps planned before today, not done | Planning | Production | Production |
 | Jobs with no route | on no machine's plan | Planning | Production | Production |

@@ -11,7 +11,7 @@ Three kinds of information are hidden from people who don't need them. Where you
 them, the field is blank or left out, everywhere: screens, lists, CSV exports, History,
 printed documents and Claude.
 
-| | Admin | Manager | Sales | Estimating | Production | Shop floor | Purchasing | Accounts | Read-only | Driver |
+| | Admin | Manager | Sales | Quoting | Production | Shop floor | Purchasing | Accounts | Read-only | Driver |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Selling prices | ✓ | ✓ | ✓ | ✓ | | | | ✓ | | |
 | Costs, margins, supplier prices | ✓ | ✓ | | ✓ | | | ✓ | ✓ | | |

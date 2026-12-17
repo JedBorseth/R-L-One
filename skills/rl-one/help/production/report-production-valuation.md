@@ -12,7 +12,7 @@ and fixed overhead rates.
 
 ## Where
 
-Reports → **Production valuation**. Needs `costs.view` (Manager, Admin, Estimating, Purchasing,
+Reports → **Production valuation**. Needs `costs.view` (Manager, Admin, Quoting, Purchasing,
 Accounts). The Production / Planning role does not see it.
 
 ## Steps

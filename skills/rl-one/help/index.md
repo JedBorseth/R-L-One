@@ -22,9 +22,9 @@ README: what the area is for, its screens and its words.
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
-- [Day one: Estimating](general/day-one-estimating.md): For estimators, what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
 - [Day one: Production / Planning](general/day-one-production.md): For planners and production managers, what your dashboard shows and the things you'll do most (jobs, planning, bookings and stock).
 - [Day one: Purchasing / Stores](general/day-one-purchasing.md): For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and despatch).
+- [Day one: Quoting](general/day-one-estimating.md): For staff who quote: what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
 - [Day one: Sales / CSR](general/day-one-sales.md): For customer service and sales staff, what your dashboard shows and the things you'll do most in RL One.
 - [Day one: Shop floor](general/day-one-shop-floor.md): For machine operators and floor leads, signing in on the tablet, your dashboard, and starting, stopping and booking jobs.
 - [Disable or enable a user](general/disable-a-user.md): Turn off someone's RL One account straight away (signing them out everywhere), or turn it back on with the roles they had.
@@ -94,9 +94,9 @@ README: what the area is for, its screens and its words.
 - [Send an order acknowledgement](sales/order-acknowledgement.md): Print or copy an order's acknowledgement into an email, mark it sent, and print a batch of them for a range of orders.
 - [Set prices for a delivery address](sales/deliver-to-prices.md): Give one of a customer's delivery addresses its own price list for a part, and approve its prices against cost.
 
-## Estimating and items
+## Quoting and items
 
-- [Estimating and items](estimating/README.md): Quotes, items (specs), samples and the board and quoting setup behind them; what each page covers and the words used.
+- [Quoting and items](estimating/README.md): Quotes, items (specs), samples and the board and quoting setup behind them; what each page covers and the words used.
 - [Add a board grade](estimating/add-a-board-grade.md): Add a board grade (one or the standard set for a flute) and the supplier prices that go with it.
 - [Add a style](estimating/add-a-style.md): Add a new box style, or copy one to another flute or number, and give it a standard route.
 - [Add an inner sleeve (laminated box)](estimating/add-an-inner-sleeve.md): Turn an item into a laminated box with an inner sleeve cut to its blank and scores, pick the sleeve's board and the steps that make it.

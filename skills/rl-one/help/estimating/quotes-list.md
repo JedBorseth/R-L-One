@@ -13,7 +13,7 @@ here or open one to work on it.
 ## Where
 
 Sales → **Quotes**. Needs `estimating.view` (every role but Driver). **New quote** shows only to
-staff who can create quotes (`estimating.edit`: Sales / CSR, Estimating, Manager, Admin).
+staff who can create quotes (`estimating.edit`: Sales / CSR, Quoting, Manager, Admin).
 
 ## The figures across the top
 
@@ -61,7 +61,7 @@ status, approval and author. Click a row to open the quote.
 ## Print several quotes together
 
 Staff who can print customer copies (`prices.view` and the quote workings: Sales / CSR,
-Estimating, Manager, Admin) get a tick box on each row.
+Quoting, Manager, Admin) get a tick box on each row.
 
 1. Tick the quotes to send: they must all be for one customer. Searching for the customer first
    helps; ticks stay as you change tab or page.

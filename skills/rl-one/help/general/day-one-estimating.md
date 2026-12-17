@@ -1,18 +1,18 @@
 ---
-title: "Day one: Estimating"
-summary: For estimators, what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
+title: "Day one: Quoting"
+summary: For staff who quote: what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
 screens: []
 roles: [estimating]
 ---
 
-# Day one: Estimating
+# Day one: Quoting
 
-With **Estimating** you edit items, quotes and samples, customer prices and price increases,
+With the **Quoting** role you edit items, quotes and samples, customer prices and price increases,
 approve quotes and item prices, and see prices and costs. You can view every other area.
 
 ## Your dashboard
 
-The **Estimating** dashboard: "Quotes and items waiting on you, and how the pipeline looks."
+The **Quoting** dashboard: "Quotes and items waiting on you, and how the pipeline looks."
 
 - **Waiting on you**: Quotes to approve, Customer requests, Items to approve, Samples pending,
   Quotes out.
@@ -45,4 +45,4 @@ The **Estimating** dashboard: "Quotes and items waiting on you, and how the pipe
 
 ## Related
 
-- [Estimating](../estimating/README.md)
+- [Quoting and items](../estimating/README.md)

@@ -13,7 +13,7 @@ price at each quantity; saving stores the server's own run of the same sums.
 ## Where
 
 Sales → Quotes → click a quote, or **New quote**. Needs `estimating.view` to open; changing it
-needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## New quote
 
@@ -90,7 +90,7 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 - **Sent log**, **Versions** (when there are requotes), **History**.
 - **Comments** and **Requirements**, the two tabs of the rail on the right on a wide screen
   (tabs at the top on a narrow one). **Comments** is the conversation about the quote: the
-  customer's feedback, what it takes to win, questions for the estimator; type @ to mention
+  customer's feedback, what it takes to win, questions for whoever prices it; type @ to mention
   someone ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
   **Requirements** is the customer requirements page: what the customer needs, for whoever
   approves and makes it. It becomes the item's special requirements on convert. The rail opens

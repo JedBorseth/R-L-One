@@ -141,7 +141,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
     permissions: [...views, "sales.edit", "estimating.edit", "orders.edit", "prices.view"],
   },
   estimating: {
-    label: "Estimating",
+    label: "Quoting",
     description: "Items, quotes, samples and customer prices. Sees prices and costs.",
     permissions: [
       ...views,

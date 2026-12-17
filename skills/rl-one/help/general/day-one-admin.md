@@ -36,8 +36,8 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
 1. **Code tables**: add and retire reps, reasons, locations, tax codes ([Code tables](code-tables.md)).
 2. **Document numbers and lead times** ([Document numbers](document-numbers.md),
    [Lead times](lead-times.md)).
-3. **Estimating setup**: flutes, styles, board grades, board prices, quoting rates
-   ([Estimating](../estimating/README.md)).
+3. **Quoting setup**: flutes, styles, board grades, board prices, quoting rates
+   ([Quoting and items](../estimating/README.md)).
 4. **Production setup**: machines and the production calendar
    ([Machines](../production/machines.md), [Production calendar](../production/production-calendar.md)).
 5. **Transport and freight** ([Despatch and finance](../despatch-finance/README.md)).

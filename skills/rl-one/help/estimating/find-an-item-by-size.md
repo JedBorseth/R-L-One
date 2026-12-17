@@ -16,19 +16,22 @@ Sales → **Items by size**. Needs `estimating.view`.
 
 ## Steps
 
-1. Type the **Length**, **Width** and **Depth** in inches: `18`, `18.3125` or `18 5/16` all work.
-2. Optionally set the **Tolerance** (how far off each size may be, in inches; 3 if left blank),
-   a **Customer code** to look at one customer, and **Include archived**.
-3. The list fills in as you type, closest first.
+1. Type the **Length**, **Width** and **Depth** in inches: decimals like `18.3125`, or
+   fractions like `18 5/16`.
+2. Optionally set the **Tolerance**: how far off the length, the width and the depth may each be, in
+   inches. Left blank it is 1, so 8 × 6 × 3 finds 8 × 6.75 × 3 but not 8 × 8 × 3. Type `0` for an
+   exact match, or a bigger number to see more.
+3. Optionally type a **Customer code** to look at one customer, and tick **Include archived**.
+4. The list fills in as you type, closest first.
 
 | Column | What it is |
 | --- | --- |
 | Difference | How far the item is from your size: the length, width and depth differences added up, in inches. |
 | Item | Click to open it. |
 | Customer, Customer ref, Description | Whose it is and what it is. |
-| Style / flute | The style number and flute. |
+| Style | The style number. |
+| Board | The flute and the board grade. |
 | Size (L × W × D) | The item's sizes. |
-| Grade | Its board grade. |
 | Status | Pending, Unapproved, Approved, Live or Dead. |
 
 ## Good to know

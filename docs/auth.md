@@ -110,7 +110,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Admin | everything, including users and roles |
 | Manager | everything except managing users |
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; view the rest; see selling prices |
-| Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
+| Quoting | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); decide where a job's board comes from (`purchasing.decide`); despatch; see costs |
@@ -158,7 +158,7 @@ built from the same panels, with the work that role acts on first:
 | --- | --- | --- | --- |
 | Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, late, orders taken, sales, load, needs attention, recent orders |
 | Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
-| Estimating | Estimating | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
+| Quoting | Quoting | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
 | Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
 | Purchasing | Purchasing / Stores | board decisions to make, to process and sent back, jobs needing board, bought-in lines to order, goods due in today, PO lines overdue, supplier follow-ups, lines ready to ship, trips today, proofs of delivery missing | parts below minimum, production load, late, needs attention |

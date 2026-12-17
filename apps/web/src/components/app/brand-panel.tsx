@@ -43,7 +43,7 @@ export function BrandPanel() {
           </p>
         </div>
         <div className="relative flex gap-8 text-xs text-[oklch(0.75_0.01_75)]">
-          <span>Estimating</span>
+          <span>Quoting</span>
           <span>Sales</span>
           <span>Production</span>
           <span>Despatch</span>

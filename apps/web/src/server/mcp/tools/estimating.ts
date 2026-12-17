@@ -41,7 +41,7 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Specs whose inside length, width and depth are each within a tolerance of a size, " +
       "closest first. Sizes are whole sixteenths of an inch (12 in = 192); the default " +
-      'tolerance is 48 (3"). Optionally for one customer code.',
+      'tolerance is 16 (1"); 0 finds exact sizes only. Optionally for one customer code.',
     defaults: { limit: PAGE },
   }),
   readTool("getSpec", {

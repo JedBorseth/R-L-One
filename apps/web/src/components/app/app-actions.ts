@@ -89,7 +89,8 @@ export const appActionsFor = (
           title: `Preview as ${ROLE_DEFINITIONS[role].label}`,
           icon: EyeIcon,
           run: { do: "preview", role },
-          keywords: ["role", "permissions"],
+          // The role id too: "estimating" finds "Preview as Quoting".
+          keywords: ["role", "permissions", role],
           searchOnly: true,
         }),
       )

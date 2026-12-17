@@ -61,3 +61,25 @@ export const gradeWithoutFlute = (grade: string | null, flute: string | null) =>
   const suffix = ` ${flute}`;
   return grade.endsWith(suffix) ? grade.slice(0, -suffix.length) : grade;
 };
+
+/** A list's Board cell: the flute in a chip, then the grade without it. */
+export function BoardCell({
+  grade,
+  flute,
+}: {
+  readonly grade: string | null;
+  readonly flute: string | null;
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5">
+      {flute ? (
+        <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11.5px] font-medium">
+          {flute}
+        </span>
+      ) : null}
+      <span className="text-muted-foreground max-w-[140px] truncate text-[13px]">
+        {gradeWithoutFlute(grade, flute) ?? (flute ? "" : "—")}
+      </span>
+    </span>
+  );
+}

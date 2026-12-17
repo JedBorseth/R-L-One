@@ -126,7 +126,7 @@ test("an admin can open any role's dashboard", async ({ page }) => {
   await expect(tabs.getByRole("tab")).toHaveText([
     "Overview",
     "Sales",
-    "Estimating",
+    "Quoting",
     "Production",
     "Shop floor",
     "Purchasing",
@@ -135,10 +135,7 @@ test("an admin can open any role's dashboard", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
 
   await page.goto("/?dashboard=estimating");
-  await expect(tabs.getByRole("tab", { name: "Estimating" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(tabs.getByRole("tab", { name: "Quoting" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Weighted pipeline", { exact: true })).toBeVisible();
   await expect(queues(page).getByRole("link", { name: /^Samples pending: / })).toBeVisible();
 

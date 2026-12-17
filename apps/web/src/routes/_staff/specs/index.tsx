@@ -28,8 +28,8 @@ import {
   VersionList,
 } from "@/components/specs/spec-detail";
 import {
+  BoardCell,
   formatDimensions,
-  gradeWithoutFlute,
   SpecStatusBadge,
   specStatusOptions,
 } from "@/components/specs/spec-format";
@@ -161,19 +161,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor((row) => row.fluteCode ?? "", {
     id: "flute",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
-    cell: (info) => (
-      <span className="inline-flex items-baseline gap-1.5">
-        {info.getValue() ? (
-          <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11.5px] font-medium">
-            {info.getValue()}
-          </span>
-        ) : null}
-        <span className="text-muted-foreground max-w-[140px] truncate text-[13px]">
-          {gradeWithoutFlute(info.row.original.grade, info.getValue()) ??
-            (info.getValue() ? "" : "—")}
-        </span>
-      </span>
-    ),
+    cell: (info) => <BoardCell grade={info.row.original.grade} flute={info.getValue()} />,
     filterFn: "oneOf",
     meta: { label: "Flute", facet: {} },
   }),

@@ -150,14 +150,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/quotes",
         requires: "estimating.view",
         icon: CalculatorIcon,
-        keywords: ["quoting", "estimates", "costing", "approvals"],
+        keywords: ["quoting", "estimating", "estimates", "costing", "approvals"],
       },
       {
         title: "Items",
         to: "/specs",
         requires: "estimating.view",
         icon: RulerIcon,
-        keywords: ["specs", "designs", "quotes"],
+        keywords: ["specs", "designs", "quotes", "estimating"],
       },
       {
         title: "Items by size",
@@ -747,7 +747,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/setup/quoting-rates",
         requires: "setup.view",
         icon: GaugeIcon,
-        keywords: ["machine rates", "wages", "margins", "quoting settings"],
+        keywords: ["machine rates", "wages", "margins", "quoting settings", "estimating"],
       },
       { title: "Machines", to: "/setup/machines", requires: "setup.view", icon: FactoryIcon },
       {

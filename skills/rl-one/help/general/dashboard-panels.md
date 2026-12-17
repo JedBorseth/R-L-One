@@ -17,18 +17,18 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | --- | --- | --- |
 | Morning numbers | The plant's daily figures (below) | Overview, Production, Shop floor |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
-| Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Estimating |
+| Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |
 | Sales this month, Jobs in production, To issue | Headline figures | Overview (Accounts: sales and to issue) |
 | Net sales | Invoiced goods less credit notes, by month, last 12 months | Overview, Accounts |
 | Top customers | Net sales by customer, last 12 months | Overview, Accounts |
-| Order intake | Value of orders received by month | Overview, Sales, Estimating |
+| Order intake | Value of orders received by month | Overview, Sales, Quoting |
 | Production load | Jobs planned or due each day, next 14 days | Overview, Production, Shop floor, Purchasing |
 | Needs attention | Things to chase today: late orders, late jobs, parts below minimum, customers on stop, invoices to post to QuickBooks | Overview, Sales, Production, Purchasing |
-| Recent orders | The latest sales orders with customer, date and next due | Overview, Sales, Estimating |
+| Recent orders | The latest sales orders with customer, date and next due | Overview, Sales, Quoting |
 | Below minimum stock | Parts under their minimum | Production, Purchasing |
 | On stop | Customers whose orders and despatches need a credit override | Accounts |
 | Accounting period | The open period invoices go into, days to period end, still to issue | Accounts |
-| Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Estimating |
+| Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Quoting |
 | Quote follow-ups | Your sent quotes due a chase today or earlier, in two groups: first follow-up and second follow-up (below) | Sales |
 | Ready to send | Your draft quotes (or everyone's) that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
 | Lead times | New orders' lead time, the lead time on quotes, and the jobs in the plant (below) | Sales |

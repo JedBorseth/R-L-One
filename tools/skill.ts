@@ -22,7 +22,7 @@ const GENERATED = new Set(["index.md"]);
 const AREAS: ReadonlyArray<readonly [folder: string, heading: string]> = [
   ["general", "Getting started, dashboards, reports and setup"],
   ["sales", "Sales and CRM"],
-  ["estimating", "Estimating and items"],
+  ["estimating", "Quoting and items"],
   ["production", "Production and the shop floor"],
   ["purchasing-stock", "Purchasing and stock"],
   ["despatch-finance", "Despatch, invoicing and finance"],

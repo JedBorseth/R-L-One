@@ -20,7 +20,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 | --- | --- | --- |
 | Overview | Admin, Manager, Read-only | "Here's how the plant and the order book look today." |
 | Sales | Sales / CSR | "Your follow-ups, the orders to confirm and what customers are waiting for." |
-| Estimating | Estimating | "Quotes and items waiting on you, and how the pipeline looks." |
+| Quoting | Quoting | "Quotes and items waiting on you, and how the pipeline looks." |
 | Production | Production / Planning | "What's behind, what's coming up and how the machines did this week." |
 | Shop floor | Shop floor | "The jobs behind, the board to issue and the work booked to stock." |
 | Purchasing | Purchasing / Stores | "Board and parts to order, goods due in and what's ready to go out." |
@@ -39,7 +39,7 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
    below minimum, accounts on stop, the morning numbers; on Sales also the quote follow-ups due,
    the quotes ready to send and the lead times ([Dashboard panels](dashboard-panels.md)).
 3. Buttons at the top right for the screens your role opens most: **CRM** and **Order book**
-   for Sales; **Items** and **Quotes** for Estimating; **Jobs** and **Planning board** for
+   for Sales; **Items** and **Quotes** for Quoting; **Jobs** and **Planning board** for
    Production; **Goods in** and **Purchase orders** for Purchasing; **Accounting calendar** and
    **Invoices** for Accounts; **Production** and **Order book** on Overview. The Shop floor
    dashboard has big shortcuts instead: **Machine tablet**, **Bookings**, **Planning board** and

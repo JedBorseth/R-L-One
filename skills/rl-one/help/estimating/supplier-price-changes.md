@@ -13,7 +13,7 @@ the price books on [Board prices](board-price-books.md).
 
 ## Where
 
-Setup → **Supplier price changes**. Needs `costs.view` to open and preview (Estimating,
+Setup → **Supplier price changes**. Needs `costs.view` to open and preview (Quoting,
 Purchasing, Accounts, Manager, Admin); **Apply change** needs `setup.edit` (Manager, Admin).
 
 ## Steps

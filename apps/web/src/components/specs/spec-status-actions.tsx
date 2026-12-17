@@ -65,7 +65,7 @@ type Open = "approve" | "version" | "dead" | null;
 /**
  * Approve, New version and the other status moves: the spec page's status actions. Shown on
  * the latest version of a current spec to staff who may set its status (Sales and
- * Estimating today); Approve only to those who may approve prices (`quotes.approve`).
+ * Quoting today); Approve only to those who may approve prices (`quotes.approve`).
  */
 export function SpecStatusActions({
   spec,
