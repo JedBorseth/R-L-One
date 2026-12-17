@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { canSeedSql, sql } from "./db.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
@@ -192,11 +193,17 @@ test("creates a manual invoice from the register", async ({ page }) => {
 test("names each tax code on a manual invoice and warns about one with no rate", async ({
   page,
 }) => {
+  test.skip(!canSeedSql, "seeds with SQL: local stack only");
   const { request } = page;
   const rated = await newTaxCode(request, 5);
-  // Like a code imported from OrderlineBOX: no description and no rate.
+  // Like a code imported from OrderlineBOX: no description and no rate. Setup refuses a tax
+  // code without a rate, so only the importer (here, SQL) makes one.
   const unrated = testCode("TX", 10);
-  await rpc(request, "upsertReferenceCode", { kind: "tax_code", code: unrated, description: "" });
+  await sql(
+    `INSERT INTO reference_codes (kind, code, description, attributes)
+     VALUES ('tax_code', $1, '', '{}')`,
+    [unrated],
+  );
   const code = testCode();
   await rpc(request, "createCustomer", {
     code,
