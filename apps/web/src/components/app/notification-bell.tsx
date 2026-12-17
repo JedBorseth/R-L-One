@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Notification } from "@rl-one/domain";
+import { type Notification, READ_NOTIFICATION_DAYS } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -55,7 +55,8 @@ const headline = (n: Notification) => {
 
 /**
  * The bell at the top right (docs/notifications.md): how many notifications are unread, and
- * the latest of them. Clicking one marks it read and opens the record at the comment. Below
+ * the latest of them. Clicking one marks it read and opens the record at the comment; a read
+ * one leaves the list `READ_NOTIFICATION_DAYS` later. Below
  * the list, notifications can be turned on for this device. A notification that arrives while
  * RL One is open also shows as a toast.
  */
@@ -125,10 +126,11 @@ export function NotificationBell() {
           ) : page.notifications.length === 0 ? (
             <div className="text-muted-foreground flex flex-col items-center gap-1 px-6 py-10 text-center text-sm">
               <BellIcon className="size-5" />
-              <p className="text-foreground font-medium">Nothing yet</p>
+              <p className="text-foreground font-medium">You're all caught up</p>
               <p className="text-xs">
                 When someone mentions you in a comment, replies where you've commented, or gives you
-                a follow-up, and when your follow-ups are due, it shows here.
+                a follow-up, and when your follow-ups are due, it shows here. Read notifications
+                clear after {READ_NOTIFICATION_DAYS} days; the comments stay on their records.
               </p>
             </div>
           ) : (

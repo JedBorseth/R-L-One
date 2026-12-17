@@ -19,6 +19,12 @@ import { RowId, ValidationFailed } from "./Common.ts";
 export const NotificationKind = Schema.Literals(["mention", "reply", "assigned", "due"]);
 export type NotificationKind = typeof NotificationKind.Type;
 
+/**
+ * How long a notification stays on the bell once it has been read. After that it leaves the
+ * bell (and is deleted); the comment or follow-up it was about stays where it is.
+ */
+export const READ_NOTIFICATION_DAYS = 7;
+
 export class Notification extends Schema.Class<Notification>("Notification")({
   id: RowId,
   kind: NotificationKind,
@@ -103,7 +109,10 @@ export class PushSetup extends Schema.Class<PushSetup>("PushSetup")({
 }) {}
 
 export class NotificationRpcs extends RpcGroup.make(
-  /** The signed-in user's notifications, newest first, and how many are unread. */
+  /**
+   * The signed-in user's notifications, newest first, and how many are unread. Read ones are
+   * left out `READ_NOTIFICATION_DAYS` after they were read.
+   */
   Rpc.make("listNotifications", {
     payload: ListNotificationsInput,
     success: NotificationsPage,

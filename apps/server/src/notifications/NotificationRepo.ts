@@ -5,6 +5,7 @@ import {
   NotificationKind,
   NotificationsPage,
   PushSetup,
+  READ_NOTIFICATION_DAYS,
   type SubscribePushInput,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -164,6 +165,8 @@ export class NotificationRepo extends Context.Service<
           FROM notifications n
           LEFT JOIN auth_user u ON u.id = n.actor_id
           WHERE n.user_id = ${userId}
+            AND (n.read_at IS NULL
+                 OR n.read_at > now() - make_interval(days => ${READ_NOTIFICATION_DAYS}))
             ${input.before === undefined ? sql`` : sql`AND n.id < ${input.before}`}
           ORDER BY n.id DESC
           LIMIT ${limit + 1}
@@ -192,6 +195,13 @@ export class NotificationRepo extends Context.Service<
             WHERE user_id = ${userId} AND read_at IS NULL AND id IN ${sql.in(ids)}
           `.pipe(Effect.orDie);
         }
+        // Read notifications past READ_NOTIFICATION_DAYS have left the bell (`list`); this is
+        // when they are deleted.
+        yield* sql`
+          DELETE FROM notifications
+          WHERE user_id = ${userId}
+            AND read_at < now() - make_interval(days => ${READ_NOTIFICATION_DAYS})
+        `.pipe(Effect.orDie);
         return { unread: yield* unreadCount(userId) };
       });
 
