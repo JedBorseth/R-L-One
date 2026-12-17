@@ -19,6 +19,7 @@ import {
 import { useSidebar } from "@/components/ui/sidebar";
 import { useSettled } from "@/hooks/use-settled";
 import { setPreviewRole } from "@/lib/access";
+import { useCompactView } from "@/lib/compact-view";
 import { celebrate } from "@/lib/confetti";
 import { formatDate } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
@@ -133,12 +134,15 @@ const copyLink = async () => {
 function useAppAction(onSignOut: () => void) {
   const { setPreference } = useTheme();
   const { toggleSidebar } = useSidebar();
+  const { compact, setCompact } = useCompactView();
   return ({ run }: AppAction) => {
     switch (run.do) {
       case "theme":
         return setPreference(run.preference);
       case "toggle-sidebar":
         return toggleSidebar();
+      case "toggle-compact":
+        return setCompact(!compact);
       case "copy-link":
         return void copyLink();
       case "celebrate":

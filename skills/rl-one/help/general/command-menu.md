@@ -38,8 +38,8 @@ sidebar, or **Jump to…** in the top bar.
   number is found
   however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
   or spaces, it is looked for only among customers, suppliers and contacts.
-- **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Light / Dark / System
-  theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
+- **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Compact view on or
+  off, Light / Dark / System theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
   to the top.
 
 ## Narrow it to one kind

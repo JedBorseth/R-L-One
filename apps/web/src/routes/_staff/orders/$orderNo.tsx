@@ -340,7 +340,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </div>
         <div className="space-y-6">
           <Panel title="Details">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
               <Term label="Customer">
                 <Link
                   to="/customers/$code"
@@ -451,10 +451,14 @@ function Figure({
   readonly children?: ReactNode;
 }) {
   return (
-    <div className="min-w-0 px-5 py-4">
-      <div className="text-muted-foreground text-[13px] font-medium">{label}</div>
-      <div className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular">{value}</div>
-      <div className="text-muted-foreground mt-1 truncate text-xs">{children}</div>
+    <div className="min-w-0 px-5 py-4 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2 compact:px-3 compact:py-1.5">
+      <div className="text-muted-foreground text-[13px] font-medium compact:basis-full compact:text-xs">
+        {label}
+      </div>
+      <div className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular compact:mt-0 compact:text-base">
+        {value}
+      </div>
+      <div className="text-muted-foreground mt-1 truncate text-xs compact:mt-0">{children}</div>
     </div>
   );
 }
@@ -501,7 +505,7 @@ const lineColumns = lineHelper.columns([
     cell: (info) => {
       const line = info.row.original;
       return (
-        <div className="flex max-w-[340px] flex-col py-1.5 leading-tight">
+        <div className="flex max-w-[340px] flex-col py-1.5 leading-tight compact:flex-row compact:flex-wrap compact:gap-x-2 compact:py-0.5">
           <span className="flex items-center gap-2">
             {line.specNo !== null ? (
               <Link
@@ -527,11 +531,11 @@ const lineColumns = lineHelper.columns([
               </Link>
             )}
           </span>
-          <span className="text-muted-foreground mt-0.5 truncate text-[13px]">
+          <span className="text-muted-foreground mt-0.5 truncate text-[13px] compact:mt-0">
             {line.description || "No description"}
           </span>
           {line.customerRef !== "" && (
-            <span className="mt-0.5 truncate text-xs">
+            <span className="mt-0.5 truncate text-xs compact:mt-0">
               <span className="text-muted-foreground">Customer ref</span> {line.customerRef}
             </span>
           )}
@@ -555,7 +559,7 @@ const lineColumns = lineHelper.columns([
     cell: (info) => {
       const line = info.row.original;
       return (
-        <div className="ml-auto flex w-28 flex-col items-end gap-1">
+        <div className="ml-auto flex w-28 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
           <span className={cn(info.getValue() === 0 && "text-muted-foreground")}>
             {formatInteger(info.getValue())}
           </span>
@@ -729,7 +733,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            className="text-muted-foreground size-7"
+            className="text-muted-foreground size-7 compact:size-6"
             aria-label={`Actions for line ${line.lineNo}`}
           >
             <MoreHorizontalIcon />
@@ -883,7 +887,7 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
   }
   details.push(`${dateTime(a.amendedAt)}${a.amendedBy ? ` by ${a.amendedBy}` : ""}`);
   return (
-    <li className="flex gap-4 py-2.5 text-sm">
+    <li className="flex gap-4 py-2.5 text-sm compact:py-1">
       <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
         <HistoryIcon className="size-4" />
       </div>
@@ -943,7 +947,7 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
       ) : (
         <ul className="divide-border/70 -my-2 divide-y">
           {order.charges.map((charge) => (
-            <li key={charge.id} className="flex items-center gap-3 py-2.5 text-sm">
+            <li key={charge.id} className="flex items-center gap-3 py-2.5 text-sm compact:py-1">
               <div className="min-w-0 flex-1">
                 <div className="truncate">{charge.description}</div>
                 <div className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
@@ -1051,7 +1055,7 @@ function OrderReturnsPanel({ orderNo }: { readonly orderNo: number }) {
         {returns.map((r) => {
           const own = r.lines.filter((l) => l.orderNo === orderNo);
           return (
-            <li key={r.returnNo} className="flex items-center gap-4 py-2.5 text-sm">
+            <li key={r.returnNo} className="flex items-center gap-4 py-2.5 text-sm compact:py-1">
               <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
                 <Undo2Icon className="size-4" />
               </div>
@@ -1118,7 +1122,7 @@ function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
 
 function DespatchRow({ despatch }: { readonly despatch: DespatchSummary }) {
   return (
-    <li className="flex items-center gap-4 py-2.5 text-sm">
+    <li className="flex items-center gap-4 py-2.5 text-sm compact:py-1">
       <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
         <TruckIcon className="size-4" />
       </div>
@@ -1148,7 +1152,7 @@ function DespatchRow({ despatch }: { readonly despatch: DespatchSummary }) {
 function InvoiceRow({ invoice }: { readonly invoice: InvoiceSummary }) {
   const credit = invoice.type === "credit_note";
   return (
-    <li className="flex items-center gap-4 py-2.5 text-sm">
+    <li className="flex items-center gap-4 py-2.5 text-sm compact:py-1">
       <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
         <ReceiptTextIcon className="size-4" />
       </div>
@@ -1177,7 +1181,7 @@ function EmptyRow({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm">
+    <div className="text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm compact:py-1.5">
       <Icon className="size-4 shrink-0" />
       {children}
     </div>

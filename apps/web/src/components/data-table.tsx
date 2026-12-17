@@ -80,14 +80,14 @@ export function DataTable<T>({
   return (
     <div className="space-y-2">
       <div className="relative w-full overflow-x-auto">
-        <table className="w-full caption-bottom border-separate border-spacing-0 text-sm">
+        <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
           <thead>
             <tr>
               {columns.map((column, i) => (
                 <th
                   key={i}
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-9 border-y px-3 text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-4 last:rounded-r-md last:border-r last:pr-4",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     column.numeric && "text-right",
                     column.className,
                   )}
@@ -105,7 +105,7 @@ export function DataTable<T>({
                     <th
                       scope="rowgroup"
                       colSpan={columns.length}
-                      className="border-border/70 bg-muted/30 h-9 border-b px-3 text-left font-semibold first:pl-4"
+                      className="border-border/70 bg-muted/30 h-(--row-h-dense) border-b px-(--row-px) text-left font-semibold first:pl-(--row-px-edge)"
                     >
                       {groupBy.label(group.rows)}
                     </th>
@@ -133,7 +133,7 @@ export function DataTable<T>({
                         <td
                           key={i}
                           className={cn(
-                            "border-border/70 h-11 border-b px-3 whitespace-nowrap first:pl-4 last:pr-4",
+                            "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
                             column.numeric && "text-right tabular",
                             column.className,
                           )}

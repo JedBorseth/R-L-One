@@ -15,6 +15,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Compact view (`lib/compact-view.tsx`): what an office user who turned it on sees. Never on a
+ * printed document, on screen or on paper. It adds no specificity and comes after the other
+ * variants, so `compact:` wins over `md:` and over a plain utility, a caller's included: a size
+ * callers override (`h-11`, `p-0`) is a token below instead.
+ */
+@custom-variant compact {
+  @media screen {
+    &:where(html[data-density="compact"] *):where(
+      :not(.print-document, .print-document *, .quote-document, .quote-document *)
+    ) {
+      @slot;
+    }
+  }
+}
+
 /* The shop-floor tablet on its side: the controls stand beside the job instead of under it. */
 @custom-variant wide (@media (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
 @custom-variant upright (@media not all and (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
@@ -230,6 +246,53 @@
   --sidebar-ring: oklch(0.7 0.13 60);
 }
 
+/*
+ * The sizes compact view changes, as the shared pieces use them (`h-(--control-h)`). Documents
+ * set them again so they print the same for everyone.
+ */
+:root,
+.print-document,
+.quote-document {
+  --app-header-h: 3.5rem;
+  --row-h: 2.75rem;
+  --row-h-dense: 2.25rem;
+  --row-head-h: 2.25rem;
+  --row-px: 0.75rem;
+  --row-px-edge: 1rem;
+  --control-h: 2.25rem;
+  --control-h-sm: 2rem;
+  --control-px: 0.75rem;
+  --control-py: 0.25rem;
+  --panel-p: 1.25rem;
+  --panel-head-pt: 1rem;
+  --panel-head-gap: 0.75rem;
+  --dialog-p: 1.5rem;
+}
+
+@media screen {
+  html[data-density="compact"] {
+    --app-header-h: 2.5rem;
+    --row-h: 1.75rem;
+    --row-h-dense: 1.75rem;
+    --row-head-h: 1.625rem;
+    --row-px: 0.5rem;
+    --row-px-edge: 0.625rem;
+    --control-h: 1.75rem;
+    --control-h-sm: 1.75rem;
+    --control-px: 0.5rem;
+    --control-py: 0;
+    --panel-p: 0.75rem;
+    --panel-head-pt: 0.5rem;
+    --panel-head-gap: 0.5rem;
+    --dialog-p: 1rem;
+  }
+  /* Buttons and fields inside a table row fit the row. */
+  html[data-density="compact"] tbody {
+    --control-h: 1.5rem;
+    --control-h-sm: 1.5rem;
+  }
+}
+
 .dark {
   color-scheme: dark;
 
@@ -328,6 +391,66 @@
     --ts-chart-4: var(--chart-4);
     --ts-chart-5: var(--chart-5);
     --ts-chart-6: var(--chart-6);
+  }
+}
+
+/*
+ * Compact view, for what the screens size themselves rather than through a shared piece: the
+ * gaps between blocks, and buttons and fields given the ordinary 32 or 36px by name. Unlayered,
+ * to win over the utilities. Documents keep their own.
+ */
+@media screen {
+  html[data-density="compact"]
+    :where([data-slot="page"], [data-slot="dialog-content"], [data-slot="sheet-content"]) {
+    & :is(.gap-8, .gap-6, .gap-5):not(.print-document *, .quote-document *) {
+      gap: 0.75rem;
+    }
+    & .gap-4:not(.print-document *, .quote-document *) {
+      gap: 0.5rem;
+    }
+    &
+      :is(.space-y-8, .space-y-6, .space-y-5):not(.print-document *, .quote-document *)
+      > :not(:last-child) {
+      margin-block-end: 0.75rem;
+    }
+    & .space-y-4:not(.print-document *, .quote-document *) > :not(:last-child) {
+      margin-block-end: 0.5rem;
+    }
+    &
+      :is(button, [data-slot="button"], [data-slot="input"], [data-slot="tabs-list"]):is(
+        .h-8,
+        .h-9
+      ) {
+      height: var(--control-h-sm);
+    }
+    & :is(button, [data-slot="button"]):is(.size-8, .size-9) {
+      width: var(--control-h-sm);
+      height: var(--control-h-sm);
+    }
+    & button.min-h-9 {
+      min-height: var(--control-h-sm);
+      padding-block: 0.125rem;
+    }
+    /* Nothing in a table goes below 12px when the rest of it is already small. */
+    & table :is(.text-\[11px\], .text-\[11\.5px\]):not(.print-document *, .quote-document *) {
+      font-size: 0.75rem;
+    }
+    /* A filter's label sits beside its field, not above it. */
+    & [data-slot="filter-bar"] > .grid:has(> label) {
+      display: flex;
+      align-items: center;
+      width: auto;
+      & > label {
+        flex-shrink: 0;
+        font-size: 0.75rem;
+      }
+      & > :is(button, [data-slot="button"]) {
+        width: 11rem;
+      }
+      & > [data-slot="input"] {
+        max-width: 10rem;
+      }
+    }
   }
 }
 

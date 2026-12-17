@@ -3532,6 +3532,7 @@
         "getMyPreferences",
         "listRecordHistory",
         "setMyDashboard",
+        "setCompactView",
         "listNotifications",
         "markNotificationsRead",
         "getPushSetup",
@@ -3547,7 +3548,8 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/user-defaults.spec.ts",
         "apps/e2e/tests/dashboard-customize.spec.ts",
-        "apps/e2e/tests/comments.spec.ts"
+        "apps/e2e/tests/comments.spec.ts",
+        "apps/e2e/tests/compact-view.spec.ts"
       ],
       "gaps": [
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",

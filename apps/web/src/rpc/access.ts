@@ -35,6 +35,8 @@ export const staffPreferencesAtom = (userId: string) =>
 
 /** `{ dashboard, panels }`: the signed-in user's own panels for one dashboard; null resets. */
 export const setMyDashboardMutation = RlOneClient.mutation("setMyDashboard");
+/** `{ compact }`: the signed-in user's own compact view, on or off. */
+export const setCompactViewMutation = RlOneClient.mutation("setCompactView");
 export const setStaffPreferencesMutation = RlOneClient.mutation("setStaffPreferences");
 export const setStaffRolesMutation = RlOneClient.mutation("setStaffRoles");
 export const setExpectedStaffRolesMutation = RlOneClient.mutation("setExpectedStaffRoles");

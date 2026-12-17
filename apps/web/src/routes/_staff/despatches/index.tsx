@@ -39,7 +39,7 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   {
     header: "Customer",
     cell: (d) => (
-      <span className="flex flex-col">
+      <span className="flex flex-col compact:flex-row compact:items-baseline compact:gap-2">
         <CustomerLink code={d.customerCode} />
         <span className="text-muted-foreground text-xs">{d.customerName}</span>
       </span>

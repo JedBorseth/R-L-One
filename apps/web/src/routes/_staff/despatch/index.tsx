@@ -198,8 +198,8 @@ const readyColumns = readyHelper.columns([
     cell: (info) => {
       const credit = info.row.original.line.creditStatus;
       return (
-        <div className="flex max-w-[15rem] flex-col items-start gap-1">
-          <span className="flex max-w-full items-baseline gap-2" title={info.getValue()}>
+        <div className="flex max-w-[15rem] flex-col items-start gap-1 compact:max-w-[17rem] compact:flex-row compact:items-center compact:gap-2">
+          <span className="flex max-w-full min-w-0 items-baseline gap-2" title={info.getValue()}>
             <span className="truncate font-medium">{info.getValue()}</span>
             <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
           </span>
@@ -249,7 +249,7 @@ const readyColumns = readyHelper.columns([
   readyHelper.accessor("partNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
-      <div className="flex max-w-[18rem] flex-col">
+      <div className="flex max-w-[18rem] flex-col compact:max-w-[15rem] compact:flex-row compact:items-baseline compact:gap-2">
         <Code>{info.getValue()}</Code>
         <span className="text-muted-foreground truncate text-xs">
           {info.row.original.description}
@@ -263,7 +263,7 @@ const readyColumns = readyHelper.columns([
     cell: (info) => (
       <span
         className={cn(
-          "block max-w-[14rem] truncate",
+          "block max-w-[14rem] truncate compact:max-w-[10rem]",
           info.row.original.line.deliveryAddressId === null && "text-muted-foreground",
         )}
         title={info.getValue()}
@@ -282,7 +282,7 @@ const readyColumns = readyHelper.columns([
     cell: (info) => {
       const row = info.row.original;
       return (
-        <div className="flex flex-col">
+        <div className="flex flex-col compact:flex-row compact:items-baseline compact:gap-1.5">
           <span>{formatDate(row.dueOn)}</span>
           <span
             className={cn(
