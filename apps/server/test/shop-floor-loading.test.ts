@@ -205,7 +205,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       expect(job).toMatchObject({
         boardRequiredQty: 500,
         stockBoardOveragePct: 5,
-        boardOverage: true,
+        boardOveragePct: 5,
         boardTargetQty: 525,
       });
       yield* (yield* StockLedger).receive({
@@ -217,10 +217,10 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       });
 
       // Issued in parts, the overage is added once: 300, then the 225 left.
-      yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 300, overage: true });
+      yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 300, overagePct: 5 });
       const part = yield* client.getWorksOrder({ woNo });
       expect([part.boardTargetQty, part.boardIssuedQty]).toEqual([525, 300]);
-      yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 225, overage: true });
+      yield* client.issueMaterial({ woNo, partId: board.partId, quantity: 225, overagePct: 5 });
       const all = yield* client.getWorksOrder({ woNo });
       expect([all.boardTargetQty, all.boardIssuedQty]).toEqual([525, 525]);
       // The extra sheets cost the job: they left stock for it.
@@ -244,7 +244,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
         woNo: other.woNo,
         partId: other.board.partId,
         quantity: 500,
-        overage: false,
+        overagePct: 0,
       });
       yield* other.client.issueMaterial({
         woNo: other.woNo,
@@ -253,7 +253,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       });
       expect(yield* other.client.getWorksOrder({ woNo: other.woNo })).toMatchObject({
         stockBoardOveragePct: 5,
-        boardOverage: false,
+        boardOveragePct: 0,
         boardTargetQty: 500,
         boardIssuedQty: 501,
       });
@@ -270,6 +270,97 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
     }),
   );
 
+  it.effect("remembers the percent chosen at issue, 0 to 10", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, woNo, board } = yield* newJob({ board: true });
+      yield* (yield* StockLedger).receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 2000,
+        unitCost: 3.22,
+        reference: "test board",
+      });
+      const issue = { woNo, partId: board.partId, quantity: 100 };
+      // 500 needed with 7.5% is 537.5: 538 to issue, on the job and its sheet.
+      yield* client.issueMaterial({ ...issue, overagePct: 7.5 });
+      expect(yield* client.getWorksOrder({ woNo })).toMatchObject({
+        stockBoardOveragePct: 5,
+        boardOveragePct: 7.5,
+        boardTargetQty: 538,
+      });
+      expect((yield* client.getJobSheet({ woNo })).boardOveragePct).toBe(7.5);
+
+      // An issue that doesn't say keeps it, and so does a change of the company's standard.
+      yield* client.issueMaterial(issue);
+      yield* sql`UPDATE company_settings SET stock_board_overage_pct = 3 WHERE id`;
+      const kept = yield* client
+        .getWorksOrder({ woNo })
+        .pipe(
+          Effect.ensuring(
+            sql`UPDATE company_settings SET stock_board_overage_pct = 5 WHERE id`.pipe(
+              Effect.orDie,
+            ),
+          ),
+        );
+      expect([kept.stockBoardOveragePct, kept.boardOveragePct]).toEqual([3, 7.5]);
+
+      // 10% is the most that can be chosen; nothing is issued when it is more, or negative.
+      for (const overagePct of [10.01, -1]) {
+        const refused = yield* client.issueMaterial({ ...issue, overagePct }).pipe(Effect.exit);
+        expect(refused._tag).toBe("Failure");
+      }
+      // The sheets typed are not held to it: 1,000 go out on a job for 550.
+      yield* client.issueMaterial({ ...issue, quantity: 1000, overagePct: 10 });
+      expect(yield* client.getWorksOrder({ woNo })).toMatchObject({
+        boardOveragePct: 10,
+        boardTargetQty: 550,
+        boardIssuedQty: 1200,
+      });
+    }),
+  );
+
+  it.effect("says how the job's blank lies on board, and on the stock sheet decided for it", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      // A 24 x 40 inch blank on the test sheet of 48 x 80 inches, two up on the item.
+      const own = yield* newJob({ board: true });
+      yield* sql`
+        UPDATE spec_versions SET blank_width_16ths = 384, blank_length_16ths = 640, die_cut = true
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${own.partId})
+      `;
+      const job = (yield* own.ops).job;
+      expect(job.boardLayout).toEqual({
+        blankWidth16ths: 384,
+        blankLength16ths: 640,
+        rotate: true,
+        blanks: 1000,
+        sheetWidth16ths: 768,
+        sheetLength16ths: 1280,
+        numberUp: 2,
+        otherSheets: 0,
+      });
+
+      // A board decision's stock sheet is the sheet the job is counted on.
+      const mill = yield* newJob({ mill: true });
+      yield* sql`
+        INSERT INTO board_decisions (wo_no, status, choice, stock_part_id, sheets, number_up,
+                                     sheet_deckle_16ths, sheet_chop_16ths, decided_at)
+        VALUES (${mill.woNo}, 'decided', 'stock', ${mill.board.partId}, 250, 4, 768, 1280, now())
+      `;
+      const decided = (yield* mill.ops).job;
+      expect(decided.boardRequiredQty).toBe(250);
+      expect(decided.boardLayout).toMatchObject({
+        sheetWidth16ths: 768,
+        sheetLength16ths: 1280,
+        numberUp: 4,
+      });
+
+      // A job that needs no board has none.
+      expect((yield* (yield* newJob()).ops).job.boardLayout).toBeNull();
+    }),
+  );
+
   it.effect("adds no overage to board bought for the job, unless it is cut from stock", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -279,7 +370,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       expect((yield* mill.ops).job).toMatchObject({
         boardRequiredQty: 500,
         stockBoardOveragePct: null,
-        boardOverage: false,
+        boardOveragePct: 0,
         boardTargetQty: 500,
       });
       // ...unless a board decision cuts it from stock sheets instead.
@@ -289,7 +380,7 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       `;
       expect((yield* mill.ops).job).toMatchObject({
         stockBoardOveragePct: 5,
-        boardOverage: true,
+        boardOveragePct: 5,
         boardTargetQty: 525,
       });
       // The job sheet keeps the exact sheets and says what goes out at issue.

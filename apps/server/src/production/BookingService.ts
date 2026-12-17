@@ -715,12 +715,13 @@ export class BookingService extends Context.Service<
             `.pipe(Effect.flatMap(decodeIds));
             ids.push(inserted[0]!.id);
           }
-          // Whether the person issuing kept the stock board overage on: the job's sheets to
-          // issue follow the last choice (WorksOrder.boardOverage).
-          if (input.overage !== undefined) {
+          // The overage whoever issues it chose: the job's sheets to issue follow the last
+          // choice (WorksOrder.boardOveragePct).
+          if (input.overagePct !== undefined) {
             yield* sql`
-              UPDATE works_orders SET board_no_overage = ${!input.overage}
-              WHERE wo_no = ${job.woNo} AND board_no_overage IS DISTINCT FROM ${!input.overage}
+              UPDATE works_orders SET board_overage_pct = ${input.overagePct}
+              WHERE wo_no = ${job.woNo}
+                AND board_overage_pct IS DISTINCT FROM round(${input.overagePct}::numeric, 2)
             `;
           }
           yield* markStarted(job.woNo);
