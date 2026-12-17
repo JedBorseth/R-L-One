@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
+import { PushSender } from "../src/notifications/PushSender.ts";
 import { SharedLive } from "../src/shared/index.ts";
 
 /**
@@ -94,7 +95,7 @@ export const signedIn = RpcClient.withHeaders({
 
 /**
  * Handlers under test, signed in as `testUser`, with the shared services (Sequences,
- * References, StockLedger), `CurrentUser`, file storage (in memory) and the SqlClient provided and also exposed to
+ * References, StockLedger), `CurrentUser`, file storage and push (in memory) and the SqlClient provided and also exposed to
  * the test body, for `layer(testLayer(...))`.
  */
 export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient | Shared>) =>
@@ -104,6 +105,7 @@ export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient 
     Layer.succeed(CurrentUser, testUser),
     TestUserRow,
     FileStorage.memory,
+    PushSender.memory,
   ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
 
 class RollBack extends Data.TaggedError("RollBack")<{ readonly value: unknown }> {}

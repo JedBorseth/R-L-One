@@ -249,9 +249,9 @@ test("the requirements page starts from the template and keeps what is typed", a
 }) => {
   const quote = await newQuote(request, { quoteType: "partition" });
   await openQuote(page, quote);
-  // The requirements rail starts folded; opening it is remembered on this device.
-  await page.getByRole("button", { name: "Show customer requirements" }).click();
-  const requirements = page.getByRole("complementary", { name: "Customer requirements" });
+  // The rail beside the quote opens on its comments; the requirements are the other tab.
+  const requirements = page.getByRole("complementary", { name: "Comments and requirements" });
+  await requirements.getByRole("tab", { name: "Requirements" }).click();
   await requirements.getByRole("button", { name: "Customer requirements template" }).click();
   await expect(requirements.getByRole("textbox", { name: "Heading 3" }).nth(1)).toHaveValue(
     "Product use",
@@ -264,6 +264,7 @@ test("the requirements page starts from the template and keeps what is typed", a
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   await page.reload();
+  await requirements.getByRole("tab", { name: "Requirements" }).click();
   await expect(requirements.getByRole("textbox", { name: "Bulleted list" }).first()).toHaveValue(
     "ZZ buyer",
   );

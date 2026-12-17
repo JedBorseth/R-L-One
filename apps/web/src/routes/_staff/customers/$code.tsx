@@ -13,6 +13,7 @@ import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "l
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
@@ -368,6 +369,7 @@ function RecordHeader({
         )}
         {actions}
         <HistoryButton kind="customer" recordKey={customer.code} title={customer.name} />
+        <CommentsButton kind="customer" recordKey={customer.code} title={customer.name} />
         {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
         {customer.accountType === "prospect" && canCall("convertProspect") && (
           <ConvertProspectDialog customer={customer} />

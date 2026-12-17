@@ -42,5 +42,6 @@ sales orders, jobs, purchase orders, BOLs and invoices.
 
 ## Related
 
+- [Comments, @mentions and notifications](comments-and-notifications.md)
 - [Files on a record](files-on-records.md)
 - [Access activity log](access-activity-log.md)

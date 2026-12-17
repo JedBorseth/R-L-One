@@ -2,6 +2,7 @@ import type { Quote } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
+import { CommentThread } from "@/components/comments/comment-thread";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { ConvertedSpecWaiting, convertedItem } from "@/components/quotes/converted-spec";
@@ -159,6 +160,12 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6">
+          <Panel
+            title="Comments"
+            description="Feedback and questions about this quote. Type @ to mention someone."
+          >
+            <CommentThread kind="quote" recordKey={String(quote.quoteNo)} />
+          </Panel>
           <Panel
             title="Customer requirements"
             description="What the customer needs, for whoever approves and makes it"

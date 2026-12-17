@@ -1,0 +1,17 @@
+import { RlOneClient } from "@/rpc-client";
+
+/** The bell (docs/notifications.md). */
+export const notificationsKey = "notifications";
+
+/** The latest notifications and the unread count. Live updates refresh it when one arrives. */
+export const notificationsQuery = RlOneClient.query(
+  "listNotifications",
+  { limit: 30 },
+  { reactivityKeys: [notificationsKey] },
+);
+
+export const markNotificationsReadMutation = RlOneClient.mutation("markNotificationsRead");
+export const getPushSetupLookup = RlOneClient.lookup("getPushSetup");
+export const subscribePushMutation = RlOneClient.mutation("subscribePush");
+export const unsubscribePushMutation = RlOneClient.mutation("unsubscribePush");
+export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");

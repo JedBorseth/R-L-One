@@ -33,6 +33,7 @@ import {
   StatusBadge,
 } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { errorTag } from "@/components/purchasing/po-meta";
@@ -169,6 +170,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
         actions={
           <>
             <HistoryButton kind="supplier" recordKey={supplier.code} title={supplier.name} />
+            <CommentsButton kind="supplier" recordKey={supplier.code} title={supplier.name} />
             {supplier.email && (
               <Button asChild variant="outline">
                 <a href={`mailto:${supplier.email}`}>

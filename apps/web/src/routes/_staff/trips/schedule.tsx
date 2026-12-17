@@ -6,9 +6,11 @@ import {
   type ScheduleRow,
   type ScheduleSort,
   type ScheduleStock,
+  type Trip,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useCommentCounts } from "@/components/comments/comments-button";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -148,14 +150,7 @@ function SchedulePage() {
         <QueryView atom={atom}>
           {(rows) => (
             <>
-              <ReportTable
-                label="Delivery schedule"
-                rows={rows}
-                columns={columns}
-                rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
-                rowProps={(r) => postCodeRowProps(r.postcodeColour)}
-                empty="No order lines are due for delivery between these dates."
-              />
+              <ScheduleTable rows={rows} trips={canPlan ? trips : null} />
               {rows.length >= SCHEDULE_LIMIT && (
                 <p className="text-muted-foreground text-xs">
                   Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
@@ -166,6 +161,30 @@ function SchedulePage() {
         </QueryView>
       </Section>
     </Page>
+  );
+}
+
+/** The schedule's table, each row with its order's comment button. */
+function ScheduleTable({
+  rows,
+  trips,
+}: {
+  readonly rows: ReadonlyArray<ScheduleRow>;
+  readonly trips: ReadonlyArray<Trip> | null;
+}) {
+  const comments = useCommentCounts(
+    "salesOrder",
+    rows.map((r) => String(r.orderNo)),
+  );
+  return (
+    <ReportTable
+      label="Delivery schedule"
+      rows={rows}
+      columns={scheduleColumns(trips, comments)}
+      rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
+      rowProps={(r) => postCodeRowProps(r.postcodeColour)}
+      empty="No order lines are due for delivery between these dates."
+    />
   );
 }
 

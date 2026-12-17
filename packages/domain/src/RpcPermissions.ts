@@ -58,6 +58,21 @@ export const RPC_PERMISSIONS = {
   // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
   listRecordHistory: "signedIn",
 
+  // Comments on records: the handlers refuse kinds the user can't open
+  // (COMMENT_KIND_PERMISSIONS). Commenting changes no record, so the area's view is enough.
+  listComments: "signedIn",
+  countComments: "signedIn",
+  addComment: "signedIn",
+  editComment: "signedIn",
+  deleteComment: "signedIn",
+  // Notifications: each user reads and clears only their own.
+  listNotifications: "signedIn",
+  markNotificationsRead: "signedIn",
+  getPushSetup: "signedIn",
+  subscribePush: "signedIn",
+  unsubscribePush: "signedIn",
+  sendTestPush: "signedIn",
+
   // The ⌘K menu: the handler leaves out kinds of record the user can't open
   // (SEARCH_KIND_PERMISSIONS).
   globalSearch: "signedIn",
@@ -667,12 +682,20 @@ export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): b
 
 /**
  * RPCs that write although anyone who may read their area may call them: a driver's
- * deliveries, and a salesperson turning down a customer's request.
+ * deliveries, a salesperson turning down a customer's request, comments on records, and
+ * each user's own notifications and push subscriptions.
  */
 const WRITES_ON_READ_PERMISSION = [
   "declineCustomerRequest",
   "recordDelivery",
   "markStopCalled",
+  "addComment",
+  "editComment",
+  "deleteComment",
+  "markNotificationsRead",
+  "subscribePush",
+  "unsubscribePush",
+  "sendTestPush",
 ] as const;
 
 /**

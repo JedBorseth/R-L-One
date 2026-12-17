@@ -5,6 +5,7 @@ import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
+import { usePwa } from "@/components/app/use-pwa";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -69,6 +70,7 @@ function StaffShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
   useLiveUpdates(user.status === "active");
+  usePwa(user.status === "active");
   const required = navItemFor(pathname)?.requires;
   // Driver mode is for drivers, and for despatch staff covering for one.
   const allowed =

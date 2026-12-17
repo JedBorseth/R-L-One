@@ -29,6 +29,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
@@ -223,6 +224,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         actions={
           <>
             <HistoryButton
+              kind="purchaseOrder"
+              recordKey={order.poNo}
+              title={`Purchase order ${order.poNo}`}
+            />
+            <CommentsButton
               kind="purchaseOrder"
               recordKey={order.poNo}
               title={`Purchase order ${order.poNo}`}

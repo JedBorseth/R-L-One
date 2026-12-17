@@ -36,6 +36,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { CustomerStandingInstructions } from "@/components/customers/standing-instructions";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
@@ -229,6 +230,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               </Link>
             </Button>
             <HistoryButton
+              kind="salesOrder"
+              recordKey={order.orderNo}
+              title={`Order ${order.orderNo}`}
+            />
+            <CommentsButton
               kind="salesOrder"
               recordKey={order.orderNo}
               title={`Order ${order.orderNo}`}

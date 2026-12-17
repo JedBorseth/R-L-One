@@ -16,8 +16,9 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useTheme } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
+import { NotificationBell } from "./notification-bell";
 
-/** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search. */
+/** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search, notifications. */
 export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
   const { crumbs, title } = useBreadcrumbs();
   useDocumentTitle(title);
@@ -57,6 +58,7 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
           Jump to…
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
+        <NotificationBell />
         <ThemeToggle />
       </div>
     </header>

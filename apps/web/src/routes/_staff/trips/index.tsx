@@ -7,6 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } 
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage } from "@/components/app/page";
+import { useCommentCounts } from "@/components/comments/comments-button";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
@@ -144,6 +145,10 @@ function BoardView({
   const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
   const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
   const planned = board.trips.filter((t) => t.status === "planned");
+  const comments = useCommentCounts(
+    "trip",
+    board.trips.map((t) => String(t.tripNo)),
+  );
 
   const addTo = async (trip: Trip, despatchNo: number) => {
     const exit = await setStops({
@@ -230,6 +235,7 @@ function BoardView({
               plant={settings?.plantLocation ?? null}
               canEdit={canEdit}
               onEdit={() => onEdit(trip)}
+              comments={comments(trip.tripNo)}
             />
           ))}
         </div>

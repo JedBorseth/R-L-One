@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { RowCommentsButton } from "@/components/comments/comments-button";
 import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
 import { DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
@@ -143,11 +144,14 @@ export function TripCard({
   plant,
   canEdit,
   onEdit,
+  comments,
 }: {
   readonly trip: Trip;
   readonly plant: GeoPoint | null;
   readonly canEdit: boolean;
   readonly onEdit: () => void;
+  /** How many comments the trip has, for its comment button. */
+  readonly comments: number;
 }) {
   const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
   const setStatus = useAtomSet(setTripStatusMutation, { mode: "promiseExit" });
@@ -211,12 +215,21 @@ export function TripCard({
           </p>
           {trip.notes && <p className="text-muted-foreground text-xs">{trip.notes}</p>}
         </div>
-        {editable && (
-          <Button variant="ghost" size="sm" aria-label={`Edit ${label}`} onClick={onEdit}>
-            <PencilIcon />
-            Edit
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          <RowCommentsButton
+            kind="trip"
+            recordKey={trip.tripNo}
+            title={`Trip ${label} · ${trip.truckName}`}
+            count={comments}
+            anchor={`trip-${trip.tripNo}-`}
+          />
+          {editable && (
+            <Button variant="ghost" size="sm" aria-label={`Edit ${label}`} onClick={onEdit}>
+              <PencilIcon />
+              Edit
+            </Button>
+          )}
+        </div>
       </header>
 
       <div className="flex flex-wrap gap-4">

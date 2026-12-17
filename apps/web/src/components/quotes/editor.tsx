@@ -30,6 +30,8 @@ import {
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
+import { CommentThread, useLocationHash } from "@/components/comments/comment-thread";
+import { useCommentCounts } from "@/components/comments/comments-button";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
@@ -371,6 +373,17 @@ export function QuoteEditor({
 
   const wide = useMediaQuery("(min-width: 1280px)");
   const [railOpen, setRailOpen] = useRailOpen();
+  const [railTab, setRailTab] = useState<RailTab>("comments");
+  const [narrowTab, setNarrowTab] = useState<NarrowTab>("quote");
+  const commentCount = useCommentCounts("quote", [String(saved.quoteNo)])(saved.quoteNo);
+  // A notification's link (`#comment-12`) opens the comments wherever they are on screen.
+  const hash = useLocationHash();
+  useEffect(() => {
+    if (!/^comments?(-\d+)?$/.test(hash)) return;
+    setRailOpen(true);
+    setRailTab("comments");
+    setNarrowTab("comments");
+  }, [hash, setRailOpen]);
   const minMarginPct = ctx.settings.approval.minMarginPct;
   const expired = isExpired(saved);
   const gateTitle = saved.aiUnreviewed
@@ -603,6 +616,7 @@ export function QuoteEditor({
     />
   );
   const timeline = <QuoteTimeline events={saved.events} />;
+  const comments = <CommentThread kind="quote" recordKey={String(saved.quoteNo)} />;
   const replacement = saved.replacedBy
     ? saved.versions.find((v) => v.reference === saved.replacedBy)
     : undefined;
@@ -833,49 +847,77 @@ export function QuoteEditor({
             <Panel title="History">{timeline}</Panel>
           </div>
           <aside
-            aria-label="Customer requirements"
+            aria-label="Comments and requirements"
             className="sticky top-48 flex max-h-[calc(100vh-13rem)] min-w-0 flex-col overflow-y-auto pb-2"
           >
             {railOpen ? (
-              <Panel
-                title="Customer requirements"
-                description="What the customer needs, for whoever approves and makes it"
-                action={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Hide customer requirements"
-                    onClick={() => setRailOpen(false)}
-                  >
-                    <PanelRightCloseIcon />
-                  </Button>
-                }
-              >
-                {notes}
-              </Panel>
+              <Tabs value={railTab} onValueChange={(v) => setRailTab(v as RailTab)}>
+                <Panel
+                  title={railTab === "comments" ? "Comments" : "Customer requirements"}
+                  description={
+                    railTab === "comments"
+                      ? "Feedback and questions about this quote. Type @ to mention someone."
+                      : "What the customer needs, for whoever approves and makes it"
+                  }
+                  action={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Hide comments and requirements"
+                      onClick={() => setRailOpen(false)}
+                    >
+                      <PanelRightCloseIcon />
+                    </Button>
+                  }
+                >
+                  <TabsList className="mb-3 w-full">
+                    <TabsTrigger value="comments">
+                      Comments{commentCount > 0 ? ` (${commentCount})` : ""}
+                    </TabsTrigger>
+                    <TabsTrigger value="requirements">Requirements</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="comments">{comments}</TabsContent>
+                  <TabsContent value="requirements">{notes}</TabsContent>
+                </Panel>
+              </Tabs>
             ) : (
               <button
                 type="button"
                 onClick={() => setRailOpen(true)}
-                aria-label="Show customer requirements"
+                aria-label="Show comments and requirements"
                 className="bg-card shadow-card text-muted-foreground hover:text-foreground flex flex-col items-center gap-2 rounded-xl px-2 py-3 text-xs font-medium transition-colors"
               >
                 <PanelRightOpenIcon className="size-4" />
-                <span className="[writing-mode:vertical-rl]">Customer requirements</span>
+                {commentCount > 0 && (
+                  <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.7rem] leading-4 font-semibold tabular-nums">
+                    {commentCount}
+                  </span>
+                )}
+                <span className="[writing-mode:vertical-rl]">Comments and requirements</span>
               </button>
             )}
           </aside>
         </div>
       ) : (
-        <Tabs defaultValue="quote" className="gap-4">
+        <Tabs
+          value={narrowTab}
+          onValueChange={(v) => setNarrowTab(v as NarrowTab)}
+          className="gap-4"
+        >
           <TabsList className="w-full">
             <TabsTrigger value="quote">Quote</TabsTrigger>
+            <TabsTrigger value="comments">
+              Comments{commentCount > 0 ? ` (${commentCount})` : ""}
+            </TabsTrigger>
             <TabsTrigger value="notes">Requirements</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
           <TabsContent value="quote" className="flex flex-col gap-4">
             {inputsBody}
             {pricingBody}
+          </TabsContent>
+          <TabsContent value="comments">
+            <Panel>{comments}</Panel>
           </TabsContent>
           <TabsContent value="notes">
             <Panel>{notes}</Panel>
@@ -1128,15 +1170,21 @@ function ActionButton({
   );
 }
 
+type RailTab = "comments" | "requirements";
+type NarrowTab = "quote" | "comments" | "notes" | "history";
+
 const RAIL_KEY = "rl-one.quote-requirements-open";
 
-/** Whether the requirements rail is open, remembered on this device (closed at first). */
+/**
+ * Whether the comments and requirements rail is open, remembered on this device (open at
+ * first, so the conversation about a quote is in view).
+ */
 function useRailOpen(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(() => {
     try {
-      return window.localStorage.getItem(RAIL_KEY) === "1";
+      return window.localStorage.getItem(RAIL_KEY) !== "0";
     } catch {
-      return false;
+      return true;
     }
   });
   const set = useCallback((next: boolean) => {

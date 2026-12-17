@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
@@ -105,6 +106,11 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             actions={
               <div className="flex flex-wrap gap-2">
                 <HistoryButton
+                  kind="despatch"
+                  recordKey={d.despatchNo}
+                  title={`BOL ${d.despatchNo}`}
+                />
+                <CommentsButton
                   kind="despatch"
                   recordKey={d.despatchNo}
                   title={`BOL ${d.despatchNo}`}

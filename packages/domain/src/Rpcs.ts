@@ -5,6 +5,7 @@ import { BriefRpcs } from "./Brief.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
+import { CommentRpcs } from "./Comment.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { CustomerReturnRpcs } from "./CustomerReturn.ts";
@@ -17,6 +18,7 @@ import { FloorRpcs } from "./Floor.ts";
 import { FreightRpcs } from "./Freight.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { KitRpcs } from "./Kit.ts";
+import { NotificationRpcs } from "./Notification.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
@@ -60,6 +62,8 @@ import { TripRpcs } from "./Trip.ts";
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
   ChangeHistoryRpcs,
+  CommentRpcs,
+  NotificationRpcs,
   CustomerRpcs,
   SupplierRpcs,
   EstimatingRpcs,
