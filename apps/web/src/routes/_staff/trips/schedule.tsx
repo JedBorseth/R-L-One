@@ -18,10 +18,12 @@ import { QueryView } from "@/components/query-view";
 import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
 import { scheduleColumns } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
+import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import { starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { addDays, formatDate, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { literal, searchParams, string } from "@/lib/search-params";
+import { followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
 
 const scheduleSearch = searchParams({
@@ -30,6 +32,7 @@ const scheduleSearch = searchParams({
   planned: literal(["planned", "unplanned"] as const),
   stock: literal(["sufficient", "insufficient"] as const),
   sort: literal(["customer", "zone", "trip"] as const),
+  ...followSearch,
 });
 
 export const Route = createFileRoute("/_staff/trips/schedule")({
@@ -71,6 +74,7 @@ function SchedulePage() {
     ...(search.planned ? { planned: search.planned } : {}),
     ...(search.stock ? { stock: search.stock } : {}),
     ...(search.sort ? { sortBy: search.sort } : {}),
+    ...followPayload(search),
   });
   // Planned trips a line can go on: from a week before the first due date to the last.
   const trips = AsyncResult.getOrElse(
@@ -106,6 +110,8 @@ function SchedulePage() {
           ["Due", `${formatDate(from)} to ${formatDate(to)}`],
           ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
           ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
+          ["Rep", <RepName key="rep" rep={search.rep} />],
+          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
           ["Sorted by", SORT_LABELS[search.sort ?? "due"]],
           ["Printed", formatDate(todayIso())],
         ]}
@@ -146,6 +152,7 @@ function SchedulePage() {
               ]}
               onChange={(sort) => setSearch({ sort })}
             />
+            <FollowFilterFields search={search} onChange={setSearch} />
           </FilterBar>
         </ListHead>
         <QueryView atom={atom}>
@@ -177,13 +184,19 @@ function ScheduleTable({
     "salesOrder",
     rows.map((r) => String(r.orderNo)),
   );
+  const starred = useStarred();
   return (
     <ReportTable
       label="Delivery schedule"
       rows={rows}
       columns={scheduleColumns(trips, comments)}
       rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
-      rowProps={(r) => postCodeRowProps(r.postcodeColour)}
+      rowProps={(r) =>
+        // A post code's colour is the truck's: it stays, and the star alone says starred.
+        r.postcodeColour === null
+          ? starredRowProps(starred({ orderNo: r.orderNo }))
+          : postCodeRowProps(r.postcodeColour)
+      }
       empty="No order lines are due for delivery between these dates."
     />
   );

@@ -218,6 +218,9 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`DELETE FROM specs WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM parts WHERE id IN (SELECT id FROM seed_parts)`;
 
+    // What the seed user followed: the next load's orders may take the same numbers.
+    yield* sql`DELETE FROM record_watches WHERE user_id = ${seedUserId}`;
+
     // Accounts.
     yield* sql`DELETE FROM contacts WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM delivery_addresses WHERE customer_code IN ${c}`;

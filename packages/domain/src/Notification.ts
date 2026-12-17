@@ -48,6 +48,8 @@ export const NotificationSettings = Schema.Struct({
   autoWatchCreate: Schema.Boolean,
   /** Watch each record they comment on. */
   autoWatchComment: Schema.Boolean,
+  /** Watch each new order of their customers: for people linked to a rep code. */
+  autoWatchCustomers: Schema.Boolean,
 });
 export type NotificationSettings = typeof NotificationSettings.Type;
 
@@ -61,6 +63,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   due: both,
   autoWatchCreate: false,
   autoWatchComment: false,
+  autoWatchCustomers: false,
 };
 
 /** What to change; anything left out stays as it is. */
@@ -73,6 +76,7 @@ export const NotificationSettingsPatch = Schema.Struct({
   due: Schema.optionalKey(NotificationChannels),
   autoWatchCreate: Schema.optionalKey(Schema.Boolean),
   autoWatchComment: Schema.optionalKey(Schema.Boolean),
+  autoWatchCustomers: Schema.optionalKey(Schema.Boolean),
 });
 export type NotificationSettingsPatch = typeof NotificationSettingsPatch.Type;
 

@@ -61,6 +61,7 @@ import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { SearchHandlers } from "./search/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
 import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
+import { seedFollowing } from "./seed/following.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
@@ -284,6 +285,7 @@ const program = Effect.gen(function* () {
   `.pipe(Effect.orDie);
   yield* loadSeed.pipe(Effect.scoped);
   yield* backdateSeeded;
+  yield* seedFollowing;
   yield* report;
   yield* Effect.log(`Seeded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 });

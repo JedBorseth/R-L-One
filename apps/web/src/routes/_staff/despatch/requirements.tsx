@@ -27,9 +27,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
+import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, todayIso } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
@@ -47,6 +49,7 @@ const requirementsSearch = searchParams({
    * or on one not yet confirmed ("Despatch Not Confirmed"); all when absent.
    */
   report: literal(["not_printed", "not_confirmed"]),
+  ...followSearch,
 });
 
 const reportOptions = [
@@ -77,6 +80,7 @@ function DeliveryRequirementsPage() {
   const canReschedule = canCall("rescheduleDeliveries");
   const canNote = canCall("addOrderNote");
   const customerId = useId();
+  const starred = useStarred();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   const [selected, setSelected] = useState<ReadonlyMap<string, DespatchableLine>>(new Map());
@@ -90,6 +94,7 @@ function DeliveryRequirementsPage() {
       ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
       ...(search.to ? { dueTo: search.to as IsoDate } : {}),
       ...(search.report ? { onDraft: search.report === "not_confirmed" } : {}),
+      ...followPayload(search),
       limit: LIMIT,
     },
     keys,
@@ -120,6 +125,11 @@ function DeliveryRequirementsPage() {
           },
         ]
       : []),
+    {
+      header: starHeader,
+      className: "w-9 pr-0",
+      cell: (l) => <StarButton row={{ orderNo: l.orderNo }} name={`order ${l.orderNo}`} />,
+    },
     {
       header: "Due",
       cell: (l) => (
@@ -256,6 +266,7 @@ function DeliveryRequirementsPage() {
               allLabel="All requirements"
               onChange={(report) => setSearch({ report })}
             />
+            <FollowFilterFields search={search} onChange={setSearch} />
             {prices && (
               <CheckboxFilter
                 label="Show order value"
@@ -270,6 +281,7 @@ function DeliveryRequirementsPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={rowKey}
+                rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
                 limit={LIMIT}
                 empty="No open order lines are due in these dates."
               />

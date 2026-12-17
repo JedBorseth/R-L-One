@@ -14,3 +14,8 @@ export const watchedRecordsQuery = RlOneClient.query("listWatchedRecords", undef
 });
 
 export const setRecordWatchMutation = RlOneClient.mutation("setRecordWatch");
+
+/** The orders and jobs the signed-in user watches, which every list's stars read. */
+export const starsQuery = RlOneClient.query("listStars", undefined, {
+  reactivityKeys: [watchesKey],
+});

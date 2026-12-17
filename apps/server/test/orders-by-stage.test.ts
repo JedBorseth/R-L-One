@@ -1,11 +1,17 @@
 import { expect, layer } from "@effect/vitest";
-import { ORDER_STAGES, type OrderStage, SummaryRpcs } from "@rl-one/domain";
+import {
+  type IsoDate,
+  ORDER_STAGES,
+  type OrderStage,
+  SummaryRpcs,
+  staffUserWithRoles,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+import { as, asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 /** Open orders by stage. Each test asks about the orders of a customer of its own. */
 
@@ -181,6 +187,7 @@ const shop = Effect.gen(function* () {
         VALUES (${orderNo}, ${customerCode}, '2099-12-01', ${status})
       `;
       for (const [i, state] of lines.entries()) yield* line(orderNo, i + 1, state);
+      return orderNo;
     }).pipe(Effect.orDie);
   return { customerCode, order };
 });
@@ -211,6 +218,43 @@ layer(testLayer(SummaryHandlers))("open orders by stage", (it) => {
     ["in stock and running", ["in_stock", "running"], "in_production"],
     ["in stock, the other line cancelled", ["in_stock", "line_cancelled"], "ready_to_ship"],
   ];
+
+  it.effect(
+    "follows each line at the stage its order counts at: the furthest-behind open one",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { order } = yield* shop;
+        const client = yield* RpcTest.makeClient(SummaryRpcs);
+        const id = `zz-${zz("F").toLowerCase()}`;
+        const follower = staffUserWithRoles(
+          { id, email: `${id}@rlpackaging.ca`, name: "ZZ Follower" },
+          ["sales"],
+        );
+        yield* sql`INSERT INTO auth_user (id, name, email, email_verified)
+                   VALUES (${id}, 'ZZ Follower', ${follower.email}, true)`;
+        for (const [name, lines, stage] of cases) {
+          const orderNo = yield* order(lines);
+          yield* sql`INSERT INTO record_watches (user_id, record_kind, record_key, watching)
+                     VALUES (${id}, 'salesOrder', ${String(orderNo)}, true)`;
+          const { lines: followed } = yield* client
+            .listFollowedLines({ asOf: "2099-12-15" as IsoDate, show: "starred" })
+            .pipe(as(follower));
+          const open = followed.filter((l) => l.orderNo === orderNo).map((l) => l.stage);
+          expect(open, name).toHaveLength(
+            lines.filter((l) => l !== "line_cancelled" && l !== "line_complete").length,
+          );
+          if (stage === "part_shipped") {
+            // The order has shipped something; a line of it nothing left of says where it is.
+            expect(["part_shipped", "waiting_materials"], name).toContain(open[0]);
+          } else if (open.length > 0) {
+            const furthestBehind = ORDER_STAGES.find((s) => open.includes(s));
+            expect(furthestBehind, name).toBe(stage);
+          }
+        }
+      }),
+    60_000,
+  );
 
   it.effect.each(cases)(
     "counts an order once: %s",

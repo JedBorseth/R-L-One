@@ -13,9 +13,11 @@ import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/component
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { FollowFilterFields, followPayload } from "@/components/watching/follow-filters";
+import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { date, money, qty, text } from "@/lib/format";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -31,6 +33,7 @@ const orderLinesSearch = searchParams({
   orderedTo: string,
   /** Converted quotes only. */
   converted: boolean,
+  ...followSearch,
 });
 
 export const Route = createFileRoute("/_staff/order-lines")({
@@ -39,6 +42,11 @@ export const Route = createFileRoute("/_staff/order-lines")({
 });
 
 const columns: ReadonlyArray<Column<SalesOrderLine>> = [
+  {
+    header: starHeader,
+    cell: (l) => <StarButton row={{ orderNo: l.orderNo }} name={`order ${l.orderNo}`} />,
+    className: "w-9 pr-0",
+  },
   {
     header: "PO / order",
     cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
@@ -74,6 +82,7 @@ function OrderLinesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const prices = useAccess().can("prices.view");
+  const starred = useStarred();
   const outstandingOnly = search.outstanding ?? true;
   const atom = RlOneClient.query("listOrderLines", {
     ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
@@ -84,6 +93,7 @@ function OrderLinesPage() {
     ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
     ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
     ...(search.converted ? { convertedQuotesOnly: true } : {}),
+    ...followPayload(search),
     limit: LIMIT,
   });
 
@@ -127,6 +137,7 @@ function OrderLinesPage() {
               value={search.orderedTo}
               onChange={(orderedTo) => setSearch({ orderedTo })}
             />
+            <FollowFilterFields search={search} onChange={setSearch} />
             <CheckboxFilter
               label="Outstanding only"
               checked={outstandingOnly}
@@ -144,6 +155,7 @@ function OrderLinesPage() {
                 rows={rows}
                 columns={prices ? columns : columnsWithoutPrices}
                 rowKey={(l) => l.id}
+                rowProps={(l) => starredRowProps(starred({ orderNo: l.orderNo }))}
                 limit={LIMIT}
                 empty="No order lines match."
               />

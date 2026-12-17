@@ -29,6 +29,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  FollowFilterControls,
+  type FollowSearch,
+  followPayload,
+  isFollowing,
+} from "@/components/watching/follow-filters";
 import { addDays, formatInteger, todayIso } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
@@ -86,6 +92,7 @@ const viewFilter = (view: JobListView, today: string): PagedPayload<"pageWorksOr
 export interface JobListState {
   readonly view: JobListView;
   readonly search: string;
+  readonly follow: FollowSearch;
 }
 
 /**
@@ -155,6 +162,10 @@ function JobListToolbar({
           ))}
         </SelectContent>
       </Select>
+      <FollowFilterControls
+        search={state.follow}
+        onChange={(patch) => onChange({ ...state, follow: { ...state.follow, ...patch } })}
+      />
     </ListHead>
   );
 }
@@ -174,8 +185,9 @@ function JobPage({
     () => ({
       ...viewFilter(state.view, today),
       ...(state.search ? { search: state.search } : {}),
+      ...followPayload({ rep: state.follow.rep, starred: state.follow.starred }),
     }),
-    [state.view, state.search, today],
+    [state.view, state.search, state.follow.rep, state.follow.starred, today],
   );
   const list = useInfiniteList("pageWorksOrders", payload, jobListPaging);
   return AsyncResult.builder(list.result)
@@ -238,7 +250,11 @@ function JobPage({
           )}
           <JobsTable
             rows={shown}
-            emptyTitle={state.search ? "No jobs match" : `No jobs: ${viewLabel[state.view]}`}
+            emptyTitle={
+              state.search || isFollowing(state.follow)
+                ? "No jobs match"
+                : `No jobs: ${viewLabel[state.view]}`
+            }
             {...(state.view === "to-print"
               ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
               : {})}

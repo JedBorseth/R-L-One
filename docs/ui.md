@@ -181,6 +181,13 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
   is in the URL (`?invoice=`, `?spec=`) is a link too. Use `onRowClick` only for a sheet held in
   component state; those rows are focusable and open with Enter or Space.
+- **Stars and reps.** A list of orders, jobs or deliveries starts its rows with a `StarButton` and
+  highlights the starred ones with `starredRowProps` (`rowProps` on either `DataTable`), both from
+  `components/watching/stars.tsx`. Its **Rep** and **Starred only** filters come from
+  `follow-filters.tsx` (`FollowFilterControls` beside a toolbar, `FollowFilterFields` in a
+  `FilterBar`), with `...followSearch` in the route's search params and `...followPayload(search)` in
+  the RPC's payload ([sales.md](sales.md#following-orders)). The star is the one icon for watching,
+  and the eye is for looking.
 - **Figures above a list can be hidden**: wrap the stat tiles and charts in
   `<PageFigures page="/orders">` (`components/app/page-figures.tsx`), in the loading skeleton
   too. The choice is kept in a cookie per user and page (`hidden-figures.ts`), so the server

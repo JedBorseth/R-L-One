@@ -90,6 +90,22 @@ export const Paging = {
 };
 
 /**
+ * Narrows a list of orders, jobs or deliveries to what one person looks after
+ * (docs/sales.md, "Following orders"). An order's rep is its customer's.
+ */
+export const FollowFilters = {
+  /** Only this rep's customers (a `rep` code). */
+  repCode: Schema.optionalKey(Code),
+  /**
+   * Only the signed-in user's customers: those of the rep they are linked to on Setup › Users
+   * and roles. Nothing for someone linked to none.
+   */
+  myCustomers: Schema.optionalKey(Schema.Boolean),
+  /** Only what the signed-in user starred: rows whose order (or job) they watch. */
+  starredOnly: Schema.optionalKey(Schema.Boolean),
+};
+
+/**
  * Where the next page of a paged list starts: opaque, as the server's `next` gave it. The
  * server picks keyset (the last row's sort keys) where the list's order allows, else an
  * offset; callers only hand it back.

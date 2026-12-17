@@ -38,6 +38,7 @@ import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -296,7 +297,7 @@ export class DespatchService extends Context.Service<
   DespatchService,
   {
     readonly listDespatchable: (
-      input: ListDespatchableLinesPayload,
+      input: ListDespatchableLinesPayload & Followed,
     ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
     readonly create: (
       input: CreateDespatchPayload,
@@ -339,8 +340,9 @@ export class DespatchService extends Context.Service<
       const invoices = yield* InvoiceStore;
       const freight = yield* FreightService;
 
-      const listDespatchable = (input: ListDespatchableLinesPayload) => {
+      const listDespatchable = (input: ListDespatchableLinesPayload & Followed) => {
         const filters = [
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
           sql`sol.status = 'open'`,
           ...(input.customerCode === undefined
             ? []

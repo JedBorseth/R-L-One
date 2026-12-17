@@ -62,13 +62,14 @@ they weren't notified. A changed comment notifies only the people it newly menti
 Anyone who may open a record may watch it, and stop: every kind that takes comments. The
 **Watch** button (then **Watching**) sits beside a record page's tabs (`RecordTabs`) and above
 the comments everywhere else (`CommentThread`: the sheets on the schedule and trips), and the
-comments say who watches ("Watched by you and ZZ Watcher"). Watchers are told about every new
+comments say who watches ("Watched by you and ZZ Watcher"). The **star** on an order in a list is
+the same thing ([sales.md](sales.md#following-orders)). Watchers are told about every new
 comment, and about these **key changes**, as "updated" with what changed:
 
 | Record | Changes |
 | --- | --- |
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
-| Sales order | confirmed (its acknowledgement first marked sent), complete, cancelled, reopened |
+| Sales order | confirmed (its acknowledgement first marked sent), complete, cancelled, reopened; and [in the plant](#an-order-in-the-plant) |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
 | BOL | delivered, delivered short, damaged or refused (what the driver recorded), cancelled |
@@ -81,6 +82,27 @@ comment, and about these **key changes**, as "updated" with what changed:
 RL One has no "on hold" for an order; a held account is its customer going on stop. An order
 completes when nothing is left to despatch. Other edits (a date, a price, a note) tell nobody;
 they are in the record's History.
+
+### An order in the plant
+
+Whoever watches a sales order also hears what happens to it after that, told of the order and
+opening it: "Job 1001 started", "Job 1001 completed", "Shipped on BOL 34", then "Delivered",
+"Delivered short", "Delivered damaged" or "Refused at the door", and "BOL 34 cancelled" when it did
+not ship after all. A kit's component jobs are its order's too.
+
+- Still one notification a call: the despatch that finishes an order is "Shipped on BOL 34.
+  Complete: nothing left to despatch".
+- Someone who watches both the order and the job (or BOL) hears it once, of the order. People
+  watching only the job or BOL hear what they always did.
+- It covers changes, not comments: a comment on the job tells the job's watchers.
+- A job's page shows **Watching order** to someone who watches its order
+  (`RecordWatch.throughOrderNo`); stopping there stops the order.
+
+The triggers are `order_changes_noted` (migration `20270114900000`); they call
+`note_order_change`, which adds the job or BOL to what `note_record_change` keeps. The words are
+in `ORDER_CHANGES` (`ChangeNotices.ts`).
+
+### Other rules
 
 The same rules hold as for comments: never whoever did it, never a disabled account, and never
 anyone whose roles don't open the record (someone who moves to another job stops hearing at
@@ -119,17 +141,17 @@ follow-ups given, follow-ups due), each with two switches: the **bell**, and **p
 devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
 their push turns off, so nobody misses being asked something directly.
 
-**Watch records automatically when I…** create one (quotes, sales orders and items) or comment
-on one: both start off.
+**Watch records automatically when I…** create one (quotes, sales orders and items), comment on
+one, or get a new sales order from one of my customers: all start off. The last is offered only to
+someone an admin linked to a rep code (`staff_preferences.rep_code`, Setup › Users and roles): a
+trigger on `sales_orders` (`record_watches_rep`) watches each new order of a customer with that rep.
+Orders the importer or the seed brings in watch nothing for anybody.
 
 **Watching**, the other tab, lists everything they watch, latest first, to open or stop.
 
 The settings apply when a notification is made, on the server (`NotificationRepo.notify`):
 turning a kind on later brings nothing back. They are kept in `staff_preferences.notifications`
 as what differs from the defaults (`DEFAULT_NOTIFICATION_SETTINGS`).
-
-Watching automatically as a customer's rep isn't offered: a rep is a code on the customer
-(Setup, Codes), and nothing ties a rep code to a person's account yet.
 
 ## Follow-ups
 
@@ -219,9 +241,9 @@ The service worker caches nothing: RL One always needs the network.
 | Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
 | Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql`, `20270114900000_order_following.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
-| Watch button, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
+| Watch button, stars on lists, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `order-following.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts`, `order-following.spec.ts` |

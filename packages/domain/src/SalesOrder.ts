@@ -5,6 +5,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  FollowFilters,
   InvalidState,
   IsoDate,
   ListPage,
@@ -545,6 +546,7 @@ export const PageSalesOrdersInput = Schema.Struct({
   statuses: Schema.optionalKey(Schema.Array(SalesOrderStatus)),
   /** Any of these acknowledgement states. */
   acknowledgements: Schema.optionalKey(Schema.Array(AcknowledgementState)),
+  ...FollowFilters,
   sort: Schema.optionalKey(ListSort(salesOrderSorts)),
   ...PageRequest,
 });
@@ -570,6 +572,7 @@ export const ListOrderLinesInput = Schema.Struct({
    * and the first order line of an item made from a quote converted without an order.
    */
   convertedQuotesOnly: Schema.optionalKey(Schema.Boolean),
+  ...FollowFilters,
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;

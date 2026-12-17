@@ -959,7 +959,9 @@
         "operationsBrief",
         "globalSearch",
         "morningNumbers",
-        "ordersByStage"
+        "ordersByStage",
+        "listFollowedLines",
+        "listStars"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -970,6 +972,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
+        "apps/e2e/tests/order-following.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
@@ -3588,6 +3591,7 @@
         "apps/e2e/tests/dashboard-customize.spec.ts",
         "apps/e2e/tests/comments.spec.ts",
         "apps/e2e/tests/compact-view.spec.ts",
+        "apps/e2e/tests/order-following.spec.ts",
         "apps/e2e/tests/watching.spec.ts"
       ],
       "gaps": [

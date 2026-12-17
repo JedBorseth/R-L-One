@@ -18,6 +18,7 @@ import { KitJobs } from "../production/KitJobs.ts";
 import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage, onRows } from "../shared/Paging.ts";
 import { DeliveryRequirements } from "./DeliveryRequirements.ts";
 import { DespatchHistory } from "./DespatchHistory.ts";
@@ -158,9 +159,12 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const requirements = yield* DeliveryRequirements;
     const drafts = yield* DraftDespatches;
     return {
-      listDespatchableLines: (input) => visibleLines(despatches.listDespatchable(input)),
+      listDespatchableLines: (input) => visibleLines(forViewer(input, despatches.listDespatchable)),
       pageDespatchableLines: (input) =>
-        onRows(offsetPage(despatches.listDespatchable, input), visibleLines),
+        onRows(
+          forViewer(input, (mine) => offsetPage(despatches.listDespatchable, mine)),
+          visibleLines,
+        ),
       createDespatch: (input) => visible(despatches.create(input)),
       cancelDespatch: ({ despatchNo, reason }) => visible(despatches.cancel(despatchNo, reason)),
       listDespatches: (input) => visibleAll(despatches.list(input)),

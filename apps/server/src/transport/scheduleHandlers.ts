@@ -20,12 +20,12 @@ export const ScheduleHandlers = DeliveryScheduleRpcs.toLayer(
       deliverySchedule: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          return rowsFor(user, yield* repo.schedule(input));
+          return rowsFor(user, yield* repo.schedule({ ...input, viewerId: user.id }));
         }),
-      deliveryScheduleByDay: ({ from }) =>
+      deliveryScheduleByDay: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          const days = yield* repo.byDay(from);
+          const days = yield* repo.byDay({ ...input, viewerId: user.id });
           return days.map((d) => ({ ...d, rows: rowsFor(user, d.rows) }));
         }),
     };

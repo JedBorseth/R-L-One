@@ -2891,3 +2891,17 @@ counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`
   when it is transferred to the site or when the customer reports using it (and then how use is
   recorded) is for the owner; until then a customer location's stock is invoiced only through a
   despatch that picks its pallets by hand.
+
+## Orders are followed, not looked up
+
+**OrderlineBOX** shows where an order is on the screens of each department: the order, Job Status
+(`PCKt024`), the delivery schedule (`PCKe014`) and the despatches, each searched in turn. A rep
+is a code on the account, tied to no user, and the order, job and despatch lists are everyone's.
+
+**RL One** lets each person star an order in any of those lists. The star follows it everywhere, the
+dashboard shows its lines from PO to delivery, and they are told when it is made, shipped and
+delivered. An admin can link a user to a rep code, and every one of those lists can then be narrowed
+to "My customers", or to any rep's ([sales.md](sales.md#following-orders)).
+
+Why: sales feedback. A rep answers for a few customers' orders, and looked each one up in four
+places to say when it would arrive.

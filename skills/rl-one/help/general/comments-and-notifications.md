@@ -23,7 +23,7 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 - **The bell**: top right of every screen.
 
 - **Watch**: at the right of a record's tabs; on a quote, the schedule and trips, above the
-  comments. On a phone the tabs show just the eye.
+  comments. On a phone the tabs show just the star.
 - **Notification settings**: the gear on the bell, or your name at the bottom of the sidebar, or
   ⌘K and type "notifications".
 
@@ -43,13 +43,14 @@ comment stays on its record, under **Comments**, for good.
 ### Watch a record
 
 Click **Watch** on any record you can open to hear about it without joining in. It turns to
-**Watching**; click again to stop. The comments say who is watching. You're told about every new
+**Watching**; click again to stop. The **star** on an order in a list is the same thing
+([Follow orders to delivery](../sales/follow-orders.md)). The comments say who is watching. You're told about every new
 comment, and when something important happens to it:
 
 | Record | You're told when it's |
 | --- | --- |
 | Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
-| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to despatch), cancelled, reopened |
+| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to despatch), cancelled, reopened; and as it goes through the plant: each of its jobs started and completed, each BOL shipped, delivered, delivered short or damaged, refused, or cancelled |
 | Job | started, completed, cancelled, reopened |
 | Item | approved, marked dead |
 | BOL | delivered, delivered short or damaged, refused, cancelled |
@@ -73,7 +74,8 @@ it, or **Stop** to stop watching it.
    **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
    Bell on.
 3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
-   item you create, or every record you comment on. Both are off until you turn them on.
+   item you create, or every record you comment on. If an admin linked you to a rep, you can also
+   watch each new sales order of your customers. All are off until you turn them on.
 
 Mentions always show on the bell, so nobody misses being asked something; you can only turn their
 push off. The settings are yours alone and follow you to any computer.
@@ -107,8 +109,10 @@ Edge show an install button in the address bar.
   acknowledgements sent, is one notification ("12 orders").
 - If your roles change and you can no longer open a record, you stop hearing about it.
 - A setting applies from then on: turning something back on doesn't bring back what you missed.
-- RL One can't watch a customer's records because you're its rep: rep codes aren't tied to people's
-  accounts. Watch the customer itself, and the quotes and orders you care about.
+- Watching an order tells you when its jobs start and finish, but not of comments made on the job:
+  watch the job itself for those. Watch both and you still hear each thing once.
+- Watching your customers' new orders covers orders staff enter from then on, not ones already
+  there. It follows the customer's rep code on the day the order is entered.
 - **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
   you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
   morning at about 7am you're reminded of the follow-ups due that day, and any that fell due
@@ -122,6 +126,7 @@ Edge show an install button in the address bar.
 
 ## Related
 
+- [Follow orders to delivery](../sales/follow-orders.md)
 - [A record's tabs](record-tabs.md)
 - [A record's History](record-history.md)
 - [Files on a record](files-on-records.md)

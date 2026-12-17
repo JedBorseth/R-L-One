@@ -20,7 +20,9 @@ Production → **Production plan** (also a button on Production). Needs `product
 1. **Due from**: leave blank for everything outstanding, late jobs included.
 2. **Due by**: starts two weeks from today.
 3. **Board**: All jobs, **Board in stock** (can run now) or **Board short** (waiting).
-4. Press a job number to open it. **Download CSV** or **Print** the list.
+4. **Rep** and **Starred only**: one rep's customers, or the orders you starred
+   ([Follow orders](../sales/follow-orders.md)).
+5. Press a job number to open it. **Download CSV** or **Print** the list.
 
 ## The columns
 
