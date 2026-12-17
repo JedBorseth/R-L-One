@@ -19,7 +19,7 @@ import { useAccess } from "@/lib/access";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { stockInksAtom } from "@/rpc/quote-workflow";
-import { FieldGrid, NumberInput, QuoteHint } from "../../fields.tsx";
+import { NumberInput } from "../../fields.tsx";
 import { inkSwatch } from "./ink-swatch.ts";
 
 /**
@@ -40,16 +40,19 @@ export function PrintFields({
   readonly set: (patch: { readonly print: BoxPrint }) => void;
   readonly ctx: QuotingContext;
 }) {
+  return <InkFields print={inputs.print} onChange={(print) => set({ print })} ctx={ctx} />;
+}
+
+/** How printing is priced, for the "?" beside the row's name. */
+export function PrintHelp({ ctx }: { readonly ctx: QuotingContext }) {
   const R = ratesOf(ctx);
   return (
-    <div className="space-y-2">
-      <InkFields print={inputs.print} onChange={(print) => set({ print })} ctx={ctx} />
-      <QuoteHint>
-        Set-up {R.printSetupMinPerColour} min per colour; ink ${R.inkPerMSF}/MSF per colour at 100%
-        coverage. Custom ink set-up is spread over the run. Plates are billed separately, not in the
-        unit price. Printing also adds {R.printMaterialPct}% of material to the selling price.
-      </QuoteHint>
-    </div>
+    <p>
+      Set-up {R.printSetupMinPerColour} min per colour; ink ${R.inkPerMSF}/MSF per colour at 100%
+      coverage. Custom ink set-up is spread over the run. Plates are billed separately, not in the
+      unit price. Printing also adds {R.printMaterialPct}% of material to the selling price.
+      Swatches are a guide, not a match to the ink.
+    </p>
   );
 }
 
@@ -175,7 +178,8 @@ export function InkFields({
             ))}
           </datalist>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
+        {/* On one line with the rest of the print, so a colour list costs the page little height. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <Button
             id={addId}
             type="button"
@@ -192,27 +196,24 @@ export function InkFields({
             <PlusIcon />
             Add a colour
           </Button>
-          <span className="text-muted-foreground text-xs">
-            Swatches are a guide, not a match to the ink.
-          </span>
+          <div className="flex gap-3 [&>div]:w-32">
+            <NumberInput
+              label="Ink coverage"
+              suffix="%"
+              min={0}
+              value={print.coverage}
+              onChange={(v) => onChange({ ...print, coverage: Math.min(100, v ?? 0) })}
+            />
+            <NumberInput
+              label="Plates (one-time)"
+              prefix="$"
+              min={0}
+              value={print.plateCost}
+              onChange={(v) => onChange({ ...print, plateCost: v ?? 0 })}
+            />
+          </div>
         </div>
       </div>
-      <FieldGrid cols={2}>
-        <NumberInput
-          label="Ink coverage"
-          suffix="%"
-          min={0}
-          value={print.coverage}
-          onChange={(v) => onChange({ ...print, coverage: Math.min(100, v ?? 0) })}
-        />
-        <NumberInput
-          label="Plates (one-time)"
-          prefix="$"
-          min={0}
-          value={print.plateCost}
-          onChange={(v) => onChange({ ...print, plateCost: v ?? 0 })}
-        />
-      </FieldGrid>
     </div>
   );
 }

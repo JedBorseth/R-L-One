@@ -13,24 +13,27 @@ prices.
 
 ## Where
 
-On the quote, **Mark sent**. Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
+On the quote, **Send 4 prices** (it counts the quantities going). Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## Steps
 
 1. Make sure the quote is approved if it needs approval ([Approve a quote](approve-a-quote.md));
-   Mark sent and Print stay greyed until it is. The dashboard's **Ready to send** panel lists
+   Send and Print stay greyed until it is. The dashboard's **Ready to send** panel lists
    your quotes that can go out (**Everyone** shows the whole team's).
-2. Get the quote into your email, either way:
+2. In **Quantities and prices**, leave **Send** ticked on the quantities the customer should get.
+   The others stay on the quote but are not sent.
+3. Get the quote into your email, either way:
    - **Print** → "Save as PDF", and attach it ([Customer's copy](quote-customers-copy.md)), or
-   - click **Mark sent**, then **Copy quote text** in the dialog and paste it into the email.
-3. Send the email from your mailbox.
-4. In the **Send quote …** dialog fill in **Sent to** (email addresses, separated by commas;
+   - click **Send 4 prices**, then **Copy quote text** in the dialog and paste it into the email.
+4. Send the email from your mailbox.
+5. In the **Send quote …** dialog check the prices going out (it names any quantity not sent) and
+   fill in **Sent to** (email addresses, separated by commas;
    the quote's contact is filled in when it has an email) and a **Note** (what you told them, a
    follow-up date…).
-5. Click **Mark sent**.
+6. Click **Mark sent**.
 
-The quote becomes **Sent** and the send goes into the **Sent log** with who sent it, to whom and
-the prices as they went.
+The quote becomes **Sent** and the send goes into the **Sent log** (the quote's **History** tab)
+with who sent it, to whom and the prices that went.
 
 ## What happens next
 
@@ -45,8 +48,8 @@ the prices as they went.
 - **Win chance**: set it in the header so the weighted pipeline on the Quotes list counts it.
 - **Resending**: ⋯ → **Log another send** records a resend (button **Record send**); the
   follow-ups move with it (no new ones).
-- A quote with a **No board price** column on the customer's copy can't be sent or marked won:
-  type a $/MSF for the board first ([Quote editor](quote-editor.md)).
+- A quote with **No board price** at a quantity ticked to send can't be sent or marked won: type
+  **Your $/MSF** for the board first ([Quote editor](quote-editor.md)).
 - When the validity runs out the quote shows "Expired" and counts as expired on the list.
 - The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
 

@@ -1,6 +1,8 @@
 import { inchesText, parseInches } from "@rl-one/domain/quoting";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { CircleHelpIcon } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,20 +13,57 @@ import { cn } from "@/lib/utils";
  * Shared file: add new primitives at the end; do not change an existing one's props.
  */
 
-/** A titled group of fields inside a form (a card on desktop, stacked on a phone). */
+/** Whether sections below are a quote form's labelled rows (`QuoteForm`) instead of cards. */
+const FormRows = createContext(false);
+
+/**
+ * A titled group of fields: a card on the rates and price book screens, and one labelled row
+ * of the form inside a `QuoteForm` (the title on the left, `hint` and `help` behind a "?").
+ */
 export function QuoteSection({
   title,
   hint,
+  help,
   actions,
   children,
   className,
 }: {
   readonly title: ReactNode;
   readonly hint?: ReactNode | undefined;
+  /** How the section works, a click away in a quote form; a card shows it under its fields. */
+  readonly help?: ReactNode | undefined;
   readonly actions?: ReactNode | undefined;
   readonly children: ReactNode;
   readonly className?: string | undefined;
 }) {
+  const row = useContext(FormRows);
+  const titleId = useId();
+  if (row) {
+    return (
+      <section
+        aria-labelledby={titleId}
+        data-slot="quote-section"
+        className={cn(
+          "grid min-w-0 gap-x-3 gap-y-1 border-t py-2 first:border-t-0 first:pt-0 compact:py-1 @xl/quote-form:grid-cols-[5.25rem_minmax(0,1fr)]",
+          className,
+        )}
+      >
+        <header className="flex items-start gap-1 @xl/quote-form:pt-[1.1rem]">
+          <h3 id={titleId} className="text-[13px] leading-5 font-semibold">
+            {title}
+          </h3>
+          {(hint || help) && (
+            <HelpTip label={typeof title === "string" ? title : "this section"}>
+              {hint && <p className="text-foreground font-medium first-letter:uppercase">{hint}</p>}
+              {help}
+            </HelpTip>
+          )}
+          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+        </header>
+        <div className="min-w-0 space-y-2 compact:space-y-1">{children}</div>
+      </section>
+    );
+  }
   return (
     <section
       className={cn(
@@ -38,6 +77,7 @@ export function QuoteSection({
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
       {children}
+      {help && <QuoteHint>{help}</QuoteHint>}
     </section>
   );
 }
@@ -514,5 +554,115 @@ export function QuantityListInput({
         setText(formatted);
       }}
     />
+  );
+}
+
+/** A "?" that opens a short explanation. */
+export function HelpTip({
+  label,
+  children,
+}: {
+  /** What it explains, for its accessible name: "Help: Board". */
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Help: ${label}`}
+          className="text-muted-foreground/70 hover:text-foreground focus-visible:ring-ring/50 relative flex size-5 shrink-0 items-center justify-center rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-[3px]"
+        >
+          <CircleHelpIcon className="size-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="text-muted-foreground w-80 space-y-2 p-3 text-xs leading-relaxed"
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The sizes of the quote page's fields, for `QuoteForm` and the panels beside it: controls a
+ * step smaller than the rest of the app's (32px, and 28px in compact view), so a whole quote
+ * fits the screen. Also sizes the pieces placed inside as they are (the board picker, the
+ * printing fields).
+ */
+export const QUOTE_DENSE = cn(
+  "[&_.gap-1]:gap-0.5 [&_.h-9]:h-8 [&_.min-h-8]:min-h-7 [&_.min-h-9]:min-h-7 [&_.space-y-3]:space-y-2",
+  "[&_label.rounded-full]:rounded-md [&_label.rounded-full]:px-2 [&_label.rounded-full]:py-0.5 [&_label.rounded-full]:text-[13px] [&_label.rounded-full>input]:size-3.5",
+  "compact:[&_.h-9]:h-7 compact:[&_.min-h-8]:min-h-6 compact:[&_.min-h-9]:min-h-6.5 compact:[&_.gap-2]:gap-1.5 compact:[&_.gap-3]:gap-2",
+);
+
+/**
+ * A quote type's form: its `QuoteSection`s as labelled rows, all disabled while the quote
+ * can't be changed. It lays itself out by its own width (`quote-form`), not the screen's.
+ */
+export function QuoteForm({
+  readOnly = false,
+  children,
+  className,
+}: {
+  readonly readOnly?: boolean | undefined;
+  readonly children: ReactNode;
+  readonly className?: string | undefined;
+}) {
+  return (
+    <FormRows value={true}>
+      <fieldset
+        disabled={readOnly}
+        data-slot="quote-form"
+        className={cn("@container/quote-form m-0 min-w-0 border-0 p-0", QUOTE_DENSE, className)}
+      >
+        {children}
+      </fieldset>
+    </FormRows>
+  );
+}
+
+/** Twelfths of a form row's width, and the sixths they take where the form is narrow. */
+const SPANS = {
+  2: "col-span-2 @xl/quote-form:col-span-2",
+  3: "col-span-3 @xl/quote-form:col-span-3",
+  4: "col-span-3 @xl/quote-form:col-span-4",
+  5: "col-span-6 @xl/quote-form:col-span-5",
+  6: "col-span-6 @xl/quote-form:col-span-6",
+  7: "col-span-6 @xl/quote-form:col-span-7",
+  8: "col-span-6 @xl/quote-form:col-span-8",
+  12: "col-span-6 @xl/quote-form:col-span-12",
+} as const;
+
+/** The class that gives a field its share of a `FieldRow`: so many twelfths of the row. */
+export const span = (twelfths: keyof typeof SPANS) => SPANS[twelfths];
+
+/** One row of fields in a `QuoteForm`, in twelfths (`span`); it wraps when they come to more. */
+export function FieldRow({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-6 gap-x-2.5 gap-y-2 compact:gap-y-1 @xl/quote-form:grid-cols-12">
+      {children}
+    </div>
+  );
+}
+
+/** A label on the same line as the controls after it (a row of ticks). */
+export function InlineField({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid min-w-0 items-start gap-x-2 gap-y-1 @xl/quote-form:grid-cols-[4.25rem_minmax(0,1fr)]">
+      <span className="text-muted-foreground text-xs leading-5 font-medium @xl/quote-form:leading-7">
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
+    </div>
   );
 }

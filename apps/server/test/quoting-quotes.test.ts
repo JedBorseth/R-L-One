@@ -125,6 +125,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
         pricePerPc: price,
         total: price * qty,
         marginPct: marginOf(price, inputs.unitCost),
+        gpPct: inputs.gpPct,
         labourHrs: qty / 1000,
         values: inputs.freightPc > 0 ? { freightPc: inputs.freightPc } : {},
         orderSheets: [
@@ -2499,8 +2500,20 @@ layer(TestLayer)("quote RPCs", (it) => {
         },
       });
 
+      // With no quantity ticked there is nothing to send.
+      yield* rpc.saveQuote({ quoteNo: draft.quoteNo, copy: { hiddenQuantities: [500, 1000] } });
+      const nothing = yield* rpc
+        .sendQuote({ quoteNo: draft.quoteNo, recipients: [] })
+        .pipe(Effect.flip);
+      expect(nothing).toMatchObject({ _tag: "InvalidState" });
+      yield* rpc.saveQuote({ quoteNo: draft.quoteNo, copy: { hiddenQuantities: [500] } });
+
       // Kept as sent with the quote, and carried to its requote.
       const sent = yield* rpc.sendQuote({ quoteNo: draft.quoteNo, recipients: [] });
+      // The send and the version carry only the quantities sent; the quote keeps them all.
+      expect(sent.sends[0]!.prices.map((p) => p.quantity)).toEqual([1000]);
+      expect(sent.versions[0]!.prices.map((p) => p.quantity)).toEqual([1000]);
+      expect(sent.breaks.map((b) => b.quantity)).toEqual([500, 1000]);
       const locked = yield* rpc
         .saveQuote({ quoteNo: sent.quoteNo, copy: { note: "ZZ changed" } })
         .pipe(Effect.flip);

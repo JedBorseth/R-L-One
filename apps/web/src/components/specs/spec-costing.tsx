@@ -4,10 +4,11 @@ import { type BaseInputs, quoteEngine, runQuote } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
-import { ColumnsEditor } from "@/components/quotes/columns-editor";
+import { withBreakGp, withBreakValue, withoutBreak } from "@/components/quotes/editor/breaks";
+import { PricePanel, type RememberedColumns } from "@/components/quotes/editor/price-panel";
 import { PriceTable } from "@/components/quotes/price-table";
 import { QUOTE_TYPE_UI } from "@/components/quotes/types";
 import { useQuotingContext } from "@/components/quotes/use-quoting";
@@ -86,10 +87,19 @@ function CostingDialog({
   const cost = useAtomSet(costSpecMutation, { mode: "promiseExit" });
   const quoteType = initial.quoteType;
   const engine = quoteEngine(quoteType);
-  const Form = QUOTE_TYPE_UI[quoteType].Form;
+  const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[quoteType];
+  const remembered = useRef<RememberedColumns>({});
   const run = useMemo(() => runQuote(quoteType, inputs, ctx), [quoteType, inputs, ctx]);
   const notes =
     fresh && AsyncResult.isSuccess(freshResult) ? freshResult.value.notes : initial.notes;
+
+  const form = {
+    inputs: run.inputs,
+    onChange: (next: BaseInputs) => setInputs(next),
+    ctx,
+    result: run.result,
+    readOnly: false,
+  };
 
   const startOver = () => {
     if (!AsyncResult.isSuccess(freshResult) || freshResult.value.inputs === null) return;
@@ -137,26 +147,46 @@ function CostingDialog({
           </ul>
         )}
         <div className="grid gap-4">
-          <ColumnsEditor
-            value={inputs.columns}
-            onChange={(columns) => setInputs({ ...inputs, columns })}
-            modes={["qty"]}
-            unit={engine.unit}
-          />
-          <Form
-            inputs={run.inputs}
-            onChange={(next: BaseInputs) => setInputs(next)}
-            ctx={ctx}
-            result={run.result}
-            readOnly={false}
-          />
+          <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
+            <div className="grid min-w-0 gap-4">
+              <Form {...form} />
+              {Shipping && <Shipping {...form} />}
+              {StockSheets && <StockSheets {...form} />}
+            </div>
+            <PricePanel
+              columns={run.inputs.columns}
+              gpByCol={run.inputs.gpByCol}
+              result={run.result}
+              overrides={{}}
+              unsent={[]}
+              modes={["qty"]}
+              unit={engine.unit}
+              minMarginPct={ctx.settings.approval.minMarginPct}
+              readOnly={false}
+              showPrices={can("prices.view")}
+              showCosts={can("costs.view")}
+              remembered={remembered}
+              onColumnsChange={(columns) => setInputs({ ...inputs, columns })}
+              onValueChange={(place, value, own) =>
+                setInputs(
+                  withBreakValue({ inputs, unsent: [] }, run.inputs.columns, place, value, own)
+                    .inputs,
+                )
+              }
+              onRemove={(place) =>
+                setInputs(withoutBreak({ inputs, unsent: [] }, run.inputs.columns, place).inputs)
+              }
+              onGpChange={(column, gpPct) =>
+                setInputs(withBreakGp(inputs, run.inputs.columns, column.key, gpPct))
+              }
+              pricing={<Pricing {...form} />}
+            />
+          </div>
           <PriceTable
             result={run.result}
             overrides={{}}
-            onOverridesChange={() => {}}
             minMarginPct={ctx.settings.approval.minMarginPct}
             unit={engine.unit}
-            readOnly
             showCosts={can("costs.view")}
           />
           {run.result.warnings.length > 0 && (

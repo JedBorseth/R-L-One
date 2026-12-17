@@ -1,10 +1,12 @@
 import type { BoardSpec } from "../../Quote.ts";
 import { type BoardResolution, CUSTOM_BOARD_TEXT, customBoardPart } from "../board.ts";
 import {
+  breakGp,
   ceil16,
   clone,
   columnLabel,
   dimsText,
+  gpByColIfAny,
   inchesText,
   intText,
   mergeRates,
@@ -627,6 +629,8 @@ export interface CustomBreak {
   readonly freightSeparate: number;
   readonly labourSharePct: number;
   readonly marginPct: number;
+  /** The gross profit % the price was worked out at. */
+  readonly gpPct: number;
   readonly lines: ReadonlyArray<{
     readonly sheets: number;
     readonly costPerSheet: number;
@@ -662,7 +666,8 @@ export const customBreak = (
 ): CustomBreak => {
   const qty = num(qtyIn);
   const eff = effective(I, R, ctx);
-  const margin = eff.marginPct / 100;
+  const gpPct = Math.max(0, Math.min(95, breakGp(I.gpByCol, `q${qty}`, eff.marginPct)));
+  const margin = gpPct / 100;
 
   const lines = I.board.map((ln) => {
     const sheets = customLineSheets(ln, qty, eff.wastePct);
@@ -758,6 +763,7 @@ export const customBreak = (
     freightSeparate: r2(freightSeparate),
     labourSharePct: totalCost > 0 ? r2(((labourCost + overheadCost) / totalCost) * 100) : 0,
     marginPct: calcPrice > 0 ? r2(((calcPrice - totalCost) / calcPrice) * 100) : 0,
+    gpPct,
     lines: lines.map((l) => ({
       ...l,
       costPerSheet: r4(l.costPerSheet),
@@ -930,6 +936,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     pricePerPc: b.unitPrice,
     total: b.price,
     marginPct: b.marginPct,
+    gpPct: b.gpPct,
     labourHrs: b.labourHrs,
     values: columnValues(b),
     orderSheets: orderSheetsFor(I, b, ctx, eff.wastePct),
@@ -1252,6 +1259,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
     wastePct: "wastePct" in raw ? optNum(raw.wastePct) : d.wastePct,
     marginPct: "marginPct" in raw ? optNum(raw.marginPct) : d.marginPct,
     overheadPct: optNum(raw.overheadPct),
+    ...gpByColIfAny(raw),
   };
 };
 

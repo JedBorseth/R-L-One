@@ -4,6 +4,7 @@ import {
   benefitsTotal,
   clone,
   columnLabel,
+  gpByColIfAny,
   intText,
   marginOf,
   normalizeColumns,
@@ -15,6 +16,7 @@ import {
 } from "../common.ts";
 import type {
   Alternative,
+  BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
@@ -79,7 +81,7 @@ export interface PartitionOrderLine {
   readonly oversPct: number | null;
 }
 
-export interface PartitionInputs {
+export interface PartitionInputs extends BaseInputs {
   readonly columns: ColumnsInput;
   /** A `cells[].name` from the rates, or "custom". */
   readonly cellType: string;
@@ -615,7 +617,9 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     perMach.flatbed +
     C.strip;
   const total = prodPer + material;
-  const selling = total / (1 - C.gp);
+  const own = I.gpByCol?.[c.key];
+  const gp = own === undefined ? C.gp : Math.min(0.95, Math.max(0, num(own) / 100));
+  const selling = total / (1 - gp);
   const cad = selling * (1 - C.disc);
   const M = R.machines;
   const labourHrs = qty
@@ -649,7 +653,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
     boardSetupPart: bSetup,
     prodPer,
     costPart: total,
-    gpShown: C.gp * 100,
+    gpShown: gp * 100,
     selling,
     discountShown: C.disc * 100,
     cadSell: cad,
@@ -671,6 +675,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
       pricePerPc: cad,
       total: cad * qty,
       marginPct: marginOf(cad, total),
+      gpPct: gp * 100,
       labourHrs,
       values,
       orderSheets,
@@ -1158,6 +1163,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     },
     wastePct: Math.max(0, numIn(raw.wastePct, d.wastePct)),
     gpPct: numIn(raw.gpPct, d.gpPct),
+    ...gpByColIfAny(raw),
     discountPct: numIn(raw.discountPct, d.discountPct),
     costFromSheets: bool(raw.costFromSheets, d.costFromSheets),
     orderSheets,

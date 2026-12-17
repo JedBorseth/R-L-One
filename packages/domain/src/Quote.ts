@@ -528,7 +528,7 @@ export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   /** Why it was requoted ("" for the first quote). */
   reason: Schema.String,
-  /** Its quoted prices; empty for staff without `prices.view`. */
+  /** The prices it offers the customer; empty for staff without `prices.view`. */
   prices: Schema.Array(SentPrice),
   specNo: Schema.NullOr(ItemNo),
   /** When the customer approved it (marked won or converted); null unless won. */
@@ -648,7 +648,11 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
    * else the account address. Null for staff without `contacts.view`.
    */
   shipToAddressId: Schema.NullOr(RowId),
-  /** Break quantities left off the copy (they follow the quantity, like manual prices). */
+  /**
+   * Break quantities not sent to the customer (the Send ticks beside the prices): left off the
+   * customer's copy, the send record and the quote text. Approving and converting still see
+   * them. They follow the quantity, like manual prices; none = every break is sent.
+   */
   hiddenQuantities: Schema.Array(NonNegative),
   /** Print the delivered price beside the price (when the quote prices freight). */
   showDelivered: Schema.Boolean,

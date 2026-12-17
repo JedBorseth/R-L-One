@@ -27,11 +27,6 @@ export interface CalcRow {
   /** Section heading this row starts, e.g. "Material", "Labour", "Price". */
   readonly section?: string;
   readonly hint?: string;
-  /**
-   * The cells are each break's gross profit %, which staff may choose per break in the
-   * price table: the editor writes the choice to `inputs.gpByCol` (`BaseInputs`).
-   */
-  readonly perBreakGp?: boolean;
 }
 
 /** A sheet to buy from the board supplier for one column's quantity. */
@@ -94,6 +89,12 @@ export interface CalcColumn {
   readonly total: number;
   /** Real margin: (price − cost) ÷ price × 100. */
   readonly marginPct: number;
+  /**
+   * The gross profit % `pricePerPc` was worked out at: the break's own (`BaseInputs.gpByCol`)
+   * or the quote's. The real margin differs from it by whatever the engine adds to the price
+   * afterwards (a printing add-on, banding, a discount, a minimum) and by rounding.
+   */
+  readonly gpPct: number;
   readonly labourHrs: number;
   /** Row key → value for the bottom table. */
   readonly values: Readonly<Record<string, number | string | null>>;
@@ -327,8 +328,7 @@ export interface BaseInputs {
   readonly columns: ColumnsInput;
   /**
    * Gross profit % chosen for single price breaks, by column key (`CalcColumn.key`). A break
-   * not listed takes the quote's own gross profit. Only engines that flag a row
-   * `perBreakGp` read it.
+   * not listed takes the quote's own gross profit (`CalcColumn.gpPct` is the one used).
    */
   readonly gpByCol?: Readonly<Record<string, number>>;
 }

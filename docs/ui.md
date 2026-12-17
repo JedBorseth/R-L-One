@@ -304,7 +304,8 @@ A record's page (order, item, job, PO, BOL, invoice, customer, supplier) is its 
 and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
 first being its main content ("Details"), then Documents, Comments, History and, where the record
 has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
-own. The quote editor has its own layout.
+own. A quote's first tab is its own two-column layout, and Customer requirements sits after
+Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 
 - A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
   empty one is plain. The count is in its accessible name too ("Documents, 3"). Pass `count` for a

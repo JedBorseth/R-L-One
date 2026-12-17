@@ -577,6 +577,7 @@ export const calcBoxes = (
       pricePerPc: price,
       total: price * qty,
       marginPct: marginOf(price, cost),
+      gpPct: gp,
       labourHrs: hrs,
       values,
       orderSheets: [os],
@@ -665,7 +666,7 @@ export const calcBoxes = (
       strong: true,
       section: "Price",
     },
-    { key: "gp", label: "Gross profit", fmt: "pct", perBreakGp: true },
+    { key: "gp", label: "Gross profit", fmt: "pct" },
   );
   if (print)
     rows.push({

@@ -2291,6 +2291,7 @@
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/fx-rate.spec.ts",
+        "apps/e2e/tests/quote-layout.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-custom-board.spec.ts",

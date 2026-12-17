@@ -3,100 +3,72 @@ import {
   type BoxesInputs,
   boxTypeOf as boxType,
   inchesText,
-  type QuotingContext,
 } from "@rl-one/domain/quoting";
-import type { ReactNode } from "react";
 import {
   CheckChip,
-  ChipRow,
-  FieldGrid,
+  FieldRow,
   InchInput,
+  InlineField,
   NumberInput,
   QField,
-  QuoteHint,
+  QuoteForm,
   QuoteSection,
   Segmented,
   SelectInput,
+  span,
   TextInput,
 } from "../fields.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";
 import {
-  AllowanceHint,
-  BlankHint,
+  Allowances,
   BoardSection,
   type BoxFormProps,
+  BoxPricing,
+  BoxShipping,
   BoxStockSheets,
-  IdOdSwitch,
+  IdOdSelect,
   LiveLine,
   MachinesSection,
-  MarginSection,
   OrderSheetSection,
+  PrintSection,
   ratesFor,
+  SCORES_HELP,
   ScoreNote,
   type SetInputs,
-  SmallRunFields,
+  SizesHint,
   summary,
   useSet,
 } from "./boxes/shared.tsx";
 
 /**
  * Input forms for the box quote types (engine: @rl-one/domain quoting/types/boxes.ts, a port
- * of rl-erp's boxpad.js). The editor draws the quantity columns and the price table; these
- * draw everything else and show live hints (blank, ID / OD, number up, trim) from `result`.
+ * of rl-erp's boxpad.js). The editor draws the quantities and prices; these draw everything
+ * else, with live hints (inside and outside sizes, number up, trim) from `result`. Freight and
+ * pallets (`BoxShipping`), the margin (`BoxPricing`) and the stock sheets (`BoxStockSheets`)
+ * are separate pieces the editor places.
  */
 
-export { BoxesRates };
+export { BoxesRates, BoxPricing, BoxShipping, BoxStockSheets };
 
-function Frame({
-  readOnly,
-  children,
-}: {
-  readonly readOnly: boolean;
-  readonly children: ReactNode;
-}) {
+function SizeFields({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
   return (
-    <fieldset
-      disabled={readOnly}
-      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
-    >
-      {children}
-    </fieldset>
+    <>
+      <InchInput label="Length" className={span(2)} value={inputs.L} onChange={(L) => set({ L })} />
+      <InchInput label="Width" className={span(2)} value={inputs.W} onChange={(W) => set({ W })} />
+      <InchInput label="Depth" className={span(2)} value={inputs.D} onChange={(D) => set({ D })} />
+    </>
   );
 }
 
-/** Wall type in use, e.g. "SW RSC", which follows the board's wall. */
-function WallNote({ inputs }: { readonly inputs: BoxesInputs }) {
+function GlueTab({ inputs, set }: { readonly inputs: BoxesInputs; readonly set: SetInputs }) {
   return (
-    <QuoteHint>
-      Single or double wall follows the board below (now <b>{boxType(inputs.boxType).label}</b>).
-    </QuoteHint>
-  );
-}
-
-function SizeFields({
-  inputs,
-  set,
-  glueTab,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly glueTab?: boolean;
-}) {
-  return (
-    <FieldGrid cols={glueTab ? 4 : 3}>
-      <InchInput label="Length" value={inputs.L} onChange={(L) => set({ L })} />
-      <InchInput label="Width" value={inputs.W} onChange={(W) => set({ W })} />
-      <InchInput label="Depth" value={inputs.D} onChange={(D) => set({ D })} />
-      {glueTab && (
-        <InchInput
-          label="Glue tab"
-          value={inputs.glueTab}
-          onChange={(v) => set({ glueTab: v })}
-          hint="Standard 1.625"
-        />
-      )}
-    </FieldGrid>
+    <InchInput
+      label="Glue tab"
+      className={span(2)}
+      value={inputs.glueTab}
+      onChange={(v) => set({ glueTab: v })}
+    />
   );
 }
 
@@ -105,82 +77,92 @@ export function SlottedForm(props: BoxFormProps) {
   const { inputs, onChange, ctx, result, readOnly } = props;
   const set = useSet(inputs, onChange);
   return (
-    <Frame readOnly={readOnly}>
-      <QuoteSection title="Box & size">
-        <div className="flex flex-wrap items-end gap-3">
-          <QField label="Flaps">
-            <Segmented
-              label="Flap style"
-              value={inputs.flaps}
-              options={[
-                { value: "RSC", label: "RSC" },
-                { value: "HSC", label: "HSC" },
-                { value: "FOL", label: "FOL" },
-                { value: "SLEEVE", label: "Sleeve" },
-              ]}
-              onChange={(flaps) => set({ flaps })}
-            />
-          </QField>
-          <IdOdSwitch inputs={inputs} set={set} ctx={ctx} />
-        </div>
-        <WallNote inputs={inputs} />
-        <SizeFields inputs={inputs} set={set} glueTab />
-        <AllowanceHint inputs={inputs} result={result} ctx={ctx} />
-        <ScoreNote
-          inputs={inputs}
-          set={set}
-          label="Extra scores"
-          placeholder="e.g. depth scores at 10 and 12 in"
-        />
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Box"
+        help={
+          <>
+            <Allowances inputs={inputs} ctx={ctx} />
+            <p>The standard glue tab is 1.625 in. {SCORES_HELP}</p>
+          </>
+        }
+      >
+        <FieldRow>
+          <SelectInput
+            label="Style"
+            className={span(3)}
+            value={inputs.flaps}
+            options={[
+              { value: "RSC", label: "RSC" },
+              { value: "HSC", label: "HSC" },
+              { value: "FOL", label: "FOL" },
+              { value: "SLEEVE", label: "Sleeve" },
+            ]}
+            onChange={(flaps) => set({ flaps })}
+          />
+          <SizeFields inputs={inputs} set={set} />
+          <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
+          <GlueTab inputs={inputs} set={set} />
+          <ScoreNote
+            inputs={inputs}
+            set={set}
+            label="Extra scores"
+            placeholder="e.g. depth scores at 10 and 12"
+            className={span(4)}
+          />
+          <SizesHint result={result} className={span(6)} />
+        </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
+      <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
-      <BoxStockSheets {...props} />
-      <QuoteSection title="Small runs" hint="the stock sheet you cut from">
-        <SmallRunFields inputs={inputs} set={set} result={result} />
-      </QuoteSection>
-      <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
-    </Frame>
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+    </QuoteForm>
   );
 }
 
 /** Trays shipped flat, from inside sizes. */
 export function TrayForm(props: BoxFormProps) {
-  return <FlatForm {...props} />;
+  return <FlatForm {...props} title="Tray" />;
 }
 
 /** 5-panel wraps shipped flat, from inside sizes. */
 export function WrapForm(props: BoxFormProps) {
-  return <FlatForm {...props} />;
+  return <FlatForm {...props} title="Wrap" />;
 }
 
-function FlatForm(props: BoxFormProps) {
+function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }) {
   const { inputs, onChange, ctx, result, readOnly } = props;
   const set = useSet(inputs, onChange);
   return (
-    <Frame readOnly={readOnly}>
-      <QuoteSection title="Size">
-        <IdOdSwitch inputs={inputs} set={set} ctx={ctx} />
-        {inputs.style === "wrap" && <WallNote inputs={inputs} />}
-        <SizeFields inputs={inputs} set={set} />
-        <AllowanceHint inputs={inputs} result={result} ctx={ctx} />
-        <ScoreNote
-          inputs={inputs}
-          set={set}
-          label="Extra scores"
-          placeholder="e.g. score at 5.5 in"
-        />
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title={title}
+        help={
+          <>
+            <Allowances inputs={inputs} ctx={ctx} />
+            <p>{SCORES_HELP}</p>
+          </>
+        }
+      >
+        <FieldRow>
+          <SizeFields inputs={inputs} set={set} />
+          <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
+          <SizesHint result={result} className={span(6)} />
+          <ScoreNote
+            inputs={inputs}
+            set={set}
+            label="Extra scores"
+            placeholder="e.g. score at 5.5 in"
+            className={span(6)}
+          />
+        </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
+      <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
-      <BoxStockSheets {...props} />
-      <QuoteSection title="Small runs" hint="the stock sheet you cut from">
-        <SmallRunFields inputs={inputs} set={set} result={result} />
-      </QuoteSection>
-      <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
-    </Frame>
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+    </QuoteForm>
   );
 }
 
@@ -193,54 +175,76 @@ const SPECIALTY_TYPES = BOX_TYPES.filter((b) =>
 
 /** Specialty boxes: two-piece, FOL top with RSC bottom, a manual blank. */
 export function SpecialtyForm(props: BoxFormProps) {
-  const { inputs, onChange, ctx, result, readOnly } = props;
+  const { inputs, onChange, ctx, readOnly } = props;
   const set = useSet(inputs, onChange);
   const bt = boxType(inputs.boxType);
   return (
-    <Frame readOnly={readOnly}>
-      <QuoteSection title="Box & size">
-        <FieldGrid cols={2}>
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection title="Box" help={<p>The standard glue tab is 1.625 in.</p>}>
+        <FieldRow>
           <SelectInput
             label="Type of box"
+            className={span(4)}
             value={inputs.boxType}
             options={SPECIALTY_TYPES}
             onChange={(boxType) => set({ boxType })}
           />
-        </FieldGrid>
-        {bt.uses === "LW" ? (
-          <FieldGrid cols={2}>
-            <InchInput label="Blank width" value={inputs.W} onChange={(W) => set({ W })} />
-            <InchInput label="Blank length" value={inputs.L} onChange={(L) => set({ L })} />
-          </FieldGrid>
-        ) : (
-          <SizeFields inputs={inputs} set={set} glueTab={bt.uses === "LWDT"} />
-        )}
-        <BlankHint result={result} />
+          {bt.uses === "LW" ? (
+            <>
+              <InchInput
+                label="Blank width"
+                className={span(3)}
+                value={inputs.W}
+                onChange={(W) => set({ W })}
+              />
+              <InchInput
+                label="Blank length"
+                className={span(3)}
+                value={inputs.L}
+                onChange={(L) => set({ L })}
+              />
+            </>
+          ) : (
+            <>
+              <SizeFields inputs={inputs} set={set} />
+              {bt.uses === "LWDT" && <GlueTab inputs={inputs} set={set} />}
+            </>
+          )}
+        </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
+      <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
-      <BoxStockSheets {...props} />
-      <QuoteSection title="Small runs" hint="the stock sheet you cut from">
-        <SmallRunFields inputs={inputs} set={set} result={result} />
-      </QuoteSection>
-      <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
-    </Frame>
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} />
+    </QuoteForm>
   );
+}
+
+/** How the no-trim and die cut layouts are worked out, for the section's help. */
+function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
+  if (inputs.style === "diecut") {
+    return (
+      <p>
+        {R.dcGutter > 0 || R.dcMargin > 0
+          ? `Blanks are spaced ${inchesText(R.dcGutter)} apart with ${inchesText(R.dcMargin)} at the edges.`
+          : "Common-line layout: blanks share cut lines, no gaps."}{" "}
+        A no-trim sheet adds ${R.padCustomSetup} one-time.
+      </p>
+    );
+  }
+  return <p>A no-trim sheet adds ${R.padCustomSetup} one-time, so it only wins at volume.</p>;
 }
 
 /** Stock sheet, no-trim sheet or by hand, with the layout line (pads and die cut). */
 function SheetLayoutFields({
   inputs,
   set,
-  ctx,
   result,
   what,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-  readonly result: CalcResult;
+  readonly result: BoxFormProps["result"];
   readonly what: string;
 }) {
   const ps = inputs.padSheet;
@@ -252,56 +256,62 @@ function SheetLayoutFields({
     oversPct: null,
   };
   const lay = summary(result, /per sheet$/);
-  const R = ratesFor(ctx);
   const setLine = (patch: Partial<typeof line>) =>
     set({ orderSheets: [{ ...line, ...patch, auto: false }] });
   return (
-    <div className="space-y-3">
-      <QField label="Cut from">
-        <Segmented
-          label="Sheet to cut from"
-          value={ps.mode}
-          options={[
-            { value: "stock", label: "Stock sheet" },
-            { value: "custom", label: "No-trim sheet" },
-            { value: "manual", label: "By hand" },
-          ]}
-          onChange={(mode) => set({ padSheet: { ...ps, mode } })}
-        />
-      </QField>
-      {ps.mode === "manual" ? (
-        <FieldGrid cols={3}>
-          <InchInput
-            label="Sheet width"
-            value={line.sheetW}
-            onChange={(sheetW) => setLine({ sheetW })}
+    <>
+      <FieldRow>
+        <QField label="Cut from" className={span(8)}>
+          <Segmented
+            label="Sheet to cut from"
+            value={ps.mode}
+            options={[
+              { value: "stock", label: "Stock sheet" },
+              { value: "custom", label: "No-trim sheet" },
+              { value: "manual", label: "By hand" },
+            ]}
+            onChange={(mode) => set({ padSheet: { ...ps, mode } })}
           />
-          <InchInput
-            label="Sheet length"
-            value={line.sheetL}
-            onChange={(sheetL) => setLine({ sheetL })}
-          />
-          <NumberInput
-            label="Number up"
-            min={1}
-            value={line.up}
-            onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
-          />
-        </FieldGrid>
-      ) : (
-        <FieldGrid cols={2}>
-          <InchInput
-            label="Stock sheet W"
-            value={ps.stockW}
-            onChange={(stockW) => set({ padSheet: { ...ps, stockW } })}
-          />
-          <InchInput
-            label="Stock sheet L"
-            value={ps.stockL}
-            onChange={(stockL) => set({ padSheet: { ...ps, stockL } })}
-          />
-        </FieldGrid>
-      )}
+        </QField>
+        {ps.mode === "manual" ? (
+          <>
+            <InchInput
+              label="Sheet width"
+              className={span(2)}
+              value={line.sheetW}
+              onChange={(sheetW) => setLine({ sheetW })}
+            />
+            <InchInput
+              label="Sheet length"
+              className={span(2)}
+              value={line.sheetL}
+              onChange={(sheetL) => setLine({ sheetL })}
+            />
+            <NumberInput
+              label="Number up"
+              className={span(2)}
+              min={1}
+              value={line.up}
+              onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
+            />
+          </>
+        ) : (
+          <>
+            <InchInput
+              label="Stock sheet W"
+              className={span(2)}
+              value={ps.stockW}
+              onChange={(stockW) => set({ padSheet: { ...ps, stockW } })}
+            />
+            <InchInput
+              label="Stock sheet L"
+              className={span(2)}
+              value={ps.stockL}
+              onChange={(stockL) => set({ padSheet: { ...ps, stockL } })}
+            />
+          </>
+        )}
+      </FieldRow>
       {ps.mode === "manual" ? (
         <LiveLine>
           Cutting <b>{line.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)}
@@ -312,20 +322,7 @@ function SheetLayoutFields({
       ) : (
         <LiveLine>The {what} doesn't fit on that sheet.</LiveLine>
       )}
-      {inputs.style === "diecut" && ps.mode !== "manual" && (
-        <QuoteHint>
-          {R.dcGutter > 0 || R.dcMargin > 0
-            ? `Blanks are spaced ${inchesText(R.dcGutter)} apart with ${inchesText(R.dcMargin)} at the edges.`
-            : "Common-line layout: blanks share cut lines, no gaps."}{" "}
-          A no-trim sheet adds ${R.padCustomSetup} one-time.
-        </QuoteHint>
-      )}
-      {inputs.style === "pad" && ps.mode !== "manual" && (
-        <QuoteHint>
-          A no-trim sheet adds ${R.padCustomSetup} one-time, so it only wins at volume.
-        </QuoteHint>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -335,35 +332,53 @@ export function PadForm(props: BoxFormProps) {
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
   return (
-    <Frame readOnly={readOnly}>
-      <QuoteSection title="Pad & sheet">
-        <FieldGrid cols={2}>
-          <InchInput label="Pad length" value={inputs.L} onChange={(L) => set({ L })} />
-          <InchInput label="Pad width" value={inputs.W} onChange={(W) => set({ W })} />
-        </FieldGrid>
-        <SheetLayoutFields inputs={inputs} set={set} ctx={ctx} result={result} what="pad" />
-        <ScoreNote
-          inputs={inputs}
-          set={set}
-          label="Scores / slots"
-          placeholder="e.g. score at 5.5 in"
-        />
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Pad"
+        help={
+          <>
+            {layoutHelp(inputs, R)}
+            <p>{SCORES_HELP}</p>
+          </>
+        }
+      >
+        <FieldRow>
+          <InchInput
+            label="Pad length"
+            className={span(3)}
+            value={inputs.L}
+            onChange={(L) => set({ L })}
+          />
+          <InchInput
+            label="Pad width"
+            className={span(3)}
+            value={inputs.W}
+            onChange={(W) => set({ W })}
+          />
+          <ScoreNote
+            inputs={inputs}
+            set={set}
+            label="Scores / slots"
+            placeholder="e.g. score at 5.5 in"
+            className={span(6)}
+          />
+        </FieldRow>
+        <SheetLayoutFields inputs={inputs} set={set} result={result} what="pad" />
       </QuoteSection>
       <BoardSection {...props} set={set} />
+      <PrintSection inputs={inputs} set={set} ctx={ctx} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx}>
-        <ChipRow>
+        <InlineField label="Packing">
           <CheckChip checked={inputs.band} onChange={(band) => set({ band })}>
             Count & band
             <span className="text-muted-foreground text-xs font-normal">
               +${R.bandPerPc.toFixed(3)} per pad
             </span>
           </CheckChip>
-        </ChipRow>
+        </InlineField>
       </MachinesSection>
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
-      <BoxStockSheets {...props} />
-      <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
-    </Frame>
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} smallRuns={false} />
+    </QuoteForm>
   );
 }
 
@@ -375,52 +390,115 @@ export function DiecutForm(props: BoxFormProps) {
   const set = useSet(inputs, onChange);
   const R = ratesFor(ctx);
   const shaped = inputs.dcShape !== "flat";
+  const printable = inputs.dcMachine !== "flatbed";
   return (
-    <Frame readOnly={readOnly}>
-      <QuoteSection title="Die cut">
-        <div className="flex flex-wrap items-end gap-3">
-          <QField label="Die cutter">
-            <Segmented
-              label="Die cutter"
-              value={inputs.dcMachine}
-              options={[
-                { value: "rotary", label: "Rotary" },
-                { value: "jumbo", label: "Jumbo" },
-                { value: "flatbed", label: "Flatbed" },
-              ]}
-              onChange={(dcMachine) => set({ dcMachine })}
-            />
-          </QField>
-          <QField label="Shape">
-            <Segmented
-              label="Shape"
-              value={inputs.dcShape}
-              options={[
-                { value: "flat", label: "Flat blank" },
-                { value: "mailer", label: "Mailer" },
-                { value: "rotray", label: "Roll-over tray" },
-              ]}
-              onChange={(dcShape) => set({ dcShape })}
-            />
-          </QField>
-        </div>
-        {shaped ? (
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Die cut"
+        help={
           <>
-            <IdOdSwitch inputs={inputs} set={set} ctx={ctx} />
-            <SizeFields inputs={inputs} set={set} />
-            <AllowanceHint inputs={inputs} result={result} ctx={ctx} />
+            {shaped ? (
+              <Allowances inputs={inputs} ctx={ctx} />
+            ) : (
+              <p>The flat blank comes from the customer or the ArtiosCAD drawing.</p>
+            )}
+            {layoutHelp(inputs, R)}
           </>
-        ) : (
-          <>
-            <FieldGrid cols={2}>
-              <InchInput label="Blank width" value={inputs.W} onChange={(W) => set({ W })} />
-              <InchInput label="Blank length" value={inputs.L} onChange={(L) => set({ L })} />
-            </FieldGrid>
-            <QuoteHint>The flat blank from the customer or the ArtiosCAD drawing.</QuoteHint>
-          </>
-        )}
-        {inputs.dcMachine === "flatbed" && (
-          <QField label={`Hand stripping (${`$${R.stripPerPc.toFixed(3)}`}/pc per level)`}>
+        }
+      >
+        <FieldRow>
+          <SelectInput
+            label="Die cutter"
+            className={span(3)}
+            value={inputs.dcMachine}
+            options={[
+              { value: "rotary", label: "Rotary" },
+              { value: "jumbo", label: "Jumbo" },
+              { value: "flatbed", label: "Flatbed" },
+            ]}
+            onChange={(dcMachine) => set({ dcMachine })}
+          />
+          <SelectInput
+            label="Shape"
+            className={span(3)}
+            value={inputs.dcShape}
+            options={[
+              { value: "flat", label: "Flat blank" },
+              { value: "mailer", label: "Mailer" },
+              { value: "rotray", label: "Roll-over tray" },
+            ]}
+            onChange={(dcShape) => set({ dcShape })}
+          />
+          {shaped ? (
+            <>
+              <SizeFields inputs={inputs} set={set} />
+              <IdOdSelect inputs={inputs} set={set} ctx={ctx} className={span(3)} />
+              <SizesHint result={result} className={span(6)} />
+            </>
+          ) : (
+            <>
+              <InchInput
+                label="Blank width"
+                className={span(3)}
+                value={inputs.W}
+                onChange={(W) => set({ W })}
+              />
+              <InchInput
+                label="Blank length"
+                className={span(3)}
+                value={inputs.L}
+                onChange={(L) => set({ L })}
+              />
+            </>
+          )}
+        </FieldRow>
+        <SheetLayoutFields inputs={inputs} set={set} result={result} what="blank" />
+      </QuoteSection>
+      <QuoteSection
+        title="Die"
+        hint="a new die is billed separately"
+        help={
+          <p>
+            A new die is billed as its own line, like plates. With the customer's existing die there
+            is no die charge on this quote.
+          </p>
+        }
+      >
+        <FieldRow>
+          <TextInput
+            label="Customer's existing die"
+            className={span(6)}
+            value={inputs.die.existingId}
+            placeholder="Die number, if they have one"
+            onChange={(existingId) => set({ die: { ...inputs.die, existingId } })}
+          />
+          {!inputs.die.existingId.trim() && (
+            <NumberInput
+              label="New die (one-time)"
+              className={span(3)}
+              prefix="$"
+              min={0}
+              value={inputs.die.cost}
+              onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
+            />
+          )}
+        </FieldRow>
+      </QuoteSection>
+      <BoardSection {...props} set={set} />
+      {printable && (
+        <QuoteSection
+          title="Printing"
+          help={<p>{R.printSetupMinPerColour} min set-up per colour.</p>}
+        >
+          <CheckChip checked={inputs.dcPrinted} onChange={(dcPrinted) => set({ dcPrinted })}>
+            Printed on the {CUTTER_LABEL[inputs.dcMachine]}
+          </CheckChip>
+          {inputs.dcPrinted && <PrintFields inputs={inputs} set={set} ctx={ctx} />}
+        </QuoteSection>
+      )}
+      <MachinesSection inputs={inputs} set={set} ctx={ctx} exclude={["rotary", "jumbo", "flatbed"]}>
+        {!printable && (
+          <InlineField label="Stripping">
             <Segmented
               label="Stripping difficulty"
               value={String(inputs.stripDiff)}
@@ -430,55 +508,13 @@ export function DiecutForm(props: BoxFormProps) {
               }))}
               onChange={(v) => set({ stripDiff: Number(v) })}
             />
-          </QField>
-        )}
-        <SheetLayoutFields inputs={inputs} set={set} ctx={ctx} result={result} what="blank" />
-      </QuoteSection>
-      <QuoteSection title="Cutting die" hint="a new die is billed separately">
-        <FieldGrid cols={2}>
-          <TextInput
-            label="Customer's existing die"
-            value={inputs.die.existingId}
-            placeholder="Die number, if they have one"
-            onChange={(existingId) => set({ die: { ...inputs.die, existingId } })}
-          />
-          {!inputs.die.existingId.trim() && (
-            <NumberInput
-              label="New die (one-time)"
-              prefix="$"
-              min={0}
-              value={inputs.die.cost}
-              onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
-            />
-          )}
-        </FieldGrid>
-        <QuoteHint>
-          {inputs.die.existingId.trim()
-            ? "Existing die: no die charge on this quote."
-            : "Billed as its own line, like plates."}
-        </QuoteHint>
-      </QuoteSection>
-      <BoardSection {...props} set={set} />
-      <MachinesSection inputs={inputs} set={set} ctx={ctx} exclude={["rotary", "jumbo", "flatbed"]}>
-        {inputs.dcMachine !== "flatbed" && (
-          <ChipRow>
-            <CheckChip checked={inputs.dcPrinted} onChange={(dcPrinted) => set({ dcPrinted })}>
-              Printed on the {CUTTER_LABEL[inputs.dcMachine]}
-              <span className="text-muted-foreground text-xs font-normal">
-                {R.printSetupMinPerColour} min set-up per colour
-              </span>
-            </CheckChip>
-          </ChipRow>
-        )}
-        {inputs.dcPrinted && inputs.dcMachine !== "flatbed" && (
-          <PrintFields inputs={inputs} set={set} ctx={ctx} />
+            <span className="text-muted-foreground text-xs">
+              by hand, ${R.stripPerPc.toFixed(3)}/pc per level
+            </span>
+          </InlineField>
         )}
       </MachinesSection>
-      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
-      <BoxStockSheets {...props} />
-      <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
-    </Frame>
+      <OrderSheetSection inputs={inputs} set={set} ctx={ctx} smallRuns={false} />
+    </QuoteForm>
   );
 }
-
-type CalcResult = BoxFormProps["result"];

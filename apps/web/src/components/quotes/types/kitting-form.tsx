@@ -19,6 +19,7 @@ import {
   NumberInput,
   QField,
   QuantityListInput,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
   Segmented,
@@ -26,11 +27,12 @@ import {
   TextInput,
 } from "../fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { GpField } from "./pricing.tsx";
 
 /**
  * Kitted quote form (rl-erp laminate.js 'kitting', round 19): labour lines priced by kits per
- * hour, minutes per kit or fixed hours, other costs per kit or per job, and the margin. The
- * editor host draws the quantity columns and the price table.
+ * hour, minutes per kit or fixed hours, and other costs per kit or per job. The editor host
+ * draws the quantities and prices, with `KittingPricing` under them.
  */
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -60,7 +62,7 @@ export function KittingForm({
   const setLines = (lines: ReadonlyArray<KittingLine>) => set({ lines });
   const setCosts = (costs: ReadonlyArray<KittingCost>) => set({ costs });
   return (
-    <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
+    <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Kit">
         <TextInput
           label="What goes in the kit"
@@ -230,23 +232,24 @@ export function KittingForm({
           </Button>
         </div>
       </QuoteSection>
+    </QuoteForm>
+  );
+}
 
-      <QuoteSection title="Pricing">
-        <FieldGrid cols={3}>
-          <NumberInput
-            label="Margin"
-            suffix="%"
-            value={inputs.marginPct}
-            onChange={(marginPct) => set({ marginPct: marginPct ?? 0 })}
-            hint={
-              top
-                ? `Labour ${n(top.labourHrs).toFixed(1)} person-h at ${formatInteger(top.qty)}`
-                : undefined
-            }
-          />
-        </FieldGrid>
-      </QuoteSection>
-    </fieldset>
+/** The margin every break takes unless it has its own. */
+export function KittingPricing({ inputs, onChange, result }: QuoteFormProps<KittingInputs>) {
+  const top = topColumn(result.columns);
+  return (
+    <GpField
+      label="Margin, all breaks"
+      value={inputs.marginPct}
+      onChange={(marginPct) => onChange({ ...inputs, marginPct, gpByCol: {} })}
+      note={
+        top
+          ? `Labour ${n(top.labourHrs).toFixed(1)} person-h at ${formatInteger(top.qty)}`
+          : undefined
+      }
+    />
   );
 }
 

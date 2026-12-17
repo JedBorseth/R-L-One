@@ -252,6 +252,7 @@ const VersionRow = Schema.Struct({
   specNo: Schema.NullOr(ItemNo),
   wonAt: Schema.NullOr(Schema.Date),
   wonQuantity: Schema.NullOr(Schema.Number),
+  hiddenQuantities: Schema.Array(Schema.Number),
 });
 const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
 const SendRow = Schema.Struct({
@@ -545,6 +546,18 @@ const sentPrice = (b: {
   total: b.total,
 });
 
+/**
+ * The breaks that go to the customer: all but those left off the quote (its
+ * `hiddenQuantities`, the Send ticks on the quote's prices).
+ */
+const breaksSent = <B extends { readonly quantity: number }>(
+  breaks: ReadonlyArray<B>,
+  hiddenQuantities: ReadonlyArray<number>,
+): ReadonlyArray<B> => {
+  const hidden = new Set(hiddenQuantities.map((q) => Math.round(q * 100)));
+  return breaks.filter((b) => !hidden.has(Math.round(b.quantity * 100)));
+};
+
 const topTotalOf = (breaks: ReadonlyArray<{ readonly total: number }>) =>
   breaks.reduce((m, b) => Math.max(m, b.total), 0);
 
@@ -816,7 +829,8 @@ export class QuoteRepo extends Context.Service<
                  CASE WHEN f.status = 'won' THEN
                    (SELECT l.quantity::float8 FROM sales_order_lines l
                     WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
-                 END AS "wonQuantity"
+                 END AS "wonQuantity",
+                 f.copy_hidden_quantities::float8[] AS "hiddenQuantities"
           FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
           WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
           ORDER BY f.quote_no
@@ -855,9 +869,9 @@ export class QuoteRepo extends Context.Service<
           copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
-          versions: versionRows.map(({ id, ...v }) => ({
+          versions: versionRows.map(({ id, hiddenQuantities, ...v }) => ({
             ...v,
-            prices: (versionBreaks[String(id)] ?? []).map(sentPrice),
+            prices: breaksSent(versionBreaks[String(id)] ?? [], hiddenQuantities).map(sentPrice),
           })),
           sends,
           priceIncreaseSince,
@@ -1490,10 +1504,7 @@ export class QuoteRepo extends Context.Service<
        * leaves the board out. Only the breaks the customer's copy shows count.
        */
       const refuseUnpriced = (locked: LockedQuote, doing: string) => {
-        const hidden = new Set(locked.row.hiddenQuantities.map((q) => Math.round(q * 100)));
-        const shown = locked.breaks
-          .map((b) => b.quantity)
-          .filter((q) => !hidden.has(Math.round(q * 100)));
+        const shown = breaksSent(locked.breaks, locked.row.hiddenQuantities).map((b) => b.quantity);
         const message = unpricedBoardMessage(locked.row.results, shown);
         return message === null
           ? Effect.void
@@ -1787,6 +1798,14 @@ export class QuoteRepo extends Context.Service<
                 message: `The quote is ${row.status}; requote it to send new prices`,
               });
             }
+            const sent = breaksSent(locked.breaks, row.hiddenQuantities);
+            if (locked.breaks.length > 0 && sent.length === 0) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: "No quantity is ticked to send; tick at least one",
+              });
+            }
             if (row.status === "draft") {
               yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
                 Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
@@ -1804,7 +1823,7 @@ export class QuoteRepo extends Context.Service<
                 quote_id: row.id,
                 recipients,
                 note,
-                prices: JSON.stringify(locked.breaks.map(sentPrice)),
+                prices: JSON.stringify(sent.map(sentPrice)),
                 sent_by: user.id,
               })}
             `.pipe(Effect.orDie);

@@ -187,6 +187,8 @@ laminated, kitting, custom, ...), the costing inputs, the priced quantity breaks
 manual prices, notes, sent/won/lost with a reason, and an approval step. The costing engine
 for each type runs in the browser as staff type and again on the server when the quote is
 saved. Only a won quote becomes a spec (and, if asked, a sales order) through `convertQuote`.
+Each quantity is priced by a margin or by a price, whichever is typed, and a tick says whether it
+goes to the customer; the others stay on the quote for whoever approves or converts it.
 
 Why: estimators price many boxes that are never ordered, and the costing that produced a
 price must stay readable afterwards. This is how the owner's earlier quoting app, rl-erp,

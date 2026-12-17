@@ -13,20 +13,26 @@ import {
 /**
  * Asks before leaving a screen with unsaved changes: in the app ("Leave without saving?") and
  * on closing or reloading the tab (the browser's own prompt). `shouldBlock` is read at the
- * moment of leaving, so a screen can let its own navigations (after a save) through.
+ * moment of leaving, so a screen can let its own navigations (after a save) through. Moving
+ * about the same page (its tabs and its comments, which change only `?` and `#`) never asks
+ * with `withinPage`.
  */
 export function LeaveGuard({
   shouldBlock,
   onSave,
+  withinPage = false,
   description = "This quote has changes that are not saved. Leaving now throws them away.",
 }: {
   readonly shouldBlock: () => boolean;
   /** Saves; resolves true when it worked. Without it there is no "Save and leave". */
   readonly onSave?: (() => Promise<boolean>) | undefined;
+  /** Let a navigation to the same address path through: the page stays, and so do its changes. */
+  readonly withinPage?: boolean | undefined;
   readonly description?: string | undefined;
 }) {
   const blocker = useBlocker({
-    shouldBlockFn: () => shouldBlock(),
+    shouldBlockFn: ({ current, next }) =>
+      !(withinPage && current.pathname === next.pathname) && shouldBlock(),
     enableBeforeUnload: () => shouldBlock(),
     withResolver: true,
   });
