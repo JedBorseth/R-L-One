@@ -2587,6 +2587,24 @@ Why: the stock team sells RL's generic boxes to any customer (2026-12-16) and th
 house account with full ordering by any customer. Migration `20270108000000_house_account.sql`;
 `apps/server/src/shared/houseAccount.ts`, `SalesOrderRepo.placeLine`, `OrderEntry`.
 
+## Quoted price history per item
+
+**OrderlineBOX** keeps an item's current price breaks and its orders' prices, but no history of
+the prices it was quoted at.
+
+**RL One** keeps one: `spec_price_history` holds a price per item, date and quantity (with its
+unit, currency, the increase the source applied that day, and the source). The item page shows
+it under **Price history**, with the latest date and the customer's approved price increases
+since (`customerIncreasesSince`, the same rules as the last order), compounded and applied to
+the latest date's prices only. A USD price is shown in USD, never converted. Prices are hidden
+without `prices.view`.
+
+Why: RL's old Excel quote letters carry dated price columns, often with an increase on each
+(e.g. a price, then +12% on a later date, then +8%), and staff tell customers which increases
+have taken effect since the last price they were given. The quote-letter importer fills the
+table; there is no screen or RPC to edit it. Migration
+`20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is

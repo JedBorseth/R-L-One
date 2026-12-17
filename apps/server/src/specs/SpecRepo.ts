@@ -54,6 +54,7 @@ import {
 import { ItemNumbers, References } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { priceHistoryOf } from "./priceHistory.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
 /** A quote's number, which the item made from it takes. */
@@ -246,9 +247,17 @@ const VersionRef = Schema.Struct({
 });
 
 const VersionRow = Schema.Struct({
-  ...(({ qtyBreaks, route, charges, versions, aiConversion, lastOrder, ...fields }) => fields)(
-    SpecDetail.fields,
-  ),
+  ...(({
+    qtyBreaks,
+    route,
+    charges,
+    versions,
+    aiConversion,
+    lastOrder,
+    priceHistory,
+    lastPriced,
+    ...fields
+  }) => fields)(SpecDetail.fields),
   ...AiRowFields,
 });
 
@@ -556,6 +565,7 @@ export class SpecRepo extends Context.Service<
             charges,
             versions,
             lastOrder: yield* lastOrderOf(sql, version!.specNo),
+            ...(yield* priceHistoryOf(sql, version!.specNo)),
           });
         });
 

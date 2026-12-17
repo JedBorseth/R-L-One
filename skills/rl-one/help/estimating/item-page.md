@@ -1,6 +1,6 @@
 ---
 title: Item page
-summary: One item: its design, price breaks, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+summary: One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
 screens: ["/specs/$specNo"]
 roles: [sales, estimating, production, shopfloor, purchasing, accounts, manager, admin, readonly]
 ---
@@ -40,6 +40,15 @@ OrderlineBOX number if it came from there, "From quote …" if it was converted 
   (with `costs.view`), price, minimum order. A pin marks a fixed price a recost keeps.
   **Edit** and **Minimums** ([Set prices](set-item-prices.md)). Under it, the last order and any
   price increases since.
+- **Price history** (only when the item has one): the prices the item was quoted at on each
+  date and quantity, newest first, with the price per unit (a USD price stays in USD), the
+  increase the quote applied that day, and where it came from (the old quote letter's file).
+  These come from RL's old Excel quote letters, loaded by the quote-letter import; nobody types
+  them in. Above it, **Last priced** gives the latest date and the customer's price increases
+  that have taken effect since, compounded, and each quantity's price with them added, e.g.
+  "Last priced 1 Nov 2026 · 2 increases since (+8.2%) → $19.226 ea at 50", or "no increase
+  since". Use it to tell a customer what an old quote is worth today. Without `prices.view` it
+  shows the dates, quantities and sources only.
 - **Kit components** ([Make an item a kit](make-a-kit.md)).
 - **Order history**: every order line for the item (needs `orders.view`), click to open the order.
 - **Before approval**: the readiness checklist, while the item can still change.

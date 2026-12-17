@@ -111,7 +111,7 @@ README: what the area is for, its screens and its words.
 - [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer, and choose what it shows.
 - [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
-- [Item page](estimating/item-page.md): One item: its design, price breaks, route, costing, tooling, samples, documents, versions and history, and the actions on it.
+- [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.

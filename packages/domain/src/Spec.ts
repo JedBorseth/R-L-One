@@ -26,6 +26,7 @@ import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleStatuses } from "./literals.ts";
+import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
 /**
  * Specifications (the customer's product design, estimate, price list and production
@@ -378,6 +379,13 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   versions: Schema.Array(SpecVersionSummary),
   /** The customer's last order of the item (any version), with the increases since. */
   lastOrder: Schema.NullOr(LastOrder),
+  /**
+   * The prices the item was quoted at, by date (oldest first) then quantity: old quote
+   * letters' dated prices, written by the quote-letter importer. Empty when there are none.
+   */
+  priceHistory: Schema.Array(SpecPriceHistoryRow),
+  /** The latest date of `priceHistory`, with the customer's increases since; null with none. */
+  lastPriced: Schema.NullOr(LastPriced),
 }) {}
 
 /** A row of the spec catalogue (latest version). */
