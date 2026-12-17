@@ -196,7 +196,7 @@ function PreferencesForm({
           onChange={setCoordinator}
         />
         <div className="grid gap-2">
-          <Label htmlFor="pref-page-size">Rows per page</Label>
+          <Label htmlFor="pref-page-size">Rows to load at a time</Label>
           <Select
             value={pageSize === null ? NONE : String(pageSize)}
             onValueChange={(v) => setPageSize(v === NONE ? null : (Number(v) as ListPageSize))}
@@ -205,7 +205,7 @@ function PreferencesForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>Each list's own</SelectItem>
+              <SelectItem value={NONE}>Standard (50)</SelectItem>
               {LIST_PAGE_SIZES.map((size) => (
                 <SelectItem key={size} value={String(size)}>
                   {size}
@@ -213,7 +213,10 @@ function PreferencesForm({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-muted-foreground text-xs">Where every list's pager starts.</p>
+          <p className="text-muted-foreground text-xs">
+            How many rows a list shows at first, and adds each time they scroll near its end. The
+            longest lists (orders, customers, items) always load 100.
+          </p>
         </div>
       </div>
       <div className="flex items-start gap-3">

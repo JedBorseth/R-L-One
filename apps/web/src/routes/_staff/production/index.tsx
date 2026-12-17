@@ -6,11 +6,11 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 
 /**
- * `list` picks which jobs show (outstanding by default), `q` searches them and `page` pages
- * them, all on the server. `late` is the dashboard's older link to the late jobs.
+ * `list` picks which jobs show (outstanding by default) and `q` searches them, both on the
+ * server. `late` is the dashboard's older link to the late jobs.
  */
 const productionSearch = searchParams({
   list: literal([
@@ -25,7 +25,6 @@ const productionSearch = searchParams({
     "all",
   ] satisfies ReadonlyArray<JobListView>),
   q: string,
-  page: number,
   late: boolean,
   view: string,
 });
@@ -50,7 +49,6 @@ function ProductionPage() {
   const state = {
     view: search.list ?? (search.late ? "late" : "outstanding"),
     search: search.q ?? "",
-    page: Math.max(0, Math.floor(search.page ?? 0)),
   } as const;
   return (
     <Page>
@@ -91,7 +89,6 @@ function ProductionPage() {
               search: {
                 ...(next.view === "outstanding" ? {} : { list: next.view }),
                 ...(next.search ? { q: next.search } : {}),
-                ...(next.page > 0 ? { page: next.page } : {}),
               },
               replace: true,
             });

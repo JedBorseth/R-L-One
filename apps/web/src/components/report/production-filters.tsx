@@ -3,6 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { ReactNode } from "react";
+import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { date, todayIso } from "@/lib/format";
 import { machinesAtom } from "@/rpc/production";
@@ -72,7 +73,7 @@ export function ProductionReportFilters({
 }) {
   const { from, to } = reportRange(search);
   return (
-    <div className="print:hidden">
+    <ListHead className="print:hidden">
       <FilterBar>
         <DateFilter label="From" value={from} onChange={(value) => setSearch({ from: value })} />
         <DateFilter label="To" value={to} onChange={(value) => setSearch({ to: value })} />
@@ -85,6 +86,6 @@ export function ProductionReportFilters({
         </ClientOnly>
         {children}
       </FilterBar>
-    </div>
+    </ListHead>
   );
 }

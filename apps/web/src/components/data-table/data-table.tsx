@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link, type LinkProps, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  type LinkProps,
+  useNavigate,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   type Column,
   type ColumnDef,
@@ -13,10 +19,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ChevronsLeftIcon,
-  ChevronsRightIcon,
   ChevronsUpDownIcon,
   PlusCircleIcon,
   SearchIcon,
@@ -40,17 +42,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
+import { ListHead, scrollToListStart, TableFrame } from "./frozen";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
   decodeFilters,
@@ -72,16 +68,23 @@ type DataTableColumns<TData extends RowData> = ReadonlyArray<
 
 const emptyRows: never[] = [];
 
+/** Rows a list shows at a time when the user has no "Rows to load at a time" preference. */
+const DEFAULT_ROWS = 50;
+
 /**
- * A client-side table over already-loaded rows. Pass module-scope `columns` and a stable
- * `data` array (the AtomRpc result is stable between renders).
- *
- * With `urlState`, the search box, faceted filters, sort and page live in the route's
- * search params (see `url-state.ts`; the route declares them with `tableSearch`), so they
- * survive opening a record and pressing Back. Keep it to one such table per page.
+ * How many rows a list held in the browser shows at first, and adds each time the user nears
+ * its end: their "Rows to load at a time" (Setup › Users and roles, OrderlineBOX "Max Search
+ * Results").
  */
-/** A list's page size when it names none and the user has no "Rows per page" preference. */
-const DEFAULT_PAGE_SIZE = 25;
+export const useRowsAtATime = (): number =>
+  AsyncResult.getOrElse(useAtomValue(myPreferencesAtom), () => undefined)?.listPageSize ??
+  DEFAULT_ROWS;
+
+/**
+ * How many rows each list last showed, by its address, search, filters and sort: kept while
+ * the app is open, so Back returns to as long a list as was left, scrolled where it was.
+ */
+const rowsShown = new Map<string, number>();
 
 /** A column definition's id, as TanStack Table works it out. */
 const columnId = (column: object): string => {
@@ -89,6 +92,16 @@ const columnId = (column: object): string => {
   return def.id ?? def.accessorKey ?? "";
 };
 
+/**
+ * A client-side table over already-loaded rows. Pass module-scope `columns` and a stable
+ * `data` array (the AtomRpc result is stable between renders). It shows its first rows;
+ * `DataTableScrollRows` under it shows more as the user scrolls. `pageSize` sets how many it
+ * starts with, for a table that is not a screen's list.
+ *
+ * With `urlState`, the search box, faceted filters and sort live in the route's search params
+ * (see `url-state.ts`; the route declares them with `tableSearch`), so they survive opening a
+ * record and pressing Back. Keep it to one such table per page.
+ */
 export function useDataTable<TData extends RowData>({
   data,
   columns: allColumns,
@@ -124,12 +137,8 @@ export function useDataTable<TData extends RowData>({
     [allColumns, sortKey],
   );
   const rows = (data ?? emptyRows) as Array<TData>;
-  // A list with its own page size keeps it; the others start at the user's "Rows per page"
-  // (Setup › Users and roles, OrderlineBOX "Max Search Results").
-  const preferred =
-    AsyncResult.getOrElse(useAtomValue(myPreferencesAtom), () => undefined)?.listPageSize ??
-    undefined;
-  const pageSize = ownPageSize ?? preferred ?? DEFAULT_PAGE_SIZE;
+  const atATime = useRowsAtATime();
+  const firstRows = ownPageSize ?? atATime;
   const search = useSearch({ strict: false }) as TableSearch;
   // The list's own starting filters and sort: what the URL leaves out.
   const defaults = useMemo(
@@ -141,11 +150,16 @@ export function useDataTable<TData extends RowData>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const shownKey = (state: TableSearch) => `${pathname} ${stateKey(state)}`;
   const initial = useMemo(
     () => ({
-      pagination: { pageIndex: 0, pageSize },
       ...initialState,
-      ...(urlState ? fromSearch(search, initialState, pageSize) : {}),
+      ...(urlState ? fromSearch(search, initialState) : {}),
+      pagination: {
+        pageIndex: 0,
+        pageSize: (urlState ? rowsShown.get(shownKey(search)) : undefined) ?? firstRows,
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -157,22 +171,25 @@ export function useDataTable<TData extends RowData>({
     initialState: initial,
     globalFilterFn: "includesString",
     ...(server ? { manualFiltering: true, manualSorting: true, manualPagination: true } : {}),
-    // Rows arriving after the page was restored from the URL must not send it back to page 1;
-    // the sync below goes to page 1 when the search, a filter or the sort changes instead.
-    ...(urlState ? { autoResetPageIndex: false } : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });
-  useUrlSync(table, urlState, search, defaults, data !== undefined, server !== undefined);
-  // The preference can arrive after the table first renders: move to it once, unless the
-  // list has a size of its own or the user has picked one.
-  const adopted = useRef(false);
+  useUrlSync(table, urlState, search, defaults);
+  // Another search, filter or sort starts again from the first rows. So does the preference
+  // when it arrives after the table first rendered.
+  const listed = stateKey(tableSearchOf(table, defaults));
+  const started = useRef(`${listed} ${firstRows}`);
   useEffect(() => {
-    if (adopted.current || preferred === undefined || ownPageSize !== undefined) return;
-    adopted.current = true;
-    if (table.state.pagination.pageSize === DEFAULT_PAGE_SIZE && preferred !== DEFAULT_PAGE_SIZE) {
-      table.setPageSize(preferred);
-    }
-  }, [preferred, ownPageSize, table]);
+    const start = `${listed} ${firstRows}`;
+    if (start === started.current) return;
+    started.current = start;
+    table.setPageSize(firstRows);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listed, firstRows]);
+  const shown = table.state.pagination.pageSize;
+  useEffect(() => {
+    if (urlState) rowsShown.set(`${pathname} ${listed}`, shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlState, listed, shown]);
   return table;
 }
 
@@ -180,17 +197,27 @@ export function useDataTable<TData extends RowData>({
 const fromSearch = (
   search: TableSearch,
   initialState: Partial<TableState<DataTableFeatures>> | undefined,
-  pageSize: number,
 ): Partial<TableState<DataTableFeatures>> => ({
   globalFilter: search.q ?? "",
   columnFilters:
     search.f !== undefined ? decodeFilters(search.f) : (initialState?.columnFilters ?? []),
   sorting: search.sort !== undefined ? decodeSorting(search.sort) : (initialState?.sorting ?? []),
-  pagination: {
-    pageIndex: Math.max(0, (search.page ?? 1) - 1),
-    pageSize: initialState?.pagination?.pageSize ?? pageSize,
-  },
 });
+
+/** A table's state as the URL would hold it: less what the list starts with. */
+const tableSearchOf = <TData extends RowData>(
+  table: DataTableInstance<TData>,
+  defaults: { readonly f: string; readonly sort: string },
+): TableSearch => {
+  const q = (table.state.globalFilter as string | undefined) ?? "";
+  const f = encodeFilters(table.state.columnFilters);
+  const sort = encodeSorting(table.state.sorting);
+  return {
+    ...(q ? { q } : {}),
+    ...(f !== defaults.f ? { f } : {}),
+    ...(sort !== defaults.sort ? { sort } : {}),
+  };
+};
 
 /**
  * A URL write still waiting for the user to stop typing. Leaving the search box writes it at
@@ -198,66 +225,42 @@ const fromSearch = (
  */
 const pendingWrites = new WeakMap<object, () => void>();
 
-/** One string per state, so two can be compared, and the part that is not the page. */
-const stateKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort, s.page]);
-const filterKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort]);
+/** One string per state, so two can be compared. */
+const stateKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort]);
 
 function useUrlSync<TData extends RowData>(
   table: DataTableInstance<TData>,
   enabled: boolean,
   search: TableSearch,
   defaults: { readonly f: string; readonly sort: string },
-  loaded: boolean,
-  /** A server-paged list has no pages to keep: it loads more as the user scrolls. */
-  infinite: boolean,
 ) {
   const navigate = useNavigate();
-  const globalFilter = (table.state.globalFilter as string | undefined) ?? "";
-  const f = encodeFilters(table.state.columnFilters);
-  const sort = encodeSorting(table.state.sorting);
-  const pageIndex = infinite ? 0 : table.state.pagination.pageIndex;
-  const current: TableSearch = {
-    ...(globalFilter ? { q: globalFilter } : {}),
-    ...(f !== defaults.f ? { f } : {}),
-    ...(sort !== defaults.sort ? { sort } : {}),
-    ...(pageIndex > 0 ? { page: pageIndex + 1 } : {}),
-  };
+  const current = tableSearchOf(table, defaults);
   const fromUrl: TableSearch = {
     ...(search.q ? { q: search.q } : {}),
     ...(search.f !== undefined && search.f !== defaults.f ? { f: search.f } : {}),
     ...(search.sort !== undefined && search.sort !== defaults.sort ? { sort: search.sort } : {}),
-    ...(!infinite && search.page !== undefined && search.page > 1 ? { page: search.page } : {}),
   };
   const tableKey = stateKey(current);
   const urlKey = stateKey(fromUrl);
-  // What the URL and the table last agreed on, and the filters that page belongs to.
+  // What the URL and the table last agreed on.
   const synced = useRef(urlKey);
-  const filtersAt = useRef(filterKey(fromUrl));
 
   // The URL changed under the table (a link to the bare list, Back within the page): follow it.
   useEffect(() => {
     if (!enabled || urlKey === synced.current) return;
     synced.current = urlKey;
-    filtersAt.current = filterKey(fromUrl);
     if (urlKey === tableKey) return;
     table.setGlobalFilter(fromUrl.q ?? "");
     table.setColumnFilters(decodeFilters(fromUrl.f ?? defaults.f));
     table.setSorting(decodeSorting(fromUrl.sort ?? defaults.sort));
-    table.setPageIndex((fromUrl.page ?? 1) - 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, urlKey]);
 
-  // The user changed the table: go back to page 1 if they changed what is listed, then write
-  // the URL (replacing the entry, so Back still leaves the list). Typing waits for a pause.
+  // The user changed the table: write the URL (replacing the entry, so Back still leaves the
+  // list). Typing waits for a pause.
   useEffect(() => {
     if (!enabled || tableKey === synced.current) return;
-    if (filterKey(current) !== filtersAt.current) {
-      filtersAt.current = filterKey(current);
-      if (pageIndex > 0) {
-        table.setPageIndex(0);
-        return;
-      }
-    }
     // Only the search text changed since the URL was last written: the user is typing.
     const [wasQ, ...was] = JSON.parse(synced.current) as Array<unknown>;
     const [isQ, ...is] = JSON.parse(tableKey) as Array<unknown>;
@@ -271,6 +274,7 @@ function useUrlSync<TData extends RowData>(
       synced.current = tableKey;
       void navigate({
         search: ((prev: Record<string, unknown>) => {
+          // `page` is from when lists had pages: an old link's is dropped.
           const { q: _q, f: _f, sort: _sort, page: _page, ...rest } = prev;
           return { ...rest, ...current };
         }) as never,
@@ -286,15 +290,6 @@ function useUrlSync<TData extends RowData>(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, tableKey]);
-
-  // A page restored from the URL may be past the end once the rows arrive.
-  const pageCount = table.getPageCount();
-  useEffect(() => {
-    if (enabled && !infinite && loaded && pageIndex > 0 && pageIndex >= pageCount) {
-      table.setPageIndex(Math.max(0, pageCount - 1));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, loaded, pageIndex, pageCount]);
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -347,8 +342,22 @@ export function DataTable<TData extends RowData>({
 
   const followRowLink = followLinkIn("a[data-row-link]");
 
+  // Another search, filter or sort lists other rows: show the first of them.
+  const frame = useRef<HTMLDivElement>(null);
+  const listed = JSON.stringify([
+    table.state.globalFilter,
+    table.state.columnFilters,
+    table.state.sorting,
+  ]);
+  const listedAt = useRef(listed);
+  useEffect(() => {
+    if (listed === listedAt.current) return;
+    listedAt.current = listed;
+    scrollToListStart(frame.current);
+  }, [listed]);
+
   return (
-    <div className={cn("relative w-full overflow-x-auto", className)}>
+    <TableFrame frameRef={frame} className={className}>
       <table className="w-full caption-bottom border-separate border-spacing-0 text-sm">
         <thead>
           {table.getHeaderGroups().map((group) => (
@@ -432,7 +441,7 @@ export function DataTable<TData extends RowData>({
           )}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -501,7 +510,7 @@ export function DataTableToolbar<TData extends RowData>({
   const filtered = table.state.columnFilters.length > 0 || globalFilter !== "";
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <ListHead className="flex flex-wrap items-center gap-2">
       <div className="relative w-full sm:w-64">
         <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
         <Input
@@ -513,34 +522,37 @@ export function DataTableToolbar<TData extends RowData>({
           className="h-8 pl-8"
         />
       </div>
-      {facetColumns.map((column) => (
-        <DataTableFacetedFilter
-          key={column.id}
-          column={column}
-          title={column.columnDef.meta?.label ?? column.id}
-          options={column.columnDef.meta?.facet?.options}
-          counted={!server}
-        />
-      ))}
-      {filtered && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 px-2"
-          onClick={() => {
-            table.resetColumnFilters();
-            table.setGlobalFilter("");
-          }}
-        >
-          Reset
-          <XIcon />
-        </Button>
-      )}
-      <div className="ml-auto flex items-center gap-2">
-        {children}
-        <DataTableViewOptions table={table} />
+      {/* One row on a phone (it scrolls sideways); loose in the toolbar's row when wider. */}
+      <div data-filter-row="" className="flex w-full min-w-0 items-center gap-2 sm:contents">
+        {facetColumns.map((column) => (
+          <DataTableFacetedFilter
+            key={column.id}
+            column={column}
+            title={column.columnDef.meta?.label ?? column.id}
+            options={column.columnDef.meta?.facet?.options}
+            counted={!server}
+          />
+        ))}
+        {filtered && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2"
+            onClick={() => {
+              table.resetColumnFilters();
+              table.setGlobalFilter("");
+            }}
+          >
+            Reset
+            <XIcon />
+          </Button>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {children}
+          <DataTableViewOptions table={table} />
+        </div>
       </div>
-    </div>
+    </ListHead>
   );
 }
 
@@ -664,93 +676,5 @@ function DataTableViewOptions<TData extends RowData>({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/* -------------------------------------------------------------------------------------------- */
-/* Pagination                                                                                   */
-/* -------------------------------------------------------------------------------------------- */
-
-/**
- * The pager of a list held in the browser. A list the server pages (`useDataTable({ server })`)
- * takes `DataTableLoadMore` instead.
- */
-export function DataTablePagination<TData extends RowData>({
-  table,
-}: {
-  readonly table: DataTableInstance<TData>;
-}) {
-  const { pageIndex, pageSize } = table.state.pagination;
-  const total = table.getFilteredRowModel().rows.length;
-  const from = total === 0 ? 0 : pageIndex * pageSize + 1;
-  const to = Math.min(total, (pageIndex + 1) * pageSize);
-  return (
-    <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm">
-      <span className="tabular">
-        {from}–{to} of {total.toLocaleString()}
-      </span>
-      <div className="flex items-center gap-4">
-        <div className="hidden items-center gap-2 sm:flex">
-          <span>Rows</span>
-          <Select value={String(pageSize)} onValueChange={(v) => table.setPageSize(Number(v))}>
-            <SelectTrigger size="sm" className="h-8 w-[4.5rem]" aria-label="Rows per page">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {[10, 25, 50, 100].map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden size-8 lg:inline-flex"
-            onClick={() => table.firstPage()}
-            disabled={!table.getCanPreviousPage()}
-            aria-label="First page"
-          >
-            <ChevronsLeftIcon />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-            aria-label="Previous page"
-          >
-            <ChevronLeftIcon />
-          </Button>
-          <span className="text-foreground min-w-20 text-center text-sm font-medium tabular">
-            {pageIndex + 1} / {Math.max(1, table.getPageCount())}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-            aria-label="Next page"
-          >
-            <ChevronRightIcon />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden size-8 lg:inline-flex"
-            onClick={() => table.lastPage()}
-            disabled={!table.getCanNextPage()}
-            aria-label="Last page"
-          >
-            <ChevronsRightIcon />
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }

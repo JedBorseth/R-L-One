@@ -84,16 +84,16 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
-| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 3 |  |
-| `PCKe003` | Job Status | `phase-1` | `done` | 3 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
+| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 4 |  |
+| `PCKe003` | Job Status | `phase-1` | `done` | 4 |  |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 4 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 28 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 16 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
-| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
+| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `done` | 19 |  |
@@ -104,7 +104,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
-| `POPm004` | Supplier Details | `phase-1` | `done` | 16 |  |
+| `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 5 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 17 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).; A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's. |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 2 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |

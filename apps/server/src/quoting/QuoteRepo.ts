@@ -8,6 +8,7 @@ import {
   ItemNo,
   NO_CUSTOMER_PREFIX,
   NotFound,
+  QUOTE_LIST_LIMIT,
   Quote,
   type QuoteCopyPatch,
   type QuoteFilter,
@@ -342,9 +343,6 @@ const QUOTE_FROM = `
   LEFT JOIN specs s ON s.id = q.spec_id
   LEFT JOIN auth_user cu ON cu.id = q.created_by
   LEFT JOIN reference_codes lr ON lr.kind = 'lost_reason' AND lr.code = q.lost_reason_code`;
-
-/** The most quotes a list returns (the filter has no paging). */
-const LIST_LIMIT = 1000;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -818,7 +816,7 @@ export class QuoteRepo extends Context.Service<
                    SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
                           row_number() OVER (ORDER BY ${order}) AS ord
                    FROM ${from} WHERE ${where}
-                   ORDER BY ${order} LIMIT ${LIST_LIMIT}
+                   ORDER BY ${order} LIMIT ${QUOTE_LIST_LIMIT}
                  ) x), '[]'::json) AS rows
         `.pipe(Effect.orDie);
         const rules = approvalRules(yield* settingsFrom(found!.settingsValue));

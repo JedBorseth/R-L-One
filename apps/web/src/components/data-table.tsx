@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { TableFrame } from "@/components/data-table/frozen";
 import {
   clickableRowClass,
   clickableRowProps,
@@ -79,7 +80,7 @@ export function DataTable<T>({
   }
   return (
     <div className="space-y-2">
-      <div className="relative w-full overflow-x-auto">
+      <TableFrame>
         <table className="w-full caption-bottom border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
@@ -148,7 +149,7 @@ export function DataTable<T>({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
       {limit !== undefined && rows.length >= limit && (
         <p className="text-muted-foreground text-xs">
           Showing the first {limit}. Narrow the filters to see the rest.

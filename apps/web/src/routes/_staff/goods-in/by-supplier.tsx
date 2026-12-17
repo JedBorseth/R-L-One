@@ -57,7 +57,7 @@ function ReceiveBySupplierPage() {
     >
       <Section title="Lines due">
         <div className="space-y-4">
-          <FilterBar>
+          <FilterBar frozen={false}>
             <SearchFilter
               label="Supplier code"
               className="grid w-36 gap-1.5"

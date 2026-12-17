@@ -51,7 +51,7 @@ for the rest ("First 100 accounts" means there are more).
 
 - **New customer** (top right): opens a new account or prospect. Needs `sales.edit` (Sales / CSR,
   Manager, Admin). See [Add a customer or prospect](add-a-customer.md).
-- **Export CSV**: the list as filtered, every page of it, as a spreadsheet.
+- **Export CSV**: the list as filtered, every row of it, as a spreadsheet.
 
 ## Good to know
 

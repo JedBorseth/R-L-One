@@ -18,10 +18,12 @@ import { StackedColumnChart } from "@/components/charts/charts";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
+  useRowsAtATime,
 } from "@/components/data-table/data-table";
+import { ListHead } from "@/components/data-table/frozen";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
@@ -498,11 +500,12 @@ function RegisterTable({
     selectable: canCall("issueInvoices") || canCall("markInvoicesPosted"),
   });
   const shared = asDataTable(table);
+  const atATime = useRowsAtATime();
 
   // A batch belongs to the view it was picked in.
   useEffect(() => {
     table.resetRowSelection();
-    table.setPageIndex(0);
+    table.setPageSize(atATime);
   }, [view]);
 
   // Invoices to issue show what the issue run needs (Print Invoices): despatch, where each
@@ -522,57 +525,59 @@ function RegisterTable({
 
   return (
     <Panel contentClassName="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold tracking-[-0.01em]">Register</h2>
-          <p className="text-muted-foreground mt-0.5 text-xs">
-            Last 12 months, plus anything older still waiting on accounting
-          </p>
+      <ListHead className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-[-0.01em]">Register</h2>
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              Last 12 months, plus anything older still waiting on accounting
+            </p>
+          </div>
+          <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+            <Tabs
+              value={view}
+              onValueChange={(v) =>
+                navigate({
+                  search: ({ view: _view, ...rest }) =>
+                    v === "all" ? rest : { ...rest, view: v as View },
+                  replace: true,
+                })
+              }
+            >
+              <TabsList className="h-8">
+                {views.map((v) => (
+                  <TabsTrigger key={v} value={v} className="px-2.5 text-[13px]">
+                    {viewLabels[v]}
+                    <span className="text-muted-foreground font-mono text-[11px] tabular">
+                      {formatInteger(counts[v])}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
-        <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
-          <Tabs
-            value={view}
-            onValueChange={(v) =>
-              navigate({
-                search: ({ view: _view, ...rest }) =>
-                  v === "all" ? rest : { ...rest, view: v as View },
-                replace: true,
-              })
-            }
-          >
-            <TabsList className="h-8">
-              {views.map((v) => (
-                <TabsTrigger key={v} value={v} className="px-2.5 text-[13px]">
-                  {viewLabels[v]}
-                  <span className="text-muted-foreground font-mono text-[11px] tabular">
-                    {formatInteger(counts[v])}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      </div>
-      <DataTableToolbar table={shared} searchPlaceholder="Search number, customer, PO…">
-        {issuing && (
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={issueSort}
-            onValueChange={(v) => v && setIssueSort(v as "customer" | "despatchNo")}
-            aria-label="Sort invoices to issue by"
-          >
-            <ToggleGroupItem value="customer" className="px-2.5 text-xs">
-              By customer
-            </ToggleGroupItem>
-            <ToggleGroupItem value="despatchNo" className="px-2.5 text-xs">
-              By BOL no.
-            </ToggleGroupItem>
-          </ToggleGroup>
-        )}
-        {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
-      </DataTableToolbar>
+        <DataTableToolbar table={shared} searchPlaceholder="Search number, customer, PO…">
+          {issuing && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={issueSort}
+              onValueChange={(v) => v && setIssueSort(v as "customer" | "despatchNo")}
+              aria-label="Sort invoices to issue by"
+            >
+              <ToggleGroupItem value="customer" className="px-2.5 text-xs">
+                By customer
+              </ToggleGroupItem>
+              <ToggleGroupItem value="despatchNo" className="px-2.5 text-xs">
+                By BOL no.
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
+        </DataTableToolbar>
+      </ListHead>
       <DataTable
         table={shared}
         getRowLink={(row) => ({
@@ -606,7 +611,7 @@ function RegisterTable({
           />
         }
       />
-      <DataTablePagination table={shared} />
+      <DataTableScrollRows table={shared} noun="invoices" />
       <InvoiceBatchBar selected={selected} onDone={() => table.resetRowSelection()} />
     </Panel>
   );

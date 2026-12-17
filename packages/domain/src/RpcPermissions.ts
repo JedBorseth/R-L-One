@@ -118,6 +118,7 @@ export const RPC_PERMISSIONS = {
 
   // Suppliers
   listSuppliers: "purchasing.view",
+  pageSuppliers: "purchasing.view",
   getSupplier: "purchasing.view",
   createSupplier: "purchasing.edit",
   updateSupplier: "purchasing.edit",
@@ -261,6 +262,7 @@ export const RPC_PERMISSIONS = {
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
+  pageWorksOrders: "production.view",
   worksOrderCounts: "production.view",
   // Production reports; the valuation prices hours at machine labour and overhead rates.
   productionReport: "production.view",

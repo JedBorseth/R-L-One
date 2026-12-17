@@ -2,21 +2,25 @@ import { describe, expect, layer, it as test } from "@effect/vitest";
 import {
   CustomerRpcs,
   type IsoDate,
+  ProductionRpcs,
   PurchasingRpcs,
   SalesOrderRpcs,
   SpecRpcs,
   StockRpcs,
+  SupplierRpcs,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { decodeCursor, encodeCursor } from "../src/shared/Paging.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
+import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
@@ -58,6 +62,8 @@ const TestLive = testLayer(
     SpecHandlers,
     PurchasingHandlers,
     StockHandlers,
+    SupplierHandlers,
+    ProductionHandlers,
   ),
 );
 
@@ -190,6 +196,8 @@ layer(TestLive)("paged lists", (it) => {
       const specs = yield* RpcTest.makeClient(SpecRpcs);
       const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
       const stock = yield* RpcTest.makeClient(StockRpcs);
+      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
       const customerCode = yield* fixtures.customer();
       const made = [
         yield* fixtures.spec(customerCode),
@@ -212,7 +220,32 @@ layer(TestLive)("paged lists", (it) => {
       expect(parts.rows).toHaveLength(3);
       expect(new Set(parts.rows.map((p) => p.id)).size).toBe(3);
 
+      // Suppliers and jobs page by offset too.
       const supplierCode = yield* fixtures.supplier();
+      const bySearch = yield* allPages((after) =>
+        suppliers.pageSuppliers({ search: supplierCode, limit: 1, ...(after ? { after } : {}) }),
+      );
+      expect(bySearch.rows.map((s) => s.code)).toEqual([supplierCode]);
+      const [part] = parts.rows;
+      const jobs: Array<number> = [];
+      for (let i = 0; i < 3; i++) {
+        const job = yield* production.createStockWorksOrder({
+          partId: part!.id,
+          quantity: 100,
+          dueOn: day("2033-03-01"),
+        });
+        jobs.push(job.woNo);
+      }
+      const pagedJobs = yield* allPages((after) =>
+        production.pageWorksOrders({
+          search: part!.partNo,
+          limit: 2,
+          ...(after ? { after } : {}),
+        }),
+      );
+      expect(pagedJobs.sizes).toEqual([2, 1]);
+      expect(new Set(pagedJobs.rows.map((j) => j.woNo))).toEqual(new Set(jobs));
+
       const placed: Array<number> = [];
       for (let i = 0; i < 3; i++) {
         const po = yield* purchasing.createPurchaseOrder({

@@ -155,7 +155,8 @@
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/data-table.spec.ts",
-        "apps/e2e/tests/list-paging.spec.ts"
+        "apps/e2e/tests/list-paging.spec.ts",
+        "apps/e2e/tests/list-scroll.spec.ts"
       ]
     },
     "SLPm010": {
@@ -427,6 +428,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listSuppliers",
+        "pageSuppliers",
         "getSupplier",
         "createSupplier",
         "updateSupplier",
@@ -898,6 +900,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "markJobSheetPrinted",
         "getJobSheet"
       ],
@@ -921,6 +924,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "getWorksOrder",
         "globalSearch"
       ],
@@ -1270,6 +1274,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "machineSchedule",
         "productionPlan"
       ],
@@ -1347,6 +1352,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "worksOrderCounts",
         "getWorksOrder",
         "createStockWorksOrder",
@@ -1500,6 +1506,7 @@
       "rpcs": [
         "machineSchedule",
         "listWorksOrders",
+        "pageWorksOrders",
         "listBookings",
         "machineJobs"
       ],
@@ -3553,7 +3560,7 @@
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",
         "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
       ],
-      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field. Maximum search results is each user's Rows per page: every list starts at that page size (10, 25, 50 or 100) unless the list was set otherwise."
+      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field. Maximum search results is each user's Rows to load at a time (10, 25, 50 or 100): lists have no pages or cap, and show that many more rows as the user scrolls."
     },
     "UTLm002": {
       "area": "admin",

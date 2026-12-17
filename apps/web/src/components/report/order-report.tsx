@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { ListHead } from "@/components/data-table/frozen";
 import { SearchFilter } from "@/components/filters";
 import {
   CustomerLink,
@@ -75,7 +76,7 @@ export function OrderReportPage<T>({
       />
       <ReportParameters facts={[...parameters, ["Printed", formatDate(todayIso())]]} />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <div className="print:hidden">{filters}</div>
+        <ListHead className="print:hidden">{filters}</ListHead>
         <QueryView atom={atom}>
           {(rows) => (
             <ReportTable

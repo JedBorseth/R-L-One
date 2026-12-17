@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { IsoDate, ListWorksOrdersInput, WorksOrderCounts } from "@rl-one/domain";
+import type { IsoDate, WorksOrderCounts } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
   CalendarRangeIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   CircleDashedIcon,
   CogIcon,
   FileWarningIcon,
@@ -15,9 +13,11 @@ import {
   SearchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
+import { ListHead } from "@/components/data-table/frozen";
+import { DataTableLoadMore } from "@/components/data-table/infinite";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,7 +29,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, formatInteger, todayIso } from "@/lib/format";
-import { worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
+import { jobListPaging, worksOrderCountsQuery, worksOrdersQuery } from "@/rpc/production";
 import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 
@@ -59,11 +60,8 @@ const viewLabel: Record<JobListView, string> = {
   all: "All jobs",
 };
 
-/** Jobs on one page of the list. */
-export const JOB_PAGE_SIZE = 50;
-
 /** What the server is asked for a view; finished jobs come newest first. */
-const viewFilter = (view: JobListView, today: string): ListWorksOrdersInput => {
+const viewFilter = (view: JobListView, today: string): PagedPayload<"pageWorksOrders"> => {
   switch (view) {
     case "outstanding":
       return { outstandingOnly: true };
@@ -87,13 +85,11 @@ const viewFilter = (view: JobListView, today: string): ListWorksOrdersInput => {
 export interface JobListState {
   readonly view: JobListView;
   readonly search: string;
-  /** From 0. */
-  readonly page: number;
 }
 
 /**
- * The Production list: figures over every job, then one page of jobs that the server
- * searches, filters and pages. Outstanding jobs, earliest due first, unless the view says.
+ * The Production list: figures over every job, then the jobs, which the server
+ * searches and filters and sends as the user scrolls. Outstanding jobs, earliest due first, unless the view says.
  */
 export function JobsView({
   state,
@@ -126,11 +122,11 @@ function JobListToolbar({
   useEffect(() => setText(state.search), [state.search]);
   useEffect(() => {
     if (text.trim() === state.search) return;
-    const timer = setTimeout(() => onChange({ ...state, search: text.trim(), page: 0 }), 300);
+    const timer = setTimeout(() => onChange({ ...state, search: text.trim() }), 300);
     return () => clearTimeout(timer);
   }, [text]);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <ListHead className="flex flex-wrap items-center gap-2">
       <div className="relative w-full sm:w-72">
         <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
         <Input
@@ -143,7 +139,7 @@ function JobListToolbar({
       </div>
       <Select
         value={state.view}
-        onValueChange={(view) => onChange({ ...state, view: view as JobListView, page: 0 })}
+        onValueChange={(view) => onChange({ ...state, view: view as JobListView })}
       >
         <SelectTrigger size="sm" className="h-8 w-48" aria-label="Show">
           <SelectValue />
@@ -156,7 +152,7 @@ function JobListToolbar({
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </ListHead>
   );
 }
 
@@ -169,18 +165,17 @@ function JobPage({
   readonly today: string;
   readonly onChange: (next: JobListState) => void;
 }) {
-  // Jobs picked for one print run, kept while paging through the list.
+  // Jobs picked for one print run, kept while scrolling and searching the list.
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
-  // One row more than a page says whether there is a next page.
-  const result = useAtomValue(
-    worksOrdersQuery({
+  const payload = useMemo(
+    () => ({
       ...viewFilter(state.view, today),
       ...(state.search ? { search: state.search } : {}),
-      limit: JOB_PAGE_SIZE + 1,
-      offset: state.page * JOB_PAGE_SIZE,
     }),
+    [state.view, state.search, today],
   );
-  return AsyncResult.builder(result)
+  const list = useInfiniteList("pageWorksOrders", payload, jobListPaging);
+  return AsyncResult.builder(list.result)
     .onInitial(() => <DataTableSkeleton columns={7} />)
     .onFailure(() => (
       <EmptyMessage
@@ -189,10 +184,7 @@ function JobPage({
         description="The server didn't answer. Reload the page to try again."
       />
     ))
-    .onSuccess((rows) => {
-      const shown = rows.slice(0, JOB_PAGE_SIZE);
-      const first = state.page * JOB_PAGE_SIZE;
-      const hasNext = rows.length > JOB_PAGE_SIZE;
+    .onSuccess(({ rows: shown }) => {
       return (
         <>
           {state.view === "late" && (
@@ -201,7 +193,7 @@ function JobPage({
               <button
                 type="button"
                 className="text-brand font-medium hover:underline"
-                onClick={() => onChange({ ...state, view: "outstanding", page: 0 })}
+                onClick={() => onChange({ ...state, view: "outstanding" })}
               >
                 Show every job
               </button>
@@ -248,36 +240,7 @@ function JobPage({
               ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
               : {})}
           />
-          <nav
-            aria-label="Pages"
-            className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm"
-          >
-            <span className="tabular">
-              {shown.length === 0
-                ? "No jobs"
-                : `Jobs ${formatInteger(first + 1)}–${formatInteger(first + shown.length)}`}
-            </span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={state.page === 0}
-                onClick={() => onChange({ ...state, page: state.page - 1 })}
-              >
-                <ChevronLeftIcon />
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!hasNext}
-                onClick={() => onChange({ ...state, page: state.page + 1 })}
-              >
-                Next
-                <ChevronRightIcon />
-              </Button>
-            </div>
-          </nav>
+          <DataTableLoadMore list={list} noun="jobs" />
         </>
       );
     })

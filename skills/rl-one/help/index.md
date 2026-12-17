@@ -37,7 +37,7 @@ README: what the area is for, its screens and its words.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
 - [Keyboard shortcuts](general/keyboard-shortcuts.md): The keys that work across RL One (⌘K, ⌘B, opening list rows, saving a quote, pickers and barcode scanners).
 - [Lead times](general/lead-times.md): Set the days added to today to propose a due date for a new sales order line and for a purchase order line entered without one.
-- [Lists and tables](general/lists-and-tables.md): Search, filter, sort, page through and open rows in any list; the view is kept in the address so Back and shared links keep it.
+- [Lists and tables](general/lists-and-tables.md): Search, filter, sort, scroll through and open rows in any list; the search box and headings stay in view, and the address keeps your view for Back and shared links.
 - [No access, page not found and error screens](general/error-screens.md): What "You don't have access to this screen", "Page not found", "Something went wrong" and the other problem screens mean, and what to do.
 - [Operator accounts](general/operator-accounts.md): Link each machine operator code to the operator's own Microsoft 365 account, so the shop floor tablet books their timers to them.
 - [Preview as a role](general/preview-as-a-role.md): See RL One exactly as a role sees it (screens, buttons, prices hidden), then go back to yourself.
@@ -48,13 +48,13 @@ README: what the area is for, its screens and its words.
 - [Roles and permissions](general/roles-and-permissions.md): The ten roles in RL One, what each can see and do, and how roles add up when you hold more than one.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something; there is no need to reload.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
-- [User preferences](general/user-preferences.md): Set a user's default stock location, sales coordinator, rows per page, print immediately and access hours.
+- [User preferences](general/user-preferences.md): Set a user's default stock location, sales coordinator, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
 - [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
-- [Your preferences](general/your-preferences.md): Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
+- [Your preferences](general/your-preferences.md): Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
 
 ## Sales and CRM
 

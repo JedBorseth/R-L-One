@@ -100,7 +100,7 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 
 | RPC | What |
 | --- | --- |
-| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. |
+| `listSuppliers`, `pageSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. `pageSuppliers` is `listSuppliers` a page at a time with no cap ([paging](#paged-lists)). |
 | `renameSupplier` | Change a supplier code; every record that names it follows. |
 | `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts, with fax, a 6-character contact code and one main contact. |
 | `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress`, `deleteSupplierAddress` | Order / collection addresses; delete only while no PO uses one. |
@@ -236,6 +236,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | RPC | What |
 | --- | --- |
 | `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status), jobs to book to stock, and a search; paged. |
+| `pageWorksOrders` | `listWorksOrders` a page at a time with no cap ([paging](#paged-lists)): the Production list. |
 | `worksOrderCounts` | The Production list's figures: open, in progress, due this week, late, job sheets to print, jobs to book to stock. |
 | `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
 | `createStockWorksOrder` | A job for stock (no order line), numbered from the job series; its stock goes in at the spec's cost. |

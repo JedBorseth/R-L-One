@@ -130,7 +130,7 @@ function SpecificationsExport() {
         })
       }
     >
-      <FilterBar>
+      <FilterBar frozen={false}>
         <CustomerCodeFilter value={customer} onChange={setCustomer} />
         <SelectFilter label="Status" value={status} options={statuses} onChange={setStatus} />
       </FilterBar>
@@ -159,7 +159,7 @@ function CustomerContactsExport() {
         })
       }
     >
-      <FilterBar>
+      <FilterBar frozen={false}>
         <CheckboxFilter label="Email addresses only" checked={emailOnly} onChange={setEmailOnly} />
         <CheckboxFilter
           label="Accounts with no contacts only"
@@ -206,7 +206,7 @@ function MarketingExport() {
         })
       }
     >
-      <FilterBar>
+      <FilterBar frozen={false}>
         <SelectFilter
           label="Account type"
           value={accountType}
@@ -242,7 +242,7 @@ function SupplierContactsExport() {
       busy={busy}
       onDownload={() => download({ payload: activeOnly ? { activeOnly } : {} })}
     >
-      <FilterBar>
+      <FilterBar frozen={false}>
         <CheckboxFilter
           label="Active suppliers only"
           checked={activeOnly}

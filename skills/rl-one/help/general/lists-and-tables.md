@@ -1,6 +1,6 @@
 ---
 title: Lists and tables
-summary: Search, filter, sort, page through and open rows in any list; the view is kept in the address so Back and shared links keep it.
+summary: Search, filter, sort, scroll through and open rows in any list; the search box and headings stay in view, and the address keeps your view for Back and shared links.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -28,14 +28,19 @@ it. An arrow shows which way it's sorted.
 
 **View → Columns** shows or hides columns. Useful on a narrow screen.
 
-## Page through, or load more
+## Scroll through a list
 
-- A short list has pages: **Rows** sets how many a page shows (10, 25, 50 or 100), and the
-  arrows go to the first, previous, next and last page.
-- A long list (sales orders, invoices, stock audit) loads more as you scroll down, and says how
-  many rows are loaded. Search, filters and sort still cover the whole list, not just what's
-  loaded.
-- How many rows a page starts with can be set for you by an admin
+- There are no pages: more rows appear as you scroll down. The foot of the list says how many
+  there are ("First 50 of 214 suppliers", or "First 100 orders" on the longest lists).
+  **Load more** there does the same.
+- The search box, filters, view tabs and column headings stay at the top as you scroll, so you
+  can search, filter or sort from anywhere in the list. Doing so takes you back to its first row.
+- On a phone the filters are one row: swipe it sideways for the rest. A wide table swipes
+  sideways too, and its headings move with it.
+- Search, filters and sort cover the whole list, not just the rows loaded so far.
+- Some lists stop at a number of rows and say so under the table ("Showing the first 200.
+  Narrow the filters to see the rest."). Quotes lists the newest 1,000.
+- How many rows load at a time can be set for you by an admin
   ([Your preferences](your-preferences.md)).
 
 ## Open a row
@@ -46,9 +51,9 @@ it. An arrow shows which way it's sorted.
 
 ## The address keeps your view
 
-A main list keeps its search, filters, sort and page in the browser's address. So:
+A main list keeps its search, filters and sort in the browser's address. So:
 
-- Open a record, press **Back**, and you're on the same filtered, sorted page.
+- Open a record, press **Back**, and you're on the same filtered, sorted list, where you left it.
 - Copy the address (or ⌘K → **Copy link to this page**) to send someone the same view.
 - Bookmark a view you use every day, such as your own open orders.
 
@@ -64,7 +69,7 @@ A main list keeps its search, filters, sort and page in the browser's address. S
 ## Coming from OrderlineBOX
 
 OrderlineBOX enquiries had a "Max Search Results" setting per user. RL One loads long lists
-without a cap; the admin-set **Rows per page** only sets where a paged list starts.
+without a cap; the admin-set **Rows to load at a time** only sets how many appear at once.
 
 ## Related
 

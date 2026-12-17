@@ -1,13 +1,14 @@
+import { wholeListAtom } from "@/lib/paged-list";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every supplier query. */
 export const suppliersKey = "suppliers";
 
-/** Every supplier, active and inactive (the server caps a page at 500). */
-export const suppliersAtom = RlOneClient.query(
-  "listSuppliers",
-  { limit: 500 },
-  { reactivityKeys: [suppliersKey] },
+/** Every supplier, active and inactive, page by page. */
+export const suppliersAtom = wholeListAtom(
+  "pageSuppliers",
+  {},
+  { reactivityKeys: [suppliersKey], rowKey: (supplier) => supplier.code },
 );
 
 /** Mutations that pass this key refetch one supplier and its contacts and addresses. */

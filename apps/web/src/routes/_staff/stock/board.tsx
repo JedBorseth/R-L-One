@@ -33,6 +33,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { TableFrame } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -424,9 +425,9 @@ function BoardStockLoaded({
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <TableFrame>
             <table className="w-full text-sm" aria-label="Board stock">
-              <thead className="text-muted-foreground text-xs">
+              <thead data-slot="table-header" className="text-muted-foreground text-xs">
                 <tr className="border-b text-left">
                   {canRaise && (
                     <th className="w-10 py-2 pl-5">
@@ -517,7 +518,7 @@ function BoardStockLoaded({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableFrame>
         )}
       </Panel>
 
