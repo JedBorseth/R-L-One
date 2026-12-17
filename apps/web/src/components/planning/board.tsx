@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createContext, useContext } from "react";
 import { EmptyMessage } from "@/components/app/page";
+import { stepSentence } from "@/components/production/job-step-text";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -433,7 +434,12 @@ function DraggableCard({
             ref={drag.setNodeRef}
             {...drag.listeners}
             {...drag.attributes}
-            aria-label={`Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`}
+            aria-label={[
+              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`,
+              stepSentence(item.step),
+            ]
+              .filter(Boolean)
+              .join(". ")}
             className={cn(
               "focus-visible:ring-ring/50 block w-full rounded-md text-left outline-none focus-visible:ring-[3px]",
               board.canMove && "cursor-grab touch-none active:cursor-grabbing",

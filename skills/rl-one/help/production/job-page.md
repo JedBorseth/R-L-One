@@ -24,7 +24,8 @@ Production → **Production**, then press a job. Or type the job number in the s
 - **Running now**: any tablet timer on this job.
 - **Route**: material issued at the top, each step in order, then stock received. Each step
   shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
-  how much is booked. A lock means the planned day is locked.
+  how much is booked. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
+  Current step** marks the one to run now and "3/3 After step 2, ZZM1" the ones that wait.
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Special requirements** and **Job notes**.

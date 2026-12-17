@@ -1,5 +1,6 @@
 import type { FloorJob, TimerKind } from "@rl-one/domain";
 import { ArrowRightIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
+import { stepSentence, stepWaits } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,9 @@ export function IdleRail({
               <span>
                 <span className="block text-base font-normal opacity-80">Next job</span>
                 <span className="block font-mono text-2xl">{nextJob.woNo}</span>
+                {nextJob.step?.state === "later" && (
+                  <span className="block text-base font-normal">{stepSentence(nextJob.step)}</span>
+                )}
               </span>
               <ArrowRightIcon className="size-8" />
             </Button>
@@ -60,16 +64,19 @@ export function IdleRail({
   const blocked = canCall("startTimer")
     ? blockedBy(job, canCall("issueMaterial"))
     : "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role.";
+  // Its job has an earlier step to run first. The planner's order is a guide, so it can start.
+  const waits = job.step?.state === "later" ? job.step : null;
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
   return (
     <Rail>
       <section aria-label="Machine" className={cn(card, "flex flex-1 flex-col gap-4 p-5")}>
         <div className="flex-1">
           <h2 className="text-2xl font-semibold tracking-[-0.02em]">
-            {blocked ? "Can't start this job" : "Ready to start"}
+            {blocked ? "Can't start this job" : waits ? "Not its turn yet" : "Ready to start"}
           </h2>
           <p className="text-muted-foreground text-lg">
             Job <span className="font-mono">{job.woNo}</span>
+            {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
           {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
             <p className="mt-2 text-lg font-medium">

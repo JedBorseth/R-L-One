@@ -12,6 +12,15 @@ roles: [shopfloor, production, manager, admin]
 The left side shows **Jobs**: today's work for this machine in run order. Late work is first.
 The next two weeks are underneath, by day.
 
+A job that runs on several machines says which step yours is:
+
+- **Step 1 of 3, the current step** (green): run this one now.
+- **Step 2 of 3, after step 1, ZZM1** (dashed, greyed): it is coming. ZZM1 runs first.
+- **Step 2 of 3, in progress**: started here while the step before it is still going.
+- **Step 1 of 3, all booked**: all made, but not marked finished.
+
+When the step before yours is finished, yours turns green by itself.
+
 Open a job one of three ways:
 
 - **Press** the job.
@@ -26,12 +35,14 @@ The job shows, most needed first:
 - **What to make**: the drawing and its sizes in inches. Press the drawing to make it big.
 - **Board**: sheet size (W × L), grade, sheets needed, and where the board is.
 - **Packing**: how many on a pallet, bundles.
-- **Route**: where the job has been and goes next. "This machine" is yours.
+- **Route**: where the job has been and goes next. "This machine" is yours;
+  "runs before this machine" is the step you wait for.
 - **Booked here**: what is already booked, so you don't count it twice.
 
 ## Start
 
-On the right (or at the bottom) it says **Ready to start**. Press one:
+On the right (or at the bottom) it says **Ready to start**, or **Not its turn yet** when another
+step runs first (you can still start it). Press one:
 
 - **Start setup**
 - **Start run**
@@ -43,7 +54,6 @@ The clock starts. Its colour tells you what it is timing.
 
 - **No board issued**: you can't start. Issue it, or ask the office.
 - **Board due …**, **Board late**, **Board in, not issued**: where the board is.
-- **After ZZM1**: that machine runs first.
 - **Behind, from 12 Dec**: it should have run already.
 - **Kit**, **Hand work**, **Time by hand**: not timed here. The office books it.
 

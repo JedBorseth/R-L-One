@@ -7,6 +7,8 @@ import {
   useBoardStatus,
 } from "@/components/production/board-status";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
+import { StepLine } from "@/components/production/job-step";
+import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import {
   formatCompact,
   formatDate,
@@ -33,9 +35,17 @@ function Edge({ item, flags }: { readonly item: PlanItem; readonly flags: Readon
   );
 }
 
+/** A card whose job has an earlier step to run first: drawn back, so the current ones stand out. */
+const waitsItsTurn = (item: PlanItem) => shownStep(item.step)?.state === "later";
+const laterCard = "bg-muted/50 border-dashed shadow-none";
+
+/** When the step before it is planned, said after its machine on a card that waits for it. */
+const previousDay = (item: PlanItem) =>
+  item.previousPlannedOn ? ` · ${formatDayMonth(item.previousPlannedOn)}` : " (unplanned)";
+
 /**
- * An operation as a card on the board: job, quantity left, customer, and what is wrong with
- * where it sits. `showMachine` adds the machine code (rows carry more than one machine).
+ * An operation as a card on the board: job, quantity left, customer, which of the job's steps
+ * it is, and what is wrong with where it sits. `showMachine` adds the machine code (rows carry more than one machine).
  */
 export function BoardCard({
   item,
@@ -56,6 +66,7 @@ export function BoardCard({
       className={cn(
         "bg-card relative block overflow-hidden rounded-md border py-1 pr-1.5 pl-2 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.02)]",
         item.jobStatus === "in_progress" && "border-info/40",
+        waitsItsTurn(item) && laterCard,
         className,
       )}
     >
@@ -83,6 +94,7 @@ export function BoardCard({
       <span className="text-muted-foreground block truncate text-[11px] leading-tight">
         {item.customerName ?? "Stock"}
       </span>
+      <StepLine step={item.step} className="mt-0.5" />
       {board && <BoardStatusLine status={board} className="text-[10px] leading-tight" />}
       {flags[0] && (
         <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
@@ -118,6 +130,7 @@ export function DrawerCard({
     <span
       className={cn(
         "bg-card relative block overflow-hidden rounded-lg border py-2 pr-2.5 pl-3 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.03)]",
+        waitsItsTurn(item) && laterCard,
         className,
       )}
     >
@@ -161,13 +174,13 @@ export function DrawerCard({
           {formatInteger(item.remainingQty > 0 ? item.remainingQty : item.plannedQty)} ·{" "}
           {hours(item.estimatedHours)} · due {formatDayMonth(item.jobDueOn)}
         </span>
-        {item.previousMachineCode && (
-          <span className="truncate" title="The job's previous operation runs first">
-            after {item.previousMachineCode}
-            {item.previousPlannedOn ? ` ${formatDayMonth(item.previousPlannedOn)}` : " (unplanned)"}
-          </span>
-        )}
       </span>
+      <StepLine
+        step={item.step}
+        detail={previousDay(item)}
+        title={stepSentence(item.step)}
+        className="mt-1 text-[11px]"
+      />
       {board && <BoardStatusLine status={board} className="mt-1 text-[11px] font-medium" />}
       {item.misfits.length > 0 && (
         <span
@@ -219,11 +232,15 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       {item.dateLocked ? " · locked" : ""}
     </div>,
   ];
-  if (item.previousMachineCode) {
+  const step = stepSentence(item.step);
+  if (step) {
     rows.push(
-      <div key="prev" className="opacity-80">
-        After {item.previousMachineCode}
-        {item.previousPlannedOn ? ` on ${formatDate(item.previousPlannedOn)}` : " (not planned)"}
+      <div key="step" className="font-medium">
+        {step}
+        {item.step?.waitsFor &&
+          (item.previousPlannedOn
+            ? ` (planned ${formatDate(item.previousPlannedOn)})`
+            : " (not planned)")}
       </div>,
     );
   }

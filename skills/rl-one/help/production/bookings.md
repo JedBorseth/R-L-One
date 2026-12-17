@@ -25,9 +25,11 @@ Production → **Bookings**. Needs `production.view`.
 Type a machine code in **Machine**. **Outstanding on ZZM1** appears above: steps planned on or
 before **Planned through** (today to start), late ones included, not yet fully booked.
 
-Its columns: Planned, Job, Customer, Customer PO, Customer ref, Item, Order qty, Planned qty,
+Its columns: Planned, Due, Job, Seq, **Step**, Customer, Customer PO, Customer ref, Item, Order qty, Planned qty,
 Loaded, Booked, **Bookable** and **Labels**.
 
+- **Step**, on a job of several: **Current step**, or the step it comes after. See
+  [The cards](planning-board.md).
 - **Bookable**: "Bookable", "Sheet not printed" or "Not loaded" (nothing has reached the step
   yet). It is a guide: RL One does not refuse the booking.
 - **Labels** prints pallet labels ahead of production.

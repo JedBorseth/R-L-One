@@ -82,7 +82,6 @@ import {
   NEEDS_BOARD,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
-  PREVIOUS_OPERATION_JOIN,
   RECEIPT_COLUMNS,
   REMAINING_QTY,
   SHEET_COLUMNS,
@@ -91,6 +90,7 @@ import {
   WORKS_ORDER_JOINS,
 } from "./rows.ts";
 import { requireNoTimer } from "./runningTimers.ts";
+import { JOB_STEP_JSON, PREVIOUS_OPERATION_JOIN } from "./stepSql.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 const decodeJsonOperations = decodeJsonRows(JobOperation);
@@ -1380,7 +1380,8 @@ export class WorksOrderRepo extends Context.Service<
                  o.booked_qty::float8 AS "bookedQty",
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(BOOKABLE)} AS bookable,
-                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours"
+                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                 ${sql.literal(JOB_STEP_JSON)} AS step
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}

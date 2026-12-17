@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween } from "../production/Calendar.ts";
+import { stepDone } from "../production/stepSql.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
@@ -200,7 +201,7 @@ export class OrderReportRepo extends Context.Service<
           LEFT JOIN LATERAL (
             SELECT o.machine_code FROM job_operations o
             WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
-            ORDER BY o.seq LIMIT 1
+            ORDER BY ${sql.literal(stepDone("o"))}, o.seq LIMIT 1
           ) nxt ON true
           LEFT JOIN machines m ON m.code = nxt.machine_code
           WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty

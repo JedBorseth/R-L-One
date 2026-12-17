@@ -595,6 +595,40 @@ crew roster is what the floor plans the week around (it was kept in a separate p
 before). Jobs imported from OrderlineBOX keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
 
+## Current and later steps
+
+**OrderlineBOX** shows an order on its Works Order Plan board once, with its next machine. Its
+machine lists (the work-to list, Jobs By Machine) show every operation not yet booked, with
+nothing to say which can run now beyond a loaded quantity of 0.
+
+**RL One** says on every machine's screen and list which step of the job it is ("2/3") and
+whether it is the **current step** or a later one, and then which step it waits for. A job of one
+step says nothing. Nothing is stored: `JobStep` is worked out as the jobs are read
+(`stepSql.ts`), so a booking, a tick, a reopened step, a correction or a changed route shows at
+once on the planning board and drawer, the tablets, the work-to list, the morning sheet, the CSV,
+Arrears, the job page and Bookings.
+
+- A step is **done** when it is ticked complete or its planned quantity is all booked, scrap
+  included (980 good and 20 scrap of 1,000 leaves nothing to run). Booking all of a step does
+  not tick it (only the last step ticks itself), but the next one has everything it waits for. Such a step reads "All booked" until it is ticked.
+- A step **waits** for the nearest earlier one of its job not done, outwork included. The first
+  step, in route order, that waits for nothing is the **current** one.
+- A step that was booked or timed (a timer stopped for now counts) while an earlier one is still
+  going is **in progress**, not waiting: steps may overlap. The earlier one stays current.
+- A laminated box's sleeve and outer are made side by side, so each has a current step. They meet
+  at the first outer step after the sleeve's last one (the laminator), which waits for both. An
+  outer step placed after the sleeve's in the route is taken to need the sleeve. The flag
+  "Before previous op" follows the same rule.
+- A step ticked out of turn does not skip the ones before it: the earlier one stays current until
+  it is booked or ticked, and the steps after keep waiting for it.
+- It is a guide. A later step can still be planned, started and booked.
+
+The job lists' **Next machine** is where the same rule puts the job.
+
+Why: RL One's board has a card for every step, because each is planned on its own. They all
+looked alike, so the planner and the floor could not tell the work that was ready from work still
+to come (production team, 2026-12-17).
+
 ## Pallet labels fold into the pallet and carry no barcode
 
 **OrderlineBOX** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,

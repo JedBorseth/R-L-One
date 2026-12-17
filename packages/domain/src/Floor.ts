@@ -15,7 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { JobBoard } from "./JobBoard.ts";
-import { ProductionBooking, WorksOrderStatus } from "./Production.ts";
+import { JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
 
 /**
  * The shop floor: a tablet at each machine shows the machine's jobs for the day and keeps
@@ -113,6 +113,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   description: Schema.String,
   /** The job's earlier operation still to do, if any. */
   previousMachineCode: Schema.NullOr(Schema.String),
+  /** Its place in the job's route, and whether it is the one to run. */
+  step: Schema.optionalKey(JobStep),
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
   jobNotes: Schema.String,

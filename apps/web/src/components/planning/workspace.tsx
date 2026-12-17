@@ -34,6 +34,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/app/page";
+import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
@@ -661,6 +662,11 @@ function Legend() {
       <span className="flex items-center gap-1.5">
         <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or before its
         previous operation
+      </span>
+      <StepLine step={{ no: 1, of: 2, state: "current", waitsFor: null }} className="text-xs" />
+      <span className="flex items-center gap-1.5">
+        <span className="bg-muted/50 border-muted-foreground/60 h-3 w-5 rounded-sm border border-dashed" />
+        Later step: waits for the one it names
       </span>
       <span className="flex items-center gap-1.5">
         <span className="bg-foreground/45 h-1 w-5 rounded-full" /> Load

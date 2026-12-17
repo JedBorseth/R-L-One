@@ -10,8 +10,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { placeOf } from "./outworkSql.ts";
 import { WORKS_ORDER_FROM } from "./rows.ts";
+import { NEXT_PLACE } from "./stepSql.ts";
 
 /**
  * The Production Plan (OrderlineBOX PCKe026): jobs due in a range with their order line,
@@ -70,9 +70,7 @@ export class ProductionPlanRepo extends Context.Service<
                    (SELECT min(o.planned_on)::text FROM job_operations o
                     WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
                    ${sql.literal(ROUTE_TEXT)} AS route,
-                   (SELECT ${sql.literal(placeOf("o"))} FROM job_operations o
-                    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
-                    ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
+                   ${sql.literal(NEXT_PLACE)} AS "nextMachineCode",
                    CASE WHEN v.pallet_qty > 0 THEN ceil(w.quantity / v.pallet_qty)::int END
                      AS pallets,
                    w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
