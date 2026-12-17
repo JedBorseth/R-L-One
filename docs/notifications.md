@@ -110,7 +110,7 @@ The service worker caches nothing: RL One always needs the network.
 | Contract | `packages/domain/src/Comment.ts`, `Notification.ts` |
 | Comments and who is told | `apps/server/src/comments/CommentRepo.ts` |
 | Notifications, subscriptions, sending | `apps/server/src/notifications/` |
-| Tables | `apps/server/migrations/20270110100000_comments_and_notifications.sql` |
+| Tables | `apps/server/migrations/20270110200000_comments_and_notifications.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
