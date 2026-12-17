@@ -17,9 +17,11 @@ for."
 
 - **Waiting on you**: Customer requests, My follow-ups due, Quotes out, Items to approve, Orders
   to acknowledge, Board decisions sent back.
-- Orders taken, Late, quote figures, Order intake, late orders and customers on stop, Recent
-  orders.
-- Buttons for **CRM** and **Order book**.
+- **Quote follow-ups** (your sent quotes due a chase, at 5 and 10 working days), **Ready to
+  send** (approved quotes not sent yet), quote figures, Orders taken, Late, **Lead times**,
+  Order intake, late orders and customers on stop, Recent orders.
+- Buttons for **Customize** (choose and order your own panels), **CRM** and **Order book**
+  ([Your dashboard](dashboard.md)).
 
 ## What you'll do most
 

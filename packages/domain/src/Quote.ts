@@ -304,7 +304,12 @@ export const QuotingSettingsValue = Schema.Struct({
    * due; 0 raises none (go-live questionnaire S4).
    */
   followUpDays: NonNegativeInt,
-  /** The CRM task type of that follow-up (OrderlineBOX's default is T1). */
+  /**
+   * Working days after a quote is sent that a second follow-up task falls due, if the quote is
+   * still open; 0 raises none. Later than `followUpDays` when both are set.
+   */
+  secondFollowUpDays: NonNegativeInt,
+  /** The CRM task type of the follow-ups (OrderlineBOX's default is T1). */
   followUpTaskType: Code,
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
@@ -718,8 +723,43 @@ export const QuoteFilter = Schema.Struct({
   specNo: Schema.optionalKey(ItemNo),
   /** Only quotes converted by AI that nobody has checked yet. */
   aiUnreviewed: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Only drafts that can go to the customer now: priced, checked if converted by AI, and
+   * approved or not needing approval under today's rules.
+   */
+  readyToSend: Schema.optionalKey(Schema.Boolean),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
+
+/** Which follow-up of a sent quote: the first (`followUpDays`) or the second. */
+export const QuoteFollowUpRound = Schema.Literals([1, 2]);
+export type QuoteFollowUpRound = typeof QuoteFollowUpRound.Type;
+
+/** An open follow-up CRM task of a sent quote that has fallen due. */
+export class QuoteFollowUpDue extends Schema.Class<QuoteFollowUpDue>("QuoteFollowUpDue")({
+  taskId: RowId,
+  round: QuoteFollowUpRound,
+  dueOn: IsoDate,
+  quoteNo: QuoteNo,
+  reference: Schema.String,
+  title: Schema.String,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
+  /** When the quote was last sent. */
+  sentAt: Schema.NullOr(Schema.Date),
+  /** Chance of winning, if rated. */
+  winRatingPct: Schema.NullOr(WinRatingPct),
+}) {}
+
+/**
+ * The signed-in user's quote follow-ups due today or earlier, most recently sent first, with
+ * the working days each round falls after the send (quoting settings).
+ */
+export class QuoteFollowUps extends Schema.Class<QuoteFollowUps>("QuoteFollowUps")({
+  firstDays: NonNegativeInt,
+  secondDays: NonNegativeInt,
+  due: Schema.Array(QuoteFollowUpDue),
+}) {}
 
 /** Lost quotes for one reason (`lostReasonCode` null: recorded without one). */
 export class LostReasonCount extends Schema.Class<LostReasonCount>("LostReasonCount")({
@@ -1229,6 +1269,10 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("summarizeQuotes", {
     payload: QuoteFilter,
     success: QuoteListSummary,
+  }),
+  /** The signed-in user's open quote follow-ups that have fallen due. */
+  Rpc.make("listMyQuoteFollowUps", {
+    success: QuoteFollowUps,
   }),
   Rpc.make("getQuote", {
     payload: QuoteRef,

@@ -25,7 +25,7 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
 | Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote; always typed in, with the bank's latest rate shown under it for reference), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
 | Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Terms printed on the quote**. |
-| Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task) and the **Task type** of the CRM task. |
+| Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task), **Second follow-up after** (default 10; must be more than the first; 0 for none) and the **Task type** of the CRM tasks. |
 | Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. |
 
 ## The exchange rate from the Bank of Canada

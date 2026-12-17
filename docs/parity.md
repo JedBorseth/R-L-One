@@ -38,7 +38,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 13 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
-| `PCKe008d` | My CRM | `phase-1` | `done` | 12 |  |
+| `PCKe008d` | My CRM | `phase-1` | `done` | 13 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `done` | 6 |  |
 | `PCKt014` | Sales Order | `phase-1` | `e2e` | 22 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
@@ -257,6 +257,6 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `phase-1` | `done` | 2 |  |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 11 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 12 | Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

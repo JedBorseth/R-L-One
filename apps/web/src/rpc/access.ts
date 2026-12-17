@@ -33,6 +33,8 @@ export const myPreferencesAtom = RlOneClient.query("getMyPreferences", undefined
 export const staffPreferencesAtom = (userId: string) =>
   RlOneClient.query("getStaffPreferences", { userId }, { reactivityKeys: [staffKey] });
 
+/** `{ dashboard, panels }`: the signed-in user's own panels for one dashboard; null resets. */
+export const setMyDashboardMutation = RlOneClient.mutation("setMyDashboard");
 export const setStaffPreferencesMutation = RlOneClient.mutation("setStaffPreferences");
 export const setStaffRolesMutation = RlOneClient.mutation("setStaffRoles");
 export const setExpectedStaffRolesMutation = RlOneClient.mutation("setExpectedStaffRoles");

@@ -388,10 +388,17 @@ chance and potential value").
 - *Follow-up.* Sending a quote (`sendQuote`, or `setQuoteStatus` to `sent`) raises a CRM task
   linked to it (`crm_tasks.quote_id`): assigned to the quote's author (else the sender), due
   `followUpDays` working days (Mon-Fri) later, of type `followUpTaskType` (quoting settings,
-  "Follow-up"; defaults 5 and T1; 0 days raises none). One open follow-up per family: a resend
-  or a sent requote moves the open task to that version. Won (on any version, including by
-  Convert) completes the family's follow-ups; lost completes the quote's, noting the reason.
-  The quote shows its open follow-up (`Quote.followUp`); the CRM screen links the task to it.
+  "Follow-up"; defaults 5 and T1; 0 days raises none), and a second one `secondFollowUpDays`
+  working days on (default 10; 0 raises none; must come after the first).
+  `crm_tasks.quote_follow_up` says which (1 or 2). Open follow-ups stay with the family: a
+  resend or a sent requote moves them to that version and raises no more. Won (on any version,
+  including by Convert) completes the family's follow-ups; lost completes the quote's, noting
+  the reason. The quote shows its next open follow-up (`Quote.followUp`); the CRM screen links
+  the tasks to it. `listMyQuoteFollowUps` lists the signed-in user's that have fallen due, for
+  the dashboard's Quote follow-ups panel.
+- *Ready to send.* `listQuotes` with `readyToSend` returns the drafts that can go out now:
+  priced, checked if converted by AI, and approved or not needing approval under today's rules
+  (the dashboard's Ready to send panel).
 - *Win chance.* `rateQuote` sets `winRatingPct` (0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100 or
   none) on a draft or sent quote without touching its locked prices, and copies it to the open
   follow-up's rating. A requote keeps it. The editor header has the "Win chance" picker; the

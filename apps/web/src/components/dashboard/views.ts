@@ -1,4 +1,4 @@
-import type { Role, WorkQueues } from "@rl-one/domain";
+import type { DashboardId as DomainDashboardId, Role, WorkQueues } from "@rl-one/domain";
 
 /**
  * The home page each role gets (docs/auth.md, "Dashboards"). Every dashboard is built from
@@ -17,8 +17,38 @@ export const DASHBOARD_IDS = [
   "shopfloor",
   "purchasing",
   "accounts",
-] as const;
+] as const satisfies ReadonlyArray<DomainDashboardId>; // `setMyDashboard` keys layouts by these.
 export type DashboardId = (typeof DASHBOARD_IDS)[number];
+
+/**
+ * Every panel a dashboard can show, in the order "Customize" lists them. Ids are stored in
+ * each person's layout (`StaffPreferences.dashboards`): rename one and saved layouts lose it.
+ */
+export const PANEL_IDS = [
+  "queues",
+  "shortcuts",
+  "morning",
+  "quoteFollowUps",
+  "readyToSend",
+  "leadTimes",
+  "quoteFigures",
+  "late",
+  "ordersTaken",
+  "headline",
+  "netSales",
+  "topCustomers",
+  "orderIntake",
+  "productionLoad",
+  "attention",
+  "recentOrders",
+  "lowStock",
+  "onStop",
+  "accountingPeriod",
+] as const;
+export type PanelId = (typeof PANEL_IDS)[number];
+
+export const isPanelId = (id: string): id is PanelId =>
+  (PANEL_IDS as ReadonlyArray<string>).includes(id);
 
 export interface DashboardDefinition {
   /** The tab's label. */
@@ -27,6 +57,8 @@ export interface DashboardDefinition {
   readonly description: string;
   /** The queues in "Waiting on you", in the order the work meets them. */
   readonly queues: ReadonlyArray<keyof WorkQueues>;
+  /** The panels it shows until someone arranges their own ("Reset to default"), in order. */
+  readonly panels: ReadonlyArray<PanelId>;
 }
 
 /** Every hand-off from quote to invoice, in the order a job meets them. */
@@ -52,6 +84,19 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     label: "Overview",
     description: "Here's how the plant and the order book look today.",
     queues: HAND_OFFS,
+    panels: [
+      "queues",
+      "morning",
+      "late",
+      "ordersTaken",
+      "headline",
+      "netSales",
+      "topCustomers",
+      "orderIntake",
+      "productionLoad",
+      "attention",
+      "recentOrders",
+    ],
   },
   sales: {
     label: "Sales",
@@ -65,6 +110,18 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "ordersToAcknowledge",
       "boardDecisionsReturned",
     ],
+    panels: [
+      "queues",
+      "quoteFollowUps",
+      "readyToSend",
+      "quoteFigures",
+      "ordersTaken",
+      "late",
+      "leadTimes",
+      "orderIntake",
+      "attention",
+      "recentOrders",
+    ],
   },
   estimating: {
     label: "Estimating",
@@ -76,6 +133,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "samplesPending",
       "quotesAwaitingReply",
     ],
+    panels: ["queues", "quoteFigures", "ordersTaken", "orderIntake", "recentOrders"],
   },
   production: {
     label: "Production",
@@ -89,11 +147,13 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "jobsToBookToStock",
       "linesReadyToShip",
     ],
+    panels: ["queues", "morning", "late", "productionLoad", "lowStock", "attention"],
   },
   shopfloor: {
     label: "Shop floor",
     description: "The jobs behind, the board to issue and the work booked to stock.",
     queues: ["boardToIssue", "jobsToBookToStock"],
+    panels: ["shortcuts", "queues", "late", "productionLoad", "morning"],
   },
   purchasing: {
     label: "Purchasing",
@@ -112,11 +172,13 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
       "tripsToday",
       "despatchesMissingProof",
     ],
+    panels: ["queues", "lowStock", "productionLoad", "late", "attention"],
   },
   accounts: {
     label: "Accounts",
     description: "Invoices to issue and post, the period you're in and who's on stop.",
     queues: ["invoicesToIssue", "invoicesToPost", "supplierInvoicesToPost"],
+    panels: ["queues", "headline", "accountingPeriod", "onStop", "netSales", "topCustomers"],
   },
 };
 

@@ -17,7 +17,7 @@ README: what the area is for, its screens and its words.
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
-- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, morning numbers, quote figures).
+- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
@@ -52,8 +52,8 @@ README: what the area is for, its screens and its words.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
-- [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, and the buttons at the top.
-- [Your preferences](general/your-preferences.md): Theme you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
+- [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
+- [Your preferences](general/your-preferences.md): Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
 
 ## Sales and CRM
 
@@ -123,7 +123,7 @@ README: what the area is for, its screens and its words.
 - [Request a sample and record the reply](estimating/request-a-sample.md): Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.
 - [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due and the customer's reply.
-- [Send a quote](estimating/send-a-quote.md): Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the follow-up task, resends).
+- [Send a quote](estimating/send-a-quote.md): Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.
 - [Styles](estimating/styles.md): Box styles per flute, with their FEFCO blank layout, components and the standard route new items copy.

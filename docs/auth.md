@@ -157,7 +157,7 @@ built from the same panels, with the work that role acts on first:
 | Dashboard | For | Waiting on you | Then |
 | --- | --- | --- | --- |
 | Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, late, orders taken, sales, load, needs attention, recent orders |
-| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | orders taken, late, quote figures, order intake, late orders and accounts on stop, recent orders |
+| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
 | Estimating | Estimating | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
 | Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
@@ -172,6 +172,12 @@ built from the same panels, with the work that role acts on first:
   shows: a queue (`workQueues`) is null for staff who don't hold the permission of the action
   that clears it (`QUEUE_PERMISSIONS`), and money needs `prices.view` as everywhere else.
 - **A driver's home is driver mode**, so the Driver role has no dashboard.
+- **Everyone can arrange their own.** **Customize** shows, hides and reorders a dashboard's
+  panels (`PANELS` in `apps/web/src/components/dashboard/layout.tsx`), offering only those the
+  user's permissions let them see; the choice is kept per user and dashboard
+  (`staff_preferences.dashboards`, `setMyDashboard`, which any signed-in user may call for
+  themselves) until they reset it to the role's default. The table above is that default.
+  While an admin previews a role they see the role's default and can't customize.
 
 How it is enforced:
 

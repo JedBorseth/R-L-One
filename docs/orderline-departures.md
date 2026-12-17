@@ -1571,9 +1571,10 @@ potential value on that spec task. A lost spec records a lost reason code.
 worksheets"). The task links to the quote (`crm_tasks.quote_id`), goes to the quote's author
 (customer reps are reference codes, not users: "People are users"), and falls due
 `followUpDays` working days (Monday to Friday, default 5) later, with the task type in the
-quoting settings (default T1). A resend or a sent requote keeps the one open task, moved to the
-newest version; winning any version completes it, and losing the quote completes it with the
-reason. The chance of winning lives on the quote (`rateQuote`, OrderlineBOX's steps) and is
+quoting settings (default T1), and a second follow-up `secondFollowUpDays` (default 10) working
+days after sending, which sales asked for (a chase at 5 and at 10 days). A resend or a sent
+requote keeps the open tasks, moved to the newest version; winning any version completes them,
+and losing the quote completes them with the reason. The chance of winning lives on the quote (`rateQuote`, OrderlineBOX's steps) and is
 copied to its follow-up; the quotes list totals a weighted pipeline from it. Potential value is
 an estimated value a year on the spec itself (`setSpecPotentialValue`), not on a task or a
 version, and the customer record adds up its specs'. Marking a quote lost needs a lost reason

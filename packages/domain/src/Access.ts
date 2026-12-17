@@ -97,6 +97,35 @@ export const LIST_PAGE_SIZES = [10, 25, 50, 100] as const;
 export const ListPageSize = Schema.Literals(LIST_PAGE_SIZES);
 export type ListPageSize = typeof ListPageSize.Type;
 
+/** The home-page dashboards (docs/auth.md, "Dashboards"): one per role, the overview for admins. */
+export const DASHBOARD_IDS = [
+  "overview",
+  "sales",
+  "estimating",
+  "production",
+  "shopfloor",
+  "purchasing",
+  "accounts",
+] as const;
+export const DashboardId = Schema.Literals(DASHBOARD_IDS);
+export type DashboardId = typeof DashboardId.Type;
+
+/** A dashboard panel's id (`apps/web/src/components/dashboard/views.ts`, `PANEL_IDS`). */
+export const DashboardPanelId = Schema.String.check(Schema.isPattern(/^[a-z][A-Za-z]{0,39}$/));
+
+/** The most panels a dashboard may list. */
+export const MAX_DASHBOARD_PANELS = 40;
+
+/**
+ * The panels someone chose for one of their dashboards, in order. Ids the web app no longer
+ * knows are skipped; a dashboard with no layout shows its role's default.
+ */
+export const DashboardLayout = Schema.Struct({
+  dashboard: DashboardId,
+  panels: Schema.Array(DashboardPanelId).check(Schema.isMaxLength(MAX_DASHBOARD_PANELS)),
+});
+export type DashboardLayout = typeof DashboardLayout.Type;
+
 export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
   /** A `location` code; null for none. */
   defaultLocationCode: Schema.NullOr(Code),
@@ -111,6 +140,8 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   listPageSize: Schema.NullOr(ListPageSize),
   /** Null: any time. */
   accessHours: Schema.NullOr(AccessHours),
+  /** The dashboards they arranged themselves ("Customize"); the rest show the role's default. */
+  dashboards: Schema.Array(DashboardLayout),
 }) {}
 
 export const SetStaffPreferencesInput = Schema.Struct({
@@ -179,6 +210,19 @@ export class AccessRpcs extends RpcGroup.make(
   }),
   /** The signed-in user's own preferences, for the screens that use them. */
   Rpc.make("getMyPreferences", {
+    success: StaffPreferences,
+  }),
+  /**
+   * Choose the panels, in order, on one of the signed-in user's own dashboards; null puts
+   * back their role's default.
+   */
+  Rpc.make("setMyDashboard", {
+    payload: {
+      dashboard: DashboardId,
+      panels: Schema.NullOr(
+        Schema.Array(DashboardPanelId).check(Schema.isMaxLength(MAX_DASHBOARD_PANELS)),
+      ),
+    },
     success: StaffPreferences,
   }),
   /** Newest first. */
