@@ -35,6 +35,7 @@ import {
   DeliveryAddressActions,
   restrictionLabels,
 } from "@/components/customers/delivery-address-dialog";
+import { AddressTaxWarning } from "@/components/customers/tax-warning";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -728,6 +729,13 @@ function AddressCard({
           <div key={line}>{line}</div>
         ))}
       </address>
+      {a.active && (
+        <AddressTaxWarning
+          customerCode={a.customerCode}
+          address={a}
+          className="px-2.5 py-2 text-[13px]"
+        />
+      )}
       {(a.phone ||
         a.deliveryRestrictions.length > 0 ||
         a.zoneCode ||

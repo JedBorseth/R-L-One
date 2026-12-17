@@ -32,6 +32,7 @@ import {
 } from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
 import { formatBatchValue } from "./invoice-table";
+import { BatchTaxWarning } from "./invoice-tax-warning";
 
 type BatchError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
@@ -272,6 +273,8 @@ export function ConfirmBatchDialog({
             <span className="tabular">{formatBatchValue(rows)}</span>
           </div>
         </div>
+
+        {action === "issue" && <BatchTaxWarning rows={rows} />}
 
         {!post && (
           <div className="grid gap-2">

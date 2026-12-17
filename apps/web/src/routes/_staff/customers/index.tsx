@@ -29,19 +29,27 @@ import {
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
-import { tableSearch } from "@/components/data-table/url-state";
+import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, initials } from "@/lib/format";
+import { formatAddressLine, formatInteger, initials } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
 import { customerListPaging, customerListSummaryAtom } from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/")({
-  validateSearch: tableSearch,
+  validateSearch: (search): TableSearch => {
+    const { sort, ...rest } = tableSearch(search);
+    // A saved link can sort by a column the list no longer has (credit, postcode, added).
+    const known = sort?.split(",").every((s) => serverSorts.includes(s.replace(/^-/, "")));
+    return known && sort !== undefined ? { ...rest, sort } : rest;
+  },
   component: CustomersPage,
 });
+
+/** The columns it sorts by: the server also has "Added", which is the order it starts in. */
+const serverSorts: ReadonlyArray<string> = customerSorts.filter((sort) => sort !== "createdAt");
 
 function CustomersPage() {
   const navigate = useNavigate();
@@ -50,7 +58,7 @@ function CustomersPage() {
     <Page>
       <PageHeader
         title="Customers"
-        description="Trading accounts and prospects, their credit standing and who looks after them."
+        description="Trading accounts and prospects, where they are and who looks after them."
         actions={
           canCall("createCustomer") ? (
             <ClientOnly>
@@ -76,7 +84,7 @@ function CustomersLoading() {
     <>
       <StatsLoading />
       <Panel>
-        <DataTableSkeleton columns={7} />
+        <DataTableSkeleton columns={6} />
       </Panel>
     </>
   );
@@ -200,6 +208,7 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
                 Inactive
               </span>
             )}
+            {row.creditStatus === "on_stop" && <CreditStatusBadge status="on_stop" />}
           </div>
         );
       },
@@ -219,11 +228,12 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       filterFn: "oneOf",
       meta: { label: "Rep", facet: { options: reps } },
     }),
+    // Never shown: it gives the toolbar its Credit filter. An account on stop says so by its name.
     columnHelper.accessor("creditStatus", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Credit" />,
-      cell: (info) => <CreditStatusBadge status={info.getValue()} />,
+      header: "Credit",
       filterFn: "oneOf",
       meta: { label: "Credit", facet: { options: creditStatusOptions } },
+      enableHiding: false,
     }),
     columnHelper.accessor("phone", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
@@ -233,14 +243,24 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
       enableSorting: false,
       meta: { label: "Phone" },
     }),
-    columnHelper.accessor("postcode", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Postcode" />,
-      cell: (info) => (
-        <span className="text-muted-foreground font-mono text-[12.5px]">
-          {info.getValue() || "—"}
-        </span>
-      ),
-      meta: { label: "Postcode" },
+    // Sorts by city: what says where a customer is.
+    columnHelper.accessor("city", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Address" />,
+      cell: (info) => {
+        const row = info.row.original;
+        const address = formatAddressLine(row);
+        const place = formatAddressLine({ ...row, addressLines: [] });
+        const street = address.slice(0, address.length - place.length);
+        // It takes the width that is left; a long street is cut off before the city is.
+        return (
+          <span className="text-muted-foreground flex whitespace-pre" title={address}>
+            <span className="truncate">{street}</span>
+            <span className="shrink-0">{place}</span>
+            {address === "" && "—"}
+          </span>
+        );
+      },
+      meta: { label: "Address", cellClassName: "w-full max-w-0 min-w-64" },
     }),
     columnHelper.accessor((row) => (row.inactive ? "inactive" : "active"), {
       id: "status",
@@ -257,17 +277,7 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
         },
       },
     }),
-    columnHelper.accessor("createdAt", {
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Added" />,
-      cell: (info) => (
-        <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
-      ),
-      sortFn: "datetime",
-      meta: { label: "Added", align: "right" },
-    }),
   ]);
-
-const serverSorts: ReadonlyArray<string> = customerSorts;
 
 function CustomerTable() {
   const repNames = useRepNames();
@@ -279,7 +289,7 @@ function CustomerTable() {
       ]),
     [repNames],
   );
-  const initialState = { columnVisibility: { status: false } };
+  const initialState = { columnVisibility: { status: false, creditStatus: false } };
   const query = useServerListQuery();
   const payload = useMemo((): PagedPayload<"pageCustomers"> => {
     const { accountType, rep, creditStatus, status } = query.filters;
@@ -308,7 +318,7 @@ function CustomerTable() {
   return AsyncResult.builder(list.result)
     .onInitial(() => (
       <Panel>
-        <DataTableSkeleton columns={7} />
+        <DataTableSkeleton columns={6} />
       </Panel>
     ))
     .onFailure(() => (
@@ -331,7 +341,7 @@ function CustomerTable() {
         </Panel>
       ) : (
         <Panel contentClassName="space-y-4">
-          <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…">
+          <DataTableToolbar table={table} searchPlaceholder="Search code, name, street, city…">
             <ExportCsvButton
               table={table}
               columns={customerCsvColumns}

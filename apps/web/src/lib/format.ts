@@ -253,6 +253,21 @@ export const label = (value: string | null | undefined) => {
 export const text = (value: string | null | undefined) =>
   value == null || value.trim() === "" ? dash : value;
 
+/** A whole address on one line: "1 ZZ Road, Testville, ON P7B 1A1", plus the country unless Canada. */
+export const formatAddressLine = (a: {
+  readonly addressLines: ReadonlyArray<string>;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  readonly country: string;
+}): string => {
+  const place = [...a.addressLines, a.city, [a.region, a.postcode].filter(Boolean).join(" ")]
+    .map((part) => part.trim())
+    .filter(Boolean);
+  // A bare country says nothing about where the customer is.
+  return (place.length > 0 && a.country !== "CA" ? [...place, a.country] : place).join(", ");
+};
+
 /** The place line of an address, "Thunder Ridge ON P7B 1A1", plus the country unless Canada. */
 export const formatPlace = (a: {
   readonly city: string;

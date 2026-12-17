@@ -162,7 +162,18 @@ export const SUMMARY_COLUMNS = `
   i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo", i.period_no AS "periodNo",
   i.created_at AS "createdAt",
   c.email AS "customerEmail", c.email_invoices AS "emailInvoices",
-  coalesce(il.items, 0)::int AS "itemCount", coalesce(il.charges, 0)::float8 AS "chargesTotal"`;
+  coalesce(il.items, 0)::int AS "itemCount", coalesce(il.charges, 0)::float8 AS "chargesTotal",
+  CASE WHEN i.status = 'pending' AND i.type <> 'credit_note' THEN (
+    SELECT json_build_object(
+      'customer', json_build_object('region', c.region, 'country', c.country),
+      'customerTaxCode', c.tax_code,
+      'address', json_build_object('region', ta.region, 'country', ta.country),
+      'addressNumber', ta.number, 'addressTaxCode', ta.tax_code,
+      'lineTaxCodes', (SELECT coalesce(json_agg(DISTINCT tl.tax_code), '[]'::json)
+                       FROM invoice_lines tl WHERE tl.invoice_id = i.id))
+    FROM delivery_addresses ta
+    WHERE ta.id = i.delivery_address_id AND (ta.region, ta.country) <> (c.region, c.country)
+  ) END AS "taxCheck"`;
 
 export const SUMMARY_FROM = `
   invoices i

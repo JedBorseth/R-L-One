@@ -58,8 +58,12 @@ const customerSortKeys: Record<
   name: [{ sql: "name", type: "text", value: (c) => c.name }, codeKey],
   accountType: [{ sql: "account_type", type: "text", value: (c) => c.accountType }, codeKey],
   rep: [{ sql: "coalesce(rep_code, '')", type: "text", value: (c) => c.repCode ?? "" }, codeKey],
-  creditStatus: [{ sql: "credit_status", type: "text", value: (c) => c.creditStatus }, codeKey],
-  postcode: [{ sql: "postcode", type: "text", value: (c) => c.postcode }, codeKey],
+  // Accounts with no city on file come after the ones with one.
+  city: [
+    { sql: "(city = '')", type: "boolean", value: (c) => c.city === "" },
+    { sql: "city", type: "text", value: (c) => c.city },
+    codeKey,
+  ],
   status: [{ sql: "inactive", type: "boolean", value: (c) => c.inactive }, codeKey],
   // To the millisecond, as the row carries it.
   createdAt: [
@@ -253,8 +257,9 @@ export class CustomerRepo extends Context.Service<
           where.push(sql`house_account = ${input.houseAccount}`);
         }
         return yield* sql`
-          SELECT code, name, account_type AS "accountType", postcode, phone,
-                 rep_code AS "repCode", credit_status AS "creditStatus",
+          SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
+                 city, region, country, postcode, phone, rep_code AS "repCode",
+                 credit_status AS "creditStatus",
                  cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
                  created_at AS "createdAt"
           FROM customers
@@ -269,7 +274,9 @@ export class CustomerRepo extends Context.Service<
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
-            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern} OR postcode ILIKE ${pattern})`,
+            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern}
+                 OR concat_ws(' ', array_to_string(address_lines, ' '), city, region, postcode)
+                    ILIKE ${pattern})`,
           );
         }
         if (input.accountTypes?.length) {
@@ -290,8 +297,9 @@ export class CustomerRepo extends Context.Service<
         });
         if (paging.where) where.push(paging.where);
         const rows = yield* sql`
-          SELECT code, name, account_type AS "accountType", postcode, phone,
-                 rep_code AS "repCode", credit_status AS "creditStatus",
+          SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
+                 city, region, country, postcode, phone, rep_code AS "repCode",
+                 credit_status AS "creditStatus",
                  cash_account AS "cashAccount", house_account AS "houseAccount", inactive,
                  created_at AS "createdAt"
           FROM customers

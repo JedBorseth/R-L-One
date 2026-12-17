@@ -113,6 +113,8 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   code: CustomerCode,
   name: Schema.String,
   accountType: CustomerAccountType,
+  addressLines: AddressLines(4),
+  ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
   repCode: Schema.NullOr(Code),
@@ -344,8 +346,7 @@ export const customerSorts = [
   "name",
   "accountType",
   "rep",
-  "creditStatus",
-  "postcode",
+  "city",
   "status",
   "createdAt",
 ] as const;
@@ -355,7 +356,7 @@ export const customerSorts = [
  * server. Newest first unless `sort` says otherwise.
  */
 export const PageCustomersInput = Schema.Struct({
-  /** Matches code, name or postcode (case-insensitive, contains). */
+  /** Matches code, name or address: street, city, province, postcode (any case, contains). */
   search: Schema.optionalKey(Schema.String),
   /** Any of these account types. */
   accountTypes: Schema.optionalKey(Schema.Array(CustomerAccountType)),

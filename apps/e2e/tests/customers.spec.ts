@@ -70,6 +70,72 @@ test("creates a customer, opens its record and lists it", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
 });
 
+test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
+  page,
+}) => {
+  const tag = testCode();
+  const [near, far] = [testCode(), testCode()];
+  await rpc(page.request, "createCustomer", {
+    code: near,
+    name: `ZZ Near ${tag}`,
+    addressLines: [`7 ${tag} Road`, "Unit 3"],
+    city: "ZZ Alphaville",
+    region: "AB",
+    postcode: "T0Z 1A1",
+    creditStatus: "on_stop",
+  });
+  await rpc(page.request, "createCustomer", {
+    code: far,
+    name: `ZZ Far ${tag}`,
+    addressLines: ["9 ZZ Street"],
+    city: `ZZ Zedton ${tag}`,
+    region: "WA",
+    postcode: "99999",
+    country: "US",
+  });
+
+  await page.goto(`/customers?q=${tag}`);
+  const rows = page.getByRole("row").filter({ hasText: tag });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  for (const gone of ["Credit", "Added", "Postcode"]) {
+    await expect(page.getByRole("columnheader", { name: gone })).toHaveCount(0);
+  }
+  const address = `7 ${tag} Road, Unit 3, ZZ Alphaville, AB T0Z 1A1`;
+  const nearRow = rows.filter({ hasText: near });
+  // The whole address is there on hover when the column cuts it off.
+  await expect(nearRow.getByTitle(address)).toHaveText(address);
+  await expect(rows.filter({ hasText: far })).toContainText(
+    `9 ZZ Street, ZZ Zedton ${tag}, WA 99999, US`,
+  );
+  await expect(nearRow).toContainText("On stop");
+  await expect(rows.filter({ hasText: far })).not.toContainText("On stop");
+
+  // The address sorts by city.
+  const header = page.getByRole("columnheader", { name: "Address" });
+  await header.getByRole("button", { name: "Address" }).click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  await expect(rows.first()).toContainText(near);
+  await header.getByRole("button", { name: "Address" }).click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  await expect(rows.first()).toContainText(far);
+
+  await page.getByLabel("Search").fill(`${tag.toLowerCase()} road`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(near);
+  await page.getByLabel("Search").fill(`zedton ${tag}`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(far);
+
+  // Links saved when the list had those columns still open it, and still filter by credit.
+  for (const sort of ["postcode", "-creditStatus", "-createdAt"]) {
+    await page.goto(`/customers?q=${tag}&sort=${sort}`);
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  }
+  await page.goto(`/customers?q=${tag}&f=creditStatus:on_stop`);
+  await expect(rows).toHaveCount(1, { timeout: 30_000 });
+  await expect(rows).toContainText(near);
+});
+
 test("rejects a duplicate account code", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);

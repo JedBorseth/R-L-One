@@ -74,13 +74,13 @@ README: what the area is for, its screens and its words.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
 - [Customer requests](sales/customer-requests.md): Quote requests and repeat-order requests customers sent from their status link, each waiting to be accepted or declined.
-- [Customers](sales/customers.md): The list of trading accounts and prospects, with credit standing, rep and headline numbers.
+- [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
 - [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
-- [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered.
+- [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
 - [Order lines](sales/order-lines.md): Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.

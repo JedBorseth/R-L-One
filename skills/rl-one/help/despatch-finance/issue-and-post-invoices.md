@@ -21,7 +21,10 @@ Despatch and invoicing → **Invoices**. Needs `invoices.issue` (Accounts, Manag
 3. Tick them and click **Issue** in the bar at the bottom.
 4. **Invoice date**: leave blank to keep each one's own date (a despatch invoice is dated the
    day it shipped), or set one date for all.
-5. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
+5. If a **Tax warning** names invoices sent to another province but taxed at the customer's code,
+   check those first ([Correct a pending invoice](correct-a-pending-invoice.md)). You can issue
+   them all the same.
+6. Confirm **Issue**. RL One says "… documents issued". They move to **Awaiting posting**.
 
 Each goes into an accounting period: the open period its date falls in, or the current one
 if that period is closed. From now on a change needs an [amendment](amend-an-issued-invoice.md)

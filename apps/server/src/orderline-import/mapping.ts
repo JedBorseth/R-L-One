@@ -2,6 +2,7 @@
  * Pure conversions from OrderlineBOX's values to RL One's: codes, sizes, dates, addresses
  * and status words. No database here, so they are tested on their own.
  */
+import { provinceCodes, usStates } from "@rl-one/domain";
 
 /** Trimmed text; null and missing read as "". */
 export const text = (value: string | number | null | undefined): string =>
@@ -431,29 +432,7 @@ export const handWorkOf = (description: string): ReadonlyArray<string> =>
         : [];
 
 // ---- addresses -------------------------------------------------------------------------
-const PROVINCES: Record<string, string> = {
-  ALBERTA: "AB",
-  "BRITISH COLUMBIA": "BC",
-  MANITOBA: "MB",
-  "NEW BRUNSWICK": "NB",
-  "NEWFOUNDLAND AND LABRADOR": "NL",
-  NEWFOUNDLAND: "NL",
-  "NORTHWEST TERRITORIES": "NT",
-  "NOVA SCOTIA": "NS",
-  NUNAVUT: "NU",
-  ONTARIO: "ON",
-  "PRINCE EDWARD ISLAND": "PE",
-  QUEBEC: "QC",
-  SASKATCHEWAN: "SK",
-  YUKON: "YT",
-};
-const PROVINCE_CODES = new Set(Object.values(PROVINCES));
-const US_STATES = new Set(
-  (
-    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ " +
-    "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC"
-  ).split(" "),
-);
+const PROVINCE_CODES = new Set(Object.values(provinceCodes));
 const COUNTRIES: Record<string, string> = {
   CANADA: "CA",
   CA: "CA",
@@ -468,8 +447,8 @@ const COUNTRIES: Record<string, string> = {
 const regionOf = (word: string): { region: string; country: string } | null => {
   const w = word.trim().toUpperCase().replace(/\.$/, "");
   if (PROVINCE_CODES.has(w)) return { region: w, country: "CA" };
-  if (PROVINCES[w]) return { region: PROVINCES[w]!, country: "CA" };
-  if (US_STATES.has(w)) return { region: w, country: "US" };
+  if (provinceCodes[w]) return { region: provinceCodes[w]!, country: "CA" };
+  if (usStates.has(w)) return { region: w, country: "US" };
   return null;
 };
 

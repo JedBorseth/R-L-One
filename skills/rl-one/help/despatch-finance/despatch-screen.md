@@ -24,7 +24,8 @@ due date) and **Despatched this week**.
 Three tabs:
 
 - **Ready to despatch**: one row per open order line (or call-off instalment) with stock.
-  Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to, Due,
+  Columns: Customer (with its credit status), Customer PO, Order / line, Item, Deliver to
+  (the address and its city), Due,
   Outstanding, In stock and Value ready. Sorted by due date. Search and filter by customer or
   delivery address.
 - **Draft notes**: drafts saved for picking and not yet confirmed (Draft, To go, Customer,

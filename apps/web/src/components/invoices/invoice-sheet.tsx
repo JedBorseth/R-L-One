@@ -33,6 +33,7 @@ import {
   shipmentFacts,
   typeMeta,
 } from "./invoice-meta";
+import { InvoiceTaxWarning } from "./invoice-tax-warning";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
@@ -165,6 +166,8 @@ function InvoiceView({
       </div>
 
       <div className="flex flex-1 flex-col gap-7 px-6 py-6">
+        <InvoiceTaxWarning invoice={invoice} />
+
         {/* Facts + bill to */}
         <div className="grid gap-6 sm:grid-cols-[1fr_1fr]">
           <BillTo invoice={invoice} />

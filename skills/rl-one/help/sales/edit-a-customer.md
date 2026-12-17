@@ -53,7 +53,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 - **Cash account** is shown as a badge on the account and its orders. What else it should change
   is still being decided.
 - **Tax code**: once set it can't be cleared here, only changed. A delivery address can carry its
-  own tax code, which wins for goods delivered there.
+  own tax code, which wins for goods delivered there ([Which tax code is
+  used](delivery-addresses.md#which-tax-code-is-used)).
 - **Item letters**: draft quotes take new letters straight away; items and sent quotes keep the
   numbers they have. `XXX` is kept for quotes with no customer. Left empty, the first item
   suggests letters.
