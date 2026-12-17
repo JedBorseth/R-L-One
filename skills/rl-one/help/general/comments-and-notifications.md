@@ -58,6 +58,12 @@ Edge show an install button in the address bar.
 - Anyone who can open the record can read and add its comments, including read-only staff.
 - Changing a comment only notifies people you've newly mentioned. Deleting one removes the
   notifications it sent.
+- **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
+  you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
+  morning at about 7am you're reminded of the follow-ups due that day, and any that fell due
+  over the weekend; on your phone several come as one ("3 follow-ups due today"). Each due date
+  is reminded once; move a task to another day and you're reminded on that day. Completing a
+  task, or handing it to someone else, clears its unread notifications.
 - Notifications show up in an open RL One tab within a second or two, as a pop-up at the bottom
   right as well as on the bell.
 - Turned off notifications in the browser's settings? Switch them back on there, then use the
@@ -68,3 +74,4 @@ Edge show an install button in the address bar.
 - [A record's History](record-history.md)
 - [Files on a record](files-on-records.md)
 - [Live updates](live-updates.md)
+- [CRM tasks](../sales/crm-tasks.md)

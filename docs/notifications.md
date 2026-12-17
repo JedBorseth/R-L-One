@@ -5,7 +5,9 @@ the estimator "customer X says we need 4% off to win this" on the quote, and des
 "@Austin can we deliver today?" on the order. Typing `@` and a name mentions someone, and they
 are told: on the **bell** at the top right of every screen, and as a **push notification** on
 each phone or computer where they turned notifications on. RL One can be installed as an app
-(a PWA) for that.
+(a PWA) for that. The bell also carries CRM follow-ups: someone given a follow-up by somebody
+else is told, and each working morning everyone is reminded of the follow-ups that fell due
+([Follow-ups](#follow-ups)).
 
 ## Comments
 
@@ -51,6 +53,27 @@ When a comment is posted:
 Never the author, never a disabled account, and never anyone whose roles don't open the kind of
 record: a mention of someone who can't open it is kept in the text, and the author is told
 they weren't notified. A changed comment notifies only the people it newly mentions.
+
+## Follow-ups
+
+CRM tasks, including the follow-ups a sent quote raises ([quoting.md](quoting.md), "CRM"),
+reach the bell two ways:
+
+- **Given to you** ("Angela gave you a follow-up on Quote 1234 · ZZ Boxes Ltd"): when someone
+  creates a task for you, hands one over, raises your next one while completing theirs, or
+  sends a quote you wrote, so its follow-up is yours. Tasks you give yourself tell no one. A
+  quote's two follow-ups tell you once, of the first.
+- **Due** ("Follow-up due on …"): every working day at 15:00 UTC (7am in Vancouver in winter,
+  8am in summer) RL One reminds each person of their open follow-ups due that day, and of any
+  that fell due since its last run (Monday brings the weekend's). Each due date is reminded
+  once; moving a task to another day reminds again on that day. Follow-ups already overdue
+  when this started count as reminded, so nobody got the backlog at once. Several reminders
+  are one push: "3 follow-ups due today".
+
+Each notification says what the task is, when it is due and its notes, and opens the quote it
+follows up, or the person's follow-ups on the CRM tasks screen. Completing a task takes back its
+unread notifications, and handing it to someone else takes back the previous person's. As with
+comments, someone disabled, or whose roles can't open the quote (or CRM tasks), isn't told.
 
 ## The bell
 
@@ -110,8 +133,9 @@ The service worker caches nothing: RL One always needs the network.
 | Contract | `packages/domain/src/Comment.ts`, `Notification.ts` |
 | Comments and who is told | `apps/server/src/comments/CommentRepo.ts` |
 | Notifications, subscriptions, sending | `apps/server/src/notifications/` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql` |
+| Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `apps/e2e/tests/comments.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `apps/e2e/tests/comments.spec.ts` |

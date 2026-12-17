@@ -11,24 +11,26 @@ import { RowId, ValidationFailed } from "./Common.ts";
  */
 
 /**
- * Why someone is told: they were mentioned in a comment, or somebody added to a conversation
- * they are in (they commented there, or were mentioned there, before).
+ * Why someone is told: they were mentioned in a comment; somebody added to a conversation
+ * they are in (they commented there, or were mentioned there, before); somebody else gave
+ * them a CRM follow-up (`assigned`); or one of their follow-ups is due (`due`, the morning
+ * reminder RL One sends itself).
  */
-export const NotificationKind = Schema.Literals(["mention", "reply"]);
+export const NotificationKind = Schema.Literals(["mention", "reply", "assigned", "due"]);
 export type NotificationKind = typeof NotificationKind.Type;
 
 export class Notification extends Schema.Class<Notification>("Notification")({
   id: RowId,
   kind: NotificationKind,
-  /** Who did it; null if their account is gone. */
+  /** Who did it; null for a reminder, or if their account is gone. */
   actorName: Schema.NullOr(Schema.String),
   recordKind: CommentKind,
   recordKey: Schema.String,
   /** The record in words: "Quote 1234 · ZZ Boxes Ltd". */
   recordLabel: Schema.String,
-  /** Where it opens in RL One: the record's page, at the comment. */
+  /** Where it opens in RL One: the record's page, at the comment, or the follow-ups list. */
   path: Schema.String,
-  /** The start of the comment. */
+  /** The start of the comment, or what the follow-up is and when it is due. */
   excerpt: Schema.String,
   createdAt: Schema.Date,
   readAt: Schema.NullOr(Schema.Date),
