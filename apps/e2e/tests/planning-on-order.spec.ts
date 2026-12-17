@@ -137,7 +137,12 @@ test("lists stock on order until it has all come in", async ({ page, request }) 
   await page.reload();
   await expect(onOrderTab(page)).toHaveAttribute("aria-selected", "true");
   await expect(onOrderTab(page)).toContainText(/\d/, CATCH_UP);
-  await expect(await findLine(page, job.woNo)).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(0);
+  // With nothing else on order the view has no list to search, so ask the server for the rest.
+  const { lines } = await rpc<{ lines: ReadonlyArray<{ poNo: number }> }>(request, "stockOnOrder", {
+    asOf: businessToday(),
+  });
+  expect(lines.map((l) => l.poNo)).not.toContain(job.poNo);
 });
 
 test("hides jobs waiting for stock from the board, and brings them back once it is in", async ({
