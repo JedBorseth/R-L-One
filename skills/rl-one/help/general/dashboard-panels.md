@@ -97,7 +97,7 @@ it was sent; click it to open the quote. The heading counts them.
 Quotes you can send now: drafts that are priced, checked if Claude converted them, and approved
 (or not needing approval under the quoting settings). Shows the newest eight, with an
 **Approved** badge on the ones an approver approved, and the top value if you see prices.
-Click a row to open the quote and **Mark sent**. **View all** opens the Draft tab of Quotes.
+Click a row to open the quote and send it (**Send 4 prices**). **View all** opens the Draft tab of Quotes.
 
 - **Mine** (the default) lists the quotes you started, like Quote follow-ups beside it;
   **Everyone** lists everyone's. The heading counts what is listed. This browser remembers

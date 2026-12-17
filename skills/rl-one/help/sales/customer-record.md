@@ -55,7 +55,7 @@ Under the highlights:
 | --- | --- | --- |
 | Orders | A chart of order value by month and every order, newest first: customer PO, order, date, status, lines, next due, outstanding, value. Click one to open it. | `orders.view` |
 | Invoices | Invoices and credit notes (credit notes shown negative). | `invoicing.view` |
-| Quotes | The account's quotes, newest first: quote number, title, status, approval, date and the top total. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
+| Quotes | The account's quotes, newest first: quote number, title, status, approval, date and the price at its smallest quantity. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
 | Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
 | Contacts | The people you deal with. | everyone who can open the record |

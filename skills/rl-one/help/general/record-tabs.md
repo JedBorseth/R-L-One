@@ -12,7 +12,9 @@ you don't scroll to the bottom for them.
 
 ## Where
 
-On every customer, supplier, item, sales order, job, purchase order, BOL and invoice.
+On every customer, supplier, item, quote, sales order, job, purchase order, BOL and invoice. A quote
+opens on **Quote** and has tabs of its own, **Board and costing** and **Customer requirements**
+([Quote editor](../estimating/quote-editor.md)).
 
 | Tab | What it holds | On |
 | --- | --- | --- |

@@ -1,8 +1,9 @@
-import type {
-  CustomerSummary,
-  QuoteSummary,
-  SalesOrderSummary,
-  StockCategory,
+import {
+  breaksByQuantity,
+  type CustomerSummary,
+  type QuoteSummary,
+  type SalesOrderSummary,
+  type StockCategory,
 } from "@rl-one/domain";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
 import { type CsvColumn, yesNo } from "@/lib/csv";
@@ -78,7 +79,28 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Entered", value: (o) => isoDate(o.createdAt) },
 ];
 
-export const quoteCsvColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
+/**
+ * A quote a line, with every price it has beside it from the smallest quantity up: Qty 1, Unit
+ * price 1, Margin % 1 and Total 1 are the ones the list shows. There are as many sets as the
+ * quote with the most prices needs.
+ */
+export const quoteCsvColumns = (
+  quotes: ReadonlyArray<QuoteSummary>,
+): ReadonlyArray<CsvColumn<QuoteSummary>> => {
+  const most = quotes.reduce((n, q) => Math.max(n, q.breaks.length), 0);
+  const price = (q: QuoteSummary, i: number) => breaksByQuantity(q.breaks)[i];
+  return [
+    ...quoteDetailColumns,
+    ...Array.from({ length: most }, (_, i) => [
+      { header: `Qty ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.quantity ?? null },
+      { header: `Unit price ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.unitPrice ?? null },
+      { header: `Margin % ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.marginPct ?? null },
+      { header: `Total ${i + 1}`, value: (q: QuoteSummary) => price(q, i)?.total ?? null },
+    ]).flat(),
+  ];
+};
+
+const quoteDetailColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
   { header: "Quote", value: (q) => q.reference },
   { header: "Version", value: (q) => q.versionNo },
   { header: "Customer code", value: (q) => q.customerCode },

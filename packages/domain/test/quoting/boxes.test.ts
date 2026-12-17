@@ -7,8 +7,12 @@ import {
   boxesRates,
   boxGeometry,
   diecutEngine,
+  itemColours,
+  itemColoursText,
+  jobPrintText,
   padEngine,
   priceSlottedPiece,
+  printInks,
   slottedEngine,
   specialtyEngine,
   trayEngine,
@@ -389,7 +393,7 @@ describe("a full price column", () => {
     expect(b?.marginPct).toBeCloseTo(40, 9);
     expect(s?.values.gp).toBe(30);
     expect(s?.pricePerPc).toBeCloseTo(11.593 / 0.7, 9);
-    expect(g.rows.find((r) => r.key === "gp")?.perBreakGp).toBe(true);
+    expect(g.columns.map((c) => c.gpPct)).toEqual(g.columns.map((c) => c.values.gp));
   });
   it("per-break gross profits survive a save and are clamped like the quote's", () => {
     const n = slottedEngine.normalize(
@@ -398,6 +402,111 @@ describe("a full price column", () => {
     );
     expect(n.gpByCol).toEqual({ q100: 35, q1000: 95 });
     expect(slottedEngine.normalize({ ...inp, gpByCol: undefined }, ctx).gpByCol).toEqual({});
+  });
+});
+
+describe("ink colours", () => {
+  const printed = (print: unknown, style: "slotted" | "diecut" = "slotted") => {
+    const engine = style === "slotted" ? slottedEngine : diecutEngine;
+    return engine.normalize(
+      {
+        ...engine.defaults(ctx),
+        board: C_SW,
+        machines: { aopack: true, jumboprint: true },
+        dcPrinted: true,
+        columns: { mode: "qty", values: [100, 1000] },
+        print,
+      },
+      ctx,
+    );
+  };
+  const count = { colours: 3, coverage: 50, plateCost: 300 };
+  const named = {
+    ...count,
+    inks: [
+      { name: "Black", kind: "stock" },
+      { name: "PMS 186 red", kind: "custom", swatch: "#C8102E" },
+      { name: "", kind: "custom" },
+    ],
+  };
+  const withRate = (customInkSetup: number) => makeCtx({ rates: { ...RATES, customInkSetup } });
+
+  it("a count reads as it was saved, with no list of colours", () => {
+    expect(printed(count).print).toEqual(count);
+    // The list as the editor keeps it when nothing is said about any colour.
+    const blank = { name: "", kind: "stock" };
+    expect(printed({ ...count, inks: [blank, blank, blank] }).print).toEqual(count);
+    expect(printInks(printed(count).print)).toEqual([blank, blank, blank]);
+  });
+  it("the list is the number of colours, whatever the count says, up to 6", () => {
+    expect(printed({ ...named, colours: 1 }).print.colours).toBe(3);
+    const ink = { name: "Black", kind: "stock" };
+    expect(printed({ ...count, inks: Array(9).fill(ink) }).print).toMatchObject({ colours: 6 });
+    expect(printed({ ...count, inks: "x" }).print).toEqual(count);
+    expect(printed({ ...count, inks: [{ name: 4, kind: "x", swatch: "red" }] }).print).toEqual({
+      ...count,
+      colours: 1,
+    });
+  });
+  it("named colours price exactly as the same number of unnamed ones while the rate is 0", () => {
+    for (const style of ["slotted", "diecut"] as const) {
+      const engine = style === "slotted" ? slottedEngine : diecutEngine;
+      const a = engine.calc(printed(count, style), ctx);
+      const b = engine.calc(printed(named, style), ctx);
+      expect(b.columns).toEqual(a.columns);
+      expect(b.oneTime).toEqual(a.oneTime);
+      expect(b.rows.map((r) => r.key)).toEqual(a.rows.map((r) => r.key));
+    }
+  });
+  it("the rate charges each custom ink once, spread over the run before margin", () => {
+    const base = slottedEngine.calc(printed(named), ctx);
+    const r = slottedEngine.calc(printed(named), withRate(40));
+    // 2 custom inks × $40 = $80: $0.80 a box on 100 (no small-run multiplier), $0.08 on 1,000.
+    for (const [i, each] of [0.8, 0.08].entries()) {
+      const [was, now] = [base.columns[i], r.columns[i]];
+      expect(now?.values.customInk).toBeCloseTo(each, 12);
+      expect(now?.values.setup).toBe(was?.values.setup);
+      expect(now?.values.production).toBeCloseTo(Number(was?.values.production) + each, 9);
+      expect(now?.costPerPc).toBeCloseTo((was?.costPerPc ?? 0) + each, 9);
+      const gp = Number(was?.values.gp) / 100;
+      expect(now?.pricePerPc).toBeCloseTo((was?.pricePerPc ?? 0) + each / (1 - gp), 9);
+    }
+    expect(r.rows.find((x) => x.key === "customInk")?.label).toBe("Custom ink set-up (2 × $40.00)");
+  });
+  it("the rate leaves stock inks, a count and an unprinted box alone", () => {
+    const stock = { ...count, inks: named.inks.map((k) => ({ ...k, kind: "stock" })) };
+    const plain = { ...printed(named), machines: { aopack: true } };
+    for (const inp of [printed(count), printed(stock), plain]) {
+      expect(slottedEngine.calc(inp, withRate(40))).toEqual(slottedEngine.calc(inp, ctx));
+    }
+  });
+  it("the quote and the item name them", () => {
+    const unnamed = slottedEngine.describe(printed(count), ctx);
+    expect(unnamed.lines).toContain("Printed 3 colours, 50% coverage");
+    expect(unnamed.inks).toBeUndefined();
+    const inp = printed(named);
+    expect(slottedEngine.describe(inp, ctx).lines).toContain(
+      "Printed 3 colours: Black, PMS 186 red and 1 more (50% coverage)",
+    );
+    expect(slottedEngine.calc(inp, ctx).rows.map((r) => r.label)).toContain(
+      "Jumbo printing (3 colours: Black, PMS 186 red and 1 more)",
+    );
+    const column = slottedEngine.calc(inp, ctx).columns[1];
+    if (!column) throw new Error("no column");
+    const draft = slottedEngine.toSpec(inp, column, ctx);
+    expect(draft.route.map((r) => r.label)).toContain(
+      "Jumbo printing: 3 colours (Black, PMS 186 red and 1 more)",
+    );
+    expect(itemColours(draft.colours, draft.inks)).toEqual(["Black", "PMS 186 red", "Colour 3"]);
+    expect(jobPrintText(draft.colours, draft.inks)).toBe(
+      "3 colours: Black, PMS 186 red (custom ink), Colour 3 (custom ink)",
+    );
+    expect(jobPrintText(1)).toBe("1 colour");
+    expect(itemColoursText(["Black", "Colour 2"])).toBe("2 colours: Black and 1 more");
+    expect(itemColoursText(itemColours(2))).toBe("2 colours");
+  });
+  it("a comma in a name does not read as two colours", () => {
+    expect(itemColours(1, [{ name: " Red, warm ", kind: "stock" }])).toEqual(["Red warm"]);
   });
 });
 

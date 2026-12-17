@@ -1,6 +1,9 @@
 import type { QuoteTypeId } from "@rl-one/domain";
 import {
   BoxesRates,
+  BoxPricing,
+  BoxShipping,
+  BoxStockSheets,
   DiecutForm,
   PadForm,
   SlottedForm,
@@ -8,28 +11,40 @@ import {
   TrayForm,
   WrapForm,
 } from "./boxes-form.tsx";
-import { CustomForm, CustomRates } from "./custom-form.tsx";
+import { CustomForm, CustomPricing, CustomRates } from "./custom-form.tsx";
 import type { QuoteTypeUi, RatesEditor } from "./form-types.ts";
-import { KittingForm, KittingRates } from "./kitting-form.tsx";
-import { LaminationForm, LaminationRates } from "./lamination-form.tsx";
-import { PartitionForm, PartitionRates } from "./partition-form.tsx";
-import { SheeterForm, SheeterRates } from "./sheeter-form.tsx";
+import { KittingForm, KittingPricing, KittingRates } from "./kitting-form.tsx";
+import { LaminationForm, LaminationPricing, LaminationRates } from "./lamination-form.tsx";
+import {
+  PartitionForm,
+  PartitionPricing,
+  PartitionRates,
+  PartitionStockSheets,
+} from "./partition-form.tsx";
+import { SheeterForm, SheeterPricing, SheeterRates } from "./sheeter-form.tsx";
 
 export type * from "./form-types.ts";
 
+/** What every box type shares beside its form. */
+const box = { Pricing: BoxPricing, Shipping: BoxShipping, StockSheets: BoxStockSheets };
+
 /** Each quote type's input form (the engine is `QUOTE_ENGINES` in @rl-one/domain/quoting). */
 export const QUOTE_TYPE_UI: Readonly<Record<QuoteTypeId, QuoteTypeUi>> = {
-  slotted: { Form: SlottedForm },
-  pad: { Form: PadForm },
-  tray: { Form: TrayForm },
-  wrap: { Form: WrapForm },
-  specialty: { Form: SpecialtyForm },
-  diecut: { Form: DiecutForm },
-  partition: { Form: PartitionForm },
-  sheeter: { Form: SheeterForm },
-  lamination: { Form: LaminationForm },
-  kitting: { Form: KittingForm },
-  custom: { Form: CustomForm },
+  slotted: { Form: SlottedForm, ...box },
+  pad: { Form: PadForm, ...box },
+  tray: { Form: TrayForm, ...box },
+  wrap: { Form: WrapForm, ...box },
+  specialty: { Form: SpecialtyForm, ...box },
+  diecut: { Form: DiecutForm, ...box },
+  partition: {
+    Form: PartitionForm,
+    Pricing: PartitionPricing,
+    StockSheets: PartitionStockSheets,
+  },
+  sheeter: { Form: SheeterForm, Pricing: SheeterPricing },
+  lamination: { Form: LaminationForm, Pricing: LaminationPricing },
+  kitting: { Form: KittingForm, Pricing: KittingPricing },
+  custom: { Form: CustomForm, Pricing: CustomPricing },
 };
 
 /** The rates editor for each rates key (`QuoteEngine.ratesKey`). */

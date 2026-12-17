@@ -33,7 +33,7 @@ import {
   supplierOnTimeQuery,
   supplierPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
-import { quoteQuery, quotesQuery } from "@/rpc/quotes";
+import { quoteListFirstPage, quoteQuery, quoteSummaryQuery } from "@/rpc/quotes";
 import {
   minimumStockAtom,
   openPalletsAtom,
@@ -99,7 +99,7 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
     if (n === undefined) return [];
     return [salesOrderQuery(n), orderKitsQuery(n), orderDespatchesQuery(n), orderInvoicesQuery(n)];
   },
-  "/quotes": () => [quotesQuery({}), quotesQuery({ awaitingMyApproval: true })],
+  "/quotes": () => [quoteListFirstPage, quoteSummaryQuery({})],
   "/quotes/$quoteNo": ({ quoteNo }) => {
     const n = positive(quoteNo);
     return n === undefined ? [] : [quoteQuery(n)];

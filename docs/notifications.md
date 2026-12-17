@@ -17,8 +17,6 @@ takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;
-- on a quote, in the rail beside the quote, as the **Comments** tab next to **Requirements**
-  (the rail opens on comments; below 1280px wide, a Comments tab);
 - on the **Delivery schedule** and **by day**, as a comment button on each row: a delivery is
   talked over on its sales order, so the row's comments are its order's;
 - on each trip card on the **Trips** board.
@@ -63,9 +61,9 @@ they weren't notified. A changed comment notifies only the people it newly menti
 
 Anyone who may open a record may watch it, and stop: every kind that takes comments. The
 **Watch** button (then **Watching**) sits beside a record page's tabs (`RecordTabs`) and above
-the comments everywhere else (`CommentThread`: a quote's rail, the sheets on the schedule and
-trips), and the comments say who watches ("Watched by you and ZZ Watcher"). Watchers are told
-about every new comment, and about these **key changes**, as "updated" with what changed:
+the comments everywhere else (`CommentThread`: the sheets on the schedule and trips), and the
+comments say who watches ("Watched by you and ZZ Watcher"). Watchers are told about every new
+comment, and about these **key changes**, as "updated" with what changed:
 
 | Record | Changes |
 | --- | --- |
@@ -102,7 +100,7 @@ once, and hears again if they come back). And:
   deleted record takes its watches with it.
 
 How a change is noticed: triggers on the status columns (`changes_noted`, migration
-`20270113300000`) call `note_record_change`, so every way a status changes counts, whichever
+`20270114600000`) call `note_record_change`, so every way a status changes counts, whichever
 service wrote it. It keeps the change in a transaction-local setting (`rlone.record_changes`),
 and only when somebody else watches the record. At the end of every call that writes,
 `Authentication.ts` has `ChangeNotices.send` read it back and tell the watchers, inside the
@@ -221,7 +219,7 @@ The service worker caches nothing: RL One always needs the network.
 | Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
 | Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270113300000_watching_and_notification_settings.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270114600000_watching_and_notification_settings.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
 | Watch button, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |

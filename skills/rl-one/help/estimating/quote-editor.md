@@ -1,6 +1,6 @@
 ---
 title: Quote editor
-summary: The quote screen: its details, the quote type's inputs, price columns, the live price table, board prices, notes, the customer's copy and every action.
+summary: The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
 screens: ["/quotes/new", "/quotes/$quoteNo"]
 roles: [sales, estimating, manager, admin]
 ---
@@ -27,76 +27,121 @@ draft from a worked example and opens it.
 
 The quote number, its status (Draft, Sent, Won, Lost) and approval badges, "Expired" with the
 date once past its validity, the **Win chance** picker (draft and sent quotes), and "Unsaved
-changes" while there are some. Under it, a strip of the prices at each quantity stays pinned as
-you scroll (needs `prices.view`).
+changes" while there are some. It stays in view as you scroll; on a narrow screen so does a strip
+of the prices (needs `prices.view`): press one to go to where prices are set.
 
 Buttons, each only when it applies and your role allows it:
 
 | Button | Does |
 | --- | --- |
 | **Save** (⌘S / Ctrl+S) | Saves. Reads "Saved" when nothing has changed. **Discard** drops unsaved changes. |
-| **Mark sent** | Records the send ([Send a quote](send-a-quote.md)). Drafts only. |
+| **Send 4 prices** | Records the send ([Send a quote](send-a-quote.md)). It counts the quantities ticked to send. Drafts only. |
 | **Convert to order** | Makes the item, and optionally the order ([Convert](convert-a-quote.md)). |
 | **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
 | **⋯** More actions | **Duplicate** (a copy as a new quote and number), **Log another send** (sent quotes), **Delete draft** (a draft never sent or converted; can't be undone). |
-| History | Every change to the quote, with who and when. |
 
-Mark sent, Convert to order and Print are greyed with a tooltip while the quote needs approval
+Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
 
-## The body
+## The tabs
 
-- **At a glance** (top of the page): the quote as sales read it, following every edit:
-  Customer (name and code), Buyer (the contact; needs `contacts.view`), What it is (the title),
-  Customer ref, Style, Inside size (inches), Closure / join (the copy's Join, else glued or
-  stitched as quoted), Print (the copy's Printed, else the colours quoted, else Plain), Board,
-  Quantities, Margin (lowest to highest; needs `costs.view`) and Pallet (pieces per pallet and
-  the pallet size, on box quotes). "—" where the quote doesn't say. Long values such as the
-  customer's name wrap onto a second line rather than being cut off.
-- **Quote details**: Customer, Contact, Title, **Customer's name for it**, Quote date, Valid
-  for (days). **Customer's name for it** is what the customer calls the item, their part number
-  or name (BOX32). It prints as "Your ref" on their copy, shows as "Customer ref" in the quotes
-  list, finds the quote in search, and becomes the item's customer ref when the quote is
-  converted.
-- **The quote type's cards**: sizes, board, print, die, extras. A box takes its inside Length,
-  Width and Depth in inches (type `12.375` or `12 3/8`; it shows as 12.375), and a Glue tab;
-  hints show the blank, inside and outside sizes, number up and trim as you type. See
+Under the header and any banners: **Quote**, **Board and costing**, **Documents**, **Customer
+requirements**, **Comments** and **History**. A tab with something in it is tinted and shows how
+much. Moving between tabs keeps your unsaved changes; **Save** works on any of them.
+
+## Quote tab: the inputs
+
+On the left, in labelled rows. A "?" beside a row's name explains it.
+
+- **Job**: Customer, Contact, **Customer's name for it**, Title and **Ship to** (one of the
+  customer's delivery addresses; needs `contacts.view`). **Customer's name for it** is what the
+  customer calls the item, their part number or name (BOX32). It prints as "Your ref" on their
+  copy, shows as "Customer ref" in the quotes list, finds the quote in search, and becomes the
+  item's customer ref when the quote is converted.
+- **The quote type's rows**: for a slotted box, **Box** (Style, inside Length, Width and Depth in
+  inches, typed `12.375` or `12 3/8`; Glue tab; Extra scores), **Board**, **Printing**, **Making
+  it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
+  ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
+- **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
+  Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
+  - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
+    the **Stock inks** list on Setup → Code tables. A colour can stay unnamed.
+  - **Ink** is **Stock** (kept in bulk) or **Custom** (mixed or bought for the job). Beside it is
+    what that adds: "Nothing extra", or the custom ink set-up from Quoting rates (needs
+    `costs.view`; just "Custom ink" while no charge is set).
+  - The square is a guide to the colour, not a match to the ink. It follows a plain colour word
+    in the name; "?" means it has none. Click it to pick a colour. Changing the name drops a picked
+    colour.
+  - **Add a colour** adds a row, up to 6 (4 on a laminated box); **×** removes one. The number of
+    rows is the number of colours priced.
+  - **Ink coverage** and **Plates (one-time)** are under the list. Plates are billed once; custom
+    ink is spread over the run and shows as **Custom ink set-up** in the price table.
+  - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
+    and its job sheet. The customer never sees which inks are custom. An older quote shows as many
+    unnamed colours as it was priced with; its prices don't change.
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
-  book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
-  stock sheets of matching board with free stock; **Use** cuts the job from one.
-- **Price columns**: the quantities the customer asked for (or square-foot brackets on some
-  types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
-- **Price by volume**: the price table, CAD per box or piece. Type in **Your price / pc** to
-  override a column; clear it to go back to the calculated price. A typed price must be more
-  than $0. Margins under the minimum are flagged. A column headed **No board price** has a
-  board no price book prices: its cost leaves the board out, so the quote can't be sent, marked
-  won or converted until you type a $/MSF in the Board card (or pick a board a book sells). On box quotes (with costs access) each break's **Gross profit** in the table is
-  a list: pick a different gross profit for that quantity and its price follows. Warnings and **Alternatives** (cheaper ways to make it, with **Use**) show here.
+  book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
+  price books don't have ([how](use-a-board-that-isnt-listed.md)). **Your $/MSF** prices the board
+  yourself when no book can.
+- **More**: parts most quotes leave alone. Click one to open it.
+  - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
+    this job's pallet and stack height, and a picture of one layer.
+  - **Terms and customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
+    ref, Join, Printed, Attention, Approved by and notes
+    ([Customer's copy](quote-customers-copy.md)).
+  - **Notes**: for the customer (on the quote), and internal (never shown to the customer).
+
+## Quote tab: quantities and prices
+
+On the right, always in view. One row per quantity:
+
+- **Send**: ticked quantities go to the customer. The others stay on the quote for you, for
+  approval and for converting, but not on the customer's copy or in the sent log.
+- **Quantity**: type over it, **Add** one, or **×** to remove one. Some types can price by total
+  square feet instead (**Sq ft**).
+- **Cost** and **Margin** need `costs.view`. **Margin** and **Price each** are two ways to set the
+  same thing:
+  - type a margin and the price follows. It is the quantity's gross profit, from 0 to 95%.
+  - type a price and the margin follows. The calculated price shows under it; the arrow beside it
+    goes back to it, and so does typing a margin.
+  - The margin shown is always the real one. When something is added after the gross profit
+    (printing adds a share of the material, for one), what you set shows under it: "set at 30%".
+  - Enter goes to the next row down.
+- The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
+  each quantity's own margin, not typed prices. Margins under the minimum are red.
+- **No board price** under a quantity: no price book prices the board there, so its cost leaves the
+  board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
+  board a book sells).
+
+Below them: warnings; the blank, the sheet to order, the board's price (**Compare** opens every
+supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
+can change; a quantity worth adding when one sits just under a cheaper board tier; and **Another
+way to make it** when it is cheaper (**Use** switches to it).
+
+## Board and costing tab
+
+- **Cost breakdown**: every cost behind each price. Look here; set prices on the Quote tab.
+- **Sheets to order**: what the board order would be. Never on the customer's copy.
+- **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
+  stock; **Use** cuts the job from one.
 - **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
-  every supplier's price for this board by tier, which tier each column lands in, breaks worth
+  every supplier's price for this board by tier, which tier each quantity lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;
   **Add** puts an upgrade on the board.
-- **Sheets to order**: what the board order would be. Never on the customer's copy.
-- **One-time charges**: plates, dies, tooling billed once.
-- **Notes**: **Notes for the customer (on the quote)** and **Internal notes (not shown to the
-  customer)**.
-- **Customer's copy**: what the printed quote carries besides prices: Our ref, Join, Printed,
-  Price per, Ship to, Attention, Approved by, which breaks print, notes (see
-  [Customer's copy](quote-customers-copy.md)). Its "Your ref" is the Customer's name for it,
-  set in Quote details.
-- **Sent log**, **Versions** (when there are requotes), **History**.
-- **Comments** and **Requirements**, the two tabs of the rail on the right on a wide screen
-  (tabs at the top on a narrow one). **Comments** is the conversation about the quote: the
-  customer's feedback, what it takes to win, questions for whoever prices it; type @ to mention
-  someone, and click **Watch** above the comments to hear of new ones and of the quote being
-  approved, sent, won or lost
+
+## The other tabs
+
+- **Documents**: drawings, artwork, the customer's email. Drop files on it or **Upload files**.
+- **Customer requirements**: what the customer needs, for whoever approves and makes it. It becomes
+  the item's special requirements on convert.
+- **Comments**: the conversation about the quote; type @ to mention someone. **Watch**, beside the
+  tabs, tells you of new comments and of the quote being approved, sent, won or lost
   ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
-  **Requirements** is the customer requirements page: what the customer needs, for whoever
-  approves and makes it. It becomes the item's special requirements on convert. The rail opens
-  on Comments; fold it away with the button at its top, and that is remembered on the device.
+- **History**: what happened to the quote, the **Sent log**, **Versions** (when there are requotes)
+  and every change, with who and when.
 
 ## Banners
 
@@ -117,10 +162,12 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   per MSF and per 1000 lineal feet is costed per MSF.
 - A custom quote's margin can't go below 0% or above 95%.
 - Leaving with unsaved changes asks whether to save first.
-- Files on the quote (drawings, the customer's email) go in the Files panel at the bottom.
+- Turn on **Compact view** (top bar) to see a whole box quote without scrolling.
+- The address keeps the open tab, so a link or a reload comes back to it.
 
 ## Related
 
 - [Quote a new box](quote-a-new-box.md)
+- [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Quotes list](quotes-list.md)
 - [Quoting rates and settings](quoting-rates.md)

@@ -19,12 +19,13 @@ import {
   FieldGrid,
   InchInput,
   NumberInput,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
-  SelectInput,
   TextInput,
 } from "../fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { PricingField } from "./pricing.tsx";
 
 /**
  * Sheeter & laminating (rl-erp legacy/js/templates/sheeter.js): sheets cut from roll stock
@@ -32,7 +33,6 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
  */
 
 const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
-const MARKUPS = Array.from({ length: 31 }, (_, i) => i * 5);
 
 function Live({ children }: { readonly children: ReactNode }) {
   return (
@@ -59,16 +59,14 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
       weightPerMSF: Number(c.weight) || 0,
       ...(c.convert === undefined || c.convert === null ? {} : { convert: Number(c.convert) || 0 }),
     });
-  const markups = MARKUPS.includes(I.markupPct)
-    ? MARKUPS
-    : [...MARKUPS, I.markupPct].sort((a, b) => a - b);
 
   return (
-    <fieldset
-      disabled={readOnly}
-      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
-    >
-      <QuoteSection title="Roll stock" hint="priced per ton">
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Roll stock"
+        hint="priced per ton"
+        help={<p>The reference prices fill cost and weight; edit them in Quoting rates.</p>}
+      >
         <div className="flex flex-wrap gap-2">
           {R.chips.map((c) => (
             <Button
@@ -105,9 +103,6 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
             onChange={(v) => set({ weightPerMSF: v ?? 0 })}
           />
         </FieldGrid>
-        <QuoteHint>
-          The reference prices fill cost and weight; edit them in Quoting rates.
-        </QuoteHint>
       </QuoteSection>
 
       <QuoteSection title="Sheet">
@@ -191,23 +186,7 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
         )}
       </QuoteSection>
 
-      <QuoteSection title="Pricing">
-        <FieldGrid cols={2}>
-          <SelectInput
-            label="Markup"
-            value={String(I.markupPct)}
-            options={markups.map((v) => ({ value: String(v), label: `${v}%` }))}
-            onChange={(v) => set({ markupPct: Number(v) })}
-          />
-        </FieldGrid>
-        <QuoteHint>Selling = total cost × (1 + markup).</QuoteHint>
-      </QuoteSection>
-
-      <QuoteSection
-        title="Roll calculators"
-        hint="approximate — productivity losses not included"
-        className="lg:col-span-2"
-      >
+      <QuoteSection title="Roll calculators" hint="approximate — productivity losses not included">
         <details>
           <summary className="cursor-pointer text-sm font-medium">Length from diameter</summary>
           <div className="mt-3 space-y-3">
@@ -267,12 +246,25 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
           </div>
         </details>
       </QuoteSection>
-    </fieldset>
+    </QuoteForm>
   );
 }
 
 // ---------------------------------------------------------------------------------------
 // Rates
+
+/** The markup every break takes unless it has a margin of its own. */
+export function SheeterPricing({ inputs, onChange }: QuoteFormProps<SheeterInputs>) {
+  return (
+    <PricingField
+      label="Markup, all breaks"
+      max={1000}
+      value={inputs.markupPct}
+      onChange={(v) => v !== null && onChange({ ...inputs, markupPct: v, gpByCol: {} })}
+      note="Selling = total cost × (1 + markup)."
+    />
+  );
+}
 
 const PLACEHOLDER = "placeholder — enter your rate";
 const ph = (v: unknown, d: unknown) => (v === d ? PLACEHOLDER : undefined);

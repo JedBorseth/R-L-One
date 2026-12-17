@@ -22,15 +22,17 @@ practice Sales / CSR, Quoting, Manager and Admin.
 ## What is on it
 
 Per item: **Our ref** (our item number; the quote number when it is blank) and under it **Your
-ref**, the customer's own name for the item (BOX32) from **Customer's name for it** in the
-quote details, so it prints before any item exists; the product (title, the description lines and the notes for
+ref**, the customer's own name for the item (BOX32) from **Customer's name for it** under
+Job, so it prints before any item exists; the product (title, the description lines and the notes for
 the customer; the size prints once, in full, as the heading when the quote has no title); Join;
-Printed (blank prints the colours the quote prints with, e.g. "1 colour", or PLAIN for plain
-board, so it always agrees with the description); one row per quantity with unit price and total;
+Printed (blank prints the colours the quote prints with, e.g. "1 colour" or "2 colours: Black,
+PMS 186 red", or PLAIN for plain
+board, so it always agrees with the description); one row per quantity ticked to **Send**, with
+unit price and total;
 one-time charges as "lot" rows. No costs or margins ever print.
 
-Your ref is typed beside the title, as **Customer's name for it**. What else prints is set on
-the quote's **Customer's copy** panel and saved with it:
+Set on the quote and saved with it. **Send**, **Customer's name for it** and **Ship to** are in
+view on the Quote tab; the rest is under **More** → **Terms and customer's copy**:
 
 | Field | Does |
 | --- | --- |
@@ -40,7 +42,7 @@ the quote's **Customer's copy** panel and saved with it:
 | Ship to | One of the customer's delivery addresses; blank uses their default delivery address. |
 | Attention | Blank prints the quote's contact. |
 | Approved by | The name on the signature line; blank leaves a line to sign. |
-| Breaks on the copy | Untick a quantity to leave it off the copy. |
+| Send (beside each quantity) | Untick a quantity to leave it off the copy. |
 | Show delivered price | Offered when the quote prices freight: adds the price delivered. |
 | Note to the customer (top of the copy) | A line at the top. |
 | Special instructions | Printed with the terms. |
@@ -57,7 +59,7 @@ customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
    checked). Each quote prints as a numbered item; the arrows reorder them and × takes one off.
 3. Click **Print** and choose your printer or "Save as PDF".
 4. If you are sending it now, click **Mark sent** on the print screen (drafts that need no more
-   approval), or use **Mark sent** on the quote to record who it went to.
+   approval), or use **Send 4 prices** on the quote to record who it went to.
 
 ## Good to know
 

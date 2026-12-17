@@ -615,9 +615,14 @@ export const RPC_PERMISSIONS = {
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",
+  // Makes a grade, a supplier price and a price-book row: what each of those needs.
+  addBoard: "setup.edit",
   listPriceBookHistory: "costs.view",
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
+  // Sorting by a price or the margin needs the permission to see it (its handler).
+  pageQuotes: "estimating.view",
+  listQuoteFilterOptions: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",

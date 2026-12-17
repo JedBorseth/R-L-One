@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
+  BoardSpec,
   ConversionBoard,
   ConversionBoardChoice,
   ConvertQuoteInput,
@@ -12,7 +13,13 @@ import type {
   QuoteConversionPreview,
   Style,
 } from "@rl-one/domain";
-import { breakForQuantity, inchesText } from "@rl-one/domain/quoting";
+import {
+  boardMoney,
+  breakForQuantity,
+  coloursText,
+  ectOfGradeKey,
+  inchesText,
+} from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -63,6 +70,7 @@ import {
   convertQuoteKeys,
   quotingSetupAtom,
 } from "@/rpc/quote-workflow";
+import { AddBoardDialog } from "./add-board-dialog";
 import {
   type ComponentRow,
   componentsOf,
@@ -70,6 +78,7 @@ import {
   newComponentRow,
 } from "./convert-kit-components";
 import { convertedItem } from "./converted-spec";
+import { useQuotingContext } from "./use-quoting";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
 export interface ConvertQuoteDialogProps {
@@ -113,6 +122,17 @@ const boardText = (b: ConversionBoard) =>
           : ""
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
+
+/** The print colours the item gets, and whether any is still to be named there. */
+const printNote = (colours: number, names: ReadonlyArray<string>) => {
+  const named = names.filter((n) => n !== "").length;
+  const printed = `Printed ${coloursText(
+    colours,
+    names.map((name) => ({ name, kind: "stock" as const })),
+  )}`;
+  if (named >= colours) return `${printed}.`;
+  return `${printed}; name ${named > 0 ? "the rest" : "the colours"} on the item.`;
+};
 
 const addressText = (a: DeliveryAddress) =>
   [a.name, a.addressLines.find((l) => l.trim() !== "")].filter(Boolean).join(", ");
@@ -569,6 +589,9 @@ function ConvertForm({
                       ? "Bought for the job on Board to order."
                       : ""}
               </p>
+              {boardMissing && preview.board && (
+                <MissingBoard board={preview.board} onAdded={setBoard} />
+              )}
             </div>
           )}
           {making && preview?.innerBoard != null && (
@@ -594,6 +617,9 @@ function ConvertForm({
                   ? " No RL One board matches it: pick the board the sleeve is cut from."
                   : " The job sheet prints it with the sleeve."}
               </p>
+              {innerMissing && preview.innerBoard.board && (
+                <MissingBoard board={preview.innerBoard.board} onAdded={setInner} />
+              )}
             </div>
           )}
           {preview !== null && (
@@ -633,8 +659,7 @@ function ConvertForm({
           )}
           {preview !== null && preview.colours > 0 && making && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
-              Printed {preview.colours} colour{preview.colours === 1 ? "" : "s"}: name the colours
-              on the item.
+              {printNote(preview.colours, preview.inkNames)}
             </p>
           )}
         </div>
@@ -676,6 +701,12 @@ function ConvertForm({
                       {piece.boardLabel ? `Quoted on ${piece.boardLabel}. ` : ""}
                       {missing ? "No RL One board matches it: pick the board to buy." : ""}
                     </p>
+                  )}
+                  {missing && piece.board && (
+                    <MissingBoard
+                      board={piece.board}
+                      onAdded={(v) => setPiece((current) => ({ ...current, [piece.key]: v }))}
+                    />
                   )}
                 </div>
               );
@@ -925,6 +956,58 @@ const matchOf =
     refs.some((r) => r.kind === b.kind && r.id === b.id);
 
 /** Every active board, those matching the quoted board first, searchable. */
+/**
+ * The quote's board has no grade on the board list, so the job has nothing to buy: a board
+ * typed on the quote, or a price-book board nobody has entered. Staff who may change the list
+ * add it from here, filled in from the quote; anyone can pick a board that is on it.
+ */
+function MissingBoard({
+  board,
+  onAdded,
+}: {
+  readonly board: BoardSpec;
+  readonly onAdded: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const canAdd = useAccess().canCall("addBoard");
+  const ctx = useQuotingContext();
+  const custom = board.custom;
+  // The list is entered by ECT here; other grades are added under Setup › Board grades.
+  const byEct = ectOfGradeKey(board.grade) !== null;
+  return (
+    <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+      {custom && (
+        <span>
+          It was typed on the quote: {custom.supplierName || "no supplier"} at{" "}
+          {boardMoney(custom.perMSF, custom.currency ?? "CAD")}/MSF.
+        </span>
+      )}
+      {canAdd && byEct ? (
+        <>
+          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+            Add it to the board list
+          </Button>
+          <AddBoardDialog
+            open={open}
+            onOpenChange={setOpen}
+            board={board}
+            ctx={ctx}
+            listOnly={(added) =>
+              onAdded(boardKey({ kind: "supplier", id: added.supplierMaterialId }))
+            }
+          />
+        </>
+      ) : (
+        <span>
+          {canAdd
+            ? "Or add it under Setup › Board grades first."
+            : "Or ask a manager to add it to the board list first."}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function BoardPicker({
   id,
   boards,

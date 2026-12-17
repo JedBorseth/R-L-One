@@ -189,6 +189,17 @@ export const normalizeGpByCol = (raw: unknown, max = 95): Readonly<Record<string
   return out;
 };
 
+/**
+ * `gpByCol` for an engine's `normalize`, left out when no break has its own: a quote saved
+ * before its type took one reads back with exactly the inputs it was saved with.
+ */
+export const gpByColIfAny = (
+  raw: Readonly<Record<string, unknown>>,
+): { readonly gpByCol?: Readonly<Record<string, number>> } => {
+  const gpByCol = normalizeGpByCol(raw.gpByCol);
+  return Object.keys(gpByCol).length > 0 ? { gpByCol } : {};
+};
+
 /** A break's gross profit: its own choice in `gpByCol`, else the quote's. */
 export const breakGp = (
   gpByCol: Readonly<Record<string, number>> | undefined,

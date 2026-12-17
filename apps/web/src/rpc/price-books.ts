@@ -1,3 +1,4 @@
+import { estimatingKey } from "@/rpc/estimating";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
 import { RlOneClient } from "@/rpc-client";
 
@@ -21,4 +22,11 @@ export const priceBookHistoryAtom = (code: string) =>
   RlOneClient.query("listPriceBookHistory", { code }, { reactivityKeys: [priceBookKey(code)] });
 
 export const upsertPriceBookAtom = RlOneClient.mutation("upsertPriceBook");
+
+/**
+ * Puts a board on the board list for everyone: its grade, the supplier's price and a row in
+ * the supplier's price book. `addBoardKeys` refetches all three, and the quote editor's books.
+ */
+export const addBoardAtom = RlOneClient.mutation("addBoard");
+export const addBoardKeys = [priceBooksKey, quotingSetupKey, estimatingKey];
 export const restorePriceBookAtom = RlOneClient.mutation("restorePriceBook");

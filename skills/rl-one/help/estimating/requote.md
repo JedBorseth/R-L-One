@@ -35,7 +35,7 @@ edit it) or on a quote already replaced by a requote (open the newest version).
 
 - The original shows "Replaced by quote …" and its follow-up task moves to the new version once
   that is sent. The list shows "Version n of m".
-- **Versions** on the quote lists every version with its date quoted, date sent, reason, prices
+- **Versions** on the quote's **History** tab lists every version with its date quoted, date sent, reason, prices
   and status; the one the customer approved is marked "Approved by customer".
 - A won or lost quote is requoted the same way; it is never reopened.
 - **Requote with the increase** on the "Price increase since this quote" banner opens this dialog

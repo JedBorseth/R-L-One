@@ -12,10 +12,9 @@ customer POs, letters, photos and PDFs.
 
 ## Where
 
-The **Documents** tab on a customer, item, sales order, job, purchase order, supplier or BOL, under
+The **Documents** tab on a customer, item, quote, sales order, job, purchase order, supplier or BOL, under
 the record's header. It is tinted and shows how many documents there are, so you know without
-opening it ([A record's tabs](record-tabs.md)). On a quote, the **Files** panel is at the bottom of
-the page.
+opening it ([A record's tabs](record-tabs.md)).
 
 ## Steps
 

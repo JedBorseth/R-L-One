@@ -2,9 +2,10 @@ import { innerSleeveOf } from "../../Lamination.ts";
 import type { BoardSpec } from "../../Quote.ts";
 import { normalizeBoardSpec } from "../board.ts";
 import {
-  clamp,
+  breakGp,
   clone,
   columnLabel,
+  gpByColIfAny,
   inchesText,
   intText,
   marginOf,
@@ -26,6 +27,7 @@ import type {
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
+import { coloursText, normalizePrint, printColours } from "./boxes/print.ts";
 import {
   type BoxesInputs,
   type FlapStyle,
@@ -249,7 +251,6 @@ const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
 const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiece => {
   const d = newLaminationPiece(which);
   const o = isRecord(raw) ? raw : {};
-  const pr = isRecord(o.print) ? o.print : {};
   const flaps = LAMINATION_FLAPS.some((f) => f.value === o.flaps)
     ? (o.flaps as FlapStyle)
     : d.flaps;
@@ -270,11 +271,7 @@ const normalizePiece = (raw: unknown, which: LaminationPieceKey): LaminationPiec
     D: nullableSize(o.D, d.D),
     machine,
     glueTab: Math.max(0, numOr(o.glueTab, d.glueTab)),
-    print: {
-      colours: clamp(Math.round(numOr(pr.colours, d.print.colours)) || 1, 1, 6),
-      coverage: clamp(numOr(pr.coverage, d.print.coverage), 0, 100),
-      plateCost: Math.max(0, numOr(pr.plateCost, d.print.plateCost)),
-    },
+    print: normalizePrint(o.print, d.print),
     msfOverride: ov > 0 ? ov : null,
   };
 };
@@ -300,6 +297,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
       spoilPct: Math.max(0, numOr(lam.spoilPct, d.lam.spoilPct)),
     },
     marginPct: numOr(raw.marginPct, d.marginPct),
+    ...gpByColIfAny(raw),
   };
 };
 
@@ -397,7 +395,6 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
   const glueSqft = Math.min(outer.geometry.sqftBox || 0, inner.geometry.sqftBox || 0);
   if (!(glueSqft > 0)) warnings.push("Enter the box size to work out both blanks.");
   const crewRate = num(L.crew) * num(L.ratePerPerson);
-  const m = Math.min(0.95, Math.max(0, num(I.marginPct) / 100));
 
   const columns: Array<CalcColumn> = qtys.map((q, i) => {
     const po = outer.columns[i];
@@ -411,6 +408,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const lamRun = div(crewRate, num(L.speed)) * f;
     const glue = (glueSqft / 1000) * num(L.adhesivePerMSF) * f;
     const cost = outerPc + innerPc + lamSetup + lamRun + glue;
+    const m = Math.min(0.95, Math.max(0, num(breakGp(I.gpByCol, `q${q}`, num(I.marginPct))) / 100));
     const printAdd = (v(po, "printAdd") + v(pi, "printAdd")) * f;
     const price = q > 0 ? cost / (1 - m) + printAdd : 0;
     const labourHrs =
@@ -420,7 +418,8 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const values: Record<string, number | string | null> = {
       made,
       outerBoard: v(po, "material") * f,
-      outerMach: (num(po?.costPerPc) - v(po, "material")) * f,
+      outerMach: (num(po?.costPerPc) - v(po, "material") - v(po, "customInk")) * f,
+      ...(v(po, "customInk") > 0 ? { customInk: v(po, "customInk") * f } : {}),
       innerBoard: v(pi, "material") * f,
       innerMach: (num(pi?.costPerPc) - v(pi, "material")) * f,
       lamSetup,
@@ -447,6 +446,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
       pricePerPc: price,
       total: price * q,
       marginPct: marginOf(price, cost),
+      gpPct: m * 100,
       labourHrs,
       values,
       orderSheets: [
@@ -461,10 +461,13 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     };
   });
 
+  // The boxes engine's own line for it, as the outer is priced there.
+  const customInkRow = outer.result.rows.find((r) => r.key === "customInk");
   const rows: Array<CalcRow> = [
     { key: "made", label: "Pieces made (incl. spoilage)", fmt: "int", section: "Quantity" },
     { key: "outerBoard", label: "Outer — board", fmt: "money4", section: "Pieces" },
     { key: "outerMach", label: `Outer — ${LAMINATION_MACHINES[I.outer.machine]}`, fmt: "money4" },
+    ...(customInkRow ? [customInkRow] : []),
     { key: "innerBoard", label: "Inner — board", fmt: "money4" },
     {
       key: "innerMach",
@@ -537,7 +540,8 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
 const boxText = (I: LaminationInputs) => [I.L, I.W, I.D].map(inchesText).join(" × ");
 
 const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription => {
-  const colours = Math.max(1, Math.round(num(I.outer.print.colours)) || 1);
+  const colours = printColours(I.outer.print);
+  const printed = I.outer.machine === "jumboprint";
   const outerLabel = ctx.board.label(I.outer.board);
   const innerLabel = ctx.board.label(I.inner.board);
   return {
@@ -547,15 +551,14 @@ const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription =>
     lines: [
       `Laminated box · ${boxText(I)} in ID (L × W × D)`,
       `Outer: ${flapLabel(I.outer.flaps)}, ${outerLabel}${
-        I.outer.machine === "jumboprint"
-          ? `, printed ${colours} colour${colours > 1 ? "s" : ""}`
-          : ""
+        printed ? `, printed ${coloursText(colours, I.outer.print.inks)}` : ""
       }`,
       `Inner: ${flapLabel(I.inner.flaps)}, ${innerLabel}`,
       "Laminated together",
     ],
     boardLabel: `Outer ${outerLabel} / inner ${innerLabel}`,
-    colours: I.outer.machine === "jumboprint" ? colours : 0,
+    colours: printed ? colours : 0,
+    ...(printed && I.outer.print.inks ? { inks: I.outer.print.inks } : {}),
   };
 };
 
@@ -680,7 +683,8 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     ...(outerDraft?.glueFlapIn ? { glueFlapIn: outerDraft.glueFlapIn } : {}),
     dieCut: false,
     printed,
-    colours: printed ? Math.max(1, Math.round(num(I.outer.print.colours)) || 1) : 0,
+    colours: printed ? printColours(I.outer.print) : 0,
+    ...(printed && I.outer.print.inks ? { inks: I.outer.print.inks } : {}),
     board: I.outer.board,
     boardLabel: ctx.board.label(I.outer.board),
     route,

@@ -1,5 +1,6 @@
 import type {
   BoardSpec,
+  CustomBoard,
   PriceAdder,
   PriceBook,
   PriceGrade,
@@ -22,6 +23,10 @@ import type {
  * `supplier: "auto"` prices every active book and takes the cheapest in CAD (set-up spread
  * over the order's MSF), preferring books whose lowest tier the order reaches. Pure: no I/O,
  * no clock (stale-list warnings use the `today` passed in).
+ *
+ * A board the books don't list can be typed on the quote (`BoardSpec.custom`): `resolve` then
+ * gives the typed price and reads no book. `compare` and `priceTiers` still say what the books
+ * would charge for that grade, for the supplier comparison.
  */
 
 // ---------------------------------------------------------------------------------------
@@ -98,6 +103,8 @@ export interface BoardResolution {
   readonly candidates?: number;
   /** The order is below the book's lowest tier (priced at that tier). */
   readonly belowMin?: boolean;
+  /** Priced from the quote's own typed board (`BoardSpec.custom`), not from a book. */
+  readonly custom?: boolean;
 }
 
 export interface BoardGradeOption {
@@ -285,6 +292,48 @@ export const boardAgeDays = (iso: string | null | undefined, today: string | nul
 export const nonskidVariant = (v: unknown): NonskidVariant | null =>
   v === true ? "full" : v === "flaps" || v === "body" || v === "full" ? v : null;
 
+/** How every screen names the price of a board typed on the quote. */
+export const CUSTOM_BOARD_TEXT = "custom board, price typed";
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A stored custom board, or null when there is none (or it has no price to use). */
+export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (!isPrice(r.perMSF)) return null;
+  return {
+    perMSF: r.perMSF,
+    ...(r.currency === "USD" ? { currency: "USD" as const } : {}),
+    ...(typeof r.supplierCode === "string" && r.supplierCode !== ""
+      ? { supplierCode: r.supplierCode }
+      : {}),
+    supplierName: typeof r.supplierName === "string" ? r.supplierName : "",
+    ...(typeof r.goodUntil === "string" && ISO_DAY.test(r.goodUntil)
+      ? { goodUntil: r.goodUntil as NonNullable<CustomBoard["goodUntil"]> }
+      : {}),
+  } as CustomBoard;
+};
+
+/**
+ * `{ custom }` for a stored board, or nothing to spread: each quote type's `normalize` keeps
+ * the typed board with it, and a board without one reads exactly as it did before.
+ */
+export const customBoardPart = (raw: unknown): { readonly custom?: CustomBoard } => {
+  const custom = normalizeCustomBoard((raw as { readonly custom?: unknown } | null)?.custom);
+  return custom ? { custom } : {};
+};
+
+/** The board without its typed price: as the price books read it. */
+export const withoutCustomBoard = (spec: BoardSpec): BoardSpec => {
+  const { custom: _custom, ...rest } = spec;
+  return rest;
+};
+
+/** Is `goodUntil` (the last good day) before `today`? */
+const expired = (goodUntil: string | undefined, today: string | undefined) =>
+  goodUntil !== undefined && (boardAgeDays(goodUntil, today) ?? 0) > 0;
+
 /** A tolerant read of a stored spec (rl-erp normSpec). */
 export const normalizeBoardSpec = (raw: unknown): BoardSpec & { readonly extras: string[] } => {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -308,7 +357,7 @@ export const normalizeBoardSpec = (raw: unknown): BoardSpec & { readonly extras:
     (out as { whiteTo?: string }).whiteTo = r.whiteTo;
   if (isNum(r.sheetW)) (out as { sheetW?: number }).sheetW = r.sheetW;
   if (isNum(r.sheetL)) (out as { sheetL?: number }).sheetL = r.sheetL;
-  return out;
+  return Object.assign(out, customBoardPart(r));
 };
 
 // ---------------------------------------------------------------------------------------
@@ -348,7 +397,7 @@ const toBook = (b: PriceBook): Book => {
     surcharges: arr(body.surcharges),
     sizeAdders: arr(body.sizeAdders),
     setup: arr(body.setup),
-    linerInGrades: body.linerInGrades ?? grades.some((g) => g.liner === "white"),
+    linerInGrades: body.linerInGrades ?? grades.some((g) => !g.quoted && g.liner === "white"),
   };
 };
 
@@ -397,6 +446,8 @@ const pickTier = (tiers: ReadonlyArray<PriceTier>, msf: number) => {
 
 /** Does `book` offer liner/upgrade `k` at all? */
 const offers = (book: Book, k: string) => {
+  if ((k === "white" || k === "coated") && book.grades.some((g) => g.quoted && g.liner === k))
+    return true;
   if (k === "white")
     return book.linerInGrades
       ? book.grades.some((g) => g.liner === "white")
@@ -413,12 +464,15 @@ const rowsFor = (book: Book, s: BoardSpec) => {
   if (!s.grade) return [];
   let c = book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
   if (s.flute) c = c.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
+  // A quoted row is sold in its own liner only, whatever way the book lists liners.
+  const quoted = c.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
+  const listed = c.filter((g) => !g.quoted);
   if (book.linerInGrades) {
-    if (s.liner === "coated") return [];
+    if (s.liner === "coated") return quoted;
     const want = s.liner === "white" ? "white" : "kraft";
-    return c.filter((g) => (g.liner || "kraft") === want);
+    return [...listed.filter((g) => (g.liner || "kraft") === want), ...quoted];
   }
-  return c.filter((g) => (g.liner || "kraft") === "kraft");
+  return [...listed.filter((g) => (g.liner || "kraft") === "kraft"), ...quoted];
 };
 
 const upAdders = (book: Book, k: string, v?: NonskidVariant | null) =>
@@ -511,7 +565,7 @@ const evalGrade = (
   const adders: Array<ResolvedAdder> = [];
   let setup = 0;
   // outside liner as an adder
-  if (s.liner !== "kraft" && !book.linerInGrades) {
+  if (s.liner !== "kraft" && !book.linerInGrades && !g.quoted) {
     let opts = book.adders.filter((a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g));
     if (s.whiteTo) {
       const o2 = opts.filter((a) => a.to === s.whiteTo);
@@ -610,7 +664,8 @@ const evalGrade = (
   // surcharges
   let pct = 0;
   const surcharges: Array<{ label: string; pct: number }> = [];
-  for (const sc of book.surcharges) {
+  // A quoted price is the whole price of that board: nothing book-wide goes on top.
+  for (const sc of g.quoted ? [] : book.surcharges) {
     if (Array.isArray(sc.flutes) && sc.flutes.length && !sc.flutes.includes(s.flute ?? ""))
       continue;
     if (Array.isArray(sc.liners) && sc.liners.length && !sc.liners.includes(s.liner)) continue;
@@ -619,7 +674,7 @@ const evalGrade = (
   }
   // small-sheet adders (only when the sheet size is known)
   const size: Array<{ label: string; perMSF: number }> = [];
-  for (const z of book.sizeAdders) {
+  for (const z of g.quoted ? [] : book.sizeAdders) {
     const dimV = Number(z.dim === "width" ? s.sheetW : s.sheetL);
     if (isNum(dimV) && dimV > 0 && dimV < Number(z.under)) {
       const v = Number(z[g.wall]) || 0;
@@ -631,7 +686,7 @@ const evalGrade = (
   for (const z of size)
     adders.push({ label: z.label, short: z.label, perMSF: z.perMSF, size: true });
   // set-up charges by wall / tier
-  for (const st of book.setup) {
+  for (const st of g.quoted ? [] : book.setup) {
     if (st.wall && st.wall !== g.wall) continue;
     if (Array.isArray(st.tiers) && st.tiers.length && !st.tiers.includes(tiers[tp.idx]?.key ?? ""))
       continue;
@@ -801,7 +856,11 @@ export const makeBoardPricer = (
       }
       cands = f;
     }
-    if (book.linerInGrades) {
+    const quoted = cands.filter((g) => g.quoted && (g.liner || "kraft") === s.liner);
+    cands = cands.filter((g) => !g.quoted);
+    if (quoted.length) {
+      cands = rowsFor(book, s).slice();
+    } else if (book.linerInGrades) {
       if (s.liner === "coated") return { ...r, reason: `${book.name} lists no coated white.` };
       const want = s.liner === "white" ? "white" : "kraft";
       const f = cands.filter((g) => (g.liner || "kraft") === want);
@@ -843,7 +902,8 @@ export const makeBoardPricer = (
     const tq = book.tiers[tp.idx];
     const perMSFCAD = best.perMSF * rate;
     const warnings: Array<string> = [];
-    if (tp.below)
+    const below = tp.below && !best.g.quoted;
+    if (below)
       warnings.push(
         `Order is ${n2(tp.msf)} MSF — below ${book.name}’s lowest tier (${book.tiers[0]!.label}); priced at that tier${best.setup ? ` plus ${boardMoney(best.setup, book.currency)} setup` : ""}.`,
       );
@@ -857,6 +917,10 @@ export const makeBoardPricer = (
         `${book.name} prices are ${age} days old (effective ${book.effective}) — check for a newer list.`,
       );
     if (!book.effective) warnings.push(`${book.name} price list has no effective date.`);
+    if (expired(best.g.goodUntil, today))
+      warnings.push(
+        `${book.name}’s price for ${best.g.label} was good until ${best.g.goodUntil} and has run out: check it with the supplier.`,
+      );
     return {
       ...r,
       ok: true,
@@ -877,7 +941,7 @@ export const makeBoardPricer = (
       setupChargeSupplier: best.setup,
       setupCharge: best.setup * rate,
       grade: gradeInfo(best.g),
-      belowMin: tp.below,
+      belowMin: below,
       warnings,
       label: priceLineText({
         supplier: book.name,
@@ -942,8 +1006,36 @@ export const makeBoardPricer = (
     return r;
   };
 
+  /** The price typed on the quote for a board the books don't list: everything included. */
+  const resolveCustom = (s: BoardSpec, c: CustomBoard): BoardResolution => {
+    const currency = c.currency ?? "CAD";
+    const rate = currency === "USD" ? fxRate : 1;
+    const perMSFCAD = c.perMSF * rate;
+    const supplier = c.supplierName.trim();
+    return {
+      ...failed(s, {}),
+      ok: true,
+      supplier,
+      currency,
+      fx: rate,
+      basePerMSF: c.perMSF,
+      perMSF: c.perMSF,
+      perMSFCAD,
+      custom: true,
+      label: `${supplier ? `${supplier}, ` : ""}${CUSTOM_BOARD_TEXT}: ${boardMoney(c.perMSF, currency)}/MSF${
+        currency === "USD" ? ` ≈ ${boardMoney(perMSFCAD, "CAD")} CAD` : ""
+      }`,
+      warnings: expired(c.goodUntil, today)
+        ? [
+            `The price typed for ${label(s)} was good until ${c.goodUntil} and has run out: check it with ${supplier || "the supplier"}.`,
+          ]
+        : [],
+    };
+  };
+
   const resolve = (spec: BoardSpec, msf: number): BoardResolution => {
     const s = normalizeBoardSpec(spec);
+    if (s.custom) return resolveCustom(s, s.custom);
     if (s.supplier !== "auto") {
       const b = byCode.get(s.supplier);
       if (b) {

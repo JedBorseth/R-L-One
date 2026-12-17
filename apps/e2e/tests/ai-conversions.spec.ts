@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newCustomer, rpc } from "./quotes-helpers.ts";
+import { newCustomer, rpc, sendButton } from "./quotes-helpers.ts";
 
 /**
  * Items and quotes an AI read from an old file wait for someone to check them: nothing
@@ -90,7 +90,7 @@ test("a quote converted by AI goes nowhere until someone has checked it", async 
   const notice = page.getByRole("region", { name: "AI conversion" });
   await expect(notice).toContainText("Converted by AI, not checked yet");
   await expect(notice).toContainText("ZZ Quotes/ZZ2 Pads.pdf");
-  await expect(page.getByRole("button", { name: "Mark sent" })).toBeDisabled();
+  await expect(sendButton(page)).toBeDisabled();
   await expect(page.getByRole("button", { name: "Convert to order" })).toBeDisabled();
 
   await notice.getByRole("button", { name: "Mark checked" }).click();

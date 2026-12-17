@@ -14,7 +14,7 @@ import { WatchRepo } from "./WatchRepo.ts";
 
 /**
  * The key changes a record's watchers are told about, in words. The database notes them
- * (`note_record_change`, migration `20270113300000`), so every way a status changes counts: an
+ * (`note_record_change`, migration `20270114600000`), so every way a status changes counts: an
  * order completed by its last despatch, a job by its last booking. docs/notifications.md lists
  * them; a supplier has none.
  */

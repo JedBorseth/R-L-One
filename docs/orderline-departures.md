@@ -187,6 +187,8 @@ laminated, kitting, custom, ...), the costing inputs, the priced quantity breaks
 manual prices, notes, sent/won/lost with a reason, and an approval step. The costing engine
 for each type runs in the browser as staff type and again on the server when the quote is
 saved. Only a won quote becomes a spec (and, if asked, a sales order) through `convertQuote`.
+Each quantity is priced by a margin or by a price, whichever is typed, and a tick says whether it
+goes to the customer; the others stay on the quote for whoever approves or converts it.
 
 Why: estimators price many boxes that are never ordered, and the costing that produced a
 price must stay readable afterwards. This is how the owner's earlier quoting app, rl-erp,
@@ -276,6 +278,21 @@ purchasing (`PCKm001`) are unchanged.
 
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
+
+## A quote can use a board that isn't on file
+
+**OrderlineBOX** quotes only from its board list: an unusual board means leaving the quote to
+create its material and flute (`PCKm001`), then a supplier price, before it can be picked.
+
+**RL One** takes the board on the quote itself: ECT, wall, flute, liner, supplier, price per MSF
+and how long the price holds. It stays on that quote unless someone who may change the board
+list also adds it for everyone, which makes the grade, the supplier's price and the price-book
+row in one step. Converting the quote to an item asks for a real grade then, filled in from what
+was typed, so purchasing still buys from the board list.
+
+Why: office feedback was that stopping a quote to set up a board was the worst part of quoting,
+and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardList`;
+[quoting.md](quoting.md#a-board-that-isnt-listed).
 
 ## The buying exchange rate follows the Bank of Canada
 
@@ -2041,6 +2058,19 @@ rates on Setup › Machines and the cost centre on a route row are not used for 
 Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
 spec costed differently from the quote that won it would disagree with it.
 
+## Quotes name their ink colours, and an item holds six
+
+**OrderlineBOX** keeps up to five colour names on a specification, typed there; its quotation
+carries what the specification says, and nothing marks an ink as a special one.
+
+**RL One** prices the quote first, so the colours are named on the quote (docs/quoting.md, "Ink
+colours"), each marked stock or custom, and converting it names them on the item and so the job
+sheet. An item holds six colours (migration `20270114300000_quote_inks.sql`), as many as a quote
+prints. A custom ink can carry a set-up cost (Setup › Quoting rates); it is 0 until staff set it.
+
+Why: office feedback asked which colours a quote is for, and a custom ink costs more than one
+kept in bulk. With five on the item, converting a six-colour quote dropped the last one.
+
 ## Die and plate locations come from the tooling register
 
 **OrderlineBOX** keeps a location (10 characters) on each spec's origination record
@@ -2597,6 +2627,19 @@ many there are. A list whose query does stop at a number of rows says so under t
 Where: `apps/web/src/components/data-table/` (`infinite.tsx`, `frozen.tsx`); how to build one is
 in [ui.md](ui.md#tables-tanstack-table-v9).
 
+## The quotes list shows the smallest quantity
+
+**OrderlineBOX** has no list of quotes with prices: a spec's quantity breaks show only once the
+spec is opened.
+
+**RL One** lists each quote with the price at its smallest quantity (quantity, unit price, margin
+and total of that one break) and opens the others under it. A margin under the approval minimum at
+any of them is flagged on the closed row, so a weak price does not hide. The totals above the list
+still value each quote at its largest break.
+
+Why: office feedback asked for a condensed list that reads as one price a line, like an ERP.
+Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
@@ -2656,7 +2699,7 @@ current contact, as it does its phone.
 
 Why: sales feedback. The person who orders is known when the account is opened, and a customer
 with several warehouses has a different person at each. Migration
-`20270113200000_delivery_address_contacts.sql`.
+`20270114500000_delivery_address_contacts.sql`.
 
 ## Customer locations are RL's stock at the customer
 

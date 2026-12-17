@@ -45,12 +45,9 @@ test("watching a record tells you of its comments and key changes", async ({
   const panel = page.getByRole("tabpanel", { name: "Comments" });
   await expect(panel.getByText("Watched by you")).toBeVisible();
 
-  // On a quote, it sits with the comments.
+  // A quote's page has the same tabs, and one button.
   await page.goto(`/quotes/${quote}`);
-  await page
-    .getByTestId("comment-thread")
-    .getByRole("button", { name: "Watch", exact: true })
-    .click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Watch", exact: true }).click({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Watching", exact: true })).toBeVisible();
 
   // Somebody else comments on one and loses the other. They took part in neither.

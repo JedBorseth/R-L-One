@@ -98,6 +98,7 @@ export const referenceCodeKinds = [
   "downtime_reason",
   "waste_reason",
   "buyer",
+  "ink",
 ] as const;
 
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;

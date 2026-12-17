@@ -1,6 +1,7 @@
 import {
   type AiConversionInput,
   type ApprovalStatus,
+  breaksByQuantity,
   businessDate,
   type CreateQuoteInput,
   CurrentUser,
@@ -8,14 +9,17 @@ import {
   ItemNo,
   NO_CUSTOMER_PREFIX,
   NotFound,
+  type PageQuotesInput,
   QUOTE_LIST_LIMIT,
   Quote,
   type QuoteCopyPatch,
   type QuoteFilter,
+  QuoteFilterOptions,
   QuoteFollowUpDue,
   QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
+  type QuoteSort,
   type QuoteStatus,
   QuoteSummary,
   type QuoteTypeId,
@@ -54,6 +58,7 @@ import {
 } from "../shared/AiConversions.ts";
 import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
 
@@ -183,9 +188,16 @@ const QuoteSummaryRowFields = {
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
-const decodeJsonListRows = decodeJsonRows(
-  Schema.Struct({ ...QuoteSummaryRowFields, breaks: Schema.Array(BreakRow) }),
-);
+const ListRow = Schema.Struct({ ...QuoteSummaryRowFields, breaks: Schema.Array(BreakRow) });
+const decodeJsonListRows = decodeJsonRows(ListRow);
+/** A row of `page`, with what its order is worked out from besides its own columns. */
+const PageRow = Schema.Struct({
+  ...ListRow.fields,
+  exact: Schema.Boolean,
+  needs: Schema.Boolean,
+});
+type PageRow = typeof PageRow.Type;
+const decodeJsonPageRows = decodeJsonRows(PageRow);
 
 const QuoteRowSchema = Schema.Struct({
   ...QuoteSummaryRowFields,
@@ -240,6 +252,7 @@ const VersionRow = Schema.Struct({
   specNo: Schema.NullOr(ItemNo),
   wonAt: Schema.NullOr(Schema.Date),
   wonQuantity: Schema.NullOr(Schema.Number),
+  hiddenQuantities: Schema.Array(Schema.Number),
 });
 const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
 const SendRow = Schema.Struct({
@@ -297,7 +310,10 @@ const SummaryRow = Schema.Struct({
   weighted: Schema.Number,
   unrated: Schema.Int,
   expired: Schema.Int,
+  awaiting: Schema.Int,
+  ai: Schema.Int,
 });
+const decodeFilterOptions = Schema.decodeUnknownEffect(QuoteFilterOptions);
 const decodeSummaryRows = Schema.decodeUnknownEffect(Schema.Array(SummaryRow));
 const isStaffEmail = Schema.is(StaffEmail);
 
@@ -343,6 +359,103 @@ const QUOTE_FROM = `
   LEFT JOIN specs s ON s.id = q.spec_id
   LEFT JOIN auth_user cu ON cu.id = q.created_by
   LEFT JOIN reference_codes lr ON lr.kind = 'lost_reason' AND lr.code = q.lost_reason_code`;
+
+/** The price a closed row of the list shows: the one at the smallest quantity. */
+const MIN_BREAK_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT qb.quantity, qb.unit_price, qb.margin_pct, qb.total
+    FROM quote_breaks qb WHERE qb.quote_id = q.id
+    ORDER BY qb.quantity, qb.seq LIMIT 1
+  ) mb ON true`;
+const minBreakOf = (row: PageRow) => breaksByQuantity(row.breaks)[0];
+
+/** Below any margin on file: a quote with no price yet, which shows none. */
+const NO_MARGIN = -1_000_000;
+
+/**
+ * How `page` orders each sort; the quote number makes every quote unique. `mb` is
+ * `MIN_BREAK_JOIN`, `ask` what the request asks of the row (`page`).
+ */
+const quoteNoKey: SortKey<PageRow> = { sql: "q.quote_no", type: "int", value: (r) => r.quoteNo };
+const quoteSortKeys: Record<QuoteSort, ReadonlyArray<SortKey<PageRow>>> = {
+  // In the order they were raised, whichever customer's letters they start with.
+  reference: [quoteNoKey],
+  // Quotes with no customer come after the ones with one.
+  customer: [
+    { sql: "(q.customer_code IS NULL)", type: "boolean", value: (r) => r.customerCode === null },
+    { sql: "coalesce(c.name, '')", type: "text", value: (r) => r.customerName ?? "" },
+    quoteNoKey,
+  ],
+  title: [{ sql: "q.title", type: "text", value: (r) => r.title }, quoteNoKey],
+  quoteType: [{ sql: "q.quote_type", type: "text", value: (r) => r.quoteType }, quoteNoKey],
+  minQty: [
+    {
+      sql: "coalesce(mb.quantity, 0)",
+      type: "numeric",
+      value: (r) => minBreakOf(r)?.quantity ?? 0,
+    },
+    quoteNoKey,
+  ],
+  unitPrice: [
+    {
+      sql: "coalesce(mb.unit_price, 0)",
+      type: "numeric",
+      value: (r) => minBreakOf(r)?.unitPrice ?? 0,
+    },
+    quoteNoKey,
+  ],
+  margin: [
+    {
+      sql: `CASE WHEN mb.unit_price > 0 THEN mb.margin_pct ELSE ${NO_MARGIN} END`,
+      type: "numeric",
+      value: (r) => {
+        const min = minBreakOf(r);
+        return min && min.unitPrice > 0 ? min.marginPct : NO_MARGIN;
+      },
+    },
+    quoteNoKey,
+  ],
+  total: [
+    { sql: "coalesce(mb.total, 0)", type: "numeric", value: (r) => minBreakOf(r)?.total ?? 0 },
+    quoteNoKey,
+  ],
+  // Only an open quote shows one.
+  winRating: [
+    {
+      sql: "CASE WHEN q.status IN ('draft', 'sent') THEN coalesce(q.win_rating_pct, -1) ELSE -1 END",
+      type: "int",
+      value: (r) => (r.status === "draft" || r.status === "sent" ? (r.winRatingPct ?? -1) : -1),
+    },
+    quoteNoKey,
+  ],
+  status: [{ sql: "q.status", type: "text", value: (r) => r.status }, quoteNoKey],
+  approval: [
+    {
+      sql: "CASE WHEN q.approval_status = 'none' AND ask.needs THEN 'needs' ELSE q.approval_status END",
+      type: "text",
+      value: (r) => (r.approvalStatus === "none" && r.needs ? "needs" : r.approvalStatus),
+    },
+    quoteNoKey,
+  ],
+  quoteDate: [{ sql: "q.quote_date", type: "date", value: (r) => r.quoteDate }, quoteNoKey],
+  author: [
+    {
+      sql: "coalesce(cu.name, q.created_by, '')",
+      type: "text",
+      value: (r) => r.createdByName ?? r.createdBy ?? "",
+    },
+    quoteNoKey,
+  ],
+};
+/** Newest first, after the quote whose number was typed. */
+const newestFirst: ReadonlyArray<SortKey<PageRow>> = [
+  { sql: "q.id", type: "int", value: (r) => r.id, desc: true },
+];
+const exactFirst: ReadonlyArray<SortKey<PageRow>> = [
+  { sql: "ask.exact", type: "boolean", value: (r) => r.exact, desc: true },
+  ...newestFirst,
+];
+const MIN_BREAK_SORTS: ReadonlySet<QuoteSort> = new Set(["minQty", "unitPrice", "margin", "total"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -433,6 +546,18 @@ const sentPrice = (b: {
   total: b.total,
 });
 
+/**
+ * The breaks that go to the customer: all but those left off the quote (its
+ * `hiddenQuantities`, the Send ticks on the quote's prices).
+ */
+const breaksSent = <B extends { readonly quantity: number }>(
+  breaks: ReadonlyArray<B>,
+  hiddenQuantities: ReadonlyArray<number>,
+): ReadonlyArray<B> => {
+  const hidden = new Set(hiddenQuantities.map((q) => Math.round(q * 100)));
+  return breaks.filter((b) => !hidden.has(Math.round(b.quantity * 100)));
+};
+
 const topTotalOf = (breaks: ReadonlyArray<{ readonly total: number }>) =>
   breaks.reduce((m, b) => Math.max(m, b.total), 0);
 
@@ -492,6 +617,12 @@ export class QuoteRepo extends Context.Service<
     readonly list: (
       filter: QuoteFilter,
     ) => Effect.Effect<ReadonlyArray<QuoteSummary>, never, CurrentUser>;
+    /** One page of the quotes list, with no cap. The caller checks who may sort by what. */
+    readonly page: (
+      input: PageQuotesInput,
+    ) => Effect.Effect<ListPageOf<QuoteSummary>, never, CurrentUser>;
+    /** The customers and authors of every quote on file, for the list's filters. */
+    readonly filterOptions: () => Effect.Effect<QuoteFilterOptions>;
     /** Pipeline and lost-by-reason totals for every quote the filter matches. */
     readonly summarize: (
       filter: QuoteFilter,
@@ -592,6 +723,8 @@ export class QuoteRepo extends Context.Service<
       const from = sql.literal(QUOTE_FROM);
 
       const rulesNow = Effect.map(setup.settings(), approvalRules);
+      const TOP_TOTAL = sql`(SELECT coalesce(max(qb.total), 0) FROM quote_breaks qb
+                             WHERE qb.quote_id = q.id)`;
 
       // -- Reading ----------------------------------------------------------------------
 
@@ -696,7 +829,8 @@ export class QuoteRepo extends Context.Service<
                  CASE WHEN f.status = 'won' THEN
                    (SELECT l.quantity::float8 FROM sales_order_lines l
                     WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
-                 END AS "wonQuantity"
+                 END AS "wonQuantity",
+                 f.copy_hidden_quantities::float8[] AS "hiddenQuantities"
           FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
           WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
           ORDER BY f.quote_no
@@ -735,9 +869,9 @@ export class QuoteRepo extends Context.Service<
           copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
-          versions: versionRows.map(({ id, ...v }) => ({
+          versions: versionRows.map(({ id, hiddenQuantities, ...v }) => ({
             ...v,
-            prices: (versionBreaks[String(id)] ?? []).map(sentPrice),
+            prices: breaksSent(versionBreaks[String(id)] ?? [], hiddenQuantities).map(sentPrice),
           })),
           sends,
           priceIncreaseSince,
@@ -754,8 +888,25 @@ export class QuoteRepo extends Context.Service<
         }).pipe(Effect.orDie);
       });
 
-      /** The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. */
-      const filterWhere = (filter: QuoteFilter, userId: string) => {
+      /** `needsApproval` as a condition on `QUOTE_FROM`, under `rules`. */
+      const needsApprovalSql = (rules: ApprovalRules) =>
+        rules.required !== "all" || rules.approvers.length === 0
+          ? sql`false`
+          : sql`(q.status IN ('draft', 'sent') AND q.approval_status <> 'approved'
+                 AND NOT coalesce(lower(btrim(cu.email)) IN ${sql.in(rules.approvers)}, false)
+                 ${
+                   rules.autoApproveUnder > 0
+                     ? sql`AND NOT (${TOP_TOTAL} > 0
+                                    AND ${TOP_TOTAL} < ${rules.autoApproveUnder}::numeric)`
+                     : sql``
+                 })`;
+
+      /**
+       * The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. With
+       * today's approval `rules`, the filters that turn on them are conditions too; without,
+       * the caller checks each row.
+       */
+      const filterWhere = (filter: QuoteFilter, userId: string, rules?: ApprovalRules) => {
         const search = filter.search?.trim();
         // A quote number as typed: CPP1001.1, CPP1001, or 1001 (the letters are optional).
         const number = search ? /^([A-Za-z]{2,5})?0*(\d{1,9})(\.\d{1,3})?$/.exec(search) : null;
@@ -787,10 +938,14 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
           filter.aiUnreviewed ? sql.literal(aiUnreviewedSql("q")) : sql`true`,
-          // Approval under today's rules and the price are checked on each row (`list`).
           filter.readyToSend
             ? sql`q.status = 'draft' AND q.approval_status IN ('none', 'approved')
                   AND NOT ${sql.literal(aiUnreviewedSql("q"))}`
+            : sql`true`,
+          // Under today's rules: still waiting on an approver, and approved or not needing it.
+          rules && filter.awaitingMyApproval ? needsApprovalSql(rules) : sql`true`,
+          rules && filter.readyToSend
+            ? sql`(NOT ${needsApprovalSql(rules)} AND ${TOP_TOTAL} > 0)`
             : sql`true`,
           !search
             ? sql`true`
@@ -834,9 +989,102 @@ export class QuoteRepo extends Context.Service<
         return out;
       });
 
+      const page = Effect.fn("QuoteRepo.page")(function* (input: PageQuotesInput) {
+        const user = yield* CurrentUser;
+        const { statuses, approvals, quoteTypes, customerCodes, authors, sort } = input;
+        // Today's approval rules first, when which quotes are listed or their order turns on them.
+        const rules =
+          input.awaitingMyApproval ||
+          input.readyToSend ||
+          approvals?.length ||
+          sort?.by === "approval"
+            ? yield* rulesNow
+            : undefined;
+        if (input.awaitingMyApproval && rules && !actsAsApprover(rules, user)) {
+          return { rows: [], next: null };
+        }
+        const { where, number, exact } = filterWhere(input, user.id, rules);
+        const needs = rules ? needsApprovalSql(rules) : sql`false`;
+        const keys = sort ? quoteSortKeys[sort.by] : number ? exactFirst : newestFirst;
+        const paging = keysetPage(sql, keys, {
+          after: input.after,
+          limit: input.limit,
+          flip: sort?.desc ?? false,
+        });
+        const oneOf = (column: string, values: ReadonlyArray<string> | undefined) =>
+          values?.length ? sql`${sql.literal(column)} IN ${sql.in(values)}` : sql`true`;
+        const source = sql`${from}
+          ${sort && MIN_BREAK_SORTS.has(sort.by) ? sql.literal(MIN_BREAK_JOIN) : sql``}
+          CROSS JOIN LATERAL (SELECT ${exact} AS exact, ${needs} AS needs) ask`;
+        // Which quotes first, reading only what they are searched and sorted by; then those few
+        // quotes in full, so a long list costs little more than a short one.
+        const [found] = yield* sql`
+          WITH listed AS MATERIALIZED (
+            SELECT q.id FROM ${source}
+            WHERE ${sql.and([
+              where,
+              oneOf("q.status", statuses),
+              oneOf("q.quote_type", quoteTypes),
+              oneOf("coalesce(q.customer_code, '')", customerCodes),
+              oneOf("coalesce(q.created_by, '')", authors),
+              approvals?.length
+                ? sql`CASE WHEN q.approval_status = 'none' AND ${needs} THEN 'needs'
+                      ELSE q.approval_status END IN ${sql.in(approvals)}`
+                : sql`true`,
+              paging.where ?? sql`true`,
+            ])}
+            ORDER BY ${paging.orderBy} LIMIT ${paging.limit}
+          )
+          SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
+                   SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
+                          ask.exact, ask.needs, row_number() OVER (ORDER BY ${paging.orderBy}) AS ord
+                   FROM ${source} WHERE q.id IN (SELECT id FROM listed)
+                 ) x), '[]'::json) AS rows
+        `.pipe(Effect.orDie);
+        const today = approvalRules(yield* settingsFrom(found!.settingsValue));
+        const { rows, next } = paging.page(yield* decodeJsonPageRows(found!.rows));
+        const out: Array<QuoteSummary> = [];
+        for (const row of rows) {
+          out.push(yield* decodeSummary(summaryFields(row, row.breaks, today)).pipe(Effect.orDie));
+        }
+        return { rows: out, next };
+      });
+
+      const filterOptions = Effect.fn("QuoteRepo.filterOptions")(function* () {
+        const [row] = yield* sql`
+          SELECT
+            ${sql.literal(
+              jsonRows(
+                `SELECT c.code, c.name FROM customers c
+                 WHERE EXISTS (SELECT 1 FROM quotes q WHERE q.customer_code = c.code)`,
+                "x.name, x.code",
+              ),
+            )} AS customers,
+            ${sql.literal(
+              jsonRows(
+                `SELECT u.id, coalesce(nullif(u.name, ''), u.email) AS name FROM auth_user u
+                 WHERE EXISTS (SELECT 1 FROM quotes q WHERE q.created_by = u.id)`,
+                "x.name, x.id",
+              ),
+            )} AS authors
+        `.pipe(Effect.orDie);
+        return yield* decodeFilterOptions(row).pipe(Effect.orDie);
+      });
+
       const summarize = Effect.fn("QuoteRepo.summarize")(function* (filter: QuoteFilter) {
         const user = yield* CurrentUser;
-        const { where } = filterWhere(filter, user.id);
+        // Counting the quotes waiting for this user's approval needs today's rules.
+        const rules =
+          user.can("quotes.approve") || filter.awaitingMyApproval || filter.readyToSend
+            ? yield* rulesNow
+            : undefined;
+        const approver = rules !== undefined && actsAsApprover(rules, user);
+        const { where: matches } = filterWhere(filter, user.id, rules);
+        const where = filter.awaitingMyApproval && !approver ? sql`false` : matches;
+        const awaiting = approver
+          ? sql`(q.approval_status = 'submitted' AND ${needsApprovalSql(rules)})`
+          : sql`false`;
         // The pipeline: sent quotes not replaced by a requote, each worth its largest break.
         // The status counts take every quote; a quote expires after its valid-until date.
         const rows = yield* sql`
@@ -846,22 +1094,25 @@ export class QuoteRepo extends Context.Service<
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS top,
                    EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced,
-                   q.quote_date + q.valid_days < ${businessDate()}::date AS expired
+                   q.quote_date + q.valid_days < ${businessDate()}::date AS expired,
+                   ${awaiting} AS awaiting, ${sql.literal(aiUnreviewedSql("q"))} AS ai
             FROM ${from} WHERE ${where}
           )
           SELECT 'open' AS kind, NULL::text AS code, '' AS description, count(*)::int AS count,
                  coalesce(sum(top), 0)::float8 AS value,
                  coalesce(sum(top * rating / 100.0), 0)::float8 AS weighted,
-                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated, 0 AS expired
+                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated, 0 AS expired,
+                 0 AS awaiting, 0 AS ai
           FROM m WHERE status = 'sent' AND NOT replaced
           UNION ALL
           SELECT 'lost', code, coalesce(nullif(max("codeDescription"), ''), code, 'No reason given'),
-                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0, 0
+                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0, 0, 0, 0
           FROM m WHERE status = 'lost'
           GROUP BY code
           UNION ALL
           SELECT 'status', status, '', count(*)::int, coalesce(sum(top), 0)::float8, 0, 0,
-                 (count(*) FILTER (WHERE expired))::int
+                 (count(*) FILTER (WHERE expired))::int,
+                 (count(*) FILTER (WHERE awaiting))::int, (count(*) FILTER (WHERE ai))::int
           FROM m
           GROUP BY status
         `.pipe(Effect.flatMap(decodeSummaryRows), Effect.orDie);
@@ -888,6 +1139,8 @@ export class QuoteRepo extends Context.Service<
             count: r.count,
             value: r.value,
           })),
+          awaitingMyApprovalCount: rows.reduce((n, r) => n + r.awaiting, 0),
+          aiUnreviewedCount: rows.reduce((n, r) => n + r.ai, 0),
         });
       });
 
@@ -1251,10 +1504,7 @@ export class QuoteRepo extends Context.Service<
        * leaves the board out. Only the breaks the customer's copy shows count.
        */
       const refuseUnpriced = (locked: LockedQuote, doing: string) => {
-        const hidden = new Set(locked.row.hiddenQuantities.map((q) => Math.round(q * 100)));
-        const shown = locked.breaks
-          .map((b) => b.quantity)
-          .filter((q) => !hidden.has(Math.round(q * 100)));
+        const shown = breaksSent(locked.breaks, locked.row.hiddenQuantities).map((b) => b.quantity);
         const message = unpricedBoardMessage(locked.row.results, shown);
         return message === null
           ? Effect.void
@@ -1548,6 +1798,14 @@ export class QuoteRepo extends Context.Service<
                 message: `The quote is ${row.status}; requote it to send new prices`,
               });
             }
+            const sent = breaksSent(locked.breaks, row.hiddenQuantities);
+            if (locked.breaks.length > 0 && sent.length === 0) {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: "No quantity is ticked to send; tick at least one",
+              });
+            }
             if (row.status === "draft") {
               yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
                 Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
@@ -1565,7 +1823,7 @@ export class QuoteRepo extends Context.Service<
                 quote_id: row.id,
                 recipients,
                 note,
-                prices: JSON.stringify(locked.breaks.map(sentPrice)),
+                prices: JSON.stringify(sent.map(sentPrice)),
                 sent_by: user.id,
               })}
             `.pipe(Effect.orDie);
@@ -1942,6 +2200,8 @@ export class QuoteRepo extends Context.Service<
 
       return QuoteRepo.of({
         list,
+        page,
+        filterOptions,
         summarize,
         followUps,
         get,

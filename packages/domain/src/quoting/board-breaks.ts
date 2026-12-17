@@ -9,6 +9,7 @@ import {
   type NonskidVariant,
   nonskidVariant,
   normalizeBoardSpec,
+  withoutCustomBoard,
 } from "./board.ts";
 import type { CalcColumn, OrderSheet } from "./types.ts";
 
@@ -55,13 +56,13 @@ const tiersOf = (
   const tiers = Array.isArray(book?.body?.tiers) ? book.body.tiers : [];
   return tiers.map((t, index) => ({
     tier: { key: t.key, label: t.label, minMsf: num(t.minMsf), index },
-    res: pricer.resolve({ ...spec, supplier: bookCode }, num(t.minMsf)),
+    res: inBook(pricer, spec, bookCode, num(t.minMsf)),
   }));
 };
 
 /** Resolve `spec` in one named book (whether Auto would pick it or not). */
 const inBook = (pricer: BoardPricer, spec: BoardSpec, bookCode: string, msf: number) =>
-  pricer.resolve({ ...spec, supplier: bookCode }, msf);
+  pricer.resolve({ ...withoutCustomBoard(spec), supplier: bookCode }, msf);
 
 // ---------------------------------------------------------------------------------------
 // The ladder
@@ -261,7 +262,7 @@ export interface BoardOrderBreaks {
   /** Sheets ordered (one sheet line only, else null). */
   readonly sheets: number | null;
   readonly lineCount: number;
-  /** The book the quote's board is priced from at this order, and its bill (CAD). */
+  /** The book the quote's board is priced from at this order (null for a typed board), and its bill (CAD). */
   readonly quotedBook: string | null;
   readonly quotedCost: number | null;
   /** In `compare`'s order: cheapest first, books that cannot make it last. */
@@ -373,7 +374,12 @@ export const boardOrderBreaks = (
   const quotedBook = quoted.ok ? quoted.bookCode : null;
   const nowParts = lines.length ? lineMsfs(nowCounts) : [msf];
   const quotedBill = quotedBook ? bill(quotedBook, msf, nowParts) : null;
-  const quotedCost = quotedBill ? quotedBill.cost : null;
+  // A board typed on the quote is in no book: its bill is its own price, with no set-up.
+  const quotedCost = quotedBill
+    ? quotedBill.cost
+    : quoted.custom
+      ? nowParts.reduce((a, b) => a + b, 0) * quoted.perMSFCAD
+      : null;
 
   const ranked = pricer.compare(baseSpec, msf);
   const cheapestCode = ranked.find((r) => r.ok)?.bookCode ?? null;
