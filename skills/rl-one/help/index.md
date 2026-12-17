@@ -216,7 +216,7 @@ README: what the area is for, its screens and its words.
 - [Set minimum stock and re-order levels](purchasing-stock/set-minimum-stock.md): Give a part or board size a minimum and re-order level, and see what has dropped below it.
 - [Stock](purchasing-stock/stock.md): The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 - [Stock audit](purchasing-stock/stock-audit.md): Every stock movement, newest first, with its type, reference and reason.
-- [Stock by location (Location stock and Located stock)](purchasing-stock/stock-by-location.md): Each part's stock summed per location, and stock per warehouse bin with the oldest pallet.
+- [Stock by location](purchasing-stock/stock-by-location.md): Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
 - [Stock lists (reports)](purchasing-stock/stock-reports.md): Material stock list, minimum stock list, customer stock status and customer stock retention, to filter, print and download.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.

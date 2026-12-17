@@ -1,34 +1,45 @@
 ---
-title: Stock by location (Location stock and Located stock)
-summary: Each part's stock summed per location, and stock per warehouse bin with the oldest pallet.
-screens: ["/stock/locations", "/stock/located"]
+title: Stock by location
+summary: Where stock is, added up from its pallets: each part's stock at each location, or warehouse by warehouse and bin by bin with the oldest pallet.
+screens: ["/stock/locations"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
 
 # Stock by location
 
-Two views of where stock is. Both need `stock.view`.
+Where stock is, added up from its pallets. Stock → **Stock by location**. Needs `stock.view`.
 
-## Location stock
+This one screen replaces the old **Location stock** and **Located stock** screens; links to
+Located stock open the **By warehouse bin** view.
 
-Stock → **Location stock**. Physical stock of each part at each location, allocated to jobs and
-free.
+## Two views
 
-- Filters: **Stock** (finished or material), location, customer, and **Part** (part number
-  or description).
-- Columns: **Part**, **Description**, **Kind**, **Customer**, **Location**, **Pallets**,
-  **Physical**, **Allocated**, **Free**, **Unit**.
+Switch with **By part** / **By warehouse bin** above the table.
+
+- **By part**: each part's stock at each location, sorted by part. Use it to see where a part is.
+- **By warehouse bin**: warehouse, then location (bin), then part, with the **Oldest pallet** in
+  each bin. Use it to see what is in a bay, or what has sat longest. A location at a customer's
+  own site is marked **At customer**.
+
+## Filters
+
+**Stock** (finished or material), location, customer and **Part** (part number or description)
+work in both views. **Warehouse** is in the warehouse bin view.
+
+## Columns
+
+**Part**, **Description**, **Kind**, **Customer**, **Location**, **Pallets**, **Physical**,
+**Allocated**, **Free**, **Unit**. The warehouse bin view adds **Warehouse** first and **Oldest
+pallet** last.
+
+Click a location to see its [pallets](pallets.md) of that part.
+
+## Buttons
+
 - **Every pallet** opens [Pallets](pallets.md).
-
-## Located stock
-
-Stock → **Located stock**. Stock in each warehouse bin: warehouse, then location, then part.
-Locations at a customer's own site are marked.
-
-- Filters: **Stock** (finished or material), **Warehouse** and location.
-- Columns: **Warehouse**, **Location**, **Part**, **Description**, **Kind**, **Customer**,
-  **Pallets**, **Physical**, **Allocated**, **Free**, **Unit**, **Oldest pallet**.
 - **Customer location stock** opens [Customer location stock](customer-location-stock.md).
+- **Adjust stock** corrects a pallet ([Adjust stock](adjust-stock.md)). Without `stock.adjust`
+  the page says who can instead.
 
 ## Good to know
 
@@ -38,9 +49,11 @@ Locations at a customer's own site are marked.
 
 ## Coming from OrderlineBOX
 
-Location Stock replaces `PCKp046`; Located stock replaces `PCKp078`.
+**By part** replaces Location Stock (`PCKp046`); **By warehouse bin** replaces Located Stock
+(`PCKp078`).
 
 ## Related
 
 - [Pallets](pallets.md)
 - [Stock](stock.md)
+- [Adjust stock](adjust-stock.md)

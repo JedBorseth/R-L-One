@@ -22,6 +22,7 @@ import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
+import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { categoryLabels } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -261,11 +262,13 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
   const close = (isOpen: boolean) => !isOpen && setOpen(null);
   return (
     <>
-      {canCall("adjustPalletStock") && (
+      {canCall("adjustPalletStock") ? (
         <Button variant="outline" onClick={() => setOpen("adjust")}>
           <SlidersHorizontalIcon />
           Adjust stock
         </Button>
+      ) : (
+        <AdjustStockNotAllowed />
       )}
       {canCall("transferStock") && (
         <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>

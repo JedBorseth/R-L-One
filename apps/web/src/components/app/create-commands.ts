@@ -144,7 +144,7 @@ export const createCommands: ReadonlyArray<CreateCommand> = [
     icon: SlidersHorizontalIcon,
     rpc: "adjustStock",
     opens: { dialog: "adjust-stock" },
-    keywords: ["stock adjustment", "remove"],
+    keywords: ["stock adjustment", "remove", "write off", "correct stock", "damaged"],
   },
   {
     title: "New stock part",

@@ -133,10 +133,11 @@ function CustomerLocationStockPage() {
       description="Customers' finished stock at each location: in RL's own locations and at the customers' own sites."
       actions={
         <Link
-          to="/stock/located"
+          to="/stock/locations"
+          search={{ view: "bin" }}
           className="text-primary text-sm underline-offset-4 hover:underline"
         >
-          Located stock
+          Stock by warehouse bin
         </Link>
       }
     >

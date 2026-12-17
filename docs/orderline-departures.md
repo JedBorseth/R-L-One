@@ -2928,6 +2928,23 @@ sample raises its job, as whoever enters an order raises the order's.
 Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
 `components/specs/sample-job.tsx`.
 
+## One stock by location screen
+
+**OrderlineBOX** has two programs that show where stock is: Location Stock (`PCKp046`), each
+part's stock summed per location, and Located Stock (`PCKp078`), stock per warehouse and bin
+with the oldest pallet.
+
+**RL One** shows both on one screen, Stock → **Stock by location** (`/stock/locations`), with a
+**By part** / **By warehouse bin** switch. Both views take the same filters (stock, location,
+customer, part); the bin view adds the warehouse filter and the **Oldest pallet** column, and
+marks a location at a customer's site. The old `/stock/located` address opens the bin view.
+The two RPCs stay (`locationStock`, `locatedStock`); `locatedStock` gained the customer and part
+filters so both views filter alike.
+
+Why: staff feedback (Trello card #26, "What is the difference between Location Stock and Located
+Stock?"). Two screens with near-identical names and nearly the same columns read as one screen
+twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is

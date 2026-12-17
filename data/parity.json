@@ -2658,13 +2658,14 @@
         "locatedStock"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/stock/located.tsx"
+        "apps/web/src/routes/_staff/stock/locations.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/customer-location-stock.spec.ts"
+        "apps/e2e/tests/customer-location-stock.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/orderline-departures.md, \"Customer locations are RL's stock at the customer\"). Stock per warehouse and location bin (a pallet with no warehouse is in the default one), finished or material, with customer locations marked."
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/orderline-departures.md, \"Customer locations are RL's stock at the customer\"). Stock per warehouse and location bin (a pallet with no warehouse is in the default one), finished or material, with customer locations marked. It is the By warehouse bin view of Stock by location, one screen with Location Stock (PCKp046) since staff could not tell the two apart (Trello card #26; docs/orderline-departures.md, \"One stock by location screen\"); /stock/located redirects there."
     },
     "PCKp047": {
       "area": "reports",
@@ -3319,14 +3320,20 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
-        "apps/web/src/routes/_staff/stock/$partId.tsx"
+        "apps/web/src/routes/_staff/stock/$partId.tsx",
+        "apps/web/src/routes/_staff/stock/movements.tsx",
+        "apps/web/src/routes/_staff/stock/pallets.tsx",
+        "apps/web/src/routes/_staff/stock/locations.tsx",
+        "apps/web/src/routes/_staff/stock/board.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-actions.spec.ts",
-        "apps/e2e/tests/stock-parity.spec.ts"
+        "apps/e2e/tests/stock-parity.spec.ts",
+        "apps/e2e/tests/adjust-stock-entry.spec.ts",
+        "apps/e2e/tests/purchasing-access.spec.ts"
       ],
-      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14)."
+      "notes": "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval: the owner does not want approval of stock adjustments (go-live questionnaire K6, 2026-12-14). Adjust stock is on every stock screen (Stock audit, Pallets, Stock by location, Board stock, the material and finished stock reports) and in the command menu; without stock.adjust the stock screens say who may adjust instead of hiding it (Trello card #27)."
     },
     "PCKt012": {
       "area": "stock",

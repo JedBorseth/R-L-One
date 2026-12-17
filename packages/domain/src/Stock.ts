@@ -531,7 +531,10 @@ export class StockRpcs extends RpcGroup.make(
     },
     success: Schema.Array(MinimumStockLine),
   }),
-  /** Location Stock (`PCKp046`): each part's stock summed per location. */
+  /**
+   * Location Stock (`PCKp046`): each part's stock summed per location. The "By part" view of
+   * Stock by location (docs/orderline-departures.md, "One stock by location screen").
+   */
   Rpc.make("locationStock", {
     payload: {
       stockClass: Schema.optionalKey(StockClass),
@@ -561,12 +564,19 @@ export class StockRpcs extends RpcGroup.make(
     },
     success: Schema.Array(CustomerLocationStockLine),
   }),
-  /** Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material. */
+  /**
+   * Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material. The
+   * "By warehouse bin" view of Stock by location.
+   */
   Rpc.make("locatedStock", {
     payload: {
       stockClass: Schema.optionalKey(StockClass),
       warehouseCode: Schema.optionalKey(Code),
       locationCode: Schema.optionalKey(Code),
+      /** The part's customer. */
+      customerCode: Schema.optionalKey(Schema.String),
+      /** Part number or description contains. */
+      search: Schema.optionalKey(Schema.String),
       ...Paging,
     },
     success: Schema.Array(LocatedStockLine),

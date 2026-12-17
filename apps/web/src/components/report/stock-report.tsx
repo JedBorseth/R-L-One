@@ -57,16 +57,18 @@ const asReportColumn = <T,>(column: StockReportColumn<T>): ReportColumn<T> => {
 export function StockReportPage({
   title,
   description,
+  actions,
   filters,
   children,
 }: {
   readonly title: string;
   readonly description: ReactNode;
+  readonly actions?: ReactNode;
   readonly filters: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <Page title={title} description={description}>
+    <Page title={title} description={description} actions={actions}>
       <ListHead className="print:hidden">{filters}</ListHead>
       {children}
     </Page>
