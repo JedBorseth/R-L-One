@@ -36,6 +36,7 @@ import { gpChoices, withBreakGp } from "../../price-table.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
 import { PalletCard } from "./pallet-card.tsx";
+import { PrintFields } from "./print-fields.tsx";
 
 /**
  * Pieces the box quote forms share (boxes-form.tsx). They edit `BoxesInputs` immutably
@@ -215,55 +216,6 @@ export function BoardSection({
         />
       </FieldGrid>
     </QuoteSection>
-  );
-}
-
-const PRINT_COLOURS = [1, 2, 3, 4, 5, 6].map((n) => ({
-  value: String(n),
-  label: `${n} colour${n > 1 ? "s" : ""}`,
-}));
-
-/** Colours, ink coverage and plates (Jumbo printing, or die cut printed on the cutter). */
-export function PrintFields({
-  inputs,
-  set,
-  ctx,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-}) {
-  const R = ratesFor(ctx);
-  return (
-    <div className="space-y-2">
-      <FieldGrid cols={3}>
-        <SelectInput
-          label="Colours"
-          value={String(inputs.print.colours)}
-          options={PRINT_COLOURS}
-          onChange={(v) => set({ print: { ...inputs.print, colours: Number(v) } })}
-        />
-        <NumberInput
-          label="Ink coverage"
-          suffix="%"
-          min={0}
-          value={inputs.print.coverage}
-          onChange={(v) => set({ print: { ...inputs.print, coverage: Math.min(100, v ?? 0) } })}
-        />
-        <NumberInput
-          label="Plates (one-time)"
-          prefix="$"
-          min={0}
-          value={inputs.print.plateCost}
-          onChange={(v) => set({ print: { ...inputs.print, plateCost: v ?? 0 } })}
-        />
-      </FieldGrid>
-      <QuoteHint>
-        Set-up {R.printSetupMinPerColour} min per colour; ink ${R.inkPerMSF}/MSF per colour at 100%
-        coverage. Plates are billed separately, not in the unit price. Printing also adds{" "}
-        {R.printMaterialPct}% of material to the selling price.
-      </QuoteHint>
-    </div>
   );
 }
 

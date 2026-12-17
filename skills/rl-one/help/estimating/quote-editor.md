@@ -51,7 +51,7 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 - **At a glance** (top of the page): the quote as sales read it, following every edit:
   Customer (name and code), Buyer (the contact; needs `contacts.view`), What it is (the title),
   Customer ref, Style, Inside size (inches), Closure / join (the copy's Join, else glued or
-  stitched as quoted), Print (the copy's Printed, else the colours quoted, else Plain), Board,
+  stitched as quoted), Print (the copy's Printed, else the colours quoted, by name once named, else Plain), Board,
   Quantities, Margin (lowest to highest; needs `costs.view`) and Pallet (pieces per pallet and
   the pallet size, on box quotes). "—" where the quote doesn't say. Long values such as the
   customer's name wrap onto a second line rather than being cut off.
@@ -64,6 +64,23 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   Width and Depth in inches (type `12.375` or `12 3/8`; it shows as 12.375), and a Glue tab;
   hints show the blank, inside and outside sizes, number up and trim as you type. See
   [Box sizes, blanks and scores](box-geometry.md).
+- **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
+  Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
+  - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
+    the **Stock inks** list on Setup → Code tables. A colour can stay unnamed.
+  - **Ink** is **Stock** (kept in bulk) or **Custom** (mixed or bought for the job). Beside it is
+    what that adds: "Nothing extra", or the custom ink set-up from Quoting rates (needs
+    `costs.view`; just "Custom ink" while no charge is set).
+  - The square is a guide to the colour, not a match to the ink. It follows a plain colour word
+    in the name; "?" means it has none. Click it to pick a colour. Changing the name drops a picked
+    colour.
+  - **Add a colour** adds a row, up to 6 (4 on a laminated box); **×** removes one. The number of
+    rows is the number of colours priced.
+  - **Ink coverage** and **Plates (one-time)** are under the list. Plates are billed once; custom
+    ink is spread over the run and shows as **Custom ink set-up** in the price table.
+  - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
+    and its job sheet. The customer never sees which inks are custom. An older quote shows as many
+    unnamed colours as it was priced with; its prices don't change.
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
   book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
   stock sheets of matching board with free stock; **Use** cuts the job from one.

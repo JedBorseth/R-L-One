@@ -80,7 +80,8 @@ export type SpecHandHoles = typeof SpecHandHoles.Type;
 export const SpecShroud = Schema.Literals(["none", "base", "top", "both"]);
 export type SpecShroud = typeof SpecShroud.Type;
 
-const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
+/** As many as a quote can print (`MAX_PRINT_COLOURS`) and a plate can hold. */
+const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(6)));
 
 /** Score parts in order, each in sixteenths of an inch; they add up to the blank. */
 const Scores = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(

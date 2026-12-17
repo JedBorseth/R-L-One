@@ -252,6 +252,39 @@ describe("calc", () => {
     ]);
   });
 
+  it("names the outer's colours and charges its custom inks once, on their own line", () => {
+    const print = {
+      colours: 2,
+      coverage: 50,
+      plateCost: 0,
+      inks: [
+        { name: "Black", kind: "stock" as const },
+        { name: "PMS 186", kind: "custom" as const },
+      ],
+    };
+    const P = quote({ outer: piece("outer", { machine: "jumboprint", print }) });
+    const { inks: _none, ...count } = print;
+    const C = quote({ outer: piece("outer", { machine: "jumboprint", print: count }) });
+    const at = (q: LaminationInputs, c: QuotingContext) =>
+      laminationEngine.calc(q, c).columns.find((x) => x.qty === 1000);
+    expect(laminationEngine.calc(P, ctx)).toEqual(laminationEngine.calc(C, ctx));
+    const rated: QuotingContext = {
+      ...ctx,
+      savedRates: (key) =>
+        key === "boxes"
+          ? { ...(ctx.savedRates("boxes") as object), customInkSetup: 40 }
+          : ctx.savedRates(key),
+    };
+    // $40 over the 1,000 good boxes, however many are made for spoilage.
+    expect(at(P, rated)?.values.customInk).toBeCloseTo(0.04, 12);
+    expect(at(P, rated)?.values.outerMach).toBeCloseTo(num(at(P, ctx)?.values.outerMach), 9);
+    expect(at(P, rated)?.costPerPc).toBeCloseTo(num(at(P, ctx)?.costPerPc) + 0.04, 9);
+    expect(at(C, rated)).toEqual(at(C, ctx));
+    expect(laminationEngine.describe(P, ctx).lines[1]).toContain(
+      "printed 2 colours: Black, PMS 186",
+    );
+  });
+
   it("never prints the inner", () => {
     const P = quote({ inner: piece("inner", { machine: "jumboprint" }) });
     expect(P.inner.machine).toBe("jumbo");

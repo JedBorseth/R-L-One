@@ -35,6 +35,7 @@ import {
   usesAllow,
 } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
+import { coloursText, customInks, printColours } from "./print.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
 import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 
@@ -43,7 +44,8 @@ import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
  * (current rounds). Per column: board $/MSF from the price books at the column's MSF (or the
  * manual $/MSF), material = $/MSF × sq ft per box ÷ 1000 × waste (+ board set-up and custom
  * sheet set-up ÷ qty), small-run handling, each ticked machine's $/pc (gluing × difficulty,
- * sheet machines ÷ number up), set-up charges ÷ qty, ink by coverage, extras, then
+ * sheet machines ÷ number up), set-up charges ÷ qty, ink by coverage, custom ink set-up ÷ qty
+ * (RL One only), extras, then
  * price = cost ÷ (1 − GP) + print add-on (% of material) + count & band.
  *
  * rl-erp's jumbo.xlsm applied the printing add-on only in its small-run column (a cell slip in
@@ -255,7 +257,7 @@ export const quoteMachines = (
   settings: QuotingSettingsValue,
 ): ReadonlyArray<MachineCost> => {
   const st = BOX_STYLES[inp.style];
-  const colours = st.print ? clamp(Math.round(num(inp.print.colours)) || 1, 1, 6) : 0;
+  const colours = st.print ? printColours(inp.print) : 0;
   const perColourHrs = (colours * num(R.printSetupMinPerColour)) / 60;
   const dcPrinted = st.dieCut && inp.dcPrinted && inp.dcMachine !== "flatbed" && st.print;
   return R.machines.map((m) => {
@@ -373,7 +375,7 @@ export const calcBoxes = (
   const M = quoteMachines(inp, R, S);
   const blank = g.blank;
   const pr = st.print ? inp.print : null;
-  const colours = pr ? clamp(Math.round(num(pr.colours)) || 1, 1, 6) : 0;
+  const colours = pr ? printColours(pr) : 0;
   const coverage = pr ? clamp(num(pr.coverage), 0, 100) : 0;
   const dc = st.dieCut;
   const dcPrinted = dc && inp.dcPrinted && inp.dcMachine !== "flatbed" && !!pr;
@@ -409,6 +411,9 @@ export const calcBoxes = (
   const ticked = M.filter((m) => inp.machines[m.key]);
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
+  // Custom inks, $ for the run. The small-run set-up multiplier is for machine time, not ink.
+  const customInkCount = pr && print ? customInks(pr) : 0;
+  const customInkRun = customInkCount * Math.max(0, num(R.customInkSetup));
   const fr = inp.freight;
   // Pallets per truck lay the loaded pallets on the trailer floor (shipping.ts), not rl-erp's
   // ⌊truck length ÷ blank width⌋ × 2: a deliberate departure (docs/quoting.md, "Pallets and
@@ -501,7 +506,9 @@ export const calcBoxes = (
       values.extras = v;
       machines += v;
     }
-    const production = machines + setup;
+    const customInkPc = qty > 0 ? customInkRun / qty : 0;
+    if (customInkRun > 0) values.customInk = customInkPc;
+    const production = machines + setup + customInkPc;
     const cost = material + handling + production;
     const printAdd = print ? (material * num(R.printMaterialPct)) / 100 : 0;
     const band = st.padSheet && !dc && inp.band ? num(R.bandPerPc) : 0;
@@ -604,13 +611,14 @@ export const calcBoxes = (
   );
   if (anySmall) rows.push({ key: "handling", label: "Small-run handling", fmt: "money4" });
   let first = true;
+  const printLabel = coloursText(colours, pr?.inks);
   for (const m of ticked) {
     const label =
       m.label +
       (m.key === "gluing" ? ` ×${diff}` : "") +
-      (m.key === "jumboprint" && pr ? ` (${colours} colour${colours > 1 ? "s" : ""})` : "") +
+      (m.key === "jumboprint" && pr ? ` (${printLabel})` : "") +
       (dc && m.key === inp.dcMachine
-        ? ` (${intText(m.pcsPerHr)} sheets/hr ÷ ${upN} up${dcPrinted ? `, ${colours} colour${colours > 1 ? "s" : ""}` : ""})`
+        ? ` (${intText(m.pcsPerHr)} sheets/hr ÷ ${upN} up${dcPrinted ? `, ${printLabel}` : ""})`
         : "");
     rows.push({
       key: `m_${m.key}`,
@@ -637,6 +645,15 @@ export const calcBoxes = (
   }
   rows.push(
     { key: "setup", label: "Set-up charge", fmt: "money4" },
+    ...(customInkRun > 0
+      ? [
+          {
+            key: "customInk",
+            label: `Custom ink set-up (${customInkCount} × ${money(num(R.customInkSetup))})`,
+            fmt: "money4" as const,
+          },
+        ]
+      : []),
     { key: "production", label: `Production / ${one}`, fmt: "money4" },
     {
       key: "costPerPc",

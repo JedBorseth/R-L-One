@@ -3,6 +3,7 @@ import { defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
 import type { ColumnsInput, QuotingContext } from "../../types.ts";
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
+import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
 
 /**
@@ -29,14 +30,6 @@ export interface BoxOrderLine {
   readonly up: number;
   /** null = settings.oversPct. */
   readonly oversPct: number | null;
-}
-
-export interface BoxPrint {
-  readonly colours: number;
-  /** Ink coverage, %. */
-  readonly coverage: number;
-  /** Plates, one-time $. */
-  readonly plateCost: number;
 }
 
 export interface BoxesInputs {
@@ -325,7 +318,6 @@ export const normalizeBoxes = (
   const firstRaw =
     Array.isArray(o.orderSheets) && isRecord(o.orderSheets[0]) ? o.orderSheets[0] : {};
   const firstDef = d.orderSheets[0] as BoxOrderLine;
-  const pr = isRecord(o.print) ? o.print : {};
   const ps = isRecord(o.padSheet) ? o.padSheet : {};
   const fr = isRecord(o.freight) ? o.freight : {};
   const die = isRecord(o.die) ? o.die : {};
@@ -371,11 +363,7 @@ export const normalizeBoxes = (
         oversPct: nullableNum(firstRaw.oversPct, null),
       },
     ],
-    print: {
-      colours: clamp(Math.round(n(pr.colours, d.print.colours)) || 1, 1, 6),
-      coverage: clamp(n(pr.coverage, d.print.coverage), 0, 100),
-      plateCost: Math.max(0, n(pr.plateCost, d.print.plateCost)),
-    },
+    print: normalizePrint(o.print, d.print),
     extras: flags(o.extras, d.extras),
     scoreNote: typeof o.scoreNote === "string" ? o.scoreNote : d.scoreNote,
     band: o.band === true,

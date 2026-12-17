@@ -94,6 +94,11 @@ export interface BoxesRates {
   readonly printSetupMinPerColour: number;
   /** $ of ink per 1,000 sq ft printed, per colour, at 100% coverage. */
   readonly inkPerMSF: number;
+  /**
+   * $ for each custom ink (one not kept in bulk), spread over the run like other set-up (RL One
+   * only). 0 until staff set it: no charge.
+   */
+  readonly customInkSetup: number;
   readonly extras: Readonly<Record<string, BoxExtraRate>>;
   /** Pads: count & band, $ per piece added to the price. */
   readonly bandPerPc: number;
@@ -202,6 +207,8 @@ export const defaultBoxesRates = (): BoxesRates => ({
   },
   printSetupMinPerColour: 10,
   inkPerMSF: 10,
+  // Not a placeholder: nothing is charged until staff enter a figure.
+  customInkSetup: 0,
   extras: { handholes: { label: "Handholes", setupMin: 10, perPc: 0.05, jumboOnly: true } },
   bandPerPc: 0.02,
   dcGutter: 0,

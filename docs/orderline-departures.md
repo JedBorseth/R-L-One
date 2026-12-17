@@ -2041,6 +2041,19 @@ rates on Setup › Machines and the cost centre on a route row are not used for 
 Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
 spec costed differently from the quote that won it would disagree with it.
 
+## Quotes name their ink colours, and an item holds six
+
+**OrderlineBOX** keeps up to five colour names on a specification, typed there; its quotation
+carries what the specification says, and nothing marks an ink as a special one.
+
+**RL One** prices the quote first, so the colours are named on the quote (docs/quoting.md, "Ink
+colours"), each marked stock or custom, and converting it names them on the item and so the job
+sheet. An item holds six colours (migration `20270114300000_quote_inks.sql`), as many as a quote
+prints. A custom ink can carry a set-up cost (Setup › Quoting rates); it is 0 until staff set it.
+
+Why: office feedback asked which colours a quote is for, and a custom ink costs more than one
+kept in bulk. With five on the item, converting a six-colour quote dropped the last one.
+
 ## Die and plate locations come from the tooling register
 
 **OrderlineBOX** keeps a location (10 characters) on each spec's origination record

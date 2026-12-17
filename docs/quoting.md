@@ -121,6 +121,32 @@ there; the Margin & freight card has the same choice per break beside **Gross pr
 breaks**, which sets `gpPct` and clears every break's own. An engine opts in by reading
 `gpByCol` and flagging its row; the others still take one margin a quote.
 
+**Ink colours** (RL One, not rl-erp, which has only how many). Wherever a quote prints (the
+box types, die cut printed on its cutter, a laminated box's outer), `print.inks` lists the
+colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in bulk, or
+`custom`) and, if someone picked one, the `swatch` shown on screen (`boxes/print.ts`).
+
+- *The number of colours is the length of the list* and drives the price as before: set-up
+  minutes and ink per colour. Names never change a price.
+- *A quote with only a count stays one.* `inks` is optional and is left out while nothing is said
+  about any colour, so a quote saved before it existed loads with the same inputs (nothing to save,
+  no approval lost), prices the same, and shows that many unnamed rows to fill in.
+- *Custom ink set-up.* The boxes rate table's `customInkSetup` ($ for each custom colour) is a cost
+  of the run, spread over its quantity before margin like the other set-up, not billed once like
+  plates: the customer keeps plates, not ink. It is flat for the run (the small-run set-up
+  multiplier is for machine time) and has its own line in the price table. It is 0, no charge,
+  until staff set it.
+- *Suggestions* are the **Stock inks** code table (`reference_codes` kind `ink`), which starts
+  empty; picking one marks the colour Stock.
+- *Swatches are a guide.* The colour comes from a plain colour word in the name, or from a person
+  picking one; the screen says which. RL One holds no Pantone values (they are Pantone's, and a
+  screen does not match an ink), so "PMS 300" has no swatch until someone picks one, and a new name
+  drops the colour picked for the old one.
+- *Where the names go*: the description and the customer's copy (never whether an ink is custom),
+  the price table, At a glance, the route step, and on converting the item's print colours and so
+  the job sheet. The job notes say which are custom. The item itself does not, so costing an item
+  starts with every ink as stock: mark the custom ones on its costing.
+
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
 `modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
 from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
@@ -355,7 +381,8 @@ paper, carrying the same information as rl-erp's form:
   quote number when neither is set; the product (title, `describe()` lines, the notes for the
   customer; the first `describe()` line is the title in full, so it is the heading when no
   title is typed and the short title is not printed again); Join; Printed (blank prints the
-  description's `colours`: "1 colour", or PLAIN when 0); one row per break with quantity, unit price,
+  description's `colours`: "1 colour", "2 colours: Black, PMS 186 red" once they are named, or
+  PLAIN when 0); one row per break with quantity, unit price,
   the delivered price when chosen, the US$ price when ticked, the unit (each or per M) and the
   total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
 - **Choices made for the copy**: which breaks print (`hiddenQuantities`, keyed by quantity like
@@ -459,9 +486,9 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
 - **Style, packing, die and print.** The RL One style whose number or name matches the quote's
   style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
   where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
-  pallet quantity from box freight; the existing die's number; flexo print with one
-  placeholder colour name per quoted colour (`Colour 1`, ...) to be named on the spec. The
-  dialog lets the user change each.
+  pallet quantity from box freight; the existing die's number; flexo print in the quote's ink
+  colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
+  the spec. The dialog lets the user change each but the colours, which it lists.
 - **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
   machine, with a link to Setup › Quoting rates; they still go to the job notes.
 - **Notes.** The requirements page becomes the spec's special requirements and the internal

@@ -12,7 +12,7 @@ import type {
   QuoteConversionPreview,
   Style,
 } from "@rl-one/domain";
-import { breakForQuantity, inchesText } from "@rl-one/domain/quoting";
+import { breakForQuantity, coloursText, inchesText } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -113,6 +113,17 @@ const boardText = (b: ConversionBoard) =>
           : ""
       }`
     : `${b.grade} · ${b.supplierName ?? b.supplierCode ?? ""}`;
+
+/** The print colours the item gets, and whether any is still to be named there. */
+const printNote = (colours: number, names: ReadonlyArray<string>) => {
+  const named = names.filter((n) => n !== "").length;
+  const printed = `Printed ${coloursText(
+    colours,
+    names.map((name) => ({ name, kind: "stock" as const })),
+  )}`;
+  if (named >= colours) return `${printed}.`;
+  return `${printed}; name ${named > 0 ? "the rest" : "the colours"} on the item.`;
+};
 
 const addressText = (a: DeliveryAddress) =>
   [a.name, a.addressLines.find((l) => l.trim() !== "")].filter(Boolean).join(", ");
@@ -633,8 +644,7 @@ function ConvertForm({
           )}
           {preview !== null && preview.colours > 0 && making && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
-              Printed {preview.colours} colour{preview.colours === 1 ? "" : "s"}: name the colours
-              on the item.
+              {printNote(preview.colours, preview.inkNames)}
             </p>
           )}
         </div>

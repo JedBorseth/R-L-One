@@ -25,7 +25,7 @@ Per item: **Our ref** (our item number; the quote number when it is blank) and u
 ref**, the customer's own name for the item (BOX32) from **Customer's name for it** in the
 quote details, so it prints before any item exists; the product (title, the description lines and the notes for
 the customer; the size prints once, in full, as the heading when the quote has no title); Join;
-Printed (blank prints the colours the quote prints with, e.g. "1 colour", or PLAIN for plain
+Printed (blank prints the colours the quote prints with, e.g. "1 colour" or "2 colours: Black, PMS 186 red", or PLAIN for plain
 board, so it always agrees with the description); one row per quantity with unit price and total;
 one-time charges as "lot" rows. No costs or margins ever print.
 

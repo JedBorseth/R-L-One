@@ -1,4 +1,4 @@
-import { clamp, inchesText, intText, num, sheetOrder } from "../../common.ts";
+import { inchesText, intText, num, sheetOrder } from "../../common.ts";
 import type {
   CalcColumn,
   OrderSheet,
@@ -10,6 +10,7 @@ import type {
 import { boxGeometry, money, orderLineText, quoteMachines, scoreText } from "./calc.ts";
 import { BOX_STYLES, boxType, FLAP_STYLES, hasJoint, isDw } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
+import { coloursLabel, coloursText, inkNamesText, printColours } from "./print.ts";
 import type { BoxesRates } from "./rates.ts";
 import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 
@@ -56,8 +57,12 @@ export const describeBoxes = (
     );
   }
   lines.push(`Board: ${boardLabel}`);
-  const colours = clamp(Math.round(num(inp.print.colours)) || 1, 1, 6);
-  const printedText = `Printed ${colours} colour${colours > 1 ? "s" : ""}, ${num(inp.print.coverage)}% coverage`;
+  const colours = printColours(inp.print);
+  const inks = inp.print.inks;
+  const coverage = `${num(inp.print.coverage)}% coverage`;
+  const printedText = inkNamesText(inks)
+    ? `Printed ${coloursText(colours, inks)} (${coverage})`
+    : `Printed ${coloursText(colours)}, ${coverage}`;
   if (st.dieCut) {
     if (inp.dcPrinted && inp.dcMachine !== "flatbed") lines.push(printedText);
     if (inp.machines.gluing) lines.push("Glued");
@@ -93,6 +98,7 @@ export const describeBoxes = (
     lines,
     boardLabel,
     colours: printed ? (st.print ? colours : 1) : 0,
+    ...(printed && st.print && inks ? { inks } : {}),
   };
 };
 
@@ -141,7 +147,8 @@ export const boxesToSpec = (
     column.key === "small" || (inp.columns.mode === "qty" && qty * g.sqftBox < R.smallSqft);
   const useSmall = small && g.smallLine !== null;
   const diff = difficultyOf(inp);
-  const colours = st.print ? clamp(Math.round(num(inp.print.colours)) || 1, 1, 6) : 0;
+  const colours = st.print ? printColours(inp.print) : 0;
+  const inks = st.print ? inp.print.inks : undefined;
   const dcPrinted = st.dieCut && inp.dcPrinted && inp.dcMachine !== "flatbed";
   const M = quoteMachines(inp, R, ctx.settings);
 
@@ -156,9 +163,9 @@ export const boxesToSpec = (
       m.label +
       (m.key === "gluing" ? ` (difficulty ${diff})` : "") +
       (m.key === "tbd" ? ": to be decided" : "");
-    if (m.key === "jumboprint" && colours) label += `: ${colours} colour${colours > 1 ? "s" : ""}`;
+    if (m.key === "jumboprint" && colours) label += `: ${coloursLabel(colours, inks)}`;
     if (cutter) {
-      label = `${m.label.replace(" die cutter", "")} die cut${dcPrinted ? `: ${colours} colour${colours > 1 ? "s" : ""}` : ""}`;
+      label = `${m.label.replace(" die cutter", "")} die cut${dcPrinted ? `: ${coloursLabel(colours, inks)}` : ""}`;
     }
     route.push({
       machineKey: m.key,
@@ -304,6 +311,7 @@ export const boxesToSpec = (
     dieCut: st.dieCut,
     printed,
     colours: printed ? Math.max(1, colours) : 0,
+    ...(printed && inks ? { inks } : {}),
     board: inp.board,
     boardLabel,
     route,

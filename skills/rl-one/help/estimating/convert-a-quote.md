@@ -47,7 +47,8 @@ The quote shows "Converted to item … with order …" with links to both.
 
 Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
 sizes, scores, glue flap, number up and the ordered sheet, die
-and print (one placeholder colour per quoted colour, `Colour 1`…, to name on the item), packing,
+and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
+item. The job notes say which are custom inks), packing,
 the route, the chosen price breaks, one-time charges as item charges, the requirements page as
 special requirements, and the internal notes, sheets to order and layout in the job notes.
 

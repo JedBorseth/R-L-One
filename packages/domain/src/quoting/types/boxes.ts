@@ -54,6 +54,7 @@ export {
 } from "./boxes/geometry.ts";
 export type { BoxesInputs, BoxStyleId, FlapStyle } from "./boxes/inputs.ts";
 export { boxDefaults, normalizeBoxes } from "./boxes/inputs.ts";
+export * from "./boxes/print.ts";
 export type { BoxExtraRate, BoxesRates, BoxMachineRate, FluteAllowance } from "./boxes/rates.ts";
 export {
   boxesRates,

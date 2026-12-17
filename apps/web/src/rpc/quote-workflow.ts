@@ -45,6 +45,9 @@ export const lostReasonsAtom = RlOneClient.query("listReferenceCodes", {
   limit: 500,
 });
 
+/** The inks kept in bulk (Setup → Codes, kind `ink`), suggested while naming print colours. */
+export const stockInksAtom = RlOneClient.query("listReferenceCodes", { kind: "ink", limit: 500 });
+
 export const submitQuoteAtom = RlOneClient.mutation("submitQuote");
 export const withdrawQuoteAtom = RlOneClient.mutation("withdrawQuote");
 export const decideQuoteAtom = RlOneClient.mutation("decideQuote");
