@@ -37,6 +37,7 @@ import {
   NumberInput,
   QField,
   QuantityListInput,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
   Segmented,
@@ -44,11 +45,12 @@ import {
   TextInput,
 } from "../fields.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { PricingField } from "./pricing.tsx";
 
 /**
  * Custom (free-form) quote form: rl-erp's custom quote editor (legacy/js/modules/quotes.js).
  * Board lines, operations, extras, tooling and freight, each with a live hint at the largest
- * quantity. The editor host draws the quantity breaks and the price table.
+ * quantity. The editor host draws the quantities and prices, with `CustomPricing` under them.
  */
 
 const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
@@ -79,22 +81,28 @@ export function CustomForm({
   const top = topColumn(result.columns);
   const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
   return (
-    <fieldset
-      disabled={readOnly}
-      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
-    >
-      <div className="min-w-0 xl:col-span-2">
-        <JobSection inputs={inputs} set={set} R={R} ctx={ctx} />
-      </div>
-      <div className="min-w-0 xl:col-span-2">
-        <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
-      </div>
-      <div className="min-w-0 xl:col-span-2">
-        <OpsSection inputs={inputs} set={set} R={R} top={top} />
-      </div>
+    <QuoteForm readOnly={readOnly}>
+      <BoxSection inputs={inputs} set={set} R={R} ctx={ctx} />
+      <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
+      <OpsSection inputs={inputs} set={set} R={R} top={top} />
       <ExtrasSection inputs={inputs} set={set} top={top} />
       <ToolingSection inputs={inputs} set={set} />
-    </fieldset>
+    </QuoteForm>
+  );
+}
+
+/** The target margin every break takes unless it has its own; blank takes the rate table's. */
+export function CustomPricing({ inputs, onChange, ctx }: QuoteFormProps<CustomInputs>) {
+  const R = customRates(ctx);
+  return (
+    <PricingField
+      label="Target margin, all breaks"
+      allowBlank
+      placeholder={String(R.defaultMarginPct)}
+      value={inputs.marginPct}
+      onChange={(marginPct) => onChange({ ...inputs, marginPct, gpByCol: {} })}
+      note={inputs.marginPct === null ? `Blank = ${R.defaultMarginPct}%` : undefined}
+    />
   );
 }
 
@@ -104,9 +112,9 @@ type SectionProps = {
 };
 
 // ---------------------------------------------------------------------------------------
-// Job: style, inside size, blank, margin / waste / overhead
+// Box: style, inside size, blank, waste and overhead
 
-function JobSection({
+function BoxSection({
   inputs,
   set,
   R,
@@ -135,7 +143,7 @@ function JobSection({
     set({ blank, board: replace(inputs.board, 0, { outs: outs || 1 }) });
   };
   return (
-    <QuoteSection title="The job" hint="Style, inside size and pricing basics">
+    <QuoteSection title="Box" hint="style, inside size, waste and overhead">
       <FieldGrid cols={4}>
         <SelectInput
           label="Style"
@@ -204,14 +212,6 @@ function JobSection({
         </div>
       )}
       <FieldGrid cols={3}>
-        <NumberInput
-          label="Target margin"
-          suffix="%"
-          allowBlank
-          value={inputs.marginPct}
-          onChange={(marginPct) => set({ marginPct })}
-          hint={inputs.marginPct === null ? `Default ${R.defaultMarginPct}%` : undefined}
-        />
         <NumberInput
           label="Board waste"
           suffix="%"
@@ -473,8 +473,14 @@ function OpsSection({
   };
   return (
     <QuoteSection
-      title="Operations: labour & machine"
-      hint={top ? `Hours at ${formatInteger(top.qty)}` : undefined}
+      title="Operations"
+      hint={top ? `labour and machine hours at ${formatInteger(top.qty)}` : "labour and machine"}
+      help={
+        <p>
+          Rates are burdened for the work centre's standard crew. Only fill crew to change it (3
+          people on a 2-person table = 1.5× the rate).
+        </p>
+      }
     >
       {inputs.ops.length === 0 && (
         <>
@@ -548,10 +554,6 @@ function OpsSection({
           + Other step
         </Button>
       </ChipRow>
-      <QuoteHint>
-        Rates are burdened for the work centre's standard crew. Only fill crew to change it (3
-        people on a 2-person table = 1.5× the rate).
-      </QuoteHint>
     </QuoteSection>
   );
 }
@@ -683,10 +685,7 @@ function ExtrasSection({ inputs, set, top }: SectionProps & { readonly top: Calc
   const add = (desc: string, per: "unit" | "job") =>
     setExtras([...inputs.extras, { desc, cost: 0, per, markup: true }]);
   return (
-    <QuoteSection
-      title="Extras & bought-out items"
-      hint="Glue, tape, ink, labels, outside services"
-    >
+    <QuoteSection title="Extras" hint="bought-out items: glue, tape, ink, labels, outside services">
       {inputs.extras.map((x, i) => (
         <LineItem
           key={i}

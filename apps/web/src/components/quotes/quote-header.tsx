@@ -23,11 +23,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useSettled } from "@/hooks/use-settled";
+import { useAccess } from "@/lib/access";
 import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { contactsAtom, customerListAtom, customerSearchAtom } from "@/rpc/customers";
-import { QField } from "./fields";
+import {
+  contactsAtom,
+  customerListAtom,
+  customerSearchAtom,
+  deliveryAddressesAtom,
+} from "@/rpc/customers";
+import { FieldRow, QField, QuoteSection, span } from "./fields";
 
 /** The quote's header as the editor drafts it. */
 export interface QuoteHeaderValue {
@@ -39,14 +45,16 @@ export interface QuoteHeaderValue {
 }
 
 /**
- * Customer, contact, title and the customer's name for the item, quote date and validity
- * (with the valid-until date it gives). Changing the customer clears the contact.
+ * The quote's Job section: customer, contact, the customer's name for the item, title and
+ * where it ships. Changing the customer clears the contact and the address.
  */
-export function QuoteHeaderFields({
+export function JobSection({
   value,
   onChange,
   yourRef,
   onYourRefChange,
+  shipToAddressId,
+  onShipToChange,
   customerName,
   readOnly,
 }: {
@@ -55,64 +63,99 @@ export function QuoteHeaderFields({
   /** What the customer calls the item: the customer's copy's "Your ref". */
   readonly yourRef: string;
   readonly onYourRefChange: (yourRef: string) => void;
+  /** The delivery address the copy ships to; null for the customer's default. */
+  readonly shipToAddressId: number | null;
+  readonly onShipToChange: (addressId: number | null) => void;
   /** The saved customer's name, shown until the customer list loads. */
   readonly customerName?: string | null | undefined;
-  readonly readOnly?: boolean | undefined;
+  readonly readOnly: boolean;
 }) {
-  const ids = {
-    title: useId(),
-    yourRef: useId(),
-    date: useId(),
-    days: useId(),
-    customer: useId(),
-  };
+  const ids = { title: useId(), yourRef: useId(), customer: useId(), shipTo: useId() };
+  // Where it ships is a contact detail: hidden for staff without contacts.view.
+  const seesContacts = useAccess().can("contacts.view");
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-      <QField label="Customer" htmlFor={ids.customer} className="col-span-2 lg:col-span-3">
-        <CustomerPicker
-          id={ids.customer}
-          value={value.customerCode}
-          fallbackName={customerName}
-          onChange={(customerCode) =>
-            customerCode !== value.customerCode && onChange({ customerCode, contactId: null })
-          }
-          disabled={readOnly}
-        />
-      </QField>
-      <QField label="Contact" className="col-span-2 lg:col-span-3">
-        <ContactSelect
-          customerCode={value.customerCode}
-          value={value.contactId}
-          onChange={(contactId) => onChange({ contactId })}
-          disabled={readOnly}
-        />
-      </QField>
-      <QField label="Title: what is it?" htmlFor={ids.title} className="col-span-2 lg:col-span-4">
-        <Input
-          id={ids.title}
-          value={value.title}
-          disabled={readOnly}
-          placeholder="e.g. Shipper for 12 × 750 ml"
-          onChange={(e) => onChange({ title: e.target.value })}
-          className="h-9"
-        />
-      </QField>
-      <QField
-        label={CUSTOMER_REF_LABEL}
-        htmlFor={ids.yourRef}
-        hint={CUSTOMER_REF_HINT}
-        className="col-span-2 lg:col-span-2"
-      >
-        <Input
-          id={ids.yourRef}
-          value={yourRef}
-          disabled={readOnly}
-          placeholder="e.g. BOX32"
-          onChange={(e) => onYourRefChange(e.target.value)}
-          className="h-9"
-        />
-      </QField>
-      <QField label="Quote date" htmlFor={ids.date} className="lg:col-span-3">
+    <QuoteSection
+      title="Job"
+      help={
+        <p>
+          {CUSTOMER_REF_LABEL}: {CUSTOMER_REF_HINT}
+        </p>
+      }
+    >
+      <FieldRow>
+        <QField label="Customer" htmlFor={ids.customer} className={span(5)}>
+          <CustomerPicker
+            id={ids.customer}
+            value={value.customerCode}
+            fallbackName={customerName}
+            onChange={(customerCode) =>
+              customerCode !== value.customerCode && onChange({ customerCode, contactId: null })
+            }
+            disabled={readOnly}
+          />
+        </QField>
+        <QField label="Contact" className={cn(span(4), "max-sm:col-span-6")}>
+          <ContactSelect
+            customerCode={value.customerCode}
+            value={value.contactId}
+            onChange={(contactId) => onChange({ contactId })}
+            disabled={readOnly}
+          />
+        </QField>
+        <QField label={CUSTOMER_REF_LABEL} htmlFor={ids.yourRef} className={span(3)}>
+          <Input
+            id={ids.yourRef}
+            value={yourRef}
+            disabled={readOnly}
+            placeholder="e.g. BOX32"
+            onChange={(e) => onYourRefChange(e.target.value)}
+            className="h-9"
+          />
+        </QField>
+        <QField
+          label="Title: what is it?"
+          htmlFor={ids.title}
+          className={span(seesContacts ? 7 : 12)}
+        >
+          <Input
+            id={ids.title}
+            value={value.title}
+            disabled={readOnly}
+            placeholder="e.g. Shipper for 12 × 750 ml"
+            onChange={(e) => onChange({ title: e.target.value })}
+            className="h-9"
+          />
+        </QField>
+        {seesContacts && (
+          <QField label="Ship to" htmlFor={ids.shipTo} className={span(5)}>
+            <ShipToSelect
+              id={ids.shipTo}
+              customerCode={value.customerCode}
+              value={shipToAddressId}
+              readOnly={readOnly}
+              onChange={onShipToChange}
+            />
+          </QField>
+        )}
+      </FieldRow>
+    </QuoteSection>
+  );
+}
+
+/** When the quote is dated and how long it stands. */
+export function ValidityFields({
+  value,
+  onChange,
+  readOnly,
+}: {
+  readonly value: QuoteHeaderValue;
+  readonly onChange: (patch: Partial<QuoteHeaderValue>) => void;
+  readonly readOnly: boolean;
+}) {
+  const ids = { date: useId(), days: useId() };
+  return (
+    <>
+      <QField label="Quote date" htmlFor={ids.date} className={span(3)}>
         <Input
           id={ids.date}
           type="date"
@@ -126,7 +169,7 @@ export function QuoteHeaderFields({
         label="Valid for"
         htmlFor={ids.days}
         hint={`until ${formatDate(addDays(value.quoteDate, value.validDays))}`}
-        className="lg:col-span-3"
+        className={span(3)}
       >
         <DaysInput
           id={ids.days}
@@ -135,7 +178,82 @@ export function QuoteHeaderFields({
           onChange={(validDays) => onChange({ validDays })}
         />
       </QField>
-    </div>
+    </>
+  );
+}
+
+/** One of the customer's delivery addresses, or their default. */
+function ShipToSelect({
+  id,
+  customerCode,
+  value,
+  readOnly,
+  onChange,
+}: {
+  readonly id: string;
+  readonly customerCode: string | null;
+  readonly value: number | null;
+  readonly readOnly: boolean;
+  readonly onChange: (addressId: number | null) => void;
+}) {
+  if (customerCode === null) {
+    return (
+      <Select disabled>
+        <SelectTrigger id={id} className="h-9 w-full">
+          <SelectValue placeholder="Pick a customer first" />
+        </SelectTrigger>
+      </Select>
+    );
+  }
+  return (
+    <CustomerShipToSelect
+      id={id}
+      customerCode={customerCode as CustomerCode}
+      value={value}
+      readOnly={readOnly}
+      onChange={onChange}
+    />
+  );
+}
+
+const DEFAULT_ADDRESS = "default";
+
+function CustomerShipToSelect({
+  id,
+  customerCode,
+  value,
+  readOnly,
+  onChange,
+}: {
+  readonly id: string;
+  readonly customerCode: CustomerCode;
+  readonly value: number | null;
+  readonly readOnly: boolean;
+  readonly onChange: (addressId: number | null) => void;
+}) {
+  const result = useAtomValue(deliveryAddressesAtom(customerCode));
+  const addresses = AsyncResult.isSuccess(result) ? result.value : [];
+  return (
+    <Select
+      value={value === null ? DEFAULT_ADDRESS : String(value)}
+      disabled={readOnly}
+      onValueChange={(v) => onChange(v === DEFAULT_ADDRESS ? null : Number(v))}
+    >
+      <SelectTrigger id={id} className="h-9 w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={DEFAULT_ADDRESS}>Their default delivery address</SelectItem>
+        {addresses.map((a) => (
+          <SelectItem key={a.id} value={String(a.id)}>
+            {a.number}. {a.name || a.addressLines[0] || a.city}
+          </SelectItem>
+        ))}
+        {value !== null && !addresses.some((a) => a.id === value) && (
+          <SelectItem value={String(value)}>Address {value}</SelectItem>
+        )}
+      </SelectContent>
+    </Select>
   );
 }
 

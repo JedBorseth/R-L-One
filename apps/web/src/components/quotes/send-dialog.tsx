@@ -23,6 +23,7 @@ import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
 import { formatQuotedUnitPrice } from "./price-table";
+import { copyBreaks } from "./quote-document";
 
 /**
  * Record a send: who the quote went to, a note, and (kept by the server) the prices as they
@@ -59,7 +60,7 @@ export function SendQuoteDialog({
   );
 }
 
-/** The quote as plain text, to paste into an email. */
+/** The quote as plain text, to paste into an email: the quantities ticked to send. */
 export function quoteText(quote: Quote): string {
   const unit = quoteEngine(quote.quoteType).unit === "boxes" ? "boxes" : "pcs";
   const lines = [
@@ -67,12 +68,10 @@ export function quoteText(quote: Quote): string {
     quote.title || quote.description,
     ...(quote.title && quote.description ? [quote.description] : []),
     "",
-    ...quote.breaks
-      .filter((b) => b.quantity > 0)
-      .map(
-        (b) =>
-          `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatQuotedUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
-      ),
+    ...copyBreaks(quote).map(
+      (b) =>
+        `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatQuotedUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
+    ),
     "",
     `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,
     ...(quote.customerNotes.trim() ? ["", quote.customerNotes.trim()] : []),
@@ -150,6 +149,7 @@ function SendForm({
           onEmail={setRecipients}
         />
       )}
+      <SentPrices quote={quote} />
       <div className="grid gap-2">
         <Label htmlFor={toId}>Sent to</Label>
         <Input
@@ -191,6 +191,30 @@ function SendForm({
         </div>
       </DialogFooter>
     </form>
+  );
+}
+
+/** The prices going out, and the quantities kept back (the Send ticks beside the prices). */
+function SentPrices({ quote }: { readonly quote: Quote }) {
+  const sent = copyBreaks(quote);
+  const kept = quote.breaks.filter((b) => b.quantity > 0 && !sent.includes(b));
+  return (
+    <div className="bg-muted/60 grid gap-1 rounded-lg px-3 py-2 text-sm">
+      <ul aria-label="Prices going out" className="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
+        {sent.map((b) => (
+          <li key={b.seq}>
+            {formatInteger(b.quantity)}
+            {b.unitPrice !== null && <> at {formatQuotedUnitPrice(b.unitPrice)}</>}
+          </li>
+        ))}
+      </ul>
+      {kept.length > 0 && (
+        <p className="text-muted-foreground text-xs">
+          Not sent: {kept.map((b) => formatInteger(b.quantity)).join(", ")}. Change the Send ticks
+          beside the prices to send {kept.length === 1 ? "it" : "them"} too.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -90,6 +90,44 @@ sends the inputs; the server runs the same engine against the database's price b
 and stores the inputs, the results and one `quote_breaks` row per price column. The stored
 results are therefore always the server's.
 
+### Web: the quote page
+
+Office feedback (December 2026): the quote page was one long scroll, with the quantities and
+prices far below the inputs. `components/quotes/editor.tsx` now lays it out like the rest of an
+ERP. The header, the approval bar and the banners stay on top; under them are the record's tabs
+(`RecordTabs`, [ui.md](ui.md#record-pages)): **Quote**, **Board and costing**, **Documents**,
+**Customer requirements**, **Comments** and **History**. The draft lives in the editor, above the
+tabs, so moving between them keeps unsaved changes and the leave guard lets it through.
+
+- **Quote** is two columns. On the left the inputs, in labelled rows (`QuoteForm` and
+  `QuoteSection` in `fields.tsx`): Job, then the quote type's own sections, then **More**, whose
+  parts (pallets and freight, terms and the customer's copy, notes) open when they are wanted. On
+  the right **Quantities and prices** (`editor/price-panel.tsx`), which stays in view. A slotted
+  box quote fits 1440 × 900 in compact view without scrolling (`quote-layout.spec.ts` holds it to
+  that), so anything new on it earns its height. Help text goes behind a section's "?". On a
+  narrow page the prices go under the inputs and a strip of them is pinned under the header.
+- **A row per price break**: whether it is sent, the quantity (or sq ft bracket), cost, margin,
+  price each and total. Margin and price are two ways to set the same thing. A typed margin is the
+  break's gross profit (`gpByCol`) and takes back a typed price; a typed price is a manual price
+  over the calculated one, which shows under it with a reset. The margin shown is always the real
+  one. Where the engine adds something after the gross profit (the printing add-on, banding, a
+  discount, a minimum) or rounding moves it, the gross profit it was set at shows under it. A
+  quantity that is typed over keeps its own margin and Send tick (`editor/breaks.ts`); manual
+  prices still follow the quantity.
+- **Send ticks.** A quote goes out at the quantities ticked: they are `copy.hiddenQuantities`, the
+  ones *not* sent, keyed by quantity like manual prices and empty (all sent) on a new quote. The
+  customer's copy, the send dialog, "Copy quote text", the sent log (`quote_sends.prices`) and each
+  version's prices carry only the ticked ones; `sendQuote` refuses a quote with none. Approval,
+  converting and requoting still see every break. A sq ft bracket's quantity moves with the size of
+  the box, so the editor keeps the ticks by column key and works the quantities out from them.
+- **Board and costing** has every cost row of the engine (`PriceTable`), what is ordered from the
+  board supplier, the stock sheets on hand and every supplier's prices. It only shows the prices:
+  they are set on the Quote tab.
+- **History** has what happened to the quote, its sent log and versions above the changes.
+
+Each quote type gives the page its `Form`, its `Pricing` (the margin for all breaks, under the
+rows), and where it has them `Shipping` and `StockSheets` (`QuoteTypeUi`).
+
 ### The engine contract
 
 `packages/domain/src/quoting/types.ts` is the reference. In short, a quote type is a
@@ -113,13 +151,14 @@ editor from it) and, if they use corrugated board, a `BoardSpec` priced with
 warning and uses the manual $/MSF override field the form offers, as rl-erp does. A margin is a
 gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
 
-**Gross profit per break** (box quotes; RL One, not rl-erp, which has one `gp` a quote). A box
-quote's `gpByCol` holds a gross profit for single price breaks by column key (`q1000`,
-`s20000`, `small`); a break not listed takes `gpPct` (`breakGp` in `common.ts`). The engine
-flags its Gross profit row `perBreakGp`, and the price table then shows a choice per break
-there; the Margin & freight card has the same choice per break beside **Gross profit, all
-breaks**, which sets `gpPct` and clears every break's own. An engine opts in by reading
-`gpByCol` and flagging its row; the others still take one margin a quote.
+**Gross profit per break** (RL One, not rl-erp, which has one margin a quote). `gpByCol` on any
+quote's inputs holds a gross profit for single price breaks by column key (`q1000`, `s20000`,
+`small`); a break not listed takes the quote's own (`breakGp` in `common.ts`): `gpPct` on box
+quotes and partitions, `marginPct` on laminated, kitted and custom ones, and the sheeter's
+`markupPct`, a markup that a break's own gross profit replaces. Every column says the one it was
+priced at (`CalcColumn.gpPct`). A quote with none leaves `gpByCol` out of its inputs
+(`gpByColIfAny`), so one saved before its type took them reads back as it was saved. Changing the
+margin for all breaks clears each break's own.
 
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
 `modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
@@ -178,7 +217,7 @@ screen at once, and to see a supplier's price break when ordering a bit more boa
 it: order 1,000 sheets with a price break at 1,010, and he should probably just order the 10
 extra. This is about the board RL buys from the supplier, not the boxes it sells.
 
-The quote editor's **Board prices** panel shows it without a click, for the quote types that
+The quote's **Board and costing** tab has it as the **Board prices** panel, for the quote types that
 price one corrugated board from the books: the box types (slotted, pads, trays, wraps,
 specialty, die cut) and corrugated partitions. Chipboard partitions buy rolls, laminated quotes
 price two boards and custom quotes a board per line, so they have no panel. Supplier prices are
@@ -217,11 +256,11 @@ costs: the panel needs `prices.view` and `costs.view`.
   quietly, with what the extra board costs. Breaks further away are not listed as advice; the
   tiers show them.
 - The advice is for whoever buys the board. The quote's prices and sheets to order stay as they
-  are, and the near-break suggestions (add a quantity column) work as before.
+  are, and the near-break suggestions (add a quantity) work as before.
 
 rl-erp has only "Compare suppliers", a link in the board picker that opens a table of one
 $/MSF per supplier at the order's size. In the quote editor the panel replaces it for these
-types; the picker keeps it elsewhere (laminated, custom, the price check under Setup › Board
+types (**Compare**, beside the board's price, opens it); the picker keeps it elsewhere (laminated, custom, the price check under Setup › Board
 prices). The picker's "Add an upgrade" list names prices only for the chosen supplier or as
 text; the table sets them side by side. The maths is `boardLadder`, `boardOrderBreaks` and
 `boardUpgradeTable` in `quoting/board-breaks.ts`.
@@ -358,8 +397,8 @@ paper, carrying the same information as rl-erp's form:
   description's `colours`: "1 colour", or PLAIN when 0); one row per break with quantity, unit price,
   the delivered price when chosen, the US$ price when ticked, the unit (each or per M) and the
   total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
-- **Choices made for the copy**: which breaks print (`hiddenQuantities`, keyed by quantity like
-  manual prices), "Show delivered price" (offered when the quote prices freight), a note to the
+- **Choices made for the copy**: which quantities go to the customer (the Send ticks beside the
+  prices; "The quote page" below), "Show delivered price" (offered when the quote prices freight), a note to the
   customer (top of the copy), attention (blank prints the quote's contact), special
   instructions, and the name on the **Approved by** line (blank leaves a line to sign).
 - **Closing and terms**, after the Approved by line: the quoting settings' `closing` (a line
@@ -371,8 +410,8 @@ paper, carrying the same information as rl-erp's form:
   `setup.edit`.
 
 They are stored on the quote (`Quote.copy`, `QuoteCopy`; `quotes.our_ref`, `your_ref`,
-`join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the editor's
-"Customer's copy" panel and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
+`join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the Quote
+tab's "Terms and customer's copy" and Job sections and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
 sent like the rest of the quote; a requote carries them, and a copy for another customer drops
 the ship-to and attention. When several quotes print together, the note, attention, special
 instructions, signer and ship-to come from the first quote that sets each. Several quotes reach
@@ -570,9 +609,10 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   use): the boxes rate table's `gpPct` ("Starting gross profit" on Quoting rates).
   `pnpm import:rl-erp` sets it to rl-erp's (see below). The committed default is a made-up
   30%, and the Gross profit field says it is a placeholder while it is still that.
-- **The form.** The dialog shows the quote type's own form (`QUOTE_TYPE_UI`): the board picker
+- **The form.** The dialog shows the quote type's own pieces (`QUOTE_TYPE_UI`): the board picker
   with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
-  extras, die and margin, with the live price table, all running the engine in the browser.
+  extras, die, pallets and stock sheets, with "Quantities and prices" (margins can be typed,
+  prices can't) and the cost breakdown, all running the engine in the browser.
 - **Applying** (`costSpec`, an editable version only). The server runs the engine again and
   writes the first column's blank, scores and glue flap (a style with manual dimensions keeps
   its blank and scores; manual scores keeps its scores), and turns each column into a quantity
@@ -596,8 +636,8 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
 ### Stock sheets
 
 Owner (rl-erp round 21): "Is there an option at quoting to see what our stock material list
-is?" … "Just full sheet". The box quote types (under Sheets to order) and corrugated partitions
-(under Sheet layout) have a **Stock sheets** card: the full stock sheets with free stock whose
+is?" … "Just full sheet". The box quote types and corrugated partitions have a **Stock sheets**
+card on Board and costing: the full stock sheets with free stock whose
 board matches the quote's, each with its size, free stock (and how much more is allocated), the
 locations of its free pallets, its part number, its number up per piece and its trim, least
 trim first (sheets the pieces don't fit go last, without Use). Laminated has no card: each piece
@@ -668,8 +708,8 @@ quote types work out the quantity per pallet and per truck
 - **Where it shows.** The result carries the pallet facts (`CalcResult.pallet`: the pattern's
   count and text, not each piece's position, which the card works out again to draw). Each column
   gets its pallets (⌈quantity ÷ per pallet⌉) and truck loads (a fraction under one) in the
-  bottom table's Shipping rows, with "Per pallet" and "Truck" summary lines and the pallet card
-  under the freight fields (a top view of one layer). None of it is a price, so it shows with no
+  cost breakdown's Shipping rows, with "Per pallet" and "Truck" summary lines, the quantity per
+  pallet beside the prices, and the pallet card under the pallet fields (a top view of one layer). None of it is a price, so it shows with no
   truck rate, and none of it reaches the customer's copy.
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
@@ -748,13 +788,13 @@ increase, and an item's last order (docs/sales.md, "The last order and the incre
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,quote-board-prices,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,quote-layout,item-numbers,quote-stock-sheets,quote-board-prices,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the
   repo, and keep committed tests on made-up rates and hand-checked numbers.
-- Adding a quote type: an engine in `quoting/types/`, registered in `QUOTE_ENGINES`, a form and
-  (if it has its own rate table) a rates editor in `components/quotes/types/`, registered in
+- Adding a quote type: an engine in `quoting/types/`, registered in `QUOTE_ENGINES`, a form, its
+  margin field and (if it has its own rate table) a rates editor in `components/quotes/types/`, registered in
   `QUOTE_TYPE_UI` and `RATES_EDITORS`, and a mapping in `apps/server/src/import-rl-erp/rates.ts`
   if rl-erp has the table.
 - A submitted quote can be taken back by its author or an approver (`withdrawQuote`).

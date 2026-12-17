@@ -1,6 +1,7 @@
 import {
   clone,
   columnLabel,
+  gpByColIfAny,
   inchesText,
   intText,
   marginOf,
@@ -10,6 +11,7 @@ import {
   numOr,
 } from "../common.ts";
 import type {
+  BaseInputs,
   CalcColumn,
   CalcResult,
   CalcRow,
@@ -163,7 +165,7 @@ export const sheeterRollCalc = (r: SheeterRolls) => ({
   lbMSF: num(r.density) * num(r.densPt),
 });
 
-export interface SheeterInputs {
+export interface SheeterInputs extends BaseInputs {
   readonly columns: ColumnsInput;
   /** Roll stock name. */
   readonly material: string;
@@ -235,7 +237,6 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
   const lam = I.laminate;
   const markup = numOr(I.markupPct, R.markupPct) / 100;
   const costPc = lam ? p.lamTotal : p.total;
-  const sellPc = costPc * (1 + markup);
   const sheetsPerPc = lam ? 2 : 1;
   const specs: Array<{ key: string; label: string; qty: number }> = [];
   for (const raw of I.columns.values) {
@@ -259,6 +260,10 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
   for (const c of specs) {
     if (seen.has(c.key)) continue;
     seen.add(c.key);
+    // A break's own gross profit (RL One) prices it at cost ÷ (1 − gp); the rest take the markup.
+    const own = I.gpByCol?.[c.key];
+    const gp = own === undefined ? null : Math.min(0.95, Math.max(0, num(own) / 100));
+    const sellPc = gp === null ? costPc * (1 + markup) : costPc / (1 - gp);
     const sheets = c.qty * sheetsPerPc;
     const lbs = sheets * p.weightSheet;
     const sqft = sheets * p.sqft;
@@ -277,6 +282,7 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
       pricePerPc: sellPc,
       total: sellPc * c.qty,
       marginPct: marginOf(sellPc, costPc),
+      gpPct: gp === null ? div(markup, 1 + markup) * 100 : gp * 100,
       labourHrs,
       values: {
         sheetsPerMSF: p.sheetsPerMSF,
@@ -290,7 +296,7 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
         lamPc: p.laminate,
         twoSheets: p.twoSheets,
         lamTotal: p.lamTotal,
-        markupShown: markup * 100,
+        markupShown: gp === null ? markup * 100 : div(gp, 1 - gp) * 100,
         sellPc,
         nQty: c.qty,
         nSheets: sheets,
@@ -409,6 +415,7 @@ const sheeterNormalize = (raw: unknown, ctx: QuotingContext): SheeterInputs => {
     transport: n("transport"),
     addTransport: typeof raw.addTransport === "boolean" ? raw.addTransport : d.addTransport,
     markupPct: n("markupPct"),
+    ...gpByColIfAny(raw),
     laminate: typeof raw.laminate === "boolean" ? raw.laminate : d.laminate,
     lamGlue: n("lamGlue"),
     lamPcsHr: n("lamPcsHr"),

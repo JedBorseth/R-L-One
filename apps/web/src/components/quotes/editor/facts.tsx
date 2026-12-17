@@ -1,0 +1,149 @@
+import { type CalcResult, inchesText, intText, type OrderSheet } from "@rl-one/domain/quoting";
+import type { ReactNode } from "react";
+import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
+
+/**
+ * The facts under the prices: the blank, the sheet to order, the board's price, the pallet,
+ * what is billed once and the terms. Read from the live calculation; a line with nothing to
+ * say is left out.
+ */
+
+/** A line of the engine's summary; its label as text, or a pattern. */
+const line = (result: CalcResult, label: RegExp) =>
+  result.summary.find((s) => label.test(s.label))?.value ?? null;
+
+/** "42 × 72.75 in, 18 up". */
+const sheet = (s: OrderSheet) =>
+  `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)} in, ${
+    Number.isInteger(s.up) ? s.up : formatNumber(s.up)
+  } up`;
+
+/** The blank, with its area; each piece's for a laminated box. */
+const blankFacts = (result: CalcResult): ReadonlyArray<readonly [string, string]> => {
+  const pieces = result.summary.filter((s) => / piece blank$/.test(s.label));
+  // "13.3125 × 46.25 in · 4.263 sq ft · $90.00 · …": its board price is a cost.
+  if (pieces.length > 0)
+    return pieces.map((s) => [s.label, s.value.split(" · ").slice(0, 2).join(", ")] as const);
+  const blank = line(result, /^Blank\b/) ?? line(result, /^Size \(/) ?? line(result, /^Sheet$/);
+  if (blank === null || blank === "—") return [];
+  const sqft = line(result, /^Sq ft (\/|per)/);
+  const label =
+    line(result, /^Blank\b/) !== null
+      ? "Blank"
+      : line(result, /^Size \(/) !== null
+        ? "Size"
+        : "Sheet";
+  return [[label, sqft ? `${blank}, ${sqft} sq ft` : blank]];
+};
+
+export function QuoteFacts({
+  result,
+  showPrices,
+  showCosts,
+  quoteDate,
+  validDays,
+  onCompareBoard,
+  onEditShipping,
+  onEditTerms,
+}: {
+  readonly result: CalcResult;
+  readonly showPrices: boolean;
+  readonly showCosts: boolean;
+  readonly quoteDate: string;
+  readonly validDays: number;
+  /** Opens every supplier's prices, where there are any to see. */
+  readonly onCompareBoard?: (() => void) | undefined;
+  readonly onEditShipping?: (() => void) | undefined;
+  readonly onEditTerms: () => void;
+}) {
+  const first = result.columns.find((c) => c.key !== "small") ?? result.columns[0];
+  const sheets = first?.orderSheets ?? [];
+  const board = showPrices && showCosts ? line(result, /MSF$/) : null;
+  const pallet = result.pallet;
+  // One-time charges are prices: staff without `prices.view` don't see them.
+  const once = showPrices ? result.oneTime : [];
+  const freight = first?.values.freightPc;
+  return (
+    <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-[13px] leading-5 compact:gap-y-0.5">
+      {blankFacts(result).map(([label, value]) => (
+        <Fact key={label} label={label}>
+          {value}
+        </Fact>
+      ))}
+      {sheets.length === 1 && sheets[0] && <Fact label="Sheet to order">{sheet(sheets[0])}</Fact>}
+      {sheets.length > 1 && (
+        <Fact label="Sheets to order">
+          {sheets.map((s) => (
+            <span key={s.key} className="block">
+              {s.label}: {sheet(s)}
+            </span>
+          ))}
+        </Fact>
+      )}
+      {board && (
+        <Fact label="Board price" action="Compare" onAction={onCompareBoard}>
+          {board.replace(" · ", " per MSF, ")}
+        </Fact>
+      )}
+      {pallet && (
+        <Fact label="Pallet" action="Edit pallet and freight" onAction={onEditShipping}>
+          {pallet.perPallet > 0
+            ? `${intText(pallet.perPallet)} per pallet, ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} in`
+            : "—"}
+          {showPrices && typeof freight === "number" && freight > 0
+            ? `, freight ${formatMoney(freight)} each`
+            : ""}
+        </Fact>
+      )}
+      {once.length > 0 && (
+        <Fact label="Billed once">
+          {once.map((c) => (
+            <span key={c.key} className="block">
+              {c.label} {formatMoney(c.amount)}
+            </span>
+          ))}
+          {once.length > 1 && (
+            <span className="block font-medium">
+              Total {formatMoney(once.reduce((a, c) => a + c.amount, 0))}
+            </span>
+          )}
+        </Fact>
+      )}
+      <Fact label="Terms" action="Edit terms" onAction={onEditTerms}>
+        Valid {validDays} days, until {formatDate(addDays(quoteDate, validDays))}
+      </Fact>
+    </dl>
+  );
+}
+
+function Fact({
+  label,
+  action,
+  onAction,
+  children,
+}: {
+  readonly label: string;
+  /** Its button's accessible name; the button says only its first word. */
+  readonly action?: string | undefined;
+  readonly onAction?: (() => void) | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words tabular-nums">
+        {children}
+        {action && onAction && (
+          <button
+            type="button"
+            aria-label={action}
+            onClick={onAction}
+            className="text-info-ink ml-2 font-medium hover:underline"
+          >
+            {action.split(" ")[0]}
+          </button>
+        )}
+      </dd>
+    </>
+  );
+}

@@ -25,21 +25,22 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 2. Pick the quote type. For a regular slotted box, **Slotted boxes**; flat pieces, **Pads**;
    cut shapes, **Die cut**; anything unusual, **Custom (free-form)**. The quote opens priced from
    a worked example.
-3. Under **Box & size**, type the inside **Length**, **Width** and **Depth** in inches
-   (`12.375` or `12 3/8`), the flap style and the **Glue tab** (standard 1.625"). Check the
-   blank and the inside/outside sizes in the hints.
-4. Choose the board: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
+3. Under **Box**, pick the **Style** and type the inside **Length**, **Width** and **Depth** in
+   inches (`12.375` or `12 3/8`), and the **Glue tab** (standard 1.625"). The inside and outside
+   sizes show beside them, and the blank beside the prices.
+4. Choose the **Board**: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book.
-5. Set print colours, gluing, die and extras on the remaining cards.
-6. Under **Price columns**, enter the quantities the customer asked for. If a quantity sits just
-   under a cheaper board tier, the suggestion offers to add that quantity.
-7. Read **Price by volume**. To quote your own price at a quantity, type it in **Your price /
-   pc**. Watch the margin (with costs access): under the minimum it is flagged.
-8. To change the gross profit, use **Margin & freight**: **Gross profit, all breaks** sets every
-   quantity, and **Gross profit, 1,000** (one per quantity) sets just that quantity. The
-   **Gross profit** row of the price table has the same per-quantity lists.
-9. Fill in **Notes for the customer**, the **Customer's copy** panel and the **Customer
-   requirements** page if the customer gave any.
+5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo
+   printing is ticked), extras and gluing difficulty.
+6. In **Quantities and prices**, on the right, type the quantities the customer asked for. **Add**
+   adds one, × removes one. If a quantity sits just under a cheaper board tier, the suggestion
+   offers to add the quantity that reaches it.
+7. Set the prices. **Gross profit, all breaks** sets every quantity; type a **Margin** to set just
+   one, or type its **Price each**. Each follows the other. Under the minimum, the margin is red.
+8. Untick **Send** on any quantity the customer shouldn't get.
+9. Under **More**, open **Notes** for a note to the customer and **Terms and customer's copy** for
+   what else the copy says. If the customer gave requirements, put them on the **Customer
+   requirements** tab.
 10. **Save** (⌘S / Ctrl+S).
 
 Then, if the Approval panel says it needs approval, **Submit for approval**
@@ -51,9 +52,10 @@ Then, if the Approval panel says it needs approval, **Submit for approval**
   (`ZZ1001`). Changing the customer gives it that customer's next number.
 - The prices on screen are worked in your browser; on save the server runs the same sums against
   today's price books and rates, so the saved prices are the server's.
-- If the board can't be priced from any book (a warning says so), type a $/MSF in the board
-  card's manual price; it then reads "Your price" instead of "Price book".
-- A quote with **Stock sheets** listed can be cut from a sheet already in stock: **Use** on a sheet.
+- If the board can't be priced from any book (a warning says so), type **Your $/MSF** beside the
+  board.
+- The **Board and costing** tab lists the stock sheets of that board on hand: **Use** on one cuts
+  the job from it.
 - **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
 
 ## Coming from OrderlineBOX

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE, TEST_EMAIL } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
+import { newCustomer, newQuote, openQuote, rpc, sendButton } from "./quotes-helpers.ts";
 
 /**
  * CRM around quotes and specs (go-live questionnaire S4): a follow-up task when a quote is
@@ -27,7 +27,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   await page.getByRole("option", { name: "75%", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Win chance" })).toContainText("75%");
 
-  await page.getByRole("button", { name: "Mark sent" }).click();
+  await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
   await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
   await send.getByRole("button", { name: "Mark sent" }).click();

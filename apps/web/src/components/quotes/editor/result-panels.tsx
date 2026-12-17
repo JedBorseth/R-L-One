@@ -6,19 +6,16 @@ import {
   inchesText,
   intText,
   type NearBreak,
-  type OneTimeCharge,
   type OrderSheet,
 } from "@rl-one/domain/quoting";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { formatMoney, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 import { formatUnitPrice } from "../price-table";
 
 /**
- * What the engine says beside the price table: facts, warnings, near breaks, alternatives,
- * one-time charges and the sheets to order. Each renders nothing when it has nothing to say.
+ * What the engine says beside the prices: facts, warnings, near breaks, alternatives and the
+ * sheets to order. Each renders nothing when it has nothing to say.
  */
 
 /** Blank size, sq ft per box, board picked, $/MSF, ... as a strip of facts. */
@@ -29,9 +26,7 @@ export function SummaryFacts({ summary }: { readonly summary: CalcResult["summar
       {summary.map((s) => (
         <div key={s.label} className="min-w-0">
           <dt className="text-muted-foreground truncate text-xs">{s.label}</dt>
-          <dd className="truncate text-sm font-medium tabular-nums" title={s.value}>
-            {s.value}
-          </dd>
+          <dd className="text-[13px] font-medium break-words tabular-nums">{s.value}</dd>
         </div>
       ))}
     </dl>
@@ -41,10 +36,10 @@ export function SummaryFacts({ summary }: { readonly summary: CalcResult["summar
 export function Warnings({ warnings }: { readonly warnings: ReadonlyArray<string> }) {
   if (!warnings.length) return null;
   return (
-    <ul className="bg-warning-soft text-warning-ink space-y-1 rounded-lg px-4 py-3 text-sm">
+    <ul className="bg-warning-soft text-warning-ink space-y-1 rounded-md px-2.5 py-1.5 text-xs">
       {warnings.map((w) => (
         <li key={w} className="flex gap-2">
-          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <TriangleAlertIcon className="mt-px size-3.5 shrink-0" aria-hidden />
           <span>{w}</span>
         </li>
       ))}
@@ -92,7 +87,7 @@ export function NearBreaks({
         return (
           <li
             key={`${nb.columnKey}:${nb.qty}`}
-            className="bg-info-soft text-info-ink flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm"
+            className="bg-info-soft text-info-ink flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2.5 py-1.5 text-xs"
           >
             <span className="min-w-0 flex-1">
               <span className="font-medium">
@@ -129,8 +124,8 @@ export function Alternatives({
   return (
     <ul className="divide-y rounded-lg border">
       {alternatives.map((a) => (
-        <li key={a.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
-          <span className="min-w-0 flex-1 text-sm font-medium">{a.label}</span>
+        <li key={a.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5">
+          <span className="min-w-0 flex-1 text-[13px] font-medium">{a.label}</span>
           <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs tabular-nums">
             {columns.map((c) =>
               a.pricePerPc[c.key] === undefined ? null : (
@@ -151,42 +146,6 @@ export function Alternatives({
         </li>
       ))}
     </ul>
-  );
-}
-
-const chargeKind: Record<OneTimeCharge["kind"], string> = {
-  plates: "Plates",
-  die: "Cutting die",
-  tooling: "Tooling",
-  setup: "Set-up",
-  freight: "Freight",
-  other: "Other",
-};
-
-/** Plates, dies and set-ups billed once, as their own lines. */
-export function OneTimeCharges({ charges }: { readonly charges: ReadonlyArray<OneTimeCharge> }) {
-  if (!charges.length) return null;
-  const total = charges.reduce((a, c) => a + c.amount, 0);
-  return (
-    <table className="w-full text-sm">
-      <tbody>
-        {charges.map((c) => (
-          <tr key={c.key} className="border-b last:border-0">
-            <td className="py-1.5 pr-3">{c.label}</td>
-            <td className="text-muted-foreground py-1.5 pr-3 text-xs">{chargeKind[c.kind]}</td>
-            <td className="py-1.5 text-right tabular-nums">{formatMoney(c.amount)}</td>
-          </tr>
-        ))}
-        {charges.length > 1 && (
-          <tr className="font-semibold">
-            <td className="pt-2" colSpan={2}>
-              Total one-time
-            </td>
-            <td className="pt-2 text-right tabular-nums">{formatMoney(total)}</td>
-          </tr>
-        )}
-      </tbody>
-    </table>
   );
 }
 
@@ -264,23 +223,5 @@ export function SheetsToOrder({ columns }: { readonly columns: ReadonlyArray<Cal
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** A titled block inside the results panel. */
-export function ResultBlock({
-  title,
-  children,
-  className,
-}: {
-  readonly title: string;
-  readonly children: ReactNode;
-  readonly className?: string | undefined;
-}) {
-  return (
-    <section className={cn("space-y-2", className)}>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
   );
 }

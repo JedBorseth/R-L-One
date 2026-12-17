@@ -24,9 +24,10 @@ on the quote engine" or "Costed … by …".
    and ordered sheet, print colours, die, the board read from its grade, machines from its
    route, and its price breaks as the quantities.
 2. Read the warnings at the top: anything it could not read from the item, to set by hand.
-3. Check the board (grade, liner, upgrades, supplier), print, gluing, extras and the margin.
-   The price table updates as you go.
-4. Change the quantities if needed.
+3. Check the board (grade, liner, upgrades, supplier), print, gluing and extras. The prices and the
+   cost breakdown update as you go.
+4. In **Quantities and prices**, change the quantities if needed and the margin: for all breaks, or
+   one quantity's.
 5. Click **Apply costing**. **Start again from the design** throws your changes away and reads
    the item again.
 

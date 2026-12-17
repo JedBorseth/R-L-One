@@ -2,9 +2,11 @@ import { innerSleeveOf } from "../../Lamination.ts";
 import type { BoardSpec } from "../../Quote.ts";
 import { normalizeBoardSpec } from "../board.ts";
 import {
+  breakGp,
   clamp,
   clone,
   columnLabel,
+  gpByColIfAny,
   inchesText,
   intText,
   marginOf,
@@ -300,6 +302,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
       spoilPct: Math.max(0, numOr(lam.spoilPct, d.lam.spoilPct)),
     },
     marginPct: numOr(raw.marginPct, d.marginPct),
+    ...gpByColIfAny(raw),
   };
 };
 
@@ -397,7 +400,6 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
   const glueSqft = Math.min(outer.geometry.sqftBox || 0, inner.geometry.sqftBox || 0);
   if (!(glueSqft > 0)) warnings.push("Enter the box size to work out both blanks.");
   const crewRate = num(L.crew) * num(L.ratePerPerson);
-  const m = Math.min(0.95, Math.max(0, num(I.marginPct) / 100));
 
   const columns: Array<CalcColumn> = qtys.map((q, i) => {
     const po = outer.columns[i];
@@ -411,6 +413,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     const lamRun = div(crewRate, num(L.speed)) * f;
     const glue = (glueSqft / 1000) * num(L.adhesivePerMSF) * f;
     const cost = outerPc + innerPc + lamSetup + lamRun + glue;
+    const m = Math.min(0.95, Math.max(0, num(breakGp(I.gpByCol, `q${q}`, num(I.marginPct))) / 100));
     const printAdd = (v(po, "printAdd") + v(pi, "printAdd")) * f;
     const price = q > 0 ? cost / (1 - m) + printAdd : 0;
     const labourHrs =
@@ -447,6 +450,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
       pricePerPc: price,
       total: price * q,
       marginPct: marginOf(price, cost),
+      gpPct: m * 100,
       labourHrs,
       values,
       orderSheets: [

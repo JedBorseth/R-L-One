@@ -1,0 +1,581 @@
+import {
+  type CalcColumn,
+  type CalcResult,
+  type ColumnsInput,
+  DEFAULT_QTY_COLUMNS,
+  DEFAULT_SQFT_COLUMNS,
+  intText,
+} from "@rl-one/domain/quoting";
+import { PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type MutableRefObject,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { HelpTip, QUOTE_DENSE, Segmented } from "../fields";
+import { formatUnitPrice, marginTone } from "../price-table";
+import { type BreakPlace, type BreakRow, breakRows, type OwnChoices } from "./breaks";
+
+/** The quantities or brackets of the mode not in use, to go back to. */
+export type RememberedColumns = Partial<Record<ColumnsInput["mode"], ReadonlyArray<number>>>;
+
+const modeDefaults = { qty: DEFAULT_QTY_COLUMNS, sqft: DEFAULT_SQFT_COLUMNS } as const;
+
+/** Runs under this many sq ft use the small-run rules (rl-erp's `smallSqft`). */
+const SMALL_RUN_SQFT = 5000;
+const SMALL_RUN_DEFAULT = 20;
+
+/**
+ * "Quantities and prices" (docs/quoting.md, "Web"): a row per price break with whether it is
+ * sent, its quantity, cost, margin, price and total. Margin and price are two ways to set the
+ * same thing. A typed margin is the break's gross profit and goes back to the calculated
+ * price; a typed price is a manual price over the calculated one, which shows under it with a
+ * reset. The margin shown is always the real one, with the gross profit it was worked out from
+ * under it when something else in the price (a printing add-on, rounding, a minimum) makes
+ * them differ.
+ *
+ * Without `showCosts` there is no cost and no real margin: the column is the gross profit the
+ * break is set at. Without `showPrices` only the quantities and margins set show.
+ */
+export function PricePanel({
+  columns,
+  gpByCol,
+  result,
+  overrides,
+  unsent,
+  modes,
+  unit,
+  minMarginPct,
+  readOnly,
+  showPrices,
+  showCosts,
+  remembered,
+  onColumnsChange,
+  onValueChange,
+  onRemove,
+  onGpChange,
+  onPriceChange,
+  onSentChange,
+  pricing,
+  children,
+  className,
+}: {
+  readonly columns: ColumnsInput;
+  /** The margins typed for single breaks (`BaseInputs.gpByCol`). */
+  readonly gpByCol: Readonly<Record<string, number>> | undefined;
+  readonly result: CalcResult;
+  /** Manual prices by quantity (`overrideKey`). */
+  readonly overrides: Readonly<Record<string, number>>;
+  /** Column keys of the breaks not sent to the customer. */
+  readonly unsent: ReadonlyArray<string>;
+  /** The engine's `columnModes`. */
+  readonly modes: ReadonlyArray<ColumnsInput["mode"]>;
+  /** What a unit is called: "boxes", "pads". */
+  readonly unit: string;
+  readonly minMarginPct: number;
+  readonly readOnly: boolean;
+  readonly showPrices: boolean;
+  readonly showCosts: boolean;
+  /** Where the other mode's quantities are kept while this one is in use. */
+  readonly remembered: MutableRefObject<RememberedColumns>;
+  /** The mode, the small-run column or a new quantity. */
+  readonly onColumnsChange: (next: ColumnsInput) => void;
+  readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
+  readonly onRemove: (place: BreakPlace) => void;
+  readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
+  /** A manual price, or null for the calculated one. Left out, prices can't be typed. */
+  readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
+  /** Left out, the rows have no Send tick. */
+  readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
+  /** The margin for all breaks, under the rows. */
+  readonly pricing?: ReactNode;
+  /** The facts, warnings and suggestions under that. */
+  readonly children?: ReactNode;
+  readonly className?: string | undefined;
+}) {
+  const titleId = useId();
+  const rows = breakRows(columns, gpByCol, result, overrides);
+  const sqft = columns.mode === "sqft";
+  const small = columns.small ?? { show: true, qty: SMALL_RUN_DEFAULT };
+
+  const switchMode = (mode: ColumnsInput["mode"]) => {
+    if (mode === columns.mode) return;
+    remembered.current = { ...remembered.current, [columns.mode]: columns.values };
+    onColumnsChange({
+      ...columns,
+      mode,
+      values: [...(remembered.current[mode] ?? modeDefaults[mode])],
+    });
+  };
+  const add = () => {
+    const last = columns.values.length ? Math.max(...columns.values) : 0;
+    onColumnsChange({
+      ...columns,
+      values: [...columns.values, last > 0 ? last * 2 : sqft ? 5000 : 1000],
+    });
+  };
+
+  // Enter and the up and down arrows go to the same field of the next row, as in a spreadsheet.
+  const onKeyDown = (e: KeyboardEvent<HTMLTableSectionElement>) => {
+    const step = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    const cell = (e.target as HTMLElement).dataset.cell;
+    if (step === 0 || cell === undefined) return;
+    e.preventDefault();
+    const all = [
+      ...e.currentTarget.querySelectorAll<HTMLInputElement>(`input[data-cell="${cell}"]`),
+    ];
+    const next = all[all.indexOf(e.target as HTMLInputElement) + step];
+    if (next) next.focus();
+    else if (e.key === "Enter") (e.target as HTMLElement).blur();
+  };
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      data-slot="price-panel"
+      className={cn(
+        "bg-card ring-border @container/prices min-w-0 overflow-x-hidden rounded-xl ring-1",
+        QUOTE_DENSE,
+        className,
+      )}
+    >
+      <header className="bg-muted/70 flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5">
+        <h2 id={titleId} className="text-[13px] font-semibold">
+          Quantities and prices
+        </h2>
+        <HelpTip label="quantities and prices">
+          <p>
+            Type a margin to set a quantity's gross profit, or type its price. A typed price stays
+            until you clear it or type a margin; the calculated price shows under it.
+          </p>
+          <p>
+            The margin shown is the real one. When something is added after the gross profit (a
+            printing add-on, a minimum, rounding), what you set shows under it.
+          </p>
+          {onSentChange && (
+            <p>
+              Send: the quantities the customer gets. The others stay on the quote for you, for
+              approval and for converting.
+            </p>
+          )}
+          <p>
+            {sqft
+              ? `Each row is a total-sq-ft bracket; the ${unit} it makes are worked out.`
+              : `Runs under ${intText(SMALL_RUN_SQFT)} sq ft use the small-run rules.`}
+          </p>
+        </HelpTip>
+        <div className="ml-auto flex items-center gap-1.5">
+          {modes.length > 1 && (
+            <Segmented
+              label="Price breaks by"
+              value={columns.mode}
+              disabled={readOnly}
+              onChange={switchMode}
+              className="bg-background/70 [&_button]:px-2 [&_button]:text-xs"
+              options={[
+                { value: "qty", label: "Quantity" },
+                { value: "sqft", label: "Sq ft" },
+              ]}
+            />
+          )}
+          {!readOnly && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={add}
+              aria-label={sqft ? "Add a sq ft bracket" : "Add a quantity"}
+            >
+              <PlusIcon />
+              Add
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <div className="relative overflow-x-auto">
+        <table className="w-full border-separate border-spacing-0 text-[13px] tabular-nums">
+          <thead>
+            <tr className="[&>th]:text-muted-foreground [&>th]:border-b [&>th]:px-1 [&>th]:pt-1.5 [&>th]:pb-1 [&>th]:text-right [&>th]:text-xs [&>th]:font-medium [&>th]:whitespace-nowrap [&>th:first-child]:pl-3 [&>th:last-child]:pr-2">
+              {onSentChange && (
+                <th scope="col" className="w-8 !text-left">
+                  Send
+                </th>
+              )}
+              <th scope="col">{sqft ? "Total sq ft" : "Quantity"}</th>
+              {showPrices && showCosts && (
+                <th scope="col" className={WIDE}>
+                  Cost
+                </th>
+              )}
+              <th scope="col">{showPrices && showCosts ? "Margin" : "Gross profit"}</th>
+              {showPrices && <th scope="col">Price each</th>}
+              {showPrices && (
+                <th scope="col" className={WIDE}>
+                  Total
+                </th>
+              )}
+              {!readOnly && (
+                <th scope="col" className="w-6 !px-0">
+                  <span className="sr-only">Remove</span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody onKeyDown={onKeyDown}>
+            {rows.map((r) => (
+              <PriceRow
+                // Rows are positional: a quantity can repeat while it is typed.
+                key={r.place}
+                row={r}
+                sent={!unsent.includes(r.key)}
+                only={columns.values.length <= 1 && r.place !== "small"}
+                {...{
+                  unit,
+                  sqft,
+                  minMarginPct,
+                  readOnly,
+                  showPrices,
+                  showCosts,
+                  onValueChange,
+                  onRemove,
+                  onGpChange,
+                  onPriceChange,
+                  onSentChange,
+                }}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {!showPrices && (
+        <p className="text-muted-foreground border-b px-3 py-2 text-sm">
+          Prices are not shown for your role.
+        </p>
+      )}
+      {sqft && !small.show && !readOnly && (
+        <div className="px-3 pt-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => onColumnsChange({ ...columns, small: { ...small, show: true } })}
+          >
+            <PlusIcon />
+            Small run (under {intText(SMALL_RUN_SQFT)} sq ft)
+          </Button>
+        </div>
+      )}
+      {pricing && (
+        <fieldset
+          disabled={readOnly}
+          className="m-0 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-0 border-b px-3 py-1.5"
+        >
+          {pricing}
+        </fieldset>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** The columns a phone has no room for: it says them under the margin and the price instead. */
+const WIDE = "hidden @md/prices:table-cell";
+
+/** Whether two margins read the same at one decimal. */
+const sameMargin = (a: number, b: number) => Math.abs(a - b) < 0.05;
+
+/** A gross profit as typed: 30, 32.5, 33.333. */
+const gpText = (v: number) => String(Math.round(v * 1000) / 1000);
+
+function PriceRow({
+  row,
+  sent,
+  only,
+  unit,
+  sqft,
+  minMarginPct,
+  readOnly,
+  showPrices,
+  showCosts,
+  onValueChange,
+  onRemove,
+  onGpChange,
+  onPriceChange,
+  onSentChange,
+}: {
+  readonly row: BreakRow;
+  readonly sent: boolean;
+  /** The last break, which can't be taken off. */
+  readonly only: boolean;
+  readonly unit: string;
+  readonly sqft: boolean;
+  readonly minMarginPct: number;
+  readonly readOnly: boolean;
+  readonly showPrices: boolean;
+  readonly showCosts: boolean;
+  readonly onValueChange: (place: BreakPlace, value: number, own: OwnChoices) => void;
+  readonly onRemove: (place: BreakPlace) => void;
+  readonly onGpChange: (column: CalcColumn, gpPct: number) => void;
+  readonly onPriceChange?: ((column: CalcColumn, price: number | null) => void) | undefined;
+  readonly onSentChange?: ((column: CalcColumn, sent: boolean) => void) | undefined;
+}) {
+  const { column: c, priced: p } = row;
+  const label = row.place === "small" ? `small run of ${intText(row.value)}` : intText(row.value);
+  // The break's own choices when its quantity began to be typed (see `withBreakValue`).
+  const own = useRef<OwnChoices>({ gpPct: undefined, sent: true });
+  const realMargin = showPrices && showCosts;
+  const minimum = c?.values.minApplied === 1 && !p?.priceOverride;
+  const cell = "border-b px-1 py-1 align-top compact:py-0.5";
+  const plain = "leading-8 compact:leading-7";
+  const note = "text-muted-foreground block text-[11px] leading-tight whitespace-nowrap";
+  const none = <span className="text-muted-foreground/60">—</span>;
+
+  return (
+    <tr className={cn(!sent && onSentChange && "text-muted-foreground")}>
+      {onSentChange && (
+        <td className={cn(cell, "pl-3")}>
+          <input
+            type="checkbox"
+            aria-label={`Send ${label}`}
+            className="accent-foreground my-2 block size-4 compact:my-1.5"
+            checked={sent && c !== undefined}
+            disabled={readOnly || c === undefined}
+            onChange={(e) => c && onSentChange(c, e.target.checked)}
+          />
+        </td>
+      )}
+      <td className={cn(cell, "text-right")}>
+        <CellInput
+          cell="quantity"
+          label={
+            row.place === "small"
+              ? `Small-run ${unit}`
+              : `${sqft ? "Sq ft bracket" : "Quantity"} ${row.place + 1}`
+          }
+          shown={intText(row.value)}
+          disabled={readOnly}
+          className={sqft && row.place !== "small" ? "w-20" : "w-[4.5rem]"}
+          onFocus={() => {
+            own.current = { gpPct: row.ownGp, sent };
+          }}
+          onType={(text) => {
+            const n = Number(text.replace(/[,\s]/g, ""));
+            const ok = Number.isInteger(n) && n > 0;
+            if (ok) onValueChange(row.place, n, own.current);
+            return ok;
+          }}
+        />
+        {row.duplicate && <span className={note}>already a row</span>}
+        {sqft && c && (
+          <span className={note}>
+            {row.place === "small" ? `${unit}, small run` : `${intText(c.qty)} ${unit}`}
+          </span>
+        )}
+        {c?.unpriced !== undefined && (
+          <span
+            className="text-destructive block text-[11px] font-medium whitespace-nowrap"
+            title={c.unpriced}
+          >
+            No board price
+          </span>
+        )}
+      </td>
+      {realMargin && (
+        <td className={cn(cell, plain, WIDE, "text-right whitespace-nowrap")}>
+          {p ? formatUnitPrice(p.unitCost) : none}
+        </td>
+      )}
+      <td className={cn(cell, "text-right")}>
+        {c && p ? (
+          <>
+            <CellInput
+              cell="margin"
+              label={`${realMargin ? "Margin" : "Gross profit"}, ${label}`}
+              shown={`${realMargin ? p.marginPct.toFixed(1) : gpText(c.gpPct)}%`}
+              editing={realMargin && p.priceOverride ? p.marginPct.toFixed(1) : gpText(c.gpPct)}
+              disabled={readOnly}
+              className={cn(
+                "w-[4.25rem]",
+                realMargin && ["font-medium", marginTone(p.marginPct, minMarginPct)],
+              )}
+              onType={(text) => {
+                const clean = text.replace(/[%\s]/g, "");
+                const n = Number(clean);
+                const ok = clean !== "" && Number.isFinite(n) && n >= 0 && n <= 95;
+                if (ok) onGpChange(c, n);
+                return ok;
+              }}
+            />
+            {realMargin && (
+              <span className={cn(note, "@md/prices:hidden")}>
+                cost {formatUnitPrice(p.unitCost)}
+              </span>
+            )}
+            {realMargin &&
+              (minimum ? (
+                <span className={note} title="This quantity is billed at the order minimum.">
+                  order minimum
+                </span>
+              ) : (
+                !p.priceOverride &&
+                !sameMargin(p.marginPct, c.gpPct) && (
+                  <span
+                    className={note}
+                    title={`Set at ${gpText(c.gpPct)}% gross profit. What is added to or taken off the price after it (a printing add-on, banding, a discount, rounding) makes the real margin ${p.marginPct.toFixed(1)}%.`}
+                  >
+                    set at {gpText(c.gpPct)}%
+                  </span>
+                )
+              ))}
+          </>
+        ) : (
+          none
+        )}
+      </td>
+      {showPrices && (
+        <td className={cn(cell, "text-right")}>
+          {c && p ? (
+            <>
+              <CellInput
+                cell="price"
+                label={`Price each, ${label}`}
+                shown={formatUnitPrice(p.unitPrice)}
+                editing={String(p.unitPrice)}
+                disabled={readOnly || onPriceChange === undefined}
+                className={cn(
+                  "w-20 font-semibold",
+                  p.priceOverride && "border-brand bg-brand-soft/40 dark:bg-brand-soft/40",
+                )}
+                onType={(text) => {
+                  const clean = text.replace(/[$,\s]/g, "");
+                  if (clean === "") {
+                    onPriceChange?.(c, null);
+                    return true;
+                  }
+                  const n = Number(clean);
+                  const ok = Number.isFinite(n) && n > 0;
+                  if (ok) onPriceChange?.(c, n);
+                  return ok;
+                }}
+              />
+              <span className={cn(note, "@md/prices:hidden")}>total {formatMoney(p.total)}</span>
+              {p.priceOverride && (
+                <span className={cn(note, "flex items-center justify-end gap-1")}>
+                  calc {formatUnitPrice(p.calcUnitPrice)}
+                  {!readOnly && onPriceChange && (
+                    <button
+                      type="button"
+                      onClick={() => onPriceChange(c, null)}
+                      className="hover:text-foreground relative inline-flex items-center after:absolute after:-inset-1.5"
+                      aria-label={`Use the calculated price for ${label}`}
+                      title="Use the calculated price"
+                    >
+                      <RotateCcwIcon className="size-3" />
+                    </button>
+                  )}
+                </span>
+              )}
+            </>
+          ) : (
+            none
+          )}
+        </td>
+      )}
+      {showPrices && (
+        <td
+          className={cn(cell, plain, WIDE, "text-right whitespace-nowrap", readOnly && "pr-3")}
+          data-testid="break-total"
+        >
+          {p ? formatMoney(p.total) : none}
+        </td>
+      )}
+      {!readOnly && (
+        <td className={cn(cell, "pr-1.5 pl-0")}>
+          {!only && (
+            <button
+              type="button"
+              onClick={() => onRemove(row.place)}
+              aria-label={`Remove ${label}`}
+              title={`Remove ${label}`}
+              className="text-muted-foreground hover:bg-muted hover:text-foreground my-1 flex size-6 items-center justify-center rounded-md compact:my-0.5"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          )}
+        </td>
+      )}
+    </tr>
+  );
+}
+
+/**
+ * One number of a row. It shows `shown` until it is focused, then `editing` (the number to
+ * type over), and commits every keystroke `onType` accepts.
+ */
+function CellInput({
+  cell,
+  label,
+  shown,
+  editing = shown,
+  disabled,
+  className,
+  onFocus,
+  onType,
+}: {
+  readonly cell: "quantity" | "margin" | "price";
+  readonly label: string;
+  readonly shown: string;
+  readonly editing?: string | undefined;
+  readonly disabled: boolean;
+  readonly className?: string | undefined;
+  readonly onFocus?: (() => void) | undefined;
+  /** Takes the text; false when it is not a value this field can have. */
+  readonly onType: (text: string) => boolean;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const entered = useRef(false);
+  // Select the number once the one to type over is in the field.
+  useLayoutEffect(() => {
+    if (!entered.current || text === null) return;
+    entered.current = false;
+    input.current?.select();
+  }, [text]);
+  return (
+    <Input
+      ref={input}
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={label}
+      aria-invalid={bad || undefined}
+      data-cell={cell}
+      disabled={disabled}
+      value={text ?? shown}
+      onFocus={() => {
+        onFocus?.();
+        entered.current = true;
+        setText(editing);
+      }}
+      onBlur={() => {
+        setText(null);
+        setBad(false);
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        setBad(!onType(e.target.value) && e.target.value.trim() !== "");
+      }}
+      className={cn("ml-auto h-9 px-1.5 text-right text-[13px] tabular-nums", className)}
+    />
+  );
+}

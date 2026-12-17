@@ -1,6 +1,8 @@
 import {
+  breakGp,
   clone,
   columnLabel,
+  gpByColIfAny,
   intText,
   marginOf,
   mergeRates,
@@ -154,7 +156,8 @@ const quantities = (I: KittingInputs) =>
     (a, b) => a - b,
   );
 
-const marginFraction = (I: KittingInputs) => Math.min(0.95, Math.max(0, I.marginPct / 100));
+const marginFraction = (I: KittingInputs, colKey: string) =>
+  Math.min(0.95, Math.max(0, breakGp(I.gpByCol, colKey, I.marginPct) / 100));
 
 const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
   const warnings: Array<string> = [];
@@ -164,7 +167,6 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       warnings.push(`${l.task || "A labour line"}: enter kits per hour.`);
     }
   }
-  const m = marginFraction(I);
   const columns: Array<CalcColumn> = quantities(I).map((q) => {
     const values: Record<string, number | string | null> = {};
     let cost = 0;
@@ -181,6 +183,7 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       cost += v;
     }
     const pc = div(cost, q);
+    const m = marginFraction(I, `q${q}`);
     const price = roundUnitPrice(q > 0 ? pc / (1 - m) : 0);
     const total = r2(price * q);
     Object.assign(values, {
@@ -200,6 +203,7 @@ const calc = (I: KittingInputs, _ctx: QuotingContext): CalcResult => {
       pricePerPc: price,
       total,
       marginPct: marginOf(price, pc),
+      gpPct: m * 100,
       labourHrs: hrs,
       values,
       orderSheets: [],
@@ -361,6 +365,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): KittingInputs => {
     costs,
     // rl-erp: a blank margin is 35% (the owner's); here, the rate table's margin.
     marginPct: numOr(raw.marginPct, R.marginPct),
+    ...gpByColIfAny(raw),
   };
 };
 

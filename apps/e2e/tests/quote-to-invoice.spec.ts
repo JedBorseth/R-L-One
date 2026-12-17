@@ -2,7 +2,15 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
 import { printCount, stubPrint } from "./print-helpers.ts";
-import { acquireQuotingSettingsLock, newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import {
+  acquireQuotingSettingsLock,
+  newTaxCode,
+  priceOf,
+  priceRow,
+  rpc,
+  sendButton,
+  testCode,
+} from "./quotes-helpers.ts";
 
 /**
  * One brand-new job from quote to issued invoice, on screen only (docs/quote-to-invoice-gaps.md,
@@ -199,13 +207,14 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.getByLabel("Grade", { exact: true }).selectOption({ value: setup.grade });
     await expect(page.getByRole("status").filter({ hasText: "$150.00/MSF" })).toBeVisible();
     // The 1,000 column at a price the rep settles on.
-    await page.getByRole("textbox", { name: "Your price per piece, 1,000" }).fill("2.5");
-    await expect(page.getByRole("row", { name: /^Total \$\d/ })).toContainText("$2,500.00");
+    const price = priceOf(page, "1,000");
+    await price.fill("2.5");
+    await expect(priceRow(page, "1,000")).toContainText("$2,500.00");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
 
     // An approver's own quote needs no approval (quotes-workflow.spec.ts covers one that does).
-    await page.getByRole("button", { name: "Mark sent" }).click();
+    await sendButton(page).click();
     const send = page.getByRole("dialog", { name: `Send quote ${reference}` });
     await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
     await send.getByRole("button", { name: "Mark sent" }).click();
@@ -293,6 +302,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await raised.getByRole("link", { name: /^PO \d+$/ }).click();
     await expect(page).toHaveURL(/\/purchasing\/\d+$/);
     const poNo = Number(new URL(page.url()).pathname.split("/").pop());
+    await page.getByRole("tab", { name: /^Notes/ }).click({ timeout: 30_000 });
     await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible({ timeout: 30_000 });
 
     await page.getByRole("link", { name: "Print", exact: true }).click();

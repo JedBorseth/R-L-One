@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+import { newQuote, openQuote, openQuoteTab, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * The Stock sheets card on quotes (docs/quoting.md, "Stock sheets"; rl-erp round 21). Each test
@@ -95,6 +95,7 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
     inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(87), W: 10, L: 30 },
   });
   await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
 
   await expect(card(page)).toContainText("87 ECT C flute kraft");
   await expect(row(page, exact)).toContainText("40 × 60");
@@ -109,6 +110,7 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
   await expect(items.first()).toContainText(exact);
 
   await row(page, exact).getByRole("button", { name: "Use 40 × 60" }).click();
+  await openQuoteTab(page, "Quote");
   await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet L")).toHaveValue("60");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
@@ -131,15 +133,13 @@ test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a
     },
   });
   await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
 
   await expect(card(page)).toContainText("Stock sheets are plain board: this quote has upgrades.");
   await expect(row(page, sheet)).toContainText("48 × 96");
   await row(page, sheet).getByRole("button", { name: "Use 48 × 96" }).click();
-  const order = page.getByRole("group", { name: "Sheet size" });
-  await expect(order.getByRole("button", { name: "Another size / number up" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await openQuoteTab(page, "Quote");
+  await expect(page.getByRole("combobox", { name: "Order as" })).toHaveValue("custom");
   await expect(page.getByLabel("Sheet width")).toHaveValue("48");
   await expect(page.getByLabel("Sheet length")).toHaveValue("96");
 });
@@ -162,9 +162,11 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
     },
   });
   await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
 
   await expect(row(page, sheet)).toContainText(/Long \d+ up · Short \d+ up · trim/);
   await row(page, sheet).getByRole("button", { name: "Use 40 × 60" }).click();
+  await openQuoteTab(page, "Quote");
   await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet length")).toHaveValue("60");
 
@@ -173,6 +175,8 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
     .getByRole("group", { name: "Material" })
     .getByRole("button", { name: "40pt chipboard" })
     .click();
+  await openQuoteTab(page, "Board and costing");
+  await expect(page.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
 });
 

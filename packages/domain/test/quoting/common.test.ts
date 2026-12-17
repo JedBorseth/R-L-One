@@ -19,6 +19,7 @@ const col = (over: Partial<CalcColumn>): CalcColumn => ({
   pricePerPc: 2.70146,
   total: 2.70146 * 500,
   marginPct: 44.47,
+  gpPct: 44.5,
   labourHrs: 1.25,
   values: {},
   orderSheets: [],

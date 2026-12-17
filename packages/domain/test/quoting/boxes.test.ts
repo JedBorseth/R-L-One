@@ -389,7 +389,7 @@ describe("a full price column", () => {
     expect(b?.marginPct).toBeCloseTo(40, 9);
     expect(s?.values.gp).toBe(30);
     expect(s?.pricePerPc).toBeCloseTo(11.593 / 0.7, 9);
-    expect(g.rows.find((r) => r.key === "gp")?.perBreakGp).toBe(true);
+    expect(g.columns.map((c) => c.gpPct)).toEqual(g.columns.map((c) => c.values.gp));
   });
   it("per-break gross profits survive a save and are clamped like the quote's", () => {
     const n = slottedEngine.normalize(

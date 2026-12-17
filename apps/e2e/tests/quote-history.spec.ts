@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
+import { newCustomer, newQuote, openQuote, openQuoteTab, rpc } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -89,6 +89,7 @@ test("requotes a sent quote with the customer's price increase, and tags the ver
   await rpc(request, "sendQuote", { quoteNo: v2No, recipients: [] });
   await rpc(request, "setQuoteStatus", { quoteNo: v2No, status: "won" });
   await openQuote(page, quote);
+  await openQuoteTab(page, "History");
   const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");
   await expect(versions).toHaveCount(2);
   await expect(versions.first()).toContainText("First quote");

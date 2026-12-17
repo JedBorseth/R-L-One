@@ -6,7 +6,6 @@ import {
   boxGeometry,
   boxMachineCost,
   boxStockPieces,
-  breakGp,
   type CalcResult,
   defaultBoxesRates,
   inchesText,
@@ -18,23 +17,27 @@ import {
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { BoardPicker } from "../../board-picker.tsx";
 import {
   CheckChip,
-  ChipRow,
   FieldGrid,
+  FieldRow,
   InchInput,
+  InlineField,
   NumberInput,
-  QField,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
   Segmented,
   SelectInput,
+  span,
   TextInput,
 } from "../../fields.tsx";
-import { gpChoices, withBreakGp } from "../../price-table.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
+import { BoardAndPrice } from "../board-and-price.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
+import { GpField } from "../pricing.tsx";
 import { PalletCard } from "./pallet-card.tsx";
 
 /**
@@ -68,88 +71,88 @@ export function LiveLine({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** Inside / outside switch; switching keeps the same box and shows it the other way. */
-export function IdOdSwitch({
+/** Inside or outside sizes; switching keeps the same box and shows it the other way. */
+export function IdOdSelect({
   inputs,
   set,
   ctx,
+  className,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly ctx: QuotingContext;
+  readonly className?: string | undefined;
 }) {
   return (
-    <QField label="Sizes are">
-      <Segmented
-        label="Sizes are inside or outside"
-        value={inputs.dimsAre}
-        options={[
-          { value: "ID", label: "Inside (ID)" },
-          { value: "OD", label: "Outside (OD)" },
-        ]}
-        onChange={(to) => {
-          if (to === inputs.dimsAre) return;
-          const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
-          const d = g.dims
-            ? to === "OD"
-              ? g.dims.od
-              : g.dims.id
-            : { L: inputs.L, W: inputs.W, D: inputs.D };
-          set({ dimsAre: to, L: round16(d.L), W: round16(d.W), D: round16(d.D) });
-        }}
-      />
-    </QField>
+    <SelectInput
+      label="Sizes are"
+      className={className}
+      value={inputs.dimsAre}
+      options={[
+        { value: "ID", label: "Inside (ID)" },
+        { value: "OD", label: "Outside (OD)" },
+      ]}
+      onChange={(to) => {
+        if (to === inputs.dimsAre) return;
+        const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
+        const d = g.dims
+          ? to === "OD"
+            ? g.dims.od
+            : g.dims.id
+          : { L: inputs.L, W: inputs.W, D: inputs.D };
+        set({ dimsAre: to, L: round16(d.L), W: round16(d.W), D: round16(d.D) });
+      }}
+    />
   );
 }
 
-/** "Inside … · outside …" and the flute allowances in use. */
-export function AllowanceHint({
+/** "C flute allowances: length +0.1875, …": what turns inside sizes into outside ones. */
+export function Allowances({
   inputs,
-  result,
   ctx,
 }: {
   readonly inputs: BoxesInputs;
-  readonly result: CalcResult;
   readonly ctx: QuotingContext;
 }) {
   const R = ratesFor(ctx);
   const g = boxGeometry(inputs, R, ctx.settings, "");
   if (!g.dims) return null;
   const a = R.allow[g.dims.flute];
-  const blank = summary(result, "Blank (W × L)");
   return (
-    <LiveLine>
-      Inside <b>{summary(result, "Inside (ID)")}</b> · outside{" "}
-      <b>{summary(result, "Outside (OD)")}</b>
-      {blank && (
-        <>
-          {" "}
-          · blank <b>{blank}</b>
-        </>
-      )}
-      <br />
-      <span className="text-muted-foreground">
-        {g.dims.flute} flute allowances: length +{inchesText(a?.l ?? 0)}, width +
-        {inchesText(a?.w ?? 0)}, depth +{inchesText(a?.d ?? 0)} per panel
-        {g.blank.kind === "tray" ? "; sides get half the depth allowance" : ""}
-        {g.blank.kind === "slotted" && g.blank.panels
-          ? `; flaps ${inchesText(g.blank.panels.flap)}`
-          : ""}
-      </span>
-    </LiveLine>
+    <p>
+      {g.dims.flute} flute allowances: length +{inchesText(a?.l ?? 0)}, width +
+      {inchesText(a?.w ?? 0)}, depth +{inchesText(a?.d ?? 0)} per panel
+      {g.blank.kind === "tray" ? "; sides get half the depth allowance" : ""}
+      {g.blank.kind === "slotted" && g.blank.panels
+        ? `; flaps ${inchesText(g.blank.panels.flap)}`
+        : ""}
+      .
+    </p>
   );
 }
 
-/** The blank and sq ft per piece, for styles without allowances. */
-export function BlankHint({ result }: { readonly result: CalcResult }) {
-  const blank = summary(result, "Blank (W × L)");
-  const sqft = summary(result, /^Sq ft \//);
-  if (!blank) return null;
+/** "Inside … · outside …", as worked out from the sizes typed. */
+export function SizesHint({
+  result,
+  className,
+}: {
+  readonly result: CalcResult;
+  readonly className?: string | undefined;
+}) {
+  const inside = summary(result, "Inside (ID)");
+  const outside = summary(result, "Outside (OD)");
+  if (!inside || !outside) return null;
   return (
-    <LiveLine>
-      Blank <b>{blank}</b>
-      {sqft && <> · {sqft} sq ft each</>}
-    </LiveLine>
+    <p
+      className={cn(
+        "text-muted-foreground min-w-0 self-end pb-0.5 text-xs leading-4 tabular-nums",
+        className,
+      )}
+    >
+      Inside <b className="text-foreground font-medium">{inside}</b>
+      <br />
+      Outside <b className="text-foreground font-medium">{outside}</b>
+    </p>
   );
 }
 
@@ -158,24 +161,29 @@ export function ScoreNote({
   set,
   label,
   placeholder,
+  className,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly label: string;
   readonly placeholder: string;
+  readonly className?: string | undefined;
 }) {
   return (
     <TextInput
       label={label}
+      className={className}
       value={inputs.scoreNote}
       placeholder={placeholder}
       onChange={(scoreNote) => set({ scoreNote })}
-      hint="Goes on the sheet order and the job, no charge."
     />
   );
 }
 
-/** Board picker, the manual $/MSF, and the $/MSF in use. */
+/** What the extra scores are for, for a section's help. */
+export const SCORES_HELP = "Extra scores go on the sheet order and the job, at no charge.";
+
+/** Board picker and the manual $/MSF. The price in use is beside the prices. */
 export function BoardSection({
   inputs,
   set,
@@ -183,37 +191,43 @@ export function BoardSection({
   result,
   readOnly,
 }: BoxFormProps & { readonly set: SetInputs }) {
-  const per = summary(result, "$/MSF");
   const firstMsf =
     result.columns.find((c) => c.key !== "small")?.msf ?? result.columns[0]?.msf ?? undefined;
   return (
-    <QuoteSection title="Board" hint="grade + upgrades from the price books">
-      <BoardPicker
-        value={inputs.board}
-        onChange={(board) => set({ board })}
-        ctx={ctx}
-        msf={firstMsf ?? undefined}
-        compact
-        readOnly={readOnly}
-      />
-      {per && (
-        <LiveLine>
-          {inputs.msfOverride ? "Your price" : "Price book"}: <b>{per}</b>
-        </LiveLine>
-      )}
-      <FieldGrid cols={2}>
-        <NumberInput
-          label="Your $/MSF"
-          prefix="$"
-          allowBlank
-          min={0}
-          value={inputs.msfOverride}
-          onChange={(msfOverride) =>
-            set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
-          }
-          hint="Blank = the price book. Use it when the books can't price this board."
+    <QuoteSection
+      title="Board"
+      hint="grade + upgrades from the price books"
+      help={
+        <p>
+          Your $/MSF prices the board yourself: use it when the books can't price it. Blank takes
+          the price book's. Single or double wall boxes follow the board's wall.
+        </p>
+      }
+    >
+      <BoardAndPrice
+        price={
+          <NumberInput
+            label="Your $/MSF"
+            prefix="$"
+            allowBlank
+            min={0}
+            value={inputs.msfOverride}
+            placeholder="book"
+            onChange={(msfOverride) =>
+              set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
+            }
+          />
+        }
+      >
+        <BoardPicker
+          value={inputs.board}
+          onChange={(board) => set({ board })}
+          ctx={ctx}
+          msf={firstMsf ?? undefined}
+          compact
+          readOnly={readOnly}
         />
-      </FieldGrid>
+      </BoardAndPrice>
     </QuoteSection>
   );
 }
@@ -267,7 +281,32 @@ export function PrintFields({
   );
 }
 
-/** Machine ticks with their $/pc, gluing difficulty, printing and extras. */
+/** Colours, coverage and plates, for a box printed on the Jumbo. */
+export function PrintSection({
+  inputs,
+  set,
+  ctx,
+}: {
+  readonly inputs: BoxesInputs;
+  readonly set: SetInputs;
+  readonly ctx: QuotingContext;
+}) {
+  const st = BOX_STYLES[inputs.style];
+  if (!st.print || st.dieCut) return null;
+  return (
+    <QuoteSection title="Printing">
+      {inputs.machines.jumboprint ? (
+        <PrintFields inputs={inputs} set={set} ctx={ctx} />
+      ) : (
+        <p className="text-muted-foreground py-1 text-[13px]">
+          Plain. Tick Jumbo printing under Making it to print it.
+        </p>
+      )}
+    </QuoteSection>
+  );
+}
+
+/** Machine ticks, gluing difficulty and extras; each one's cost shows on hover. */
 export function MachinesSection({
   inputs,
   set,
@@ -291,123 +330,174 @@ export function MachinesSection({
   );
   const onJumbo = !!(inputs.machines.jumbo || inputs.machines.jumboprint);
   const tick = (key: string, on: boolean) => set({ machines: { ...inputs.machines, [key]: on } });
+  const costs = offered.map((m) => {
+    const c = boxMachineCost(m, ctx.settings);
+    return {
+      m,
+      rate:
+        c.hourly > 0 && m.pcsPerHr > 0
+          ? `${money4(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
+          : null,
+    };
+  });
+  const extras = st.extras ? Object.entries(R.extras) : [];
+  const extraText = (x: (typeof extras)[number][1]) =>
+    `${money4(x.perPc)}/pc + ${x.setupMin} min${x.jumboOnly ? ", Jumbo only" : ""}`;
   return (
-    <QuoteSection title="Machines" hint="tick what the job runs on">
-      <ChipRow>
-        {offered.map((m) => {
-          const c = boxMachineCost(m, ctx.settings);
-          return (
+    <QuoteSection
+      title="Making it"
+      hint="tick what the job runs on"
+      help={
+        <ul className="space-y-0.5 tabular-nums">
+          {costs.map(({ m, rate }) => (
+            <li key={m.key}>
+              {m.label}: {rate ?? "no rate"}
+            </li>
+          ))}
+          {extras.map(([k, x]) => (
+            <li key={k}>
+              {x.label}: {extraText(x)}
+            </li>
+          ))}
+          <li>Gluing difficulty multiplies the gluing cost.</li>
+        </ul>
+      }
+    >
+      {costs.length > 0 && (
+        <InlineField label="Machines">
+          {costs.map(({ m, rate }) => (
             <CheckChip
               key={m.key}
               checked={!!inputs.machines[m.key]}
+              title={rate ?? undefined}
               onChange={(on) => tick(m.key, on)}
             >
               {m.label}
-              <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                {c.hourly > 0 && m.pcsPerHr > 0
-                  ? `${money4(c.perPc)}/${m.basis === "sheet" ? "sheet" : "pc"}`
-                  : "no rate"}
-              </span>
+              {rate === null && (
+                <span className="text-warning-ink text-xs font-normal">no rate</span>
+              )}
             </CheckChip>
-          );
-        })}
-      </ChipRow>
-      {inputs.machines.gluing && (
-        <QField label="Gluing difficulty (× gluing $/pc)">
-          <Segmented
-            label="Gluing difficulty"
-            value={String(inputs.difficulty)}
-            options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
-            onChange={(v) => set({ difficulty: Number(v) })}
-          />
-        </QField>
-      )}
-      {st.print && !st.dieCut && inputs.machines.jumboprint && (
-        <PrintFields inputs={inputs} set={set} ctx={ctx} />
+          ))}
+        </InlineField>
       )}
       {children}
-      {st.extras && Object.keys(R.extras).length > 0 && (
-        <div className="space-y-1">
-          <ChipRow>
-            {Object.entries(R.extras).map(([k, x]) => (
-              <CheckChip
-                key={k}
-                checked={!!inputs.extras[k]}
-                disabled={x.jumboOnly && !onJumbo}
-                title={
-                  x.jumboOnly && !onJumbo
-                    ? "Cut on the Jumbo: tick Jumbo plain or Jumbo printing"
-                    : undefined
-                }
-                onChange={(on) => set({ extras: { ...inputs.extras, [k]: on } })}
-              >
-                {x.label}
-                <span className="text-muted-foreground text-xs font-normal">
-                  {money4(x.perPc)}/pc + {x.setupMin} min{x.jumboOnly ? " · Jumbo only" : ""}
-                </span>
-              </CheckChip>
-            ))}
-          </ChipRow>
+      {(extras.length > 0 || inputs.machines.gluing) && (
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {extras.length > 0 && (
+            <InlineField label="Extras">
+              {extras.map(([k, x]) => (
+                <CheckChip
+                  key={k}
+                  checked={!!inputs.extras[k]}
+                  disabled={x.jumboOnly && !onJumbo}
+                  title={
+                    x.jumboOnly && !onJumbo
+                      ? "Cut on the Jumbo: tick Jumbo plain or Jumbo printing"
+                      : extraText(x)
+                  }
+                  onChange={(on) => set({ extras: { ...inputs.extras, [k]: on } })}
+                >
+                  {x.label}
+                </CheckChip>
+              ))}
+            </InlineField>
+          )}
+          {inputs.machines.gluing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground text-xs font-medium">Gluing difficulty</span>
+              <Segmented
+                label="Gluing difficulty"
+                value={String(inputs.difficulty)}
+                options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))}
+                onChange={(v) => set({ difficulty: Number(v) })}
+              />
+            </div>
+          )}
         </div>
       )}
     </QuoteSection>
   );
 }
 
-/** The sheet bought from the supplier: the blank (1 up) or a size and number up typed in. */
+/**
+ * The sheet bought from the supplier (the blank 1 up, or a size and number up typed in), its
+ * overs, and the stock sheet small runs are cut from (rl-erp's "actual sheet").
+ */
 export function OrderSheetSection({
   inputs,
   set,
   ctx,
-  result,
+  smallRuns = true,
 }: {
   readonly inputs: BoxesInputs;
   readonly set: SetInputs;
   readonly ctx: QuotingContext;
-  readonly result: CalcResult;
+  /** Offer the small-run sheet (every box but pads and die cut). */
+  readonly smallRuns?: boolean | undefined;
 }) {
   const st = BOX_STYLES[inputs.style];
   const line = inputs.orderSheets[0] ?? { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
   const byLayout = st.padSheet && inputs.padSheet.mode !== "manual";
   const setLine = (patch: Partial<typeof line>) =>
     set({ orderSheets: [{ ...line, ...patch }, ...inputs.orderSheets.slice(1)] });
-  const now = summary(result, "Sheet to order");
   return (
-    <QuoteSection title="Sheets to order" hint="what you buy from the board supplier">
-      {!st.padSheet && (
-        <Segmented
-          label="Sheet size"
-          value={line.auto ? "blank" : "custom"}
-          options={[
-            { value: "blank", label: "The blank, 1 up" },
-            { value: "custom", label: "Another size / number up" },
-          ]}
-          onChange={(v) => {
-            if (v === "blank") return setLine({ auto: true, up: 1 });
-            const b = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "").blank;
-            setLine({
-              auto: false,
-              sheetW: line.sheetW > 0 ? line.sheetW : round16(b.w),
-              sheetL: line.sheetL > 0 ? line.sheetL : round16(b.l),
-            });
-          }}
-        />
-      )}
-      <FieldGrid cols={4}>
+    <QuoteSection
+      title="Sheets"
+      hint="what you buy from the board supplier"
+      help={
+        <>
+          <p>
+            Material per piece = ordered sheet sq ft ÷ number up × waste. Overs only change how many
+            sheets you order.
+            {byLayout ? " The size and number up follow the sheet layout above." : ""}
+          </p>
+          {smallRuns && (
+            <p>
+              Small runs (under the small-run sq ft) are costed on the stock sheet you cut them
+              from. Leave it blank to use the blank.
+            </p>
+          )}
+        </>
+      }
+    >
+      <FieldRow>
+        {!st.padSheet && (
+          <SelectInput
+            label="Order as"
+            className={span(4)}
+            value={line.auto ? "blank" : "custom"}
+            options={[
+              { value: "blank", label: "The blank, 1 up" },
+              { value: "custom", label: "Another size / number up" },
+            ]}
+            onChange={(v) => {
+              if (v === "blank") return setLine({ auto: true, up: 1 });
+              const b = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "").blank;
+              setLine({
+                auto: false,
+                sheetW: line.sheetW > 0 ? line.sheetW : round16(b.w),
+                sheetL: line.sheetL > 0 ? line.sheetL : round16(b.l),
+              });
+            }}
+          />
+        )}
         {!line.auto && !byLayout && (
           <>
             <InchInput
               label="Sheet width"
+              className={span(3)}
               value={line.sheetW}
               onChange={(sheetW) => setLine({ sheetW })}
             />
             <InchInput
               label="Sheet length"
+              className={span(3)}
               value={line.sheetL}
               onChange={(sheetL) => setLine({ sheetL })}
             />
             <NumberInput
               label="Number up"
+              className={span(2)}
               min={1}
               value={line.up}
               onChange={(v) => setLine({ up: Math.max(1, Math.round(v ?? 1)) })}
@@ -416,30 +506,53 @@ export function OrderSheetSection({
         )}
         <NumberInput
           label="Overs"
+          className={span(2)}
           suffix="%"
           allowBlank
           min={0}
           value={line.oversPct}
+          placeholder={String(ctx.settings.oversPct)}
           onChange={(oversPct) => setLine({ oversPct })}
-          hint={`Blank = ${ctx.settings.oversPct}% (quoting default)`}
         />
-      </FieldGrid>
-      {now && (
-        <LiveLine>
-          Sheets for the first full-size column: <b>{now}</b>
-        </LiveLine>
-      )}
-      <QuoteHint>
-        Material per piece = ordered sheet sq ft ÷ number up × waste. Overs only change how many
-        sheets you order.
-        {byLayout ? " The size and number up follow the sheet layout above." : ""}
-      </QuoteHint>
+        {smallRuns && (
+          <>
+            <NumberInput
+              label="Small-run W"
+              className={span(2)}
+              suffix="in"
+              allowBlank
+              min={0}
+              value={inputs.actualW}
+              placeholder="blank"
+              onChange={(actualW) => set({ actualW })}
+            />
+            <NumberInput
+              label="Small-run L"
+              className={span(2)}
+              suffix="in"
+              allowBlank
+              min={0}
+              value={inputs.actualL}
+              placeholder="blank"
+              onChange={(actualL) => set({ actualL })}
+            />
+            <NumberInput
+              label="Small-run up"
+              className={span(2)}
+              allowBlank
+              min={0}
+              value={inputs.perSheet}
+              onChange={(perSheet) => set({ perSheet })}
+            />
+          </>
+        )}
+      </FieldRow>
     </QuoteSection>
   );
 }
 
 /**
- * Full stock sheets on hand for the board (rl-erp round 21), under Sheets to order. Use: pads
+ * Full stock sheets on hand for the board (rl-erp round 21), on Board and costing. Use: pads
  * and die cut cut from that sheet (stock layout); other boxes order it at its number up.
  */
 export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps) {
@@ -460,71 +573,32 @@ export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps
   );
 }
 
-/** The stock sheet actually cut from on a small run (rl-erp's "actual sheet"). */
-export function SmallRunFields({
-  inputs,
-  set,
-  result,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly result: CalcResult;
-}) {
-  const sqft = summary(result, /^Sq ft \//);
+/** The quote's gross profit, taken by every break that has none of its own. */
+export function BoxPricing({ inputs, onChange, ctx }: BoxFormProps) {
+  // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
+  const R = ratesFor(ctx);
+  const placeholderGp = R.gpPct === defaultBoxesRates().gpPct && inputs.gpPct === R.gpPct;
   return (
-    <div className="space-y-2">
-      <FieldGrid cols={3}>
-        <NumberInput
-          label="Actual sheet W"
-          suffix="in"
-          allowBlank
-          min={0}
-          value={inputs.actualW}
-          onChange={(actualW) => set({ actualW })}
-        />
-        <NumberInput
-          label="Actual sheet L"
-          suffix="in"
-          allowBlank
-          min={0}
-          value={inputs.actualL}
-          onChange={(actualL) => set({ actualL })}
-        />
-        <NumberInput
-          label="Amount / sheet"
-          allowBlank
-          min={0}
-          value={inputs.perSheet}
-          onChange={(perSheet) => set({ perSheet })}
-        />
-      </FieldGrid>
-      <QuoteHint>
-        Small runs (under the small-run sq ft) are costed on this stock sheet. Leave blank to use
-        the blank.
-        {sqft?.includes("small run") ? ` Now: ${sqft.split("· ")[1]} sq ft each.` : ""}
-      </QuoteHint>
-    </div>
+    <GpField
+      label="Gross profit, all breaks"
+      value={inputs.gpPct}
+      onChange={(gpPct) => onChange({ ...inputs, gpPct, gpByCol: {} })}
+      note={
+        placeholderGp ? (
+          <span className="text-warning-ink">
+            placeholder: set the starting gross profit on Quoting rates
+          </span>
+        ) : undefined
+      }
+    />
   );
 }
 
-/** Gross profit, freight, and how the job goes on pallets and trucks. */
-export function MarginSection({
-  inputs,
-  set,
-  ctx,
-  result,
-}: {
-  readonly inputs: BoxesInputs;
-  readonly set: SetInputs;
-  readonly ctx: QuotingContext;
-  readonly result: CalcResult;
-}) {
-  const gpOpts = (v: number) => gpChoices(v).map((x) => ({ value: String(x), label: `${x}%` }));
-  const cur = String(inputs.gpPct);
+/** Truck freight, and how the job goes on pallets and trucks. */
+export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxFormProps) {
+  const set = useSet(inputs, onChange);
   const freightPc = result.columns[0]?.values.freightPc;
   const R = ratesFor(ctx);
-  // New quotes start from the rate table's gross profit, a made-up one until it is set or imported.
-  const placeholderGp = R.gpPct === defaultBoxesRates().gpPct && inputs.gpPct === R.gpPct;
   const st = BOX_STYLES[inputs.style];
   const pallet = result.pallet;
   const worked = pallet?.load.perPallet ?? 0;
@@ -532,122 +606,112 @@ export function MarginSection({
   const setFreight = (patch: Partial<BoxesInputs["freight"]>) =>
     set({ freight: { ...inputs.freight, ...patch } });
   return (
-    <QuoteSection title="Margin & freight">
-      <FieldGrid cols={4}>
-        <SelectInput
-          label="Gross profit, all breaks"
-          value={cur}
-          options={gpOpts(inputs.gpPct)}
-          onChange={(v) => set({ gpPct: Number(v), gpByCol: {} })}
-          hint={
-            placeholderGp ? (
-              <span className="text-warning-ink">
-                placeholder: set the starting gross profit on Quoting rates
-              </span>
-            ) : undefined
-          }
-        />
-        {result.columns.map((c) => {
-          const gp = breakGp(inputs.gpByCol, c.key, inputs.gpPct);
-          return (
-            <SelectInput
-              key={c.key}
-              label={`Gross profit, ${c.label}`}
-              value={String(gp)}
-              options={gpOpts(gp)}
-              onChange={(v) =>
-                set({ gpByCol: withBreakGp(inputs.gpByCol, result.columns, c.key, Number(v)) })
-              }
-              hint={inputs.gpByCol?.[c.key] !== undefined ? "This break only" : undefined}
-            />
-          );
-        })}
-      </FieldGrid>
-      <FieldGrid cols={4}>
-        <NumberInput
-          label="Truck freight"
-          prefix="$"
-          min={0}
-          value={inputs.freight.truck}
-          onChange={(v) => set({ freight: { ...inputs.freight, truck: v ?? 0 } })}
-        />
-        <NumberInput
-          label="Qty per pallet"
-          allowBlank
-          min={0}
-          value={typed ? inputs.freight.perPallet : null}
-          placeholder={worked > 0 ? `auto ${intText(worked)}` : "auto"}
-          onChange={(v) => setFreight({ perPallet: v && v > 0 ? v : 0 })}
-          hint={
-            typed ? (
-              <Button
-                type="button"
-                variant="link"
-                size="xs"
-                className="h-auto p-0 text-[11px]"
-                onClick={() => setFreight({ perPallet: 0 })}
-              >
-                Use the worked-out {worked > 0 ? intText(worked) : "quantity"}
-              </Button>
-            ) : (
-              "Blank = worked out"
-            )
-          }
-        />
-        <NumberInput
-          label="Order qty (freight ÷)"
-          allowBlank
-          min={0}
-          value={inputs.freight.orderQty}
-          onChange={(orderQty) =>
-            set({
-              freight: { ...inputs.freight, orderQty: orderQty && orderQty > 0 ? orderQty : null },
-            })
-          }
-          hint="Blank = each column's quantity"
-        />
-      </FieldGrid>
-      <FieldGrid cols={4}>
-        <NumberInput
-          label="Pallet W"
-          suffix="in"
-          allowBlank
-          min={0}
-          value={inputs.freight.palletW}
-          placeholder={String(R.palletWidthIn)}
-          onChange={(v) => setFreight({ palletW: v && v > 0 ? v : null })}
-          hint="This job only"
-        />
-        <NumberInput
-          label="Pallet L"
-          suffix="in"
-          allowBlank
-          min={0}
-          value={inputs.freight.palletL}
-          placeholder={String(R.palletLengthIn)}
-          onChange={(v) => setFreight({ palletL: v && v > 0 ? v : null })}
-        />
-        <NumberInput
-          label="Max stack"
-          suffix="in"
-          allowBlank
-          min={0}
-          value={inputs.freight.loadHeight}
-          placeholder={String(R.palletLoadHeightIn)}
-          onChange={(v) => setFreight({ loadHeight: v && v > 0 ? v : null })}
-          hint="Blank = the rates"
-        />
-      </FieldGrid>
-      {pallet && (
-        <PalletCard pallet={pallet} columns={result.columns} unit={st.many} one={st.one} />
-      )}
-      {inputs.freight.truck > 0 && typeof freightPc === "number" && (
-        <LiveLine>
-          Freight {money4(freightPc)} each on the first column ({formatMoney(inputs.freight.truck)}{" "}
-          a truck).
-        </LiveLine>
-      )}
-      <QuoteHint>US$ prices = CAD ÷ {ctx.settings.usdSell} (Quoting settings).</QuoteHint>
-    </QuoteSection>
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Freight"
+        help={
+          <p>
+            The cost of a truck, shared over the boxes it carries: each column's quantity, unless
+            you type the order quantity to share it over. The customer's copy can show it as a
+            delivered price.
+          </p>
+        }
+      >
+        <FieldRow>
+          <NumberInput
+            label="Truck freight"
+            className={span(3)}
+            prefix="$"
+            min={0}
+            value={inputs.freight.truck}
+            onChange={(v) => setFreight({ truck: v ?? 0 })}
+          />
+          <NumberInput
+            label="Order qty (freight ÷)"
+            className={span(3)}
+            allowBlank
+            min={0}
+            value={inputs.freight.orderQty}
+            placeholder="each column's"
+            onChange={(orderQty) =>
+              setFreight({ orderQty: orderQty && orderQty > 0 ? orderQty : null })
+            }
+          />
+          {inputs.freight.truck > 0 && typeof freightPc === "number" && (
+            <p className="text-muted-foreground col-span-6 self-end pb-1 text-xs">
+              Freight {money4(freightPc)} each on the first column (
+              {formatMoney(inputs.freight.truck)} a truck).
+            </p>
+          )}
+        </FieldRow>
+      </QuoteSection>
+      <QuoteSection
+        title="Pallet"
+        help={
+          <p>
+            Blank takes the worked-out quantity, and the rates' pallet and stack height. What you
+            type is for this job only.
+          </p>
+        }
+      >
+        <FieldRow>
+          <NumberInput
+            label="Qty per pallet"
+            className={span(3)}
+            allowBlank
+            min={0}
+            value={typed ? inputs.freight.perPallet : null}
+            placeholder={worked > 0 ? `auto ${intText(worked)}` : "auto"}
+            onChange={(v) => setFreight({ perPallet: v && v > 0 ? v : 0 })}
+            hint={
+              typed ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  className="h-auto p-0 text-[11px]"
+                  onClick={() => setFreight({ perPallet: 0 })}
+                >
+                  Use the worked-out {worked > 0 ? intText(worked) : "quantity"}
+                </Button>
+              ) : undefined
+            }
+          />
+          <NumberInput
+            label="Pallet W"
+            className={span(3)}
+            suffix="in"
+            allowBlank
+            min={0}
+            value={inputs.freight.palletW}
+            placeholder={String(R.palletWidthIn)}
+            onChange={(v) => setFreight({ palletW: v && v > 0 ? v : null })}
+          />
+          <NumberInput
+            label="Pallet L"
+            className={span(3)}
+            suffix="in"
+            allowBlank
+            min={0}
+            value={inputs.freight.palletL}
+            placeholder={String(R.palletLengthIn)}
+            onChange={(v) => setFreight({ palletL: v && v > 0 ? v : null })}
+          />
+          <NumberInput
+            label="Max stack"
+            className={span(3)}
+            suffix="in"
+            allowBlank
+            min={0}
+            value={inputs.freight.loadHeight}
+            placeholder={String(R.palletLoadHeightIn)}
+            onChange={(v) => setFreight({ loadHeight: v && v > 0 ? v : null })}
+          />
+        </FieldRow>
+        {pallet && (
+          <PalletCard pallet={pallet} columns={result.columns} unit={st.many} one={st.one} />
+        )}
+      </QuoteSection>
+    </QuoteForm>
   );
 }

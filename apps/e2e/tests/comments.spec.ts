@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE, signIn } from "./auth.ts";
-import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { newQuote, openQuote, openQuoteTab } from "./quotes-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -90,30 +90,39 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   ).toContainText(`${name} commented on Customer ${code}`);
 });
 
-test("a quote's comments sit beside it, next to its requirements", async ({ page, request }) => {
+test("a quote's comments are a tab of it, and a link to one opens it", async ({
+  page,
+  request,
+}) => {
   const quote = await newQuote(request, { quoteType: "partition" });
   await openQuote(page, quote);
-  const rail = page.getByRole("complementary", { name: "Comments and requirements" });
-  await expect(rail.getByRole("tab", { name: "Comments" })).toHaveAttribute(
+  const thread = await openQuoteTab(page, "Comments");
+  await thread
+    .getByRole("combobox", { name: "Add a comment" })
+    .fill("Customer X wants 4% off to win");
+  await thread.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(thread.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
+  await expect(page.getByRole("tab", { name: "Comments, 1" })).toBeVisible();
+
+  // A notification's link to a comment opens the tab on it.
+  const id = await thread.getByTestId("comment").getAttribute("id");
+  await page.goto("/quotes");
+  await page.goto(`/quotes/${quote.quoteNo}#${id}`);
+  await expect(page.getByRole("tab", { name: "Comments, 1" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await rail
-    .getByRole("combobox", { name: "Add a comment" })
-    .fill("Customer X wants 4% off to win");
-  await rail.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(rail.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
-  await expect(rail.getByRole("tab", { name: "Comments (1)" })).toBeVisible();
+  await expect(thread.getByTestId("comment")).toBeInViewport();
 
   // Each person can change or delete their own.
-  await rail.getByRole("button", { name: "Edit comment" }).click();
-  await rail.getByRole("combobox", { name: "Edit comment" }).fill("Customer X wants 3% off");
-  await rail.getByRole("button", { name: "Save" }).click();
-  await expect(rail.getByTestId("comment")).toContainText("Customer X wants 3% off");
-  await expect(rail.getByText("(edited)")).toBeVisible();
-  await rail.getByRole("button", { name: "Delete comment" }).click();
+  await thread.getByRole("button", { name: "Edit comment" }).click();
+  await thread.getByRole("combobox", { name: "Edit comment" }).fill("Customer X wants 3% off");
+  await thread.getByRole("button", { name: "Save" }).click();
+  await expect(thread.getByTestId("comment")).toContainText("Customer X wants 3% off");
+  await expect(thread.getByText("(edited)")).toBeVisible();
+  await thread.getByRole("button", { name: "Delete comment" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
-  await expect(rail.getByText("No comments yet")).toBeVisible();
+  await expect(thread.getByText("No comments yet")).toBeVisible();
 });
 
 test("RL One can be installed as an app", async ({ request }) => {

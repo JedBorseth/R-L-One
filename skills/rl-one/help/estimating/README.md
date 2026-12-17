@@ -91,7 +91,8 @@ Background: [Box sizes, blanks and scores](box-geometry.md).
   a quote won.
 - **Price break** (*quantity break*): a quantity and its price. An order takes the price of the
   highest break at or below its quantity.
-- **Price columns**: the quantities a quote is priced at; each becomes a possible price break.
+- **Quantities and prices**: the quantities a quote is priced at, one row each; each becomes a
+  possible price break.
 - **Style**: the box design family, numbered as FEFCO (0201 RSC, 0200 HSC, 0203 FOL), one row per
   style and flute, with a standard route.
 - **Flute**: the corrugation (B, C, E, BC double wall…), which sets the glue flap, the board's

@@ -12,9 +12,8 @@ and after.
 
 ## Where
 
-The **History** tab on a record's page, on customers, suppliers, items, sales orders, jobs,
-purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)). On a quote, the
-**History** button at the top.
+The **History** tab on a record's page, on customers, suppliers, items, quotes, sales orders,
+jobs, purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)).
 
 ## Steps
 
