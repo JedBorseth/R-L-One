@@ -10,6 +10,7 @@ import {
   boardUpgradeChips,
   boardUpgradeMenu,
   boardUpgradeMenuEmpty,
+  CUSTOM_BOARD_TEXT,
   DEFAULT_BOARD_GRADE,
   gradeLabel,
   NONSKID_VARIANTS,
@@ -21,6 +22,7 @@ import {
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { AddBoardDialog } from "./add-board-dialog";
 
 /**
  * Picks a board: wall, flute, grade, liner, upgrades and supplier, with the live price
@@ -31,6 +33,10 @@ import { cn } from "@/lib/utils";
  * A port of rl-erp's board picker (legacy/js/board.js): every upgrade any book lists is in
  * one dropdown and the chosen ones show as chips; a supplier-only option sets the supplier,
  * and removing it again goes back to Auto.
+ *
+ * "Add a board that isn't listed" types a board no book has, with its price
+ * (`BoardSpec.custom`): the picker then shows that board instead of the book choices, to
+ * change or take off again.
  */
 export interface BoardPickerProps {
   readonly value: BoardSpec;
@@ -43,6 +49,8 @@ export interface BoardPickerProps {
   /** Shown above the picker, e.g. "Outer board". */
   readonly label?: string | undefined;
   readonly readOnly?: boolean | undefined;
+  /** Only the books' boards: no "Add a board that isn't listed" (checking a price list). */
+  readonly listedOnly?: boolean | undefined;
 }
 
 type Spec = ReturnType<typeof normalizeBoardSpec>;
@@ -78,6 +86,7 @@ export function BoardPicker({
   compact,
   label,
   readOnly,
+  listedOnly,
 }: BoardPickerProps) {
   const board = ctx.board;
   const books = useMemo(() => board.books.filter((b) => b.active), [board]);
@@ -86,6 +95,9 @@ export function BoardPicker({
   /** A supplier-only extra that switched Supplier from Auto; removing it switches back. */
   const [autoSwitch, setAutoSwitch] = useState<{ book: string; id: string } | null>(null);
   const [nsv, setNsv] = useState<NonskidVariant>("full");
+  const [adding, setAdding] = useState(false);
+  /** The book board the typed one replaced, to go back to. */
+  const [replaced, setReplaced] = useState<BoardSpec | null>(null);
 
   const s: Spec = useMemo(() => {
     const n = normalizeBoardSpec(value);
@@ -105,13 +117,88 @@ export function BoardPicker({
 
   const commit = (next: Spec) => onChange(clean(next));
 
+  const addLink = listedOnly ? null : (
+    <button
+      type="button"
+      onClick={() => setAdding(true)}
+      className="text-info-ink min-h-8 text-left text-sm font-medium hover:underline"
+    >
+      + Add a board that isn't listed
+    </button>
+  );
+  const addDialog = (
+    <AddBoardDialog
+      open={adding}
+      onOpenChange={setAdding}
+      board={clean(s)}
+      ctx={ctx}
+      msf={msf}
+      onUse={(next) => {
+        setAutoSwitch(null);
+        if (!s.custom) setReplaced(clean(s));
+        onChange(next);
+      }}
+    />
+  );
+
   if (readOnly) {
     return (
       <div className="space-y-2">
         {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
         <p className="text-sm font-medium">{board.label(s)}</p>
         <PriceLine r={r} />
+        {s.custom?.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
       </div>
+    );
+  }
+  if (s.custom) {
+    const back = () => {
+      const flute = s.flute && board.flutes(s.wall).includes(s.flute) ? s.flute : null;
+      onChange(
+        replaced ?? {
+          wall: s.wall,
+          flute,
+          grade: DEFAULT_BOARD_GRADE[s.wall],
+          liner: "kraft",
+          upgrades: {},
+          supplier: "auto",
+        },
+      );
+    };
+    return (
+      <section aria-label="Custom board" className="min-w-0 space-y-2">
+        {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">
+              {board.label(s)}
+              {s.liner === "kraft" ? " · kraft" : ""}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              Not in the price books: on this quote only.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="border-border bg-card hover:bg-muted min-h-8 rounded-md border px-2.5 text-sm font-medium whitespace-nowrap"
+            >
+              Change board
+            </button>
+            <button
+              type="button"
+              onClick={back}
+              className="border-border bg-card hover:bg-muted min-h-8 rounded-md border px-2.5 text-sm font-medium whitespace-nowrap"
+            >
+              Remove, pick a listed board
+            </button>
+          </div>
+        </div>
+        <PriceLine r={r} />
+        {s.custom.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
+        {addDialog}
+      </section>
     );
   }
   if (!board.books.length) {
@@ -121,6 +208,8 @@ export function BoardPicker({
         <p className="text-muted-foreground text-sm">
           No board price books yet. Add them under Setup › Board prices.
         </p>
+        {addLink}
+        {addDialog}
       </div>
     );
   }
@@ -363,6 +452,8 @@ export function BoardPicker({
         </ul>
       )}
       <PriceLine r={r} />
+      {addLink}
+      {addDialog}
       {compareOn && (
         <div>
           <button
@@ -485,6 +576,11 @@ const shortAdder = (a: BoardResolution["adders"][number]) => {
 const n2 = (n: number) =>
   n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Until when the supplier's price for a typed board holds. */
+function GoodUntil({ date }: { readonly date: string }) {
+  return <p className="text-muted-foreground text-xs">Price good until {date}.</p>;
+}
+
 /** The live price line: supplier, tier, base + adders (+ %) = $/MSF, CAD, set-up, warnings. */
 export function PriceLine({ r }: { readonly r: BoardResolution }) {
   if (!r.ok)
@@ -497,6 +593,35 @@ export function PriceLine({ r }: { readonly r: BoardResolution }) {
       </div>
     );
   const cur = r.currency;
+  if (r.custom)
+    return (
+      <div
+        role="status"
+        className={cn(
+          "bg-muted/60 rounded-md border-l-4 px-3 py-2 text-sm leading-relaxed tabular-nums [overflow-wrap:anywhere]",
+          r.warnings.length > 0 ? "border-warning" : "border-brand",
+        )}
+      >
+        {r.supplier && <span className="font-semibold">{r.supplier}: </span>}
+        <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
+        {cur === "USD" && (
+          <>
+            {" "}
+            <span className="font-semibold whitespace-nowrap">
+              ≈ {boardMoney(r.perMSFCAD, "CAD")} CAD
+            </span>{" "}
+            <span className="text-muted-foreground">at {r.fx}</span>
+          </>
+        )}
+        <span className="text-muted-foreground"> · {CUSTOM_BOARD_TEXT}</span>
+        {r.warnings.map((w) => (
+          <p key={w} className="text-warning-ink mt-1 flex items-start gap-1.5 text-sm font-medium">
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {w}
+          </p>
+        ))}
+      </div>
+    );
   return (
     <div
       role="status"

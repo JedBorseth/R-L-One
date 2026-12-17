@@ -95,7 +95,10 @@ const BOARD_TYPES: ReadonlyArray<QuoteTypeId> = [
   "custom",
 ];
 const inputsOn = (type: QuoteTypeId, board: BoardSpec, over: object = {}): unknown => {
-  const d = structuredClone(QUOTE_ENGINES[type].defaults(ctx)) as Record<string, unknown>;
+  const d = JSON.parse(JSON.stringify(QUOTE_ENGINES[type].defaults(ctx))) as Record<
+    string,
+    unknown
+  >;
   const piece = (key: string) => ({ ...(d[key] as object), board, ...over });
   if (type === "lamination") return { ...d, outer: piece("outer"), inner: piece("inner") };
   if (type === "custom")

@@ -405,34 +405,37 @@ function BoardLineRow({
           readOnly={readOnly}
         />
       )}
-      <FieldGrid cols={3}>
-        <NumberInput
-          label="$ per sheet"
-          prefix="$"
-          allowBlank
-          min={0}
-          value={line.costPerSheet}
-          onChange={(costPerSheet) => onChange({ costPerSheet })}
-          hint={
-            line.costPerSheet === null
-              ? line.board
-                ? "Blank = price books"
-                : "Type the sheet's cost"
-              : "Your price beats the books"
-          }
-        />
-        {line.board && (
+      {/* A board that isn't listed carries its own price. */}
+      {!line.board?.custom && (
+        <FieldGrid cols={3}>
           <NumberInput
-            label="$ per MSF"
+            label="$ per sheet"
             prefix="$"
             allowBlank
             min={0}
-            value={line.msfOverride}
-            onChange={(msfOverride) => onChange({ msfOverride })}
-            hint={line.msfOverride === null ? "Blank = price books" : "Instead of the books"}
+            value={line.costPerSheet}
+            onChange={(costPerSheet) => onChange({ costPerSheet })}
+            hint={
+              line.costPerSheet === null
+                ? line.board
+                  ? "Blank = price books"
+                  : "Type the sheet's cost"
+                : "Your price beats the books"
+            }
           />
-        )}
-      </FieldGrid>
+          {line.board && (
+            <NumberInput
+              label="$ per MSF"
+              prefix="$"
+              allowBlank
+              min={0}
+              value={line.msfOverride}
+              onChange={(msfOverride) => onChange({ msfOverride })}
+              hint={line.msfOverride === null ? "Blank = price books" : "Instead of the books"}
+            />
+          )}
+        </FieldGrid>
+      )}
     </LineItem>
   );
 }

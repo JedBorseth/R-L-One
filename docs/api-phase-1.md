@@ -585,6 +585,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `latestFxRate` | The latest Bank of Canada USD/CAD rate RL One has saved (null before the first fetch); any signed-in staff. |
 | `refreshFxRate` | Fetch the Bank of Canada's rate now, save it, and set the buying FX to it while "follow the bank" (`fxAuto`) is on. |
 | `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
+| `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
 | `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |

@@ -198,22 +198,25 @@ export function BoardSection({
       />
       {per && (
         <LiveLine>
-          {inputs.msfOverride ? "Your price" : "Price book"}: <b>{per}</b>
+          {inputs.board.custom || inputs.msfOverride ? "Your price" : "Price book"}: <b>{per}</b>
         </LiveLine>
       )}
-      <FieldGrid cols={2}>
-        <NumberInput
-          label="Your $/MSF"
-          prefix="$"
-          allowBlank
-          min={0}
-          value={inputs.msfOverride}
-          onChange={(msfOverride) =>
-            set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
-          }
-          hint="Blank = the price book. Use it when the books can't price this board."
-        />
-      </FieldGrid>
+      {/* A board that isn't listed carries its own price. */}
+      {!inputs.board.custom && (
+        <FieldGrid cols={2}>
+          <NumberInput
+            label="Your $/MSF"
+            prefix="$"
+            allowBlank
+            min={0}
+            value={inputs.msfOverride}
+            onChange={(msfOverride) =>
+              set({ msfOverride: msfOverride && msfOverride > 0 ? msfOverride : null })
+            }
+            hint="Blank = the price book. Use it when the books can't price this board."
+          />
+        </FieldGrid>
+      )}
     </QuoteSection>
   );
 }

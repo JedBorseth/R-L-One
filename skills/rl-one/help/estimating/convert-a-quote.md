@@ -26,6 +26,9 @@ requote. Greyed while the quote still needs approval or AI checking.
      A bought-in item has no board or route and its order line goes to purchasing.
    - **Board**: the board the job is cut from. Matches for the quoted board are listed first.
      If "No RL One board matches it", pick one: without it the job can't reach Board to order.
+     For a board [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board
+     list** (Managers and Admins) opens filled in from the quote and then picks it. The quote's
+     price doesn't change.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
      **Pallet quantity** and **Die number** (blank = new die). Change any of them.
    - A quote made of pieces (partition long and short pieces, a custom quote with several board

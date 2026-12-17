@@ -29,7 +29,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    (`12.375` or `12 3/8`), the flap style and the **Glue tab** (standard 1.625"). Check the
    blank and the inside/outside sizes in the hints.
 4. Choose the board: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
-   **Supplier** on **Auto — cheapest**, or pick a supplier's book.
+   **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:
+   **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Set print colours, gluing, die and extras on the remaining cards.
 6. Under **Price columns**, enter the quantities the customer asked for. If a quantity sits just
    under a cheaper board tier, the suggestion offers to add that quantity.
@@ -51,8 +52,9 @@ Then, if the Approval panel says it needs approval, **Submit for approval**
   (`ZZ1001`). Changing the customer gives it that customer's next number.
 - The prices on screen are worked in your browser; on save the server runs the same sums against
   today's price books and rates, so the saved prices are the server's.
-- If the board can't be priced from any book (a warning says so), type a $/MSF in the board
-  card's manual price; it then reads "Your price" instead of "Price book".
+- If the board can't be priced from any book (a warning says so), add it with its price
+  ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)), or type a $/MSF in
+  **Your $/MSF**; the price then reads "Your price" instead of "Price book".
 - A quote with **Stock sheets** listed can be cut from a sheet already in stock: **Use** on a sheet.
 - **Duplicate** (⋯ menu) copies a quote as a new quote and number, for a similar box.
 
@@ -65,5 +67,6 @@ sheets did.
 ## Related
 
 - [Quote editor](quote-editor.md)
+- [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Box sizes, blanks and scores](box-geometry.md)
 - [Find an item by size](find-an-item-by-size.md): check whether the customer already has it.

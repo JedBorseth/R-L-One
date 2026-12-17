@@ -277,6 +277,21 @@ purchasing (`PCKm001`) are unchanged.
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
 
+## A quote can use a board that isn't on file
+
+**OrderlineBOX** quotes only from its board list: an unusual board means leaving the quote to
+create its material and flute (`PCKm001`), then a supplier price, before it can be picked.
+
+**RL One** takes the board on the quote itself: ECT, wall, flute, liner, supplier, price per MSF
+and how long the price holds. It stays on that quote unless someone who may change the board
+list also adds it for everyone, which makes the grade, the supplier's price and the price-book
+row in one step. Converting the quote to an item asks for a real grade then, filled in from what
+was typed, so purchasing still buys from the board list.
+
+Why: office feedback was that stopping a quote to set up a board was the worst part of quoting,
+and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardList`;
+[quoting.md](quoting.md#a-board-that-isnt-listed).
+
 ## The buying exchange rate follows the Bank of Canada
 
 **OrderlineBOX** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier

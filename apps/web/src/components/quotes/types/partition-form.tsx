@@ -284,17 +284,19 @@ export function PartitionForm({
               msf={firstCol?.msf ?? undefined}
               readOnly={readOnly}
             />
-            <FieldGrid cols={2}>
-              <NumberInput
-                label="Your $/MSF"
-                hint="blank = price book"
-                value={I.msfOverride}
-                prefix="$"
-                min={0}
-                allowBlank
-                onChange={(msfOverride) => set({ msfOverride })}
-              />
-            </FieldGrid>
+            {!I.board.custom && (
+              <FieldGrid cols={2}>
+                <NumberInput
+                  label="Your $/MSF"
+                  hint="blank = price book"
+                  value={I.msfOverride}
+                  prefix="$"
+                  min={0}
+                  allowBlank
+                  onChange={(msfOverride) => set({ msfOverride })}
+                />
+              </FieldGrid>
+            )}
           </>
         )}
       </QuoteSection>

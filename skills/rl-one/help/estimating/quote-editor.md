@@ -65,7 +65,8 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   hints show the blank, inside and outside sizes, number up and trim as you type. See
   [Box sizes, blanks and scores](box-geometry.md).
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
-  book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
+  book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the price
+  books don't have ([how](use-a-board-that-isnt-listed.md)). Box quotes also have a **Stock sheets** card listing full
   stock sheets of matching board with free stock; **Use** cuts the job from one.
 - **Price columns**: the quantities the customer asked for (or square-foot brackets on some
   types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
@@ -120,5 +121,6 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 ## Related
 
 - [Quote a new box](quote-a-new-box.md)
+- [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Quotes list](quotes-list.md)
 - [Quoting rates and settings](quoting-rates.md)
