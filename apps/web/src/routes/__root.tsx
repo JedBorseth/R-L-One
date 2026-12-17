@@ -11,6 +11,12 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "RL One" },
+      // Installed as an app (docs/notifications.md): its window's colour and the iPhone's
+      // Home Screen name.
+      { name: "theme-color", content: "#ffffff" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "RL One" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
       { rel: "stylesheet", href: styles },
@@ -27,6 +33,8 @@ export const Route = createRootRoute({
         type: "image/svg+xml",
         href: `data:image/svg+xml,${encodeURIComponent(brandMarkSvg)}`,
       },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
     ],
     scripts: [{ children: themeInitScript }],
   }),

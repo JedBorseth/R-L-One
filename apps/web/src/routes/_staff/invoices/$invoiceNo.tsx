@@ -1,6 +1,7 @@
 import type { InvoiceAmendment, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
+import { CommentsButton } from "@/components/comments/comments-button";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
@@ -190,6 +191,11 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           actions={
             <div className="flex flex-wrap gap-2">
               <HistoryButton
+                kind="invoice"
+                recordKey={inv.invoiceNo}
+                title={`${label(inv.type)} ${inv.invoiceNo}`}
+              />
+              <CommentsButton
                 kind="invoice"
                 recordKey={inv.invoiceNo}
                 title={`${label(inv.type)} ${inv.invoiceNo}`}

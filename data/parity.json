@@ -1225,7 +1225,12 @@
         "rateQuote",
         "setSpecStatus",
         "listStaffDirectory",
-        "listMyQuoteFollowUps"
+        "listMyQuoteFollowUps",
+        "listComments",
+        "countComments",
+        "addComment",
+        "editComment",
+        "deleteComment"
       ],
       "screens": [
         "apps/web/src/routes/_staff/crm.tsx",
@@ -1238,7 +1243,8 @@
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/staff-suggestions.spec.ts",
-        "apps/e2e/tests/dashboard-customize.spec.ts"
+        "apps/e2e/tests/dashboard-customize.spec.ts",
+        "apps/e2e/tests/comments.spec.ts"
       ]
     },
     "PCKe011": {
@@ -3525,7 +3531,13 @@
         "setStaffPreferences",
         "getMyPreferences",
         "listRecordHistory",
-        "setMyDashboard"
+        "setMyDashboard",
+        "listNotifications",
+        "markNotificationsRead",
+        "getPushSetup",
+        "subscribePush",
+        "unsubscribePush",
+        "sendTestPush"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/users.tsx",
@@ -3534,7 +3546,8 @@
       "e2e": [
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/user-defaults.spec.ts",
-        "apps/e2e/tests/dashboard-customize.spec.ts"
+        "apps/e2e/tests/dashboard-customize.spec.ts",
+        "apps/e2e/tests/comments.spec.ts"
       ],
       "gaps": [
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",

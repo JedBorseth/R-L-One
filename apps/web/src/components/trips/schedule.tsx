@@ -2,6 +2,7 @@ import { useAtomSet } from "@effect/atom-react";
 import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
+import { RowCommentsButton } from "@/components/comments/comments-button";
 import { OrderLink } from "@/components/links";
 import type { ReportColumn } from "@/components/report/report";
 import {
@@ -105,15 +106,43 @@ export function TripPicker({
   );
 }
 
-/** The schedule's columns; the trip column picks a trip when `trips` is given. */
+/** The order's comment button on a schedule row: the delivery is talked over on its order. */
+export function OrderCommentsButton({
+  row,
+  count,
+}: {
+  readonly row: ScheduleRow;
+  readonly count: number;
+}) {
+  return (
+    <RowCommentsButton
+      kind="salesOrder"
+      recordKey={row.orderNo}
+      title={`Order ${row.orderNo} · ${row.customerName}`}
+      count={count}
+      className="print:hidden"
+    />
+  );
+}
+
+/**
+ * The schedule's columns; the trip column picks a trip when `trips` is given, and the order
+ * column has a comment button when `comments` gives each order's comment count.
+ */
 export const scheduleColumns = (
   trips: ReadonlyArray<Trip> | null,
+  comments: ((orderNo: number) => number) | null = null,
 ): ReadonlyArray<ReportColumn<ScheduleRow>> => [
   { header: "Due", value: (r) => r.dueOn, cell: (r) => formatDate(r.dueOn) },
   {
     header: "Order",
     value: orderText,
-    cell: (r) => <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>,
+    cell: (r) => (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
+        {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}
+      </span>
+    ),
   },
   { header: "Customer", value: (r) => r.customerName },
   { header: "Deliver to", value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", ") },

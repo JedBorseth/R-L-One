@@ -1,0 +1,123 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE, signIn } from "./auth.ts";
+import { newQuote, openQuote } from "./quotes-helpers.ts";
+import { testCode } from "./test-codes.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
+async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
+  const response = await request.post("/rpc", {
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const [message] = (await response.json()) as Array<{
+    exit: { _tag: string; value: A; cause?: unknown };
+  }>;
+  expect(message?.exit._tag, JSON.stringify(message)).toBe("Success");
+  return message?.exit.value as A;
+}
+
+test("comments on a record, mentions someone, and they are notified and reply", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const code = testCode("N");
+  await rpc(request, "createCustomer", { code, name: "ZZ Notify Customer" });
+
+  // Someone in sales to mention: their name is their email's local part.
+  const name = `zz-e2e-mention-${testCode("", 8).toLowerCase()}`;
+  const austin = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const theirs = await austin.newPage();
+  await signIn(theirs.request, `${name}@rlpackaging.ca`, ["sales"]);
+
+  await page.goto(`/customers/${code}`);
+  await expect(page.getByRole("heading", { name: "ZZ Notify Customer" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Comments" }).click();
+  const sheet = page.getByRole("dialog", { name: "Comments" });
+  await expect(sheet.getByText("No comments yet")).toBeVisible();
+
+  // Typing @ and part of a name suggests them; picking one writes their name.
+  const box = sheet.getByRole("combobox", { name: "Add a comment" });
+  await box.pressSequentially(`@${name.slice(0, 20)}`);
+  await page.getByRole("option", { name: new RegExp(name) }).click();
+  await expect(box).toHaveValue(`@${name} `);
+  await box.pressSequentially("can we deliver today?");
+  await expect(box).toHaveValue(`@${name} can we deliver today?`);
+  await sheet.getByRole("button", { name: "Comment" }).click();
+  const comments = sheet.getByRole("list", { name: "Comments" });
+  await expect(comments.getByTestId("comment")).toHaveCount(1);
+  await expect(comments.getByText(`@${name}`)).toBeVisible();
+  await expect(box).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Comments\s*1/ })).toBeVisible();
+
+  // They see it on the bell, and opening it takes them to the comment.
+  await theirs.goto("/");
+  const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
+  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await bell.click();
+  const list = theirs.getByRole("list", { name: "Notifications" });
+  await expect(list.getByRole("button")).toContainText(
+    `mentioned you on Customer ${code} · ZZ Notify Customer`,
+  );
+  await list.getByRole("button").first().click();
+  await expect(theirs).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
+  const theirSheet = theirs.getByRole("dialog", { name: "Comments" });
+  await expect(theirSheet.getByText("can we deliver today?")).toBeVisible();
+  await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+
+  // Their reply reaches whoever started the conversation.
+  await theirSheet
+    .getByRole("combobox", { name: "Add a comment" })
+    .fill("Monday / Tuesday is preferred by the customer");
+  await theirSheet.getByRole("button", { name: "Comment" }).click();
+  await expect(theirSheet.getByTestId("comment")).toHaveCount(2);
+  await austin.close();
+
+  await page.reload();
+  await page.getByRole("button", { name: /^Notifications \(\d+ unread\)$/ }).click();
+  await expect(
+    page.getByRole("list", { name: "Notifications" }).getByRole("button").first(),
+  ).toContainText(`${name} commented on Customer ${code}`);
+});
+
+test("a quote's comments sit beside it, next to its requirements", async ({ page, request }) => {
+  const quote = await newQuote(request, { quoteType: "partition" });
+  await openQuote(page, quote);
+  const rail = page.getByRole("complementary", { name: "Comments and requirements" });
+  await expect(rail.getByRole("tab", { name: "Comments" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await rail
+    .getByRole("combobox", { name: "Add a comment" })
+    .fill("Customer X wants 4% off to win");
+  await rail.getByRole("button", { name: "Comment" }).click();
+  await expect(rail.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
+  await expect(rail.getByRole("tab", { name: "Comments (1)" })).toBeVisible();
+
+  // Each person can change or delete their own.
+  await rail.getByRole("button", { name: "Edit comment" }).click();
+  await rail.getByRole("combobox", { name: "Edit comment" }).fill("Customer X wants 3% off");
+  await rail.getByRole("button", { name: "Save" }).click();
+  await expect(rail.getByTestId("comment")).toContainText("Customer X wants 3% off");
+  await expect(rail.getByText("(edited)")).toBeVisible();
+  await rail.getByRole("button", { name: "Delete comment" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
+  await expect(rail.getByText("No comments yet")).toBeVisible();
+});
+
+test("RL One can be installed as an app", async ({ request }) => {
+  const manifest = await request.get("/manifest.webmanifest");
+  expect(manifest.ok()).toBe(true);
+  const body = (await manifest.json()) as { display: string; icons: Array<{ src: string }> };
+  expect(body.display).toBe("standalone");
+  for (const icon of body.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+  const worker = await request.get("/sw.js");
+  expect(worker.ok()).toBe(true);
+  expect(await worker.text()).toContain('addEventListener("push"');
+});

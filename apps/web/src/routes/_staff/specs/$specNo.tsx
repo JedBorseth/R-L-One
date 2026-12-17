@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
+import { CommentsButton } from "@/components/comments/comments-button";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -192,6 +193,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             )}
             <SpecHousekeepingActions spec={spec} />
             <HistoryButton kind="spec" recordKey={spec.specNo} title={`Spec ${spec.specNo}`} />
+            <CommentsButton kind="spec" recordKey={spec.specNo} title={`Spec ${spec.specNo}`} />
           </>
         }
         title={

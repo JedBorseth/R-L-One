@@ -1,0 +1,117 @@
+# Comments, mentions and notifications
+
+Staff talk about a record on the record itself, like the comments on a Trello card: a rep tells
+the estimator "customer X says we need 4% off to win this" on the quote, and despatch asks
+"@Austin can we deliver today?" on the order. Typing `@` and a name mentions someone, and they
+are told: on the **bell** at the top right of every screen, and as a **push notification** on
+each phone or computer where they turned notifications on. RL One can be installed as an app
+(a PWA) for that.
+
+## Comments
+
+Every customer, supplier, item, quote, sales order, job, purchase order, BOL, invoice and trip
+takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
+
+- on a record's page, under the **Comments** button beside **History** (a sheet, with the count
+  on the button);
+- on a quote, in the rail beside the quote, as the **Comments** tab next to **Requirements**
+  (the rail opens on comments; below 1280px wide, a Comments tab);
+- on the **Delivery schedule** and **by day**, as a comment button on each row: a delivery is
+  talked over on its sales order, so the row's comments are its order's;
+- on each trip card on the **Trips** board.
+
+A comment is plain text up to 4,000 characters. Its author can change it (it then says
+"edited") or delete it (with the notifications it sent). Comments are kept in `comments`, keyed
+by the record's kind and the key its page uses (a code, an item number or a document number);
+a customer's or supplier's new code takes its comments along (`comments_follow_code`).
+
+Anyone who may open the kind of record may read and add its comments
+(`COMMENT_KIND_PERMISSIONS`: the permission that opens it, as for History, and
+`despatch.view` for trips). Commenting changes nothing on the record, so read-only staff can
+join in. The calls are writes on a read permission (`WRITES_ON_READ_PERMISSION`), so they run
+as the user like every other write.
+
+## Mentions
+
+Typing `@` and part of a name in a comment box suggests staff from the directory (everyone who
+has signed in and is not disabled), as the other staff fields do. Picking one writes
+`@Their Name`; the browser sends the emails of the people still named in the text when the
+comment is posted, and the comment keeps them (`comment_mentions`). The text shows each
+mention highlighted.
+
+## Who is notified
+
+When a comment is posted:
+
+1. **Everyone it mentions**, as "mentioned you".
+2. **Everyone already in the conversation**: who commented on the record before, or was
+   mentioned there, as "commented on". So when Angela asks Austin something and Austin
+   answers, Angela hears of it without being mentioned.
+
+Never the author, never a disabled account, and never anyone whose roles don't open the kind of
+record: a mention of someone who can't open it is kept in the text, and the author is told
+they weren't notified. A changed comment notifies only the people it newly mentions.
+
+## The bell
+
+The bell at the top right shows how many notifications are unread and lists the latest 30,
+newest first: who, what, the record ("Quote 1234 · ZZ Boxes Ltd") and the start of the comment.
+Clicking one marks it read and opens the record at the comment (`#comment-12`), opening the
+comments and highlighting it. **Mark all read** clears the count. The installed app's icon
+shows the count as a badge where the system allows it.
+
+It needs nothing new to stay current: `notifications` is in the live change feed
+([live-updates.md](live-updates.md)), so a mention reaches an open tab within a second or two,
+and shows as a toast too.
+
+## Push notifications
+
+Below the list, **Notify me on this browser** (or device) turns on push notifications: the
+browser asks for permission, subscribes with RL One's public key, and the backend keeps the
+subscription (`push_subscriptions`). Each phone or computer is turned on separately, and a test
+notification is sent at once. On an iPhone or iPad, Apple allows push only for an app added to
+the Home Screen (Share, then Add to Home Screen), so the bell says that instead.
+
+How a push goes out (`apps/server/src/notifications/`):
+
+- **In the same call.** `addComment` saves the comment and its notifications, then pushes to
+  each recipient's browsers, together, at most 8 seconds each. A push that fails is logged and
+  never stops the comment being saved; a push service that says the subscription has gone
+  (404 or 410) makes the backend forget it.
+- **Only to push services.** A subscription must be at Google, Mozilla, Apple or Microsoft's
+  push service (`PUSH_SERVICE_HOSTS`), so the backend posts nowhere else.
+- **Encrypted and signed without a library** (`web-push.ts`, on Web Crypto, so it runs the same
+  on the Worker and in Node tests): the message is encrypted for the browser (RFC 8291,
+  `aes128gcm`) and the request is signed with RL One's VAPID key (RFC 8292).
+- **No secret to set.** The VAPID key pair is made the first time a browser asks for it and
+  kept in `push_vapid_keys`. Each stage's database has its own; a new database means browsers
+  subscribe again, which they do by themselves when RL One is next opened.
+- **What the device shows.** The service worker (`apps/web/public/sw.js`) shows the title
+  ("Angela mentioned you on Order 1234 · ZZ Boxes"), the start of the comment and RL One's icon.
+  Notifications about one record replace each other. Clicking one focuses an open RL One window
+  and moves it to the comment, or opens one.
+
+Each time a staff page opens in a browser with notifications on, it sends its subscription
+again (`usePwa`), so a shared computer notifies whoever signed in last, and a subscription
+made with an older key is replaced.
+
+## Installing RL One
+
+RL One is a Progressive Web App: `apps/web/public/manifest.webmanifest` (name, icons, standalone
+window), the icons in `apps/web/public/icons/` (made from the brand mark in
+`components/app/brand-mark.ts`) and the service worker. Chrome and Edge offer **Install** in the
+address bar; Android offers **Add to Home screen**; on an iPhone, Share → **Add to Home Screen**.
+The service worker caches nothing: RL One always needs the network.
+
+## Where the code is
+
+| What | Where |
+| --- | --- |
+| Contract | `packages/domain/src/Comment.ts`, `Notification.ts` |
+| Comments and who is told | `apps/server/src/comments/CommentRepo.ts` |
+| Notifications, subscriptions, sending | `apps/server/src/notifications/` |
+| Tables | `apps/server/migrations/20270110100000_comments_and_notifications.sql` |
+| Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
+| Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
+| Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
+| Tests | `apps/server/test/notifications.test.ts`, `apps/e2e/tests/comments.spec.ts` |

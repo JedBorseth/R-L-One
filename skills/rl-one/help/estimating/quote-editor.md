@@ -87,9 +87,13 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   [Customer's copy](quote-customers-copy.md)). Its "Your ref" is the Customer's name for it,
   set in Quote details.
 - **Sent log**, **Versions** (when there are requotes), **History**.
-- **Customer requirements** (the side rail on a wide screen, a tab on a narrow one): a page for
-  what the customer needs, for whoever approves and makes it. It becomes the item's special
-  requirements on convert.
+- **Comments** and **Requirements**, the two tabs of the rail on the right on a wide screen
+  (tabs at the top on a narrow one). **Comments** is the conversation about the quote: the
+  customer's feedback, what it takes to win, questions for the estimator; type @ to mention
+  someone ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
+  **Requirements** is the customer requirements page: what the customer needs, for whoever
+  approves and makes it. It becomes the item's special requirements on convert. The rail opens
+  on Comments; fold it away with the button at its top, and that is remembered on the device.
 
 ## Banners
 

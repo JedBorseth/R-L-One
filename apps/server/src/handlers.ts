@@ -3,6 +3,7 @@ import { AuthenticationLive } from "./Authentication.ts";
 import { AccessHandlers } from "./access/handlers.ts";
 import { AttachmentHandlers } from "./attachments/handlers.ts";
 import { BriefHandlers } from "./brief/handlers.ts";
+import { CommentHandlers } from "./comments/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -14,6 +15,7 @@ import { FreightHandlers } from "./freight/handlers.ts";
 import { ChangeHistoryHandlers } from "./history/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
+import { NotificationHandlers } from "./notifications/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
 import { CustomerRequestHandlers, PortalRequestHandlers } from "./portal-requests/handlers.ts";
 import { PriceChangeHandlers, SpecDeletionHandlers } from "./price-changes/handlers.ts";
@@ -54,6 +56,8 @@ import { TripHandlers } from "./transport/tripHandlers.ts";
  */
 export const RpcHandlers = Layer.mergeAll(
   ChangeHistoryHandlers,
+  CommentHandlers,
+  NotificationHandlers,
   ReferenceHandlers,
   CustomerHandlers,
   SupplierHandlers,
