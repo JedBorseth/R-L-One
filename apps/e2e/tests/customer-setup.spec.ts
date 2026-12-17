@@ -178,7 +178,7 @@ test("opens a customer with a separate ship-to and keeps its standing instructio
   // Customer requests says where standing instructions go instead.
   await page.goto("/customer-requests");
   await expect(page.getByRole("note")).toContainText("no overhang on the pallet");
-  await page.getByRole("note").getByRole("link", { name: "the customer's record" }).click();
+  await page.getByRole("note").getByRole("link", { name: "Customers", exact: true }).click();
   await expect(page).toHaveURL(/\/customers$/);
 });
 
