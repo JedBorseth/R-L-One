@@ -22,6 +22,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { BoardOveragePct } from "./Company.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
@@ -331,6 +332,28 @@ export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
   board: Schema.NullOr(JobBoardCosting),
 }) {}
 
+/**
+ * What a board must be cut into for a job: its main blank and how many it takes, with the sheet
+ * and the number out `boardRequiredQty` counts. `boardUse` works out what any other sheet gives.
+ */
+export const JobBoardLayout = Schema.Struct({
+  /** The blank, sixteenths, across the deckle and down the chop; null when the item has none. */
+  blankWidth16ths: Schema.NullOr(Schema.Int),
+  blankLength16ths: Schema.NullOr(Schema.Int),
+  /** The blank may turn on the sheet (die cut). */
+  rotate: Schema.Boolean,
+  /** Blanks the job takes: its quantity times the pieces a box takes. */
+  blanks: Schema.Number,
+  /** The job's own sheet: the stock sheet decided for it, else the item's. Null when unknown. */
+  sheetWidth16ths: Schema.NullOr(Schema.Int),
+  sheetLength16ths: Schema.NullOr(Schema.Int),
+  /** Blanks out of that sheet as the job counts them; null when a decision could not say. */
+  numberUp: Schema.NullOr(PositiveInt),
+  /** Sheets in `boardRequiredQty` not cut from the main blank (second component, sleeve). */
+  otherSheets: NonNegativeInt,
+});
+export type JobBoardLayout = typeof JobBoardLayout.Type;
+
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
   /** The board sheet, sixteenths of an inch; null when the spec does not say. */
@@ -385,20 +408,22 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   boardRequiredQty: Schema.NullOr(NonNegativeInt),
   /**
    * The job's board is cut from stock sheets (the spec's stock sheet, or a board decision's):
-   * the overage it is issued with, percent (Setup > Company). Null when its board is bought for
+   * the standard overage it is issued with, percent (Setup > Company). Null when its board is bought for
    * it, which is ordered at the sheets it needs, or it needs none.
    */
   stockBoardOveragePct: Schema.NullOr(Schema.Number),
   /**
-   * The overage applies: stock board, and the person who last issued its board did not turn it
-   * off. False when `stockBoardOveragePct` is null.
+   * The overage, percent, the job's board is issued with: what whoever last issued it chose, else
+   * the standard (`stockBoardOveragePct`). 0 for none, and for board that is not stock board.
    */
-  boardOverage: Schema.Boolean,
+  boardOveragePct: Schema.Number,
   /**
-   * The sheets to issue in all: `boardRequiredQty`, plus the overage when it applies
-   * (`withOverage`). Null when the job needs no board. Issued beyond this is over.
+   * The sheets to issue in all: `boardRequiredQty` plus `boardOveragePct` (`withOverage`). Null
+   * when the job needs no board. Issued beyond this is over.
    */
   boardTargetQty: Schema.NullOr(NonNegativeInt),
+  /** How the job's blanks lie on board, for `boardUse`. Null when the job needs no board. */
+  boardLayout: Schema.NullOr(JobBoardLayout),
   /** Finished stock of the job's part on pallets allocated to the job. */
   onHandQty: Schema.Number,
   /** The order line's status; null for a stock job. */
@@ -635,7 +660,7 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   board: Schema.NullOr(JobSheetBoard),
   /**
    * The overage, percent, the job's stock board is issued with on top of `board.sheetsRequired`
-   * (`WorksOrder.boardOverage`); 0 when its board is bought for it or the overage is off.
+   * (`WorksOrder.boardOveragePct`); 0 when its board is bought for it or none was chosen.
    */
   boardOveragePct: Schema.Number,
   boardOrders: Schema.Array(JobSheetBoardOrder),
@@ -1256,17 +1281,17 @@ export const ListBookingsInput = Schema.Struct({
 export type ListBookingsInput = typeof ListBookingsInput.Type;
 
 /**
- * Material to a job. Give `partId` to issue from the part's stock as a whole: the sheets come
- * off the pallets allocated to the job first, then free pallets oldest first. Give `palletId`
- * to take them off one pallet. Exactly one of the two.
- */
-/**
  * Sheets with an overage of `pct` percent, rounded up: 400 with 5% is 420, 401 is 422.
  * The server works out `WorksOrder.boardTargetQty` the same way.
  */
 export const withOverage = (sheets: number, pct: number): number =>
   pct <= 0 ? sheets : Math.ceil(Math.round(sheets * (100 + pct) * 100) / 10_000 - 1e-9);
 
+/**
+ * Material to a job. Give `partId` to issue from the part's stock as a whole: the sheets come
+ * off the pallets allocated to the job first, then free pallets oldest first. Give `palletId`
+ * to take them off one pallet. Exactly one of the two.
+ */
 export const IssueMaterialInput = Schema.Struct({
   woNo: PositiveInt,
   /** The board (or other part) to issue, from its stock. */
@@ -1288,11 +1313,11 @@ export const IssueMaterialInput = Schema.Struct({
   /** When the board went to the job; default now. Not in the future. */
   issuedAt: Schema.optionalKey(Schema.Date),
   /**
-   * Whether the person issuing kept the stock board overage on. Recorded on the job: false
-   * leaves it needing only its exact sheets (`WorksOrder.boardOverage`). Omitted keeps what the
-   * job had.
+   * The overage, percent, whoever issues stock board chose: 0 (exactly what the job needs) to
+   * `MAX_BOARD_OVERAGE_PCT`. Recorded on the job (`WorksOrder.boardOveragePct`). Omitted keeps
+   * what the job had. It sets what is still to issue; `quantity` is not held to it.
    */
-  overage: Schema.optionalKey(Schema.Boolean),
+  overagePct: Schema.optionalKey(BoardOveragePct),
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type IssueMaterialInput = typeof IssueMaterialInput.Type;

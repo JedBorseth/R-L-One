@@ -38,8 +38,9 @@ an order line already closed, stay as they are.
 
 ## Good to know
 
-- The last step completes by itself when ticked **Operation complete**, or when its good reaches
-  the planned quantity. Stock can still be booked on a complete job.
+- Booking the last step completes the job, as **Operation complete** starts ticked. Untick it for
+  a partial run and the job stays open. On the tablet, **Finished here** does the same.
+- Stock can still be booked on a complete job.
 - Completing does not close the order line or touch its stock. The line closes once nothing is
   left to ship. Stock a line is still owed (call-offs) is not leftover.
 - Completing or closing out puts board still held for the job back to free stock.

@@ -153,6 +153,8 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await book.getByRole("spinbutton", { name: "Crew size" }).fill("3");
   await book.getByRole("spinbutton", { name: "Good" }).fill("500");
   await expect(book.getByTestId("crew-standard")).toContainText("6 labour hours");
+  // Half of it: the rest is assembled later.
+  await book.getByRole("checkbox", { name: "Operation complete" }).click();
   await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
   await expect(page.getByRole("cell", { name: "3 people · 6h std" })).toBeVisible();

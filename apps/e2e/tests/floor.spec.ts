@@ -309,7 +309,12 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
 
   await row.getByRole("button", { name: "Stop" }).click();
   const stop = page.getByRole("dialog");
+  const complete = stop.getByRole("checkbox", { name: "Operation complete" });
+  await expect(complete).toBeChecked();
   await stop.getByRole("spinbutton", { name: "Good" }).fill("250");
+  await expect(stop.getByText("750 short of the 1,000 planned.")).toBeVisible();
+  // A partial run: the rest is run later.
+  await complete.click();
   await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop).toBeHidden();
   await expect(row).toHaveCount(0);
@@ -326,6 +331,38 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
   await expect(row).toHaveCount(0);
   expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+});
+
+test("stopping a run in the office completes the step, stopping a setup does not", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await backdate(request, machineCode, 60);
+  await page.goto(`/production/${woNo}`);
+  const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
+  const stop = page.getByRole("dialog");
+  const complete = stop.getByRole("checkbox", { name: "Operation complete" });
+  await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
+  await expect(complete).not.toBeChecked();
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop).toBeHidden();
+  await expect(row).toHaveCount(0);
+  expect((await bookingsOf(request, woNo)).status).toBe("in_progress");
+
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+  await backdate(request, machineCode, 30);
+  await page.reload();
+  await row.getByRole("button", { name: "Stop" }).click({ timeout: 30_000 });
+  await stop.getByRole("spinbutton", { name: "Good" }).fill("980");
+  await expect(complete).toBeChecked();
+  await expect(stop.getByText("20 short of the 1,000 planned.")).toBeVisible();
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop).toBeHidden();
+  await expect(row).toHaveCount(0);
+  expect((await bookingsOf(request, woNo)).status).toBe("complete");
 });
 
 test("the shop floor role runs timers but does not correct them", async ({ browser, request }) => {

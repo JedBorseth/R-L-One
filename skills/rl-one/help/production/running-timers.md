@@ -27,7 +27,8 @@ how long. "left running?" means it has run longer than a shift.
 1. Press **Stop**.
 2. Enter **Good** (0 if none), **Scrap**, and the **Waste reason** if any.
 3. **Stopped at**: change it when the machine really stopped earlier than now.
-4. Tick **Operation complete** if the step is done. Add **Notes**.
+4. **Operation complete** is already ticked for a run. Untick it if the rest is run later. It is
+   not ticked for a setup or downtime timer, or when Good is 0. Add **Notes**.
 5. Press **Stop and book**. It becomes a booking on the job.
 
 ## Correct a timer
@@ -42,6 +43,8 @@ Press **Discard** → **Discard**. The timer stops and nothing is booked to the 
 ## Good to know
 
 - Paused time is never booked.
+- If a run is short of the plan, the form says by how much. You can still book it complete.
+- Completing the job's last step completes the job.
 - A timer started on the tablet can be thrown away there for 5 minutes ("Started by mistake?").
   After that, discard it here.
 - A start can be corrected only to before the timer's first pause.

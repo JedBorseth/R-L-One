@@ -22,6 +22,8 @@ export interface PickablePart {
   /** Stock on hand, shown at the right; or `note` there instead. */
   readonly physical?: number;
   readonly note?: string;
+  /** A second line under the part in the list. */
+  readonly detail?: string;
 }
 
 /** A searchable part chooser. */
@@ -84,11 +86,26 @@ export function PartPicker({
                   <CheckIcon
                     className={cn("size-4", r.id === value ? "opacity-100" : "opacity-0")}
                   />
-                  <PartNo partNo={r.partNo} inline />
-                  <span className="text-muted-foreground truncate">{r.description}</span>
-                  <span className="text-muted-foreground ml-auto text-xs tabular">
-                    {r.note ?? (r.physical === undefined ? "" : formatNumber(r.physical))}
-                  </span>
+                  {r.detail === undefined ? (
+                    <>
+                      <PartNo partNo={r.partNo} inline />
+                      <span className="text-muted-foreground truncate">{r.description}</span>
+                      <PartAside part={r} />
+                    </>
+                  ) : (
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="shrink-0 whitespace-nowrap">
+                          <PartNo partNo={r.partNo} inline />
+                        </span>
+                        <span className="text-muted-foreground truncate">{r.description}</span>
+                      </span>
+                      <span className="flex items-baseline gap-2">
+                        <span className="text-muted-foreground text-xs tabular">{r.detail}</span>
+                        <PartAside part={r} />
+                      </span>
+                    </span>
+                  )}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -96,5 +113,14 @@ export function PartPicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The stock or note at the right of a part in the list. */
+function PartAside({ part }: { readonly part: PickablePart }) {
+  return (
+    <span className="text-muted-foreground ml-auto shrink-0 text-xs tabular">
+      {part.note ?? (part.physical === undefined ? "" : formatNumber(part.physical))}
+    </span>
   );
 }

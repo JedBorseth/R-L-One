@@ -37,8 +37,14 @@ import {
   timerKeys,
   updateTimerAtom,
 } from "@/rpc/floor";
-import { downtimeReasonsAtom, operatorsAtom, wasteReasonsAtom } from "@/rpc/production";
+import {
+  downtimeReasonsAtom,
+  operatorsAtom,
+  wasteReasonsAtom,
+  worksOrderQuery,
+} from "@/rpc/production";
 import { formatDateTime } from "./job-detail-tables";
+import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
 const POLL_MS = 30_000;
@@ -303,10 +309,19 @@ function StopForm({ timer, onDone }: FormProps) {
   const [wasteReason, setWasteReason] = useState(NONE);
   const [openedAt] = useState(() => toLocalInput(new Date()));
   const [stoppedAt, setStoppedAt] = useState(openedAt);
-  const [complete, setComplete] = useState(false);
+  // Null until somebody sets the box: it follows the good quantity.
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const job = lastKnown(useAtomValue(worksOrderQuery(timer.woNo)))?.value;
+  const last = job?.operations.every((o) => o.seq <= timer.seq) ?? false;
+  // A setup or downtime timer makes nothing, so it finishes nothing unless somebody says so.
+  const goodQty = isRun ? Number(good || 0) : 0;
+  // A run opens ticked; its good quantity has to be entered before it books.
+  const counted = !isRun || good.trim() !== "";
+  const complete = chosen ?? (!counted || isComplete(null, goodQty));
+  const short = counted && complete ? shortOfPlan(timer, goodQty) : null;
 
   const submit = async () => {
     const scrapQty = Number(scrap || 0);
@@ -327,10 +342,10 @@ function StopForm({ timer, onDone }: FormProps) {
         timerId: timer.id,
         idempotencyKey,
         ...(at ? { stoppedAt: at } : {}),
-        ...(isRun ? { goodQty: Number(good) } : {}),
+        ...(isRun ? { goodQty } : {}),
         ...(isRun && scrapQty > 0 ? { scrapQty } : {}),
         ...(isRun && scrapQty > 0 && wasteReason !== NONE ? { wasteReasonCode: wasteReason } : {}),
-        ...(complete ? { completeOperation: true } : {}),
+        ...completePayload(chosen, goodQty, { ...timer, last }),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       },
       reactivityKeys: timerKeys,
@@ -401,10 +416,20 @@ function StopForm({ timer, onDone }: FormProps) {
           <Checkbox
             id="stop-complete"
             checked={complete}
-            onCheckedChange={(v) => setComplete(v === true)}
+            onCheckedChange={(v) => setChosen(v === true)}
           />
           Operation complete
         </label>
+        {last && complete && (
+          <p className="text-muted-foreground -mt-2 text-xs">
+            This is the last operation: completing it completes the job.
+          </p>
+        )}
+        {short && (
+          <p role="status" className="text-warning-ink -mt-2 text-sm">
+            {short}
+          </p>
+        )}
         <TextField
           label="Notes"
           placeholder="Optional"

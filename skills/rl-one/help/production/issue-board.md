@@ -1,6 +1,6 @@
 ---
 title: Issue board to a job
-summary: Give a job its board from stock (one board or several, by sheets, not by pallet), with 5% extra on stock board unless you turn the overage off, record damaged or short sheets, use a substitute, or return board to stock.
+summary: Give a job its board from stock (one board or several, by sheets, not by pallet), with each board's number out and % of the sheet used, 5% extra on stock board unless you choose another percent up to 10, record damaged or short sheets, use a substitute, or return board to stock.
 screens: ["/production/$woNo"]
 roles: [production, shopfloor, manager, admin]
 ---
@@ -22,13 +22,17 @@ Admin).
 1. The dialog opens with the job's board as the first line, filled in with the sheets still to
    issue (up to what is in stock). For a job cut from stock sheets, that includes the
    overage: the grey line at the top reads, for example, "400 needed + 5% = 420 sheets".
-2. **Add 5% overage** (stock board only) is ticked. Untick it to issue exactly the sheets the
-   job needs; the sheets on the first line change to match, unless you have typed your own.
+2. **Extra sheets** (stock board only): press **None**, **5%** or **10%**, or type a percent
+   from 0 to 10. 5% (the company's standard) is chosen to start with. None issues exactly the
+   sheets the job needs. The sheets on the first line change to match, unless you have typed
+   your own.
 3. Under **Board for this job · click to add or take off**, click a board to add or remove it:
    the job's board, board held for this job, or board of the job's sheet size. Each shows its
-   size in inches (width × length, "30 × 60 in"), its grade and how much is available.
+   size in inches (width × length, "30 × 60 in"), its grade, how many blanks come out of one
+   sheet and the % of the sheet they use ("2 out · 97.7% used"), and how much is in stock.
 4. For any other board in stock, press **Add board** and pick it from the list (search by
-   grade or size).
+   grade or size). The list shows the number out and % used of every board. The sheets filled
+   in are what the job still needs of the board you pick.
 5. On each line, enter the **Sheets** you took.
 6. **Damaged** and **Short**: sheets that were bad or missing (for the record).
 7. **Issue date**: today, or the day it really went out.
@@ -44,16 +48,30 @@ the pallet they came off.
 ## Good to know
 
 - Sheets needed = quantity ÷ number up, rounded up.
+- **Number out and % used**: % used is the area of the blanks cut from one sheet over the
+  sheet's area, worked out as on Board decisions; the rest is trim. Under each line you also see
+  the sheets of that board the whole job takes, extra included. The job's own sheet (and any
+  board of that size) uses the number out on the item.
+- If a size is missing it says what isn't known, and "Blank doesn't fit this sheet" when none
+  fits (no sheets are filled in). If the item says more out than the sizes give, the item's
+  number shows and the % used doesn't.
+- **A board with a different number out** takes fewer or more sheets than the job's own, and
+  that is what is filled in: 1,050 sheets at 1 out is 525 at 2 out. The job still counts the
+  sheets issued against its own sheets, so it will then show some still to issue (or over);
+  the dialog tells you. Don't issue the rest if the job has what it needs.
 - **Stock board** (the item's stock sheet, or stock sheets chosen on a board decision) goes out
-  with 5% more sheets, rounded up: 400 needed is 420 to issue. The percentage is set on Setup →
-  Company (0 turns it off). Board bought for the job gets no overage: it is ordered at the sheets
+  with 5% more sheets, rounded up: 400 needed is 420 to issue. That standard is set on Setup →
+  Company (0 to 10); whoever issues the board can choose another for the job. Board bought for the job gets no overage: it is ordered at the sheets
   the job needs, and the supplier's delivery is what there is.
 - Issuing in parts adds the overage once: the job is to be issued 420 in all, less what has
   gone out. Issuing up to 420 isn't shown as over; only more than that is.
 - If there isn't enough stock for the overage, the first line takes all there is and the
   dialog says how many it is short. Issue the rest later, or add another board.
-- Unticking **Add 5% overage** is remembered on the job: it then needs only its exact sheets,
-  and isn't shown as short of the overage. Tick it again on a later issue to put it back.
+- The percent you choose is remembered on the job: what is still to issue, over, and "To issue"
+  on the job sheet follow it. With None the job needs only its exact sheets. Choose another on a
+  later issue to change it. Until someone chooses, the job follows the company's standard.
+- 10% is the most extra you can choose, but it isn't a limit on the sheets: you can type more on
+  a line, and the job then shows as over.
 - The extra sheets are costed to the job's material, like the rest of its board. The cost a
   sheet used for its finished stock doesn't change.
 - The job sheet prints the exact sheets needed, with "To issue 420 (+5% at issue)" under it.
