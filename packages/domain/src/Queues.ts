@@ -179,6 +179,88 @@ export const JobWithoutRoute = Schema.Struct({
 export type JobWithoutRoute = typeof JobWithoutRoute.Type;
 
 // ---------------------------------------------------------------------------
+// Stock on order
+
+/** The most purchase order lines `stockOnOrder` lists; `total` counts them all. */
+export const STOCK_ON_ORDER_LIMIT = 500;
+
+/** The job a line on order is for, and whether the line holds it up. */
+export const StockOnOrderJob = Schema.Struct({
+  woNo: Schema.Int,
+  status: WorksOrderStatus,
+  partNo: Schema.String,
+  description: Schema.String,
+  dueOn: IsoDate,
+  /** Its first step here still to do, planned first; null with none. */
+  nextMachineCode: Schema.NullOr(Schema.String),
+  /** When that step is planned; null when it has no day. */
+  nextPlannedOn: Schema.NullOr(IsoDate),
+  /**
+   * The job still needs this line: it is open or in progress, the line has not arrived (within
+   * the supplier's tolerance), and the job has not got what it needs some other way (issued to
+   * it, held for it, or free stock of its own stock sheet).
+   */
+  waiting: Schema.Boolean,
+  /**
+   * The job waits for this line, and its next step is planned before the line is due (or by
+   * `asOf` when the line is late, or at all when the line has no due date).
+   */
+  runsBeforeStock: Schema.Boolean,
+});
+export type StockOnOrderJob = typeof StockOnOrderJob.Type;
+
+/** A purchase order line for stock that has not all arrived. No prices. */
+export const StockOnOrderLine = Schema.Struct({
+  poLineId: RowId,
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  /** `roll` quantities are pounds. */
+  kind: Schema.Literals(["board", "roll", "finished", "other"]),
+  partNo: Schema.String,
+  description: Schema.String,
+  /** A board's sheet, its grade and flute; null or empty for anything else. */
+  deckle16ths: Schema.NullOr(Schema.Int),
+  chop16ths: Schema.NullOr(Schema.Int),
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  unitCode: Schema.String,
+  quantity: Schema.Number,
+  receivedQty: Schema.Number,
+  /** Still to come. */
+  outstandingQty: Schema.Number,
+  dueOn: Schema.NullOr(IsoDate),
+  /** Due before `asOf`. */
+  late: Schema.Boolean,
+  /** The customer of its job or sales order; null when it is for stock. */
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  /** The sales order it is for, through its job or its PO; null with none. */
+  orderNo: Schema.NullOr(Schema.Int),
+  customerPo: Schema.String,
+  /** Null when it is for no job: ordered for stock. */
+  job: Schema.NullOr(StockOnOrderJob),
+});
+export type StockOnOrderLine = typeof StockOnOrderLine.Type;
+
+export const StockOnOrder = Schema.Struct({
+  /**
+   * Jobs planned to run before their stock first, then by the day due, soonest first (no date
+   * last); at most `STOCK_ON_ORDER_LIMIT`.
+   */
+  lines: Schema.Array(StockOnOrderLine),
+  /** Every line on order, listed or not. */
+  total: Schema.Int,
+  /**
+   * Every job that waits for stock on order and has not started (job numbers, in order): the
+   * ones the planning board can leave out.
+   */
+  waitingJobs: Schema.Array(Schema.Int),
+});
+export type StockOnOrder = typeof StockOnOrder.Type;
+
+// ---------------------------------------------------------------------------
 // Bought-in order lines to order
 
 /** A supplier's price on file for the part, per its unit. */
@@ -252,6 +334,15 @@ export class QueueRpcs extends RpcGroup.make(
   Rpc.make("listJobsWithoutRoute", {
     payload: {},
     success: Schema.Array(JobWithoutRoute),
+  }),
+  /**
+   * Stock bought and not yet here: purchase order lines not fully received, closed or cancelled.
+   * Leaves out what is no stock (lines with no part, sundries for no job) and work suppliers do
+   * (outside steps, items bought whole for an order), which `listOutwork` lists.
+   */
+  Rpc.make("stockOnOrder", {
+    payload: { asOf: IsoDate },
+    success: StockOnOrder,
   }),
   /** Open bought-in order lines still to order, due first. */
   Rpc.make("listBoughtInLinesToOrder", {

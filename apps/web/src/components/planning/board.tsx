@@ -49,6 +49,11 @@ export interface BoardContextValue {
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly crewBusy: boolean;
+  /**
+   * Jobs whose cards are left off the board (they wait for stock on order). Their steps stay in
+   * the plan's hours and run order; each cell says how many it leaves out.
+   */
+  readonly hiddenJobs: ReadonlySet<number>;
   /** Null when the user can't change a crew (`setMachineCrew`). */
   readonly onCrewChange:
     | ((machineCode: string, operatorCodes: ReadonlyArray<string>) => void)
@@ -280,9 +285,7 @@ function BoardRowView({
       {showBehind && (
         <td className="bg-serious-soft/25 border-b p-1.5 align-top">
           <div className="flex flex-col gap-1">
-            {row.behind.map((item) => (
-              <DraggableCard key={item.operationId} item={item} row={row} day={null} />
-            ))}
+            <CellCards items={row.behind} row={row} day={null} />
           </div>
         </td>
       )}
@@ -339,11 +342,41 @@ function DayCell({
         ) : (
           <CellLoad planned={cell.plannedHours} capacity={cell.capacityHours} />
         )}
-        {cell.items.map((item) => (
-          <DraggableCard key={item.operationId} item={item} row={row} day={cell.day} />
-        ))}
+        <CellCards items={cell.items} row={row} day={cell.day} />
       </div>
     </td>
+  );
+}
+
+/** A cell's cards in run order, less the jobs left out, with a note of those. */
+function CellCards({
+  items,
+  row,
+  day,
+}: {
+  readonly items: ReadonlyArray<PlanItem>;
+  readonly row: BoardRow;
+  readonly day: string | null;
+}) {
+  const { hiddenJobs } = useBoard();
+  const hidden = items.filter((i) => hiddenJobs.has(i.woNo));
+  return (
+    <>
+      {items
+        .filter((i) => !hiddenJobs.has(i.woNo))
+        .map((item) => (
+          <DraggableCard key={item.operationId} item={item} row={row} day={day} />
+        ))}
+      {hidden.length > 0 && (
+        <span
+          data-hidden-steps={hidden.length}
+          title={`Waiting for stock on order: job ${[...new Set(hidden.map((i) => i.woNo))].join(", ")}`}
+          className="text-muted-foreground rounded-md border border-dashed px-1.5 py-0.5 text-[10.5px] tabular"
+        >
+          {hidden.length} hidden · {hours(hidden.reduce((sum, i) => sum + i.estimatedHours, 0))}h
+        </span>
+      )}
+    </>
   );
 }
 

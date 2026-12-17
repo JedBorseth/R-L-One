@@ -692,6 +692,7 @@ the bought-in order lines still to order.
 | `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
 | `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
 | `listJobsWithoutRoute` | Outstanding jobs with no operations, so on no machine's plan. |
+| `stockOnOrder` | Purchase order lines for stock that hasn't all come in, the job each is for, whether that job waits for it or is planned before it is due, and the jobs the planning board can hide. First 500 lines. |
 | `listBoughtInLinesToOrder` | Open bought-in order lines less what is on order or shipped, each with the suppliers that have a price on file for the item, cheapest first. |
 | `raiseBoughtInPurchaseOrders` | Back-to-back POs for the bought-in lines a buyer confirmed, one per supplier and order, priced from the supplier's price on file unless given. |
 

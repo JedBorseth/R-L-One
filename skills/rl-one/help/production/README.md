@@ -54,7 +54,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Edit, re-plan or cancel a job](edit-replan-cancel-a-job.md).
 - [Change a job's route](change-a-job-route.md): add, move, remove or tick steps.
 - [Send work out (outwork)](outwork.md).
-- [The planning board](planning-board.md), [plan the week](plan-the-week.md),
+- [The planning board](planning-board.md), [stock on order](stock-on-order.md), [plan the week](plan-the-week.md),
   [try a what-if](what-if.md), [crew the machines](crew-the-week.md),
   [catch up arrears](reschedule-arrears.md).
 - [Morning plan](morning-plan.md) and [work-to list](work-to-list.md).

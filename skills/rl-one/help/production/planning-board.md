@@ -18,6 +18,8 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 ## What is on it
 
 - **Running now**: timers going on the tablets.
+- Two tabs: **Board**, and **On order**, which lists stock bought that hasn't all come in
+  ([Stock on order](stock-on-order.md)).
 - Tiles: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
 - The board: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
@@ -44,6 +46,7 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
 | --- | --- |
 | All machines | Show every machine, not just planning machines and those with work |
 | Ten days | Show two weeks |
+| Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
 | Arrears | Steps planned before today, not done ([Reschedule arrears](reschedule-arrears.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
 | Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
@@ -65,5 +68,6 @@ step, so two planners never overwrite each other.
 
 ## Related
 
+- [Stock on order](stock-on-order.md)
 - [Plan the week](plan-the-week.md)
 - [Crew the machines](crew-the-week.md)

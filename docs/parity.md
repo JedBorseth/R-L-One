@@ -96,7 +96,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
-| `PCKt020` | Works Order Plan | `phase-1` | `done` | 18 |  |
+| `PCKt020` | Works Order Plan | `phase-1` | `done` | 19 |  |
 | `PCKp007` | Pallet Labels | `phase-1` | `done` | 1 |  |
 
 ## purchasing

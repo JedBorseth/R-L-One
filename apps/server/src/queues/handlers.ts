@@ -16,6 +16,7 @@ import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { BoughtInPurchasing } from "./BoughtInPurchasing.ts";
 import { QueueRepo } from "./QueueRepo.ts";
+import { StockOnOrderRepo } from "./StockOnOrderRepo.ts";
 
 /** Supplier prices are costs: blank without `costs.view`. */
 const blankBoughtIn = (line: BoughtInLineToOrder): BoughtInLineToOrder => ({
@@ -29,6 +30,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const quotes = yield* QuoteRepo;
     const boughtIn = yield* BoughtInPurchasing;
     const requests = yield* PortalRequestRepo;
+    const onOrder = yield* StockOnOrderRepo;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -50,6 +52,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
         }),
       jobBoardStatus: (input) => repo.boardStatus(input),
       listJobsWithoutRoute: () => repo.jobsWithoutRoute(),
+      stockOnOrder: ({ asOf }) => onOrder.list(asOf),
       listBoughtInLinesToOrder: () => repo.boughtInToOrder().pipe(withCosts(eachOf(blankBoughtIn))),
       raiseBoughtInPurchaseOrders: ({ lines }) =>
         boughtIn.raise(lines).pipe(withCosts(eachOf(blankOrder))),
@@ -65,4 +68,5 @@ export const QueueHandlers = QueueRpcs.toLayer(
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
   Layer.provide(QuoteEngines.layer),
   Layer.provide(PortalRequestRepo.layer),
+  Layer.provide(StockOnOrderRepo.layer),
 );
