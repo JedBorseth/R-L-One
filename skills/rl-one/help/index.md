@@ -58,7 +58,7 @@ README: what the area is for, its screens and its words.
 ## Sales and CRM
 
 - [Sales and CRM](sales/README.md): Customers and prospects, CRM follow-ups, customer prices and increases, sales orders, and what customers ask for through their status links.
-- [A customer's record](sales/customer-record.md): One account on one page: its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
+- [A customer's record](sales/customer-record.md): One account on one page: its orders, invoices, quotes (print several together), items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 - [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
 - [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, tax code and currency.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
@@ -108,7 +108,7 @@ README: what the area is for, its screens and its words.
 - [Copy, move, archive or delete items](estimating/copy-move-archive-items.md): Copy an item for the same or another customer, move it to another customer, archive one or many old items, restore them, or delete unused items for good.
 - [Cost an item on the quote engine](estimating/cost-an-item.md): Price an item made without a quote the way a quote is priced, from the board price books and quoting rates, and put the costs and prices on its breaks.
 - [Create an item](estimating/create-an-item.md): Make a new item without a quote, then add its board, route and prices and approve it.
-- [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer, and choose what it shows.
+- [Customer's copy of a quote](estimating/quote-customers-copy.md): Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 - [Find an item by size](estimating/find-an-item-by-size.md): Search every customer's items for a box near a length, width and depth, closest first.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
@@ -117,8 +117,8 @@ README: what the area is for, its screens and its words.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: its details, the quote type's inputs, price columns, the live price table, board prices, notes, the customer's copy and every action.
-- [Quotes list](estimating/quotes-list.md): Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost.
-- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
+- [Quotes list](estimating/quotes-list.md): Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
+- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
 - [Request a sample and record the reply](estimating/request-a-sample.md): Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.

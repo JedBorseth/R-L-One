@@ -229,8 +229,8 @@ text; the table sets them side by side. The maths is `boardLadder`, `boardOrderB
 ### Rates and settings
 
 `quoting_settings` (one JSON row) holds what every type shares: benefits on wages, FX, US$
-selling divisor, overhead, overs %, near-break %, validity, lead time, terms and approval
-settings (`QuotingSettingsValue`, defaults in `common.ts`). `quoting_rates` holds one JSON rate
+selling divisor, overhead, overs %, near-break %, validity, lead time, the closing and terms
+printed on the customer's copy, and approval settings (`QuotingSettingsValue`, defaults in `common.ts`). `quoting_rates` holds one JSON rate
 table per rates key; the engine merges it over `defaultRates()`, so a table only stores what
 someone changed. A machine row can name an RL One machine (`machineCode`) so a won quote's route
 lands on real machines.
@@ -360,13 +360,24 @@ paper, carrying the same information as rl-erp's form:
   manual prices), "Show delivered price" (offered when the quote prices freight), a note to the
   customer (top of the copy), attention (blank prints the quote's contact), special
   instructions, and the name on the **Approved by** line (blank leaves a line to sign).
+- **Closing and terms**, after the Approved by line: the quoting settings' `closing` (a line
+  inviting questions and the sign-off; blank prints none) and `terms`, then "Prices are valid
+  until …". Both print as typed (`components/quotes/quote-terms.tsx`): each line its own line,
+  in one column, never split across a page; a blank line starts a paragraph; a line starting
+  with its own number or dash keeps it with the text hung after it. They are edited under Setup
+  › Quoting rates › Quote terms, which the copy links to (`#quote-terms`) for staff with
+  `setup.edit`.
 
 They are stored on the quote (`Quote.copy`, `QuoteCopy`; `quotes.our_ref`, `your_ref`,
 `join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the editor's
 "Customer's copy" panel and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
 sent like the rest of the quote; a requote carries them, and a copy for another customer drops
 the ship-to and attention. When several quotes print together, the note, attention, special
-instructions, signer and ship-to come from the first quote that sets each.
+instructions, signer and ship-to come from the first quote that sets each. Several quotes reach
+one copy from the quotes list (tick them, **Print together**), the customer record's Quotes tab
+(its open quotes start ticked) or a quote's copy (**Add more quotes from this customer**). The
+same rules gate all three (`printBlockers`): one customer, none needing approval or an AI check,
+at most 20.
 
 The **delivered price** is rl-erp's `unitPriceFreight`: the quoted unit price plus freight per
 piece (`values.freightPc`, the box engine's truck freight), rounded as a unit price, computed

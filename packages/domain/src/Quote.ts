@@ -292,8 +292,16 @@ export const QuotingSettingsValue = Schema.Struct({
   nearBreakPct: NonNegative,
   defaultValidDays: PositiveInt,
   leadTimeDays: PositiveInt,
-  /** Terms printed on the customer's quote. */
+  /**
+   * Terms printed on the customer's quote, as typed: each line prints as its own line and a
+   * blank line starts a new paragraph.
+   */
   terms: Schema.String,
+  /**
+   * A closing printed above the terms on the customer's quote (a line inviting questions and
+   * a sign-off), kept line for line; blank prints none.
+   */
+  closing: Schema.String,
   /** Quantities may run this % over or under the order (printed on acknowledgements). */
   overUnderPct: NonNegative,
   /** Each quantity break is billed at least this, CAD (0 = no minimum). */

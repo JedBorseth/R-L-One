@@ -1,6 +1,6 @@
 ---
 title: Quoting rates and settings
-summary: The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
+summary: The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 screens: ["/setup/quoting-rates"]
 roles: [manager, admin, estimating]
 ---
@@ -24,9 +24,29 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | --- | --- |
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
 | Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote; always typed in, with the bank's latest rate shown under it for reference), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
-| Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Terms printed on the quote**. |
+| Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none). |
+| Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
 | Follow-up | **Follow up after** (working days, Mon–Fri, after a quote is sent; 0 raises no task), **Second follow-up after** (default 10; must be more than the first; 0 for none) and the **Task type** of the CRM tasks. |
 | Approval | **Approval required** (Every quote / Off), **Auto-approve under**, **Minimum margin** (approvers are warned below it), and the **Approvers** (add each by email). With nobody named, nothing needs approval. |
+
+## Quote terms
+
+The end of every [customer's copy of a quote](quote-customers-copy.md): the **Closing** (a line
+inviting questions and the sign-off, with the name and title of whoever signs) and the
+**Terms**. Paste or type them as they should read, then **Save settings**:
+
+- each line prints on a line of its own, in one column, and is never split across a column or
+  a page;
+- a blank line starts a new paragraph;
+- a line starting with its own number or dash (`1.`, `a)`, `-`) keeps it, with the text lined
+  up after it.
+
+**How it prints**, beside the boxes, shows the result as you type. The copy adds "Prices are
+valid until *date*" after the terms by itself (from **Valid for**). Long terms run onto a second
+page. Leave the closing blank to print none.
+
+A copy already printed is a printout: saving new terms changes every copy printed from then on.
+**Edit terms and closing** on a customer's copy opens this section (Manager, Admin).
 
 ## The exchange rate from the Bank of Canada
 
@@ -75,5 +95,6 @@ The box table holds:
 ## Related
 
 - [Board price books](board-price-books.md)
+- [Customer's copy of a quote](quote-customers-copy.md)
 - [Submit a quote for approval, and approve one](approve-a-quote.md)
 - [Recost items](recost-items.md)
