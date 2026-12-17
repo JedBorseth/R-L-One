@@ -1,5 +1,6 @@
 import {
   AccessAuditEntry,
+  ExpectedStaff,
   NotFound,
   ROLES,
   type Role,
@@ -15,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(StaffMember));
 const decodeDirectory = Schema.decodeUnknownEffect(Schema.Array(StaffDirectoryEntry));
+const decodeExpected = Schema.decodeUnknownEffect(Schema.Array(ExpectedStaff));
 const decodeAudit = Schema.decodeUnknownEffect(Schema.Array(AccessAuditEntry));
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
@@ -27,7 +29,8 @@ export interface ListAccessAuditInput {
 
 /**
  * Staff roles and the disabled list (`staff_roles`, `staff_disabled`), with every change
- * written to `staff_access_audit`. `actorId` is the admin making the change.
+ * written to `staff_access_audit`. `actorId` is the admin making the change. Roles for people
+ * who have not signed in yet wait in `expected_staff_roles`, and are logged when they do.
  */
 export class AccessRepo extends Context.Service<
   AccessRepo,
@@ -39,6 +42,12 @@ export class AccessRepo extends Context.Service<
       userId: string,
       roles: ReadonlyArray<Role>,
     ) => Effect.Effect<StaffMember, NotFound | ValidationFailed>;
+    readonly listExpected: Effect.Effect<ReadonlyArray<ExpectedStaff>>;
+    readonly setExpectedRoles: (
+      actorId: string,
+      email: string,
+      roles: ReadonlyArray<Role>,
+    ) => Effect.Effect<void, ValidationFailed>;
     readonly setDisabled: (
       actorId: string,
       userId: string,
@@ -162,6 +171,37 @@ export class AccessRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      const listExpected = sql`
+        SELECT email, array_agg(role) AS roles FROM expected_staff_roles
+        GROUP BY email ORDER BY email
+      `.pipe(
+        Effect.flatMap(decodeExpected),
+        Effect.map((rows) =>
+          rows.map((e) => new ExpectedStaff({ ...e, roles: inCatalogueOrder(e.roles) })),
+        ),
+        Effect.orDie,
+      );
+
+      const setExpectedRoles = Effect.fn("AccessRepo.setExpectedRoles")(
+        function* (actorId: string, email: string, roles: ReadonlyArray<Role>) {
+          const known = yield* sql`SELECT 1 FROM auth_user WHERE email = ${email}`;
+          if (known.length > 0 && roles.length > 0) {
+            return yield* new ValidationFailed({
+              message: `${email} has already signed in. Edit their roles in the Users list.`,
+            });
+          }
+          yield* sql`DELETE FROM expected_staff_roles WHERE email = ${email}`;
+          for (const role of new Set(roles)) {
+            yield* sql`
+              INSERT INTO expected_staff_roles (email, role, granted_by)
+              VALUES (${email}, ${role}, ${actorId})
+            `;
+          }
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const setDisabled = Effect.fn("AccessRepo.setDisabled")(
         function* (actorId: string, userId: string, disabled: boolean) {
           const before = yield* find(userId);
@@ -204,7 +244,15 @@ export class AccessRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeAudit), Effect.orDie);
       });
 
-      return { list: members(undefined), directory, setRoles, setDisabled, audit };
+      return {
+        list: members(undefined),
+        directory,
+        setRoles,
+        listExpected,
+        setExpectedRoles,
+        setDisabled,
+        audit,
+      };
     }),
   );
 }

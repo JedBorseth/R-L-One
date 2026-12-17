@@ -6,6 +6,7 @@ import {
   BUSINESS_TIME_ZONE,
   Code,
   NotFound,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -31,6 +32,12 @@ export class StaffMember extends Schema.Class<StaffMember>("StaffMember")({
 export class StaffDirectoryEntry extends Schema.Class<StaffDirectoryEntry>("StaffDirectoryEntry")({
   email: Schema.String,
   name: Schema.String,
+}) {}
+
+/** Someone who has not signed in yet, and the roles they get when they do. */
+export class ExpectedStaff extends Schema.Class<ExpectedStaff>("ExpectedStaff")({
+  email: Schema.String,
+  roles: Schema.Array(Role),
 }) {}
 
 export const AccessAuditAction = Schema.Literals(["grant", "revoke", "disable", "enable"]);
@@ -136,6 +143,18 @@ export class AccessRpcs extends RpcGroup.make(
     payload: { userId: Schema.NonEmptyString, roles: Schema.Array(Role) },
     success: StaffMember,
     error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** People given roles before their first sign-in, by email. */
+  Rpc.make("listExpectedStaff", {
+    success: Schema.Array(ExpectedStaff),
+  }),
+  /**
+   * Replace the roles someone gets when they first sign in; an empty list forgets them.
+   * Refused once they have signed in: `setStaffRoles` changes their roles then.
+   */
+  Rpc.make("setExpectedStaffRoles", {
+    payload: { email: StaffEmail, roles: Schema.Array(Role) },
+    error: ValidationFailed,
   }),
   /** Disable (ending every session) or re-enable a user. */
   Rpc.make("setStaffDisabled", {

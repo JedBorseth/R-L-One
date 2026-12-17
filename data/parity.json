@@ -3488,6 +3488,8 @@
         "listStaffMembers",
         "listStaffDirectory",
         "setStaffRoles",
+        "listExpectedStaff",
+        "setExpectedStaffRoles",
         "setStaffDisabled",
         "listAccessAudit",
         "getStaffPreferences",

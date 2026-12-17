@@ -7,6 +7,11 @@ export const staffMembersAtom = RlOneClient.query("listStaffMembers", undefined,
   reactivityKeys: [staffKey],
 });
 
+/** People given roles before their first sign-in. */
+export const expectedStaffAtom = RlOneClient.query("listExpectedStaff", undefined, {
+  reactivityKeys: [staffKey],
+});
+
 /** Everyone's name and work email, which any staff may read: what `StaffInput` suggests. */
 export const staffDirectoryAtom = RlOneClient.query("listStaffDirectory", undefined, {
   reactivityKeys: [staffKey],
@@ -30,4 +35,5 @@ export const staffPreferencesAtom = (userId: string) =>
 
 export const setStaffPreferencesMutation = RlOneClient.mutation("setStaffPreferences");
 export const setStaffRolesMutation = RlOneClient.mutation("setStaffRoles");
+export const setExpectedStaffRolesMutation = RlOneClient.mutation("setExpectedStaffRoles");
 export const setStaffDisabledMutation = RlOneClient.mutation("setStaffDisabled");

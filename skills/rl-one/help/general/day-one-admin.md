@@ -22,7 +22,7 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
 
 ## What admins do
 
-1. **Let new staff in**: they sign in once, then you give them a role
+1. **Let new staff in**: add them by work email, or give them a role once they've signed in
    ([Give someone a role](give-someone-a-role.md)).
 2. **Disable leavers** at once ([Disable or enable a user](disable-a-user.md)).
 3. **Set preferences and access hours** ([User preferences](user-preferences.md),

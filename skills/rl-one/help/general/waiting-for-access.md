@@ -15,7 +15,7 @@ and a **Sign out** button.
 
 "You're signed in, but an admin hasn't given you a role yet."
 
-- Everyone sees this the first time they sign in.
+- You see this the first time you sign in, unless an admin gave you a role beforehand.
 - Ask an admin to open **Setup → Users and roles** and give you a role
   ([Give someone a role](give-someone-a-role.md)).
 - Then click **Reload**.
