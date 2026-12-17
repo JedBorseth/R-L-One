@@ -15,8 +15,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AiConversionNotice } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
+import { RecordTabs } from "@/components/app/record-tabs";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -25,7 +24,6 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
-import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderRef } from "@/components/links";
 import { LastOrderNote } from "@/components/orders/last-order-note";
@@ -66,6 +64,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import {
   markSpecAiReviewedMutation,
   specOrderLinesQuery,
@@ -74,15 +73,19 @@ import {
   specsKey,
 } from "@/rpc/specs";
 
+const tabSearch = searchParams(recordTab);
+
 interface SpecSearch {
   /** A version other than the latest. */
   readonly v?: number;
+  /** The open tab, when not the first. */
+  readonly tab?: string | undefined;
 }
 
 export const Route = createFileRoute("/_staff/specs/$specNo")({
   validateSearch: (search: Record<string, unknown>): SpecSearch => {
     const v = Number(search.v);
-    return Number.isInteger(v) && v > 0 ? { v } : {};
+    return { ...tabSearch(search), ...(Number.isInteger(v) && v > 0 ? { v } : {}) };
   },
   component: SpecPage,
 });
@@ -175,8 +178,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     ] as const
   ).filter(([, text]) => text.trim() !== "") as Array<[string, string]>;
 
-  return (
-    <Page>
+  const header = (
+    <>
       <PageHeader
         eyebrow={spec.archived ? "Specification · archived" : "Specification"}
         actions={
@@ -192,8 +195,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               </Button>
             )}
             <SpecHousekeepingActions spec={spec} />
-            <HistoryButton kind="spec" recordKey={spec.specNo} title={`Spec ${spec.specNo}`} />
-            <CommentsButton kind="spec" recordKey={spec.specNo} title={`Spec ${spec.specNo}`} />
           </>
         }
         title={
@@ -237,7 +238,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                 <Link
                   to="/specs/$specNo"
                   params={{ specNo: String(spec.specNo) }}
-                  search={{}}
+                  search={({ tab }) => (tab === undefined ? {} : { tab })}
                   className="text-brand font-medium hover:underline"
                 >
                   Go to latest (v{spec.latestVersion})
@@ -249,7 +250,11 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
       />
 
       <SpecAiConversion spec={spec} />
+    </>
+  );
 
+  const details = (
+    <>
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <Panel title="Design">
@@ -317,8 +322,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
-          <SpecDocuments specNo={spec.specNo} />
-          <RecordFiles kind="spec" recordKey={spec.specNo} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}
@@ -329,7 +332,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               }
             />
           </Panel>
-          <SpecHistory specNo={spec.specNo} />
           <Panel
             title="Additional charges"
             action={
@@ -347,19 +349,39 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               />
             )}
           </Panel>
-          {notes.length > 0 && (
-            <Panel title="Notes">
-              <div className="space-y-4">
-                {notes.map(([label, text]) => (
-                  <Note key={label} label={label}>
-                    {text}
-                  </Note>
-                ))}
-              </div>
-            </Panel>
-          )}
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <Page>
+      {header}
+      <RecordTabs
+        kind="spec"
+        recordKey={spec.specNo}
+        tabs={[{ value: "details", label: "Details", content: details }]}
+        documents={<SpecDocuments specNo={spec.specNo} />}
+        history={<SpecHistory specNo={spec.specNo} />}
+        notes={{
+          count: notes.length,
+          content: (
+            <Panel title="Notes">
+              {notes.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No notes on this item.</p>
+              ) : (
+                <div className="space-y-4">
+                  {notes.map(([label, text]) => (
+                    <Note key={label} label={label}>
+                      {text}
+                    </Note>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          ),
+        }}
+      />
     </Page>
   );
 }

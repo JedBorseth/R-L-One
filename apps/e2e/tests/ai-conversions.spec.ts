@@ -57,6 +57,7 @@ test("an item converted by AI is approved only once someone has checked it", asy
   await confirm.getByRole("button", { name: "Mark checked" }).click();
   await expect(notice).toBeHidden();
   await expect(page.getByText(`Converted by AI from ${SOURCE}`)).toBeVisible();
+  await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByRole("list", { name: "Item history" })).toContainText(
     "AI conversion checked",
   );

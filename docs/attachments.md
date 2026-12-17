@@ -2,7 +2,8 @@
 
 Staff attach files to records: artwork, dielines and drawings, customer POs, letters, photos
 and PDFs. Every customer, quote, item (spec), sales order, job, purchase order, supplier and
-despatch (BOL) page has a **Files** panel. Staff can:
+despatch (BOL) page has a **Files** panel: on the record's Documents tab
+([ui.md](ui.md#record-pages)), and at the bottom of a quote. Staff can:
 
 - **Upload** files with the Upload files button (several at once) or by dropping them on the
   panel.
@@ -112,5 +113,6 @@ gets it as `application/octet-stream` under its name. Files are not scanned for 
 ## Live updates
 
 `attachments` is in the live change feed ([live-updates.md](live-updates.md)). An upload,
-rename or delete refreshes the Files panel on every screen showing that record. File content
+rename or delete refreshes the Files panel, and the count on the Documents tab
+(`countRecordTabs`), on every screen showing that record. File content
 is never fetched by a live refresh.

@@ -53,6 +53,7 @@ import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuickBooksHandlers } from "./quickbooks/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
+import { RecordTabsHandlers } from "./record-tabs/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
 import { CallOffHandlers } from "./sales/call-off-handlers.ts";
@@ -92,6 +93,7 @@ const seedUser = staffUserWithRoles(
 const SeedHandlers = Layer.mergeAll(
   ReferenceHandlers,
   CommentHandlers,
+  RecordTabsHandlers,
   NotificationHandlers,
   CustomerHandlers,
   SupplierHandlers,

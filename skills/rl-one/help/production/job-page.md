@@ -19,9 +19,16 @@ Production → **Production**, then press a job. Or type the job number in the s
 - **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
   the customer and item.
+- **Notices**: what needs doing before the job can go on, such as board not issued yet.
+- **Running now**: any tablet timer on this job.
+- **Tabs**: **Details** (below), **Documents** (files attached to the job), **Comments**,
+  **History** (every change, who and when) and **Notes** (the job notes). A tab with something in
+  it is tinted and shows how many; see [A record's tabs](../general/record-tabs.md).
+
+On **Details**:
+
 - **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job"), Job sheet
   (printed or "To print").
-- **Running now**: any tablet timer on this job.
 - **Route**: material issued at the top, each step in order, then stock received. Each step
   shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
   how much is booked. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
@@ -33,11 +40,10 @@ Production → **Production**, then press a job. Or type the job number in the s
   decided onto stock sheets, the stock sheets chosen.
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
-- **Special requirements** and **Job notes**.
+- **Special requirements**, which stay here because the work depends on them.
 - **Outwork**: work suppliers do for this job.
 - **Bookings**, **Material issued**, **Stock received**, **Pallets**, and **Leftover stock**
   once the job is closed.
-- Files attached to the job, and **History** (every change, who and when).
 
 ## The buttons
 

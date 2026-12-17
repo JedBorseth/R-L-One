@@ -39,6 +39,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Files", exact: true }),
   });
+  await page.getByRole("tab", { name: "Documents", exact: true }).click();
   await expect(panel.getByText("No files yet")).toBeVisible();
 
   // The Upload files button opens a picker; several files go at once.
@@ -104,7 +105,8 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
   await expect(files.getByRole("listitem")).toHaveCount(2);
   await expect(renamed).toHaveCount(0);
 
-  // The files are still there after a reload.
+  // The tab says how many there are. The files, and the tab, are still there after a reload.
+  await expect(page.getByRole("tab", { name: "Documents, 2" })).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("list", { name: "Files" }).getByRole("listitem").filter({ hasText: "die.dxf" }),
@@ -114,7 +116,7 @@ test("uploads, opens, downloads, renames and deletes files on a record", async (
 test("keeps a file bigger than a database row could hold", async ({ page, request }) => {
   const code = testCode("F");
   await rpc(request, "createSupplier", { code, name: "ZZ Big Files Supplier" });
-  await page.goto(`/suppliers/${code}`);
+  await page.goto(`/suppliers/${code}?tab=documents`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Files", exact: true }),
   });

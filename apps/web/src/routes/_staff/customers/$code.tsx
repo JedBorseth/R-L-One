@@ -10,10 +10,9 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
+import { type RecordTab, RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
@@ -46,11 +45,9 @@ import {
 import { RepLabel } from "@/components/customers/rep-label";
 import { StandingInstructionsPanel } from "@/components/customers/standing-instructions";
 import { deliveryTermsText } from "@/components/delivery/delivery-terms";
-import { HistoryButton } from "@/components/history/history-sheet";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
 import {
@@ -64,6 +61,7 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
@@ -77,7 +75,10 @@ import {
 } from "@/rpc/customers";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
-export const Route = createFileRoute("/_staff/customers/$code")({ component: CustomerPage });
+export const Route = createFileRoute("/_staff/customers/$code")({
+  validateSearch: searchParams(recordTab),
+  component: CustomerPage,
+});
 
 const isCustomerCode = Schema.is(CustomerCode);
 
@@ -198,12 +199,82 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const newTask = canCall("createCrmTask") ? (
     <NewCrmTaskButton customer={{ code, name: customer.name }} />
   ) : null;
-  const [tab, setTab] = useState(seeOrders ? "orders" : "contacts");
+  const openTab = useOpenRecordTab();
   const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown> | null, unknown>) =>
     AsyncResult.isSuccess(r) ? r.value?.length : undefined;
   const openTasks = AsyncResult.isSuccess(tasks)
     ? tasks.value.filter((t) => !t.completedAt).length
     : undefined;
+
+  const tabs: ReadonlyArray<RecordTab> = [
+    ...(seeOrders
+      ? [
+          {
+            value: "orders",
+            label: "Orders",
+            count: count(orders),
+            content: <OrdersTab result={orders} />,
+          },
+        ]
+      : []),
+    ...(seeInvoices
+      ? [
+          {
+            value: "invoices",
+            label: "Invoices",
+            count: count(invoices),
+            content: <InvoicesTab result={invoices} />,
+          },
+        ]
+      : []),
+    ...(seeQuotes
+      ? [
+          {
+            value: "quotes",
+            label: "Quotes",
+            count: count(quotes),
+            content: <CustomerQuotes code={code} />,
+          },
+        ]
+      : []),
+    ...(seeSpecs
+      ? [{ value: "specs", label: "Items", content: <CustomerSpecs code={code} /> }]
+      : []),
+    ...(seePrices
+      ? [{ value: "prices", label: "Prices", content: <CustomerPrices code={code} /> }]
+      : []),
+    {
+      value: "contacts",
+      label: "Contacts",
+      count: count(contacts),
+      content: <ContactsTab result={contacts} addContact={addContact} />,
+    },
+    {
+      value: "log",
+      label: "Contact log",
+      count: count(activities),
+      content: <ContactLogTab result={activities} logActivity={logActivity} />,
+    },
+    {
+      value: "addresses",
+      label: "Delivery addresses",
+      count: count(addresses),
+      content: (
+        <AddressesTab
+          result={addresses}
+          customerCode={code}
+          addAddress={addAddress}
+          canEdit={canCall("updateDeliveryAddress")}
+        />
+      ),
+    },
+    {
+      value: "tasks",
+      label: "CRM tasks",
+      count: openTasks,
+      content: <TasksTab result={tasks} newTask={newTask} />,
+    },
+  ];
 
   return (
     <>
@@ -215,104 +286,28 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
             <AddressesPanel
               customer={customer}
               addresses={addresses}
-              onShowAddresses={() => setTab("addresses")}
+              onShowAddresses={() => openTab("addresses")}
             />
             <StandingInstructionsPanel customer={customer} canEdit={canCall("updateCustomer")} />
           </div>
-          <Tabs value={tab} onValueChange={setTab} className="min-w-0 gap-4">
-            <div className="overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none]">
-              <TabsList variant="line" className="h-10 gap-1 p-0">
-                {seeOrders && <RecordTab value="orders" label="Orders" count={count(orders)} />}
-                {seeInvoices && (
-                  <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
-                )}
-                {seeQuotes && <RecordTab value="quotes" label="Quotes" count={count(quotes)} />}
-                {seeSpecs && <RecordTab value="specs" label="Items" count={undefined} />}
-                {seePrices && <RecordTab value="prices" label="Prices" count={undefined} />}
-                <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
-                <RecordTab value="log" label="Contact log" count={count(activities)} />
-                <RecordTab value="addresses" label="Delivery addresses" count={count(addresses)} />
-                <RecordTab value="tasks" label="CRM tasks" count={openTasks} />
-              </TabsList>
-            </div>
-            {seeOrders && (
-              <TabsContent value="orders" className="min-w-0">
-                <OrdersTab result={orders} />
-              </TabsContent>
-            )}
-            {seeInvoices && (
-              <TabsContent value="invoices" className="min-w-0">
-                <InvoicesTab result={invoices} />
-              </TabsContent>
-            )}
-            {seeQuotes && (
-              <TabsContent value="quotes" className="min-w-0">
-                <CustomerQuotes code={customer.code} />
-              </TabsContent>
-            )}
-            {seeSpecs && (
-              <TabsContent value="specs" className="min-w-0">
-                <CustomerSpecs code={customer.code} />
-              </TabsContent>
-            )}
-            {seePrices && (
-              <TabsContent value="prices" className="min-w-0">
-                <CustomerPrices code={customer.code} />
-              </TabsContent>
-            )}
-            <TabsContent value="contacts" className="min-w-0">
-              <ContactsTab result={contacts} addContact={addContact} />
-            </TabsContent>
-            <TabsContent value="log" className="min-w-0">
-              <ContactLogTab result={activities} logActivity={logActivity} />
-            </TabsContent>
-            <TabsContent value="addresses" className="min-w-0">
-              <AddressesTab
-                result={addresses}
-                customerCode={code}
-                addAddress={addAddress}
-                canEdit={canCall("updateDeliveryAddress")}
-              />
-            </TabsContent>
-            <TabsContent value="tasks" className="min-w-0">
-              <TasksTab result={tasks} newTask={newTask} />
-            </TabsContent>
-          </Tabs>
-          <RecordFiles kind="customer" recordKey={customer.code} />
+          <RecordTabs
+            kind="customer"
+            recordKey={customer.code}
+            tabs={tabs}
+            notes={{
+              count: customer.notes.trim() ? 1 : 0,
+              content: <NotesPanel customer={customer} />,
+            }}
+          />
         </div>
         <aside className="grid gap-6 lg:sticky lg:top-20">
           {showOnboarding(customer) && <OnboardingPanel customer={customer} />}
           <DetailsPanel customer={customer} />
           <SalesPanel customer={customer} />
           <StatusLinksPanel scope={{ customerCode: customer.code }} />
-          {customer.notes && <NotesPanel customer={customer} />}
         </aside>
       </div>
     </>
-  );
-}
-
-function RecordTab({
-  value,
-  label,
-  count,
-}: {
-  readonly value: string;
-  readonly label: string;
-  readonly count: number | undefined;
-}) {
-  return (
-    <TabsTrigger
-      value={value}
-      className="flex-none px-2.5 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
-    >
-      {label}
-      {count !== undefined && count > 0 && (
-        <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-medium tabular">
-          {formatInteger(count)}
-        </span>
-      )}
-    </TabsTrigger>
   );
 }
 
@@ -368,8 +363,6 @@ function RecordHeader({
           </Button>
         )}
         {actions}
-        <HistoryButton kind="customer" recordKey={customer.code} title={customer.name} />
-        <CommentsButton kind="customer" recordKey={customer.code} title={customer.name} />
         {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
         {customer.accountType === "prospect" && canCall("convertProspect") && (
           <ConvertProspectDialog customer={customer} />
@@ -630,7 +623,11 @@ function SalesPanel({ customer: c }: { readonly customer: Customer }) {
 function NotesPanel({ customer: c }: { readonly customer: Customer }) {
   return (
     <Panel title="Account notes">
-      <p className="text-[13px] leading-relaxed whitespace-pre-line">{c.notes}</p>
+      {c.notes.trim() ? (
+        <p className="text-[13px] leading-relaxed whitespace-pre-line">{c.notes}</p>
+      ) : (
+        <p className="text-muted-foreground text-sm">No notes on this account.</p>
+      )}
     </Panel>
   );
 }

@@ -227,6 +227,7 @@ test("raises a job for stock from Production", async ({ page, request }) => {
   const stockWoNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `Job ${stockWoNo}` })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Stock job");
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("ZZ top up the shelf")).toBeVisible();
   const job = await getJob(request, stockWoNo);
   expect(job).toMatchObject({ partNo, status: "open" });

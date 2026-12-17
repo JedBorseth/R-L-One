@@ -35,14 +35,15 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
-import { CustomerStandingInstructions } from "@/components/customers/standing-instructions";
+import {
+  CustomerStandingInstructions,
+  useStandingInstructions,
+} from "@/components/customers/standing-instructions";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
-import { HistoryButton } from "@/components/history/history-sheet";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { CustomerReturnLink } from "@/components/links";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
@@ -82,6 +83,7 @@ import {
   price as formatPriceText,
   todayIso,
 } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
@@ -89,6 +91,7 @@ import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
+  validateSearch: searchParams(recordTab),
   component: OrderPage,
 });
 
@@ -199,6 +202,8 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     .filter((l) => l.outstandingQty > 0)
     .map((l) => l.nextDueOn)
     .sort()[0];
+  // The customer's standing instructions show on Notes with the order's own.
+  const standing = useStandingInstructions(order.customerCode);
   const [editingPo, setEditingPo] = useState(false);
   const canEdit = canCall("updateSalesOrder") && order.status !== "cancelled";
   const [editingDelivery, setEditingDelivery] = useState(false);
@@ -206,8 +211,8 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     (a) => a.id === order.deliveryAddressId,
   );
 
-  return (
-    <Page>
+  const header = (
+    <>
       <PageHeader
         eyebrow="Sales order"
         actions={
@@ -229,16 +234,6 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
               </Link>
             </Button>
-            <HistoryButton
-              kind="salesOrder"
-              recordKey={order.orderNo}
-              title={`Order ${order.orderNo}`}
-            />
-            <CommentsButton
-              kind="salesOrder"
-              recordKey={order.orderNo}
-              title={`Order ${order.orderNo}`}
-            />
           </>
         }
         title={
@@ -272,7 +267,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </span>
         }
       />
+    </>
+  );
 
+  const details = (
+    <>
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
           <Figure label="Order value" value={formatMoney(total)}>
@@ -412,7 +411,6 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </Panel>
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
-          <RecordFiles kind="salesOrder" recordKey={String(order.orderNo)} />
           {canEdit && (
             <>
               <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
@@ -423,20 +421,36 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               />
             </>
           )}
-          <Panel title="Special instructions" description="For this order only">
-            <div className="grid gap-3">
-              {order.specialInstructions ? (
-                <p className="text-sm leading-relaxed whitespace-pre-line">
-                  {order.specialInstructions}
-                </p>
-              ) : (
-                <p className="text-muted-foreground text-sm">None for this order.</p>
-              )}
-              <CustomerStandingInstructions code={order.customerCode} />
-            </div>
-          </Panel>
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <Page>
+      {header}
+      <RecordTabs
+        kind="salesOrder"
+        recordKey={order.orderNo}
+        tabs={[{ value: "details", label: "Details", content: details }]}
+        notes={{
+          count: [order.specialInstructions, standing].filter((n) => n.trim() !== "").length,
+          content: (
+            <Panel title="Special instructions" description="For this order only">
+              <div className="grid gap-3">
+                {order.specialInstructions ? (
+                  <p className="text-sm leading-relaxed whitespace-pre-line">
+                    {order.specialInstructions}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground text-sm">None for this order.</p>
+                )}
+                <CustomerStandingInstructions code={order.customerCode} />
+              </div>
+            </Panel>
+          ),
+        }}
+      />
     </Page>
   );
 }

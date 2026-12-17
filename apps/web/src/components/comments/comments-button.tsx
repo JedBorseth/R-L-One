@@ -18,9 +18,6 @@ import { cn } from "@/lib/utils";
 import { commentCountsQuery } from "@/rpc/comments";
 import { CommentThread, useLocationHash } from "./comment-thread";
 
-/** True when `hash` asks for the comments: `comments` or `comment-12`. */
-const linksToComments = (hash: string) => /^comments?(-\d+)?$/.test(hash.replace(/^#/, ""));
-
 /** The comments sheet, opened by `trigger`. */
 function CommentsSheet({
   kind,
@@ -52,69 +49,6 @@ function CommentsSheet({
         </div>
       </SheetContent>
     </Sheet>
-  );
-}
-
-/**
- * "Comments" on a record's page, beside History: opens the record's conversation
- * (docs/notifications.md), and shows how many comments it has. A link to the record's
- * comments (`#comment-12`, as a notification opens) opens it at once. Hidden from staff who
- * can't open the record.
- */
-export function CommentsButton({
-  kind,
-  recordKey,
-  title,
-}: {
-  readonly kind: CommentKind;
-  /** The record as its page names it (a code, an item number or a document number). */
-  readonly recordKey: string | number;
-  /** The record's name, for the sheet's heading ("Order 1234"). */
-  readonly title: string;
-}) {
-  const { can } = useAccess();
-  if (!can(COMMENT_KIND_PERMISSIONS[kind])) return null;
-  return <CommentsButtonFor kind={kind} recordKey={String(recordKey)} title={title} />;
-}
-
-function CommentsButtonFor({
-  kind,
-  recordKey,
-  title,
-}: {
-  readonly kind: CommentKind;
-  readonly recordKey: string;
-  readonly title: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const counts = useAtomValue(commentCountsQuery(kind, [recordKey]));
-  const count = AsyncResult.getOrElse(
-    AsyncResult.map(counts, (rows) => rows[0]?.count ?? 0),
-    () => 0,
-  );
-  const hash = useLocationHash();
-  useEffect(() => {
-    if (linksToComments(hash)) setOpen(true);
-  }, [hash]);
-  return (
-    <CommentsSheet
-      kind={kind}
-      recordKey={recordKey}
-      title={title}
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <Button variant="outline" size="sm">
-          <MessageSquareIcon />
-          Comments
-          {count > 0 && (
-            <span className="bg-primary text-primary-foreground -mr-1 rounded-full px-1.5 text-[0.7rem] leading-4 font-semibold tabular-nums">
-              {count}
-            </span>
-          )}
-        </Button>
-      }
-    />
   );
 }
 

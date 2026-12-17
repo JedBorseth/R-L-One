@@ -41,6 +41,7 @@ const decodeFiles = Schema.decodeUnknownEffect(
 const decodeKeys = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.Union([Schema.String, Schema.Int]) })),
 );
+const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 const decodeKinds = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ kind: AttachmentKind })),
 );
@@ -201,6 +202,11 @@ export class AttachmentStore extends Context.Service<
       kind: AttachmentKind,
       key: string,
     ) => Effect.Effect<ReadonlyArray<Attachment>, NotFound | Forbidden, CurrentUser>;
+    /**
+     * How many documents a record has: its files, and an item's linked documents. 0 when there
+     * is no such record. The caller checks the user may see the kind's files.
+     */
+    readonly countDocuments: (kind: AttachmentKind, key: string) => Effect.Effect<number>;
     readonly upload: (
       input: AttachmentUpload,
     ) => Effect.Effect<Attachment, NotFound | ValidationFailed | Forbidden, CurrentUser>;
@@ -276,6 +282,24 @@ export class AttachmentStore extends Context.Service<
           ORDER BY a.uploaded_at DESC, a.id DESC
         `.pipe(Effect.flatMap(decodeAttachments), Effect.orDie);
       });
+
+      const countDocuments = Effect.fn("AttachmentStore.countDocuments")(
+        function* (kind: AttachmentKind, key: string) {
+          const { column, value } = yield* record(kind, key);
+          const linked =
+            kind === "spec"
+              ? sql`(SELECT count(*) FROM spec_documents d WHERE d.spec_id = ${value})`
+              : sql`0`;
+          const [row] = yield* sql`
+            SELECT (
+              (SELECT count(*) FROM attachments a WHERE ${sql.literal(`a.${column}`)} = ${value})
+              + ${linked}
+            )::int AS count
+          `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+          return row?.count ?? 0;
+        },
+        Effect.catchTag("NotFound", () => Effect.succeed(0)),
+      );
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
         yield* allowed(input.kind, "edit");
@@ -405,7 +429,7 @@ export class AttachmentStore extends Context.Service<
         yield* purgeDueFiles(sql);
       });
 
-      return AttachmentStore.of({ list, upload, open, update, remove });
+      return AttachmentStore.of({ list, countDocuments, upload, open, update, remove });
     }),
   );
 }
