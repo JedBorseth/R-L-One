@@ -25,6 +25,7 @@ export * from "./Finance.ts";
 export * from "./Floor.ts";
 export * from "./Freight.ts";
 export * from "./Geo.ts";
+export * from "./Inches.ts";
 export * from "./Invoice.ts";
 export * from "./ItemNumber.ts";
 export * from "./JobBoard.ts";

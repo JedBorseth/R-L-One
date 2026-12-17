@@ -17,6 +17,7 @@ import {
   partitionMachPerPc,
   partitionMachSetup,
   partitionStockPieces,
+  r4,
   stockSheetOnPartition,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
@@ -47,7 +48,8 @@ import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
  * stock-vs-custom suggestion.
  */
 
-const d3 = (v: number) => String(Math.round(v * 1000) / 1000);
+/** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
+const inText = (v: number) => String(r4(v));
 const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 const GP_LIST = [
   0, 5, 10, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50, 52.5, 55,
@@ -219,19 +221,18 @@ export function PartitionForm({
               </b>{" "}
               cells, about{" "}
               <b>
-                {d3(h.cellSize.l)} × {d3(h.cellSize.w)}
+                {inText(h.cellSize.l)} × {inText(h.cellSize.w)}
               </b>{" "}
               in each · <b>{g.pieces}</b> pieces
               <br />
-              Rule inches: large <b>{g.ruleLarge.toFixed(3)}"</b> · small{" "}
-              <b>{g.ruleSmall.toFixed(3)}"</b>
+              Rule inches: large <b>{inText(g.ruleLarge)}"</b> · small <b>{inText(g.ruleSmall)}"</b>
             </>
           )}
           {I.metric && (
             <>
               <br />={" "}
               <b>
-                {g.L.toFixed(3)} × {g.W.toFixed(3)} × {g.H.toFixed(3)}
+                {inText(g.L)} × {inText(g.W)} × {inText(g.H)}
               </b>{" "}
               in
             </>
@@ -374,7 +375,7 @@ export function PartitionForm({
                 const t = h.layoutText(p);
                 return (
                   <div key={p.key}>
-                    {p.label} {d3(p.w)} × {d3(p.l)}: {t ? <b>{t}</b> : <b>doesn’t fit</b>}
+                    {p.label} {inText(p.w)} × {inText(p.l)}: {t ? <b>{t}</b> : <b>doesn’t fit</b>}
                     {t &&
                       layoutMode === "stock" &&
                       p.lay &&
@@ -382,7 +383,8 @@ export function PartitionForm({
                       p.lay.custom && (
                         <span>
                           {" "}
-                          · no-trim sheet {d3(p.lay.custom.sheetW)} × {d3(p.lay.custom.sheetL)}
+                          · no-trim sheet {inText(p.lay.custom.sheetW)} ×{" "}
+                          {inText(p.lay.custom.sheetL)}
                         </span>
                       )}
                   </div>
@@ -689,7 +691,7 @@ function Helpers({
           <Live>
             Partition{" "}
             <b>
-              {L.toFixed(3)}" × {W.toFixed(3)}"
+              {inText(L)}" × {inText(W)}"
             </b>{" "}
             ({s.cellsL * s.cellsW} cells)
           </Live>

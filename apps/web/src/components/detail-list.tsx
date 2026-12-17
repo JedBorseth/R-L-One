@@ -10,11 +10,18 @@ export function DetailList({
   className?: string;
 }) {
   return (
-    <dl className={cn("grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3", className)}>
+    <dl
+      className={cn(
+        "grid gap-x-6 gap-y-3 compact:gap-y-1 sm:grid-cols-2 lg:grid-cols-3",
+        className,
+      )}
+    >
       {items.map(([term, value]) => (
-        <div key={term} className="min-w-0">
-          <dt className="text-muted-foreground text-xs">{term}</dt>
-          <dd className="mt-0.5 text-sm break-words whitespace-pre-line">{value}</dd>
+        <div key={term} className="min-w-0 compact:flex compact:items-baseline compact:gap-2">
+          <dt className="text-muted-foreground text-xs compact:w-28 compact:shrink-0">{term}</dt>
+          <dd className="mt-0.5 text-sm break-words whitespace-pre-line compact:mt-0 compact:min-w-0 compact:text-[13px]">
+            {value}
+          </dd>
         </div>
       ))}
     </dl>

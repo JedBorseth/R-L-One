@@ -20,7 +20,7 @@ export const formatMsf = (msf: number) => `${msfFormat.format(msf)} MSF`;
 /** 9,833 lin ft */
 export const formatLinFt = (linFt: number) => `${formatInteger(linFt)} lin ft`;
 /** 42" */
-export const formatRollWidth = (inches: number) => `${Math.round(inches * 1000) / 1000}"`;
+export const formatRollWidth = (inches: number) => `${Math.round(inches * 10_000) / 10_000}"`;
 
 /** The roll properties a weight is converted with. */
 export interface RollSpec {

@@ -40,7 +40,7 @@ describe("inches and millimetres", () => {
       chop16ths: 1004,
     });
     expect(parseBoardPartNo("200247.001")).toBeNull();
-    expect(describePartNo("ECT 32 C-0244x1004")).toBe("ECT 32 C · 15 1/4 × 62 3/4 in");
+    expect(describePartNo("ECT 32 C-0244x1004")).toBe("ECT 32 C · 15.25 × 62.75 in");
     expect(describePartNo("200247.001")).toBe("200247.001");
   });
 });

@@ -8,7 +8,7 @@ import type { PalletFacts } from "./pallet.ts";
  * live price table; the server runs it again on save, so the stored results are always the
  * engine's, against the price books and rates in the database.
  *
- * Units: inches for sizes (decimals; the UI shows sixteenths), sq ft and MSF (1000 sq ft) for
+ * Units: inches for sizes (shown in decimals, to the sixteenth), sq ft and MSF (1000 sq ft) for
  * board, CAD for money unless a field says otherwise, percentages as numbers (32.5 = 32.5%).
  */
 
@@ -52,7 +52,7 @@ export interface OrderSheet {
   readonly boardLabel: string;
   /** Used area ÷ ordered area, when known. */
   readonly yieldPct: number | null;
-  /** Corrugator scores across the sheet, e.g. "3 15/16 – 8 – 3 15/16" (order only, never on the quote). */
+  /** Corrugator scores across the sheet, e.g. "3.9375 – 8 – 3.9375" (order only, never on the quote). */
   readonly scores?: string;
 }
 

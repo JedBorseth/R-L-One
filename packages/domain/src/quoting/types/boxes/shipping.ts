@@ -1,4 +1,4 @@
-import { frac, intText, num } from "../../common.ts";
+import { inchesText, intText, num } from "../../common.ts";
 import { type PalletFacts, palletLoad, type Size2, truckLoad } from "../../pallet.ts";
 import { allowanceOf, type Blank, hasJoint } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
@@ -89,10 +89,10 @@ export const perPalletText = (p: PalletFacts): string => {
   return p.typed ? `${intText(p.perPallet)} (typed; worked out ${worked})` : worked;
 };
 
-/** "44 × 42 × 28 1/8 in on a 40 × 48 pallet". */
+/** "44 × 42 × 28.125 in on a 40 × 48 pallet". */
 export const loadText = (p: PalletFacts): string =>
-  `${frac(p.load.load.w)} × ${frac(p.load.load.l)} × ${frac(p.load.loadHeight)} in on a ${frac(p.load.pallet.w)} × ${frac(p.load.pallet.l)} pallet`;
+  `${inchesText(p.load.load.w)} × ${inchesText(p.load.load.l)} × ${inchesText(p.load.loadHeight)} in on a ${inchesText(p.load.pallet.w)} × ${inchesText(p.load.pallet.l)} pallet`;
 
 /** How it ships: "knocked down 22 × 21" or "flat 11 × 11". */
 export const shipsText = (p: PalletFacts): string =>
-  `${p.folded ? "knocked down" : "flat"} ${frac(p.piece.w)} × ${frac(p.piece.l)} in`;
+  `${p.folded ? "knocked down" : "flat"} ${inchesText(p.piece.w)} × ${inchesText(p.piece.l)} in`;

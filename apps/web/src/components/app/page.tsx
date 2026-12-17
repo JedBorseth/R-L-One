@@ -28,9 +28,10 @@ export function Page({
 }) {
   return (
     <div
+      data-slot="page"
       className={cn(
-        "mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
-        width === "default" && "max-w-[1440px]",
+        "mx-auto flex w-full flex-col gap-6 compact:gap-3 px-4 py-6 compact:px-4 compact:pt-3 sm:px-6 lg:px-8 lg:py-8",
+        width === "default" && "max-w-[1440px] compact:max-w-[1800px]",
         width === "narrow" && "max-w-3xl",
         className,
       )}
@@ -52,13 +53,15 @@ export function PageHeader({
   readonly eyebrow?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-      <div className="min-w-0 space-y-1 sm:flex-1 sm:basis-64">
+    <header className="flex flex-col gap-4 compact:items-center compact:gap-x-4 compact:gap-y-2 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <div className="min-w-0 space-y-1 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-3 compact:space-y-0 sm:flex-1 sm:basis-64">
         {eyebrow && <div className="text-muted-foreground text-xs font-medium">{eyebrow}</div>}
-        <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em]">
+        <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em] compact:max-w-full compact:text-lg">
           {title}
         </h1>
-        {description && <p className="text-muted-foreground text-sm">{description}</p>}
+        {description && (
+          <p className="text-muted-foreground text-sm compact:text-[13px]">{description}</p>
+        )}
       </div>
       {actions && (
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
@@ -88,15 +91,23 @@ export function Panel({
       className={cn("bg-card text-card-foreground shadow-card min-w-0 rounded-xl", className)}
     >
       {(title || action) && (
-        <div className="flex items-start justify-between gap-4 px-5 pt-4">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-4 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
+          <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
             {title && <h2 className="text-sm font-semibold tracking-[-0.01em]">{title}</h2>}
-            {description && <p className="text-muted-foreground mt-0.5 text-xs">{description}</p>}
+            {description && (
+              <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">{description}</p>
+            )}
           </div>
           {action && <div className="shrink-0">{action}</div>}
         </div>
       )}
-      <div className={cn("min-w-0 p-5", (title || action) && "pt-3", contentClassName)}>
+      <div
+        className={cn(
+          "min-w-0 p-(--panel-p)",
+          (title || action) && "pt-(--panel-head-gap)",
+          contentClassName,
+        )}
+      >
         {children}
       </div>
     </section>
@@ -141,20 +152,22 @@ export function StatCard({
   return (
     <section
       className={cn(
-        "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5",
+        "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5 compact:flex-row compact:flex-wrap compact:content-start compact:items-baseline compact:gap-x-2 compact:gap-y-0.5 compact:px-3 compact:py-2",
         className,
       )}
     >
-      <div className="text-muted-foreground flex items-center gap-2 text-[13px] font-medium">
+      <div className="text-muted-foreground flex items-center gap-2 text-[13px] font-medium compact:basis-full compact:text-xs">
         {Icon && <Icon className="size-4" />}
         {label}
       </div>
-      <div className="mt-3 flex items-end justify-between gap-3">
-        <div className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em]">{value}</div>
-        {chart && <div className="-mb-1 h-9 w-24 shrink-0">{chart}</div>}
+      <div className="mt-3 flex items-end justify-between gap-3 compact:mt-0">
+        <div className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] compact:text-lg compact:leading-6">
+          {value}
+        </div>
+        {chart && <div className="-mb-1 h-9 w-24 shrink-0 compact:hidden">{chart}</div>}
       </div>
       {(delta || footer) && (
-        <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-xs">
+        <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-xs compact:mt-0">
           {delta && (
             <span
               className={cn(
@@ -202,7 +215,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap",
+        "inline-flex h-[22px] compact:h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap",
         t.pill,
         className,
       )}
@@ -241,7 +254,7 @@ export function EmptyMessage({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center compact:py-6">
       {Icon && (
         <div className="bg-muted text-muted-foreground mb-1 flex size-10 items-center justify-center rounded-lg">
           <Icon className="size-5" />

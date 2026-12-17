@@ -375,6 +375,42 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
         }),
       );
 
+      it.effect("turns compact view on only for whoever asked", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["readonly"]);
+          const compact = (who: typeof user) =>
+            client.getMyPreferences().pipe(
+              as(who),
+              Effect.map((p) => p.compactView),
+            );
+          expect(yield* compact(user)).toBe(false);
+
+          // Any signed-in role sets their own. There is no way to name someone else: a user id
+          // sent along is ignored.
+          const forAdmin = { compact: true, userId: admin.id };
+          expect((yield* client.setCompactView(forAdmin).pipe(as(user))).compactView).toBe(true);
+          expect(yield* compact(user)).toBe(true);
+          expect(yield* compact(admin)).toBe(false);
+
+          // An admin's change to the rest of their preferences keeps it.
+          const after = yield* client
+            .setStaffPreferences({
+              userId: user.id,
+              defaultLocationCode: null,
+              salesCoordinatorCode: null,
+              printImmediately: true,
+              accessHours: null,
+            })
+            .pipe(as(admin));
+          expect(after).toMatchObject({ printImmediately: true, compactView: true });
+
+          yield* client.setCompactView({ compact: false }).pipe(as(user));
+          expect(yield* compact(user)).toBe(false);
+        }),
+      );
+
       it("refuses a user outside their access hours", () => {
         // 15:00 and 23:00 in Vancouver (PST, UTC-8) on a winter day.
         const afternoon = new Date("2026-12-15T23:00:00Z");

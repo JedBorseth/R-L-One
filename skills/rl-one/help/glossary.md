@@ -23,7 +23,7 @@ People who used OrderlineBOX may use its words. RL One says:
 | Despatch note, packing slip | **BOL** |
 | Deckle | Board **width** |
 | Chop | Board **length** |
-| Millimetres | Inches and fractions (12 3/8") |
+| Millimetres | Decimal inches (12.375") |
 | `STOCK` customer, stocked specs | The **house account** and its **stock items** |
 | A program code (`PCKm012`) | The screen's name in the sidebar; each help page's "Coming from OrderlineBOX" names the program it replaces |
 

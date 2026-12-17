@@ -18,7 +18,8 @@ the command palette jumps here.
 
 Four figures across the top: **Open orders**, **Outstanding value** (what is left to ship),
 **Orders this month** (with the last six months) and **Overdue lines**. Without `prices.view` the
-money figures are left out.
+money figures are left out. [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list)
+folds them away.
 
 Three tabs:
 

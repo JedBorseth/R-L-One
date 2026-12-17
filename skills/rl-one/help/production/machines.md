@@ -23,7 +23,7 @@ Hourly rates show only to staff with `costs.view`.
 3. **Speed and crew**: **Run speed (/h)** (pieces an hour), **Setup (min)**, **Crew**, and
    **Extra operators** **On sheets wider than** / **Or longer than** (inches). **Day starts**.
 4. **Sheet sizes it takes**: Width from/to, Length from/to, Panel from/to, Cut length from/to,
-   Width trim, Length trim, in inches (e.g. 34 1/2). Blank is no limit.
+   Width trim, Length trim, in inches (e.g. 34.5). Blank is no limit.
 5. **Hourly rates**: Labour, Variable overheads, Fixed overheads.
 6. **Minimums and waste**: Minimum order quantity, Minimum order charge, Board waste (%), Least
    board per order (ft²), Largest order quantity.

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { BoardSpec, StockSheet } from "@rl-one/domain";
 import {
   boardHasUpgrades,
-  frac,
+  inchesText,
   intText,
   rankStockSheets,
   type StockSheetFit,
@@ -99,7 +99,7 @@ export function StockSheetsCard({
             {upgrades && <QuoteHint>{PLAIN_NOTE}</QuoteHint>}
             <ul className="divide-border/70 divide-y">
               {ranked.slice(0, MAX_ROWS).map((s) => {
-                const size = `${frac(s.sheetW)} × ${frac(s.sheetL)}`;
+                const size = `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)}`;
                 const allocated = s.physical - s.onHand;
                 return (
                   <li

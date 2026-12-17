@@ -22,17 +22,17 @@ test("adds a flute and changes it", async ({ page }) => {
 
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toContainText("ZZ test flute");
-  await expect(row).toContainText('1 1/4"');
-  await expect(row).toContainText('3/16"');
+  await expect(row).toContainText('1.25"');
+  await expect(row).toContainText('0.1875"');
   await expect(row).toContainText("25");
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
-  await expect(dialog.getByLabel("Glue flap (in)")).toHaveValue("1 1/4");
+  await expect(dialog.getByLabel("Glue flap (in)")).toHaveValue("1.25");
   await dialog.getByLabel("Glue flap (in)").fill("1.5");
   await dialog.getByLabel("Active").uncheck();
   await dialog.getByRole("button", { name: "Save flute" }).click();
   await expect(dialog).toBeHidden();
-  await expect(row).toContainText('1 1/2"');
+  await expect(row).toContainText('1.5"');
   await expect(row).toContainText("Inactive");
 });
 
@@ -45,7 +45,7 @@ test("checks a new flute's code and sizes", async ({ page }) => {
   await page.getByRole("button", { name: "New flute" }).click();
   await dialog.getByLabel("Code").fill(code);
   await dialog.getByLabel("Glue flap (in)").fill("1.3");
-  await expect(dialog.getByText("Enter inches to the nearest 1/16")).toBeVisible();
+  await expect(dialog.getByText("Enter inches in steps of 0.0625")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Add flute" })).toBeDisabled();
   await dialog.getByLabel("Glue flap (in)").fill("1 3/8");
   await dialog.getByRole("button", { name: "Add flute" }).click();

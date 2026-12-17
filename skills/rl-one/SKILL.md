@@ -36,7 +36,7 @@ person has connected it; see [general/connect-claude.md](help/general/connect-cl
 
 - **Customers and suppliers by code**: an account code of up to 10 upper-case letters and
   digits (`ZZACME`). Search by name to find the code.
-- **Sizes in inches and fractions** (12 3/8"); RL One stores sixteenths. A box's size is inside
+- **Sizes in decimal inches** (12.375", never 12 3/8"); RL One stores sixteenths. A box's size is inside
   length × width × depth. Board is described by **width and length**; RL One never says
   deckle or chop, and never uses millimetres. People coming from OrderlineBOX may use those
   words: translate, don't repeat them.

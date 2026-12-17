@@ -4,7 +4,7 @@ import {
   boxesRates,
   boxMachineCost,
   defaultBoxesRates,
-  frac,
+  inchesText,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
@@ -349,8 +349,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         </div>
         <QuoteHint>
           The common sheet-plant chart; check it against a measured box off the AOpack and the
-          Jumbo. E.g. C flute adds {frac(R.allow.C?.l ?? 0)} to length and width and{" "}
-          {frac(R.allow.C?.d ?? 0)} to depth.
+          Jumbo. E.g. C flute adds {inchesText(R.allow.C?.l ?? 0)} to length and width and{" "}
+          {inchesText(R.allow.C?.d ?? 0)} to depth.
         </QuoteHint>
       </QuoteSection>
       <QuoteHint>

@@ -20,6 +20,8 @@ Purchasing → **Purchase orders** (type `po` in the command menu). Needs `purch
   **Due this week**, and **Overdue lines** (on how many orders: chase those suppliers).
 - With costs: an **Arriving** chart (value still to receive by when it is due: Overdue, This
   week, Next week, In 2–4 weeks, Later, No date) and **On order by supplier** (largest balances).
+- [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
+  tiles and charts away.
 - The table: **PO**, **Supplier**, **Type**, **Ordered**, **Due**, **Lines**, **Value** (costs
   only), **Status**. **Account** (the supplier code) can be switched on.
 - It opens on **Open** and **Part received** orders. Use the Status filter for **Complete** or

@@ -179,6 +179,9 @@ built from the same panels, with the work that role acts on first:
   themselves) until they reset it to the role's default. The table above is that default.
   While an admin previews a role they see the role's default and can't customize.
 
+Compact view is another choice each person makes for themselves (`staff_preferences.compact_view`,
+`setCompactView`, which any signed-in user may call for themselves; [ui.md](ui.md#compact-view)).
+
 How it is enforced:
 
 1. The `/rpc` proxy looks up the user's roles and disabled flag in Postgres on **every call**

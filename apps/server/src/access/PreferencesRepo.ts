@@ -22,6 +22,7 @@ const PreferenceRow = Schema.Struct({
   accessFrom: Schema.NullOr(Schema.String),
   accessUntil: Schema.NullOr(Schema.String),
   dashboards: Schema.Unknown,
+  compactView: Schema.Boolean,
 });
 /** Stored layouts, skipping any that no longer decode (a dashboard since renamed). */
 const layoutsOf = (value: unknown): ReadonlyArray<DashboardLayout> =>
@@ -35,6 +36,7 @@ const DEFAULTS = new StaffPreferences({
   listPageSize: null,
   accessHours: null,
   dashboards: [],
+  compactView: false,
 });
 
 /**
@@ -61,6 +63,8 @@ export class PreferencesRepo extends Context.Service<
       dashboard: DashboardId,
       panels: ReadonlyArray<string> | null,
     ) => Effect.Effect<StaffPreferences>;
+    /** Turns compact view on or off for the user. */
+    readonly setCompactView: (userId: string, compact: boolean) => Effect.Effect<StaffPreferences>;
   }
 >()("rl-one/PreferencesRepo") {
   static readonly layer = Layer.effect(
@@ -76,7 +80,7 @@ export class PreferencesRepo extends Context.Service<
                  list_page_size AS "listPageSize",
                  to_char(access_from, 'HH24:MI') AS "accessFrom",
                  to_char(access_until, 'HH24:MI') AS "accessUntil",
-                 dashboards
+                 dashboards, compact_view AS "compactView"
           FROM staff_preferences WHERE user_id = ${userId}
         `.pipe(
           Effect.flatMap(decodeRows),
@@ -93,6 +97,7 @@ export class PreferencesRepo extends Context.Service<
                       ? null
                       : { from: row.accessFrom, until: row.accessUntil },
                   dashboards: layoutsOf(row.dashboards),
+                  compactView: row.compactView,
                 }),
           ),
           Effect.orDie,
@@ -185,7 +190,20 @@ export class PreferencesRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return PreferencesRepo.of({ get, mine: read, set, setDashboard });
+      const setCompactView = Effect.fn("PreferencesRepo.setCompactView")(function* (
+        userId: string,
+        compact: boolean,
+      ) {
+        // Only this changes: `updated_by` stays the admin who set the rest.
+        yield* sql`
+          INSERT INTO staff_preferences (user_id, compact_view, updated_by)
+          VALUES (${userId}, ${compact}, ${userId})
+          ON CONFLICT (user_id) DO UPDATE SET compact_view = EXCLUDED.compact_view
+        `.pipe(Effect.orDie);
+        return yield* read(userId);
+      });
+
+      return PreferencesRepo.of({ get, mine: read, set, setDashboard, setCompactView });
     }),
   );
 }

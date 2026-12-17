@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,7 +106,9 @@ export function JobsView({
   const today = todayIso();
   return (
     <div className="flex flex-col gap-6">
-      <JobStats today={today} />
+      <PageFigures page="/production">
+        <JobStats today={today} />
+      </PageFigures>
       <Panel contentClassName="space-y-4">
         <JobListToolbar state={state} onChange={onChange} />
         <JobPage state={state} today={today} onChange={onChange} />
@@ -418,7 +421,9 @@ function StatsSkeleton() {
 export function JobsSkeleton() {
   return (
     <div className="flex flex-col gap-6">
-      <StatsSkeleton />
+      <PageFigures page="/production">
+        <StatsSkeleton />
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={7} />
       </Panel>

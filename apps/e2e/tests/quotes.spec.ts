@@ -157,7 +157,10 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
   // Discard puts every unsaved change back. Gross profit for all breaks clears each break's own.
-  await page.getByRole("textbox", { name: "Length" }).fill("24");
+  // A size may be typed as a fraction; it shows as a decimal after leaving the field.
+  await page.getByRole("textbox", { name: "Length" }).fill("24 5/16");
+  await page.getByRole("textbox", { name: "Length" }).blur();
+  await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("24.3125");
   await formGp("all breaks").selectOption("30");
   await expect(formGp("2,500")).toHaveValue("30");
   await page.getByRole("button", { name: "Discard" }).click();

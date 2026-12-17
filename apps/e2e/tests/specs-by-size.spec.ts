@@ -53,6 +53,8 @@ test("finds items within an inch of a size unless told otherwise, closest first"
   const row = (item: { specNo: string }) => table.getByRole("row").filter({ hasText: item.specNo });
   await expect(row(exact)).toContainText(`ZZ exact ${code}`, { timeout: 30_000 });
   await expect(row(near)).toContainText(`ZZ near ${code}`);
+  await expect(row(near)).toContainText("8 × 6.75 × 3");
+  await expect(row(near)).toContainText('0.75"');
   // 2" wider: past the default of 1".
   await expect(row(far)).toHaveCount(0);
   await expect(table.getByRole("row").nth(1)).toContainText(exact.specNo);

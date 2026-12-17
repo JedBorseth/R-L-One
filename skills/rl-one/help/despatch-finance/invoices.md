@@ -22,6 +22,8 @@ Despatch and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 - **Invoiced by month**: goods invoiced and credited, last 12 months.
 - **… so far**: this month by document type (Despatch invoices, Manual invoices, Credit notes),
   with Net goods, Tax and Gross.
+- [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds all
+  of these away and leaves the register.
 - **Register**: the last 12 months, plus anything older still waiting on accounting.
 
 ## The register

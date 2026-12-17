@@ -1,6 +1,6 @@
 ---
 title: Find your way around
-summary: The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, and RL One on a phone.
+summary: The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -23,7 +23,7 @@ and the screen itself in the middle.
 - **Hide the sidebar** with the button at the left of the top bar, or ⌘B (Ctrl+B). It shrinks
   to a strip of icons; hover an icon for its name.
 - **Your name** at the bottom opens the user menu: **Theme** (Light, Dark or System),
-  **Preview as role** (admins only, see [Preview as a role](preview-as-a-role.md)) and
+  **Compact view**, **Preview as role** (admins only, see [Preview as a role](preview-as-a-role.md)) and
   **Sign out**.
 
 ## The top bar
@@ -32,7 +32,23 @@ and the screen itself in the middle.
   Sales › Sales orders › Order 300123 › Add lines. Click any part to go back up to it. The
   browser tab shows the same trail, most specific first, so tabs are easy to tell apart.
 - **Jump to…** (⌘K) opens the command menu.
+- The **rows** button turns [compact view](#compact-view) on and off.
 - The **sun/moon** button switches between light and dark.
+
+## Compact view
+
+Turn it on to fit much more on the screen with less scrolling: shorter table rows, smaller page
+titles, and less space around panels, figures and fields. It suits anyone who works in sales
+orders, invoices or despatch all day.
+
+1. Click the **Compact view** button (the rows) at the right of the top bar. Or open the user
+   menu at the bottom of the sidebar and tick **Compact view**, or press ⌘K and run **Compact
+   view on or off**.
+2. Do the same again to go back to the roomy look.
+
+It is off until you turn it on, it is only for you, and it stays as you left it, on every
+computer you sign in on. The shop-floor screen, driver mode and everything you print look the
+same either way.
 
 ## On a phone or tablet
 

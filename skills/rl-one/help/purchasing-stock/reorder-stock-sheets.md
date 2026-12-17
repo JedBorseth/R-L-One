@@ -18,6 +18,8 @@ Stock → **Board stock**. Needs `stock.view`. Raising POs needs `purchasing.edi
 ## What it shows
 
 - Tiles: **Sheet sizes**, **Below minimum**, **At re-order level**, **Sheets on order**.
+  [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+  away.
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
   **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
   **Available**, **Min**, **Re-order**, **Status** (Below min, Re-order, In stock).
@@ -39,7 +41,7 @@ Stock → **Board stock**. Needs `stock.view`. Raising POs needs `purchasing.edi
 ## Add a sheet size
 
 Click **New sheet size**, pick the **Grade**, type **Width (in)** and **Length (in)** (like
-`48 1/2`), and give it a **Minimum stock** and **Re-order level**. Leave **Part no.** blank to
+`48.5`), and give it a **Minimum stock** and **Re-order level**. Leave **Part no.** blank to
 number it from the grade and size (`ECT 32 C-48x96`). See
 [Add or edit a stock part](add-or-edit-a-stock-part.md).
 

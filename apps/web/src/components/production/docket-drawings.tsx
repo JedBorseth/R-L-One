@@ -926,9 +926,9 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
 const DIE_PERIMETER_16THS = 8;
 
 /**
- * A die-cut blank's ½″ perimeter: the band shaded between the blank's edge and the dashed
+ * A die-cut blank's 0.5″ perimeter: the band shaded between the blank's edge and the dashed
  * line where the die's area starts, to scale but never thinner than 5 units so it shows on a
- * small drawing, and (with `callout`) "½″ perimeter all round" above the blank, pointing at
+ * small drawing, and (with `callout`) "0.5″ perimeter all round" above the blank, pointing at
  * it. Nothing when the blank is too small to have one.
  */
 function DiePerimeter({
@@ -980,7 +980,7 @@ function DiePerimeter({
             fontWeight={700}
             fill={INK}
           >
-            ½″ perimeter all round
+            0.5″ perimeter all round
           </text>
         </>
       )}
@@ -989,7 +989,7 @@ function DiePerimeter({
 }
 
 /**
- * Any other die-cut blank: its outline and size, the ½″ perimeter all round it, and the die
+ * Any other die-cut blank: its outline and size, the 0.5″ perimeter all round it, and the die
  * and the size inside the perimeter in the middle.
  */
 export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
@@ -1004,7 +1004,7 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const cy = p.y0 + (bw * p.k) / 2;
   return (
     <Figure
-      caption="Die-cut blank, ½″ perimeter all round"
+      caption="Die-cut blank, 0.5″ perimeter all round"
       width={p.width}
       height={p.height}
       flute={flute.direction}
@@ -1071,7 +1071,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /**
  * A pad or layer sheet: its size, and any scores across it. A die-cut one is drawn as its
- * blank, with the ½″ perimeter all round.
+ * blank, with the 0.5″ perimeter all round.
  */
 export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
@@ -1100,7 +1100,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const Y = (v: number) => p.y0 + v * p.k;
   return (
     <Figure
-      caption={sheet.dieCut ? "Die-cut blank, ½″ perimeter all round" : "One pad"}
+      caption={sheet.dieCut ? "Die-cut blank, 0.5″ perimeter all round" : "One pad"}
       width={p.width}
       height={p.height}
       flute={flute.direction}

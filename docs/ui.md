@@ -34,7 +34,7 @@ under `apps/web/src/routes/_staff/`.
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.
   - Records come from the `globalSearch` RPC in the server's order, then the app's own actions
-    (`app-actions.ts`: copy link, sidebar, theme, preview as a role, confetti and box rain, sign out). One of those
+    (`app-actions.ts`: copy link, sidebar, compact view, theme, preview as a role, confetti and box rain, sign out). One of those
     typed in full ("logout") goes above the records instead; a partial match never does, or
     "sign" and Enter would sign out someone looking for Signature Foods.
     Typing highlights the first row, and results arriving later never move the highlight.
@@ -69,10 +69,15 @@ under `apps/web/src/routes/_staff/`.
   `OrderRef` (`components/links.tsx`), or `orderText` (`lib/order-ref.ts`) in a sentence: the
   customer's PO first, then our number. In a table with both columns, Customer PO comes first.
   A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never
-  deckle and chop, written width × length in inches with fractions: `sheetSizeText` in
-  `lib/units.ts` ("39 1/4 × 78 1/2 in"). Show a board part with `PartNo`
+  deckle and chop, written width × length in inches: `sheetSizeText` in `lib/units.ts`
+  ("39.25 × 78.5 in"). Show a board part with `PartNo`
   (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
   are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
+- **Sizes** show in decimal inches, to four places with no trailing zeros (14.25, 18.3125, 8),
+  never as a fraction, in hints and placeholders too. `inchesText` in `@rl-one/domain` writes
+  them; `inches` and `size` (`lib/format.ts`) and `inchText` (`lib/units.ts`) take sixteenths.
+  A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
+  over saved text looks for a size both ways (`sizeSpellings`).
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
   (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and
@@ -82,12 +87,33 @@ under `apps/web/src/routes/_staff/`.
   with borders. Spacing between blocks is `gap-6`; inside panels `p-5`.
 - Dark mode is first-class: never hard-code colours, use the tokens in `src/styles.css`.
 
+## Compact view
+
+Each person can turn on **Compact view** (top bar, user menu or ⌘K) to fit more on the screen.
+`lib/compact-view.tsx` keeps it in `staff_preferences.compact_view`, mirrors it in a cookie so the
+page renders that way from the start, and puts `data-density="compact"` on `<html>` while an
+office screen shows. The shop-floor and driver screens never get it, and printed documents
+(`.print-document`, `.quote-document`, and anything on paper) ignore it.
+
+A page built from the shared pieces needs nothing. For the rest, `styles.css` has two tools:
+
+- **Tokens** for sizes a caller may override: `--control-h`, `--control-h-sm`, `--row-h`,
+  `--row-head-h`, `--panel-p`, `--dialog-p`, `--app-header-h` and so on, used as
+  `h-(--control-h)`. Stick something under the top bar with `top-(--app-header-h)`.
+- **`compact:`**, a variant, for everything else (`compact:gap-1`). It beats `md:` and a plain
+  utility passed in `className`.
+
+Aim for one line a row (28px), and keep text at 12px or more. The gaps between a page's blocks
+(`gap-4`, `gap-6`, `space-y-4`, `space-y-6`) and buttons and fields given `h-8` or `h-9` tighten
+by themselves.
+
 ## Building blocks
 
 | Need | Use |
 | --- | --- |
 | Page frame and title | `Page`, `PageHeader` from `components/app/page.tsx` |
 | Headline numbers | `StatCard` (label, value, optional delta and `Sparkline`) |
+| Figures at the top of a list page | `PageFigures` around the stat tiles and charts (see "Tables") |
 | Status pill | `StatusBadge tone="success"…` (dot + label) |
 | Account codes, order numbers | `Code` (monospace) |
 | Empty or failed list | `EmptyMessage` |
@@ -153,6 +179,12 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
   is in the URL (`?invoice=`, `?spec=`) is a link too. Use `onRowClick` only for a sheet held in
   component state; those rows are focusable and open with Enter or Space.
+- **Figures above a list can be hidden**: wrap the stat tiles and charts in
+  `<PageFigures page="/orders">` (`components/app/page-figures.tsx`), in the loading skeleton
+  too. The choice is kept in a cookie per user and page (`hidden-figures.ts`), so the server
+  renders it and nothing jumps. Hidden figures aren't mounted: read a query only they need
+  inside them, and list it under `figureQueries` in `lib/prefetch-routes.ts` if it is
+  prefetched. A figure that filters the list needs another way to that filter.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
   filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
   and pressing Back returns to the same view. Keep it to one such table per page.

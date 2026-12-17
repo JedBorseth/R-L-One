@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type PurchaseOrderBookLine,
   type PurchaseOrderListStatus,
-  type PurchaseOrderSummary,
   type PurchaseOrderType,
   purchaseOrderSorts,
 } from "@rl-one/domain";
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { ColumnChart, RankChart } from "@/components/charts/charts";
 import {
   DataTable,
@@ -134,11 +134,13 @@ function NewRollPoButton() {
 function LoadingState() {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[118px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/purchasing">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[118px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={8} />
       </Panel>
@@ -147,9 +149,8 @@ function LoadingState() {
 }
 
 function PurchasingContent() {
-  const orders = useAtomValue(outstandingPurchaseOrdersAtom);
   const lines = useAtomValue(outstandingLinesAtom);
-  return AsyncResult.builder(AsyncResult.all([orders, lines]))
+  return AsyncResult.builder(lines)
     .onInitial(() => <LoadingState />)
     .onFailure(() => (
       <Panel>
@@ -160,7 +161,7 @@ function PurchasingContent() {
         />
       </Panel>
     ))
-    .onSuccess(([o, l]) => <PurchasingLoaded outstanding={o} lines={l} />)
+    .onSuccess((l) => <PurchasingLoaded lines={l} />)
     .render();
 }
 
@@ -192,14 +193,17 @@ const serverSorts: ReadonlyArray<string> = purchaseOrderSorts;
 /** The list opens on what is still to come. */
 const startFilters = [{ id: "status", value: ["open", "part_received"] }];
 
-function PurchasingLoaded({
-  outstanding,
-  lines,
-}: {
-  /** Every purchase order still to come in, for the figures. */
-  readonly outstanding: ReadonlyArray<PurchaseOrderSummary>;
-  readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
-}) {
+/** How many purchase orders are still to come in. Only the figures need that list. */
+function OpenPoCount() {
+  const result = useAtomValue(outstandingPurchaseOrdersAtom);
+  if (AsyncResult.isFailure(result)) return "—";
+  if (!AsyncResult.isSuccess(result)) {
+    return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />;
+  }
+  return formatInteger(result.value.filter((o) => o.outstanding).length);
+}
+
+function PurchasingLoaded({ lines }: { readonly lines: ReadonlyArray<PurchaseOrderBookLine> }) {
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
   const today = todayIso();
@@ -232,10 +236,8 @@ function PurchasingLoaded({
     },
   });
   const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
-  const orders = outstanding;
 
   const weekEnd = addDays(today, 7);
-  const openPos = orders.filter((o) => o.outstanding).length;
   const onOrder = lines.reduce((sum, l) => sum + (outstandingValue(l) ?? 0), 0);
   const dueThisWeek = lines.filter((l) => l.dueOn && l.dueOn >= today && l.dueOn <= weekEnd);
   const overdue = lines.filter((l) => l.dueOn && l.dueOn < today);
@@ -252,82 +254,87 @@ function PurchasingLoaded({
 
   return (
     <>
-      <div
-        className={cn("grid gap-4 sm:grid-cols-2", showCosts ? "xl:grid-cols-4" : "xl:grid-cols-3")}
-      >
-        <StatCard
-          label="Open purchase orders"
-          icon={ClipboardListIcon}
-          value={formatInteger(openPos)}
-          footer={<span>{formatInteger(lines.length)} lines to receive</span>}
-        />
-        {showCosts && (
+      <PageFigures page="/purchasing">
+        <div
+          className={cn(
+            "grid gap-4 sm:grid-cols-2",
+            showCosts ? "xl:grid-cols-4" : "xl:grid-cols-3",
+          )}
+        >
           <StatCard
-            label="Value on order"
-            icon={WalletIcon}
-            value={formatMoneyCompact(onOrder)}
-            footer={<span>still to be received</span>}
+            label="Open purchase orders"
+            icon={ClipboardListIcon}
+            value={<OpenPoCount />}
+            footer={<span>{formatInteger(lines.length)} lines to receive</span>}
           />
-        )}
-        <StatCard
-          label="Due this week"
-          icon={CalendarClockIcon}
-          value={formatInteger(dueThisWeek.length)}
-          footer={
-            <span>
-              {dueThisWeek.length === 1 ? "line" : "lines"}
-              {showCosts &&
-                ` · ${formatMoney(dueThisWeek.reduce((s, l) => s + (outstandingValue(l) ?? 0), 0))}`}
-            </span>
-          }
-        />
-        <StatCard
-          label="Overdue lines"
-          icon={AlarmClockIcon}
-          value={
-            <span className={overdue.length > 0 ? "text-critical-ink" : undefined}>
-              {formatInteger(overdue.length)}
-            </span>
-          }
-          footer={
-            <span>
-              {overdue.length === 0
-                ? "nothing late"
-                : `on ${formatInteger(overduePos)} ${overduePos === 1 ? "order" : "orders"} · chase suppliers`}
-            </span>
-          }
-        />
-      </div>
-
-      {showCosts && lines.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-5">
-          <Panel
-            className="lg:col-span-3"
-            title="Arriving"
-            description="Value still to be received, by when it is due"
-          >
-            <ColumnChart
-              data={buckets}
-              ariaLabel="Outstanding purchase order value by due date"
-              valueLabel="On order"
-              format={formatMoneyCompact}
-              height={200}
+          {showCosts && (
+            <StatCard
+              label="Value on order"
+              icon={WalletIcon}
+              value={formatMoneyCompact(onOrder)}
+              footer={<span>still to be received</span>}
             />
-          </Panel>
-          <Panel
-            className="lg:col-span-2"
-            title="On order by supplier"
-            description="Largest outstanding balances"
-          >
-            <RankChart
-              data={bySupplier}
-              ariaLabel="Outstanding purchase order value by supplier"
-              valueLabel="On order"
-              format={formatMoneyCompact}
-            />
-          </Panel>
+          )}
+          <StatCard
+            label="Due this week"
+            icon={CalendarClockIcon}
+            value={formatInteger(dueThisWeek.length)}
+            footer={
+              <span>
+                {dueThisWeek.length === 1 ? "line" : "lines"}
+                {showCosts &&
+                  ` · ${formatMoney(dueThisWeek.reduce((s, l) => s + (outstandingValue(l) ?? 0), 0))}`}
+              </span>
+            }
+          />
+          <StatCard
+            label="Overdue lines"
+            icon={AlarmClockIcon}
+            value={
+              <span className={overdue.length > 0 ? "text-critical-ink" : undefined}>
+                {formatInteger(overdue.length)}
+              </span>
+            }
+            footer={
+              <span>
+                {overdue.length === 0
+                  ? "nothing late"
+                  : `on ${formatInteger(overduePos)} ${overduePos === 1 ? "order" : "orders"} · chase suppliers`}
+              </span>
+            }
+          />
         </div>
-      )}
+
+        {showCosts && lines.length > 0 && (
+          <div className="grid gap-4 lg:grid-cols-5">
+            <Panel
+              className="lg:col-span-3"
+              title="Arriving"
+              description="Value still to be received, by when it is due"
+            >
+              <ColumnChart
+                data={buckets}
+                ariaLabel="Outstanding purchase order value by due date"
+                valueLabel="On order"
+                format={formatMoneyCompact}
+                height={200}
+              />
+            </Panel>
+            <Panel
+              className="lg:col-span-2"
+              title="On order by supplier"
+              description="Largest outstanding balances"
+            >
+              <RankChart
+                data={bySupplier}
+                ariaLabel="Outstanding purchase order value by supplier"
+                valueLabel="On order"
+                format={formatMoneyCompact}
+              />
+            </Panel>
+          </div>
+        )}
+      </PageFigures>
 
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…" />

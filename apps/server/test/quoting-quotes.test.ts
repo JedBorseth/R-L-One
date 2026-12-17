@@ -731,6 +731,34 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("finds a size in decimals or fractions, and leaves saved text as it was", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const old = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        title: "ZZ box 12 1/4 × 10 × 8",
+      });
+      const now = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        title: "ZZ box 12.25 × 10 × 8",
+      });
+      for (const search of ["12 1/4", "12.25", "12-1/4"]) {
+        const found = yield* rpc.listQuotes({ customerCode, search });
+        expect(
+          found.map((q) => q.quoteNo),
+          search,
+        ).toEqual([now.quoteNo, old.quoteNo]);
+      }
+      expect(yield* rpc.listQuotes({ customerCode, search: "12.5" })).toEqual([]);
+      const saved = yield* rpc.saveQuote({ quoteNo: old.quoteNo, customerNotes: "ZZ 5/8 gap" });
+      expect(saved.title).toBe("ZZ box 12 1/4 × 10 × 8");
+      expect(saved.customerNotes).toBe("ZZ 5/8 gap");
+    }),
+  );
+
   it.effect("lists quotes by status, type, customer, author, date and search", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

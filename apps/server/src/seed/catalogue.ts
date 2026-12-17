@@ -284,28 +284,28 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
 export const flutes = [
   {
     code: "B",
-    description: "B flute (1/8in)",
+    description: "B flute (0.125 in)",
     glueFlap16ths: 20,
     thickness16ths: 2,
     stackHeight: 80,
   },
   {
     code: "C",
-    description: "C flute (5/32in)",
+    description: "C flute (0.1563 in)",
     glueFlap16ths: 20,
     thickness16ths: 3,
     stackHeight: 64,
   },
   {
     code: "E",
-    description: "E flute (1/16in)",
+    description: "E flute (0.0625 in)",
     glueFlap16ths: 16,
     thickness16ths: 1,
     stackHeight: 140,
   },
   {
     code: "F",
-    description: "F flute (1/32in)",
+    description: "F flute (0.0313 in)",
     glueFlap16ths: 16,
     thickness16ths: 1,
     stackHeight: 180,

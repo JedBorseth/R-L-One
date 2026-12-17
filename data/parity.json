@@ -1610,7 +1610,8 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
-        "apps/e2e/tests/house-account.spec.ts"
+        "apps/e2e/tests/house-account.spec.ts",
+        "apps/e2e/tests/page-figures.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/orderline-departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/orderline-departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, OrderlineBOX's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/orderline-departures.md, \"Stock items belong to a house account any customer orders from\")."
     },
@@ -3532,6 +3533,7 @@
         "getMyPreferences",
         "listRecordHistory",
         "setMyDashboard",
+        "setCompactView",
         "listNotifications",
         "markNotificationsRead",
         "getPushSetup",
@@ -3547,7 +3549,8 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/user-defaults.spec.ts",
         "apps/e2e/tests/dashboard-customize.spec.ts",
-        "apps/e2e/tests/comments.spec.ts"
+        "apps/e2e/tests/comments.spec.ts",
+        "apps/e2e/tests/compact-view.spec.ts"
       ],
       "gaps": [
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",

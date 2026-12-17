@@ -26,6 +26,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
@@ -166,9 +167,11 @@ function OrdersPage() {
           </>
         }
       />
-      <ClientOnly fallback={<StatsSkeleton />}>
-        <OrderStats />
-      </ClientOnly>
+      <PageFigures page="/orders">
+        <ClientOnly fallback={<StatsSkeleton />}>
+          <OrderStats />
+        </ClientOnly>
+      </PageFigures>
       <ClientOnly
         fallback={
           <Panel>

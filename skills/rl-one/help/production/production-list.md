@@ -18,7 +18,8 @@ Production → **Production**. Needs `production.view`.
 
 - Tiles across the top: **In progress** (jobs with work booked), **Open** (not started yet),
   **Due this week**, **Late**, **To book to stock** and **Job sheets to print**. Press one to
-  show those jobs.
+  show those jobs. [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list)
+  folds them away; the **Show** list still reaches the same jobs.
 - A search box: type a job number, order, customer, or part.
 - A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
   stock, Late, Open, In progress, Complete, Cancelled, All jobs.

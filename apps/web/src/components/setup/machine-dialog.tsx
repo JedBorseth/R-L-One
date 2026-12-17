@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { MAX_MACHINE_ALTERNATES, type Machine, MachineCapability } from "@rl-one/domain";
-import { frac, parseInches } from "@rl-one/domain/quoting";
+import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -59,7 +59,7 @@ const atLeastZero = (what: string) =>
   );
 const anyNumber = (what: string) => Schema.Number.annotate({ message: `Enter ${what}` });
 
-/** Inches as typed ("34", "18 1/2") to whole sixteenths; blank is no limit (null). */
+/** Inches as typed ("34", "18.5", "18 1/2") to whole sixteenths; blank is no limit (null). */
 const toSixteenths = (value: string): number | null | undefined => {
   if (value.trim() === "") return null;
   const inches = parseInches(value);
@@ -67,11 +67,11 @@ const toSixteenths = (value: string): number | null | undefined => {
 };
 const sheetLimit = Schema.String.check(
   Schema.makeFilter((v) =>
-    toSixteenths(v) === undefined ? "Enter inches, e.g. 34 1/2, or leave blank" : undefined,
+    toSixteenths(v) === undefined ? "Enter inches, e.g. 34.5, or leave blank" : undefined,
   ),
 );
-const inchesText = (sixteenths: number | null) =>
-  sixteenths === null ? "" : frac(sixteenths / 16);
+const limitText = (sixteenths: number | null) =>
+  sixteenths === null ? "" : inchesText(sixteenths / 16);
 /** A trim in inches as typed; blank is none (0). */
 const trimLimit = Schema.String.check(
   Schema.makeFilter((v) => {
@@ -79,12 +79,12 @@ const trimLimit = Schema.String.check(
     const inches = parseInches(v);
     return Number.isFinite(inches) && inches >= 0
       ? undefined
-      : "Enter inches, e.g. 1/2, or leave blank";
+      : "Enter inches, e.g. 0.5, or leave blank";
   }),
 );
 const toTrim = (value: string) =>
   value.trim() === "" ? 0 : Math.max(0, Math.round(parseInches(value) * 16));
-const trimText = (sixteenths: number) => (sixteenths === 0 ? "" : frac(sixteenths / 16));
+const trimText = (sixteenths: number) => (sixteenths === 0 ? "" : inchesText(sixteenths / 16));
 /** A whole number or blank (no limit). */
 const optionalWhole = Schema.String.check(
   Schema.makeFilter((v) =>
@@ -267,19 +267,19 @@ const valuesOf = (m: Machine): MachineValues => ({
   minOrderQty: m.minOrderQty,
   minOrderPenalty: m.minOrderPenalty ?? 0,
   boardWastePct: m.boardWastePct,
-  minSheetWidth: inchesText(m.minSheetWidth16ths),
-  maxSheetWidth: inchesText(m.maxSheetWidth16ths),
-  minSheetLength: inchesText(m.minSheetLength16ths),
-  maxSheetLength: inchesText(m.maxSheetLength16ths),
-  minPanel: inchesText(m.minPanel16ths),
-  maxPanel: inchesText(m.maxPanel16ths),
-  minChop: inchesText(m.minChop16ths),
-  maxChop: inchesText(m.maxChop16ths),
+  minSheetWidth: limitText(m.minSheetWidth16ths),
+  maxSheetWidth: limitText(m.maxSheetWidth16ths),
+  minSheetLength: limitText(m.minSheetLength16ths),
+  maxSheetLength: limitText(m.maxSheetLength16ths),
+  minPanel: limitText(m.minPanel16ths),
+  maxPanel: limitText(m.maxPanel16ths),
+  minChop: limitText(m.minChop16ths),
+  maxChop: limitText(m.maxChop16ths),
   deckleTrim: trimText(m.deckleTrim16ths),
   chopTrim: trimText(m.chopTrim16ths),
   extraOperators: m.extraOperators,
-  extraOperatorsWidth: inchesText(m.extraOperatorsWidth16ths),
-  extraOperatorsLength: inchesText(m.extraOperatorsLength16ths),
+  extraOperatorsWidth: limitText(m.extraOperatorsWidth16ths),
+  extraOperatorsLength: limitText(m.extraOperatorsLength16ths),
   dayStart: m.dayStart ?? "",
   maxTools: textOf(m.maxTools),
   maxKnives: textOf(m.maxKnives),
@@ -288,8 +288,8 @@ const valuesOf = (m: Machine): MachineValues => ({
   maxOrderQty: textOf(m.maxOrderQty),
   alternates: m.alternates.map((a) => ({
     machineCode: a.machineCode,
-    minWidth: inchesText(a.minSheetWidth16ths),
-    maxWidth: inchesText(a.maxSheetWidth16ths),
+    minWidth: limitText(a.minSheetWidth16ths),
+    maxWidth: limitText(a.maxSheetWidth16ths),
   })),
   applyStandards: false,
   capabilities: [...m.capabilities],

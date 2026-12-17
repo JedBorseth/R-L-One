@@ -671,6 +671,8 @@ export const RPC_PERMISSIONS = {
   getMyPreferences: "signedIn",
   // Each person arranges their own dashboards; the panels still check their own permissions.
   setMyDashboard: "signedIn",
+  // Compact view is each person's own choice.
+  setCompactView: "signedIn",
   listAccessAudit: "users.manage",
 } as const satisfies { readonly [Name in RpcName]: RpcPermission };
 

@@ -23,6 +23,9 @@ Four figures across the top:
 - **Credit attention**: accounts on stop, over their limit or marked Refer.
 - **New this month**, against last month, with a small chart of the last 12 months.
 
+[Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+away.
+
 Then the list. It loads a page at a time: scroll down, or press **Load more** at the bottom,
 for the rest ("First 100 accounts" means there are more).
 

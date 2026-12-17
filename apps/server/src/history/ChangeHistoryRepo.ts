@@ -5,6 +5,7 @@ import {
   FieldChange,
   HISTORY_ROOT_TABLES,
   type HistoryKind,
+  inchesText,
   type ListRecordHistoryInput,
   type StaffUser,
 } from "@rl-one/domain";
@@ -46,7 +47,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
   if (isOmitted(value)) return "(large value)";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") {
-    return field.endsWith("_16ths") ? `${Number((value / 16).toFixed(4))}"` : String(value);
+    return field.endsWith("_16ths") ? `${inchesText(value / 16)}"` : String(value);
   }
   if (typeof value === "string") return value === "" ? null : value;
   if (Array.isArray(value)) {

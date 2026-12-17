@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
+import { MoonIcon, Rows3Icon, Rows4Icon, SearchIcon, SunIcon } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import {
   Breadcrumb,
@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useCompactView } from "@/lib/compact-view";
 import { useTheme } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
@@ -24,7 +26,7 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
   useDocumentTitle(title);
 
   return (
-    <header className="bg-background/80 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur-md md:rounded-t-xl lg:px-6">
+    <header className="bg-background/80 sticky top-0 z-20 flex h-(--app-header-h) shrink-0 items-center gap-2 border-b px-4 backdrop-blur-md md:rounded-t-xl lg:px-6">
       <SidebarTrigger className="text-muted-foreground -ml-1.5" />
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <Breadcrumb>
@@ -59,9 +61,34 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
         <NotificationBell />
+        <CompactViewSwitch />
         <ThemeToggle />
       </div>
     </header>
+  );
+}
+
+function CompactViewSwitch() {
+  const { compact, setCompact } = useCompactView();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          role="switch"
+          aria-checked={compact}
+          aria-label="Compact view"
+          className="text-muted-foreground aria-checked:bg-accent aria-checked:text-foreground size-8"
+          onClick={() => setCompact(!compact)}
+        >
+          {compact ? <Rows4Icon /> : <Rows3Icon />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {compact ? "Compact view is on" : "Compact view: fit more on screen"}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

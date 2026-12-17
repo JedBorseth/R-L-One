@@ -32,7 +32,7 @@ To correct a pending request, click **Change** on its row, edit and **Save chang
 
 1. On the pending sample's row, click **Record reply**.
 2. Pick the **Customer's answer**: **Approved** or **Rejected**.
-3. Fill in **Approved or rejected by**, **Replied on** and notes ("Flaps too short, needs 1/4 in.
+3. Fill in **Approved or rejected by**, **Replied on** and notes ("Flaps too short, needs 0.25 in.
    more").
 4. Click **Save reply**.
 

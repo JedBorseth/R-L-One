@@ -8,6 +8,7 @@ import {
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
+  sizeSpellings,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -33,6 +34,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -88,7 +90,7 @@ const levelTone: Record<StockBoardLevel, Tone> = {
   ok: "success",
 };
 
-/** "48 × 80 1/2 in", fractions to the 16th: width (across the corrugator) × length. */
+/** "48 × 80.5 in": width (across the corrugator) × length. */
 const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
   sheetSizeText(l.width16ths, l.length16ths);
 
@@ -142,7 +144,7 @@ function BoardStockPage() {
       <FilterBar>
         <SearchFilter
           label="Search"
-          placeholder="Grade or part"
+          placeholder="Grade, size or part"
           value={search.q ?? ""}
           onChange={(q) => setSearch({ q: q || undefined })}
         />
@@ -181,11 +183,13 @@ function BoardStockPage() {
 function LoadingState() {
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[110px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/stock/board">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[110px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Skeleton className="h-64 rounded-xl" />
     </div>
   );
@@ -240,15 +244,14 @@ function BoardStockLoaded({
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const shown = useMemo(() => {
-    const needle = q.trim().toUpperCase();
+    // By the size as shown, or the same size typed as a fraction.
+    const needles = sizeSpellings(q.trim().toUpperCase());
+    const found = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
-        (needle === "" ||
-          l.grade.toUpperCase().includes(needle) ||
-          l.partNo.toUpperCase().includes(needle) ||
-          l.description.toUpperCase().includes(needle)),
+        (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);
@@ -354,25 +357,27 @@ function BoardStockLoaded({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Sheet sizes" icon={LayersIcon} value={formatInteger(lines.length)} />
-        <StatCard
-          label="Below minimum"
-          icon={AlertTriangleIcon}
-          value={formatInteger(belowMin)}
-          footer={
-            belowMin === 0 ? (
-              <StatusBadge tone="success">Every size covered</StatusBadge>
-            ) : undefined
-          }
-        />
-        <StatCard
-          label="At re-order level"
-          icon={AlertTriangleIcon}
-          value={formatInteger(atReorder)}
-        />
-        <StatCard label="Sheets on order" icon={TruckIcon} value={formatNumber(onOrder)} />
-      </div>
+      <PageFigures page="/stock/board">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Sheet sizes" icon={LayersIcon} value={formatInteger(lines.length)} />
+          <StatCard
+            label="Below minimum"
+            icon={AlertTriangleIcon}
+            value={formatInteger(belowMin)}
+            footer={
+              belowMin === 0 ? (
+                <StatusBadge tone="success">Every size covered</StatusBadge>
+              ) : undefined
+            }
+          />
+          <StatCard
+            label="At re-order level"
+            icon={AlertTriangleIcon}
+            value={formatInteger(atReorder)}
+          />
+          <StatCard label="Sheets on order" icon={TruckIcon} value={formatNumber(onOrder)} />
+        </div>
+      </PageFigures>
 
       {raised.length > 0 && (
         <div

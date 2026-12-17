@@ -1,6 +1,6 @@
 import {
   type CalcResult,
-  frac,
+  inchesText,
   intText,
   layerPattern,
   type PalletFacts,
@@ -56,7 +56,7 @@ export function PalletLayerView({
   return (
     <svg
       role="img"
-      aria-label={`Top view of one layer: ${L.perLayer} ${unit} (${L.text}) on a ${frac(P.w)} × ${frac(P.l)} pallet`}
+      aria-label={`Top view of one layer: ${L.perLayer} ${unit} (${L.text}) on a ${inchesText(P.w)} × ${inchesText(P.l)} pallet`}
       viewBox={`${minX} ${minY} ${w} ${h}`}
       className={cn("h-36 w-auto max-w-full shrink-0", className)}
     >
@@ -119,12 +119,12 @@ export function PalletLayerView({
   );
 }
 
-/** "1 in over each side, 1/2 in over each end", or nothing. */
+/** "1 in over each side, 0.5 in over each end", or nothing. */
 const overhangText = (p: PalletFacts) => {
   const o = p.load.overhang;
   const parts = [
-    o.w > 0.001 ? `${frac(o.w)} in over each side` : null,
-    o.l > 0.001 ? `${frac(o.l)} in over each end` : null,
+    o.w > 0.001 ? `${inchesText(o.w)} in over each side` : null,
+    o.l > 0.001 ? `${inchesText(o.l)} in over each end` : null,
   ].filter((x): x is string => x !== null);
   return parts.length ? parts.join(", ") : "no overhang";
 };
@@ -163,14 +163,15 @@ export function PalletCard({
         )}
         {L.oversize && (
           <p className="text-warning-ink">
-            The {one} is bigger than the pallet with {frac(L.allowed)} in overhang: one a layer.
+            The {one} is bigger than the pallet with {inchesText(L.allowed)} in overhang: one a
+            layer.
           </p>
         )}
         <p className="text-muted-foreground">
-          Ships {pallet.folded ? "knocked down" : "flat"} {frac(pallet.piece.w)} ×{" "}
-          {frac(pallet.piece.l)} in · load {frac(L.load.w)} × {frac(L.load.l)} ×{" "}
-          {frac(L.loadHeight)} in high on a {frac(L.pallet.w)} × {frac(L.pallet.l)} pallet,{" "}
-          {overhangText(pallet)}
+          Ships {pallet.folded ? "knocked down" : "flat"} {inchesText(pallet.piece.w)} ×{" "}
+          {inchesText(pallet.piece.l)} in · load {inchesText(L.load.w)} × {inchesText(L.load.l)} ×{" "}
+          {inchesText(L.loadHeight)} in high on a {inchesText(L.pallet.w)} ×{" "}
+          {inchesText(L.pallet.l)} pallet, {overhangText(pallet)}
         </p>
         {pallet.perPallet > 0 && (
           <p>

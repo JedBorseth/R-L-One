@@ -228,12 +228,12 @@ describe("partition engine", () => {
     const cell = (I: PartitionInputs, c = ctx) =>
       partitionEngine.calc(I, c).summary.find((s) => s.label === "Cell size (about)")?.value;
     // (12.125 − 3 × 1/16) ÷ 4 and (8.875 − 2 × 1/16) ÷ 3.
-    expect(cell(inputs())).toBe("2.984 × 2.917 in");
+    expect(cell(inputs())).toBe("2.9844 × 2.9167 in");
     // C flute 0.15625.
-    expect(cell(corrugated())).toBe("2.914 × 2.854 in");
+    expect(cell(corrugated())).toBe("2.9141 × 2.8542 in");
     // The boxes' allowance table wins when it has been saved.
     const boxes = { allow: { C: { cal: 0.2 } } };
-    expect(cell(corrugated(), ctxWith(RATES, boxes))).toBe("2.881 × 2.825 in");
+    expect(cell(corrugated(), ctxWith(RATES, boxes))).toBe("2.8813 × 2.825 in");
   });
 
   it("sets the slotter up twice unless the partition is square with the same slots", () => {
@@ -353,7 +353,7 @@ describe("partition engine", () => {
   it("converts mm and reads a pad as one piece", () => {
     const metric = partitionEngine.calc(inputs({ metric: true }), ctx);
     expect(metric.summary.find((s) => s.label === "Size (L × W × H)")?.value).toMatch(
-      /^27\.953 × 15\.157 × 20 in/,
+      /^27\.9527 × 15\.1575 × 20 in/,
     );
     const pad = partitionEngine.calc(inputs({ cellType: "PAD" }), ctx);
     expect(pad.columns[0]?.orderSheets.map((s) => s.key)).toEqual(["pad"]);

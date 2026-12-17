@@ -1,6 +1,7 @@
 import {
   clone,
   columnLabel,
+  inchesText,
   intText,
   marginOf,
   mergeRates,
@@ -343,7 +344,10 @@ const sheeterCalc = (I: SheeterInputs, ctx: QuotingContext): CalcResult => {
       label: "Roll stock",
       value: `${I.material || "Custom"} — $${num(I.costPerTon)}/ton, ${num(I.weightPerMSF)} lb/MSF`,
     },
-    { label: "Sheet", value: `${p.W} × ${p.L} in (${p.sqft.toFixed(3)} sq ft)` },
+    {
+      label: "Sheet",
+      value: `${inchesText(p.W)} × ${inchesText(p.L)} in (${p.sqft.toFixed(3)} sq ft)`,
+    },
     {
       label: "Laminating",
       value: lam ? `2 sheets + $${p.laminate.toFixed(3)} laminate per piece` : "no",
@@ -414,11 +418,11 @@ const sheeterNormalize = (raw: unknown, ctx: QuotingContext): SheeterInputs => {
 };
 
 const sheeterDescribe = (I: SheeterInputs): QuoteDescription => ({
-  title: `${I.material || "Roll stock"} sheets ${num(I.sheetW)} × ${num(I.sheetL)}${I.laminate ? " laminated" : ""}`,
+  title: `${I.material || "Roll stock"} sheets ${inchesText(num(I.sheetW))} × ${inchesText(num(I.sheetL))}${I.laminate ? " laminated" : ""}`,
   dims: { length: num(I.sheetL), width: num(I.sheetW), depth: 0 },
   dimsAre: null,
   lines: [
-    `${I.material || "Roll stock"} sheets ${num(I.sheetW)} × ${num(I.sheetL)} in`,
+    `${I.material || "Roll stock"} sheets ${inchesText(num(I.sheetW))} × ${inchesText(num(I.sheetL))} in`,
     I.laminate ? "Laminated (2 sheets)" : "Single sheet",
   ],
   boardLabel: I.material || null,
@@ -432,7 +436,7 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
   const route: Array<SpecRouteDraft> = [
     {
       machineKey: "sheeter",
-      label: `Sheet ${I.material || "roll stock"} to ${p.W} × ${p.L} in`,
+      label: `Sheet ${I.material || "roll stock"} to ${inchesText(p.W)} × ${inchesText(p.L)} in`,
       setupMinutes: Math.round(numOr(R.sheeterSetupHrs, 0.25) * 60),
       runPerHour: numOr(R.sheeterRunPerHr, 1000),
       basis: "sheets",
@@ -472,7 +476,7 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     route,
     sheets: [],
     jobNotes: [
-      `Sheeted ${I.material || "roll stock"}, ${p.W} × ${p.L} in`,
+      `Sheeted ${I.material || "roll stock"}, ${inchesText(p.W)} × ${inchesText(p.L)} in`,
       `${num(I.weightPerMSF)} lb/MSF at ${money(num(I.costPerTon))}/ton`,
       I.laminate ? "Laminated: 2 sheets per piece" : "",
       `Quantity: ${intText(column.qty)}${I.laminate ? " pieces" : " sheets"}`,

@@ -32,7 +32,7 @@ README: what the area is for, its screens and its words.
 - [Export a list to CSV](general/export-a-list-to-csv.md): Download any list as a CSV file for Excel with its Export CSV button; it holds exactly the rows your search and filters show.
 - [Exports](general/exports.md): Download items, customer contacts, a marketing mailing list and supplier contacts as CSV files for Excel.
 - [Files on a record](general/files-on-records.md): Upload, open, rename, note and delete files (artwork, dielines, customer POs, photos) on customers, quotes, items, orders, jobs, POs, suppliers and BOLs.
-- [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, and RL One on a phone.
+- [Find your way around](general/find-your-way-around.md): The sidebar and its folding sections, the breadcrumbs, the user menu, dark mode, compact view, and RL One on a phone.
 - [Getting more access](general/getting-access.md): Who to ask for a role or a screen you can't open, and what to tell them.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
 - [Keyboard shortcuts](general/keyboard-shortcuts.md): The keys that work across RL One (⌘K, ⌘B, opening list rows, saving a quote, pickers and barcode scanners).

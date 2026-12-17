@@ -807,6 +807,7 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |
 | `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
 | `setMyDashboard` | The signed-in user chooses the panels, in order, on one of their own dashboards; null resets it to the role's default. |
+| `setCompactView` | The signed-in user turns compact view on or off for themselves. |
 
 ### QuickBooks Online: `QuickBooksRpcs`
 
