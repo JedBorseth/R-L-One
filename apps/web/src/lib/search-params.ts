@@ -49,3 +49,10 @@ export const literal =
     typeof value === "string" && (values as ReadonlyArray<string>).includes(value)
       ? (value as L)
       : undefined;
+
+/**
+ * The open tab of a record page (`components/app/record-tabs.tsx`), `?tab=documents`; left out
+ * for the first. Any word passes: a tab the page hasn't got, or the user may not see, is the
+ * first tab.
+ */
+export const recordTab = { tab: string } as const;

@@ -32,6 +32,7 @@ import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
 import { QuickBooksRpcs } from "./QuickBooks.ts";
 import { QuoteRpcs } from "./Quote.ts";
+import { RecordTabsRpcs } from "./RecordTabs.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SearchRpcs } from "./Search.ts";
@@ -63,6 +64,7 @@ import { TripRpcs } from "./Trip.ts";
 export const RlOneRpcs = ReferenceRpcs.merge(
   ChangeHistoryRpcs,
   CommentRpcs,
+  RecordTabsRpcs,
   NotificationRpcs,
   CustomerRpcs,
   SupplierRpcs,

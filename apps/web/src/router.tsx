@@ -4,7 +4,7 @@ import { RoutePendingSkeleton } from "./components/app/route-pending-skeleton";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     scrollRestoration: true,
     defaultPreload: "intent",
@@ -16,6 +16,18 @@ export function getRouter() {
     defaultNotFoundComponent: NotFoundPage,
     defaultErrorComponent: ErrorPage,
   });
+  // A filter or tab replaces the address of the page it is on. The page stays where it is
+  // scrolled to, with the list's frozen head under the user's hand; a list brings its first
+  // row back itself (`components/data-table/frozen.tsx`).
+  const commit = router.commitLocation;
+  router.commitLocation = (next) =>
+    commit({
+      ...next,
+      resetScroll:
+        next.resetScroll ??
+        !(next.replace === true && next.pathname === router.latestLocation.pathname),
+    });
+  return router;
 }
 
 declare module "@tanstack/react-router" {

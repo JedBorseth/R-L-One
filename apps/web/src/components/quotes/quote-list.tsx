@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
+import { QUOTE_LIST_LIMIT, type QuoteFilter, type QuoteSummary } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import type { Row } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -19,13 +19,14 @@ import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
+import { ListHead } from "@/components/data-table/frozen";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -406,40 +407,42 @@ export function QuoteList({
 
   return (
     <Panel contentClassName="space-y-4">
-      <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
-        <div className="-mx-1 overflow-x-auto px-1">
-          <TabsList className="h-8">
-            {tabs.map((t) => (
-              <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
-                {tabLabel[t]}
-                {t === "ai" && uncheckedCount > 0 && (
-                  <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
-                    {uncheckedCount}
-                  </span>
-                )}
-                {t === "approval" && awaitingCount !== undefined && (
-                  <span
-                    className={cn(
-                      "ml-1 rounded-full px-1.5 text-[11px] tabular",
-                      awaitingCount > 0
-                        ? "bg-warning-soft text-warning-ink"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {awaitingCount}
-                  </span>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-      </Tabs>
-      {tab === "lost" && (
-        <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
-      )}
-      <DataTableToolbar table={table} searchPlaceholder="Search quotes, customers, refs…">
-        <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
-      </DataTableToolbar>
+      <ListHead className="space-y-3">
+        <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
+          <div className="-mx-1 overflow-x-auto px-1">
+            <TabsList className="h-8">
+              {tabs.map((t) => (
+                <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
+                  {tabLabel[t]}
+                  {t === "ai" && uncheckedCount > 0 && (
+                    <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
+                      {uncheckedCount}
+                    </span>
+                  )}
+                  {t === "approval" && awaitingCount !== undefined && (
+                    <span
+                      className={cn(
+                        "ml-1 rounded-full px-1.5 text-[11px] tabular",
+                        awaitingCount > 0
+                          ? "bg-warning-soft text-warning-ink"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {awaitingCount}
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </Tabs>
+        {tab === "lost" && (
+          <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
+        )}
+        <DataTableToolbar table={table} searchPlaceholder="Search quotes, customers, refs…">
+          <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
+        </DataTableToolbar>
+      </ListHead>
       {canPrint && (
         <PrintTogetherBar picked={[...picked.values()]} onClear={() => setPicked(new Map())} />
       )}
@@ -471,7 +474,7 @@ export function QuoteList({
                 />
               }
             />
-            <DataTablePagination table={table} />
+            <DataTableScrollRows table={table} noun="quotes" limit={QUOTE_LIST_LIMIT} />
           </PrintPickContext.Provider>
         ))
         .render()}

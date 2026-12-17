@@ -1,6 +1,6 @@
 ---
 title: Dashboard panels and morning numbers
-summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
+summary: What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -16,6 +16,8 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Panel | Shows | On |
 | --- | --- | --- |
 | Morning numbers | The plant's daily figures (below) | Overview, Production, Shop floor |
+| Orders by stage | How many open sales orders are waiting for materials, waiting for production, in production, ready to ship or part shipped (below) | Overview, Production |
+| Supplier on-time | Which suppliers deliver by the due date, worst first, and how long each takes (below) | Overview, Purchasing |
 | Late | Open jobs and order lines past their due date, most overdue first (jobs only on Shop floor) | Overview, Sales, Production, Shop floor, Purchasing |
 | Orders taken | Orders received today, this week and this month (cancelled left out) and the open order book | Overview, Sales, Quoting |
 | Sales this month, Jobs in production, To issue | Headline figures | Overview (Accounts: sales and to issue) |
@@ -33,6 +35,47 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Ready to send | Your draft quotes (or everyone's) that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
 | Lead times | New orders' lead time, the lead time on quotes, and the jobs in the plant (below) | Sales |
 | Shortcuts | Big buttons: Machine tablet, Bookings, Planning board, Jobs | Shop floor |
+
+## Orders by stage
+
+A ring of every open sales order, with the number in the middle and each stage's count and share
+beside it. It counts **orders**, not lines, each once.
+
+| Stage | Means |
+| --- | --- |
+| Waiting for materials | The job's board isn't here (or there are no free stock sheets of its size), or the goods are bought in or sold from stock and there aren't enough in stock |
+| Waiting for production | The board is here, or the job needs none, and the job hasn't started |
+| In production | The job has started and isn't all in stock |
+| Ready to ship | Stock covers what is left to ship, or the job is finished and some is in stock; nothing has shipped |
+| Part shipped | Something has shipped and the order is still open |
+
+- An order with lines at different stages counts where its **furthest-behind** line is. One that
+  has shipped anything counts as Part shipped, whatever its other lines are waiting for.
+- A kit has started once any of its component jobs has.
+- Jobs brought over from OrderlineBOX count as having their board.
+- Click a stage for the list it is worked from: Board to order, the open or running jobs on
+  Production, or Despatch. Those list jobs and lines, so their counts differ from the orders here.
+  Part shipped has no list of its own.
+
+## Supplier on-time
+
+The share of purchase order lines suppliers delivered on or before their due date, this month and
+last month, then each supplier over both months, lowest share first: **Lines in**, **On time**,
+**Avg days late** (when late) and **Avg days to deliver** (from ordering to the last delivery).
+Click a supplier to open its page, which shows the same figures; click "… overdue" for the lines
+to chase. Needs `purchasing.view`.
+
+How a line counts:
+
+- It is **received** when it is complete: all in, or closed short. It counts once, on the day of
+  its last delivery, so a line delivered in parts is late if the last part was.
+- **Overdue** lines, past their due date and not all in, count as late in this month's figure,
+  however old. Close or cancel a line that will never come, or it counts against the supplier.
+- Lines with **no due date** can't be on time or late. They count only in Lines in and Avg days to
+  deliver.
+- **Cancelled** lines, cancelled receipts and lines closed with nothing received are left out.
+- **Outwork** counts too: received is the day the work came back.
+- Days are calendar days. There is no tolerance: one day after the due date is late.
 
 ## Quote follow-ups
 
@@ -94,7 +137,8 @@ Production, Purchasing and Read-only never get them.
 
 ## Coming from OrderlineBOX
 
-OrderlineBOX had no home screen of figures. The morning numbers follow rl-erp's home screen.
+OrderlineBOX had no home screen of figures. Supplier on-time takes the place of P/O Supplier
+Performance (`PCKp018`), a printed report. The morning numbers follow rl-erp's home screen.
 
 ## Related
 

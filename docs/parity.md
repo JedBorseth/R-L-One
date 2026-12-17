@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 154 | 97% |
-| Has a screen | 154 | 97% |
-| Browser-tested | 154 | 97% |
-| Done | 117 | 74% |
+| In scope (not `wont-build`) | 159 of 192 | |
+| Has an API | 155 | 97% |
+| Has a screen | 155 | 97% |
+| Browser-tested | 155 | 97% |
+| Done | 118 | 74% |
 
-Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
+Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
 ## sales
 
@@ -35,7 +35,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 13 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 18 |  |
@@ -53,7 +53,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 45 |  |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 46 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -84,16 +84,16 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
-| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 3 |  |
-| `PCKe003` | Job Status | `phase-1` | `done` | 3 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
+| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 4 |  |
+| `PCKe003` | Job Status | `phase-1` | `done` | 4 |  |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 4 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 28 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 16 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
-| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
+| `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
 | `PCKt020` | Works Order Plan | `phase-1` | `done` | 19 |  |
@@ -104,7 +104,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
-| `POPm004` | Supplier Details | `phase-1` | `done` | 16 |  |
+| `POPm004` | Supplier Details | `phase-1` | `done` | 17 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 5 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 17 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4).; A laminated job's inner sleeve board (on its item and job sheet) is not proposed: Board to order proposes only the outer's sheets, though the job's board figures count the sleeve's. |
 | `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 2 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |
@@ -217,7 +217,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp026` | Outstanding Supp Quotes | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp040` | P/Orders By Supplier | `phase-1` | `done` | 5 |  |
 | `PCKp025` | Outstanding P/Orders | `phase-1` | `done` | 3 |  |
-| `PCKp018` | P/O Supplier Performance | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp018` | P/O Supplier Performance | `phase-1` | `done` | 1 |  |
 | `PCKp058` | Board Order Receipts By Grade | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp014` | Finished Parts Stock List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp042` | Minimum Stock List | `phase-1` | `done` | 1 |  |

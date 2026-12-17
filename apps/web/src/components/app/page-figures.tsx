@@ -43,7 +43,12 @@ export function PageFigures({
   };
   return (
     // The button sits in the gap between the page's blocks, so it costs the list little height.
-    <div className={cn("-mt-3 flex flex-col items-end gap-2", !shown && "-mb-3")}>
+    <div
+      className={cn(
+        "-mt-3 flex flex-col items-end gap-2 compact:-mt-1.5 compact:gap-1.5",
+        !shown && "-mb-3 compact:-mb-1.5",
+      )}
+    >
       <Button
         variant="ghost"
         size="xs"

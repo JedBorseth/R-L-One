@@ -252,6 +252,104 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await expect(card).not.toContainText("Inactive");
 });
 
+test("warns that goods to another province take the customer's tax code until the address has one", async ({
+  page,
+  request,
+}) => {
+  // It opens the customer, its address and two invoices, each on a page of its own.
+  test.slow();
+  const gst = await newTaxCode(request, 5);
+  const hst = await newTaxCode(request, 13);
+  const code = testCode();
+  await rpc(request, "createCustomer", {
+    code,
+    name: `ZZ Provinces ${code}`,
+    city: "Zedton",
+    region: "AB",
+    taxCode: gst.code,
+  });
+
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await page.getByRole("button", { name: "Add address" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New delivery address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Far Yard");
+  await dialog.getByLabel("City").fill("Othertown");
+  const warning = dialog.getByRole("note", { name: "Tax warning" });
+  // Nothing to say while the province is blank, half typed or the customer's own.
+  await dialog.getByLabel("Province").fill("a");
+  await expect(warning).toHaveCount(0);
+  await dialog.getByLabel("Province").fill("ab");
+  await expect(warning).toHaveCount(0);
+  await dialog.getByLabel("Province").fill("on");
+  await expect(warning).toContainText("in Ontario, but the customer is billed in Alberta");
+  await expect(warning).toContainText(gst.label);
+  // It warns and does not block.
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+  const card = page.getByRole("region", { name: "Address 1" });
+  await expect(card.getByRole("note", { name: "Tax warning" })).toContainText(gst.code);
+
+  const [site] = await rpc<ReadonlyArray<DeliveryAddressRow>>(request, "listDeliveryAddresses", {
+    customerCode: code,
+  });
+  const raise = () =>
+    rpc<{ invoiceNo: number }>(request, "createManualInvoice", {
+      customerCode: code,
+      deliveryAddressId: site?.id,
+      lines: [{ description: "ZZ boxes", quantity: 1, price: 100 }],
+    });
+  const before = await raise();
+
+  // The invoice says so before it is issued, on its page and in the Issue box.
+  await page.goto(`/invoices/${before.invoiceNo}`);
+  const onInvoice = page.getByRole("note", { name: "Tax warning" });
+  await expect(onInvoice).toContainText(`taxed at the customer's, ${gst.code}`, {
+    timeout: 30_000,
+  });
+  await page.goto(`/invoices?invoice=${before.invoiceNo}`);
+  const sheet = page.getByRole("dialog").filter({ hasText: String(before.invoiceNo) });
+  await expect(sheet.getByRole("note", { name: "Tax warning" })).toBeVisible({ timeout: 30_000 });
+  await sheet.getByRole("button", { name: "Issue", exact: true }).click();
+  const issue = page.getByRole("dialog", { name: "Issue 1 document?" });
+  await expect(issue.getByRole("note", { name: "Tax warning" })).toContainText("Ontario");
+  await issue.getByRole("button", { name: "Cancel" }).click();
+
+  // Choosing a code clears it in the form at once, and on the card once saved.
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Delivery addresses/ }).click();
+  await card.getByRole("button", { name: "Actions for ZZ Far Yard" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit address 1" });
+  await expect(edit.getByRole("note", { name: "Tax warning" })).toBeVisible();
+  await choose(page, edit, "Tax code", hst.label);
+  await expect(edit.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(card).toContainText(`Tax ${hst.code}`);
+  await expect(card.getByRole("note", { name: "Tax warning" })).toHaveCount(0);
+
+  // A new invoice takes the address's code and says nothing; the one already raised still has
+  // the customer's, so it says that instead, until its line is changed.
+  const after = await raise();
+  await page.goto(`/invoices/${after.invoiceNo}`);
+  await expect(page.getByRole("cell", { name: `${hst.code} (13%)` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(onInvoice).toHaveCount(0);
+  await page.goto(`/invoices/${before.invoiceNo}`);
+  await expect(onInvoice).toContainText("does not change an invoice already raised", {
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const lines = page.getByRole("dialog").filter({ hasText: String(before.invoiceNo) });
+  await lines.getByRole("combobox", { name: /Tax code/ }).click();
+  await page.getByRole("option", { name: new RegExp(hst.code) }).click();
+  await lines.getByRole("button", { name: "Save invoice" }).click();
+  await expect(lines).toBeHidden();
+  await expect(onInvoice).toHaveCount(0);
+});
+
 test("adds a delivery address from order entry, warns about the missing PO, and orders to it", async ({
   page,
   request,

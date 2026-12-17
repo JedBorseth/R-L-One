@@ -58,6 +58,9 @@ export const RPC_PERMISSIONS = {
   // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
   listRecordHistory: "signedIn",
 
+  // The counts on a record's tabs: the handler leaves out (null) what the user may not see.
+  countRecordTabs: "signedIn",
+
   // Comments on records: the handlers refuse kinds the user can't open
   // (COMMENT_KIND_PERMISSIONS). Commenting changes no record, so the area's view is enough.
   listComments: "signedIn",
@@ -118,7 +121,10 @@ export const RPC_PERMISSIONS = {
 
   // Suppliers
   listSuppliers: "purchasing.view",
+  pageSuppliers: "purchasing.view",
   getSupplier: "purchasing.view",
+  // Supplier deliveries against their due dates: counts and days, no prices.
+  supplierOnTime: "purchasing.view",
   createSupplier: "purchasing.edit",
   updateSupplier: "purchasing.edit",
   renameSupplier: "purchasing.edit",
@@ -217,6 +223,8 @@ export const RPC_PERMISSIONS = {
   // On-time shipping is null without `despatch.view`, quotes won and revenue without
   // `prices.view`.
   morningNumbers: "production.view",
+  // Counts of orders by stage, no prices.
+  ordersByStage: "orders.view",
   listOrderLines: "orders.view",
   pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",
@@ -261,6 +269,7 @@ export const RPC_PERMISSIONS = {
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
+  pageWorksOrders: "production.view",
   worksOrderCounts: "production.view",
   // Production reports; the valuation prices hours at machine labour and overhead rates.
   productionReport: "production.view",

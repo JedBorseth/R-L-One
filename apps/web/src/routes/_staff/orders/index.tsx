@@ -37,6 +37,7 @@ import {
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { salesOrderCsvColumns } from "@/components/exports/list-columns";
@@ -475,54 +476,55 @@ function OrderBook() {
 
   const setView = (next: string) =>
     navigate({
-      search: ({ view: _, page: _page, ...s }) =>
+      search: ({ view: _, ...s }) =>
         next === "all" || next === "acknowledge" ? { ...s, view: next as View } : s,
       replace: true,
     });
   const setRange = (next: string) =>
     navigate({
-      search: ({ range: _, page: _page, ...s }) =>
-        next === "all" ? s : { ...s, range: next as Range },
+      search: ({ range: _, ...s }) => (next === "all" ? s : { ...s, range: next as Range }),
       replace: true,
     });
 
   return (
     <Panel contentClassName="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={view} onValueChange={setView}>
-          <TabsList className="h-8">
-            <TabsTrigger value="open" className="px-3 text-[13px]">
-              Open
-            </TabsTrigger>
-            <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
-              To acknowledge
-            </TabsTrigger>
-            <TabsTrigger value="all" className="px-3 text-[13px]">
-              All orders
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Select value={range} onValueChange={setRange}>
-          <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {ranges.map((r) => (
-              <SelectItem key={r} value={r}>
-                {rangeLabel[r]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
-        <ExportCsvButton
-          table={table}
-          columns={salesOrderCsvColumns}
-          filename="sales-orders"
-          fetchAll={list.fetchAll}
-        />
-      </DataTableToolbar>
+      <ListHead className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Tabs value={view} onValueChange={setView}>
+            <TabsList className="h-8">
+              <TabsTrigger value="open" className="px-3 text-[13px]">
+                Open
+              </TabsTrigger>
+              <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
+                To acknowledge
+              </TabsTrigger>
+              <TabsTrigger value="all" className="px-3 text-[13px]">
+                All orders
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Select value={range} onValueChange={setRange}>
+            <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {ranges.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {rangeLabel[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <DataTableToolbar table={table} searchPlaceholder="Search orders, customers, POs…">
+          <ExportCsvButton
+            table={table}
+            columns={salesOrderCsvColumns}
+            filename="sales-orders"
+            fetchAll={list.fetchAll}
+          />
+        </DataTableToolbar>
+      </ListHead>
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={7} />)
         .onFailure(() => (

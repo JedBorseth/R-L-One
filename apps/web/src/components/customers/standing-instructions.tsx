@@ -89,10 +89,14 @@ export function StandingInstructionsNote({ text }: { readonly text: string }) {
 
 /** `StandingInstructionsNote` for an account by code, for staff who may read the account. */
 export function CustomerStandingInstructions({ code }: { readonly code: string }) {
+  return <StandingInstructionsNote text={useStandingInstructions(code)} />;
+}
+
+/** An account's standing instructions; "" while loading, and for staff who may not read it. */
+export function useStandingInstructions(code: string): string {
   const allowed = useAccess().canCall("getCustomer");
   const result = useAtomValue(queryIf(allowed, () => customerAtom(code as CustomerCode)));
-  const customer = AsyncResult.isSuccess(result) ? result.value : null;
-  return customer ? <StandingInstructionsNote text={customer.deliveryInstructions} /> : null;
+  return (AsyncResult.isSuccess(result) && result.value?.deliveryInstructions) || "";
 }
 
 const InstructionsForm = Schema.Struct({ instructions: Schema.String });

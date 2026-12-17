@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { type InvoiceTaxCheck, invoiceTaxWarning } from "../src/Invoice.ts";
+import {
+  inDifferentProvinces,
+  provinceCode,
+  provinceLabel,
+  taxedAtCustomersCode,
+} from "../src/Province.ts";
+
+const at = (region: string, country = "CA") => ({ region, country });
+
+describe("provinces", () => {
+  it("reads a province however it was typed", () => {
+    for (const on of ["ON", "on", " Ontario ", "ont.", "Ont", "ONTARIO"]) {
+      expect(provinceCode(on)).toBe("ON");
+    }
+    for (const qc of ["QC", "Québec", "quebec", "P.Q.", "Que."])
+      expect(provinceCode(qc)).toBe("QC");
+    for (const bc of ["B.C.", "bc", "British  Columbia"]) expect(provinceCode(bc)).toBe("BC");
+    for (const nl of ["NL", "Nfld.", "Newfoundland & Labrador"])
+      expect(provinceCode(nl)).toBe("NL");
+    expect(provinceCode("P.E.I.")).toBe("PE");
+    expect(provinceCode("wa")).toBe("WA");
+  });
+
+  it("knows no province in blank or unknown text", () => {
+    for (const none of ["", "  ", ".", "O", "ZZ", "Zedland"]) expect(provinceCode(none)).toBeNull();
+  });
+
+  it("compares provinces, not spellings", () => {
+    expect(inDifferentProvinces(at("AB"), at("ON"))).toBe(true);
+    expect(inDifferentProvinces(at("ON"), at("Ontario"))).toBe(false);
+    expect(inDifferentProvinces(at("Ontario"), at("ont."))).toBe(false);
+  });
+
+  it("says nothing when either province is blank or unknown", () => {
+    for (const none of ["", " ", "ZZ"]) {
+      expect(inDifferentProvinces(at("AB"), at(none))).toBe(false);
+      expect(inDifferentProvinces(at(none), at("AB"))).toBe(false);
+    }
+    expect(inDifferentProvinces(at("AB"), at("", "US"))).toBe(false);
+  });
+
+  it("treats another country as another province", () => {
+    // A US address is often saved with the country it starts with, CA: its state decides.
+    expect(inDifferentProvinces(at("AB"), at("WA", "US"))).toBe(true);
+    expect(inDifferentProvinces(at("AB"), at("WA", "CA"))).toBe(true);
+    expect(inDifferentProvinces(at("WA", "US"), at("WA", "CA"))).toBe(false);
+    // Baja California is BC too.
+    expect(inDifferentProvinces(at("BC"), at("BC", "MX"))).toBe(true);
+    expect(inDifferentProvinces(at("JA", "MX"), at("BC", "MX"))).toBe(false);
+  });
+
+  it("names a province in words", () => {
+    expect(provinceLabel(at("ont."))).toBe("Ontario");
+    expect(provinceLabel(at("WA", "US"))).toBe("WA");
+    expect(provinceLabel(at("JA", "MX"))).toBe("MX");
+  });
+
+  it("warns about an address only until it has a tax code of its own", () => {
+    expect(taxedAtCustomersCode(at("AB"), { ...at("ON"), taxCode: null })).toBe(true);
+    expect(taxedAtCustomersCode(at("AB"), { ...at("ON"), taxCode: "ZZHST" })).toBe(false);
+    expect(taxedAtCustomersCode(at("AB"), { ...at("AB"), taxCode: null })).toBe(false);
+  });
+});
+
+describe("a pending invoice's tax warning", () => {
+  const check = (fields: Partial<InvoiceTaxCheck> = {}): InvoiceTaxCheck => ({
+    customer: at("AB"),
+    customerTaxCode: "ZZGST",
+    address: at("ON"),
+    addressNumber: 1,
+    addressTaxCode: null,
+    lineTaxCodes: ["ZZGST"],
+    ...fields,
+  });
+
+  it("warns while lines take the customer's code", () => {
+    expect(invoiceTaxWarning(check())).toBe("no_address_code");
+    expect(invoiceTaxWarning(check({ lineTaxCodes: ["ZZHST", "ZZGST"] }))).toBe("no_address_code");
+    // A line with no code takes the customer's when the invoice is issued.
+    expect(invoiceTaxWarning(check({ lineTaxCodes: [null] }))).toBe("no_address_code");
+  });
+
+  it("says nothing when there is nothing to check", () => {
+    expect(invoiceTaxWarning(null)).toBeNull();
+    expect(invoiceTaxWarning(check({ address: at("AB") }))).toBeNull();
+    expect(invoiceTaxWarning(check({ address: at("") }))).toBeNull();
+    // Staff gave every line another code.
+    expect(invoiceTaxWarning(check({ lineTaxCodes: ["ZZHST"] }))).toBeNull();
+  });
+
+  it("warns of lines raised before the address had its own code", () => {
+    expect(invoiceTaxWarning(check({ addressTaxCode: "ZZHST" }))).toBe("raised_at_customers_code");
+    expect(
+      invoiceTaxWarning(check({ addressTaxCode: "ZZHST", lineTaxCodes: ["ZZHST"] })),
+    ).toBeNull();
+    // Choosing the customer's own code for the address says it is right.
+    expect(invoiceTaxWarning(check({ addressTaxCode: "ZZGST" }))).toBeNull();
+  });
+});

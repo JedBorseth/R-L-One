@@ -1188,6 +1188,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         customerName: "Test Customer",
         deliveryAddressName: "ZZ Site",
         deliveryAddressCity: "",
+        city: "",
         creditStatus: null,
       });
       const officeLines = yield* client
@@ -1195,6 +1196,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         .pipe(asRoles(["purchasing"]));
       expect(officeLines[0]).toMatchObject({
         deliveryAddressCity: "Testville",
+        city: "Testville",
         creditStatus: "refer",
       });
 

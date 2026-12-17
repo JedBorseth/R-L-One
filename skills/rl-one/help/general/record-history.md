@@ -12,16 +12,16 @@ and after.
 
 ## Where
 
-The **History** button at the top of a record's page, on customers, suppliers, items, quotes,
-sales orders, jobs, purchase orders, BOLs and invoices.
+The **History** tab on a record's page, on customers, suppliers, items, sales orders, jobs,
+purchase orders, BOLs and invoices ([A record's tabs](record-tabs.md)). On a quote, the
+**History** button at the top.
 
 ## Steps
 
-1. Open the record and click **History**. A panel opens on the right: "who changed what,
-   newest first".
+1. Open the record and click **History**: who changed what, newest first.
 2. Each entry says what happened ("Changed order", "Added line 3", "Removed contact"), who did it
    and when, and lists each field changed with its old and new value.
-3. Scroll to the bottom to load older changes.
+3. Click **Show older changes** at the bottom for more.
 
 ## Good to know
 
@@ -42,6 +42,7 @@ sales orders, jobs, purchase orders, BOLs and invoices.
 
 ## Related
 
+- [A record's tabs](record-tabs.md)
 - [Comments, @mentions and notifications](comments-and-notifications.md)
 - [Files on a record](files-on-records.md)
 - [Access activity log](access-activity-log.md)

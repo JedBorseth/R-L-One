@@ -8,12 +8,12 @@ import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/pa
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import {
   NewCustomerIncreaseDialog,
@@ -229,7 +229,7 @@ function PriceIncreasesTable({
           )
         }
       />
-      <DataTablePagination table={table} />
+      <DataTableScrollRows table={table} noun="price increases" />
     </Panel>
   );
 }

@@ -1,9 +1,9 @@
 import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo } from "react";
+import { TableFrame } from "@/components/data-table/frozen";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
   TableBody,
   TableCell,
   TableFooter,
@@ -143,65 +143,70 @@ export function ReportTable<T>({
     return <p className="text-muted-foreground py-6 text-center text-sm">{empty}</p>;
   }
   return (
-    <Table aria-label={label} className="print:text-[10px]">
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          {columns.map((column) => (
-            <TableHead
-              key={column.header}
-              className={cn(column.numeric && "text-right", column.className)}
-            >
-              {column.header}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {groups.map((group) => (
-          <Fragment key={group.key}>
-            {groupBy && (
-              <TableRow className="bg-muted/40 hover:bg-muted/40 break-inside-avoid">
-                <TableCell colSpan={columns.length} className="font-semibold">
-                  {groupBy.label(group.rows)}
-                </TableCell>
-              </TableRow>
-            )}
-            {group.rows.map((row) => {
-              const { className, ...props } = rowProps?.(row) ?? {};
-              return (
-                <TableRow
-                  key={rowKey(row)}
-                  {...props}
-                  className={cn("break-inside-avoid", className)}
-                >
-                  {columns.map((column) => (
-                    <TableCell
-                      key={column.header}
-                      className={cn(column.numeric && "text-right tabular-nums", column.className)}
-                    >
-                      {column.cell ? column.cell(row) : show(column, column.value(row))}
-                    </TableCell>
-                  ))}
+    <TableFrame>
+      <table aria-label={label} className="w-full caption-bottom text-sm print:text-[10px]">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {columns.map((column) => (
+              <TableHead
+                key={column.header}
+                className={cn(column.numeric && "text-right", column.className)}
+              >
+                {column.header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {groups.map((group) => (
+            <Fragment key={group.key}>
+              {groupBy && (
+                <TableRow className="bg-muted/40 hover:bg-muted/40 break-inside-avoid">
+                  <TableCell colSpan={columns.length} className="font-semibold">
+                    {groupBy.label(group.rows)}
+                  </TableCell>
                 </TableRow>
-              );
-            })}
-            {groupBy && hasTotals && groups.length > 1 && (
-              <TotalsRow
-                columns={columns}
-                rows={group.rows}
-                label="Subtotal"
-                className="text-muted-foreground"
-              />
-            )}
-          </Fragment>
-        ))}
-      </TableBody>
-      {hasTotals && (
-        <TableFooter>
-          <TotalsRow columns={columns} rows={rows} label="Total" />
-        </TableFooter>
-      )}
-    </Table>
+              )}
+              {group.rows.map((row) => {
+                const { className, ...props } = rowProps?.(row) ?? {};
+                return (
+                  <TableRow
+                    key={rowKey(row)}
+                    {...props}
+                    className={cn("break-inside-avoid", className)}
+                  >
+                    {columns.map((column) => (
+                      <TableCell
+                        key={column.header}
+                        className={cn(
+                          column.numeric && "text-right tabular-nums",
+                          column.className,
+                        )}
+                      >
+                        {column.cell ? column.cell(row) : show(column, column.value(row))}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+              })}
+              {groupBy && hasTotals && groups.length > 1 && (
+                <TotalsRow
+                  columns={columns}
+                  rows={group.rows}
+                  label="Subtotal"
+                  className="text-muted-foreground"
+                />
+              )}
+            </Fragment>
+          ))}
+        </TableBody>
+        {hasTotals && (
+          <TableFooter>
+            <TotalsRow columns={columns} rows={rows} label="Total" />
+          </TableFooter>
+        )}
+      </table>
+    </TableFrame>
   );
 }
 

@@ -88,6 +88,8 @@ export const DespatchableLine = Schema.Struct({
   maxQuantity: Schema.Number,
   /** How far over the order quantity a line may ship, in percent: 0 for an exact-quantity line. */
   overUnderPct: Schema.Number,
+  /** The delivery address's city, else the account's ("" for staff without `contacts.view`). */
+  city: Schema.String,
   /** The delivery address's post code, else the account's ("" for staff without `contacts.view`). */
   postcode: Schema.String,
   /** The customer's own reference for the item. */

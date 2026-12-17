@@ -1,0 +1,37 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import { HistoryKind } from "./ChangeHistory.ts";
+
+/**
+ * The counts on a record page's tabs (docs/ui.md, "Record pages"): how much the record has
+ * behind its Documents and Comments tabs, without loading either.
+ */
+
+export const RecordTabsInput = Schema.Struct({
+  /** Every kind of record with a History has a page with tabs. */
+  kind: HistoryKind,
+  /** The record as its page names it (a code, an item number or a document number). */
+  key: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1)),
+    Schema.check(Schema.isMaxLength(40)),
+  ),
+});
+export type RecordTabsInput = typeof RecordTabsInput.Type;
+
+export const RecordTabCounts = Schema.Struct({
+  /**
+   * Its files, and an item's linked documents; null for a kind that keeps no files, and for
+   * staff who may not see them.
+   */
+  documents: Schema.NullOr(Schema.Int),
+  /** Its comments; null for staff who can't open the kind of record. */
+  comments: Schema.NullOr(Schema.Int),
+});
+export type RecordTabCounts = typeof RecordTabCounts.Type;
+
+export class RecordTabsRpcs extends RpcGroup.make(
+  /** One record's tab counts; 0 for each when there is no such record. */
+  Rpc.make("countRecordTabs", { payload: RecordTabsInput, success: RecordTabCounts }),
+).middleware(Authentication) {}

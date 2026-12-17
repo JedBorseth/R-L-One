@@ -3,6 +3,7 @@ import { despatchKey } from "@/rpc/despatch";
 import { companyKey, invoicesKey } from "@/rpc/invoices";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
 import { quotesKey } from "@/rpc/quotes";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
@@ -43,3 +44,10 @@ export const morningNumbersQuery = (today: string) =>
     { asOf: today as IsoDate },
     { reactivityKeys: [productionKey, despatchKey, invoicesKey, quotesKey, companyKey] },
   );
+
+/** Open orders by stage: orders, jobs, board in and on order, stock and despatches move it. */
+export const ordersByStageAtom = RlOneClient.query(
+  "ordersByStage",
+  {},
+  { reactivityKeys: [salesOrdersKey, productionKey, purchasingKey, stockKey, despatchKey] },
+);

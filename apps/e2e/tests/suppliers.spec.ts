@@ -71,6 +71,7 @@ test("creates a supplier, opens it and edits it", async ({ page }) => {
   await sheet.getByRole("button", { name: "Save changes" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { name: "ZZ Playwright Board Mill Ltd" })).toBeVisible();
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("Delivers Tuesdays")).toBeVisible();
 
   // Back on the list, search finds it.

@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { inDifferentProvinces } from "./Province.ts";
 
 /**
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
@@ -102,6 +103,51 @@ export const InvoiceLine = Schema.Struct({
 });
 export type InvoiceLine = typeof InvoiceLine.Type;
 
+const InvoiceTaxPlace = Schema.Struct({ region: Schema.String, country: Schema.String });
+
+/** What decides the tax on goods sent to another province (`invoiceTaxWarning`). */
+export const InvoiceTaxCheck = Schema.Struct({
+  /** Where the customer is billed, and its tax code. */
+  customer: InvoiceTaxPlace,
+  customerTaxCode: Schema.NullOr(Schema.String),
+  /** Where the goods went, and that address's own tax code. */
+  address: InvoiceTaxPlace,
+  addressNumber: Schema.Int,
+  addressTaxCode: Schema.NullOr(Schema.String),
+  /** The different tax codes on the lines; null for a line that has none yet. */
+  lineTaxCodes: Schema.Array(Schema.NullOr(Schema.String)),
+});
+export type InvoiceTaxCheck = typeof InvoiceTaxCheck.Type;
+
+/**
+ * Why a pending invoice's tax should be looked at before it is issued, or null. The goods went
+ * to another province than the customer is billed in, and lines are taxed at the customer's
+ * code, because:
+ *
+ * - `no_address_code`: the delivery address has no tax code of its own.
+ * - `raised_at_customers_code`: the address has another code, but these lines do not use it
+ *   (it was set after the invoice was raised, which does not change the invoice).
+ *
+ * Lines staff gave another code are theirs: they warn about nothing.
+ */
+export const invoiceTaxWarning = (
+  check: InvoiceTaxCheck | null,
+): "no_address_code" | "raised_at_customers_code" | null => {
+  if (check === null || !inDifferentProvinces(check.customer, check.address)) return null;
+  const { customerTaxCode, addressTaxCode, lineTaxCodes } = check;
+  if (addressTaxCode === null) {
+    // A line with no code yet takes the customer's when the invoice is issued.
+    return lineTaxCodes.some((code) => code === null || code === customerTaxCode)
+      ? "no_address_code"
+      : null;
+  }
+  return addressTaxCode !== customerTaxCode &&
+    customerTaxCode !== null &&
+    lineTaxCodes.includes(customerTaxCode)
+    ? "raised_at_customers_code"
+    : null;
+};
+
 export const InvoiceSummary = Schema.Struct({
   invoiceNo: InvoiceNo,
   type: InvoiceType,
@@ -136,6 +182,11 @@ export const InvoiceSummary = Schema.Struct({
   itemCount: Schema.Int,
   /** The part of `goodsTotal` that is charges (pallets, carriage, tooling); `null` without `prices.view`. */
   chargesTotal: Schema.NullOr(Schema.Number),
+  /**
+   * A pending invoice for goods sent to an address whose province or country is not the
+   * customer's, for `invoiceTaxWarning`; null on every other.
+   */
+  taxCheck: Schema.NullOr(InvoiceTaxCheck),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 

@@ -1,6 +1,6 @@
 ---
 title: Suppliers
-summary: The supplier list and a supplier's page: open POs, contacts, addresses, board and product prices.
+summary: The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 screens: ["/suppliers", "/suppliers/$code"]
 roles: [purchasing, manager, admin, accounts, estimating, sales, production, readonly]
 ---
@@ -29,22 +29,31 @@ Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor
 ## A supplier's page
 
 The header shows the name, code, whether it is a supplier or outwork contractor, and Active or
-Inactive. Buttons: **History** (every change to the record), **Email** (when it has an email
-address) and **Edit**.
+Inactive. Buttons: **Email** (when it has an email address) and **Edit**.
 
 Across the top: **Open POs**, **On order** (costs only), **Overdue lines** and **Last ordered**.
+
+**On-time deliveries** covers last month and this month so far: the share of PO lines on time,
+**Lines received**, **Avg days late** (when late) and **Avg days to deliver** (from ordering to the
+last delivery). A line counts on its last delivery, once it is all in, and an overdue one counts as
+late. The dashboard's **Supplier on-time** panel compares every supplier
+([how lines count](../general/dashboard-panels.md#supplier-on-time)).
 
 Tabs:
 
 - **Purchase orders**: every PO with the supplier, newest first. Click one to open it.
 - **Contacts** and **Addresses**: see [contacts and addresses](supplier-contacts-and-addresses.md).
 - **Board prices** and **Product prices** (costs only): see [supplier prices](supplier-prices.md).
+- **Documents** ([files](../general/files-on-records.md)), **Comments**, **History** (every change
+  to the record) and **Notes**.
+
+A tab with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md).
 
 The **Details** panel on the right lists phone, fax, email, **PO email**, currency, tax code,
 **Buyer**, **Home or import**, **Default nominal**, main contact, and **Board orders**: the
 board minimum in MSF, the small-order premium under it (when known), and the shipping tolerance
-(for example "5 MSF minimum, ships ±10%"). Files can be attached to the supplier below
-the tabs.
+(for example "5 MSF minimum, ships ±10%").
 
 ## Good to know
 
@@ -55,7 +64,7 @@ the tabs.
 
 ## Coming from OrderlineBOX
 
-Replaces Supplier Details (`POPm004`). Buyers are a code list on Setup › Code tables, not a
+Replaces Supplier Details (`POPm004`) and P/O Supplier Performance (`PCKp018`, a printed report). Buyers are a code list on Setup › Code tables, not a
 separate table, and are not tied to a login.
 
 ## Related

@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { Panel } from "@/components/app/page";
 import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
+import { OrderStagesPanel } from "@/components/dashboard/order-stages";
 import {
   AccountingPeriodPanel,
   type AttentionKind,
@@ -30,6 +31,7 @@ import {
   QuoteFollowUpsPanel,
   ReadyToSendPanel,
 } from "@/components/dashboard/sales-panels";
+import { SupplierOnTimePanel } from "@/components/dashboard/supplier-on-time";
 import {
   DASHBOARDS,
   type DashboardId,
@@ -236,6 +238,20 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     size: "half",
     allowed: ({ canCall }) => canCall("getAccountingCalendar"),
     render: ({ today }) => <AccountingPeriodPanel today={today} />,
+  },
+  orderStages: {
+    label: "Orders by stage",
+    description: "Open orders waiting for materials or production, running, ready, part shipped",
+    size: "half",
+    allowed: ({ canCall }) => canCall("ordersByStage"),
+    render: () => <OrderStagesPanel />,
+  },
+  supplierOnTime: {
+    label: "Supplier on-time",
+    description: "Which suppliers deliver by the due date, and how long each takes",
+    size: "half",
+    allowed: ({ canCall }) => canCall("supplierOnTime"),
+    render: ({ today }) => <SupplierOnTimePanel today={today} />,
   },
 };
 

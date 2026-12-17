@@ -398,6 +398,7 @@ export class DespatchService extends Context.Service<
                    d.call_off_id AS "callOffId", d.seq AS "callOffSeq",
                    d.reference AS "callOffReference",
                    (d.call_off_id IS NULL AND ${sql.literal(hasSchedule("sol"))}) AS unscheduled,
+                   coalesce(da.city, c.city, '') AS city,
                    coalesce(da.postcode, c.postcode, '') AS postcode,
                    coalesce(v.customer_ref, '') AS "customerRef",
                    CASE WHEN coalesce(v.pallet_qty, 0) > 0

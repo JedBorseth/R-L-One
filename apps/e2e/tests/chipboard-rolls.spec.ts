@@ -51,7 +51,9 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await expect(page).toHaveURL(/\/purchasing\/\d+$/, { timeout: 30_000 });
   const poNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `PO ${poNo}` })).toBeVisible();
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText(`quote ${quote.reference}`)).toBeVisible();
+  await page.getByRole("tab", { name: "Details" }).click();
   const firstLine = page.getByRole("row").filter({ hasText: "roll" }).first();
   await expect(firstLine).toContainText(/lin ft/);
   await expect(firstLine).toContainText("/ t");

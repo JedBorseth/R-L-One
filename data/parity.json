@@ -155,7 +155,8 @@
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/data-table.spec.ts",
-        "apps/e2e/tests/list-paging.spec.ts"
+        "apps/e2e/tests/list-paging.spec.ts",
+        "apps/e2e/tests/list-scroll.spec.ts"
       ]
     },
     "SLPm010": {
@@ -420,13 +421,14 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later). An address can have a short name, which the Deliver to picker shows in place of its name."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later). An address can have a short name, which the Deliver to picker shows in place of its name. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/orderline-departures.md)."
     },
     "POPm004": {
       "area": "purchasing",
       "plan": "phase-1",
       "rpcs": [
         "listSuppliers",
+        "pageSuppliers",
         "getSupplier",
         "createSupplier",
         "updateSupplier",
@@ -782,6 +784,7 @@
         "listAttachments",
         "updateAttachment",
         "deleteAttachment",
+        "countRecordTabs",
         "markSpecAiReviewed"
       ],
       "screens": [
@@ -808,6 +811,7 @@
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
         "apps/e2e/tests/record-files.spec.ts",
+        "apps/e2e/tests/record-tabs.spec.ts",
         "apps/e2e/tests/ai-conversions.spec.ts",
         "apps/e2e/tests/spec-price-history.spec.ts"
       ]
@@ -898,6 +902,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "markJobSheetPrinted",
         "getJobSheet"
       ],
@@ -921,6 +926,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "getWorksOrder",
         "globalSearch"
       ],
@@ -949,7 +955,8 @@
         "workQueues",
         "operationsBrief",
         "globalSearch",
-        "morningNumbers"
+        "morningNumbers",
+        "ordersByStage"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1270,6 +1277,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "machineSchedule",
         "productionPlan"
       ],
@@ -1347,6 +1355,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "pageWorksOrders",
         "worksOrderCounts",
         "getWorksOrder",
         "createStockWorksOrder",
@@ -1500,6 +1509,7 @@
       "rpcs": [
         "machineSchedule",
         "listWorksOrders",
+        "pageWorksOrders",
         "listBookings",
         "machineJobs"
       ],
@@ -2551,8 +2561,19 @@
     },
     "PCKp018": {
       "area": "reports",
-      "plan": "wont-build",
-      "why": "Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14)."
+      "plan": "phase-1",
+      "rpcs": [
+        "supplierOnTime"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/index.tsx",
+        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/dashboard-delivery-panels.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on office feedback (2026-12): staff want to see which suppliers have been late lately and how long each takes. Not the printed report, which nobody used (go-live questionnaire R1), but a dashboard panel (Supplier on-time) and the same figures on each supplier's page, over last month and this month so far, with no tolerance days (docs/orderline-departures.md, \"Supplier on-time is a dashboard panel\")."
     },
     "PCKp058": {
       "area": "reports",
@@ -3556,7 +3577,7 @@
         "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",
         "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
       ],
-      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field. Maximum search results is each user's Rows per page: every list starts at that page size (10, 25, 50 or 100) unless the list was set otherwise."
+      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field. Maximum search results is each user's Rows to load at a time (10, 25, 50 or 100): lists have no pages or cap, and show that many more rows as the user scrolls."
     },
     "UTLm002": {
       "area": "admin",

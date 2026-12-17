@@ -50,10 +50,10 @@ async function openJob(page: Page, woNo: number) {
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
 }
 
-test("pages, searches and filters the job list on the server", async ({ page, request }) => {
+test("scrolls, searches and filters the job list on the server", async ({ page, request }) => {
   const { code, woNo } = await newJob(request);
   const { partId } = await getJob(request, woNo);
-  // 51 jobs for stock of the same part: with the order's job, more than one page.
+  // 51 jobs for stock of the same part: with the order's job, more than loads at a time.
   const stockJobs: Array<number> = [];
   for (let batch = 0; batch < 51; batch += 17) {
     const created = await Promise.all(
@@ -72,27 +72,25 @@ test("pages, searches and filters the job list on the server", async ({ page, re
   await expect(page.getByText("To book to stock", { exact: true }).first()).toBeVisible();
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page).toHaveURL(new RegExp(`q=${code}`));
-  const pages = page.getByRole("navigation", { name: "Pages" });
-  await expect(pages).toContainText("Jobs 1–50");
+  const count = page.getByTestId("list-count");
   // Earliest due first: the order's job is due before the stock jobs.
   await expect(page.getByRole("row").filter({ hasText: String(woNo) })).toBeVisible();
-  await pages.getByRole("button", { name: "Next" }).click();
-  await expect(pages).toContainText("Jobs 51–52");
-  await expect(pages.getByRole("button", { name: "Next" })).toBeDisabled();
-  await pages.getByRole("button", { name: "Previous" }).click();
-  await expect(pages).toContainText("Jobs 1–50");
+  await expect(count).toHaveText(/^(First 50|52) jobs$/);
+  // The rest load as the list is scrolled.
+  await count.scrollIntoViewIfNeeded();
+  await expect(count).toHaveText("52 jobs");
 
   // A job number finds the one job.
   const last = stockJobs[stockJobs.length - 1]!;
   await page.getByRole("textbox", { name: "Search" }).fill(String(last));
-  await expect(pages).toContainText("Jobs 1–1");
+  await expect(count).toHaveText("1 job");
   await expect(page.getByRole("row").filter({ hasText: String(last) })).toBeVisible();
 
   // Finished jobs are not outstanding; the Complete view shows them.
   // Nothing was booked on it, so completing asks for a reason.
   await rpc(request, "completeWorksOrder", { woNo: last, reason: "ZZ test" });
   await page.reload();
-  await expect(pages).toContainText("No jobs");
+  await expect(count).toHaveText("0 jobs");
   await page.getByRole("combobox", { name: "Show" }).click();
   await page.getByRole("option", { name: "Complete" }).click();
   await expect(page).toHaveURL(/list=complete/);
@@ -216,8 +214,8 @@ test("raises a job for stock from Production", async ({ page, request }) => {
   const { woNo } = await newJob(request);
   const { partNo } = await getJob(request, woNo);
   await page.goto("/production");
-  // The job list renders in the browser only: once its pager shows, React has hydrated.
-  await expect(page.getByRole("navigation", { name: "Pages" })).toBeVisible();
+  // The job list renders in the browser only: once its row count shows, React has hydrated.
+  await expect(page.getByTestId("list-count")).toBeVisible();
   await page.getByRole("button", { name: "New stock job" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Part" }).fill(partNo);
@@ -229,6 +227,7 @@ test("raises a job for stock from Production", async ({ page, request }) => {
   const stockWoNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `Job ${stockWoNo}` })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Stock job");
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("ZZ top up the shelf")).toBeVisible();
   const job = await getJob(request, stockWoNo);
   expect(job).toMatchObject({ partNo, status: "open" });

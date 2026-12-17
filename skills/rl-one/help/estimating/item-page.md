@@ -30,9 +30,12 @@ OrderlineBOX number if it came from there, "From quote …" if it was converted 
 | **Edit** | Latest version, pending or unapproved | The design form (below). |
 | **New order** | Approved or live, needs `orders.edit` | Opens a new sales order for this item. |
 | **Copy**, **Move**, **Archive** / **Restore** | | [Copy, move, archive or delete](copy-move-archive-items.md). |
-| History | | Every change, with who and when. |
 
-## Panels
+Under the header are the item's tabs, **Details**, **Documents**, **Comments**, **History** and
+**Notes**. A tab with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md).
+
+## Details
 
 - **Design**: the size (L × W × D in inches, and the blank), style, board, joint, closure, glue
   flap, die, print, pallet, bundles, hand holes, packing, classification, price unit, deliver
@@ -63,13 +66,17 @@ OrderlineBOX number if it came from there, "From quote …" if it was converted 
   `production.edit`.
 - **Samples**: sample requests and the customer's replies, with **New sample**
   ([Request a sample](request-a-sample.md)).
+- **Versions**: every version; click one to view it.
+- **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
+
+## The other tabs
+
 - **Documents**: links to artwork, drawings and instructions kept elsewhere (a web address or a
   `\\server\share` path), each with notes and **Remind on job sheet** / **Remind on
-  acknowledgement**. **Add document**.
-- **Files**: uploaded files (artwork, PDFs).
-- **Versions**: every version; click one to view it.
-- **History**: copies, moves, archiving and AI checks.
-- **Additional charges**: plates, dies, set-up, charged **Per order** or **Each**, with **Edit**.
+  acknowledgement** (**Add document**); and under them the item's uploaded
+  [files](../general/files-on-records.md) (artwork, PDFs). The tab counts both.
+- **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
+- **History**: copies, moves, archiving and AI checks, then every change, with who and when.
 - **Notes**: job notes (on the job sheet), special requirements, notes for the customer.
 
 ## The design form (Edit)

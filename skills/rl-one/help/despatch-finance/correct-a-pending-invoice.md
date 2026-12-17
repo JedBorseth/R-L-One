@@ -24,6 +24,14 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 4. Check Goods, Tax and Total at the bottom.
 5. Click **Save invoice**. RL One says "Invoice … saved" with the new total.
 
+## The tax warning
+
+A **Tax warning** at the top of a To issue invoice means its goods went to another province or
+country than the customer is billed in, and lines are taxed at the customer's code. It goes away
+when no line is on the customer's code any more, or when the delivery address is given that same
+code by name because it is right. See [Which tax code is
+used](../sales/delivery-addresses.md#which-tax-code-is-used).
+
 ## Good to know
 
 - Quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and

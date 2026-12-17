@@ -195,7 +195,7 @@ const pickColumn = (picking: JobPicking) =>
     meta: { label: "Pick" },
   });
 
-/** One page of jobs as the server sent it (it searches, filters, sorts and pages). */
+/** The jobs loaded so far, as the server sent them (it searches, filters, sorts and pages). */
 export function JobsTable({
   rows,
   emptyTitle = "No jobs match",

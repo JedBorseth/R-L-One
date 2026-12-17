@@ -75,11 +75,13 @@ test("copies an item to another customer and opens the copy", async ({ page, req
   await expect(header).toContainText(other.name);
   await expect(header).toContainText("Pending");
   await expect(page.getByRole("row").filter({ hasText: "1,000+" })).toContainText("$1.10");
+  await page.getByRole("tab", { name: "History" }).click();
   const history = page.getByRole("list", { name: "Item history" });
   await expect(history).toContainText(`Copied from item ${specNo}`);
 
   await history.getByRole("link", { name: String(specNo) }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
+  await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByRole("list", { name: "Item history" })).toContainText("Copied to item");
 });
 
@@ -103,6 +105,7 @@ test("moves an item to another customer, then archives and restores it", async (
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(other.name);
+  await page.getByRole("tab", { name: "History" }).click();
   const history = page.getByRole("list", { name: "Item history" });
   await expect(history).toContainText(`Moved from ${owner.code} to ${other.code}`);
   await expect(history).toContainText("ZZ account merged");

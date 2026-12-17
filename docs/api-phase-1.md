@@ -100,7 +100,7 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 
 | RPC | What |
 | --- | --- |
-| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. |
+| `listSuppliers`, `pageSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. `pageSuppliers` is `listSuppliers` a page at a time with no cap ([paging](#paged-lists)). |
 | `renameSupplier` | Change a supplier code; every record that names it follows. |
 | `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts, with fax, a 6-character contact code and one main contact. |
 | `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress`, `deleteSupplierAddress` | Order / collection addresses; delete only while no PO uses one. |
@@ -236,6 +236,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | RPC | What |
 | --- | --- |
 | `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status), jobs to book to stock, and a search; paged. |
+| `pageWorksOrders` | `listWorksOrders` a page at a time with no cap ([paging](#paged-lists)): the Production list. |
 | `worksOrderCounts` | The Production list's figures: open, in progress, due this week, late, job sheets to print, jobs to book to stock. |
 | `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
 | `createStockWorksOrder` | A job for stock (no order line), numbered from the job series; its stock goes in at the spec's cost. |
@@ -658,6 +659,8 @@ the counts stay.
 | --- | --- |
 | `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
 | `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
+| `supplierOnTime` | Purchase order lines received on or before their due date, this month and last, for every supplier (worst first) or one: lines received, share on time, overdue, average days late and average days from ordering to the last delivery. What counts is on `SupplierDeliveries` in `packages/domain/src/Summary.ts`. |
+| `ordersByStage` | Open sales orders waiting for materials, waiting for production, in production, ready to ship and part shipped, each order once, for everyone or one customer. The rules are on `OrdersByStage`. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
@@ -697,6 +700,12 @@ commenting changes no record, so an area's `view` is enough.
 | `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, and everyone who commented or was mentioned there before, never the author; returns the mentioned staff who can't open the record and so weren't told. |
 | `editComment` | Changes one's own comment; only staff it newly mentions are notified. |
 | `deleteComment` | Deletes one's own comment and the notifications it sent. |
+
+### Record tabs: `RecordTabsRpcs`
+
+| RPC | What |
+| --- | --- |
+| `countRecordTabs` | How many documents (files, and an item's linked documents) and comments one record has, for the tabs on its page. Each is null for staff who may not see it, and documents for a kind that keeps no files. |
 
 ### Notifications: `NotificationRpcs`
 

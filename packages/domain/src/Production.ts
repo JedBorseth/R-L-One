@@ -9,8 +9,10 @@ import {
   InsufficientStock,
   InvalidState,
   IsoDate,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   Positive,
   PositiveInt,
@@ -906,7 +908,7 @@ export class PlanWhatIf extends Schema.Class<PlanWhatIf>("PlanWhatIf")({
 // ---------------------------------------------------------------------------------------
 // Inputs
 
-export const ListWorksOrdersInput = Schema.Struct({
+const worksOrderFilters = {
   status: Schema.optionalKey(WorksOrderStatus),
   /** Open and in-progress jobs. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
@@ -927,8 +929,8 @@ export const ListWorksOrdersInput = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
   /** Latest due date first; default is earliest due first. */
   newestFirst: Schema.optionalKey(Schema.Boolean),
-  ...Paging,
-});
+};
+export const ListWorksOrdersInput = Schema.Struct({ ...worksOrderFilters, ...Paging });
 export type ListWorksOrdersInput = typeof ListWorksOrdersInput.Type;
 
 /** The Production list's figures over every job, worked out by the server. */
@@ -1339,6 +1341,11 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("listWorksOrders", {
     payload: ListWorksOrdersInput,
     success: Schema.Array(WorksOrderSummary),
+  }),
+  /** `listWorksOrders` a page at a time, with no cap. */
+  Rpc.make("pageWorksOrders", {
+    payload: { ...worksOrderFilters, ...PageRequest },
+    success: ListPage(WorksOrderSummary),
   }),
   /** The Production list's figures, with `asOf` as today. */
   Rpc.make("worksOrderCounts", {

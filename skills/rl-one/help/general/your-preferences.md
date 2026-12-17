@@ -1,6 +1,6 @@
 ---
 title: Your preferences
-summary: Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
+summary: Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -14,7 +14,6 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
   remembers it.
 - **Sidebar**: which sections are folded, and whether the sidebar is shown (⌘B). Remembered in
   your browser.
-- **A list's Rows**: change it on any list ([Lists and tables](lists-and-tables.md)).
 - **Your dashboard's panels**: **Customize** on the dashboard picks which panels show and in
   what order ([Your dashboard](dashboard.md)). Kept with your account, so it follows you to
   any computer.
@@ -28,7 +27,7 @@ Ask an admin to change them.
 | --- | --- |
 | Default stock location | Where the location starts when you book a job to stock or adjust stock or pallets. Without one, the default cost centre's location is used, then the screen's own default. |
 | Sales coordinator | A new customer you create starts with this coordinator. |
-| Rows per page | How many rows every paged list starts with (10, 25, 50 or 100), unless the list has its own size. |
+| Rows to load at a time | How many rows a list shows at first and adds as you scroll (10, 25, 50 or 100; 50 if not set). The longest lists, such as orders and customers, always load 100. |
 | Print immediately | Opens the print dialog as soon as a document is ready, without clicking Print. |
 | Restricted access hours | The hours you may use RL One ([Access hours](access-hours.md)). |
 

@@ -48,6 +48,7 @@ import {
 } from "@/rpc/customers";
 import { useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
+import { AddressTaxWarning } from "./tax-warning";
 
 /** The tax code select's value for "use the customer's". */
 const CUSTOMERS_CODE = "__customer";
@@ -316,6 +317,18 @@ function AddressFields({
           )}
         </form.AppField>
       </div>
+      <form.Subscribe selector={(s) => ({ region: s.values.region, taxCode: s.values.taxCode })}>
+        {({ region, taxCode }) => (
+          <AddressTaxWarning
+            customerCode={customerCode}
+            address={{
+              region,
+              country: address?.country ?? "CA",
+              taxCode: taxCode === CUSTOMERS_CODE ? null : taxCode,
+            }}
+          />
+        )}
+      </form.Subscribe>
       <form.AppField name="location">{() => <LocationField />}</form.AppField>
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Delivery restrictions</legend>

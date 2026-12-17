@@ -24,12 +24,17 @@ Buttons:
 - **Add lines** (open orders, `orders.edit`): see [Add lines to an open order](add-lines-to-an-order.md).
 - **Order acknowledgement** (or **Acknowledgement** once sent): see
   [Send an order acknowledgement](order-acknowledgement.md).
-- **History**: who changed what on the order.
+
+Under the header are the order's tabs, **Details**, **Documents**, **Comments**, **History** and
+**Notes**. A tab with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md).
+
+## Details
 
 Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outstanding**,
 **Next due** and **Open lines**.
 
-## Panels
+Then the panels:
 
 - **Lines**: #, Part, Ordered, Despatched, **To ship**, Price, Value, Due and Status, with the
   description, **Customer ref** (what the customer calls the item, BOX32) when the item has one,
@@ -45,7 +50,14 @@ Figures: **Order value** (or **Ordered** quantity without `prices.view`), **Outs
   last change.
 - **Customer status link**: [Send a customer an order-status link](order-status-links.md).
 - **Charges**: plates, dies, pallets and other extras ([Charges on an order](order-charges.md)).
-- **Files** and **Special instructions** (for this order only). Under them, the customer's
+
+## The other tabs
+
+- **Documents**: the customer's PO and other [files](../general/files-on-records.md) (needs the
+  right to see contact details).
+- **Comments**: the [conversation about the order](../general/comments-and-notifications.md).
+- **History**: who changed what on the order.
+- **Notes**: the **Special instructions** for this order only and, under them, the customer's
   **standing instructions** (what applies to every order, from the customer's record), when it
   has any.
 

@@ -46,7 +46,8 @@ despatch uses it up and is recorded with it. Order entry says when an override i
 ## Good to know
 
 - The Customers list's **Credit attention** figure counts accounts on stop, over limit or on
-  Refer; filter the **Credit** column to find them.
+  Refer; use the **Credit** filter to find them. An account on stop has an **On stop** tag by its
+  name in the list.
 - An order already entered is not cancelled when the account goes on stop, but nothing on it
   can be despatched until the stop is lifted or an override is given.
 - A customer request for a repeat order can't be turned into an order while the account is on

@@ -26,13 +26,14 @@ import { RankChart } from "@/components/charts/charts";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ListHead } from "@/components/data-table/frozen";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { stockCsvColumns } from "@/components/exports/list-columns";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
@@ -394,38 +395,40 @@ function StockScreen() {
             .onFailure(() => <FailedMessage what="parts" />)
             .onSuccess(() => (
               <>
-                <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
-                  <Tabs
-                    value={tab}
-                    onValueChange={(v) =>
-                      navigate({
-                        search: (prev) => ({
-                          ...keepTableFilters(prev),
-                          ...(v === "all" ? {} : { type: v as StockCategory }),
-                        }),
-                        replace: true,
-                      })
-                    }
-                  >
-                    <TabsList aria-label="Type of stock">
-                      {tabs.map((t) => (
-                        <TabsTrigger key={t} value={t} className="px-2.5 text-[13px]">
-                          {tabLabel(t)}
-                          <span className="text-muted-foreground font-mono text-[11px] tabular">
-                            {formatInteger(counts[t])}
-                          </span>
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </Tabs>
-                </div>
-                <DataTableToolbar table={table} searchPlaceholder="Search parts…">
-                  <ExportCsvButton
-                    table={table}
-                    columns={stockCsvColumns}
-                    filename={tab === "all" ? "stock" : `stock-${tab}`}
-                  />
-                </DataTableToolbar>
+                <ListHead className="space-y-3">
+                  <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+                    <Tabs
+                      value={tab}
+                      onValueChange={(v) =>
+                        navigate({
+                          search: (prev) => ({
+                            ...keepTableFilters(prev),
+                            ...(v === "all" ? {} : { type: v as StockCategory }),
+                          }),
+                          replace: true,
+                        })
+                      }
+                    >
+                      <TabsList aria-label="Type of stock">
+                        {tabs.map((t) => (
+                          <TabsTrigger key={t} value={t} className="px-2.5 text-[13px]">
+                            {tabLabel(t)}
+                            <span className="text-muted-foreground font-mono text-[11px] tabular">
+                              {formatInteger(counts[t])}
+                            </span>
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                  </div>
+                  <DataTableToolbar table={table} searchPlaceholder="Search parts…">
+                    <ExportCsvButton
+                      table={table}
+                      columns={stockCsvColumns}
+                      filename={tab === "all" ? "stock" : `stock-${tab}`}
+                    />
+                  </DataTableToolbar>
+                </ListHead>
                 <DataTable
                   table={table}
                   onRowClick={(row) => setOpenPartId(row.original.id)}
@@ -437,7 +440,7 @@ function StockScreen() {
                     />
                   }
                 />
-                <DataTablePagination table={table} />
+                <DataTableScrollRows table={table} noun="parts" />
               </>
             ))
             .render()}

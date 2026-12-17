@@ -2586,6 +2586,17 @@ freely; an issued invoice is amended only with a reason, which spacing does not 
 Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.updatePending`; `invoice-document.tsx`.
 
+## Lists have no pages
+
+**OrderlineBOX** shows an enquiry a page at a time, stopping at each user's Max Search Results.
+
+**RL One** keeps adding rows as the list is scrolled, with the search box, filters and column
+headings held in view (office feedback: scrolling a list is quicker than clicking through it).
+The user's setting became **Rows to load at a time**: how many rows appear at once, never how
+many there are. A list whose query does stop at a number of rows says so under the table.
+Where: `apps/web/src/components/data-table/` (`infinite.tsx`, `frozen.tsx`); how to build one is
+in [ui.md](ui.md#tables-tanstack-table-v9).
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
@@ -2739,6 +2750,29 @@ have taken effect since the last price they were given. The quote-letter importe
 table; there is no screen or RPC to edit it. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
 
+## Supplier on-time is a dashboard panel
+
+**OrderlineBOX** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
+late for a range of due dates, with a number of days' tolerance.
+
+**RL One** shows it on the dashboard (**Supplier on-time**) and on each supplier's page, always
+over last month and this month so far: the share of purchase order lines on time, the average
+days late, and the average days from ordering to the last delivery, worst supplier first. There
+is no tolerance: a day after the due date is late. Each line counts once:
+
+- A line is received once it is complete (all in, or closed short), on the day of its last
+  delivery. A part delivery alone isn't "received". Cancelled receipts, cancelled lines and lines
+  closed with nothing received are left out.
+- A line past its due date and not all in counts as late now, in this month's figure, however
+  long ago it was due.
+- A line with no due date counts only towards the days to deliver.
+- Outwork counts the same way: received is when the work came back.
+
+Why: office feedback. Staff want to see who has been late lately without asking for a report;
+the report itself was not used (go-live questionnaire R1). On-time shipping, our own figure,
+counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`,
+`SupplierOnTimeRepo`, `components/dashboard/supplier-on-time.tsx`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is
@@ -2756,7 +2790,9 @@ table; there is no screen or RPC to edit it. Migration
   (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
   supplier credit notes on them, until the owner decides where matching belongs.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
-  region automatically needs the owner's tax table.
+  region automatically needs the owner's tax table. Until then RL One warns, and changes
+  nothing, when goods go to another province at the customer's own code: on the address and on
+  the pending invoice (`inDifferentProvinces`, `invoiceTaxWarning`).
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
   site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
   when it is transferred to the site or when the customer reports using it (and then how use is

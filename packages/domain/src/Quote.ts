@@ -717,6 +717,9 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   aiConversion: Schema.NullOr(AiConversion),
 }) {}
 
+/** The most quotes `listQuotes` sends, newest first. */
+export const QUOTE_LIST_LIMIT = 1000;
+
 export const QuoteFilter = Schema.Struct({
   status: Schema.optionalKey(QuoteStatus),
   approvalStatus: Schema.optionalKey(ApprovalStatus),

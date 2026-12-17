@@ -80,7 +80,8 @@ under `apps/web/src/routes/_staff/`.
   A size field still reads a typed fraction (`parseInches`: 18 5/16, 18-5/16, 5/8), and a search
   over saved text looks for a size both ways (`sizeSpellings`).
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
-  (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
+  (`text-brand`, `bg-brand`, `bg-brand-soft` with `text-brand-ink`), used sparingly: active nav
+  icon, the logo, focus, a record tab with something in it.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and
   `-ink`) are reserved for state and always come with a label (use `StatusBadge`). Chart series
   use `--chart-1..8` in fixed order; never reuse a status colour as a series colour.
@@ -129,7 +130,7 @@ by themselves.
 ### Tables (TanStack Table v9)
 
 Every list uses one feature set (`dataTableFeatures`: sorting, global search, faceted filters,
-column visibility, pagination). A short list processes them in the browser over the rows the
+column visibility, and how many rows are showing). A short list processes them in the browser over the rows the
 RPC returned; a big one hands them to the server (see "Server-paged lists" below).
 
 ```tsx
@@ -167,7 +168,7 @@ function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
         table={table}
         getRowLink={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
       />
-      <DataTablePagination table={table} />
+      <DataTableScrollRows table={table} noun="orders" />
     </Panel>
   );
 }
@@ -187,8 +188,19 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   inside them, and list it under `figureQueries` in `lib/prefetch-routes.ts` if it is
   prefetched. A figure that filters the list needs another way to that filter.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
-  filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
-  and pressing Back returns to the same view. Keep it to one such table per page.
+  filters (`f`) and sort (`sort`) replace the history entry, so opening a record
+  and pressing Back returns to the same view, as far down as it was scrolled. Keep it to one such table per page.
+- **No pages.** A list is continuous. One held in the browser ends with `DataTableScrollRows`
+  (`infinite.tsx`): it shows the first rows and more as the user scrolls, as many at a time as
+  their "Rows to load at a time" preference, and says how many there are. Pass `auto={false}`
+  where more of the page follows the table, and `limit` when the RPC stops at a number of rows.
+- **The head stays in view.** A list's search box, filters and column headings stay under the
+  top bar as its rows scroll (`data-table/frozen.tsx`). `DataTableToolbar` and `FilterBar` do it
+  by themselves when they come before the table in the same parent (or before whatever holds the
+  table). With view tabs too, put both in one `<ListHead className="space-y-3">`. Wrap a table
+  that is neither `DataTable` in `TableFrame` instead of an `overflow-x-auto` div. A
+  `FilterBar` that is not a list's takes `frozen={false}`. Tables on record pages and in dialogs
+  have no list head before them, so they stay as they are.
 - **Server-paged lists.** A list that can grow past a few hundred rows calls a `page*` RPC
   ([api-phase-1.md](api-phase-1.md#paged-lists)) and loads more as the user scrolls, with no
   cap. `useServerListQuery()` reads the table's search, filters and sort from the URL (or
@@ -196,7 +208,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   RPC's payload, pass it to `useInfiniteList(tag, payload, paging)` (`lib/paged-list.ts`), and
   give the table `server: { sorts }` so it stops filtering and sorting in the browser and only
   offers the sorts the server has. `DataTableLoadMore` goes under the table in place of
-  `DataTablePagination`: it loads the next page as it scrolls into view, and says how many rows
+  `DataTableScrollRows`: it loads the next page as it scrolls into view, and says how many rows
   are loaded. Give `ExportCsvButton` the list's `fetchAll` so the export covers every matching
   row, not just the loaded ones. Each page is its own query, so live updates refresh every page
   already loaded.
@@ -229,9 +241,10 @@ filters. Every screen in `nav.ts` must also be listed in
 
 `TrendChart` (line + area wash, one measure over ordered categories), `ColumnChart`,
 `StackedColumnChart` (series coloured by their order in `series`), `RankChart` (horizontal
-ranking) and `Sparkline`. They take plain rows (`{ label, value }`). Follow the dataviz rules:
-one axis, no dual scales, a legend for two or more series, labels in text colours, never a
-pie for more than a couple of parts. Build new chart types in `charts.tsx` on
+ranking), `DonutChart` (parts of a whole) and `Sparkline`. They take plain rows (`{ label, value }`). Follow the dataviz rules:
+one axis, no dual scales, a legend for two or more series, labels in text colours. A share
+of a whole with more than five parts is a `RankChart`; with five or fewer it can be a
+`DonutChart`, whose names, counts and shares are always written beside it. Build new chart types in `charts.tsx` on
 `@tanstack/charts` (docs in `node_modules/@tanstack/charts/docs`) rather than in a page.
 
 ### Forms (TanStack Form)
@@ -279,6 +292,24 @@ failure. Give touch screens 44px targets (`size-11`).
   pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
   screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
   `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
+
+## Record pages
+
+A record's page (order, item, job, PO, BOL, invoice, customer, supplier) is its header, any warnings
+and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
+first being its main content ("Details"), then Documents, Comments, History and, where the record
+has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
+own. The quote editor has its own layout.
+
+- A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
+  empty one is plain. The count is in its accessible name too ("Documents, 3"). Pass `count` for a
+  tab that is a list, and leave it out otherwise. History always has entries, so it has none.
+- The Documents and Comments counts come from one call, `countRecordTabs`. Only the open tab's
+  content is mounted, so each loads when it is opened. State a tab must not lose (a dialog a header
+  button opens) belongs to the page, outside the tabs.
+- The open tab is `?tab=` in the address, left out for the first: the route needs
+  `validateSearch: searchParams(recordTab)` (`lib/search-params.ts`). A `#comment-12` link opens
+  Comments whatever `?tab=` says. `useOpenRecordTab()` opens a tab from elsewhere on the page.
 
 ## The shop-floor screen
 

@@ -64,11 +64,14 @@ export function RecordFiles({
   kind,
   recordKey,
   className,
+  onUploaded,
 }: {
   readonly kind: AttachmentKind;
   /** The key the record's page address has: a code, an item number or a document number. */
   readonly recordKey: string;
   readonly className?: string;
+  /** Called once files are saved: an upload isn't an RPC, so it refreshes no other query. */
+  readonly onUploaded?: (() => void) | undefined;
 }) {
   const { can } = useAccess();
   if (!canViewAttachments(kind, can)) return null;
@@ -78,6 +81,7 @@ export function RecordFiles({
       recordKey={recordKey}
       canEdit={canEditAttachments(kind, can)}
       className={className}
+      onUploaded={onUploaded}
     />
   );
 }
@@ -104,11 +108,13 @@ function FilesPanel({
   recordKey,
   canEdit,
   className,
+  onUploaded,
 }: {
   readonly kind: AttachmentKind;
   readonly recordKey: string;
   readonly canEdit: boolean;
   readonly className?: string | undefined;
+  readonly onUploaded?: (() => void) | undefined;
 }) {
   const files = attachmentsQuery(kind, recordKey);
   const refresh = useAtomRefresh(files);
@@ -145,7 +151,10 @@ function FilesPanel({
         else problems.push(`${file.name}: ${result.message}`);
       }
     } finally {
-      if (saved > 0) refresh();
+      if (saved > 0) {
+        refresh();
+        onUploaded?.();
+      }
       setProgress(null);
       setErrors([...problems]);
       if (input.current) input.current.value = "";

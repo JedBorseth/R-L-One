@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import type { IsoDate } from "@rl-one/domain";
-import { DespatchRpcs, InvoiceRpcs } from "@rl-one/domain";
+import { DespatchRpcs, InvoiceRpcs, invoiceTaxWarning } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -158,6 +158,54 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       });
       expect(voided.status).toBe("void");
       expect(voided.narrative).toContain("Keyed twice");
+    }),
+  );
+
+  it.effect("says what decides the tax while an invoice to another province is pending", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, taxCode } = yield* customer();
+      const hst = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 15 });
+      yield* sql`UPDATE customers SET region = 'AB' WHERE code = ${customerCode}`;
+      const sites = yield* sql`
+        INSERT INTO delivery_addresses (customer_code, number, name, region)
+        VALUES (${customerCode}, 1, 'ZZ Near', 'AB'), (${customerCode}, 2, 'ZZ Far', 'ON')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      const raise = (deliveryAddressId?: number) =>
+        client.createManualInvoice({
+          customerCode,
+          ...(deliveryAddressId === undefined ? {} : { deliveryAddressId }),
+          lines: [{ description: "Boxes", quantity: 1, price: 100 }],
+        });
+      expect((yield* raise()).taxCheck).toBeNull();
+      expect((yield* raise(sites[0]!.id)).taxCheck).toBeNull();
+
+      const far = yield* raise(sites[1]!.id);
+      const check = {
+        customer: { region: "AB", country: "CA" },
+        customerTaxCode: taxCode,
+        address: { region: "ON", country: "CA" },
+        addressNumber: 2,
+        addressTaxCode: null,
+        lineTaxCodes: [taxCode],
+      };
+      expect(far.taxCheck).toEqual(check);
+      expect(invoiceTaxWarning(far.taxCheck)).toBe("no_address_code");
+      // The tax itself is untouched: it warns and changes nothing.
+      expect(far.taxTotal).toBe(13);
+
+      const changed = yield* client.updatePendingInvoice({
+        invoiceNo: far.invoiceNo,
+        lines: [{ invoiceLineId: far.lines[0]!.id, taxCode: hst }],
+      });
+      expect(changed.taxCheck).toEqual({ ...check, lineTaxCodes: [hst] });
+      expect(invoiceTaxWarning(changed.taxCheck)).toBeNull();
+
+      yield* client.issueInvoices({ invoiceNos: [far.invoiceNo] });
+      const issued = yield* client.getInvoice({ invoiceNo: far.invoiceNo });
+      expect(issued).toMatchObject({ status: "issued", taxCheck: null });
     }),
   );
 

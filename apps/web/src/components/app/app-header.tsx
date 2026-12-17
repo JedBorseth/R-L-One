@@ -26,7 +26,7 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
   useDocumentTitle(title);
 
   return (
-    <header className="bg-background/80 sticky top-0 z-20 flex h-(--app-header-h) shrink-0 items-center gap-2 border-b px-4 backdrop-blur-md md:rounded-t-xl lg:px-6">
+    <header className="bg-background sticky top-0 z-20 flex h-(--app-header-h) shrink-0 items-center gap-2 border-b px-4 md:rounded-t-xl lg:px-6">
       <SidebarTrigger className="text-muted-foreground -ml-1.5" />
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <Breadcrumb>

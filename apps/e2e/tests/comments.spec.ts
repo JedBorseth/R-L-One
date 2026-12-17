@@ -23,6 +23,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   request,
   browser,
 }) => {
+  test.setTimeout(60_000);
   const code = testCode("N");
   await rpc(request, "createCustomer", { code, name: "ZZ Notify Customer" });
 
@@ -36,24 +37,23 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await expect(page.getByRole("heading", { name: "ZZ Notify Customer" })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole("button", { name: "Comments" }).click();
-  const sheet = page.getByRole("dialog", { name: "Comments" });
-  await expect(sheet.getByText("No comments yet")).toBeVisible();
+  await page.getByRole("tab", { name: "Comments", exact: true }).click();
+  const thread = page.getByRole("tabpanel", { name: "Comments" });
+  await expect(thread.getByText("No comments yet")).toBeVisible();
 
   // Typing @ and part of a name suggests them; picking one writes their name.
-  const box = sheet.getByRole("combobox", { name: "Add a comment" });
+  const box = thread.getByRole("combobox", { name: "Add a comment" });
   await box.pressSequentially(`@${name.slice(0, 20)}`);
   await page.getByRole("option", { name: new RegExp(name) }).click();
   await expect(box).toHaveValue(`@${name} `);
   await box.pressSequentially("can we deliver today?");
   await expect(box).toHaveValue(`@${name} can we deliver today?`);
-  await sheet.getByRole("button", { name: "Comment", exact: true }).click();
-  const comments = sheet.getByRole("list", { name: "Comments" });
+  await thread.getByRole("button", { name: "Comment", exact: true }).click();
+  const comments = thread.getByRole("list", { name: "Comments" });
   await expect(comments.getByTestId("comment")).toHaveCount(1);
   await expect(comments.getByText(`@${name}`)).toBeVisible();
   await expect(box).toHaveValue("");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /Comments\s*1/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Comments, 1" })).toBeVisible();
 
   // They see it on the bell, and opening it takes them to the comment.
   await theirs.goto("/");
@@ -66,17 +66,20 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   );
   await list.getByRole("button").first().click();
   await expect(theirs).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
-  const theirSheet = theirs.getByRole("dialog", { name: "Comments" });
-  await expect(theirSheet.getByText("can we deliver today?")).toBeVisible();
+  await expect(theirs.getByRole("tab", { name: "Comments, 1" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const theirThread = theirs.getByRole("tabpanel", { name: "Comments" });
+  await expect(theirThread.getByText("can we deliver today?")).toBeInViewport();
 
   // Their reply reaches whoever started the conversation.
-  await theirSheet
+  await theirThread
     .getByRole("combobox", { name: "Add a comment" })
     .fill("Monday / Tuesday is preferred by the customer");
-  await theirSheet.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(theirSheet.getByTestId("comment")).toHaveCount(2);
-  // Opening the notification marked it read (the sheet hides the header until it closes).
-  await theirs.keyboard.press("Escape");
+  await theirThread.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(theirThread.getByTestId("comment")).toHaveCount(2);
+  // Opening the notification marked it read.
   await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   await austin.close();
 

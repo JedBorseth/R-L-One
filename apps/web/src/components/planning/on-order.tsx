@@ -6,12 +6,12 @@ import { Code, EmptyMessage, Panel, StatusBadge } from "@/components/app/page";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { PartNo } from "@/components/stock/part-no";
@@ -240,7 +240,7 @@ function OnOrderTable({ view }: { readonly view: StockOnOrder }) {
       )}
       <DataTableToolbar table={table} searchPlaceholder="Job, customer, PO, board…" />
       <DataTable table={table} />
-      <DataTablePagination table={table} />
+      <DataTableScrollRows table={table} noun="lines" />
       {total > lines.length && (
         <p className="text-muted-foreground text-xs">
           Showing the first {formatInteger(STOCK_ON_ORDER_LIMIT)} of {formatInteger(total)} lines.

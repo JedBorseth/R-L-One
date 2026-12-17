@@ -15,6 +15,11 @@ Click a BOL number anywhere (BOLs, an invoice, an order). Needs `despatch.view`.
 
 ## What's on it
 
+Under the header are the BOL's tabs: **Details** (below), **Documents**
+([files](../general/files-on-records.md)), **Comments** and **History** (who changed what). A tab
+with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md). On **Details**:
+
 - **BOL**: customer, despatch date, Delivery (method and carrier), Delivery window, Freight
   terms, Call ahead, Deliver to, Invoice (with its status), Invoice total, Freight, Lines,
   Total quantity, Narrative, BOL (Standard or Blind) and Created.
@@ -34,8 +39,6 @@ On a confirmed BOL, depending on your permissions:
 | **Change freight** | [Changes the freight line](change-delivery-or-freight.md), while the invoice is pending | `despatch.edit`, `prices.view` |
 | **Change delivery** | [Changes method, window, terms, carrier](change-delivery-or-freight.md) | `despatch.edit` |
 | **Cancel BOL** | [Undoes the despatch](cancel-a-bol.md), while the invoice is pending | `despatch.edit` |
-
-The history button shows who changed what on the BOL.
 
 ## Good to know
 

@@ -157,7 +157,7 @@ function DueRangeFilter() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   return (
-    <FilterBar>
+    <FilterBar frozen={false}>
       <DateFilter
         label="Jobs due from"
         value={search.from}

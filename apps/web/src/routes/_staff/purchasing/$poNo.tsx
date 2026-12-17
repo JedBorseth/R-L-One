@@ -28,9 +28,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
-import { HistoryButton } from "@/components/history/history-sheet";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import {
@@ -69,10 +67,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { goodsReceiptAtom, goodsReceiptsAtom, purchaseOrderAtom } from "@/rpc/purchasing";
 
-export const Route = createFileRoute("/_staff/purchasing/$poNo")({ component: PurchaseOrderPage });
+export const Route = createFileRoute("/_staff/purchasing/$poNo")({
+  validateSearch: searchParams(recordTab),
+  component: PurchaseOrderPage,
+});
 
 function PurchaseOrderPage() {
   const { poNo } = Route.useParams();
@@ -178,8 +180,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const lastSend = order.sends.at(-1);
 
-  return (
-    <Page>
+  const header = (
+    <>
       <PageHeader
         title={
           <span className="flex items-center gap-3">
@@ -223,16 +225,6 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         actions={
           <>
-            <HistoryButton
-              kind="purchaseOrder"
-              recordKey={order.poNo}
-              title={`Purchase order ${order.poNo}`}
-            />
-            <CommentsButton
-              kind="purchaseOrder"
-              recordKey={order.poNo}
-              title={`Purchase order ${order.poNo}`}
-            />
             {notCancelled && (
               <Button asChild variant="outline">
                 <Link to="/purchasing/$poNo/print" params={{ poNo: String(order.poNo) }}>
@@ -295,7 +287,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           )}
         </div>
       )}
+    </>
+  );
 
+  const details = (
+    <>
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
           {order.followUps.length > 0 && (
@@ -344,9 +340,31 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             <ValueSummary order={order} totalValue={order.totalValue} />
           )}
           <DetailsPanel order={order} />
-          <RecordFiles kind="purchaseOrder" recordKey={String(order.poNo)} />
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <Page>
+      {header}
+      <RecordTabs
+        kind="purchaseOrder"
+        recordKey={order.poNo}
+        tabs={[{ value: "details", label: "Details", content: details }]}
+        notes={{
+          count: order.notes.trim() ? 1 : 0,
+          content: (
+            <Panel title="Notes">
+              {order.notes.trim() ? (
+                <p className="text-sm whitespace-pre-line">{order.notes}</p>
+              ) : (
+                <p className="text-muted-foreground text-sm">No notes on this purchase order.</p>
+              )}
+            </Panel>
+          ),
+        }}
+      />
 
       <SendOutDialog
         line={
@@ -514,11 +532,6 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
           </ul>
         )}
       </div>
-      {order.notes && (
-        <div className="bg-muted/50 mt-4 rounded-lg p-3 text-sm whitespace-pre-line">
-          {order.notes}
-        </div>
-      )}
     </Panel>
   );
 }

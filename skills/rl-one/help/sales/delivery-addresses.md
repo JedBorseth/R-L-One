@@ -1,6 +1,6 @@
 ---
 title: Manage delivery addresses
-summary: Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered.
+summary: Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -29,7 +29,7 @@ billing address**; see [Add a customer](add-a-customer.md)).
    **Postcode**, **Phone**.
 5. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
 6. **Tax code**: "The customer's tax code", or another one if goods delivered here are taxed
-   differently.
+   differently. See [Which tax code is used](#which-tax-code-is-used).
 7. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
 8. **Trade delivery** if it applies.
@@ -47,6 +47,35 @@ Each address card has a **…** menu:
 - **Deactivate**: it is no longer offered for new orders (and stops being the default). It stays
   on file, greyed, at the end of the list.
 - **Reactivate**: offers it again.
+
+## Which tax code is used
+
+When an invoice is raised, each line takes the first of these that is set:
+
+1. The **delivery address's own** tax code.
+2. The **customer's** tax code.
+
+While the invoice is **To issue**, accounts can change the code on any line with **Edit**
+([Correct a pending invoice](../despatch-finance/correct-a-pending-invoice.md)).
+
+RL One does not pick a code from the province. It warns instead when an address is in another
+province or country than the customer's billing address and its Tax code is still "The customer's
+tax code". The **Tax warning** names the code that will be used. It shows:
+
+- in the address form, as you type the province;
+- on the address's card in this tab;
+- on an invoice to that address while it is To issue, and in the Issue box.
+
+It is only a warning: nothing is blocked or changed. To clear it, edit the address and choose its
+**Tax code**. If the customer's code is right for that address too, choose that code by name. The
+card then shows it as a tag.
+
+An invoice already raised keeps the code it was raised with. If you then give the address a
+different code, the invoice says its lines still use the customer's: change them with **Edit**
+before issuing.
+
+There is no warning when either province is blank or is not one RL One knows, so fill in the
+province on both.
 
 ## Good to know
 

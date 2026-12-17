@@ -35,8 +35,9 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 
 1. **Waiting on you**: counts of the work that is your turn, each opening the list behind it
    ([Waiting on you](waiting-on-you.md)).
-2. Panels and figures for your role: late work, orders taken, sales, production load, stock
-   below minimum, accounts on stop, the morning numbers; on Sales also the quote follow-ups due,
+2. Panels and figures for your role: late work, orders taken, sales, production load, orders
+   by stage, suppliers' on-time deliveries, stock below minimum, accounts on stop, the morning
+   numbers; on Sales also the quote follow-ups due,
    the quotes ready to send and the lead times ([Dashboard panels](dashboard-panels.md)).
 3. Buttons at the top right for the screens your role opens most: **CRM** and **Order book**
    for Sales; **Items** and **Quotes** for Quoting; **Jobs** and **Planning board** for
@@ -54,6 +55,8 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 
 - It is saved for you, on that dashboard, so it follows you to any computer. Nobody else's
   dashboard changes. With several dashboards (tabs), each is arranged on its own.
+- A new panel added to RL One joins your role's default. If you have your own layout, tick it in
+  **Customize** to see it.
 - Only panels you're allowed to see are offered: money panels need the right to see selling
   prices; Ready to send and Quote follow-ups are for people who send quotes.
 - **Reset to the … default** puts back your role's panels (greyed while you haven't changed it).

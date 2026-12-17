@@ -3,6 +3,7 @@ import type { IsoDate, ProductionPlanRow } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
@@ -152,7 +153,7 @@ function ProductionPlanPage() {
         ]}
       />
       <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-        <div className="print:hidden">
+        <ListHead className="print:hidden">
           <FilterBar>
             <DateFilter
               label="Due from"
@@ -168,18 +169,16 @@ function ProductionPlanPage() {
               onChange={(board) => setSearch({ board })}
             />
           </FilterBar>
-        </div>
+        </ListHead>
         <QueryView atom={atom}>
           {(rows) => (
-            <div className="overflow-x-auto">
-              <ReportTable
-                label="Production plan"
-                rows={rows}
-                columns={columns}
-                rowKey={(r) => String(r.woNo)}
-                empty="No jobs due in this range."
-              />
-            </div>
+            <ReportTable
+              label="Production plan"
+              rows={rows}
+              columns={columns}
+              rowKey={(r) => String(r.woNo)}
+              empty="No jobs due in this range."
+            />
           )}
         </QueryView>
       </Panel>

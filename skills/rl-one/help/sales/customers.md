@@ -1,14 +1,14 @@
 ---
 title: Customers
-summary: The list of trading accounts and prospects, with credit standing, rep and headline numbers.
+summary: The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
 screens: ["/customers"]
 roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
 ---
 
 # Customers
 
-Every trading account and prospect, who looks after it and how its credit stands. Open an account
-from here to see its record.
+Every trading account and prospect, where it is and who looks after it. Open an account from here
+to see its record.
 
 ## Where
 
@@ -32,20 +32,22 @@ for the rest ("First 100 accounts" means there are more).
 | Column | What it is |
 | --- | --- |
 | Code | The account code. |
-| Name | Greyed, with an **Inactive** tag, when the account is inactive. |
+| Name | Greyed, with an **Inactive** tag, when the account is inactive. An account on stop has an **On stop** tag. |
 | Type | Customer or Prospect. |
 | Rep | The salesperson on the account. |
-| Credit | Clear, Refer, Over limit, Pro forma, New / closed or On stop. |
-| Phone, Postcode | From the account's details. |
-| Added | When the account was created. |
+| Phone | From the account's details. |
+| Address | The billing address on one line: street, city, province and postcode. A long street is cut short; hold the pointer over it to read it all. Sorts by city. |
+
+The newest accounts come first until you sort.
 
 ## Finding an account
 
-- Type in **Search code, name, postcode…**.
+- Type in **Search code, name, street, city…**. It finds a code, a name, or any part of the address
+  (street, city, province or postcode).
 - Filter by **Type**, **Rep** (including "No rep"), **Credit** or **Status** (Active / Inactive)
   with the filter buttons in the toolbar. **Status** is a hidden column: show it from the column
-  menu to see it.
-- Click a column heading to sort.
+  menu to see it. **Credit** is a filter only; to read an account's credit status, open it.
+- Click a column heading to sort. **Address** puts the customers of one city together.
 - Click a row to open the account ([A customer's record](customer-record.md)).
 - The search and filters are kept in the page address, so a filtered list can be bookmarked or
   shared.
@@ -54,7 +56,9 @@ for the rest ("First 100 accounts" means there are more).
 
 - **New customer** (top right): opens a new account or prospect. Needs `sales.edit` (Sales / CSR,
   Manager, Admin). See [Add a customer or prospect](add-a-customer.md).
-- **Export CSV**: the list as filtered, every page of it, as a spreadsheet.
+- **Export CSV**: the list as filtered, every row of it, as a spreadsheet. It also has the credit
+  status, the date added, and the street, city, province, postcode and country in columns of their
+  own.
 
 ## Good to know
 

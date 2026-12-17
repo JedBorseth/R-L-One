@@ -288,5 +288,5 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(13));
+  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(14));
 });

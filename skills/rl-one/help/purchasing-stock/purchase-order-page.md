@@ -20,6 +20,12 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
   the supplier (linked), the type and the order date.
 - **Locked** banner: once printed or sent, "Printed … so it is locked: unlock it to change the
   order or its lines. Goods can still be received."
+- **Tabs**: **Details** (below), **Documents** ([files](../general/files-on-records.md)),
+  **Comments**, **History** (every change to the PO) and **Notes**. A tab with something in it is
+  tinted and shows how many; see [A record's tabs](../general/record-tabs.md).
+
+On **Details**:
+
 - **Supplier follow-ups**: what to take up with the supplier. See [Supplier follow-ups](supplier-follow-ups.md).
 - **Lines**: item (part number, the job and step it is for), discounts, supplier ref, pack
   size, expense coding, **Due**, **Received** against ordered with a bar, the price (per MSF
@@ -28,13 +34,12 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 - **Summary**: value, **Received**, **Outstanding**, currency (costs only; others see lines
   received and to come).
 - **Details**: Supplier, Type, Category, **Deliver to**, Exchange rate (foreign POs), Sales
-  order (back-to-back), Ordered, **Raised by**, Last changed. Files can be attached below.
+  order (back-to-back), Ordered, **Raised by**, Last changed, and how it was sent to the supplier.
 
 ## Buttons
 
 | Button | Does | Shown when |
 | --- | --- | --- |
-| **History** | Every change to the PO | Always |
 | **Print** | Opens the printable PO | Not cancelled |
 | **Mark as sent** | Records how it went to the supplier | `purchasing.edit` |
 | **Cancel PO** | Cancels every line | Nothing received yet |
