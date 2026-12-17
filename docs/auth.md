@@ -197,7 +197,11 @@ How it is enforced:
    `x-rl-one-user`. Changes take effect on the next call, not after the cookie cache expires.
 2. `RPC_PERMISSIONS` (`packages/domain/src/RpcPermissions.ts`) names the permission each RPC
    needs; its type lists every RPC, so a new RPC doesn't compile without an entry. The
-   `Authentication` middleware refuses a call without it with `Forbidden { permission }`.
+   `Authentication` middleware refuses a call without it with `Forbidden { permission }`. A
+   few writes two areas share list several permissions, any one of which lets the call in, and
+   their handler narrows what each may change: `upsertReferenceCode` and
+   `setReferenceCodeActive` take `setup.edit` for every code table, or `invoicing.edit` for the
+   income accounts and charge items only (`invoicingCodeKinds`).
 3. Handlers blank selling prices for users without `prices.view`, costs, margins and
    supplier prices for users without `costs.view`, and customer contact details for users
    without `contacts.view` (each area's `redact.ts`).

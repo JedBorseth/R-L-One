@@ -2643,6 +2643,25 @@ freely; an issued invoice is amended only with a reason, which spacing does not 
 Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.updatePending`; `invoice-document.tsx`.
 
+## Income accounts on invoice lines, and charge items
+
+**OrderlineBOX** has no account on an invoice line: its manual invoice (PCKt007) takes a part
+or free text, and the posting export (PCKs013) leaves accounting to decide which ledger account
+each line goes to. Its charge types are only a code list.
+
+**RL One** charges every invoice line to an income account, a code table accounting keeps on
+Setup > Codes, with one default for goods. Charge types become charge items, as QuickBooks and
+Sage keep service items: each can name its account, usual price, unit and tax code, and picking
+one on a manual invoice line fills the line. The account shows on the staff invoice screens and
+in the export file, never on the printed invoice. Accounting (`invoicing.edit`) edits these two
+code tables without needing `setup.edit`.
+
+Why: accounting asked which account a typed charge ("Admin Fee", "Tariff code charge") goes to,
+to be able to add and change accounts themselves, and to pick charges rather than type them; the
+owner chose QuickBooks-style charge items (docs/finance.md, "Income accounts and charge items").
+Migration `20270115100000_charge_items_income_accounts.sql`; `InvoiceStore.insertLine`;
+`InvoiceService.createManualInvoice`; `ReferenceHandlers`.
+
 ## Lists have no pages
 
 **OrderlineBOX** shows an enquiry a page at a time, stopping at each user's Max Search Results.

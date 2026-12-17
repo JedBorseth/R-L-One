@@ -1,7 +1,8 @@
 # Finance routines
 
 How RL One does OrderlineBOX's finance special routines: the accounting calendar and period
-end, the invoice export file, amending issued invoices and credit-check overrides. The RPCs
+end, the invoice export file, income accounts and charge items, amending issued invoices and
+credit-check overrides. The RPCs
 are `FinanceRpcs` ([api-phase-1.md](api-phase-1.md)); the screens are under **Finance** in the
 sidebar.
 
@@ -56,7 +57,7 @@ OrderlineBOX's posting made (`OPT=sage`).
 Columns: invoice no, type, status, invoice date, posting date, posting reference, period,
 customer code and name, currency, BOL, the invoice a credit note credits, narrative, line,
 order no, customer PO (the line's, else the invoice's), product, description, whether it is a
-charge, quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and the
+charge, the income account and its name, quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and the
 invoice's goods, tax and total. Credit notes count negative (quantity and money), so the file
 adds up. Prices and money are blank for staff without `prices.view`, costs without
 `costs.view`.
@@ -65,12 +66,41 @@ It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks
 [quickbooks.md](quickbooks.md)), but what it should send over that link is still open
 (go-live questionnaire A3, A4).
 
+## Income accounts and charge items
+
+Every invoice line is charged to an **income account**: the account accounting keys it to in
+QuickBooks. RL One does not post to QuickBooks yet ([quickbooks.md](quickbooks.md)), so the
+account is for accounting to read: on the invoice page and sheet, and in the export file. It
+never prints on the customer's invoice.
+
+- **Income accounts** are a code table on **Setup > Codes** (`income_account`): the code is the
+  account's number or name as QuickBooks has it, the description what it is. One active account
+  is the **default** (the first one added becomes it; ticking another moves it). Accounting adds
+  the real accounts; RL One ships none.
+- **Charge items** are the **Charge items** table on Setup > Codes (`charge_type`), like
+  QuickBooks' and Sage's service items: an admin fee, a tariff charge, freight. Each can name an
+  income account, a usual price and unit, and a tax code. On a **manual invoice** the line's
+  picker offers the charge items above the customer's parts and the stock items; picking one
+  fills the line's description, price, unit, tax code and account, all still editable.
+- Staff with `invoicing.edit` (Accounts) may add, change and retire both tables, as well as
+  staff with `setup.edit`; the other code tables stay with setup.
+- Which account a line gets: on a manual invoice, the one chosen on the line (the charge
+  item's to start with), else the default. Despatch invoice lines, their order charges and
+  freight lines take the default. A credit note line takes the account of the line it credits.
+  Lines raised before any account existed have none.
+- The account can be changed while the invoice is pending (**Edit**) and, until it is posted,
+  by **Amend**, which records the change like any other amendment.
+
+Not built: order charges (plates, dies, freight on a sales order) are typed text, not charge
+items, so they bill to the default account; giving them a charge item would let them carry
+their own.
+
 ## Amending issued invoices (PCKs025, SOPe002)
 
 A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
 is posted, **Amend** on the invoice changes, as OrderlineBOX's Maintain Printed/Updated
 Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
-cost and PO, and also its quantity, which OrderlineBOX only shows. A reason is required.
+cost, PO and income account, and also its quantity, which OrderlineBOX only shows. A reason is required.
 Goods, tax and totals are worked out again, and every value that changed is kept with the old
 and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
 needs the `invoices.amend` permission (Accounts, Manager, Admin).

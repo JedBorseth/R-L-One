@@ -20,6 +20,7 @@ const decodeSequences = Schema.decodeUnknownEffect(Schema.Array(NumberSequence))
 const kindNoun: Partial<Record<ReferenceCodeKind, string>> = {
   warehouse: "warehouse",
   cost_centre: "cost centre",
+  income_account: "income account",
 };
 
 /** Code-valued attributes checked against the active codes of another kind. */
@@ -32,6 +33,11 @@ const codeAttributes: Partial<
   delivery_code: [["priceUnit", "unit", "unit"]],
   zone: [["priceUnit", "unit", "unit"]],
   cost_centre: [["locationCode", "location", "stock location"]],
+  charge_type: [
+    ["incomeAccount", "income_account", "income account"],
+    ["priceUnit", "unit", "unit"],
+    ["taxCode", "tax_code", "tax code"],
+  ],
 };
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */

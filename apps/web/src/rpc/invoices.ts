@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import { monthKey, todayIso } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
-import { RlOneClient } from "@/rpc-client";
+import { keys, RlOneClient } from "@/rpc-client";
 
 /**
  * Atoms for the invoicing screens. Every mutation here passes `invoicesKey`, so the
@@ -106,6 +106,23 @@ export const invoiceTaxCodesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "tax_code", limit: 500 },
   { timeToLive: "5 minutes" },
+);
+
+/**
+ * The income accounts lines are charged to (Setup > Codes), the default one marked
+ * `isDefault`. Refetched when codes change, so an account added in Setup shows at once.
+ */
+export const incomeAccountsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "income_account", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
+/** The charge items (charge type codes) a manual invoice line can bill. */
+export const chargeItemsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "charge_type", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
 );
 
 /**

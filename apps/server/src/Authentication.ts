@@ -4,6 +4,7 @@ import {
   canCall,
   Forbidden,
   isWrite,
+  permissionNeeded,
   RPC_PERMISSIONS,
   type RpcName,
   STAFF_USER_HEADER,
@@ -68,7 +69,11 @@ export const AuthenticationLive = Layer.effect(
         onSome: (user) => {
           const name = rpc._tag as RpcName;
           if (!(name in RPC_PERMISSIONS) || !canCall(user.permissions, name)) {
-            return Effect.fail(new Forbidden({ permission: RPC_PERMISSIONS[name] ?? "unknown" }));
+            return Effect.fail(
+              new Forbidden({
+                permission: name in RPC_PERMISSIONS ? permissionNeeded(name) : "unknown",
+              }),
+            );
           }
           return Effect.provideService(effect, CurrentUser, user).pipe(
             asActor(sql, changes, user, name),

@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, Loader2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { IncomeAccountSelect, useIncomeAccounts } from "@/components/invoices/income-account";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -49,6 +50,8 @@ interface LineDraft {
   taxCode: string;
   customerPo: string;
   spaceBefore: boolean;
+  /** "" = no account (a line raised before there were accounts). */
+  incomeAccount: string;
 }
 
 const NO_TAX = "__none__";
@@ -89,6 +92,7 @@ function EditInvoiceForm({
 }) {
   const update = useAtomSet(updatePendingInvoiceMutation, { mode: "promiseExit" });
   const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
+  const accounts = useIncomeAccounts();
   const [customerPo, setCustomerPo] = useState(invoice.customerPo);
   const [narrative, setNarrative] = useState(invoice.narrative);
   const [lines, setLines] = useState<Record<number, LineDraft>>(() =>
@@ -100,6 +104,7 @@ function EditInvoiceForm({
           taxCode: l.taxCode ?? NO_TAX,
           customerPo: l.customerPo,
           spaceBefore: l.spaceBefore,
+          incomeAccount: l.incomeAccount ?? "",
         },
       ]),
     ),
@@ -160,6 +165,9 @@ function EditInvoiceForm({
           ? { customerPo: draft.customerPo.trim() }
           : {}),
         ...(draft.spaceBefore !== line.spaceBefore ? { spaceBefore: draft.spaceBefore } : {}),
+        ...(draft.incomeAccount !== "" && draft.incomeAccount !== (line.incomeAccount ?? "")
+          ? { incomeAccount: draft.incomeAccount }
+          : {}),
       };
       if (Object.keys(change).length > 1) changes.push(change);
     }
@@ -265,6 +273,13 @@ function EditInvoiceForm({
                         </Label>
                       </div>
                     )}
+                    <IncomeAccountSelect
+                      className="mt-1 h-7 w-full text-xs"
+                      label={`Income account, line ${line.lineNo}`}
+                      accounts={accounts}
+                      value={draft.incomeAccount}
+                      onChange={(incomeAccount) => setLine(line.id, { incomeAccount })}
+                    />
                   </td>
                   <td className="text-muted-foreground text-right tabular">
                     {formatNumber(line.quantity)}

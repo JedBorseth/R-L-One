@@ -7,8 +7,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
+import {
+  defaultAccountOf,
+  IncomeAccountSelect,
+  useIncomeAccounts,
+} from "@/components/invoices/income-account";
+import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
 import { CustomerPicker } from "@/components/quotes/quote-header";
-import { PartPicker } from "@/components/stock/part-picker";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +38,7 @@ import {
 import { formatMoney, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
+  chargeItemsAtom,
   createManualInvoiceMutation,
   customerPartsAtom,
   invoiceCustomerAtom,
@@ -47,12 +53,19 @@ import { stockKey } from "@/rpc/stock";
 const ACCOUNT_ADDRESS = "account";
 const DEFAULT_TAX = "default";
 
-/** Where a line's price came from: the spec's break, the customer's price list, or typed. */
-type PriceSource = "break" | "band" | "typed" | null;
+/**
+ * Where a line's price came from: the spec's break, the customer's price list, the charge
+ * item's usual price, or typed.
+ */
+type PriceSource = "break" | "band" | "charge" | "typed" | null;
 
 interface LineValues {
   /** 0 = a free-text line with no part. */
   partId: number;
+  /** The charge item (charge type code) the line bills; "" = none. */
+  chargeType: string;
+  /** The income account the line is charged to; "" = the default account. */
+  incomeAccount: string;
   description: string;
   quantity: number | undefined;
   price: number | undefined;
@@ -80,6 +93,8 @@ interface ManualInvoiceValues {
 
 const blankLine = (): LineValues => ({
   partId: 0,
+  chargeType: "",
+  incomeAccount: "",
   description: "",
   quantity: undefined,
   price: undefined,
@@ -93,6 +108,7 @@ const blankLine = (): LineValues => ({
 const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
   break: "Item price",
   band: "Customer price",
+  charge: "Usual price",
   typed: "Typed",
 };
 
@@ -145,6 +161,8 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
  * Raises an invoice that no despatch made: tooling, a one-off charge, a price
  * correction, goods sent outside a despatch. A line can be one of the customer's parts: its
  * price then starts at the spec's break or the customer's price, and its cost at the part's.
+ * Or it can be a charge item (Setup > Codes), which fills its description, price, unit and tax
+ * code. Each line is charged to an income account: the charge item's, else the default.
  * It joins the register as pending, for accounting to issue like any other.
  */
 export function ManualInvoiceDialog({
@@ -223,6 +241,7 @@ function ManualInvoiceBody({
           ...(line.partId > 0 ? { partId: line.partId } : {}),
           ...(line.costPrice !== undefined ? { costPrice: line.costPrice } : {}),
           ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
+          ...(line.incomeAccount !== "" ? { incomeAccount: line.incomeAccount } : {}),
         })),
       },
       reactivityKeys: value.invoiceOnly ? [invoicesKey] : [invoicesKey, stockKey],
@@ -249,8 +268,8 @@ function ManualInvoiceBody({
         <DialogTitle>New manual invoice</DialogTitle>
         <DialogDescription>
           For anything not invoiced by a despatch, such as tooling, a one-off charge or goods sent
-          another way. Pick a part to start from its price. It waits for accounting to issue, like
-          any other invoice.
+          another way. Pick a part or a charge item to fill the line. It waits for accounting to
+          issue, like any other invoice.
         </DialogDescription>
       </DialogHeader>
 
@@ -494,6 +513,9 @@ function Lines({
   readonly defaultTax: string | null;
 }) {
   const parts = AsyncResult.getOrElse(useAtomValue(customerPartsAtom(code)), () => []);
+  const charges = AsyncResult.getOrElse(useAtomValue(chargeItemsAtom), () => []);
+  const accounts = useIncomeAccounts();
+  const defaultAccount = defaultAccountOf(accounts);
   const loadDefaults = useAtomSet(lineDefaultsMutation, { mode: "promiseExit" });
 
   /**
@@ -530,6 +552,49 @@ function Lines({
       form.setFieldValue(`lines[${i}].costPrice`, d.costPrice);
   };
 
+  /**
+   * Point a line at a part, a charge item or neither. A part's values come from the server
+   * (`applyDefaults`); a charge item fills the description, usual price, unit, tax code and
+   * income account from Setup > Codes. Every value stays editable.
+   */
+  const pickItem = (i: number, item: LineItem) => {
+    const current = form.getFieldValue(`lines[${i}]`);
+    if (!current) return;
+    const line: LineValues = {
+      ...current,
+      partId: 0,
+      chargeType: "",
+      description: "",
+      priceSource: null,
+      costPrice: undefined,
+      costRequired: false,
+      incomeAccount: "",
+    };
+    if (item?.kind === "part") {
+      form.setFieldValue(`lines[${i}]`, { ...line, partId: item.id });
+      void applyDefaults(i);
+      return;
+    }
+    const charge = item?.kind === "charge" ? charges.find((c) => c.code === item.code) : null;
+    if (!charge) {
+      // Neither: the line is typed, starting from what it says now.
+      form.setFieldValue(`lines[${i}]`, { ...line, description: current.description });
+      return;
+    }
+    const a = charge.attributes;
+    const price = typeof a.price === "number" ? a.price : undefined;
+    form.setFieldValue(`lines[${i}]`, {
+      ...line,
+      chargeType: charge.code,
+      description: charge.description,
+      price,
+      priceSource: price === undefined ? null : "charge",
+      priceUnitCode: typeof a.priceUnit === "string" ? a.priceUnit : "EAC",
+      taxCode: typeof a.taxCode === "string" ? a.taxCode : DEFAULT_TAX,
+      incomeAccount: typeof a.incomeAccount === "string" ? a.incomeAccount : "",
+    });
+  };
+
   const taxOptions = [
     {
       value: DEFAULT_TAX,
@@ -553,7 +618,7 @@ function Lines({
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-                  <th className="w-48 pl-3 text-left">Part</th>
+                  <th className="w-48 pl-3 text-left">Part or charge</th>
                   <th className="text-left">Description</th>
                   <th className="w-24 text-right">Quantity</th>
                   <th className="w-28 text-right">Price</th>
@@ -570,28 +635,34 @@ function Lines({
                   return (
                     <tr key={i} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
                       <td className="pl-3">
-                        <form.Field name={`lines[${i}].partId`}>
-                          {(field) => (
+                        <form.Subscribe
+                          selector={(s) => ({
+                            partId: s.values.lines[i]?.partId ?? 0,
+                            chargeType: s.values.lines[i]?.chargeType ?? "",
+                          })}
+                        >
+                          {({ partId, chargeType }) => (
                             <>
                               <label htmlFor={`manual-invoice-part-${i}`} className="sr-only">
-                                Part, line {n}
+                                Part or charge, line {n}
                               </label>
-                              <PartPicker
+                              <LineItemPicker
                                 id={`manual-invoice-part-${i}`}
+                                customerCode={code}
                                 parts={parts}
-                                value={field.state.value}
-                                placeholder="No part"
-                                onChange={(id) => {
-                                  field.handleChange(id);
-                                  form.setFieldValue(`lines[${i}].priceSource`, null);
-                                  form.setFieldValue(`lines[${i}].costPrice`, undefined);
-                                  form.setFieldValue(`lines[${i}].description`, "");
-                                  void applyDefaults(i);
-                                }}
+                                charges={charges}
+                                value={
+                                  partId > 0
+                                    ? { kind: "part", id: partId }
+                                    : chargeType !== ""
+                                      ? { kind: "charge", code: chargeType }
+                                      : null
+                                }
+                                onChange={(item) => pickItem(i, item)}
                               />
                             </>
                           )}
-                        </form.Field>
+                        </form.Subscribe>
                       </td>
                       <td>
                         <form.Field name={`lines[${i}].description`}>
@@ -606,6 +677,24 @@ function Lines({
                             />
                           )}
                         </form.Field>
+                        {accounts.length > 0 && (
+                          <form.Field name={`lines[${i}].incomeAccount`}>
+                            {(field) => (
+                              <div className="mt-1 flex items-center gap-1.5">
+                                <span className="text-muted-foreground text-[11px] whitespace-nowrap">
+                                  Account
+                                </span>
+                                <IncomeAccountSelect
+                                  className="h-7 w-full min-w-0 text-xs"
+                                  label={`Income account, line ${n}`}
+                                  accounts={accounts}
+                                  value={field.state.value || defaultAccount}
+                                  onChange={field.handleChange}
+                                />
+                              </div>
+                            )}
+                          </form.Field>
+                        )}
                       </td>
                       <td>
                         <NumberCell

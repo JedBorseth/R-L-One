@@ -1,6 +1,6 @@
 ---
 title: Raise a manual invoice
-summary: Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines or a customer's parts.
+summary: Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 screens: ["/invoices"]
 roles: [accounts, manager, admin]
 ---
@@ -24,9 +24,11 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    when it has its own tax code.
 4. **Invoice only** is ticked. Untick it only when the goods ship with this invoice: each
    part's quantity then comes off its free pallets, oldest first.
-5. **Lines** (**Add line** for more): pick a **Part** to start from its price, or leave "No
-   part" and type a **Description** ("Cutting die"). Enter **Quantity**, **Price**, **Per**,
-   **Tax** and, for a part, **Cost** (asked for when the part has none).
+5. **Lines** (**Add line** for more): in **Part or charge**, pick a charge item (an admin fee,
+   a tariff charge) or a part to fill the line, or pick nothing and type a **Description**
+   ("Cutting die"). Enter **Quantity**, **Price**, **Per**, **Tax** and, for a part, **Cost**
+   (asked for when the part has none). **Account** under the description is the income account
+   the line is charged to: the charge item's, else the default.
 6. **Notes**: printed on the invoice.
 7. Check Goods, Tax and Total and click **Raise invoice**. It waits as **To issue**.
 
@@ -37,6 +39,11 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
 - Only the customer's own parts, the stock items (RL's own generic boxes, the
   [house account](../sales/edit-a-customer.md#the-house-account)'s), and parts belonging to no
   customer can be picked. The house account itself can't be invoiced.
+- A charge item fills the description, its usual price ("Usual price" under the price), per,
+  tax and account; change any of them on the line. Accounting keeps the charge items and
+  accounts on Setup ([income accounts and charge items](income-accounts-and-charge-items.md)).
+- The picker opens wide: charge items first, then **This customer's parts**, then **Stock
+  items**. Search by part no., charge code or description.
 - A free-text line's cost is 0 unless typed.
 - Unticking **Invoice only** ships goods, so an account **on stop** needs a **One despatch**
   [credit override](credit-overrides.md), used up by the invoice, as a BOL does. Invoice only
@@ -51,3 +58,4 @@ Replaces Create Manual Invoice (`PCKt007`), which needed a part or spec on every
 ## Related
 
 - [Issue and post invoices](issue-and-post-invoices.md)
+- [Income accounts and charge items](income-accounts-and-charge-items.md)

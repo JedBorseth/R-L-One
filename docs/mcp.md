@@ -241,7 +241,7 @@ They need `rlone:write`.
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |
 | `setStopCalled` | `despatch.edit` | ticks or clears a call-ahead |
-| `saveTaxCode` | `upsertReferenceCode` (`setup.edit`), kind `tax_code` | adds or changes a tax code and its rate and components |
+| `saveTaxCode` | `upsertReferenceCode` (`setup.edit` for tax codes), kind `tax_code` | adds or changes a tax code and its rate and components |
 | `setReferenceCodeActive` | `setup.edit` | retires or restores a code in any code table |
 | `applySupplierPriceChange` | `setup.edit` | raises or lowers a supplier's board prices (not idempotent) |
 

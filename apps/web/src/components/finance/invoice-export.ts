@@ -6,7 +6,8 @@ import { type CsvValue, downloadCsv, toCsv } from "@/lib/csv";
  * values. Credit notes count negative. Accounting imports or keys it; what QuickBooks should
  * receive is still open (go-live questionnaire A3, A4), so this is a plain file. After the
  * invoice's tax total comes one column per tax the file's invoices were charged ("Invoice
- * GST", "Invoice PST"), split as the printed invoice splits it.
+ * GST", "Invoice PST"), split as the printed invoice splits it. Each line names the income
+ * account it is charged to (Setup > Codes), which accounting keys it to in QuickBooks.
  */
 const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue]> = [
   ["Invoice No", (r) => r.invoiceNo],
@@ -34,6 +35,8 @@ const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue
   ["Product", (r) => r.partNo],
   ["Description", (r) => r.description],
   ["Charge", (r) => (r.isCharge ? "Y" : "N")],
+  ["Income Account", (r) => r.incomeAccount],
+  ["Income Account Name", (r) => r.incomeAccountName],
   ["Quantity", (r) => r.quantity],
   ["Price", (r) => r.price],
   ["Per", (r) => r.priceUnitCode],

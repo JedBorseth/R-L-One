@@ -127,6 +127,8 @@ export class InvoiceExportRepo extends Context.Service<
                  i.narrative, l.line_no AS "lineNo", l.sales_order_no AS "orderNo",
                  coalesce(nullif(l.customer_po, ''), i.customer_po) AS "customerPo", coalesce(p.part_no, '') AS "partNo",
                  l.description, l.is_charge AS "isCharge",
+                 coalesce(l.income_account, '') AS "incomeAccount",
+                 coalesce(ia.description, '') AS "incomeAccountName",
                  (s.sign * l.quantity)::float8 AS quantity, l.price::float8 AS price,
                  l.price_unit_code AS "priceUnitCode",
                  (s.sign * l.goods_value)::float8 AS "goodsValue",
@@ -144,6 +146,8 @@ export class InvoiceExportRepo extends Context.Service<
           JOIN customers c ON c.code = i.customer_code
           LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id
           LEFT JOIN parts p ON p.id = l.part_id
+          LEFT JOIN reference_codes ia
+            ON ia.kind = l.income_account_k AND ia.code = l.income_account
           WHERE i.status IN ('issued', 'posted') AND ${sql.and(filters)}
           ORDER BY i.invoice_no, l.line_no
           LIMIT ${EXPORT_ROW_LIMIT + 1}
