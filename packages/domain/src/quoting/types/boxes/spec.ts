@@ -80,7 +80,18 @@ export const describeBoxes = (
     lines.push(`${inp.style === "pad" ? "Scores / slots" : "Extra scores"}: ${note}`);
   }
   if (inp.style === "pad" && inp.band) lines.push("Counted and banded");
-  return { title, dims, dimsAre, lines, boardLabel };
+  // As the spec counts them (boxesToSpec): a die cut box prints on its cutter, else on the Jumbo.
+  const printed = st.dieCut
+    ? inp.dcPrinted && inp.dcMachine !== "flatbed"
+    : !!inp.machines.jumboprint;
+  return {
+    title,
+    dims,
+    dimsAre,
+    lines,
+    boardLabel,
+    colours: printed ? (st.print ? colours : 1) : 0,
+  };
 };
 
 /**

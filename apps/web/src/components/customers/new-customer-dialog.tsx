@@ -24,7 +24,7 @@ import {
   customersListKey,
   repCodesAtom,
 } from "@/rpc/customers";
-import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
+import { taxCodeHint, useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
@@ -425,7 +425,7 @@ function NewCustomerFields({
               description={
                 taxCodes.loaded && taxCodes.options.length === 0
                   ? "No tax codes are set up yet (Setup > Codes): invoices can't be issued until it's set."
-                  : "Zero-rated for an exempt customer."
+                  : taxCodeHint(taxCodes.options, field.state.value)
               }
             />
           )}

@@ -53,7 +53,8 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
   Customer ref, Style, Inside size (inches), Closure / join (the copy's Join, else glued or
   stitched as quoted), Print (the copy's Printed, else the colours quoted, else Plain), Board,
   Quantities, Margin (lowest to highest; needs `costs.view`) and Pallet (pieces per pallet and
-  the pallet size, on box quotes). "—" where the quote doesn't say.
+  the pallet size, on box quotes). "—" where the quote doesn't say. Long values such as the
+  customer's name wrap onto a second line rather than being cut off.
 - **Quote details**: Customer, Contact, Title, **Customer's name for it**, Quote date, Valid
   for (days). **Customer's name for it** is what the customer calls the item, their part number
   or name (BOX32). It prints as "Your ref" on their copy, shows as "Customer ref" in the quotes

@@ -92,16 +92,29 @@ function CustomerRequestsPage() {
           <p>
             Something a customer wants on every order, like “no overhang on the pallet” or “dock
             open mornings only”, goes on{" "}
-            <Link
-              {...(search.customer
-                ? { to: "/customers/$code", params: { code: search.customer.toUpperCase() } }
-                : { to: "/customers" })}
-              className="text-foreground underline underline-offset-4"
-            >
-              {search.customer ? "their customer record" : "the customer's record"}
-            </Link>{" "}
-            under <strong>Standing instructions</strong>. It then shows on every order and prints on
-            every BOL. Something only for one item goes on the item's Packing.
+            {search.customer ? (
+              <>
+                <Link
+                  to="/customers/$code"
+                  params={{ code: search.customer.toUpperCase() }}
+                  className="text-foreground underline underline-offset-4"
+                >
+                  their customer record
+                </Link>{" "}
+                under <strong>Standing instructions</strong>.
+              </>
+            ) : (
+              <>
+                the customer's record under <strong>Standing instructions</strong> (open the
+                customer from{" "}
+                <Link to="/customers" className="text-foreground underline underline-offset-4">
+                  Customers
+                </Link>
+                ).
+              </>
+            )}{" "}
+            It then shows on every order and prints on every BOL. Something only for one item goes
+            on the item's Packing.
           </p>
         </AlertDescription>
       </Alert>

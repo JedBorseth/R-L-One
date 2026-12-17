@@ -33,12 +33,16 @@ export const myQuoteFollowUpsAtom = RlOneClient.query("listMyQuoteFollowUps", un
   reactivityKeys: [quotesKey, crmTasksKey],
 });
 
-/** Drafts that can go to the customer now: priced, and approved or not needing it. */
-export const readyToSendAtom = RlOneClient.query(
-  "listQuotes",
-  { readyToSend: true },
-  { reactivityKeys: [quotesKey] },
-);
+/**
+ * Drafts that can go to the customer now: priced, and approved or not needing it. `mine`
+ * keeps the signed-in user's own (the quotes they started).
+ */
+export const readyToSendQuery = (mine: boolean) =>
+  RlOneClient.query(
+    "listQuotes",
+    mine ? { readyToSend: true, mine: true } : { readyToSend: true },
+    { reactivityKeys: [quotesKey] },
+  );
 
 export const quoteQuery = (quoteNo: number) =>
   RlOneClient.query("getQuote", { quoteNo }, { reactivityKeys: [quoteKey(quoteNo)] });

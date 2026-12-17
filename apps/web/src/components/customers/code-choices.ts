@@ -29,6 +29,17 @@ export const useTaxCodeOptions = (keep: string | null = null) => {
   };
 };
 
+/**
+ * The tax code field's hint: what the chosen code is, or, before one is chosen, that an
+ * exempt customer takes a zero-rated code.
+ */
+export const taxCodeHint = (options: ReadonlyArray<CodeOption>, value: string): string => {
+  const chosen = options.find((o) => o.value === value);
+  return chosen
+    ? `Invoices are taxed at ${chosen.label}, unless the delivery address has its own.`
+    : "What its invoices are taxed at. Pick a zero-rated code for an exempt customer.";
+};
+
 /** The currencies a customer can trade in; CAD while they load. */
 export const useCurrencyOptions = (keep: string) => {
   const result = useAtomValue(currencyChoicesAtom);

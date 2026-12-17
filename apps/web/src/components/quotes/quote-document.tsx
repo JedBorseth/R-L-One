@@ -95,6 +95,17 @@ const describe = (quote: Quote, ctx: QuotingContext): DocItem => {
   }
 };
 
+/**
+ * The Printed column when the quote's copy leaves it blank: the colours the quote's own
+ * description prints with, so the column never says PLAIN under "Printed 1 colour".
+ */
+export const printedText = (d: QuoteDescription | null): string =>
+  d?.colours === undefined
+    ? ""
+    : d.colours > 0
+      ? `${d.colours} colour${d.colours > 1 ? "s" : ""}`
+      : "PLAIN";
+
 /** The breaks a quote prints: those with a quantity that the copy does not leave off. */
 export const copyBreaks = (q: Quote): ReadonlyArray<QuoteBreak> => {
   const hidden = new Set(q.copy.hiddenQuantities.map((h) => Math.round(h * 100)));
@@ -490,11 +501,21 @@ function QuoteItemRows({
   readonly usdSell: number;
 }) {
   const { quote: q, description: d, oneTime } = item;
-  const title = q.title.trim() || d?.title || q.description;
-  const lines = [
-    ...(d && d.title !== title ? [d.title] : []),
-    ...(d?.lines ?? (q.description && q.description !== title ? [q.description] : [])),
-  ].filter((l) => l.trim() !== "" && l !== title);
+  // Every type's first line is its title written out in full ("SW RSC · 12 × 9 × 13 in ID
+  // (outside …)" for "SW RSC 12 × 9 × 13 ID"), so the size prints once: as the heading when
+  // nobody typed a title, else as the first line under the typed one.
+  const typed = q.title.trim();
+  const full = d?.lines[0];
+  const title = typed || full || d?.title || q.description;
+  const lines = (
+    d
+      ? typed || full === undefined
+        ? d.lines
+        : d.lines.slice(1)
+      : q.description && q.description !== title
+        ? [q.description]
+        : []
+  ).filter((l) => l.trim() !== "" && l !== title);
   const breaks = copyBreaks(q);
   const perM = q.copy.priceUnit === "per_m";
   const factor = perM ? 1000 : 1;
@@ -533,7 +554,7 @@ function QuoteItemRows({
         {q.copy.join}
       </td>
       <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
-        {q.copy.printed || "PLAIN"}
+        {q.copy.printed || printedText(d)}
       </td>
     </>
   );

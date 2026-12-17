@@ -102,6 +102,62 @@ test("Customize offers only the panels someone may see", async ({ browser }) => 
   }
 });
 
+test("Ready to send lists your own quotes, or everyone's, and remembers which", async ({
+  browser,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await signIn(page.request, "zz-e2e-ready-to-send@rlpackaging.ca", ["sales"]);
+  await rpc(page.request, "setMyDashboard", { dashboard: "sales", panels: null });
+  // Under the settings lock, so no other test turns approval on meanwhile.
+  const release = await acquireQuotingSettingsLock();
+  try {
+    const mine = await newQuote(page.request, {
+      quoteType: "partition",
+      customerCode: customer.code,
+      title: "ZZ mine to send",
+    });
+    // Started by someone else (the staff user).
+    const theirs = await newQuote(request, {
+      quoteType: "partition",
+      customerCode: customer.code,
+      title: "ZZ theirs to send",
+    });
+    await page.goto("/?dashboard=sales");
+    const ready = page.getByRole("list", { name: "Quotes ready to send" });
+    const whose = page.getByRole("radiogroup", { name: "Whose quotes" });
+    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible({
+      timeout: 15_000,
+    });
+    // Your own by default, like Quote follow-ups.
+    await expect(whose.getByRole("radio", { name: "Mine" })).toBeChecked();
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
+    await expect(page.getByText(/^\d+ quotes? of yours approved/)).toBeVisible();
+
+    await whose.getByRole("radio", { name: "Everyone" }).click();
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
+
+    // Remembered for this person.
+    await page.reload();
+    await expect(whose.getByRole("radio", { name: "Everyone" })).toBeChecked({ timeout: 15_000 });
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await whose.getByRole("radio", { name: "Mine" }).click();
+    await expect(ready.getByRole("link", { name: new RegExp(theirs.reference) })).toHaveCount(0);
+    await expect(ready.getByRole("link", { name: new RegExp(mine.reference) })).toBeVisible();
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
 test("a quote ready to send, then due its first and second follow-ups", async ({
   page,
   request,

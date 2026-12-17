@@ -63,7 +63,7 @@ export function QuoteAtAGlance({
   return (
     <Panel title="At a glance" description="What sales look for, as the quote stands now">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3 xl:grid-cols-4">
-        <Fact label="Customer">
+        <Fact label="Customer" wide>
           {header.customerCode === null
             ? ""
             : `${customerName ?? header.customerCode} (${header.customerCode})`}
@@ -143,7 +143,8 @@ function Fact({
   return (
     <div className={wide ? "col-span-2 min-w-0" : "min-w-0"}>
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="mt-0.5 truncate">
+      {/* Values wrap rather than cut off: a long customer name reads in full. */}
+      <dd className="mt-0.5 break-words">
         {empty ? <span className="text-muted-foreground/60">—</span> : children}
       </dd>
     </div>

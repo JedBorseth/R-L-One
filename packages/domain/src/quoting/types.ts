@@ -158,6 +158,12 @@ export interface QuoteDescription {
   /** Customer-facing spec lines: board, print, style details. */
   readonly lines: ReadonlyArray<string>;
   readonly boardLabel: string | null;
+  /**
+   * Colours it prints, 0 when plain; left out when the type has no print. What the customer's
+   * copy prints in its Printed column when the quote's copy leaves it blank, so the column and
+   * the lines above always agree.
+   */
+  readonly colours?: number;
 }
 
 /** A machine step of the job, in process order. `machineKey` is a key of the engine's rate table. */

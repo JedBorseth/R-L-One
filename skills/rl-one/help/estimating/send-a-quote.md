@@ -19,7 +19,7 @@ On the quote, **Mark sent**. Needs `estimating.edit` (Sales / CSR, Estimating, M
 
 1. Make sure the quote is approved if it needs approval ([Approve a quote](approve-a-quote.md));
    Mark sent and Print stay greyed until it is. The dashboard's **Ready to send** panel lists
-   the quotes that can go out.
+   your quotes that can go out (**Everyone** shows the whole team's).
 2. Get the quote into your email, either way:
    - **Print** → "Save as PDF", and attach it ([Customer's copy](quote-customers-copy.md)), or
    - click **Mark sent**, then **Copy quote text** in the dialog and paste it into the email.

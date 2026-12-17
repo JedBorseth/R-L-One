@@ -42,7 +42,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
 
   // The quote list shows the rating, and the pipeline weighs open quotes by it.
   await page.goto("/quotes?tab=sent");
-  await page.getByPlaceholder("Search quote, customer, title, customer ref…").fill(quote.reference);
+  await page.getByPlaceholder("Search quotes, customers, refs…").fill(quote.reference);
   const row = page.getByRole("row").filter({ hasText: quote.reference });
   await expect(row).toContainText("75%");
   await expect(page.getByTestId("weighted-pipeline")).toBeVisible();
@@ -62,7 +62,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   const reasons = page.getByRole("navigation", { name: "Lost by reason" });
   await reasons.getByRole("button", { name: /^Lead time \d+$/ }).click();
   await expect(page).toHaveURL(/reason=LEADTIME/);
-  await page.getByPlaceholder("Search quote, customer, title, customer ref…").fill(quote.reference);
+  await page.getByPlaceholder("Search quotes, customers, refs…").fill(quote.reference);
   await expect(page.getByRole("row").filter({ hasText: quote.reference })).toContainText(
     "Lead time",
   );

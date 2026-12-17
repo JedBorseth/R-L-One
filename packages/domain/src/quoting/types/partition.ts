@@ -1175,6 +1175,7 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
       I.assembly ? "Assembled" : "Shipped knocked down (unassembled)",
     ],
     boardLabel: material,
+    colours: 0,
   };
 };
 const d3n = (v: number) => Math.round(v * 1000) / 1000;

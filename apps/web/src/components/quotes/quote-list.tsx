@@ -437,10 +437,7 @@ export function QuoteList({
       {tab === "lost" && (
         <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
       )}
-      <DataTableToolbar
-        table={table}
-        searchPlaceholder="Search quote, customer, title, customer ref…"
-      >
+      <DataTableToolbar table={table} searchPlaceholder="Search quotes, customers, refs…">
         <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
       </DataTableToolbar>
       {canPrint && (

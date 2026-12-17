@@ -312,8 +312,9 @@ function QueueLink({ queue, count }: { readonly queue: Queue; readonly count: nu
           </span>
           <ArrowRightIcon className="text-muted-foreground size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
         </span>
-        <span className="block truncate text-sm font-medium">{queue.label}</span>
-        <span className="text-muted-foreground block truncate text-xs">{queue.detail}</span>
+        {/* Labels wrap: five across at 1440 wide is too narrow for "Orders to acknowledge". */}
+        <span className="block text-sm leading-snug font-medium">{queue.label}</span>
+        <span className="text-muted-foreground block text-xs">{queue.detail}</span>
       </span>
     </Link>
   );

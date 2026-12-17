@@ -36,6 +36,7 @@ export function CustomerCopyFields({
   customerCode,
   quantities,
   hasFreight,
+  printedDefault,
   readOnly,
 }: {
   readonly value: QuoteCopyValue;
@@ -45,6 +46,8 @@ export function CustomerCopyFields({
   readonly quantities: ReadonlyArray<number>;
   /** Some break prices freight, so a delivered price can print. */
   readonly hasFreight: boolean;
+  /** What Printed prints when left blank: the colours the quote prints with, or PLAIN. */
+  readonly printedDefault: string;
   readonly readOnly: boolean;
 }) {
   const id = useId();
@@ -92,8 +95,12 @@ export function CustomerCopyFields({
             </SelectContent>
           </Select>
         </QField>
-        <QField label="Printed" htmlFor={f("printed")}>
-          <Input {...text("printed")} placeholder="PLAIN" />
+        <QField
+          label="Printed"
+          htmlFor={f("printed")}
+          hint="Blank prints what the quote prints with."
+        >
+          <Input {...text("printed")} placeholder={printedDefault} />
         </QField>
         <QField label="Price per" htmlFor={f("priceUnit")}>
           <Select

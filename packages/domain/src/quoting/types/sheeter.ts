@@ -422,6 +422,7 @@ const sheeterDescribe = (I: SheeterInputs): QuoteDescription => ({
     I.laminate ? "Laminated (2 sheets)" : "Single sheet",
   ],
   boardLabel: I.material || null,
+  colours: 0,
 });
 
 const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {

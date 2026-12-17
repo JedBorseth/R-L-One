@@ -53,8 +53,9 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Date | Quote date, and "valid to" or "expired" with the date. |
 | Author | Who started it. |
 
-Search with **Search quote, customer, title, customer ref…**: typing what the customer calls
-the item ("box32") finds its quotes. The column filters narrow by customer, type,
+Search with **Search quotes, customers, refs…**: it matches the quote number, customer,
+title and the customer's name for the item, so typing what the customer calls the item
+("box32") finds its quotes. The column filters narrow by customer, type,
 status, approval and author. Click a row to open the quote.
 
 ## Print several quotes together

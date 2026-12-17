@@ -24,7 +24,9 @@ practice Sales / CSR, Estimating, Manager and Admin.
 Per item: **Our ref** (our item number; the quote number when it is blank) and under it **Your
 ref**, the customer's own name for the item (BOX32) from **Customer's name for it** in the
 quote details, so it prints before any item exists; the product (title, the description lines and the notes for
-the customer); Join; Printed (PLAIN when blank); one row per quantity with unit price and total;
+the customer; the size prints once, in full, as the heading when the quote has no title); Join;
+Printed (blank prints the colours the quote prints with, e.g. "1 colour", or PLAIN for plain
+board, so it always agrees with the description); one row per quantity with unit price and total;
 one-time charges as "lot" rows. No costs or margins ever print.
 
 Your ref is typed beside the title, as **Customer's name for it**. What else prints is set on
@@ -33,7 +35,7 @@ the quote's **Customer's copy** panel and saved with it:
 | Field | Does |
 | --- | --- |
 | Our ref (item #) | Our reference above; blank prints the quote number. |
-| Join, Printed | As printed for the product. |
+| Join, Printed | As printed for the product. Printed shows what blank prints, from the quote's print. |
 | Price per | each, or per M (prints the unit price × 1,000). |
 | Ship to | One of the customer's delivery addresses; blank uses their default delivery address. |
 | Attention | Blank prints the quote's contact. |

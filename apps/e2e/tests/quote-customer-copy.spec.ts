@@ -103,3 +103,21 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   await expect(doc).toContainText("ZZ bundles of 25");
   await expect(doc.getByText(/cost|margin/i)).toHaveCount(0);
 });
+
+test("the copy's Printed column agrees with the description, and the size prints once", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  // A slotted box as it starts: 12 × 9 × 13 inside, printed one colour at 25% coverage.
+  const quote = await newQuote(request, { quoteType: "slotted", customerCode: customer.code });
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const table = page.getByRole("article", { name: "Customer quotation" }).getByRole("table");
+  await expect(table).toContainText("Printed 1 colour, 25% coverage", { timeout: 15_000 });
+  // The Printed column says so too, not PLAIN.
+  await expect(table.getByRole("cell", { name: "1 colour", exact: true })).toHaveCount(1);
+  await expect(table).not.toContainText("PLAIN");
+  // The size in full ("… 12 × 9 × 13 in ID (outside …)"), not again as "12 × 9 × 13 ID".
+  await expect(table).toContainText("12 × 9 × 13 in ID (outside");
+  await expect(table).not.toContainText("12 × 9 × 13 ID");
+});

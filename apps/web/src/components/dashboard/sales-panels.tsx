@@ -1,17 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import { addLeadDays, type QuoteFollowUpDue, type QuoteSummary } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoneyCompact } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
-import { myQuoteFollowUpsAtom, readyToSendAtom } from "@/rpc/quotes";
+import { myQuoteFollowUpsAtom, readyToSendQuery } from "@/rpc/quotes";
 import { quotingSetupAtom } from "@/rpc/quoting-setup";
 import { leadTimesAtom } from "@/rpc/setup";
 
@@ -26,10 +27,37 @@ const SHOWN = 8;
 
 const row = "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm";
 
-/** Drafts that can go to the customer now: priced, and approved or not needing approval. */
+type Whose = "mine" | "everyone";
+
+/** Whose quotes Ready to send lists, kept in this browser per user (default: their own). */
+const whoseKey = (userId: string) => `rl-one:ready-to-send:${userId}`;
+const readWhose = (userId: string): Whose => {
+  // Storage can be blocked, so every access may throw.
+  try {
+    return localStorage.getItem(whoseKey(userId)) === "everyone" ? "everyone" : "mine";
+  } catch {
+    return "mine";
+  }
+};
+const storeWhose = (userId: string, whose: Whose) => {
+  try {
+    localStorage.setItem(whoseKey(userId), whose);
+  } catch {
+    // The panel works without remembering.
+  }
+};
+
+/**
+ * Drafts that can go to the customer now: priced, and approved or not needing approval. The
+ * viewer's own quotes (those they started) unless they switch to everyone's, like Quote
+ * follow-ups beside it.
+ */
 export function ReadyToSendPanel() {
   const { can, canCall } = useAccess();
-  const result = useAtomValue(queryIf(canCall("listQuotes"), () => readyToSendAtom));
+  const { user } = useRouteContext({ from: "/_staff" });
+  const [whose, setWhose] = useState<Whose>(() => readWhose(user.id));
+  const mine = whose === "mine";
+  const result = useAtomValue(queryIf(canCall("listQuotes"), () => readyToSendQuery(mine)));
   const quotes = AsyncResult.isSuccess(result) ? result.value : undefined;
   if (quotes === null) return null;
   return (
@@ -37,17 +65,42 @@ export function ReadyToSendPanel() {
       title="Ready to send"
       description={
         quotes
-          ? `${plural(quotes.length, "quote", "quotes")} approved or not needing approval, not sent yet`
+          ? `${plural(quotes.length, mine ? "quote of yours" : "quote", mine ? "quotes of yours" : "quotes")} approved or not needing approval, not sent yet`
           : "Approved quotes not sent yet"
       }
-      action={<ViewAll to="/quotes" search={{ tab: "draft" }} />}
+      action={
+        <div className="flex items-center gap-1">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Whose quotes"
+            value={whose}
+            onValueChange={(v) => {
+              if (v !== "mine" && v !== "everyone") return;
+              setWhose(v);
+              storeWhose(user.id, v);
+            }}
+          >
+            <ToggleGroupItem value="mine" className="h-7 px-2 text-xs">
+              Mine
+            </ToggleGroupItem>
+            <ToggleGroupItem value="everyone" className="h-7 px-2 text-xs">
+              Everyone
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <ViewAll to="/quotes" search={{ tab: "draft" }} />
+        </div>
+      }
     >
       {AsyncResult.isFailure(result) ? (
         <Failed />
       ) : !quotes ? (
         <ListSkeleton />
       ) : quotes.length === 0 ? (
-        <Empty>No quote is waiting to go out.</Empty>
+        <Empty>
+          {mine ? "None of your quotes is waiting to go out." : "No quote is waiting to go out."}
+        </Empty>
       ) : (
         <ul className="-mx-2" aria-label="Quotes ready to send">
           {quotes.slice(0, SHOWN).map((q) => (
@@ -131,9 +184,18 @@ export function LeadTimesPanel({ today }: { readonly today: string }) {
             label="New orders"
             value={lead.salesDays > 0 ? plural(lead.salesDays, "day", "days") : "Not set"}
             detail={
-              lead.salesDays > 0
-                ? `Taken today: due ${formatDate(addLeadDays(today, lead.salesDays))}`
-                : "Due dates are typed on each order"
+              lead.salesDays > 0 ? (
+                `Taken today: due ${formatDate(addLeadDays(today, lead.salesDays))}`
+              ) : canCall("setLeadTimes") && canCall("listNumberSequences") ? (
+                <>
+                  Due dates are typed on each order.{" "}
+                  <Link to="/setup/sequences" className="text-foreground underline">
+                    Set it on Setup › Document numbers
+                  </Link>
+                </>
+              ) : (
+                "Due dates are typed on each order until someone sets it on Setup › Document numbers"
+              )
             }
           />
           {setup !== null && (
@@ -173,7 +235,7 @@ function Figure({
 }: {
   readonly label: string;
   readonly value: ReactNode;
-  readonly detail: string;
+  readonly detail: ReactNode;
 }) {
   return (
     <div>

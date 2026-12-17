@@ -353,7 +353,9 @@ paper, carrying the same information as rl-erp's form:
   rep (the customer's rep code's name) and valid until.
 - **Per item**: Our ref (our item number) and Your ref (the customer's part number), or the
   quote number when neither is set; the product (title, `describe()` lines, the notes for the
-  customer); Join; Printed (PLAIN when blank); one row per break with quantity, unit price,
+  customer; the first `describe()` line is the title in full, so it is the heading when no
+  title is typed and the short title is not printed again); Join; Printed (blank prints the
+  description's `colours`: "1 colour", or PLAIN when 0); one row per break with quantity, unit price,
   the delivered price when chosen, the US$ price when ticked, the unit (each or per M) and the
   total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
 - **Choices made for the copy**: which breaks print (`hiddenQuantities`, keyed by quantity like
