@@ -238,7 +238,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
 
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-4 compact:[&_.h-9]:h-7"
       noValidate
       onSubmit={(e) => {
         // The quote's own form is behind this one.
