@@ -26,6 +26,8 @@ On every customer, supplier, item, sales order, job, purchase order, BOL and inv
 
 - **A tinted tab with a number has something in it**: "Documents 3" is three documents. A plain
   tab is empty. History always has entries, so it is never tinted.
+- **Watch**, at the right of the tabs (just an eye on a phone), tells you of the record's new
+  comments and key changes ([Watch a record](comments-and-notifications.md)).
 - Notes are read here and changed where they always were: the record's **Edit**, or the pencil on
   an order's Delivery.
 - The open tab is in the address (`?tab=documents`), so you can send someone a link to it, and

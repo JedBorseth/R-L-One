@@ -1,5 +1,6 @@
 import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import {
+  BellIcon,
   EyeIcon,
   EyeOffIcon,
   LinkIcon,
@@ -22,6 +23,7 @@ type AppActionRun =
   | { readonly do: "theme"; readonly preference: ThemePreference }
   | { readonly do: "toggle-sidebar" }
   | { readonly do: "toggle-compact" }
+  | { readonly do: "notification-settings" }
   | { readonly do: "copy-link" }
   | { readonly do: "celebrate"; readonly celebration: Celebration }
   /** `undefined` goes back to the admin's own access. */
@@ -72,6 +74,13 @@ export const appActionsFor = (
     run: { do: "toggle-compact" },
     keywords: ["dense", "density", "small", "rows", "roomy"],
     aliases: ["compact view", "compact"],
+  },
+  {
+    title: "Notification settings",
+    icon: BellIcon,
+    run: { do: "notification-settings" },
+    keywords: ["bell", "push", "mentions", "preferences", "watching", "watched records"],
+    aliases: ["notifications"],
   },
   {
     title: "Light theme",

@@ -1,0 +1,48 @@
+import {
+  COMMENT_KIND_PERMISSIONS,
+  type CommentKind,
+  CurrentUser,
+  Forbidden,
+  permissionsFor,
+  ROLES,
+  type Role,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+
+/** A member of staff who may be told something. */
+const StaffRow = Schema.Struct({
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  roles: Schema.Array(Schema.String),
+});
+export type StaffRow = typeof StaffRow.Type;
+const decodeStaff = Schema.decodeUnknownEffect(Schema.Array(StaffRow));
+
+const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
+
+/** Staff among `where` (on `auth_user u`) whose account is not disabled, with their roles. */
+export const staffWhere = (sql: SqlClient.SqlClient, where: Statement.Fragment) =>
+  sql`
+    SELECT u.id, u.email, u.name,
+           coalesce(array_agg(r.role) FILTER (WHERE r.role IS NOT NULL), '{}') AS roles
+    FROM auth_user u
+    LEFT JOIN staff_roles r ON r.user_id = u.id
+    WHERE ${where}
+      AND NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
+    GROUP BY u.id, u.email, u.name
+  `.pipe(Effect.flatMap(decodeStaff), Effect.orDie);
+
+/** Whether someone's roles open records of `kind`. */
+export const canOpen = (kind: CommentKind, staff: StaffRow) =>
+  permissionsFor(staff.roles.filter(isRole)).includes(COMMENT_KIND_PERMISSIONS[kind]);
+
+/** The signed-in user; fails unless they may open records of `kind`. */
+export const mayOpen = (kind: CommentKind) =>
+  CurrentUser.use((user) => {
+    const permission = COMMENT_KIND_PERMISSIONS[kind];
+    return user.can(permission) ? Effect.succeed(user) : Effect.fail(new Forbidden({ permission }));
+  });

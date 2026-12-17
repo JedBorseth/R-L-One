@@ -47,6 +47,7 @@ import {
   screenId,
 } from "./menu-usage";
 import { type NavItem, visibleNavSections } from "./nav";
+import { showNotificationSettings } from "./notification-settings-store";
 import { Code } from "./page";
 import { openableRecents, type RecentRecord, readRecents, rememberRecord } from "./recent-records";
 import { recordKinds } from "./record-kinds";
@@ -143,6 +144,8 @@ function useAppAction(onSignOut: () => void) {
         return toggleSidebar();
       case "toggle-compact":
         return setCompact(!compact);
+      case "notification-settings":
+        return showNotificationSettings("settings");
       case "copy-link":
         return void copyLink();
       case "celebrate":

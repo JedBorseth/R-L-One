@@ -7,7 +7,8 @@ are told: on the **bell** at the top right of every screen, and as a **push noti
 each phone or computer where they turned notifications on. RL One can be installed as an app
 (a PWA) for that. The bell also carries CRM follow-ups: someone given a follow-up by somebody
 else is told, and each working morning everyone is reminded of the follow-ups that fell due
-([Follow-ups](#follow-ups)).
+([Follow-ups](#follow-ups)). Anyone can also [watch](#watching) a record, to hear of every
+comment and key change on it, and each person chooses [what they are told](#settings).
 
 ## Comments
 
@@ -49,10 +50,88 @@ When a comment is posted:
 2. **Everyone already in the conversation**: who commented on the record before, or was
    mentioned there, as "commented on". So when Angela asks Austin something and Austin
    answers, Angela hears of it without being mentioned.
+3. **Everyone [watching](#watching) the record**, also as "commented on".
+
+Each person is told once: a mention beats a reply, and a reply beats watching. Someone who
+turned replies off ([Settings](#settings)) but watches the record is told as a watcher.
 
 Never the author, never a disabled account, and never anyone whose roles don't open the kind of
 record: a mention of someone who can't open it is kept in the text, and the author is told
 they weren't notified. A changed comment notifies only the people it newly mentions.
+
+## Watching
+
+Anyone who may open a record may watch it, and stop: every kind that takes comments. The
+**Watch** button (then **Watching**) sits beside a record page's tabs (`RecordTabs`) and above
+the comments everywhere else (`CommentThread`: a quote's rail, the sheets on the schedule and
+trips), and the comments say who watches ("Watched by you and ZZ Watcher"). Watchers are told
+about every new comment, and about these **key changes**, as "updated" with what changed:
+
+| Record | Changes |
+| --- | --- |
+| Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
+| Sales order | confirmed (its acknowledgement first marked sent), complete, cancelled, reopened |
+| Job | started, completed, cancelled, reopened |
+| Item | approved, marked dead |
+| BOL | delivered, delivered short, damaged or refused (what the driver recorded), cancelled |
+| Trip | on the road, done |
+| Purchase order | completed, cancelled, reopened |
+| Invoice | issued, voided |
+| Customer | put on stop, taken off stop |
+| Supplier | none: comments only |
+
+RL One has no "on hold" for an order; a held account is its customer going on stop. An order
+completes when nothing is left to despatch. Other edits (a date, a price, a note) tell nobody;
+they are in the record's History.
+
+The same rules hold as for comments: never whoever did it, never a disabled account, and never
+anyone whose roles don't open the record (someone who moves to another job stops hearing at
+once, and hears again if they come back). And:
+
+- **One call, one notification.** Whatever one call changed among the records someone watches
+  comes as a single notification: cancelling an order that cancels its job is "Cancelled. Also
+  Job 12: Cancelled", and marking 40 acknowledgements sent is "40 orders", opening the list. A
+  record changed twice in one call is told as it ended up.
+- **A follow-up beats the change that raised it**: sending a quote someone else wrote gives
+  them its follow-up, so they aren't also told it was sent.
+- **Stopping sticks.** The row stays in `record_watches` with `watching` false, so watching
+  automatically ([Settings](#settings)) never starts it again; only clicking Watch does. It
+  doesn't take someone out of a conversation they are in: replies still reach them, unless
+  they turn replies off.
+- A customer's or supplier's new code takes its watchers along (`comments_follow_code`); a
+  deleted record takes its watches with it.
+
+How a change is noticed: triggers on the status columns (`changes_noted`, migration
+`20270113300000`) call `note_record_change`, so every way a status changes counts, whichever
+service wrote it. It keeps the change in a transaction-local setting (`rlone.record_changes`),
+and only when somebody else watches the record. At the end of every call that writes,
+`Authentication.ts` has `ChangeNotices.send` read it back and tell the watchers, inside the
+call's transaction: a save that is undone tells nobody, and a problem telling people is logged
+without undoing the save. The importer, the seed and SQL run by hand tell nobody.
+
+To add a change: note it in the trigger, and put it in words in `RECORD_CHANGES`
+(`apps/server/src/watching/ChangeNotices.ts`) and the table above.
+
+## Settings
+
+Each person sets what they are told about, for themselves: **Notification settings**, from the
+gear on the bell, their name at the bottom of the sidebar, or ⌘K. One row for each kind of
+notification (mentions, replies, comments on records you watch, changes to records you watch,
+follow-ups given, follow-ups due), each with two switches: the **bell**, and **push** to their
+devices, which needs the bell on. Everything starts on. Mentions always reach the bell and only
+their push turns off, so nobody misses being asked something directly.
+
+**Watch records automatically when I…** create one (quotes, sales orders and items) or comment
+on one: both start off.
+
+**Watching**, the other tab, lists everything they watch, latest first, to open or stop.
+
+The settings apply when a notification is made, on the server (`NotificationRepo.notify`):
+turning a kind on later brings nothing back. They are kept in `staff_preferences.notifications`
+as what differs from the defaults (`DEFAULT_NOTIFICATION_SETTINGS`).
+
+Watching automatically as a customer's rep isn't offered: a rep is a code on the customer
+(Setup, Codes), and nothing ties a rep code to a person's account yet.
 
 ## Follow-ups
 
@@ -78,7 +157,7 @@ comments, someone disabled, or whose roles can't open the quote (or CRM tasks), 
 ## The bell
 
 The bell at the top right shows how many notifications are unread and lists the latest 30,
-newest first: who, what, the record ("Quote 1234 · ZZ Boxes Ltd") and the start of the comment.
+newest first: who, what, the record ("Quote 1234 · ZZ Boxes Ltd") and the start of the comment, or what changed.
 Clicking one marks it read and opens the record at the comment (`#comment-12`), opening the
 comments and highlighting it. **Mark all read** clears the count.
 
@@ -102,9 +181,10 @@ the Home Screen (Share, then Add to Home Screen), so the bell says that instead.
 
 How a push goes out (`apps/server/src/notifications/`):
 
-- **In the same call.** `addComment` saves the comment and its notifications, then pushes to
-  each recipient's browsers, together, at most 8 seconds each. A push that fails is logged and
-  never stops the comment being saved; a push service that says the subscription has gone
+- **After the save, and nobody waits.** A call saves what it changed and its notifications, then
+  answers; the pushes go out behind it (`afterCommit`, `apps/server/src/shared/`, on
+  Cloudflare's `waitUntil`), together, at most 8 seconds each. A push that fails is logged and
+  can't undo or hold up the save, and a save that is undone pushes nothing; a push service that says the subscription has gone
   (404 or 410) makes the backend forget it.
 - **Only to push services.** A subscription must be at Google, Mozilla, Apple or Microsoft's
   push service (`PUSH_SERVICE_HOSTS`), so the backend posts nowhere else.
@@ -138,9 +218,12 @@ The service worker caches nothing: RL One always needs the network.
 | Contract | `packages/domain/src/Comment.ts`, `Notification.ts` |
 | Comments and who is told | `apps/server/src/comments/CommentRepo.ts` |
 | Notifications, subscriptions, sending | `apps/server/src/notifications/` |
+| Watching, and telling watchers of changes | `apps/server/src/watching/`; `packages/domain/src/Watch.ts` |
+| Each person's settings | `apps/server/src/notifications/SettingsRepo.ts` |
 | Follow-ups given and due | `apps/server/src/notifications/TaskNotices.ts`; the morning run is a Cron Trigger in `apps/server/src/worker.ts` |
-| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql` |
+| Tables | `apps/server/migrations/20270111200000_comments_and_notifications.sql`, `20270112100000_follow_up_reminders.sql`, `20270113300000_watching_and_notification_settings.sql` |
 | Comment thread, mention box, buttons | `apps/web/src/components/comments/` |
+| Watch button, settings | `apps/web/src/components/watching/`, `components/app/notification-settings.tsx` |
 | Bell, PWA start-up | `apps/web/src/components/app/notification-bell.tsx`, `use-pwa.ts` |
 | Browser push | `apps/web/src/lib/push.ts`, `apps/web/public/sw.js` |
-| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `apps/e2e/tests/comments.spec.ts` |
+| Tests | `apps/server/test/notifications.test.ts`, `follow-up-reminders.test.ts`, `watching.test.ts`, `apps/e2e/tests/comments.spec.ts`, `watching.spec.ts` |

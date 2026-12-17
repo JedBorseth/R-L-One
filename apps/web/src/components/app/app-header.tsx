@@ -19,6 +19,7 @@ import { useTheme } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 import { NotificationBell } from "./notification-bell";
+import { NotificationSettingsDialog } from "./notification-settings";
 
 /** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search, notifications. */
 export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
@@ -61,6 +62,7 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
         <NotificationBell />
+        <NotificationSettingsDialog />
         <CompactViewSwitch />
         <ThemeToggle />
       </div>

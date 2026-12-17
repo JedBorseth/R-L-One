@@ -697,7 +697,7 @@ commenting changes no record, so an area's `view` is enough.
 | --- | --- |
 | `listComments` | A customer's, supplier's, item's, quote's, sales order's, job's, PO's, BOL's, invoice's or trip's comments, oldest first, each with who it mentions. |
 | `countComments` | How many comments each of up to 1,000 records of one kind has, for the comment buttons on lists. |
-| `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, and everyone who commented or was mentioned there before, never the author; returns the mentioned staff who can't open the record and so weren't told. |
+| `addComment` | Comments on a record, mentioning the staff whose emails it gives. Notifies the mentioned staff, everyone who commented or was mentioned there before, and everyone watching the record, never the author; returns the mentioned staff who can't open the record and so weren't told. |
 | `editComment` | Changes one's own comment; only staff it newly mentions are notified. |
 | `deleteComment` | Deletes one's own comment and the notifications it sent. |
 
@@ -716,10 +716,24 @@ The bell, and push notifications to the browsers where each user turned them on
 | --- | --- |
 | `listNotifications` | The user's notifications, newest first, a page at a time, and how many are unread. |
 | `markNotificationsRead` | Marks the given notifications read, or all of them. |
+| `getNotificationSettings` | What the user is told about: each kind of notification on the bell and as a push, and what they watch automatically. |
+| `setNotificationSettings` | Changes any of those; what is left out stays. Mentions stay on the bell. |
 | `getPushSetup` | RL One's public VAPID key, for a browser to subscribe with. Made the first time it is asked for. |
 | `subscribePush` | Sends the user's notifications to this browser too. Only the browsers' own push services (Google, Mozilla, Apple, Microsoft) are accepted. |
 | `unsubscribePush` | Stops sending to this browser. |
 | `sendTestPush` | Sends a test notification to this browser. |
+
+### Watching: `WatchRpcs`
+
+Watching a record tells the user of its comments and key changes
+([notifications.md](notifications.md#watching)). Each call needs the permission that opens the
+kind of record.
+
+| RPC | What |
+| --- | --- |
+| `getRecordWatch` | Whether the user watches a record, and who else does. |
+| `setRecordWatch` | Watches a record, or stops; stopping is remembered, so watching automatically never starts it again. |
+| `listWatchedRecords` | What the user watches and may open, the latest 200, and how many there are. |
 
 ### Queues: `QueueRpcs`
 

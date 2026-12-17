@@ -17,6 +17,7 @@ import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksA
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
+import { Background } from "./shared/afterCommit.ts";
 
 /**
  * When the backend fetches the Bank of Canada's USD/CAD rate (UTC): every day at 22:15, after
@@ -132,8 +133,13 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     // a context built from both.
     return Effect.gen(function* () {
       const files = FileStorage.r2((yield* bucket.raw) as unknown as R2Bucket);
+      // Work a save leaves for afterwards (pushes to people's browsers) runs once the answer
+      // has gone out, so nobody waits for it. The request gives `waitUntil` its context.
+      const background = (job: Effect.Effect<void>) =>
+        Cloudflare.waitUntil(job) as Effect.Effect<void>;
       const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
         Effect.provideService(FileStorage, files),
+        Effect.provideService(Background, background),
       );
       return Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -141,7 +147,11 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
         if (isAttachmentRoute(url)) return yield* attachmentRoutes(request, url);
         if (isQuickBooksRoute(url)) return yield* quickBooksRoutes(request, url);
         return yield* rpc;
-      }).pipe(Effect.provideService(FileStorage, files), Effect.provideContext(services));
+      }).pipe(
+        Effect.provideService(FileStorage, files),
+        Effect.provideService(Background, background),
+        Effect.provideContext(services),
+      );
     }).pipe(Effect.provideContext(services));
   }).pipe(
     Effect.provide(Cloudflare.Workers.CronEventSourceLive),

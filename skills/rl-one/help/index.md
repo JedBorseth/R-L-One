@@ -16,7 +16,7 @@ README: what the area is for, its screens and its words.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
-- [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, and get notified on the bell and on your phone.
+- [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
@@ -54,7 +54,7 @@ README: what the area is for, its screens and its words.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
 - [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
-- [Your preferences](general/your-preferences.md): Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
+- [Your preferences](general/your-preferences.md): Theme, dashboard panels and notifications you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
 
 ## Sales and CRM
 

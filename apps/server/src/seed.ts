@@ -77,6 +77,7 @@ import { DriverHandlers } from "./transport/driverHandlers.ts";
 import { ScheduleHandlers } from "./transport/scheduleHandlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
+import { WatchHandlers } from "./watching/handlers.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
@@ -95,6 +96,7 @@ const SeedHandlers = Layer.mergeAll(
   CommentHandlers,
   RecordTabsHandlers,
   NotificationHandlers,
+  WatchHandlers,
   CustomerHandlers,
   SupplierHandlers,
   EstimatingHandlers,

@@ -15,3 +15,10 @@ export const getPushSetupLookup = RlOneClient.lookup("getPushSetup");
 export const subscribePushMutation = RlOneClient.mutation("subscribePush");
 export const unsubscribePushMutation = RlOneClient.mutation("unsubscribePush");
 export const sendTestPushMutation = RlOneClient.mutation("sendTestPush");
+
+/** What the signed-in user is notified about, which they set for themselves. */
+export const notificationSettingsKey = "notificationSettings";
+export const notificationSettingsQuery = RlOneClient.query("getNotificationSettings", undefined, {
+  reactivityKeys: [notificationSettingsKey],
+});
+export const setNotificationSettingsMutation = RlOneClient.mutation("setNotificationSettings");

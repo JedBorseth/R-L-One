@@ -1,0 +1,44 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+
+type Job = Effect.Effect<void>;
+
+/** What the running call leaves until its transaction is saved; null outside `runAfterCommit`. */
+const PendingJobs = Context.Reference<Array<Job> | null>("rl-one/shared/PendingJobs", {
+  defaultValue: () => null,
+});
+
+/**
+ * Runs work nobody should wait for. The backend worker provides Cloudflare's `waitUntil`
+ * (worker.ts), so the answer goes out first; by default (tests, Cron Triggers) it just runs.
+ */
+export const Background = Context.Reference<(job: Job) => Effect.Effect<void>>(
+  "rl-one/shared/Background",
+  { defaultValue: () => (job) => job },
+);
+
+/**
+ * Leaves `job` until the call it is part of has saved its changes, so a slow or failing job
+ * (a push service that doesn't answer) holds no locks and can't undo the save, and a save that
+ * is undone runs no job. Outside `runAfterCommit` it runs at once.
+ */
+export const afterCommit = (job: Job): Effect.Effect<void> =>
+  PendingJobs.use((pending) =>
+    pending === null ? job : Effect.sync(() => void pending.push(job)),
+  );
+
+/** Runs `effect`, which saves in a transaction of its own, then the jobs it left `afterCommit`. */
+export const runAfterCommit = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const jobs: Array<Job> = [];
+    const result = yield* Effect.provideService(effect, PendingJobs, jobs);
+    if (jobs.length > 0) {
+      const background = yield* Background;
+      yield* background(
+        Effect.all(jobs, { discard: true }).pipe(
+          Effect.catchCause((cause) => Effect.logError("Work after a save failed", cause)),
+        ),
+      );
+    }
+    return result;
+  });

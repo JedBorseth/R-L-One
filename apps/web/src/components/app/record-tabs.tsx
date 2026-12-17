@@ -15,6 +15,7 @@ import { RecordFiles } from "@/components/app/record-files";
 import { CommentThread, useLocationHash } from "@/components/comments/comment-thread";
 import { RecordHistory } from "@/components/history/history-sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WatchButton } from "@/components/watching/watch-button";
 import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,8 @@ const keepsFiles = (kind: HistoryKind): kind is HistoryKind & AttachmentKind =>
  * The tabs of a record page (docs/ui.md), under its header: the record's own (`tabs`, the
  * first being its main content), then its Documents, Comments, History and Notes. A tab with
  * something in it is tinted and shows how much; only the open tab's content is loaded. Tabs
- * the user may not see are left out. A link to a comment (`#comment-12`, as a notification
+ * the user may not see are left out. Beside them, whatever tab is open, is the button that
+ * watches the record. A link to a comment (`#comment-12`, as a notification
  * opens) opens Comments. The page's route takes `?tab=` (`recordTab` in `lib/search-params.ts`).
  */
 export function RecordTabs({
@@ -118,7 +120,7 @@ export function RecordTabs({
                 description="Type @ to mention someone; they'll be notified."
                 className="w-full max-w-3xl"
               >
-                <CommentThread kind={kind} recordKey={key} />
+                <CommentThread kind={kind} recordKey={key} watchButton={false} />
               </Panel>
             ),
           },
@@ -153,16 +155,25 @@ export function RecordTabs({
   const open = all.some((t) => t.value === wanted) ? wanted : first;
 
   // A phone shows only the first few tabs: bring the open one into view, without moving the page.
-  // The counts widen the tabs as they arrive, so it is looked at again then.
+  // The counts widen the tabs as they arrive, and the Watch button beside them narrows the row,
+  // so it is looked at again then.
   const widths = all.map((t) => t.count ?? "").join();
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const tab = row.current?.querySelector<HTMLElement>(`[data-tab="${open}"]`);
-    if (!row.current || !tab) return;
-    const box = row.current.getBoundingClientRect();
-    const at = tab.getBoundingClientRect();
-    if (at.left < box.left) row.current.scrollLeft += at.left - box.left;
-    else if (at.right > box.right) row.current.scrollLeft += at.right - box.right;
+    const box = row.current;
+    if (!box) return;
+    const showOpenTab = () => {
+      const tab = box.querySelector<HTMLElement>(`[data-tab="${open}"]`);
+      if (!tab) return;
+      const outer = box.getBoundingClientRect();
+      const at = tab.getBoundingClientRect();
+      if (at.left < outer.left) box.scrollLeft += at.left - outer.left;
+      else if (at.right > outer.right) box.scrollLeft += at.right - outer.right;
+    };
+    showOpenTab();
+    const resized = new ResizeObserver(showOpenTab);
+    resized.observe(box);
+    return () => resized.disconnect();
   }, [open, widths]);
 
   // On a customer or supplier the tabs sit under its figures, off a phone's first screen: a link
@@ -183,15 +194,24 @@ export function RecordTabs({
       onValueChange={(tab) => openTab(tab === first ? undefined : tab)}
       className="min-w-0 gap-6"
     >
-      <div
-        ref={row}
-        className="-mx-1 scroll-mt-16 overflow-x-auto overflow-y-hidden border-b px-1 [scrollbar-width:none]"
-      >
-        <TabsList variant="line" aria-label="Parts of this record" className="h-11 gap-1 p-0 py-1">
-          {all.map((tab) => (
-            <RecordTabTrigger key={tab.value} tab={tab} />
-          ))}
-        </TabsList>
+      <div className="flex items-center gap-2 border-b">
+        <div
+          ref={row}
+          className="-ml-1 min-w-0 flex-1 scroll-mt-16 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none]"
+        >
+          <TabsList
+            variant="line"
+            aria-label="Parts of this record"
+            className="h-11 gap-1 p-0 py-1"
+          >
+            {all.map((tab) => (
+              <RecordTabTrigger key={tab.value} tab={tab} />
+            ))}
+          </TabsList>
+        </div>
+        {can(COMMENT_KIND_PERMISSIONS[kind]) && (
+          <WatchButton kind={kind} recordKey={key} iconOnPhone />
+        )}
       </div>
       {all.map((tab) => (
         <TabsContent key={tab.value} value={tab.value} className="flex min-w-0 flex-col gap-6">

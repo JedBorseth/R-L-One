@@ -1,6 +1,6 @@
 ---
 title: Your preferences
-summary: Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
+summary: Theme, dashboard panels and notifications you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -17,6 +17,10 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 - **Your dashboard's panels**: **Customize** on the dashboard picks which panels show and in
   what order ([Your dashboard](dashboard.md)). Kept with your account, so it follows you to
   any computer.
+
+- **Notifications**: click your name → **Notification settings** to choose what the bell and your
+  phone tell you about, and to see what you watch
+  ([Comments and notifications](comments-and-notifications.md)). Kept with your account.
 
 ## What an admin sets for you
 

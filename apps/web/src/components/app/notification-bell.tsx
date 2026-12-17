@@ -8,6 +8,7 @@ import {
   BellRingIcon,
   CalendarClockIcon,
   CheckCheckIcon,
+  SettingsIcon,
   SmartphoneIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +38,7 @@ import {
   subscribePushMutation,
   unsubscribePushMutation,
 } from "@/rpc/notifications";
+import { showNotificationSettings } from "./notification-settings-store";
 
 /** "Angela Smith mentioned you on Quote 1234 · ZZ Boxes". */
 const headline = (n: Notification) => {
@@ -45,7 +47,10 @@ const headline = (n: Notification) => {
     case "mention":
       return { who, what: "mentioned you on", where: n.recordLabel };
     case "reply":
+    case "watched":
       return { who, what: "commented on", where: n.recordLabel };
+    case "change":
+      return { who, what: "updated", where: n.recordLabel };
     case "assigned":
       return { who, what: "gave you a follow-up on", where: n.recordLabel };
     case "due":
@@ -56,8 +61,8 @@ const headline = (n: Notification) => {
 /**
  * The bell at the top right (docs/notifications.md): how many notifications are unread, and
  * the latest of them. Clicking one marks it read and opens the record at the comment; a read
- * one leaves the list `READ_NOTIFICATION_DAYS` later. Below
- * the list, notifications can be turned on for this device. A notification that arrives while
+ * one leaves the list `READ_NOTIFICATION_DAYS` later. The gear opens what they are notified
+ * about; below the list, notifications can be turned on for this device. A notification that arrives while
  * RL One is open also shows as a toast.
  */
 export function NotificationBell() {
@@ -105,17 +110,32 @@ export function NotificationBell() {
       >
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
           <h2 className="text-sm font-semibold">Notifications</h2>
-          {unread > 0 && (
+          <div className="-mr-2 flex items-center gap-0.5">
+            {unread > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground h-7"
+                onClick={() => void markRead({ payload: {}, reactivityKeys: [notificationsKey] })}
+              >
+                <CheckCheckIcon />
+                Mark all read
+              </Button>
+            )}
             <Button
               variant="ghost"
-              size="sm"
-              className="text-muted-foreground -mr-2 h-7"
-              onClick={() => void markRead({ payload: {}, reactivityKeys: [notificationsKey] })}
+              size="icon-sm"
+              className="text-muted-foreground size-7"
+              aria-label="Notification settings"
+              title="Notification settings"
+              onClick={() => {
+                setOpen(false);
+                showNotificationSettings("settings");
+              }}
             >
-              <CheckCheckIcon />
-              Mark all read
+              <SettingsIcon />
             </Button>
-          )}
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {page === undefined ? (
@@ -128,9 +148,10 @@ export function NotificationBell() {
               <BellIcon className="size-5" />
               <p className="text-foreground font-medium">You're all caught up</p>
               <p className="text-xs">
-                When someone mentions you in a comment, replies where you've commented, or gives you
-                a follow-up, and when your follow-ups are due, it shows here. Read notifications
-                clear after {READ_NOTIFICATION_DAYS} days; the comments stay on their records.
+                When someone mentions you in a comment, replies where you've commented, changes a
+                record you watch or gives you a follow-up, and when your follow-ups are due, it
+                shows here. Read notifications clear after {READ_NOTIFICATION_DAYS} days; the
+                comments stay on their records.
               </p>
             </div>
           ) : (

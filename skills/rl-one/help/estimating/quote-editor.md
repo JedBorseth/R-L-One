@@ -91,7 +91,9 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 - **Comments** and **Requirements**, the two tabs of the rail on the right on a wide screen
   (tabs at the top on a narrow one). **Comments** is the conversation about the quote: the
   customer's feedback, what it takes to win, questions for whoever prices it; type @ to mention
-  someone ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
+  someone, and click **Watch** above the comments to hear of new ones and of the quote being
+  approved, sent, won or lost
+  ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
   **Requirements** is the customer requirements page: what the customer needs, for whoever
   approves and makes it. It becomes the item's special requirements on convert. The rail opens
   on Comments; fold it away with the button at its top, and that is remembered on the device.

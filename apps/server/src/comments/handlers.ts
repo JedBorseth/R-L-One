@@ -1,20 +1,8 @@
-import {
-  COMMENT_KIND_PERMISSIONS,
-  type CommentKind,
-  CommentRpcs,
-  CurrentUser,
-  Forbidden,
-} from "@rl-one/domain";
+import { CommentRpcs, CurrentUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { mayOpen } from "../notifications/recipients.ts";
 import { CommentRepo } from "./CommentRepo.ts";
-
-/** Fails unless the signed-in user may open records of `kind`. */
-const mayOpen = (kind: CommentKind) =>
-  CurrentUser.use((user) => {
-    const permission = COMMENT_KIND_PERMISSIONS[kind];
-    return user.can(permission) ? Effect.succeed(user) : Effect.fail(new Forbidden({ permission }));
-  });
 
 /** Comments on records. Requires `SqlClient`. */
 export const CommentHandlers = CommentRpcs.toLayer(

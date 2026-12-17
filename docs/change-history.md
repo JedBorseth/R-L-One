@@ -17,7 +17,8 @@ route) in the same list.
    `apps/server/src/Authentication.ts`) in one transaction that starts with
    `set_config('rlone.user_id', <auth_user id>, true)`. The setting lasts for that transaction
    only, so it never leaks to the next call on a pooled (Hyperdrive) connection, and a handler's
-   own transactions nest inside it. Reads run without a transaction: one would make their
+   own transactions nest inside it. The same transaction tells whoever watches a record of its
+   key changes ([notifications.md](notifications.md#watching)). Reads run without a transaction: one would make their
    parallel queries wait on a single connection.
 3. **Scripts name themselves.** The OrderlineBOX importer connects as `orderline-import`, the
    RL ERP rates import as `rl-erp-import` and the seed as `dev-seed`, set as connection startup
