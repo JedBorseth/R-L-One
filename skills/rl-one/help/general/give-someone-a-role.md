@@ -21,6 +21,12 @@ Setup → **Users and roles** → Users tab. Admins only.
 5. Click **Save roles**. "Saved roles for …".
 6. Tell them to click **Reload** on their "Waiting for access" page.
 
+### Before they first sign in
+
+1. Under **Not signed in yet**, click **Add someone**.
+2. Enter their **Work email**: the address they sign in to Microsoft 365 with.
+3. Tick their roles and click **Save roles**. They go straight in when they first sign in.
+
 To take a role away, untick it and save. With no roles ticked they're back to waiting for access
 ("Nothing: they'll wait for access.").
 
@@ -36,7 +42,10 @@ To take a role away, untick it and save. With no roles ticked they're back to wa
 - Machine operators get **Shop floor**; link their account to their operator code
   ([Operator accounts](operator-accounts.md)).
 - You can't take away your own Admin role.
-- Every change is on the Activity tab.
+- Every change is on the Activity tab. Roles given before the first sign-in show there once the
+  person signs in.
+- Someone you added still sees "Waiting for access"? They signed in with a different address: give
+  them a role on their row, and remove the old entry.
 
 ## Related
 

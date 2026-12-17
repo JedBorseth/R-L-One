@@ -633,6 +633,8 @@ export const RPC_PERMISSIONS = {
   // Names and work emails only, suggested in every field that asks for a colleague.
   listStaffDirectory: "signedIn",
   setStaffRoles: "users.manage",
+  listExpectedStaff: "users.manage",
+  setExpectedStaffRoles: "users.manage",
   setStaffDisabled: "users.manage",
   getStaffPreferences: "users.manage",
   setStaffPreferences: "users.manage",

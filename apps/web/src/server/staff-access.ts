@@ -57,6 +57,10 @@ export const previewRoleFrom = (headers: Headers): string | undefined => {
  * Runs on every `/rpc` call, every `/mcp` call and every server-side staff page load, so role
  * changes and disables take effect at once (not after the session cookie cache expires).
  *
+ * A user with no role gets the ones an admin set for their email before they first signed in
+ * (`expected_staff_roles`), logged as that admin's grant. They are used up, so taking the roles
+ * away later sticks.
+ *
  * A user listed in `admins` (`ADMIN_EMAILS`) who isn't disabled is given the admin role the
  * first time they are seen without it, logged with no actor, so a deploy always has an admin.
  */
@@ -88,6 +92,24 @@ export async function lookUpStaffAccess(
   const until = rows[0]?.access_until ?? null;
   const hours = from !== null && until !== null ? { from, until } : null;
   const roles = [...(rows[0]?.roles ?? [])];
+
+  if (!disabled && roles.length === 0) {
+    const expected = await pool.query<{ role: string }>(
+      `WITH expected AS (
+         DELETE FROM expected_staff_roles WHERE email = $2 RETURNING role, granted_by
+       ), given AS (
+         INSERT INTO staff_roles (user_id, role, granted_by)
+         SELECT $1, role, granted_by FROM expected
+         ON CONFLICT DO NOTHING
+         RETURNING role, granted_by
+       )
+       INSERT INTO staff_access_audit (actor_id, user_id, action, role)
+       SELECT granted_by, $1, 'grant', role FROM given
+       RETURNING role`,
+      [user.id, user.email],
+    );
+    roles.push(...expected.rows.map((r) => r.role));
+  }
 
   if (!disabled && !roles.includes("admin") && admins.includes(user.email)) {
     const granted = await pool.query(

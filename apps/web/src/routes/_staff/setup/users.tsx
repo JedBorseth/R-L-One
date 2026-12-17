@@ -1,16 +1,20 @@
 import { useAtomSet } from "@effect/atom-react";
 import {
   type AccessAuditEntry,
+  type ExpectedStaff,
   PERMISSION_LABELS,
   permissionsFor,
   ROLE_DEFINITIONS,
   ROLES,
   type Role,
+  STAFF_EMAIL_DOMAIN,
+  StaffEmail,
   type StaffMember,
 } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, EyeIcon, HourglassIcon } from "lucide-react";
+import * as Schema from "effect/Schema";
+import { AlertCircleIcon, EyeIcon, HourglassIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
@@ -29,12 +33,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setPreviewRole, useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import {
   accessAuditAtom,
+  expectedStaffAtom,
+  setExpectedStaffRolesMutation,
   setStaffDisabledMutation,
   setStaffRolesMutation,
   staffKey,
@@ -45,6 +53,27 @@ export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPa
 
 const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
 
+const RoleBadges = ({ roles }: { readonly roles: ReadonlyArray<Role> }) => (
+  <div className="flex flex-wrap gap-1">
+    {roles.map((role) => (
+      <Badge key={role} variant="secondary" className="font-normal">
+        {roleLabel(role)}
+      </Badge>
+    ))}
+  </div>
+);
+
+const ErrorNote = ({ message }: { readonly message: string | null }) =>
+  message && (
+    <div
+      role="alert"
+      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+      {message}
+    </div>
+  );
+
 function UsersPage() {
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [toggling, setToggling] = useState<StaffMember | null>(null);
@@ -54,7 +83,7 @@ function UsersPage() {
   return (
     <Page
       title="Users and roles"
-      description="Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until you give them a role; their roles' permissions add up."
+      description="Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until they have a role; their roles' permissions add up."
     >
       <RolesDialog member={editing} onClose={() => setEditing(null)} />
       <DisableDialog member={toggling} onClose={() => setToggling(null)} />
@@ -69,7 +98,7 @@ function UsersPage() {
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
-        <TabsContent value="users" className="mt-4">
+        <TabsContent value="users" className="mt-4 space-y-4">
           <QueryView atom={staffMembersAtom}>
             {(members) => (
               <UsersTable
@@ -80,6 +109,7 @@ function UsersPage() {
               />
             )}
           </QueryView>
+          <ExpectedStaffSection />
         </TabsContent>
         <TabsContent value="roles" className="mt-4">
           <RolesReference />
@@ -136,13 +166,7 @@ function UsersTable({
         m.roles.length === 0 ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <div className="flex flex-wrap gap-1">
-            {m.roles.map((role) => (
-              <Badge key={role} variant="secondary" className="font-normal">
-                {roleLabel(role)}
-              </Badge>
-            ))}
-          </div>
+          <RoleBadges roles={m.roles} />
         ),
     },
     {
@@ -243,10 +267,6 @@ function RolesForm({
   const [roles, setRolesState] = useState<ReadonlyArray<Role>>(member.roles);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const granted = permissionsFor(roles);
-
-  const toggle = (role: Role, on: boolean) =>
-    setRolesState((current) => ROLES.filter((r) => (r === role ? on : current.includes(r))));
 
   const save = async () => {
     setPending(true);
@@ -273,49 +293,8 @@ function RolesForm({
         </DialogDescription>
       </DialogHeader>
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
-        <fieldset className="grid gap-3">
-          <legend className="sr-only">Roles</legend>
-          {ROLES.map((role) => (
-            <div key={role} className="flex items-start gap-3">
-              <Checkbox
-                id={`role-${role}`}
-                className="mt-0.5"
-                checked={roles.includes(role)}
-                onCheckedChange={(checked) => toggle(role, checked === true)}
-              />
-              <label htmlFor={`role-${role}`} className="grid cursor-pointer gap-0.5">
-                <span className="text-sm font-medium">{roleLabel(role)}</span>
-                <span className="text-muted-foreground text-xs">
-                  {ROLE_DEFINITIONS[role].description}
-                </span>
-              </label>
-            </div>
-          ))}
-        </fieldset>
-        <div className="grid gap-2">
-          <div className="text-sm font-medium">They will be able to</div>
-          {granted.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nothing: they'll wait for access.</p>
-          ) : (
-            <ul
-              className="text-muted-foreground grid gap-1 text-sm sm:grid-cols-2"
-              data-testid="granted-permissions"
-            >
-              {granted.map((p) => (
-                <li key={p}>{PERMISSION_LABELS[p]}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <RolePicker roles={roles} onChange={setRolesState} />
+        <ErrorNote message={error} />
       </div>
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
         <Button type="button" variant="ghost" onClick={onDone}>
@@ -326,6 +305,207 @@ function RolesForm({
         </Button>
       </DialogFooter>
     </div>
+  );
+}
+
+/** Tick boxes for every role, and what the ticked ones allow in plain English. */
+function RolePicker({
+  roles,
+  onChange,
+}: {
+  readonly roles: ReadonlyArray<Role>;
+  readonly onChange: (roles: ReadonlyArray<Role>) => void;
+}) {
+  const granted = permissionsFor(roles);
+  const toggle = (role: Role, on: boolean) =>
+    onChange(ROLES.filter((r) => (r === role ? on : roles.includes(r))));
+  return (
+    <>
+      <fieldset className="grid gap-3">
+        <legend className="sr-only">Roles</legend>
+        {ROLES.map((role) => (
+          <div key={role} className="flex items-start gap-3">
+            <Checkbox
+              id={`role-${role}`}
+              className="mt-0.5"
+              checked={roles.includes(role)}
+              onCheckedChange={(checked) => toggle(role, checked === true)}
+            />
+            <label htmlFor={`role-${role}`} className="grid cursor-pointer gap-0.5">
+              <span className="text-sm font-medium">{roleLabel(role)}</span>
+              <span className="text-muted-foreground text-xs">
+                {ROLE_DEFINITIONS[role].description}
+              </span>
+            </label>
+          </div>
+        ))}
+      </fieldset>
+      <div className="grid gap-2">
+        <div className="text-sm font-medium">They will be able to</div>
+        {granted.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Nothing: they'll wait for access.</p>
+        ) : (
+          <ul
+            className="text-muted-foreground grid gap-1 text-sm sm:grid-cols-2"
+            data-testid="granted-permissions"
+          >
+            {granted.map((p) => (
+              <li key={p}>{PERMISSION_LABELS[p]}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** People given roles before they first sign in, with a way to add, change and remove them. */
+function ExpectedStaffSection() {
+  // `null`: closed; "new": adding someone; else the person being changed.
+  const [editing, setEditing] = useState<ExpectedStaff | "new" | null>(null);
+  const columns: ReadonlyArray<Column<ExpectedStaff>> = [
+    { header: "Email", cell: (e) => <span className="font-medium">{e.email}</span> },
+    { header: "Roles", cell: (e) => <RoleBadges roles={e.roles} /> },
+    {
+      header: "",
+      className: "text-right",
+      cell: (e) => (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setEditing(e)}
+          aria-label={`Edit roles for ${e.email}`}
+        >
+          Edit roles
+        </Button>
+      ),
+    },
+  ];
+  return (
+    <Section
+      title="Not signed in yet"
+      description="They get these roles the first time they sign in, with no wait for access."
+      actions={
+        <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
+          <PlusIcon /> Add someone
+        </Button>
+      }
+    >
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="gap-0 p-0 sm:max-w-xl">
+          {editing && (
+            <ExpectedStaffForm
+              person={editing === "new" ? null : editing}
+              onDone={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <QueryView atom={expectedStaffAtom}>
+        {(people) => (
+          <DataTable
+            rows={people}
+            columns={columns}
+            rowKey={(e) => e.email}
+            onRowClick={setEditing}
+            empty="Nobody is waiting to sign in for the first time."
+          />
+        )}
+      </QueryView>
+    </Section>
+  );
+}
+
+function ExpectedStaffForm({
+  person,
+  onDone,
+}: {
+  readonly person: ExpectedStaff | null;
+  readonly onDone: () => void;
+}) {
+  const setExpectedRoles = useAtomSet(setExpectedStaffRolesMutation, { mode: "promiseExit" });
+  const [email, setEmail] = useState(person?.email ?? "");
+  const [roles, setRoles] = useState<ReadonlyArray<Role>>(person?.roles ?? []);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (wanted: ReadonlyArray<Role>) => {
+    const address = email.trim().toLowerCase();
+    if (!Schema.is(StaffEmail)(address)) {
+      setError(`Enter their work email, name@${STAFF_EMAIL_DOMAIN}.`);
+      return;
+    }
+    if (person === null && wanted.length === 0) {
+      setError("Tick at least one role.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const exit = await setExpectedRoles({
+      payload: { email: address, roles: wanted },
+      reactivityKeys: [staffKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(wanted.length === 0 ? `Removed ${address}` : `Saved roles for ${address}`);
+      onDone();
+      return;
+    }
+    setError(describeExit(exit));
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(roles);
+      }}
+    >
+      <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogTitle>{person ? `Roles for ${person.email}` : "Add someone"}</DialogTitle>
+        <DialogDescription>
+          They get these roles the first time they sign in with Microsoft 365.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        {person === null && (
+          <Field>
+            <FieldLabel htmlFor="expected-email">Work email</FieldLabel>
+            <Input
+              id="expected-email"
+              type="email"
+              autoComplete="off"
+              placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <FieldDescription>The address they sign in to Microsoft 365 with.</FieldDescription>
+          </Field>
+        )}
+        <RolePicker roles={roles} onChange={setRoles} />
+        <ErrorNote message={error} />
+      </div>
+      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        {person && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="sm:mr-auto"
+            onClick={() => void save([])}
+            disabled={pending}
+          >
+            Remove
+          </Button>
+        )}
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending || (person !== null && roles.length === 0)}>
+          Save roles
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -378,15 +558,7 @@ function DisableDialog({
               : "They can sign in again with the roles they had."}
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        <ErrorNote message={error} />
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel

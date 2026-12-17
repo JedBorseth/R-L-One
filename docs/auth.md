@@ -127,6 +127,12 @@ A user can hold several roles; their permissions add up. Admins give and take th
 
 - **New users wait.** Someone who signs in with Microsoft for the first time has no role and
   sees a "waiting for access" page until an admin gives them one.
+- **Roles before the first sign-in.** An admin can give roles to a work email that hasn't signed
+  in yet (Users tab, "Not signed in yet"). They wait in `expected_staff_roles`, because a role
+  needs an `auth_user` row and only a Microsoft sign-in may make one: account linking is off, so
+  a user row made in advance would lock its owner out. The first lookup that finds the person
+  with no role moves them to `staff_roles` and logs them as that admin's grant
+  (`apps/web/src/server/staff-access.ts`). The address must be the one Microsoft 365 reports.
 - **`ADMIN_EMAILS`** (a GitHub variable, comma-separated) lists staff who are always admins on
   that deploy: the first time one of them is seen without the admin role, it is given (logged
   with no actor). Under `alchemy dev` the dev sign-in user is always an admin.

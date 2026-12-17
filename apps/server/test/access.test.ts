@@ -154,6 +154,40 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
         }),
       );
 
+      it.effect("keeps roles for people who haven't signed in yet", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const email = `zz-${zz("E").toLowerCase()}@rlpackaging.ca`;
+          const rolesOf = client.listExpectedStaff().pipe(
+            as(admin),
+            Effect.map((people) => people.find((p) => p.email === email)?.roles),
+          );
+
+          yield* client
+            .setExpectedStaffRoles({ email, roles: ["shopfloor", "sales"] })
+            .pipe(as(admin));
+          expect(yield* rolesOf).toEqual(["sales", "shopfloor"]);
+          yield* client.setExpectedStaffRoles({ email, roles: ["driver"] }).pipe(as(admin));
+          expect(yield* rolesOf).toEqual(["driver"]);
+          yield* client.setExpectedStaffRoles({ email, roles: [] }).pipe(as(admin));
+          expect(yield* rolesOf).toBeUndefined();
+
+          // Someone who has signed in has roles of their own to edit.
+          const known = yield* makeUser([]);
+          const refused = yield* client
+            .setExpectedStaffRoles({ email: known.email, roles: ["sales"] })
+            .pipe(as(admin), Effect.flip);
+          expect(refused._tag).toBe("ValidationFailed");
+
+          const manager = yield* makeUser(["manager"]);
+          const forbidden = yield* client
+            .setExpectedStaffRoles({ email, roles: ["admin"] })
+            .pipe(as(manager), Effect.flip);
+          expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
+        }),
+      );
+
       it.effect("disables a user, ending their sessions, and enables them again", () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;

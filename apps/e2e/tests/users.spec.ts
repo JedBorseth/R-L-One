@@ -52,6 +52,36 @@ test.describe("an admin", () => {
     await newcomer.close();
   });
 
+  test("gives someone a role before they first sign in", async ({ page, browser }) => {
+    const email = `zz-e2e-expected-${Date.now()}@rlpackaging.ca`;
+    await page.goto("/setup/users");
+    await expect(page.getByText("Not signed in yet")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(async () => {
+      await page.getByRole("button", { name: "Add someone" }).click({ timeout: 2_000 });
+      await expect(dialog).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await dialog.getByLabel("Work email").fill(email);
+    await dialog.getByLabel("Read-only").check();
+    await dialog.getByRole("button", { name: "Save roles" }).click();
+    await expect(dialog).toBeHidden();
+    const row = page.getByRole("row").filter({ hasText: email });
+    await expect(row.getByText("Read-only")).toBeVisible();
+
+    // Their first sign-in goes straight in.
+    const newcomer = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const newcomerPage = await newcomer.newPage();
+    await signIn(newcomerPage.request, email, []);
+    await newcomerPage.goto("/customers");
+    await expect(newcomerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
+    await newcomer.close();
+
+    // They are now in the Users list, and only there.
+    await page.reload();
+    await expect(page.getByRole("button", { name: `Disable ${email}` })).toBeVisible();
+    await expect(row).toHaveCount(1);
+  });
+
   test("restricts a user's hours and sets their preferences", async ({ page, browser }) => {
     const email = `zz-e2e-hours-${Date.now()}@rlpackaging.ca`;
     const worker = await browser.newContext({ storageState: { cookies: [], origins: [] } });

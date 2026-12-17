@@ -760,6 +760,7 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `listStaffMembers` | Everyone who has signed in, with roles, status (active, pending, disabled), last seen and open sessions. |
 | `listStaffDirectory` | Name and work email of everyone who has signed in and is not disabled, suggested in fields that ask for a colleague. |
 | `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
+| `listExpectedStaff`, `setExpectedStaffRoles` | Roles for people who have not signed in yet, by work email, given to them at their first sign-in. Refused for someone who has signed in. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
 | `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |

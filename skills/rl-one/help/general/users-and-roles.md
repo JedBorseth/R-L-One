@@ -8,7 +8,7 @@ roles: [admin]
 # Users and roles
 
 "Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until
-you give them a role; their roles' permissions add up."
+they have a role; their roles' permissions add up."
 
 ## Where
 
@@ -28,6 +28,14 @@ Setup → **Users and roles**. Admins only.
   - **Preferences**: [User preferences](user-preferences.md) and [Access hours](access-hours.md)
   - **Disable** / **Enable**: [Disable or enable a user](disable-a-user.md) (not on your own row)
 
+### Not signed in yet
+
+Below the list: people given roles before their first sign-in, by work email. They get the roles
+the moment they sign in, and move up to the Users list.
+
+- **Add someone**: their work email and roles ([Give someone a role](give-someone-a-role.md)).
+- **Edit roles** (or click the row): change the roles, or **Remove** the person.
+
 ## The Roles tab
 
 One card per role with its description and every permission it grants, in plain words, and a
@@ -40,8 +48,8 @@ One card per role with its description and every permission it grants, in plain 
 
 ## Good to know
 
-- People appear here only after they've signed in once. You can't add someone in advance: ask
-  them to sign in, then give them a role.
+- People join the Users list when they first sign in. To set someone up before that, use
+  **Add someone** under "Not signed in yet".
 - Nobody can lock everyone out: you can't take away your own Admin role or disable yourself, and
   the last active admin can't be removed.
 - Changes apply on the person's next click; they don't need to sign out.
