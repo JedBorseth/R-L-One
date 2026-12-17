@@ -18,7 +18,8 @@ Production → **Planning** → **Plan morning**. Needs `production.view`.
 
 1. Pick the day with the arrows or the date (it starts on today).
 2. Check each line: **Operator**, **Machine**, **Order** (the machine's jobs in run order, e.g.
-   "1. 10234 · ZZACME").
+   "1. 10234 · ZZACME"). On a job of several steps it adds which one it is, e.g. "(Step 2/3,
+   after step 1, ZZM1)" or "(Step 1/3, current step)".
 3. Change anything:
    - Drag a machine onto another operator to swap them.
    - Type over an operator, machine or order.

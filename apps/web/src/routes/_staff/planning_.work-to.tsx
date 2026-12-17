@@ -14,6 +14,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { boardGradeText, boardWhereText } from "@/components/production/job-board";
+import { shownStep, stepLine } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { date, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
@@ -191,8 +192,17 @@ function WorkToSheet({ day, list }: { readonly day: string; readonly list: Resou
                 <span className="text-muted-foreground block">
                   op {op.seq}
                   {op.machineCode !== list.code ? ` ${op.machineCode}` : ""}
-                  {op.previousMachineCode ? ` · after ${op.previousMachineCode}` : ""}
                 </span>
+                {/* In words and weight, not colour: the list prints in black and white. */}
+                {stepLine(op.step) && (
+                  <span
+                    className={
+                      shownStep(op.step)?.state === "later" ? "block italic" : "block font-semibold"
+                    }
+                  >
+                    {stepLine(op.step)}
+                  </span>
+                )}
               </td>
               <td className="py-1 pr-2">
                 {op.customerName ?? "Stock job"}

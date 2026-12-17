@@ -44,6 +44,8 @@ import {
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
 import { BoardRequirement } from "./issue-material-dialog";
+import { StepLine } from "./job-step";
+import { stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
@@ -172,6 +174,9 @@ export function OperationRoute({
                     : (machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation")}
                 </span>
                 <StatusBadge tone={tone}>{label}</StatusBadge>
+                {open && state !== "done" && (
+                  <StepLine step={op.step} title={stepSentence(op.step)} className="text-[11px]" />
+                )}
                 {(latePlan || behind) && (
                   <StatusBadge tone="critical">
                     {behind ? "Behind plan" : "After due date"}

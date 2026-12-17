@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmButton } from "@/components/confirm";
+import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -308,7 +309,12 @@ function DraggableDrawerCard({
           ref={drag.setNodeRef}
           {...drag.listeners}
           {...drag.attributes}
-          aria-label={`Unscheduled job ${item.woNo} on ${item.machineCode}, due ${item.jobDueOn}`}
+          aria-label={[
+            `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${item.jobDueOn}`,
+            stepSentence(item.step),
+          ]
+            .filter(Boolean)
+            .join(". ")}
           className={cn(
             "focus-visible:ring-ring/50 block w-full rounded-lg text-left outline-none focus-visible:ring-[3px]",
             canMove && "cursor-grab touch-none active:cursor-grabbing",

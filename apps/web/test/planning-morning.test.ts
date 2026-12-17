@@ -79,6 +79,26 @@ describe("the morning sheet", () => {
     expect(rowOrder(third!, machines, orders)).toBe("1. 5 · Stock job");
   });
 
+  it("says which step of its job each one is, on a job of several", () => {
+    const stepped = runOrders(
+      [
+        op(1, "ZZA", {
+          sequenceOnDay: 1,
+          step: { no: 2, of: 3, state: "later", waitsFor: { no: 1, machineCode: "ZZB" } },
+        }),
+        op(2, "ZZA", {
+          sequenceOnDay: 2,
+          step: { no: 1, of: 1, state: "current", waitsFor: null },
+        }),
+      ],
+      machines,
+    );
+    const row = { id: "r", operator: "", machine: "ZZA", order: null };
+    expect(rowOrder(row, machines, stepped)).toBe(
+      "1. 1 · ZZ Customer (Step 2/3, after step 1, ZZB)\n2. 2 · ZZ Customer",
+    );
+  });
+
   it("follows a typed machine's run order until the order is typed over", () => {
     const row: MorningRow = { id: "a", operator: "ZZ OP", machine: "zza2", order: null };
     expect(rowOrder(row, machines, orders)).toBe("1. 1 · ZZ Customer\n2. 3 · ZZ Customer");

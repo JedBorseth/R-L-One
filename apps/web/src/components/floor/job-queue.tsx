@@ -3,6 +3,7 @@ import { ChevronRightIcon, KeyboardIcon, ScanBarcodeIcon } from "lucide-react";
 import { useState } from "react";
 import { sheetText } from "@/components/planning/model";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
+import { shownStep } from "@/components/production/job-step-text";
 import { dueTone } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { daysBetween, formatDue, formatInteger } from "@/lib/format";
@@ -141,17 +142,24 @@ function JobCard({
     job.runSpeed > 0
       ? (job.setupHours > 0 ? 0 : job.setupMinutes) + (job.remainingQty / job.runSpeed) * 60
       : null;
+  // Its job has an earlier step to run first: drawn back, and still opened by a press.
+  const waits = shownStep(job.step)?.state === "later";
   return (
     <button
       type="button"
       onClick={() => onOpen(job)}
-      className={cn(pressCard, "flex w-full items-stretch gap-4 p-4 pr-3")}
+      className={cn(
+        pressCard,
+        "flex w-full items-stretch gap-4 p-4 pr-3",
+        waits &&
+          "bg-muted/50 outline-muted-foreground/50 shadow-none outline-2 outline-dashed -outline-offset-2",
+      )}
     >
       {place !== undefined && (
         <span
           className={cn(
             "flex w-14 shrink-0 items-center justify-center rounded-xl text-2xl font-semibold tabular",
-            place === 1 ? "bg-primary text-primary-foreground" : "bg-muted",
+            place === 1 && !waits ? "bg-primary text-primary-foreground" : "bg-muted",
           )}
         >
           {place}
