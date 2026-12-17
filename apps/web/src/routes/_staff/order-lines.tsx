@@ -54,6 +54,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
       ),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  { header: "Customer ref", cell: (l) => text(l.customerRef), className: "max-w-32 truncate" },
   { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
   { header: "Despatched", cell: (l) => qty(l.despatchedQty), numeric: true },
   { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },

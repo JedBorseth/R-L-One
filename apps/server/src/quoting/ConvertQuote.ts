@@ -925,6 +925,8 @@ export class ConvertQuote extends Context.Service<
                   },
                 }),
             description,
+            // What the customer calls it (the copy's "Your ref") is the item's customer ref.
+            ...(row.yourRef.trim() === "" ? {} : { customerRef: row.yourRef.trim() }),
             altRef: `Quote ${row.reference}`,
             contactId: row.contactId,
             styleId,

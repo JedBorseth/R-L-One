@@ -33,8 +33,11 @@ on hand) and **AI, not checked**.
 | Potential / yr | The estimated yearly value (needs `prices.view`). |
 | Created | When the item was made. |
 
-Search with **Search items, customers, refs…**: item number, customer, customer ref, the old
-OrderlineBOX number. Filter by status from the Status column.
+The Description column shows **Customer ref** under the description: what the customer calls
+the item (BOX32).
+
+Search with **Search items, customers, customer refs…**: item number, customer, customer ref
+(what the customer calls it), the old OrderlineBOX number. Filter by status from the Status column.
 
 Click a row for a **quick look** on the right: size, facts, price breaks (quantity breaks
 without `prices.view`), route and versions, with **Open full item**. On an archived item the

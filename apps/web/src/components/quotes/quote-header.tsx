@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useSettled } from "@/hooks/use-settled";
+import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { contactsAtom, customerListAtom, customerSearchAtom } from "@/rpc/customers";
@@ -38,22 +39,33 @@ export interface QuoteHeaderValue {
 }
 
 /**
- * Customer, contact, title, quote date and validity (with the valid-until date it gives).
- * Changing the customer clears the contact.
+ * Customer, contact, title and the customer's name for the item, quote date and validity
+ * (with the valid-until date it gives). Changing the customer clears the contact.
  */
 export function QuoteHeaderFields({
   value,
   onChange,
+  yourRef,
+  onYourRefChange,
   customerName,
   readOnly,
 }: {
   readonly value: QuoteHeaderValue;
   readonly onChange: (patch: Partial<QuoteHeaderValue>) => void;
+  /** What the customer calls the item: the customer's copy's "Your ref". */
+  readonly yourRef: string;
+  readonly onYourRefChange: (yourRef: string) => void;
   /** The saved customer's name, shown until the customer list loads. */
   readonly customerName?: string | null | undefined;
   readonly readOnly?: boolean | undefined;
 }) {
-  const ids = { title: useId(), date: useId(), days: useId(), customer: useId() };
+  const ids = {
+    title: useId(),
+    yourRef: useId(),
+    date: useId(),
+    days: useId(),
+    customer: useId(),
+  };
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <QField label="Customer" htmlFor={ids.customer} className="col-span-2 lg:col-span-3">
@@ -75,13 +87,28 @@ export function QuoteHeaderFields({
           disabled={readOnly}
         />
       </QField>
-      <QField label="Title: what is it?" htmlFor={ids.title} className="col-span-2 lg:col-span-6">
+      <QField label="Title: what is it?" htmlFor={ids.title} className="col-span-2 lg:col-span-4">
         <Input
           id={ids.title}
           value={value.title}
           disabled={readOnly}
           placeholder="e.g. Shipper for 12 × 750 ml"
           onChange={(e) => onChange({ title: e.target.value })}
+          className="h-9"
+        />
+      </QField>
+      <QField
+        label={CUSTOMER_REF_LABEL}
+        htmlFor={ids.yourRef}
+        hint={CUSTOMER_REF_HINT}
+        className="col-span-2 lg:col-span-2"
+      >
+        <Input
+          id={ids.yourRef}
+          value={yourRef}
+          disabled={readOnly}
+          placeholder="e.g. BOX32"
+          onChange={(e) => onYourRefChange(e.target.value)}
           className="h-9"
         />
       </QField>

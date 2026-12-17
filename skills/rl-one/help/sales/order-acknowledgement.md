@@ -45,6 +45,8 @@ press **Mark sent again**.
 
 - With no customer PO on the order, the acknowledgement asks them for it ("Please send your PO
   number").
+- Each line prints "Your ref …" with what the customer calls the item (BOX32), from the item's
+  customer ref.
 - It shows bill-to and ship-to, our quote, terms, the one-time charges billed on the first
   invoice, the total with taxes extra, and the over/under allowance.
 - Printing records nothing: only **Mark sent** does.

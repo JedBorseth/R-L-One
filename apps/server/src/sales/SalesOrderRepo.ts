@@ -69,7 +69,8 @@ const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
-  v.version_no AS "versionNo", l.description, l.order_type AS "orderType",
+  v.version_no AS "versionNo", l.description, coalesce(v.customer_ref, '') AS "customerRef",
+  l.order_type AS "orderType",
   l.quantity::float8 AS quantity, l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
   ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",

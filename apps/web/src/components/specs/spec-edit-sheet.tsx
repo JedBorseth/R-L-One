@@ -28,6 +28,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
 import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { styleAtom, stylesAtom } from "@/rpc/estimating";
@@ -476,7 +477,13 @@ function SpecDesignFields({
           </form.AppField>
           <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="customerRef">
-              {(f) => <f.TextField label="Customer ref" />}
+              {(f) => (
+                <f.TextField
+                  label={CUSTOMER_REF_LABEL}
+                  description={CUSTOMER_REF_HINT}
+                  placeholder="e.g. BOX32"
+                />
+              )}
             </form.AppField>
             <form.AppField name="altRef">{(f) => <f.TextField label="Alt ref" />}</form.AppField>
           </div>

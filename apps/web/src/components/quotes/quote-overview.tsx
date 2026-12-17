@@ -101,6 +101,7 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
           <Panel title="Quote details">
             <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <Fact label="Title">{quote.title || "Untitled"}</Fact>
+              <Fact label="Customer's name for it">{quote.yourRef || "—"}</Fact>
               <Fact label="Customer">
                 {quote.customerName ?? quote.customerCode ?? "No customer"}
               </Fact>

@@ -178,23 +178,31 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
-  columnHelper.accessor((q) => `${q.title} ${q.description} ${quoteTypeTitle(q.quoteType)}`, {
-    id: "title",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
-    cell: (info) => {
-      const q = info.row.original;
-      return (
-        <div className="max-w-[320px] min-w-[180px]">
-          <div className="truncate font-medium">{q.title || "Untitled"}</div>
-          <div className="text-muted-foreground truncate text-xs">
-            {quoteTypeTitle(q.quoteType)}
-            {q.description ? ` · ${q.description}` : ""}
+  columnHelper.accessor(
+    (q) => `${q.title} ${q.yourRef} ${q.description} ${quoteTypeTitle(q.quoteType)}`,
+    {
+      id: "title",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
+      cell: (info) => {
+        const q = info.row.original;
+        return (
+          <div className="max-w-[320px] min-w-[180px]">
+            <div className="truncate font-medium">{q.title || "Untitled"}</div>
+            {q.yourRef !== "" && (
+              <div className="truncate text-xs">
+                <span className="text-muted-foreground">Customer ref</span> {q.yourRef}
+              </div>
+            )}
+            <div className="text-muted-foreground truncate text-xs">
+              {quoteTypeTitle(q.quoteType)}
+              {q.description ? ` · ${q.description}` : ""}
+            </div>
           </div>
-        </div>
-      );
+        );
+      },
+      meta: { label: "Title" },
     },
-    meta: { label: "Title" },
-  }),
+  ),
   columnHelper.accessor("quoteType", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
     cell: (info) => (
@@ -429,7 +437,10 @@ export function QuoteList({
       {tab === "lost" && (
         <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
       )}
-      <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…">
+      <DataTableToolbar
+        table={table}
+        searchPlaceholder="Search quote, customer, title, customer ref…"
+      >
         <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
       </DataTableToolbar>
       {canPrint && (

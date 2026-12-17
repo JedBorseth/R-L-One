@@ -773,6 +773,16 @@ layer(TestLayer)("quote RPCs", (it) => {
       const day = a.quoteDate;
       expect((yield* rpc.listQuotes({ customerCode, from: day, to: day })).length).toBe(2);
       expect((yield* rpc.listQuotes({ customerCode, to: "2000-01-01" as IsoDate })).length).toBe(0);
+      // What the customer calls the item finds the quote too.
+      const named = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        title: `${title} C`,
+        yourRef: " ZZBOX32 ",
+      });
+      expect(named.copy.yourRef).toBe("ZZBOX32");
+      const byRef = yield* rpc.listQuotes({ customerCode, search: "zzbox3" });
+      expect(byRef.map((q) => [q.quoteNo, q.yourRef])).toEqual([[named.quoteNo, "ZZBOX32"]]);
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 

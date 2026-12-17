@@ -184,6 +184,11 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
+  /**
+   * What the customer calls the item (BOX32): the spec version's customer ref, printed as
+   * "Your ref" on their paperwork. Empty when not set.
+   */
+  customerRef: Schema.String,
   orderType: SalesOrderType,
   quantity: Schema.Number,
   /**

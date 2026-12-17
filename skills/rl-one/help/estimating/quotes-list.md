@@ -43,7 +43,7 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | --- | --- |
 | Quote | The quote number (`ZZ1001`, a requote `ZZ1001.1`), with "Version n of m" or "Replaced by …" when it has requotes. |
 | Customer | Or "No customer" for a draft without one. |
-| Title | What the quote is for. |
+| Title | What the quote is for, with **Customer ref** under it: what the customer calls the item (BOX32), when the quote has one. |
 | Type | The quote type (Slotted boxes, Die cut…). |
 | Top qty, Unit price, Total | At the largest quantity. Prices need `prices.view`. |
 | Win | The win chance set on the quote. |
@@ -53,7 +53,8 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Date | Quote date, and "valid to" or "expired" with the date. |
 | Author | Who started it. |
 
-Search with **Search quote, customer, title…**; the column filters narrow by customer, type,
+Search with **Search quote, customer, title, customer ref…**: typing what the customer calls
+the item ("box32") finds its quotes. The column filters narrow by customer, type,
 status, approval and author. Click a row to open the quote.
 
 ## Print several quotes together
