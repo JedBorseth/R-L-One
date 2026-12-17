@@ -591,7 +591,7 @@ invoice is pending. A charge typed on the order still works and still bills as t
 
 Why: sales feedback (December 2026). The price depends on the item, not the customer, and the
 number of pallets is only known once the goods ship. docs/quoting.md, "The pallet charge";
-migration `20270115100000_pallet_charge.sql`.
+migration `20270116200000_pallet_charge.sql`.
 
 ## Planning board
 
@@ -2913,6 +2913,37 @@ Why: office feedback. Staff want to see who has been late lately without asking 
 the report itself was not used (go-live questionnaire R1). On-time shipping, our own figure,
 counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`,
 `SupplierOnTimeRepo`, `components/dashboard/supplier-on-time.tsx`.
+
+## Samples are made on a job of their own
+
+**OrderlineBOX** keeps a Samples List (`PCKe023`): what was asked for and the customer's answer.
+Nothing links a sample to production, so one was made on a stock job, whose boxes then had to be
+written off, or on an order at no charge.
+
+**RL One** raises a job from the request (**Make sample**), and the job points at its sample
+(`works_orders.spec_sample_id`). It is an ordinary job on the item's route, planned, issued and
+booked like any other, with these differences:
+
+- **The item need not be approved**, since a sample usually comes first. Orders and stock jobs
+  still need an approved or live item. The version's finished part is created for the job, as its
+  first order would create it, but a part only samples have used does not count as ordered
+  (`shared/sampleParts.ts`): it does not freeze the version's design or open it to stock jobs.
+- **Nothing it makes goes into stock.** `bookToStock` refuses it. Goods enter stock only by that
+  booking, so there is no pallet to sell, allocate, value or write off. The board issued and the
+  time booked stay on the job as its cost. Lists of stock to book leave it out.
+- **To make, being made and made are read from the job**, not stored. The request's own status
+  stays the customer's answer. One sample has one job that is not cancelled (a unique index), so a
+  second press finds the first job, and a cancelled one lets the sample be made again.
+- **The job follows its request**: a new quantity until work starts, a new due date until it is
+  complete. After that the change is refused, rather than leaving the two disagreeing.
+- **The version's design holds while its sample is being made**, so what the customer approves is
+  what the item says.
+
+Raising the job takes `estimating.edit`, as the rest of the request does: whoever asks for the
+sample raises its job, as whoever enters an order raises the order's.
+
+Why: staff asked for a way to produce samples. `SampleJobs`, `makeSpecSample`,
+`components/specs/sample-job.tsx`.
 
 ## Waiting on a decision
 

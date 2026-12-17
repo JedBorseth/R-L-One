@@ -250,6 +250,15 @@ const KIT_ORDER_NO = `
 /** The sales order job `w` is made for (with `WORKS_ORDER_JOINS`); null for a stock job. */
 export const JOB_ORDER_NO = `coalesce(l.order_no, ${KIT_ORDER_NO})`;
 
+/** The sample job `w` makes, as JSON (domain `JobSample`); null for every other job. */
+export const JOB_SAMPLE_JSON = `(
+  SELECT json_build_object('id', jsa.id, 'sampleNo', jsa.sample_no)
+  FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id)`;
+
+/** The notes of the sample job `w` makes, as they are now; empty for every other job. */
+export const JOB_SAMPLE_NOTES = `coalesce((
+  SELECT jsa.notes FROM spec_samples jsa WHERE jsa.id = w.spec_sample_id), '')`;
+
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
@@ -269,7 +278,7 @@ export const WORKS_ORDER_COLUMNS = `
   ${MADE_QTY} AS "madeQty",
   coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
     AS "issuedQty",
-  w.kit_wo_no AS "kitWoNo",
+  w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
   ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements"`;
 
@@ -337,7 +346,7 @@ export const BOARD_JOB_COLUMNS = `
   c.name AS "customerName", p.part_no AS "partNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
-  ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step,
+  ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step, ${JOB_SAMPLE_JSON} AS sample,
   ${SHEET_COLUMNS}`;
 
 export const PALLET_COLUMNS = `

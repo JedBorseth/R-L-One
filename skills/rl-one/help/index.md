@@ -122,9 +122,9 @@ README: what the area is for, its screens and its words.
 - [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
 - [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, pallet prices, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
-- [Request a sample and record the reply](estimating/request-a-sample.md): Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
+- [Request a sample, make it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.
-- [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due and the customer's reply.
+- [Samples](estimating/samples.md): Every sample request across all items, with what was asked for, when it is due, the job making it and the customer's reply.
 - [Send a quote](estimating/send-a-quote.md): Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
 - [Set an item's price breaks, minimums and charges](estimating/set-item-prices.md): Type an item's quantity breaks and prices, set a minimum order value per break, and add plates, dies and other charges.
 - [Set an item's route](estimating/set-an-item-route.md): List the machine steps an item's jobs run through, with set-up, speed and crew, and steps a supplier does.

@@ -26,7 +26,7 @@ Production → **Production**. Needs `production.view`.
 - **Rep** (one rep's customers, or **My customers**) and **Starred only**
   ([Follow orders to delivery](../sales/follow-orders.md)).
 - A **star** at the start of each row, to follow the job's order; on a stock job, the job itself.
-- The table: job, customer (or "For stock"), item, quantity, status, next machine, how much is
+- The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, next machine, how much is
   booked to stock, and whether the job sheet is printed.
 - Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
 
@@ -48,6 +48,8 @@ Press a row to open the job.
 
 - A job stays on the list until it is complete or cancelled. A job whose order has shipped in
   full but is still open says so on its page: complete it so it leaves Production and Planning.
+
+- A sample's job says **Not for stock** and never shows under **To book to stock**.
 
 ## Coming from OrderlineBOX
 

@@ -14,6 +14,7 @@ import {
   useStarred,
 } from "@/components/watching/stars";
 import { formatDate, formatInteger } from "@/lib/format";
+import { SampleBadge } from "./job-sample";
 import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
 const columnHelper = createDataTableColumns<WorksOrderSummary>();
@@ -63,6 +64,8 @@ const columns = columnHelper.columns([
               lineNo={row.original.lineNo}
             />
           </span>
+        ) : row.original.sample !== null ? (
+          <SampleBadge sample={row.original.sample} className="mt-0.5 self-start" />
         ) : (
           <span className="text-muted-foreground text-[11px]">For stock</span>
         )}
@@ -124,6 +127,10 @@ const columns = columnHelper.columns([
     id: "progress",
     header: "To stock",
     cell: ({ row, getValue }) => {
+      // A sample's boxes never go into stock.
+      if (row.original.sample !== null) {
+        return <span className="text-muted-foreground text-xs">Not for stock</span>;
+      }
       const value = getValue();
       const waiting = row.original.madeQty - row.original.bookedToStockQty;
       return (

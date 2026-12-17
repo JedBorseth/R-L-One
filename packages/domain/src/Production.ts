@@ -28,7 +28,7 @@ import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
-import { SpecRoutePiece } from "./Spec.ts";
+import { JobSample, SpecRoutePiece } from "./Spec.ts";
 
 /**
  * Production: works orders (jobs) with their routing of operations, manual planning per
@@ -251,8 +251,10 @@ export class WorksOrderPallet extends Schema.Class<WorksOrderPallet>("WorksOrder
 
 const WorksOrderSummaryFields = {
   woNo: Schema.Int,
-  /** Null for a stock job. */
+  /** Null for a stock job and a sample's. */
   salesOrderLineId: Schema.NullOr(RowId),
+  /** The sample the job makes; null for every other job. Its boxes never go into stock. */
+  sample: Schema.NullOr(JobSample),
   orderNo: Schema.NullOr(Schema.Int),
   /** The line's customer PO, or the order's; empty with neither. */
   customerPo: Schema.String,
@@ -382,6 +384,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   crossScoreLines: NonNegativeInt,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
+  /** The sample request's notes, as they are now; empty for a job that makes no sample. */
+  sampleNotes: Schema.String,
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
@@ -683,6 +687,9 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   operations: Schema.Array(JobSheetOperation),
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
+  /** The sample the job makes, and its request's notes (null and empty for other jobs). */
+  sample: Schema.NullOr(JobSample),
+  sampleNotes: Schema.String,
   /** Finished pallets the job has made so far (for pallet labels). */
   pallets: Schema.Array(WorksOrderPallet),
   /** Documents attached to the spec marked "remind on job sheet" (PCKt001g), oldest first. */
@@ -690,7 +697,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
 }) {}
 
 /**
- * The operation's place in its job's route, and the job's previous operation still to do, which
+ * What the board shows of the job besides its order: whether it makes a sample, the
+ * operation's place in its route, and the job's previous operation still to do, which
  * should run first. Null when there is none (or, for the date, when it is not planned yet). For
  * a step done outside, "outwork" and the day it is due back.
  */
@@ -698,6 +706,8 @@ const PreviousOperationFields = {
   previousMachineCode: Schema.NullOr(Schema.String),
   previousPlannedOn: Schema.NullOr(IsoDate),
   step: Schema.optionalKey(JobStep),
+  /** The sample the job makes; null (or absent) for every other job. */
+  sample: Schema.optionalKey(Schema.NullOr(JobSample)),
 };
 
 /**
@@ -910,6 +920,8 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   estimatedHours: Schema.Number,
   /** Its place in the job's route, and whether it is the one to run. */
   step: Schema.optionalKey(JobStep),
+  /** The sample the job makes; null (or absent) for every other job. */
+  sample: Schema.optionalKey(Schema.NullOr(JobSample)),
 }) {}
 
 export const MachineJobsInput = Schema.Struct({
@@ -950,7 +962,7 @@ const worksOrderFilters = {
   /**
    * Jobs with finished goods waiting to go to stock (`madeQty` above `bookedToStockQty`), or
    * a completed job with nothing in stock; not once the job's order line is closed, nor a
-   * kit's assembly job or a job whose whole item is bought.
+   * kit's assembly job, a sample's job or a job whose whole item is bought.
    */
   toBookToStock: Schema.optionalKey(Schema.Boolean),
   /** Job number, order number, customer code or name, part number or description contains. */
@@ -1610,7 +1622,8 @@ export class ProductionRpcs extends RpcGroup.make(
   /**
    * Put finished goods from a job into stock, on pallets allocated to the job. Allowed on a
    * complete job: booking its last operation completes it before the stock comes off. Refused
-   * until board is issued to a job whose spec names one, and on a kit job (`assembleKits`).
+   * until board is issued to a job whose spec names one, on a kit job (`assembleKits`), and on a
+   * sample's job, whose boxes never go into stock.
    */
   Rpc.make("bookToStock", {
     payload: BookToStockInput,

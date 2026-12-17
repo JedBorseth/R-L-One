@@ -57,8 +57,9 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "Sample requests, latest requested first: id, item (specNo and version), customer, size " +
       "(sixteenths of an inch), grade, quantity, who asked, when it is due, and the customer's " +
       "answer with who gave it and their notes. status pending means still waiting for the " +
-      "customer's answer; a pending one whose dueOn has passed is late. Also by specNo or " +
-      "customerCode.",
+      "customer's answer; a pending one whose dueOn has passed is late. job is the job making it " +
+      "(woNo, status, made quantity, next machine); making is to_make (pending, no job raised " +
+      "yet), being_made or made, and filters on it too. Also by specNo or customerCode.",
     defaults: { limit: PAGE },
   }),
   writeTool("replySpecSample", {
@@ -67,7 +68,7 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "Records whether the customer approved or rejected a pending sample, by its id (from " +
       "listSpecSamples): status, who answered (repliedBy), when (repliedOn, today unless given) " +
       "and what they said (replyNotes). It is recorded once and can't be changed afterwards. " +
-      "The item itself isn't changed." +
+      "The item itself isn't changed, nor is the job making the sample." +
       CONFIRM,
     defaults: ({ today }) => ({ repliedOn: today }),
     destructive: true,

@@ -1,6 +1,7 @@
-import type { SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
+import type { SpecSampleMaking, SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
+import { productionKey } from "./production";
 
 /** Mutations that change specs pass this key so every spec query refetches. */
 export const specsKey = "specs";
@@ -47,11 +48,15 @@ export interface SpecSamplesFilter {
   readonly specNo?: string;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
+  readonly making?: SpecSampleMaking;
   readonly limit?: number;
 }
 
+/** Refetches with production too: each sample shows how far its job has got. */
 export const specSamplesQuery = (filter: SpecSamplesFilter) =>
-  RlOneClient.query("listSpecSamples", filter, { reactivityKeys: [specSamplesKey] });
+  RlOneClient.query("listSpecSamples", filter, {
+    reactivityKeys: [specSamplesKey, productionKey],
+  });
 
 /**
  * Specs whose number, references, description or customer contain `search`, for pickers. With
@@ -66,6 +71,7 @@ export const specSearchQuery = (search: string, statuses?: ReadonlyArray<SpecSta
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
+export const makeSpecSampleMutation = RlOneClient.mutation("makeSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 
 /** A spec's history: copies, moves, archiving and restoring. */

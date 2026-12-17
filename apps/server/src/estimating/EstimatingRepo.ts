@@ -44,6 +44,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
+import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { replaceBands } from "./priceHistory.ts";
 import { RouteOps } from "./RouteOps.ts";
 import { decodeRows, toColumns } from "./sqlSupport.ts";
@@ -1169,7 +1170,7 @@ export class EstimatingRepo extends Context.Service<
               WHERE r.spec_version_id = v.id AND r.machine_code = ${code}
                 AND v.version_no = s.latest_version AND NOT s.archived
                 AND v.status IN ('pending', 'unapproved')
-                AND NOT EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id)
+                AND NOT ${sql.literal(VERSION_ORDERED("v"))}
                 AND (r.setup_minutes, r.run_speed, r.operators)
                     IS DISTINCT FROM (${machine.setupMinutes}, ${machine.runSpeed}::numeric,
                                       ${machine.operators})

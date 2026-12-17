@@ -61,6 +61,7 @@ export function JobView({
   const notes = [
     job.specialRequirements,
     job.jobNotes,
+    sheet?.sampleNotes ?? "",
     sheet?.orderInstructions ? `Order: ${sheet.orderInstructions}` : "",
   ]
     .map((note) => note.trim())

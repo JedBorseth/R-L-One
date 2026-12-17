@@ -25,7 +25,7 @@ import { ApproveDeliverToPricesInput, DeliverToPricing } from "./DeliverToPricin
 import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
-import { specSampleStatuses } from "./literals.ts";
+import { specSampleMakings, specSampleStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
@@ -568,6 +568,36 @@ export type UpdateSpecDocumentInput = typeof UpdateSpecDocumentInput.Type;
 export const SpecSampleStatus = Schema.Literals(specSampleStatuses);
 export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
+/**
+ * How far making a sample has got, read from its job:
+ *
+ * - `to_make`: the customer has not answered and no job is raised for it (a cancelled one does
+ *   not count).
+ * - `being_made`: its job is open or in progress.
+ * - `made`: its job is complete.
+ */
+export const SpecSampleMaking = Schema.Literals(specSampleMakings);
+export type SpecSampleMaking = typeof SpecSampleMaking.Type;
+
+/** The job making a sample. */
+export class SpecSampleJob extends Schema.Class<SpecSampleJob>("SpecSampleJob")({
+  woNo: Schema.Int,
+  status: Schema.Literals(["open", "in_progress", "complete"]),
+  quantity: Schema.Number,
+  dueOn: IsoDate,
+  /** Good quantity booked on the job's last operation. */
+  madeQty: Schema.Number,
+  /** Where the job is next: a machine, or "outwork"; null once every step is done. */
+  nextMachineCode: Schema.NullOr(Schema.String),
+}) {}
+
+/** The sample a job makes: what marks the job as a sample's wherever it is shown. */
+export class JobSample extends Schema.Class<JobSample>("JobSample")({
+  id: RowId,
+  /** Its number on the job's item. */
+  sampleNo: PositiveInt,
+}) {}
+
 export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   id: RowId,
   specNo: ItemNo,
@@ -591,6 +621,10 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   repliedBy: Schema.String,
   repliedOn: Schema.NullOr(IsoDate),
   replyNotes: Schema.String,
+  /** The job making it (`makeSpecSample`); null with none, or only cancelled ones. */
+  job: Schema.NullOr(SpecSampleJob),
+  /** Null for a sample answered without a job: there is nothing to make. */
+  making: Schema.NullOr(SpecSampleMaking),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -883,6 +917,8 @@ export class SpecRpcs extends RpcGroup.make(
       specNo: Schema.optionalKey(ItemNo),
       customerCode: Schema.optionalKey(AccountCode),
       status: Schema.optionalKey(SpecSampleStatus),
+      /** Only samples at this stage of being made, the earliest due first. */
+      making: Schema.optionalKey(SpecSampleMaking),
       ...Paging,
     },
     success: Schema.Array(SpecSample),
@@ -900,7 +936,11 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecSample,
     error: NotFound,
   }),
-  /** Change a sample request still waiting for the customer's reply. */
+  /**
+   * Change a sample request still waiting for the customer's reply. Its job follows a new
+   * quantity until work starts on it, and a new due date until it is complete; after that the
+   * change is refused (`InvalidState`).
+   */
   Rpc.make("updateSpecSample", {
     payload: {
       id: RowId,
@@ -912,6 +952,17 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecSample,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Raise the job that makes a pending sample: its item version, quantity and due date, on the
+   * item's route. The item need not be approved. Calling it again returns the sample with the
+   * job it already has; once that job is cancelled, it raises another. `ValidationFailed` names
+   * what the sample or its item still lacks (quantity, due date, route, board, sheet size).
+   */
+  Rpc.make("makeSpecSample", {
+    payload: { id: RowId },
+    success: SpecSample,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("replySpecSample", {
     payload: {

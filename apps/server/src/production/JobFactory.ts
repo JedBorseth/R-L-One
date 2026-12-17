@@ -37,7 +37,10 @@ const JobProgressRow = Schema.Struct({
 });
 const decodeProgress = Schema.decodeUnknownEffect(Schema.Array(JobProgressRow));
 
-/** How far a sales order line's job has got, for deciding whether it can follow the line. */
+/**
+ * How far the job of a sales order line or a sample has got, for deciding whether it can follow
+ * a change to them.
+ */
 export interface JobProgress {
   readonly woNo: number;
   readonly status: string;
@@ -62,6 +65,8 @@ export interface NewWorksOrder {
   readonly woNo: number;
   /** Null for a stock job. */
   readonly salesOrderLineId: number | null;
+  /** The sample request the job makes. */
+  readonly specSampleId?: number | undefined;
   readonly partId: number;
   readonly quantity: number;
   readonly dueOn: IsoDate;
@@ -82,7 +87,7 @@ export interface NewWorksOrder {
  * Issuing material and booking to stock are not route steps: they are recorded as material
  * issues and job receipts (docs/orderline-departures.md, "Routing holds machine steps only").
  *
- * Joins the caller's transaction. Used by sales order entry and stock jobs.
+ * Joins the caller's transaction. Used by sales order entry, stock jobs and samples.
  */
 export class JobFactory extends Context.Service<
   JobFactory,
@@ -90,6 +95,8 @@ export class JobFactory extends Context.Service<
     readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser>;
     /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
     readonly progressOfLine: (lineId: number) => Effect.Effect<JobProgress | undefined>;
+    /** The job making a sample, locked likewise; a cancelled one does not count. */
+    readonly progressOfSample: (sampleId: number) => Effect.Effect<JobProgress | undefined>;
     /**
      * Moves a job with its sales order line: a new quantity (each operation's planned quantity
      * scales with it) and a new due date. The caller checks `JobProgress` first.
@@ -134,6 +141,7 @@ export class JobFactory extends Context.Service<
             INSERT INTO works_orders ${sql.insert({
               wo_no: input.woNo,
               sales_order_line_id: input.salesOrderLineId,
+              spec_sample_id: input.specSampleId ?? null,
               part_id: input.partId,
               quantity: input.quantity,
               due_on: input.dueOn,
@@ -163,10 +171,13 @@ export class JobFactory extends Context.Service<
         }
       }, Effect.orDie);
 
-      const progressOfLine = Effect.fn("JobFactory.progressOfLine")(function* (lineId: number) {
+      /** The job matching `where` (over `works_orders w`), at most one. */
+      const progressOf = Effect.fn("JobFactory.progressOf")(function* (
+        where: ReturnType<typeof sql.and>,
+      ) {
         // Lock the job, then count what has been done on it: counted in the locking statement,
         // a booking committed while it waited would be missed and a started job resized.
-        yield* sql`SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${lineId} FOR UPDATE`;
+        yield* sql`SELECT w.wo_no FROM works_orders w WHERE ${where} FOR UPDATE`;
         const rows = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                    w.due_on::text AS "dueOn",
@@ -177,7 +188,7 @@ export class JobFactory extends Context.Service<
                    (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::int AS issues,
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
-            WHERE w.sales_order_line_id = ${lineId}
+            WHERE ${where}
           `.pipe(Effect.flatMap(decodeProgress));
         const [row] = rows;
         if (!row) return undefined;
@@ -210,6 +221,11 @@ export class JobFactory extends Context.Service<
         } satisfies JobProgress;
       }, Effect.orDie);
 
+      const progressOfLine = (lineId: number) =>
+        progressOf(sql.and([sql`w.sales_order_line_id = ${lineId}`]));
+      const progressOfSample = (sampleId: number) =>
+        progressOf(sql.and([sql`w.spec_sample_id = ${sampleId}`, sql`w.status <> 'cancelled'`]));
+
       const follow = Effect.fn("JobFactory.follow")(function* (input: {
         readonly woNo: number;
         readonly quantity?: number | undefined;
@@ -232,7 +248,7 @@ export class JobFactory extends Context.Service<
         }
       }, Effect.orDie);
 
-      return JobFactory.of({ create, progressOfLine, follow });
+      return JobFactory.of({ create, progressOfLine, progressOfSample, follow });
     }),
   ).pipe(Layer.provide(PlanSuggestions.layer), Layer.provide(ProductionCalendar.layer));
 }

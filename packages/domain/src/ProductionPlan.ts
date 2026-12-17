@@ -6,6 +6,7 @@ import { AccountCode, FollowFilters, IsoDate, Paging, ValidationFailed } from ".
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { WorksOrderStatus } from "./Production.ts";
+import { JobSample } from "./Spec.ts";
 
 /**
  * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due in
@@ -45,6 +46,8 @@ export class ProductionPlanRow extends Schema.Class<ProductionPlanRow>("Producti
   customerRef: Schema.String,
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
+  /** The sample the job makes; null (or absent) for every other job. */
+  sample: Schema.optionalKey(Schema.NullOr(JobSample)),
   partNo: Schema.String,
   specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),

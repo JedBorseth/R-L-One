@@ -216,6 +216,9 @@ export const RPC_PERMISSIONS = {
   createSpecSample: "estimating.edit",
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
+  // Whoever asks for a sample raises its job, as whoever enters an order raises the order's:
+  // `production.edit` is for jobs raised with no request behind them.
+  makeSpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
   setCustomerPriceBands: "prices.edit",
   getDeliverToPricing: "prices.view",

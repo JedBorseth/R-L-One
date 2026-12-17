@@ -274,6 +274,8 @@ export class StockReportRepo extends Context.Service<
                                                        WHERE jr.wo_no = w.wo_no), 0), 0)) AS qty
             FROM works_orders w
             WHERE w.part_id = p.id AND w.status IN ('open', 'in_progress')
+              -- What a sample's job makes never comes into stock.
+              AND w.spec_sample_id IS NULL
           ) wip ON true
           WHERE ${sql.and(where)}
           ORDER BY p.customer_code, p.part_no

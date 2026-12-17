@@ -25,6 +25,8 @@ One page per machine with work that day:
 - Under the job number, on a job of several steps: **Step 1/3, current step** in bold, or
   **Step 2/3, after step 1, ZZM1** in italics when another step has to run first.
 
+- Under the customer, **Sample 1** (its number on the item) on a job that makes a sample.
+
 Press **Print**.
 
 ## Good to know

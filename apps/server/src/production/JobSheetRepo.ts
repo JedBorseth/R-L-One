@@ -14,7 +14,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX, PIECES2_PER_BOX } from "./pieces.ts";
-import { BOARD_OVERAGE_PCT, ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
+import {
+  BOARD_OVERAGE_PCT,
+  ESTIMATED_HOURS,
+  JOB_SAMPLE_JSON,
+  JOB_SAMPLE_NOTES,
+  OUTSIDE_PROCESS,
+  PALLET_COLUMNS,
+} from "./rows.ts";
 
 /**
  * MSF of `sheets` sheets of `sheetFt2` ft², to three places, as Board to order rounds it, so
@@ -201,6 +208,8 @@ export class JobSheetRepo extends Context.Service<
                           0)::float8 AS "issuedQty",
                  ${sql.literal(BOARD_OVERAGE_PCT)}::float8 AS "boardOveragePct",
                  w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
+                 ${sql.literal(JOB_SAMPLE_JSON)} AS sample,
+                 ${sql.literal(JOB_SAMPLE_NOTES)} AS "sampleNotes",
                  v.id AS "versionId", w.sales_order_line_id AS "salesOrderLineId"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id

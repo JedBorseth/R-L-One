@@ -1,5 +1,6 @@
 import {
   type JobBoard,
+  type JobSample,
   type JobStep,
   keptAlternates,
   type Machine,
@@ -47,6 +48,8 @@ export interface PlanItem {
   readonly previousPlannedOn: string | null;
   /** Its place in the job's route and whether it is the one to run. */
   readonly step?: JobStep | undefined;
+  /** The sample the job makes; null or absent for every other job. */
+  readonly sample?: JobSample | null | undefined;
   /** The job's board sheet; null when the spec does not say. */
   readonly sheet: SheetSize | null;
   /** How the sheet is outside its machine's limits; empty when it fits. */
@@ -142,6 +145,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   description: op.description,
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
+  sample: op.sample,
   step: op.step,
   sheet: sheetOf(op),
   misfits: [],
@@ -175,6 +179,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   description: op.description,
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
+  sample: op.sample,
   step: op.step,
   sheet: sheetOf(op),
   misfits: [],

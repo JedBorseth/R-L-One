@@ -1,14 +1,14 @@
 ---
-title: Request a sample and record the reply
-summary: Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
+title: Request a sample, make it and record the reply
+summary: Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
 screens: ["/samples", "/specs/$specNo"]
 roles: [sales, estimating, manager, admin]
 ---
 
-# Request a sample and record the reply
+# Request a sample, make it and record the reply
 
-Keep track of samples sent to customers and what they said, against the item and version the
-sample was made to.
+Keep track of samples for customers, against the item and version each is made to: what was asked
+for, the job that makes it, and what the customer said.
 
 ## Where
 
@@ -28,6 +28,20 @@ sample**. Needs `estimating.edit`.
 
 To correct a pending request, click **Change** on its row, edit and **Save changes**.
 
+## Make the sample
+
+1. On the pending sample's row, click **Make sample**. RL One raises a job for the sample's
+   quantity, due on its due date, on the item's route, and says its number.
+2. The row now shows **Being made** with the job: press its number to open it. It says how many
+   are made and which machine is next.
+3. Production plans it, prints its job sheet, gets its board and books it like any job. It is
+   marked **Sample 1** (its number on the item), with the request's notes, wherever they see it.
+4. When the last step is booked complete, the row says **Made**.
+
+The item does not have to be approved. It does need a route, a board and a sheet size, and the
+request needs a quantity and a due date. If anything is missing, RL One lists all of it: put it
+right on the item or the request and click **Make sample** again.
+
 ## Record the customer's reply
 
 1. On the pending sample's row, click **Record reply**.
@@ -44,7 +58,21 @@ To correct a pending request, click **Change** on its row, edit and **Save chang
 - **New sample** on an item's page works whatever the item's status, with nothing to tick.
 - A rejected sample usually means a change to the item: if it is approved already, raise a
   [new version](change-an-approved-item.md).
-- A sample request is a record of what was asked and answered; it raises no job or order.
+- Samples never go into stock: there is nothing to book to stock or write off, and they can't be
+  sold or allocated to an order. The board and time used are the job's cost.
+- One sample has one job. Clicking **Make sample** twice raises only one. If the job is
+  cancelled, the sample goes back to **To make** and can be made again.
+- **Changing a request that has a job**: the job takes the new quantity until work starts on it
+  (board issued or anything booked), and the new due date until it is complete. After that the
+  change is refused. To make more once it is complete, request another sample. New notes show on
+  the job straight away.
+- A change made on the job itself doesn't change the request.
+- While a sample is being made, that version's design can't be changed. Finish or cancel the job
+  first, or raise a new version.
+- Recording the reply doesn't stop the job. If it is still open, cancel or complete it.
+- An order or a stock job still needs the item approved, sample or not.
+- A bought-in item can't be made here. For a kit, request a sample of each component.
+- Shipping a sample on a BOL and charging for it are not in RL One yet.
 
 ## Related
 

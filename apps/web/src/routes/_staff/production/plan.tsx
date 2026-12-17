@@ -7,6 +7,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
+import { sampleText } from "@/components/production/job-sample";
 import { QueryView } from "@/components/query-view";
 import {
   ReportActions,
@@ -45,7 +46,7 @@ type Row = ProductionPlanRow;
 
 const orderText = (r: Row) =>
   r.orderNo === null
-    ? "Stock"
+    ? (sampleText(r.sample) ?? "Stock")
     : [r.customerPo && `PO ${r.customerPo}`, `${r.orderNo}/${r.lineNo ?? 1}`]
         .filter(Boolean)
         .join(" ");
@@ -59,7 +60,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     value: orderText,
     cell: (r) =>
       r.orderNo === null ? (
-        "Stock"
+        (sampleText(r.sample) ?? "Stock")
       ) : (
         <OrderRef customerPo={r.customerPo} orderNo={r.orderNo} lineNo={r.lineNo} />
       ),

@@ -392,12 +392,15 @@ export function OperationRoute({
             </StepRow>
           );
         })}
-        <StockStep
-          job={job}
-          canBook={canBookToStock}
-          label={stockLabel}
-          onBookToStock={onBookToStock}
-        />
+        {/* A sample's boxes never go into stock. */}
+        {job.sample === null && (
+          <StockStep
+            job={job}
+            canBook={canBookToStock}
+            label={stockLabel}
+            onBookToStock={onBookToStock}
+          />
+        )}
       </ol>
     </DndContext>
   );
