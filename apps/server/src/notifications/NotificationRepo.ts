@@ -21,13 +21,17 @@ import { generateVapidKeys, type PushTarget, pushRequest, type VapidKeys } from 
 export interface NewNotification {
   readonly userId: string;
   readonly kind: NotificationKind;
-  readonly actorId: string;
+  /** Who did it; null when RL One itself sends it (a reminder). */
+  readonly actorId: string | null;
   readonly actorName: string;
   readonly recordKind: CommentKind;
   readonly recordKey: string;
   readonly recordLabel: string;
   readonly path: string;
-  readonly commentId: number;
+  /** The comment it is about, for a mention or reply. */
+  readonly commentId: number | null;
+  /** The CRM task it is about, for an assigned or due follow-up. */
+  readonly crmTaskId?: number | null;
   readonly excerpt: string;
 }
 
@@ -52,10 +56,23 @@ export const excerptOf = (body: string): string => {
   return line.length <= EXCERPT_LENGTH ? line : `${line.slice(0, EXCERPT_LENGTH - 1).trimEnd()}…`;
 };
 
-const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">) =>
-  n.kind === "mention"
-    ? `${n.actorName} mentioned you on ${n.recordLabel}`
-    : `${n.actorName} commented on ${n.recordLabel}`;
+const titleOf = (n: Pick<NewNotification, "kind" | "actorName" | "recordLabel">) => {
+  switch (n.kind) {
+    case "mention":
+      return `${n.actorName} mentioned you on ${n.recordLabel}`;
+    case "reply":
+      return `${n.actorName} commented on ${n.recordLabel}`;
+    case "assigned":
+      return `${n.actorName} gave you a follow-up on ${n.recordLabel}`;
+    case "due":
+      return `Follow-up due: ${n.recordLabel}`;
+  }
+};
+
+/** One push for several notifications to the same person (`notify`'s `summary`). */
+export type PushSummary = (
+  notifications: ReadonlyArray<NewNotification>,
+) => Omit<PushMessage, "unread">;
 
 const NotificationRow = Schema.Struct({
   id: Schema.Number,
@@ -109,8 +126,14 @@ export class NotificationRepo extends Context.Service<
       userId: string,
       endpoint: string,
     ) => Effect.Effect<{ readonly delivered: boolean }, ValidationFailed>;
-    /** Keeps `notifications` and pushes each to its recipient's browsers. */
-    readonly notify: (notifications: ReadonlyArray<NewNotification>) => Effect.Effect<void>;
+    /**
+     * Keeps `notifications` and pushes each to its recipient's browsers; with `summary`, a
+     * person given more than one gets that single push for them all instead.
+     */
+    readonly notify: (
+      notifications: ReadonlyArray<NewNotification>,
+      summary?: PushSummary,
+    ) => Effect.Effect<void>;
     /** Takes back the notifications a comment sent (it was deleted, or changed). */
     readonly withdraw: (commentId: number) => Effect.Effect<void>;
   }
@@ -272,14 +295,16 @@ export class NotificationRepo extends Context.Service<
 
       const notify = Effect.fn("NotificationRepo.notify")(function* (
         notifications: ReadonlyArray<NewNotification>,
+        summary?: PushSummary,
       ) {
         if (notifications.length === 0) return;
         for (const n of notifications) {
           yield* sql`
             INSERT INTO notifications (user_id, kind, actor_id, record_kind, record_key,
-                                       record_label, path, comment_id, excerpt)
+                                       record_label, path, comment_id, crm_task_id, excerpt)
             VALUES (${n.userId}, ${n.kind}, ${n.actorId}, ${n.recordKind}, ${n.recordKey},
-                    ${n.recordLabel}, ${n.path}, ${n.commentId}, ${n.excerpt})
+                    ${n.recordLabel}, ${n.path}, ${n.commentId}, ${n.crmTaskId ?? null},
+                    ${n.excerpt})
           `.pipe(Effect.orDie);
         }
 
@@ -295,24 +320,23 @@ export class NotificationRepo extends Context.Service<
         for (const userId of new Set(subscriptions.map((s) => s.userId))) {
           unread.set(userId, yield* unreadCount(userId));
         }
+        const messages = (
+          mine: ReadonlyArray<NewNotification>,
+        ): Array<Omit<PushMessage, "unread">> =>
+          summary !== undefined && mine.length > 1
+            ? [summary(mine)]
+            : mine.map((n) => ({
+                title: titleOf(n),
+                body: n.excerpt,
+                url: n.path,
+                tag: `${n.recordKind}:${n.recordKey}`,
+              }));
         const jobs = subscriptions.flatMap((target) =>
-          notifications
-            .filter((n) => n.userId === target.userId)
-            .map((n) =>
-              pushTo(
-                target,
-                {
-                  title: titleOf(n),
-                  body: n.excerpt,
-                  url: n.path,
-                  tag: `${n.recordKind}:${n.recordKey}`,
-                  unread: unread.get(n.userId) ?? 0,
-                },
-                keys,
-              ),
-            ),
+          messages(notifications.filter((n) => n.userId === target.userId)).map((message) =>
+            pushTo(target, { ...message, unread: unread.get(target.userId) ?? 0 }, keys),
+          ),
         );
-        // Pushes go out together; one that fails never stops the comment being saved.
+        // Pushes go out together; one that fails never stops what they are about being saved.
         yield* Effect.all(jobs, { concurrency: 10, discard: true });
       });
 

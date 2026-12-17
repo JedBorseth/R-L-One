@@ -3,7 +3,13 @@ import type { Notification } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { BellIcon, BellRingIcon, CheckCheckIcon, SmartphoneIcon } from "lucide-react";
+import {
+  BellIcon,
+  BellRingIcon,
+  CalendarClockIcon,
+  CheckCheckIcon,
+  SmartphoneIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,9 +41,16 @@ import {
 /** "Angela Smith mentioned you on Quote 1234 · ZZ Boxes". */
 const headline = (n: Notification) => {
   const who = n.actorName ?? "Someone";
-  return n.kind === "mention"
-    ? { who, what: "mentioned you on", where: n.recordLabel }
-    : { who, what: "commented on", where: n.recordLabel };
+  switch (n.kind) {
+    case "mention":
+      return { who, what: "mentioned you on", where: n.recordLabel };
+    case "reply":
+      return { who, what: "commented on", where: n.recordLabel };
+    case "assigned":
+      return { who, what: "gave you a follow-up on", where: n.recordLabel };
+    case "due":
+      return { who: "Follow-up due", what: "on", where: n.recordLabel };
+  }
 };
 
 /**
@@ -114,8 +127,8 @@ export function NotificationBell() {
               <BellIcon className="size-5" />
               <p className="text-foreground font-medium">Nothing yet</p>
               <p className="text-xs">
-                When someone mentions you in a comment, or replies where you've commented, it shows
-                here.
+                When someone mentions you in a comment, replies where you've commented, or gives you
+                a follow-up, and when your follow-ups are due, it shows here.
               </p>
             </div>
           ) : (
@@ -136,7 +149,11 @@ export function NotificationBell() {
                         aria-hidden
                         className="bg-muted text-muted-foreground mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-[0.7rem] font-semibold"
                       >
-                        {initials(who)}
+                        {n.kind === "due" ? (
+                          <CalendarClockIcon className="size-3.5" />
+                        ) : (
+                          initials(who)
+                        )}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm">

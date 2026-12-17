@@ -42,6 +42,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
+import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
   AiRowFields,
@@ -583,6 +584,7 @@ export class QuoteRepo extends Context.Service<
       const engines = yield* QuoteEngines;
       const itemNumbers = yield* ItemNumbers;
       const setup = yield* QuotingSetupRepo;
+      const notices = yield* TaskNotices;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
@@ -965,9 +967,10 @@ export class QuoteRepo extends Context.Service<
         const sender = user.email.trim().toLowerCase();
         const assignedTo = isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null;
         const about = `quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
+        const raised: Array<number> = [];
         for (const [round, days] of rounds) {
           const notes = round === 1 ? `Follow up ${about}` : `Second follow-up on ${about}`;
-          yield* sql`
+          const ids = yield* sql`
             INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
                                    rating_pct, created_by, quote_id, quote_follow_up)
             VALUES (
@@ -979,8 +982,13 @@ export class QuoteRepo extends Context.Service<
                ORDER BY d OFFSET ${days - 1} LIMIT 1),
               ${notes}, ${row.winRatingPct}, ${user.id}, ${row.id}, ${round}
             )
-          `.pipe(Effect.orDie);
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+          raised.push(...ids.map((r) => r.id));
         }
+        // A quote sent for someone else tells them of the first follow-up; the second is
+        // reminded when it falls due.
+        yield* notices.assigned(raised.slice(0, 1));
       });
 
       /**
@@ -1956,5 +1964,5 @@ export class QuoteRepo extends Context.Service<
         context,
       });
     }),
-  );
+  ).pipe(Layer.provide(TaskNotices.layer));
 }

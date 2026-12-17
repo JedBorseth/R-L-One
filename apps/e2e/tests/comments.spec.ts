@@ -123,3 +123,46 @@ test("RL One can be installed as an app", async ({ request }) => {
   expect(worker.ok()).toBe(true);
   expect(await worker.text()).toContain('addEventListener("push"');
 });
+
+test("giving someone a follow-up tells them on the bell", async ({ request, browser }) => {
+  const code = testCode("F");
+  await rpc(request, "createCustomer", { code, name: "ZZ Follow-up Customer" });
+  const taskType = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "crm_task_type",
+    code: taskType,
+    description: `ZZ Call ${taskType}`,
+  });
+
+  const name = `zz-e2e-followup-${testCode("", 8).toLowerCase()}`;
+  const email = `${name}@rlpackaging.ca`;
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const theirs = await context.newPage();
+  await signIn(theirs.request, email, ["sales"]);
+
+  await rpc(request, "createCrmTask", {
+    customerCode: code,
+    taskTypeCode: taskType,
+    assignedTo: email,
+    dueOn: "2027-03-01",
+    notes: "Ask about the spring range",
+  });
+
+  await theirs.goto("/");
+  const bell = theirs.getByRole("button", { name: "Notifications (1 unread)" });
+  await expect(bell).toBeVisible({ timeout: 30_000 });
+  await bell.click();
+  const notice = theirs.getByRole("list", { name: "Notifications" }).getByRole("button").first();
+  await expect(notice).toContainText(`gave you a follow-up on Customer ${code}`);
+  await expect(notice).toContainText(
+    `ZZ Call ${taskType}, due Mon, Mar 1: Ask about the spring range`,
+  );
+
+  // It opens their follow-ups, with the task on the list.
+  await notice.click();
+  await expect(theirs).toHaveURL(/\/crm\?assignedTo=/);
+  await expect(
+    theirs.getByRole("row").filter({ hasText: "Ask about the spring range" }),
+  ).toBeVisible();
+  await context.close();
+});

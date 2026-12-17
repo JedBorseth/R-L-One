@@ -52,6 +52,10 @@ Clicking an item opens it.
   sent all land here. Sending a quote raises two: "Follow up quote …" and, later, "Second
   follow-up on quote …".
 - A completed task can't be changed.
+- **The bell tells you about your tasks**: when someone else gives you one (or sends a quote you
+  wrote, so its follow-up is yours), and each working morning at about 7am when your
+  follow-ups fall due. Clicking it opens the quote, or this list showing your tasks. See
+  [Comments, @mentions and notifications](../general/comments-and-notifications.md).
 - The Sales Dashboard's **My follow-ups due** opens your open tasks that are due; its **Quote
   follow-ups** panel lists the quote ones, each opening its quote.
 
@@ -63,4 +67,5 @@ Replaces My CRM (`PCKe008d`): its task table and its list of your unapproved spe
 
 - [Add, edit and complete a CRM task](manage-a-crm-task.md)
 - [Log a call, visit or email](log-customer-contact.md)
+- [Comments, @mentions and notifications](../general/comments-and-notifications.md)
 - [Quotes](../estimating/quotes-list.md)

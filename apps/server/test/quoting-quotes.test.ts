@@ -2413,6 +2413,44 @@ layer(TestLayer)("quote RPCs", (it) => {
     ),
   );
 
+  it.effect("tells the author of a quote someone else sent of its follow-up", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      // Who is told goes by the roles RL One holds for them.
+      const id = `zz-${zz("U").toLowerCase()}`;
+      const author = staffUserWithRoles({ id, email: `${id}@rlpackaging.ca`, name: "ZZ Author" }, [
+        "estimating",
+      ]);
+      yield* sql`
+        INSERT INTO auth_user (id, name, email, email_verified)
+        VALUES (${id}, ${author.name}, ${author.email}, true)
+      `;
+      yield* sql`INSERT INTO staff_roles (user_id, role) VALUES (${id}, 'estimating')`;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(author));
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      expect(sent.followUp?.assignedTo).toBe(author.email);
+      const told = yield* sql<{ userId: string; kind: string; path: string }>`
+        SELECT user_id AS "userId", kind, path FROM notifications
+        WHERE record_kind = 'quote' AND record_key = ${String(quote.quoteNo)}
+      `;
+      // Of the first follow-up only; the second is reminded when it falls due.
+      expect(told).toEqual([
+        { userId: author.id, kind: "assigned", path: `/quotes/${quote.quoteNo}` },
+      ]);
+
+      // Sending your own quote tells no one.
+      const own = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.sendQuote({ quoteNo: own.quoteNo, recipients: [] });
+      const none = yield* sql`
+        SELECT 1 FROM notifications
+        WHERE record_kind = 'quote' AND record_key = ${String(own.quoteNo)}
+      `;
+      expect(none).toEqual([]);
+    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, secondFollowUpDays: 6 })),
+  );
+
   it.effect("raises no follow-up when the setting is 0", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

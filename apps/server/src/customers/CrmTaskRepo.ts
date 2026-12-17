@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
@@ -27,7 +28,10 @@ const decodeSpecs = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, customerCode: Schema.String })),
 );
 
-/** CRM follow-up tasks on an account or one of its specs. Completed tasks are read-only. */
+/**
+ * CRM follow-up tasks on an account or one of its specs. Completed tasks are read-only. A
+ * task given to someone other than the person saving it notifies them (`TaskNotices`).
+ */
 export class CrmTaskRepo extends Context.Service<
   CrmTaskRepo,
   {
@@ -42,7 +46,7 @@ export class CrmTaskRepo extends Context.Service<
     >;
     readonly update: (
       input: UpdateCrmTaskInput,
-    ) => Effect.Effect<CrmTask, NotFound | InvalidState | UnknownReference>;
+    ) => Effect.Effect<CrmTask, NotFound | InvalidState | UnknownReference, CurrentUser>;
     readonly complete: (
       input: CompleteCrmTaskInput,
     ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference, CurrentUser>;
@@ -54,6 +58,7 @@ export class CrmTaskRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const customers = yield* CustomerRepo;
+      const notices = yield* TaskNotices;
 
       const select = sql`
         SELECT t.id, t.customer_code AS "customerCode", c.name AS "customerName",
@@ -135,6 +140,7 @@ export class CrmTaskRepo extends Context.Service<
           spec_id: specId,
           created_by: yield* actorId,
         });
+        yield* notices.assigned([id]);
         return (yield* find(id))!;
       });
 
@@ -148,7 +154,9 @@ export class CrmTaskRepo extends Context.Service<
           yield* sql`UPDATE crm_tasks SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,
           );
-          return (yield* find(input.id))!;
+          const saved = (yield* find(input.id))!;
+          if (saved.assignedTo !== task.assignedTo) yield* notices.assigned([input.id]);
+          return saved;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
@@ -180,6 +188,7 @@ export class CrmTaskRepo extends Context.Service<
               RETURNING id
             `).pipe(Effect.orDie);
             followUp = (yield* find(id))!;
+            yield* notices.assigned([id]);
           }
           return new CrmTaskCompletion({
             completed: (yield* find(input.id))!,
@@ -193,5 +202,5 @@ export class CrmTaskRepo extends Context.Service<
 
       return CrmTaskRepo.of({ list, create, update, complete });
     }),
-  );
+  ).pipe(Layer.provide(TaskNotices.layer));
 }
