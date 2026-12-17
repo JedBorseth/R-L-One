@@ -121,7 +121,8 @@ export const rlErpBookInput = (raw: Raw, supplierCode: string | null): Raw => {
             top: str(g.top),
             mediums: numOrUndefined(g.mediums) ?? (wall === "DW" ? 2 : 1),
             prices: (Array.isArray(g.prices) ? g.prices : []).map((p) =>
-              typeof p === "number" && Number.isFinite(p) && p >= 0 ? p : null,
+              // $0 is a blank cell, not free board: kept as no price (price on request).
+              typeof p === "number" && Number.isFinite(p) && p > 0 ? p : null,
             ),
             note: str(g.note),
             star: typeof g.star === "boolean" ? g.star : undefined,
@@ -141,7 +142,8 @@ export const rlErpBookInput = (raw: Raw, supplierCode: string | null): Raw => {
           id: String(a.id ?? ""),
           label: String(a.label ?? a.id ?? ""),
           on: String(a.on ?? "extra"),
-          // per-1000-lineal-ft adders have no $/MSF; the pricer reads per1000lf for them
+          // per-1000-lineal-ft adders have no $/MSF; the pricer reads per1000lf for them. A
+          // missing $/MSF is 0, which the pricer never picks as an option (no price).
           perMSF: numOrUndefined(a.perMSF) ?? 0,
           per: a.per === "medium" ? "medium" : "msf",
           wall: a.wall === "SW" || a.wall === "DW" ? a.wall : undefined,

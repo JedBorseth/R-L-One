@@ -117,6 +117,9 @@ const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ cou
 const decodeTaxCodes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ taxCode: Schema.NullOr(Schema.String) })),
 );
+const decodeUnrated = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ taxCode: Schema.String, lineNos: Schema.String })),
+);
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -235,8 +238,14 @@ const decodeExtras = Schema.decodeUnknownEffect(Schema.Array(DetailExtra));
 export class InvoiceStore extends Context.Service<
   InvoiceStore,
   {
-    /** The rate of a tax code (`attributes.ratePct`); no code or no rate = 0. */
+    /**
+     * The rate of a tax code (`attributes.ratePct`); no code, or a code with no rate, = 0.
+     * Raising a pending invoice may use it; issuing refuses a line whose code has no rate
+     * (`fillMissingTax`), so a code nobody gave a rate never bills 0% tax by accident.
+     */
     readonly taxRate: (taxCode: string | null) => Effect.Effect<number>;
+    /** The rate of a tax code; fails with `InvalidState` when the code has no rate. */
+    readonly requireTaxRate: (taxCode: string) => Effect.Effect<number, InvalidState>;
     /** Insert a header; returns the invoice id. */
     readonly insertHeader: (input: InvoiceHeaderInput) => Effect.Effect<number, never, CurrentUser>;
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
@@ -248,6 +257,10 @@ export class InvoiceStore extends Context.Service<
      * the totals. Fails with `InvalidState` naming the customer when neither has one, so an
      * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
      * Credit note lines that credit an invoice line keep that line's tax.
+     *
+     * Also refuses, with `InvalidState`, a line whose tax code has no rate set (as codes
+     * imported from OrderlineBOX can arrive), and charges the rate on a line raised at 0%
+     * while its code had no rate, once the code has one.
      */
     readonly fillMissingTax: (invoice: LockedInvoice) => Effect.Effect<void, InvalidState>;
     /** Read and lock invoices by number; missing numbers are absent from the result. */
@@ -276,6 +289,22 @@ export class InvoiceStore extends Context.Service<
           FROM reference_codes WHERE kind = 'tax_code' AND code = ${taxCode}
         `.pipe(Effect.flatMap(decodeRates), Effect.orDie);
         return rows[0]?.rate ?? 0;
+      });
+
+      const requireTaxRate = Effect.fn("InvoiceStore.requireTaxRate")(function* (taxCode: string) {
+        const rows = yield* sql`
+          SELECT (attributes->>'ratePct')::float8 AS rate
+          FROM reference_codes WHERE kind = 'tax_code' AND code = ${taxCode}
+        `.pipe(Effect.flatMap(decodeRates), Effect.orDie);
+        const rate = rows[0]?.rate ?? null;
+        if (rate === null) {
+          return yield* new InvalidState({
+            entity: "TaxCode",
+            key: taxCode,
+            message: `Tax code ${taxCode} has no rate. Set its rate on Setup > Codes (0 for a zero-rated code) first`,
+          });
+        }
+        return rate;
       });
 
       const insertHeader = Effect.fn("InvoiceStore.insertHeader")(function* (
@@ -312,7 +341,7 @@ export class InvoiceStore extends Context.Service<
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
-                 ${input.description}, ${input.quantity}, ${input.price}, ${input.priceUnitCode},
+                 ${input.description}, ${input.quantity}, g.price, ${input.priceUnitCode},
                  g.goods, ${input.taxCode}, ${input.taxRatePct},
                  coalesce(${input.taxValue ?? null}::numeric,
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
@@ -328,12 +357,16 @@ export class InvoiceStore extends Context.Service<
                                           WHERE c.invoice_id = ${input.invoiceId}
                                             AND c.is_charge AND c.line_no < ${input.lineNo}))
           FROM (
-            SELECT coalesce(
+            -- The price as stored (4 decimals), so the printed price times the quantity
+            -- comes to the goods value.
+            SELECT p.price,
+                   coalesce(
                      ${input.goodsValue ?? null}::numeric,
-                     round(priced_value(${input.quantity}::numeric, ${input.price}::numeric,
+                     round(priced_value(${input.quantity}::numeric, p.price,
                                         ${input.priceUnitCode})
                            * (1 + ${plussage}::numeric / 100)
                            * (1 - ${discount}::numeric / 100), 2)) AS goods
+            FROM (SELECT round(${input.price}::numeric, 4) AS price) p
           ) g
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
@@ -349,14 +382,10 @@ export class InvoiceStore extends Context.Service<
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
 
-      const fillMissingTax = Effect.fn("InvoiceStore.fillMissingTax")(function* (
+      /** Lines with no tax code take the delivery address's, else the customer's. */
+      const fillFromAccount = Effect.fn("InvoiceStore.fillFromAccount")(function* (
         invoice: LockedInvoice,
       ) {
-        const [missing] = yield* sql`
-          SELECT count(*)::int AS count FROM invoice_lines
-          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
-        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-        if (!missing || missing.count === 0) return;
         const [account] = yield* sql`
           SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
           FROM customers c
@@ -371,7 +400,7 @@ export class InvoiceStore extends Context.Service<
             message: `Invoice ${invoice.invoiceNo} has no tax code, and customer ${invoice.customerCode} has none set. Set the customer's tax code (a zero-rated one if they are exempt), then issue it again`,
           });
         }
-        const rate = yield* taxRate(taxCode);
+        const rate = yield* requireTaxRate(taxCode);
         yield* sql`
           UPDATE invoice_lines
           SET tax_code = ${taxCode}, tax_rate_pct = ${rate},
@@ -379,6 +408,48 @@ export class InvoiceStore extends Context.Service<
           WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
         `.pipe(Effect.orDie);
         yield* refreshTotals(invoice.id);
+      });
+
+      const fillMissingTax = Effect.fn("InvoiceStore.fillMissingTax")(function* (
+        invoice: LockedInvoice,
+      ) {
+        const [missing] = yield* sql`
+          SELECT count(*)::int AS count FROM invoice_lines
+          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
+        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        if (missing && missing.count > 0) yield* fillFromAccount(invoice);
+
+        // Every code charged must have a rate: a code with none (an OrderlineBOX code the
+        // import created without one) would bill 0% tax with no warning.
+        const unrated = yield* sql`
+          SELECT l.tax_code AS "taxCode",
+                 string_agg(l.line_no::text, ', ' ORDER BY l.line_no) AS "lineNos"
+          FROM invoice_lines l
+          LEFT JOIN reference_codes t ON t.kind = 'tax_code' AND t.code = l.tax_code
+          WHERE l.invoice_id = ${invoice.id} AND l.credited_line_id IS NULL
+            AND l.tax_code IS NOT NULL AND (t.attributes->>'ratePct') IS NULL
+          GROUP BY l.tax_code ORDER BY l.tax_code
+        `.pipe(Effect.flatMap(decodeUnrated), Effect.orDie);
+        if (unrated.length > 0) {
+          const list = unrated.map((u) => `${u.taxCode} (line ${u.lineNos})`).join(", ");
+          return yield* new InvalidState({
+            entity: "Invoice",
+            key: String(invoice.invoiceNo),
+            message: `Invoice ${invoice.invoiceNo} uses tax codes with no rate: ${list}. Set each code's rate on Setup > Codes (0 for a zero-rated code), then issue it again`,
+          });
+        }
+        // A line raised while its code had no rate was charged 0%: charge the code's rate now.
+        const recharged = yield* sql`
+          UPDATE invoice_lines l
+          SET tax_rate_pct = (t.attributes->>'ratePct')::numeric,
+              tax_value = round(l.goods_value * (t.attributes->>'ratePct')::numeric / 100, 2)
+          FROM reference_codes t
+          WHERE l.invoice_id = ${invoice.id} AND l.credited_line_id IS NULL
+            AND t.kind = 'tax_code' AND t.code = l.tax_code
+            AND l.tax_rate_pct = 0 AND (t.attributes->>'ratePct')::numeric > 0
+          RETURNING l.id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        if (recharged.length > 0) yield* refreshTotals(invoice.id);
       });
 
       const lockMany = (invoiceNos: ReadonlyArray<number>) =>
@@ -541,6 +612,7 @@ export class InvoiceStore extends Context.Service<
 
       return InvoiceStore.of({
         taxRate,
+        requireTaxRate,
         insertHeader,
         insertLine,
         refreshTotals,

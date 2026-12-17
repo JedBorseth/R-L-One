@@ -569,6 +569,7 @@ export const calcBoxes = (
       labourHrs: hrs,
       values,
       orderSheets: [os],
+      ...(bp.ok ? {} : { unpriced: bp.reason || "no price book prices it" }),
     };
     return { col, small: c.small, res: bp.manual ? null : bp.res };
   });

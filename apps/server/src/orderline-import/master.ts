@@ -94,6 +94,20 @@ const unitType = (code: string) => {
   return "quantity";
 };
 
+/** Give a code the `attributes` it does not have yet; attributes it already has are kept. */
+const fillAttributes = (
+  run: Run,
+  kind: string,
+  code: string,
+  attributes: Record<string, unknown>,
+): Effect.Effect<void, SqlError> =>
+  run.sql`
+    UPDATE reference_codes
+    SET attributes = ${JSON.stringify(attributes)}::jsonb || attributes
+    WHERE kind = ${kind} AND code = ${code}
+      AND attributes IS DISTINCT FROM ${JSON.stringify(attributes)}::jsonb || attributes
+  `.pipe(Effect.asVoid);
+
 /**
  * A code a record uses, created in `reference_codes` if RL One doesn't have it (and
  * reported). Returns the code, or null for a blank or impossible code.
@@ -112,7 +126,13 @@ export const ensureCode = (
       warn(run, "Codes RL One cannot hold (left blank)", `${kind} ${JSON.stringify(raw)}`);
       return null;
     }
-    if (run.ids.referenceCodes.has(`${kind}|${code}`)) return code;
+    if (run.ids.referenceCodes.has(`${kind}|${code}`)) {
+      // A code made earlier without these attributes gets them now, keeping any it has: a
+      // tax code a customer named arrives with no rate, and the first invoice that charged
+      // it says what the rate is.
+      if (Object.keys(attributes).length > 0) yield* fillAttributes(run, kind, code, attributes);
+      return code;
+    }
     const attrs =
       kind === "unit" ? { unitType: unitType(code), perValue: 1, ...attributes } : attributes;
     yield* run.sql`
@@ -120,6 +140,7 @@ export const ensureCode = (
       VALUES (${kind}, ${code}, ${code}, ${JSON.stringify(attrs)}::jsonb)
       ON CONFLICT (kind, code) DO NOTHING
     `;
+    if (Object.keys(attributes).length > 0) yield* fillAttributes(run, kind, code, attributes);
     run.ids.referenceCodes.add(`${kind}|${code}`);
     warn(run, "Codes created because records use them", `${kind} ${code}`);
     return code;

@@ -190,6 +190,54 @@ layer(TestLive)("purchasing parity", (it) => {
     }),
   );
 
+  it.effect("never receives a foreign PO with no rate at one-for-one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      yield* fixtures.referenceCode("currency", "USD");
+      yield* fixtures.referenceCode("currency", "ZZE");
+      const supplierCode = yield* fixtures.supplier();
+      const { partId, materialId } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, materialId);
+      const order = (currencyCode: string) =>
+        client.createPurchaseOrder({
+          type: "board",
+          supplierCode,
+          currencyCode,
+          lines: [{ partId, quantity: 10, price: 100 }],
+        });
+
+      // A currency with no daily rate: refused until the buyer enters one.
+      const other = yield* order("ZZE");
+      const refused = yield* client
+        .receiveGoods({ poNo: other.poNo, lines: [{ poLineId: other.lines[0]!.id, quantity: 10 }] })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      expect(JSON.stringify(refused)).toContain("has no exchange rate");
+
+      // US dollars take the latest Bank of Canada rate and keep it on the PO.
+      yield* sql`
+        INSERT INTO fx_rates (rate_date, rate) VALUES (current_date, 1.35)
+        ON CONFLICT (rate_date) DO NOTHING
+      `.pipe(Effect.orDie);
+      const rate = yield* numberOf(sql`
+        SELECT rate::float8 AS value FROM fx_rates
+        WHERE rate_date >= current_date - 7 ORDER BY rate_date DESC LIMIT 1
+      `);
+      const usd = yield* order("USD");
+      const grn = yield* client.receiveGoods({
+        poNo: usd.poNo,
+        lines: [{ poLineId: usd.lines[0]!.id, quantity: 10 }],
+      });
+      expect((yield* client.getPurchaseOrder({ poNo: usd.poNo })).exchangeRate).toBe(rate);
+      const cost = yield* numberOf(sql`
+        SELECT unit_cost::float8 AS value FROM pallets WHERE id = ${grn.lines[0]!.palletIds[0]!}
+      `);
+      // 48" x 80" is 26.667 ft²: $100/MSF is US$2.6667 a sheet.
+      expect(cost).toBeCloseTo(Math.round(2.6667 * rate * 10000) / 10000, 3);
+    }),
+  );
+
   it.effect("books one delivery note over several POs of the supplier, all or none", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

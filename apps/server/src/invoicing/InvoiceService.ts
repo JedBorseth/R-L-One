@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -48,6 +49,7 @@ const CustomerRow = Schema.Struct({
   code: Schema.String,
   taxCode: Schema.NullOr(Schema.String),
   currencyCode: Schema.String,
+  creditStatus: Schema.String,
 });
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
 const PartRow = Schema.Struct({
@@ -102,7 +104,14 @@ const CreditableLine = Schema.Struct({
 });
 const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
 const decodeEditableLines = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ id: Schema.Int, lineNo: Schema.Int, isCharge: Schema.Boolean })),
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      lineNo: Schema.Int,
+      isCharge: Schema.Boolean,
+      taxCode: Schema.NullOr(Schema.String),
+    }),
+  ),
 );
 
 const decodePeriods = Schema.decodeUnknownEffect(
@@ -145,7 +154,7 @@ export class InvoiceService extends Context.Service<
       input: CreateManualInvoicePayload,
     ) => Effect.Effect<
       InvoiceDetail,
-      NotFound | ValidationFailed | UnknownReference | InsufficientStock,
+      NotFound | InvalidState | ValidationFailed | UnknownReference | InsufficientStock,
       CurrentUser
     >;
     readonly createCreditNote: (
@@ -369,7 +378,8 @@ export class InvoiceService extends Context.Service<
         input: ManualInvoiceLineDefaultsPayload,
       ) {
         const [customer] = yield* sql`
-          SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode"
+          SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
+                 credit_status AS "creditStatus"
           FROM customers WHERE code = ${input.customerCode}
         `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
         if (!customer) return yield* new NotFound({ entity: "Customer", key: input.customerCode });
@@ -386,7 +396,8 @@ export class InvoiceService extends Context.Service<
       const createManualInvoice = Effect.fn("InvoiceService.createManualInvoice")(
         function* (input: CreateManualInvoicePayload) {
           const [customer] = yield* sql`
-            SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode"
+            SELECT code, tax_code AS "taxCode", currency_code AS "currencyCode",
+                   credit_status AS "creditStatus"
             FROM customers WHERE code = ${input.customerCode}
           `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
           if (!customer) {
@@ -510,6 +521,21 @@ export class InvoiceService extends Context.Service<
 
           const invoiceNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              // Goods leaving on a manual invoice are a despatch: an account on stop needs a
+              // despatch credit override (PCKs017), used up by this invoice, as a BOL does.
+              const shipsStock = stock.length > 0;
+              if (
+                shipsStock &&
+                customer.creditStatus === "on_stop" &&
+                !(yield* claimCreditOverride(sql, customer.code, "despatch"))
+              ) {
+                return yield* new InvalidState({
+                  entity: "Customer",
+                  key: customer.code,
+                  message:
+                    "The account is on stop: nothing can be despatched to it. Invoice only, or add a despatch credit override first",
+                });
+              }
               const invoiceNo = yield* sequences.next("manual_invoice");
               const invoiceId = yield* store.insertHeader({
                 invoiceNo,
@@ -541,6 +567,9 @@ export class InvoiceService extends Context.Service<
               }
               for (const line of stock) {
                 yield* issueStock(invoiceNo, lineIds[line.index]!, line);
+              }
+              if (shipsStock) {
+                yield* bindCreditOverrides(sql, customer.code, "despatch", invoiceNo);
               }
               yield* store.refreshTotals(invoiceId);
               return invoiceNo;
@@ -927,10 +956,10 @@ export class InvoiceService extends Context.Service<
 
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
-       * each line's price, tax code, PO and gap above it. Goods and tax are worked out again as when the
-       * line was raised (price unit, plussage and discount; a charge is its price), then the
-       * totals. A credit note is voided and raised again instead: its values are capped by
-       * what is left to credit.
+       * each line's price, tax code, PO and gap above it. A changed price works the goods out
+       * again as when the line was raised (price unit, plussage and discount; a charge is its
+       * price), and a changed price or tax code the tax, then the totals. A credit note is
+       * voided and raised again instead: its values are capped by what is left to credit.
        */
       const updatePending = Effect.fn("InvoiceService.updatePending")(
         function* (input: UpdatePendingInvoicePayload) {
@@ -956,7 +985,7 @@ export class InvoiceService extends Context.Service<
                 });
               }
               const lines = yield* sql`
-                SELECT id, line_no AS "lineNo", is_charge AS "isCharge"
+                SELECT id, line_no AS "lineNo", is_charge AS "isCharge", tax_code AS "taxCode"
                 FROM invoice_lines WHERE invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeEditableLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
@@ -974,25 +1003,34 @@ export class InvoiceService extends Context.Service<
                   });
                 }
                 seen.add(line.id);
-                const rate =
-                  change.taxCode === undefined ? null : yield* store.taxRate(change.taxCode);
+                const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;
+                const rate = newCode ? yield* store.requireTaxRate(change.taxCode!) : null;
+                // Goods are worked out again only when the price changed, and tax only when
+                // the goods or the tax code did: a PO or a gap alone leaves the line's values
+                // as raised (an imported line's goods may not come from its price and unit).
                 yield* sql`
                   UPDATE invoice_lines l
                   SET price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
                       customer_po = v.customer_po, space_before = v.space_before,
                       goods_value = v.goods,
-                      tax_value = round(v.goods * v.rate / 100, 2)
+                      tax_value = CASE WHEN v.repriced OR ${newCode}
+                                       THEN round(v.goods * v.rate / 100, 2)
+                                       ELSE l.tax_value END
                   FROM (
                     SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po, x.space_before,
-                           CASE WHEN x.is_charge THEN round(x.quantity * x.price, 2)
+                           x.repriced,
+                           CASE WHEN NOT x.repriced THEN x.goods_value
+                                WHEN x.is_charge THEN round(x.quantity * x.price, 2)
                                 ELSE round(priced_value(x.quantity, x.price, x.price_unit_code)
                                            * (1 + x.plussage_pct / 100)
                                            * (1 - x.discount_pct / 100), 2)
                            END AS goods
                     FROM (
                       SELECT id, quantity, price_unit_code, is_charge, plussage_pct,
-                             discount_pct,
-                             coalesce(${change.price ?? null}::numeric, price) AS price,
+                             discount_pct, goods_value,
+                             round(coalesce(${change.price ?? null}::numeric, price), 4) AS price,
+                             round(coalesce(${change.price ?? null}::numeric, price), 4)
+                               IS DISTINCT FROM price AS repriced,
                              coalesce(${change.taxCode ?? null}::text, tax_code) AS tax_code,
                              coalesce(${rate}::numeric, tax_rate_pct) AS rate,
                              coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)

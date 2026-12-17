@@ -28,9 +28,18 @@ interface ChargeRow {
 }
 
 /**
+ * Whether a despatch can still bill the order's charges: they go on despatch invoices, so the
+ * order needs a line still open that is not make-only.
+ */
+export const chargesBillable = (order: SalesOrder) =>
+  order.lines.some((l) => l.status === "open" && l.orderType !== "works_only");
+
+/**
  * Correct or add an order's extra charges (plates, dies, pallets, freight) without adding a
  * line. Charges already invoiced once stay as they are; the rest are replaced by what is
- * saved here and bill with the order's next despatch ("Once") or every despatch.
+ * saved here and bill with the order's next despatch ("Once") or every despatch. With no
+ * line left to despatch, a charge would never be invoiced: the waiting ones can only be
+ * removed, and a new one goes on a manual invoice.
  */
 export function EditChargesDialog({
   order,
@@ -67,6 +76,10 @@ function ChargesForm({
 }) {
   const save = useAtomSet(setOrderChargesAtom, { mode: "promiseExit" });
   const invoiced = order.charges.filter((c) => c.invoiced);
+  // What the form starts from: the save is refused if these change meanwhile (a despatch
+  // invoices one), so a charge is never billed twice.
+  const [basedOn] = useState(() => order.charges.filter((c) => !c.invoiced).map((c) => c.id));
+  const billable = chargesBillable(order);
   const [rows, setRows] = useState<Array<ChargeRow>>(() =>
     order.charges
       .filter((c) => !c.invoiced)
@@ -102,7 +115,7 @@ function ChargesForm({
     }
     setBusy(true);
     const exit = await save({
-      payload: { orderNo: order.orderNo, charges },
+      payload: { orderNo: order.orderNo, charges, basedOn },
       reactivityKeys: [salesOrdersKey],
     });
     setBusy(false);
@@ -140,6 +153,12 @@ function ChargesForm({
       )}
 
       <div className="grid gap-2">
+        {!billable && (
+          <p className="bg-warning-soft text-warning-ink rounded-md px-3 py-2 text-sm">
+            No line on this order is left to despatch, so a charge added here would never be
+            invoiced. Put a new charge on a manual invoice instead.
+          </p>
+        )}
         {rows.length === 0 && (
           <p className="text-muted-foreground text-sm">No charges waiting to be invoiced.</p>
         )}
@@ -149,6 +168,7 @@ function ChargesForm({
               aria-label={`Charge ${i + 1} description`}
               placeholder="e.g. Print plates"
               value={row.description}
+              disabled={!billable}
               onChange={(e) => update(row.key, { description: e.target.value })}
               className="min-w-0 flex-1"
             />
@@ -159,6 +179,7 @@ function ChargesForm({
               step="0.01"
               placeholder="0.00"
               value={row.value}
+              disabled={!billable}
               onChange={(e) => update(row.key, { value: e.target.value })}
               className="w-28 text-right tabular"
             />
@@ -166,6 +187,7 @@ function ChargesForm({
               <Checkbox
                 aria-label={`Charge ${i + 1} every despatch`}
                 checked={row.recurring}
+                disabled={!billable}
                 onCheckedChange={(v) => update(row.key, { recurring: v === true })}
               />
               Every despatch
@@ -186,6 +208,7 @@ function ChargesForm({
             type="button"
             size="sm"
             variant="ghost"
+            disabled={!billable}
             onClick={() =>
               setRows((current) => [
                 ...current,

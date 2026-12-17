@@ -453,6 +453,11 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
         ...(po?.orderSheets ?? []).map((s) => relabelSheet(s, "outer", "Outer piece")),
         ...(pi?.orderSheets ?? []).map((s) => relabelSheet(s, "inner", "Inner piece")),
       ],
+      ...(po?.unpriced !== undefined
+        ? { unpriced: `outer piece: ${po.unpriced}` }
+        : pi?.unpriced !== undefined
+          ? { unpriced: `inner piece: ${pi.unpriced}` }
+          : {}),
     };
   });
 

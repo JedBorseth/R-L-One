@@ -498,6 +498,10 @@ const chipPrice = (I: PartitionInputs, R: PartitionRates, idx: number) => {
   return v === undefined || !Number.isFinite(v) ? num(p[p.length - 1]) : v;
 };
 
+/** Why the books gave the board no usable price. */
+const unpricedWhy = (bp: BoardResolution) =>
+  bp.ok ? "the price book gives $0/MSF" : (bp.reason ?? "no price book prices it");
+
 /** Resolves the board, or the manual $/MSF; warnings when the books cannot price it. */
 const boardPrice = (
   I: PartitionInputs,
@@ -515,7 +519,7 @@ const boardPrice = (
   const bp = ctx.board.resolve(spec, msf);
   const ov = num(I.msfOverride);
   if (ov > 0) return { ok: true, perMSF: ov, setup: 0, bp, manual: true, warnings: [] };
-  if (bp.ok && Number.isFinite(bp.perMSFCAD)) {
+  if (bp.ok && Number.isFinite(bp.perMSFCAD) && bp.perMSFCAD > 0) {
     return {
       ok: true,
       perMSF: bp.perMSFCAD,
@@ -531,7 +535,7 @@ const boardPrice = (
     setup: 0,
     bp,
     manual: false,
-    warnings: [`Board price: ${bp.reason ?? "unavailable"} — enter your $/MSF for this board.`],
+    warnings: [`Board price: ${unpricedWhy(bp)} — enter your $/MSF for this board.`],
   };
 };
 
@@ -543,6 +547,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
   let msfPrice = 0;
   let boardSetup = 0;
   let firstBp: BoardResolution | null = null;
+  let unpriced: string | null = null;
   let material = 0;
   let orderMsf = 0;
   if (C.fromSheets && qty > 0) {
@@ -561,7 +566,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
         if (r.ok) {
           perMSF = r.perMSF;
           setupOnce = Math.max(setupOnce, r.setup);
-        }
+        } else unpriced ??= unpricedWhy(r.bp);
         firstBp ??= r.bp;
         boardWarnings.push(...r.warnings);
       } else {
@@ -582,7 +587,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
       if (r.ok) {
         msfPrice = r.perMSF;
         boardSetup = r.setup;
-      }
+      } else unpriced = unpricedWhy(r.bp);
       boardWarnings.push(...r.warnings);
     } else {
       msfPrice = chipPrice(I, R, c.bIdx);
@@ -664,6 +669,7 @@ const priceColumn = (C: Ctx, c: ColSpec): Priced => {
       labourHrs,
       values,
       orderSheets,
+      ...(unpriced === null || !(qty > 0) ? {} : { unpriced }),
     },
     bp: firstBp,
     boardWarnings,

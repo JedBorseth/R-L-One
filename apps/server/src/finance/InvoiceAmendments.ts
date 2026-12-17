@@ -189,24 +189,39 @@ export class InvoiceAmendments extends Context.Service<
               }
 
               for (const change of lineChanges) {
-                if (!changes.some((c) => c.lineId === change.invoiceLineId)) continue;
+                const changed = new Set(
+                  changes.filter((c) => c.lineId === change.invoiceLineId).map((c) => c.field),
+                );
+                if (changed.size === 0) continue;
+                // Goods are worked out again only when the price or its unit changed, and tax
+                // only when the goods or the tax code did: a line whose PO or cost alone
+                // changed keeps the values it was billed at (an imported line's goods may
+                // not come from its price and unit).
+                const regoods = changed.has("price") || changed.has("priceUnit");
+                const retax = regoods || changed.has("taxCode");
                 const rate =
-                  change.taxCode === undefined ? null : yield* store.taxRate(change.taxCode);
+                  change.taxCode === undefined || !changed.has("taxCode")
+                    ? null
+                    : yield* store.requireTaxRate(change.taxCode);
                 yield* sql`
                   UPDATE invoice_lines l
                   SET price = v.price, price_unit_code = v.unit, tax_code = v.tax_code,
                       tax_rate_pct = v.rate, cost_price = v.cost, customer_po = v.customer_po,
-                      goods_value = v.goods, tax_value = round(v.goods * v.rate / 100, 2)
+                      goods_value = v.goods,
+                      tax_value = CASE WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
+                                       ELSE l.tax_value END
                   FROM (
                     SELECT x.*,
-                           CASE WHEN x.is_charge THEN round(x.quantity * x.price, 2)
+                           CASE WHEN NOT ${regoods} THEN x.goods_value
+                                WHEN x.is_charge THEN round(x.quantity * x.price, 2)
                                 ELSE round(priced_value(x.quantity, x.price, x.unit)
                                            * (1 + x.plussage_pct / 100)
                                            * (1 - x.discount_pct / 100), 2)
                            END AS goods
                     FROM (
-                      SELECT id, quantity, is_charge, plussage_pct, discount_pct,
-                             coalesce(${change.price ?? null}::numeric, price) AS price,
+                      SELECT id, quantity, is_charge, plussage_pct, discount_pct, goods_value,
+                             round(coalesce(${change.price ?? null}::numeric, price), 4)
+                               AS price,
                              coalesce(${change.priceUnitCode ?? null}::text, price_unit_code)
                                AS unit,
                              coalesce(${change.taxCode ?? null}::text, tax_code) AS tax_code,

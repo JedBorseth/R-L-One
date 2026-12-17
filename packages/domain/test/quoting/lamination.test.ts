@@ -262,6 +262,7 @@ describe("calc", () => {
     const r = laminationEngine.calc(laminationEngine.defaults(bad), bad);
     expect(r.warnings.some((w) => w.startsWith("Outer piece: No board price"))).toBe(true);
     expect(r.warnings.some((w) => w.startsWith("Inner piece: No board price"))).toBe(true);
+    expect(r.columns.every((c) => c.unpriced?.startsWith("outer piece: "))).toBe(true);
     // A manual $/MSF on a piece prices it anyway.
     const withOverride = laminationEngine.normalize(
       {

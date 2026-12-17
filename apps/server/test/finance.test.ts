@@ -469,6 +469,45 @@ layer(
     }),
   );
 
+  it.effect("amending only a line's PO or cost keeps its goods and tax as billed", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoice = yield* issuedInvoice(yield* customer());
+      const boxes = invoice.lines[0]!;
+      // Goods that don't come from price x unit, as an imported line's can be.
+      yield* sql`UPDATE invoice_lines SET goods_value = 120, tax_value = 6 WHERE id = ${boxes.id}`;
+      const amended = yield* finance.amendIssuedInvoice({
+        invoiceNo: invoice.invoiceNo,
+        reason: "ZZ PO and cost only",
+        lines: [{ invoiceLineId: boxes.id, customerPo: "ZZ-PO-9", costPrice: 1.5, price: 2 }],
+      });
+      expect(amended.lines[0]).toMatchObject({
+        customerPo: "ZZ-PO-9",
+        goodsValue: 120,
+        taxValue: 6,
+      });
+      expect(amended).toMatchObject({ goodsTotal: 170, taxTotal: 8.5 });
+      // A tax code with no rate is refused rather than charged at 0%.
+      const unrated = yield* fixtures.referenceCode("tax_code", zz("TX"), {});
+      const refused = yield* finance
+        .amendIssuedInvoice({
+          invoiceNo: invoice.invoiceNo,
+          reason: "ZZ",
+          lines: [{ invoiceLineId: boxes.id, taxCode: unrated }],
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", key: unrated });
+      // A new price works the goods and tax out again.
+      const repriced = yield* finance.amendIssuedInvoice({
+        invoiceNo: invoice.invoiceNo,
+        reason: "ZZ agreed price",
+        lines: [{ invoiceLineId: boxes.id, price: 2.5 }],
+      });
+      expect(repriced.lines[0]).toMatchObject({ goodsValue: 250, taxValue: 12.5 });
+    }),
+  );
+
   it.effect("an amended date moves the invoice into the period it now falls in", () =>
     withoutCalendar(
       Effect.gen(function* () {

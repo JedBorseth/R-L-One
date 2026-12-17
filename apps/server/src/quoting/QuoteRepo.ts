@@ -31,6 +31,7 @@ import {
   priceBreaks,
   type QuotingContext,
   roundUnitPrice,
+  unpricedBoardMessage,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -413,7 +414,7 @@ const overridesOf = (v: unknown): Record<string, number> => {
   const out: Record<string, number> = {};
   if (isRecord(v)) {
     for (const [k, x] of Object.entries(v)) {
-      if (typeof x === "number" && Number.isFinite(x) && x >= 0) out[k] = x;
+      if (typeof x === "number" && Number.isFinite(x) && x > 0) out[k] = x;
     }
   }
   return out;
@@ -1187,6 +1188,27 @@ export class QuoteRepo extends Context.Service<
             )
           : Effect.void;
 
+      /**
+       * Refuses to quote a break whose board has no price (`CalcColumn.unpriced`): its cost
+       * leaves the board out. Only the breaks the customer's copy shows count.
+       */
+      const refuseUnpriced = (locked: LockedQuote, doing: string) => {
+        const hidden = new Set(locked.row.hiddenQuantities.map((q) => Math.round(q * 100)));
+        const shown = locked.breaks
+          .map((b) => b.quantity)
+          .filter((q) => !hidden.has(Math.round(q * 100)));
+        const message = unpricedBoardMessage(locked.row.results, shown);
+        return message === null
+          ? Effect.void
+          : Effect.fail(
+              new InvalidState({
+                entity: "Quote",
+                key: quoteKey(locked.row),
+                message: `${message} The quote cannot be ${doing} until then.`,
+              }),
+            );
+      };
+
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* findRow(quoteNo, true);
         const breaks = yield* breaksOf([row.id]);
@@ -1304,6 +1326,13 @@ export class QuoteRepo extends Context.Service<
             }
             yield* checkParty(customerCode, contactId);
 
+            // A typed price of $0 would give the goods away (the editor refuses it too).
+            const zero = Object.entries(input.priceOverrides ?? {}).find(([, v]) => !(v > 0));
+            if (zero !== undefined) {
+              return yield* new ValidationFailed({
+                message: `A typed price must be more than $0 (the ${zero[0]} break): clear it to use the calculated price`,
+              });
+            }
             const { ctx } = yield* setup.context();
             const overrides =
               input.priceOverrides === undefined
@@ -1466,6 +1495,7 @@ export class QuoteRepo extends Context.Service<
               );
             } else {
               yield* refuseUnchecked(row, "sent");
+              yield* refuseUnpriced(locked, "sent");
               yield* refuseWhileSubmitted(locked, user, "send");
               yield* touch(row.id);
               yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
@@ -1606,6 +1636,7 @@ export class QuoteRepo extends Context.Service<
             yield* refuseWhileSubmitted(locked, user, "change");
             if (to === "sent" || to === "won") {
               yield* refuseUnchecked(row, `marked ${to}`);
+              yield* refuseUnpriced(locked, `marked ${to}`);
               if (row.customerCode === null) {
                 return yield* new InvalidState({
                   entity: "Quote",

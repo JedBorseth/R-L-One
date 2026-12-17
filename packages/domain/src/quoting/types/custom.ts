@@ -557,7 +557,7 @@ export const customLineSheetCost = (
   }
   if (line.board) {
     const res = ctx.board.resolve(sizedSpec(line, line.board), msf);
-    if (res.ok) {
+    if (res.ok && res.perMSFCAD > 0) {
       return {
         costPerSheet: (res.perMSFCAD * area) / 1000,
         source: "book",
@@ -634,7 +634,8 @@ export interface CustomBreak {
 
 const effective = (I: CustomInputs, R: CustomRates, ctx: QuotingContext) => ({
   wastePct: Math.max(0, I.wastePct ?? R.defaultWastePct),
-  marginPct: Math.min(95, I.marginPct ?? R.defaultMarginPct),
+  // A margin below 0 would price under cost (the box engines clamp the same way).
+  marginPct: Math.max(0, Math.min(95, I.marginPct ?? R.defaultMarginPct)),
   overheadPct: Math.max(0, I.overheadPct ?? ctx.settings.overheadPct),
 });
 
@@ -801,6 +802,30 @@ const toolingKind = (desc: string): OneTimeCharge["kind"] =>
 
 const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
 
+/**
+ * A break whose board line has no cost (no book prices it, no $/MSF or $/sheet typed, or no
+ * sheet size to price by area) is unpriced (`CalcColumn.unpriced`).
+ */
+const unpricedOf = (I: CustomInputs, b: CustomBreak): { readonly unpriced?: string } => {
+  if (!(b.qty > 0)) return {};
+  for (const [i, ln] of I.board.entries()) {
+    const l = b.lines[i];
+    if (!l || l.source === "override") continue;
+    if (l.source === "none") {
+      const why = !ln.board
+        ? "no board picked"
+        : l.resolution?.ok
+          ? "the price book gives $0/MSF"
+          : (l.resolution?.reason ?? "no price book prices it");
+      return { unpriced: `${lineName(ln, i)}: ${why}` };
+    }
+    if (!(ln.sheetW > 0 && ln.sheetL > 0)) {
+      return { unpriced: `${lineName(ln, i)}: no sheet size` };
+    }
+  }
+  return {};
+};
+
 const boardLabelOf = (ln: CustomBoardLine, ctx: QuotingContext) =>
   ln.board ? ctx.board.label(ln.board) : "";
 
@@ -894,6 +919,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     labourHrs: b.labourHrs,
     values: columnValues(b),
     orderSheets: orderSheetsFor(I, b, ctx, eff.wastePct),
+    ...unpricedOf(I, b),
   }));
 
   // Warnings
@@ -917,10 +943,9 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
       return;
     }
     const res = top?.lines[i]?.resolution;
-    if (res && !res.ok) {
-      warnings.push(
-        `${name}: no board price (${res.reason ?? "not found"}). Type a $/MSF or $/sheet.`,
-      );
+    if (res && !(res.ok && res.perMSFCAD > 0)) {
+      const why = res.ok ? "the price book gives $0/MSF" : (res.reason ?? "not found");
+      warnings.push(`${name}: no board price (${why}). Type a $/MSF or $/sheet.`);
     }
     for (const w of res?.warnings ?? []) warnings.push(`${name}: ${w}`);
   });

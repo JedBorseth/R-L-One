@@ -5,8 +5,10 @@ import {
   PurchasingRpcs,
   SupplierReturnRpcs,
 } from "@rl-one/domain";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
@@ -63,6 +65,63 @@ const receivedPo = Effect.gen(function* () {
   });
   return { supplierCode, partId, poNo: po.poNo, poLineId, grn, grnLineId: grn.lines[0]!.id };
 });
+
+/**
+ * Runs `holder` in a transaction, starts `call`, waits until Postgres reports the call blocked
+ * on the holder, then commits: the call must see what the holder committed while it waited
+ * (as `concurrency.test.ts` does).
+ */
+const whileLocked = <B, E, R, R2>(
+  holder: Effect.Effect<unknown, unknown, R2>,
+  call: Effect.Effect<B, E, R>,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const holding = yield* Deferred.make<number>();
+    const commit = yield* Deferred.make<void>();
+    const holderFiber = yield* Effect.gen(function* () {
+      yield* holder;
+      const pid = yield* numberOf(sql`SELECT pg_backend_pid() AS value`);
+      yield* Deferred.succeed(holding, pid);
+      yield* Deferred.await(commit);
+    }).pipe(sql.withTransaction, Effect.orDie, Effect.forkChild);
+    const pid = yield* Deferred.await(holding);
+    const callFiber = yield* call.pipe(Effect.result, Effect.forkChild);
+    let blocked = false;
+    for (let attempt = 0; attempt < 500 && !blocked; attempt++) {
+      blocked =
+        (yield* numberOf(sql`
+          SELECT (SELECT count(*) FROM pg_stat_activity
+                  WHERE ${pid} = ANY(pg_blocking_pids(pid)))::int AS value
+          FROM pg_sleep(0.02)
+        `)) > 0;
+    }
+    yield* Deferred.succeed(commit, undefined);
+    yield* Fiber.join(holderFiber);
+    if (!blocked) return yield* Effect.die(new Error("the call never waited for the holder"));
+    return yield* Fiber.join(callFiber);
+  });
+
+/** What another supplier invoice matching all 10 of the receipt does, under its locks. */
+const otherInvoiceTakes = (r: { readonly supplierCode: string; readonly grnLineId: number }) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      SELECT 1 FROM goods_receipts
+      WHERE grn_no = (SELECT grn_no FROM goods_receipt_lines WHERE id = ${r.grnLineId})
+      FOR UPDATE
+    `;
+    yield* sql`SELECT 1 FROM goods_receipt_lines WHERE id = ${r.grnLineId} FOR UPDATE`;
+    const id = yield* numberOf(sql`
+      INSERT INTO purchase_invoices (supplier_code, invoice_no, invoice_date, currency_code)
+      VALUES (${r.supplierCode}, ${`ZZOTHER-${zz().slice(2)}`}, current_date, 'CAD')
+      RETURNING id AS value
+    `);
+    yield* sql`
+      INSERT INTO purchase_invoice_lines (invoice_id, grn_line_id, quantity, value, receipt_value)
+      VALUES (${id}, ${r.grnLineId}, 10, 25, 25)
+    `;
+  });
 
 const stockOf = (partId: number) =>
   Effect.gen(function* () {
@@ -349,6 +408,101 @@ layer(TestLive)("supplier returns and invoices", (it) => {
       expect(gone).toBeNull();
       const missing = yield* invoices.getPurchaseInvoice({ id: made.id }).pipe(Effect.exit);
       expect(Exit.isFailure(missing)).toBe(true);
+    }),
+  );
+
+  it.effect("bills a receipt once when two invoices are matched to it at the same time", () =>
+    Effect.gen(function* () {
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      const result = yield* whileLocked(
+        otherInvoiceTakes(r),
+        invoices.allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo: `ZZINV-${zz().slice(2)}`,
+          invoiceDate: TODAY,
+          receipts: [{ grnLineId: r.grnLineId }],
+        }),
+      );
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
+      expect(JSON.stringify(result)).toContain("already on supplier invoices");
+    }),
+  );
+
+  it.effect("sends back no invoiced goods when a return and an invoice cross", () =>
+    Effect.gen(function* () {
+      const returns = yield* RpcTest.makeClient(SupplierReturnRpcs);
+      const r = yield* receivedPo;
+      const result = yield* whileLocked(
+        otherInvoiceTakes(r),
+        returns.returnToSupplier({ grnLineId: r.grnLineId, quantity: 5, reason: "ZZ crossed" }),
+      );
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
+      expect(JSON.stringify(result)).toContain("on a supplier invoice");
+      expect(yield* stockOf(r.partId)).toBe(10);
+    }),
+  );
+
+  it.effect("matches nothing to a receipt cancelled while the invoice was being saved", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      const result = yield* whileLocked(
+        // Cancelling locks the receipt first, as matching now does.
+        sql`SELECT 1 FROM goods_receipts WHERE grn_no = ${r.grn.grnNo} FOR UPDATE`.pipe(
+          Effect.andThen(
+            sql`UPDATE goods_receipts SET cancelled_at = now() WHERE grn_no = ${r.grn.grnNo}`,
+          ),
+        ),
+        invoices.allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo: `ZZINV-${zz().slice(2)}`,
+          invoiceDate: TODAY,
+          receipts: [{ grnLineId: r.grnLineId }],
+        }),
+      );
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
+      expect(JSON.stringify(result)).toContain("is cancelled");
+    }),
+  );
+
+  it.effect("finds an invoice keyed again in another case, and refuses its charge twice", () =>
+    Effect.gen(function* () {
+      const invoices = yield* RpcTest.makeClient(PurchaseInvoiceRpcs);
+      const r = yield* receivedPo;
+      const invoiceNo = `ZZinv-${zz().slice(2)}`;
+      const first = yield* invoices.allocatePurchaseInvoice({
+        supplierCode: r.supplierCode,
+        invoiceNo,
+        invoiceDate: TODAY,
+        receipts: [{ grnLineId: r.grnLineId, quantity: 4 }],
+        charges: [{ description: "ZZ Delivery", value: 350 }],
+      });
+      // The same invoice keyed in again, in capitals and with a space: the same invoice, and
+      // its delivery charge is not billed a second time.
+      const again = yield* invoices
+        .allocatePurchaseInvoice({
+          supplierCode: r.supplierCode,
+          invoiceNo: ` ${invoiceNo.toUpperCase()} `,
+          invoiceDate: TODAY,
+          receipts: [],
+          charges: [{ description: "zz delivery ", value: 350 }],
+        })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("ValidationFailed");
+      expect(JSON.stringify(again)).toContain("entered before");
+      // Another charge, and the rest of the receipt, go on the existing invoice.
+      const added = yield* invoices.allocatePurchaseInvoice({
+        supplierCode: r.supplierCode,
+        invoiceNo: invoiceNo.toUpperCase(),
+        invoiceDate: TODAY,
+        receipts: [{ grnLineId: r.grnLineId }],
+        charges: [{ description: "ZZ fuel surcharge", value: 20 }],
+      });
+      expect(added.id).toBe(first.id);
+      expect(added.invoiceNo).toBe(invoiceNo);
+      expect(added).toMatchObject({ charges: 370, total: 395 });
     }),
   );
 });

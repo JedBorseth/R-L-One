@@ -29,7 +29,7 @@ export function PriceStrip({
       aria-label="Price summary"
       className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:thin]"
     >
-      {breaks.map((b) => (
+      {breaks.map((b, i) => (
         <div
           key={b.seq}
           className={cn(
@@ -39,6 +39,14 @@ export function PriceStrip({
         >
           <span className="text-muted-foreground text-[11px] leading-tight whitespace-nowrap">
             {intText(b.quantity)} {unit}
+            {result.columns[i]?.unpriced !== undefined && (
+              <span
+                className="text-destructive ml-1 font-medium"
+                title={result.columns[i]?.unpriced}
+              >
+                · no board price
+              </span>
+            )}
           </span>
           <span className="text-sm leading-tight font-semibold whitespace-nowrap tabular-nums">
             {formatUnitPrice(b.unitPrice)}

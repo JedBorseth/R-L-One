@@ -35,6 +35,12 @@ Needs `orders.edit` and `prices.view` (Sales / CSR, Manager, Admin).
 - Charges already invoiced are listed as "Already invoiced" and can't be changed here: correct
   them with a credit note ([Invoices](../despatch-finance/invoices.md)).
 - Each charge on the panel shows **Once** or **Every despatch**, and **Invoiced** once billed.
+- Charges are billed on the order's despatch invoices, so they need a line still open that is
+  not **Make only**. Once nothing is left to despatch, a new or changed charge would never be
+  invoiced and is refused: put it on a [manual invoice](../despatch-finance/raise-a-manual-invoice.md)
+  instead. Charges still waiting can only be removed then.
+- If the charges change while you have **Edit charges** open (a despatch invoices one, or
+  someone else edits them), saving is refused: close the dialog, open it again and check.
 - The acknowledgement lists the one-time charges billed on the first invoice.
 
 ## Coming from OrderlineBOX

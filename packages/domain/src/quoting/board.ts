@@ -226,6 +226,8 @@ const GRADE_LABELS: Readonly<Record<string, string>> = { "275#A": "275# A (68/23
 // Helpers
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A grade's listed $/MSF: $0 is no price (a blank cell imported as 0), never free board. */
+const isPrice = (v: unknown): v is number => isNum(v) && v > 0;
 
 const money2Format = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
@@ -451,6 +453,25 @@ type GradeEval =
 const cheapest = (list: ReadonlyArray<PriceAdder>) =>
   list.reduce((x, y) => (Number(y.perMSF) < Number(x.perMSF) ? y : x));
 
+/** A $/MSF adder with a price: $0 (or none) is a price the book does not give. */
+const pricedPerMSF = (a: PriceAdder) =>
+  a.unit !== "1000lf" && a.perMSF !== null && isNum(Number(a.perMSF)) && Number(a.perMSF) > 0;
+
+/**
+ * The option an upgrade takes: the cheapest priced $/MSF option, which the board's cost
+ * includes. Only when the book has none, the cheapest per-1000-lineal-ft one (quoted
+ * separately). A $0 $/MSF option is never chosen: it would leave the upgrade out of cost.
+ */
+const upgradeChoice = (opts: ReadonlyArray<PriceAdder>): PriceAdder | null => {
+  const perMSF = opts.filter(pricedPerMSF);
+  if (perMSF.length) return cheapest(perMSF);
+  const lf = opts.filter((a) => a.unit === "1000lf");
+  if (lf.length) {
+    return lf.reduce((x, y) => (Number(y.per1000lf) < Number(x.per1000lf) ? y : x));
+  }
+  return null;
+};
+
 const evalGrade = (
   book: Book,
   g: PriceGrade,
@@ -461,9 +482,9 @@ const evalGrade = (
   const warnings: Array<string> = [];
   let used = tp.idx;
   let base = g.prices ? g.prices[used] : null;
-  if (!isNum(base)) {
+  if (!isPrice(base)) {
     let j = used - 1;
-    while (j >= 0 && !isNum(g.prices[j])) j--;
+    while (j >= 0 && !isPrice(g.prices[j])) j--;
     if (j >= 0) {
       warnings.push(
         `No ${tiers[used]!.label} price listed for ${g.label} — using the ${tiers[j]!.label} price.`,
@@ -472,7 +493,7 @@ const evalGrade = (
       base = g.prices[j]!;
     } else {
       j = used + 1;
-      while (j < tiers.length && !isNum(g.prices[j])) j++;
+      while (j < tiers.length && !isPrice(g.prices[j])) j++;
       if (j < tiers.length) {
         warnings.push(
           `Lowest priced tier for ${g.label} is ${tiers[j]!.label} — using that price; confirm with the supplier.`,
@@ -491,9 +512,7 @@ const evalGrade = (
   let setup = 0;
   // outside liner as an adder
   if (s.liner !== "kraft" && !book.linerInGrades) {
-    let opts = book.adders.filter(
-      (a) => a.on === s.liner && a.perMSF !== null && isNum(Number(a.perMSF)) && adderMatches(a, g),
-    );
+    let opts = book.adders.filter((a) => a.on === s.liner && pricedPerMSF(a) && adderMatches(a, g));
     if (s.whiteTo) {
       const o2 = opts.filter((a) => a.to === s.whiteTo);
       if (o2.length) opts = o2;
@@ -524,13 +543,24 @@ const evalGrade = (
       const want = nonskidVariant(v);
       opts = opts.filter((a) => !a.variant || a.variant === want);
     }
+    const what =
+      u.key === "nonskid"
+        ? `non-skid (${nonskidVariant(v)})`
+        : u.label.toLowerCase().replace("(wra)", "(WRA)");
     if (!opts.length)
       return {
         ok: false,
         g,
-        reason: `${book.name} doesn’t list ${u.key === "nonskid" ? `non-skid (${nonskidVariant(v)})` : u.label.toLowerCase().replace("(wra)", "(WRA)")}${book.adders.some((a) => a.on === u.key) ? ` for ${g.label}` : ""}.`,
+        reason: `${book.name} doesn’t list ${what}${book.adders.some((a) => a.on === u.key) ? ` for ${g.label}` : ""}.`,
       };
-    chosen.push(cheapest(opts));
+    const pick = upgradeChoice(opts);
+    if (pick === null)
+      return {
+        ok: false,
+        g,
+        reason: `Price on request — ${book.name} lists ${what} for ${g.label} without a price.`,
+      };
+    chosen.push(pick);
   }
   // requirements (wax needs Vinamyl adhesive)
   for (const a of chosen.slice()) {

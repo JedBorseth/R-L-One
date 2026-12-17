@@ -227,6 +227,13 @@ describe("custom engine: board", () => {
     });
     const r = customEngine.calc(I, ctx);
     expect(r.columns[0]?.values.boardCost).toBe(0);
+    // The break cannot be quoted: the server refuses to send, win or convert it.
+    expect(r.columns[0]?.unpriced).toBe("Tray: ZZ book does not sell it");
+    const typed = customEngine.calc(
+      { ...I, board: I.board.map((l) => ({ ...l, msfOverride: 200, sheetW: 48, sheetL: 96 })) },
+      ctx,
+    );
+    expect(typed.columns[0]?.unpriced).toBeUndefined();
     expect(
       r.warnings.some((w) => w.startsWith("Tray: no board price (ZZ book does not sell it)")),
     ).toBe(true);
@@ -412,6 +419,14 @@ describe("custom engine: tooling, freight, price", () => {
     // 100 ÷ 0.05 = 2000
     const c = col(ctx, { ...base(ctx), marginPct: 99 }, 100);
     expect(c.total).toBe(2000);
+  });
+
+  it("never takes a margin below 0 (a negative margin would price under cost)", () => {
+    const { ctx } = makeCtx();
+    const at0 = col(ctx, { ...base(ctx), marginPct: 0 }, 100);
+    const negative = col(ctx, { ...base(ctx), marginPct: -50 }, 100);
+    expect(negative.total).toBe(at0.total);
+    expect(negative.total).toBeGreaterThanOrEqual(Number(negative.values.totalCost));
   });
 
   it("prices every quantity in the order typed, skipping blanks", () => {

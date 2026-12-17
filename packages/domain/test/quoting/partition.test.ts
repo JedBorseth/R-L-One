@@ -265,8 +265,10 @@ describe("partition engine", () => {
     expect(res.warnings).toHaveLength(1);
     expect(res.warnings[0]).toContain("ZZ Board does not make it");
     expect(res.columns[0]?.values.msfPrice).toBe(0);
+    expect(res.columns.every((c) => c.unpriced === "ZZ Board does not make it")).toBe(true);
     const manual = partitionEngine.calc({ ...bad, msfOverride: 150 }, ctx);
     expect(manual.warnings).toEqual([]);
+    expect(manual.columns.every((c) => c.unpriced === undefined)).toBe(true);
     expect(manual.columns[0]?.values.msfPrice).toBe(150);
   });
 

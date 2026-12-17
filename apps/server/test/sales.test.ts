@@ -297,7 +297,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup();
-      const { order, line } = yield* client.createOrderFromSpec({
+      const { line } = yield* client.createOrderFromSpec({
         specNo,
         quantity: 1000,
         dueOn: day("2033-03-04"),
@@ -565,6 +565,140 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         .setOrderCharges({ orderNo: order.orderNo, charges: [] })
         .pipe(asRoles(["shopfloor"]), Effect.flip);
       expect(charges).toMatchObject({ _tag: "Forbidden", permission: "orders.edit" });
+    }),
+  );
+
+  it.effect("needs prices.edit to type a line's price", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      // Sales / CSR edit orders but not prices: other fields still change, a price does not.
+      const refused = yield* client
+        .updateOrderLine({ lineId: line.id, price: 0.5 })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
+      const described = yield* client
+        .updateOrderLine({ lineId: line.id, description: "ZZ relabelled" })
+        .pipe(asRoles(["sales"]));
+      expect(described.price).toBe(1.5);
+      const priced = yield* client
+        .updateOrderLine({ lineId: line.id, price: 1.6 })
+        .pipe(asRoles(["estimating", "sales"]));
+      expect(priced.price).toBe(1.6);
+    }),
+  );
+
+  it.effect("refuses a charge that no despatch could bill, and a save from stale charges", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      const { orderNo } = order;
+      const [die] = yield* client.setOrderCharges({
+        orderNo,
+        charges: [{ description: "ZZ DIE", value: 450 }],
+        basedOn: [],
+      });
+
+      // A form opened before a despatch invoiced the die must not put it back to bill again.
+      yield* sql`UPDATE sales_order_charges SET invoiced = true WHERE id = ${die!.id}`;
+      const stale = yield* client
+        .setOrderCharges({
+          orderNo,
+          charges: [{ description: "ZZ DIE", value: 450 }],
+          basedOn: [die!.id],
+        })
+        .pipe(Effect.flip);
+      expect(stale._tag).toBe("InvalidState");
+      const kept = yield* client.getSalesOrder({ orderNo });
+      expect(kept.charges.map((c) => [c.description, c.invoiced])).toEqual([["ZZ DIE", true]]);
+
+      // Nor may one drop a charge someone else added meanwhile.
+      const [, plates] = yield* client.setOrderCharges({
+        orderNo,
+        charges: [{ description: "ZZ PLATES", value: 120 }],
+      });
+      const lost = yield* client
+        .setOrderCharges({ orderNo, charges: [], basedOn: [] })
+        .pipe(Effect.flip);
+      expect(lost._tag).toBe("InvalidState");
+
+      // Once nothing is left to despatch, a new or changed charge would never be invoiced.
+      yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE id = ${line.id}`;
+      yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${orderNo}`;
+      const added = yield* client
+        .setOrderCharges({
+          orderNo,
+          charges: [
+            { description: "ZZ PLATES", value: 120 },
+            { description: "ZZ FREIGHT", value: 80 },
+          ],
+          basedOn: [plates!.id],
+        })
+        .pipe(Effect.flip);
+      expect(added).toMatchObject({ _tag: "InvalidState" });
+      expect((added as { message: string }).message).toContain("manual invoice");
+      const changed = yield* client
+        .setOrderCharges({ orderNo, charges: [{ description: "ZZ PLATES", value: 99 }] })
+        .pipe(Effect.flip);
+      expect(changed._tag).toBe("InvalidState");
+      // Keeping a waiting charge as it is, or dropping it, is still allowed.
+      const same = yield* client.setOrderCharges({
+        orderNo,
+        charges: [{ description: "ZZ PLATES", value: 120 }],
+        basedOn: [plates!.id],
+      });
+      expect(same.map((c) => c.description)).toEqual(["ZZ DIE", "ZZ PLATES"]);
+      const dropped = yield* client.setOrderCharges({ orderNo, charges: [] });
+      expect(dropped.map((c) => c.description)).toEqual(["ZZ DIE"]);
+    }),
+  );
+
+  it.effect("never proposes a $0 price on file, nor starts a price list at $0", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo, specVersionId } = yield* setup();
+      // The 1,000 break was left at $0 (a kit piece, or a price nobody filled in).
+      yield* sql`
+        UPDATE spec_qty_breaks SET price_each = 0
+        WHERE spec_version_id = ${specVersionId} AND quantity = 1000
+      `;
+      const refused = yield* client
+        .createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2033-03-04") })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+
+      // Typed at $0 (a free sample), the order goes in but the customer's list is not started.
+      const { line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        price: 0,
+        dueOn: day("2033-03-04"),
+      });
+      expect(line.price).toBe(0);
+      const lists = yield* rows(sql<{ id: number }>`
+        SELECT cp.id FROM customer_prices cp
+        WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
+      `);
+      expect(lists).toEqual([]);
+      // The 500 break still prices 500.
+      const { line: priced } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 500,
+        dueOn: day("2033-03-04"),
+      });
+      expect(priced.price).toBe(2);
     }),
   );
   it.effect("lists only lines placed by converted quotes (orders by date)", () =>

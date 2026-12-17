@@ -64,6 +64,10 @@ Tick **Show complete lines, to receive against one again**. You'll be asked to c
 - Outwork received back completes the job's step.
 - Every follow-up raised shows on the PO, the GRN and [Supplier follow-ups](supplier-follow-ups.md).
 - Booked the wrong thing? [Cancel the receipt](cancel-a-goods-receipt.md).
+- Stock is costed in CAD at the PO's **Exchange rate**. A US$ PO with no rate takes the Bank of
+  Canada's latest daily rate (at most a week old) when goods are booked in, and keeps it. A PO
+  in any other currency, or a US$ one when no recent bank rate is saved, is refused until you
+  enter the rate on the PO (**Edit** on the PO's page).
 
 ## Coming from OrderlineBOX
 

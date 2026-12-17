@@ -81,6 +81,7 @@ const ReceiptLockRow = Schema.Struct({
   nominal: Schema.String,
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
+const ChargeLineRow = Schema.Struct({ description: Schema.String, value: Schema.Number });
 const ValueRow = Schema.Struct({ value: Schema.Number });
 const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   Schema.decodeUnknownEffect(Schema.Array(schema));
@@ -88,6 +89,7 @@ const decodeSuppliers = rowsOf(SupplierRow);
 const decodeInvoiceLocks = rowsOf(InvoiceLockRow);
 const decodeReceiptLocks = rowsOf(ReceiptLockRow);
 const decodeIds = rowsOf(IdRow);
+const decodeChargeLines = rowsOf(ChargeLineRow);
 const decodeValues = rowsOf(ValueRow);
 const decodeUnallocated = rowsOf(UnallocatedReceipt);
 const decodeSummaries = rowsOf(PurchaseInvoiceSummary);
@@ -300,7 +302,10 @@ export class PurchaseInvoices extends Context.Service<
 
           const [existing] = yield* sql`
             SELECT id, status, currency_code AS "currencyCode" FROM purchase_invoices
-            WHERE supplier_code = ${input.supplierCode} AND invoice_no = ${invoiceNo}
+            WHERE supplier_code = ${input.supplierCode}
+              AND lower(btrim(invoice_no)) = lower(${invoiceNo})
+            ORDER BY id
+            LIMIT 1
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeInvoiceLocks), Effect.orDie);
           if (existing?.status === "posted") {
@@ -311,8 +316,46 @@ export class PurchaseInvoices extends Context.Service<
             });
           }
           const currencyCode = existing?.currencyCode ?? supplier.currencyCode;
+          // A charge already on the invoice is refused, not added again: the invoice keyed in
+          // a second time (thinking it had not saved) would otherwise bill its delivery twice.
+          if (existing && charges.length > 0) {
+            const already = yield* sql`
+              SELECT lower(btrim(description)) AS description, value::float8 AS value
+              FROM purchase_invoice_lines
+              WHERE invoice_id = ${existing.id} AND grn_line_id IS NULL
+            `.pipe(Effect.flatMap(decodeChargeLines), Effect.orDie);
+            const repeated = charges.find((charge) =>
+              already.some(
+                (line) =>
+                  line.description === charge.description.trim().toLowerCase() &&
+                  Math.abs(line.value - round2(charge.value)) < 0.005,
+              ),
+            );
+            if (repeated) {
+              return yield* new ValidationFailed({
+                message: `Invoice ${invoiceNo} already has the charge "${repeated.description.trim()}" of ${round2(repeated.value).toFixed(2)}: it has been entered before`,
+              });
+            }
+          }
 
-          // Lock the receipt lines, then work out what is left on each.
+          // Lock the receipts, then work out what is left on each in a later statement: summed
+          // in the locking statement, an invoice or return committed while this waited would be
+          // missed, and two invoices could both bill the same goods. The receipt header is
+          // locked first, as cancelling a receipt locks it, so a receipt cannot be cancelled and
+          // matched at once.
+          if (ids.length > 0) {
+            yield* sql`
+              SELECT g.grn_no FROM goods_receipts g
+              WHERE g.grn_no IN (SELECT gl.grn_no FROM goods_receipt_lines gl
+                                 WHERE gl.id IN ${sql.in(ids)})
+              ORDER BY g.grn_no
+              FOR UPDATE
+            `.pipe(Effect.orDie);
+            yield* sql`
+              SELECT gl.id FROM goods_receipt_lines gl
+              WHERE gl.id IN ${sql.in(ids)} ORDER BY gl.id FOR UPDATE
+            `.pipe(Effect.orDie);
+          }
           const locked =
             ids.length === 0
               ? []
@@ -332,7 +375,6 @@ export class PurchaseInvoices extends Context.Service<
                   JOIN purchase_orders po ON po.po_no = l.po_no
                   WHERE gl.id IN ${sql.in(ids)}
                   ORDER BY gl.id
-                  FOR UPDATE OF gl
                 `.pipe(Effect.flatMap(decodeReceiptLocks), Effect.orDie);
           const byId = new Map(locked.map((row) => [row.id, row]));
           const toBook: Array<{

@@ -35,7 +35,10 @@ requote. Greyed while the quote still needs approval or AI checking.
      Quoting rates. They still reach the job notes.
 4. **Customer** shows the credit status; pick the **Delivery address**.
 5. **Also raise a sales order** (ticked for staff who can enter orders): pick the **Price break**,
-   the **Quantity**, **Required by** and the **Customer PO / reference**.
+   the **Quantity**, **Required by** and the **Customer PO / reference**. The order pays the
+   price of the break its quantity falls in (the largest quoted quantity at or below it), shown
+   under the fields: 2,000 picked off a 5,000 break pays the 1,000 break's price. A quantity
+   under the smallest break can't be ordered from the quote; requote for it.
 6. Click **Create item and order** (or **Create item**).
 
 The quote shows "Converted to item … with order …" with links to both.
@@ -57,6 +60,8 @@ special requirements, and the internal notes, sheets to order and layout in the 
 - A prospect must become a customer first; the dialog offers that. An account on stop gets the
   item but no order.
 - Overs are never carried to the job: board is ordered for quantity ÷ number up.
+- A quote whose board has no price at a chosen break (or the ordered one) can't be converted:
+  type a $/MSF on the quote first.
 - A won partition shows its chipboard rolls with **Raise roll PO**.
 
 ## Coming from OrderlineBOX

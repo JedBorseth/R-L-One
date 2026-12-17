@@ -157,7 +157,8 @@ export function useEntryLines() {
   /** A price is being worked out for what was just typed: saving waits for it. */
   const pricing = lines.some((l) => !failed.has(l.key) && awaitsPrice(l, priceOf(l.key)));
   const goods = lines.reduce((sum, l) => sum + (priceOf(l.key)?.lineValue ?? 0), 0);
-  const chargesValue = charges.reduce((sum, c) => sum + (Number(c.value) || 0), 0);
+  // Parsed as saving parses it, so "1,500" counts as 1,500 here too.
+  const chargesValue = charges.reduce((sum, c) => sum + (parseNumber(c.value) ?? 0), 0);
 
   return {
     lines,

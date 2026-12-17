@@ -41,6 +41,8 @@ the prices as they went.
 - **Win chance**: set it in the header so the weighted pipeline on the Quotes list counts it.
 - **Resending**: ⋯ → **Log another send** records a resend (button **Record send**); the
   follow-up moves with it.
+- A quote with a **No board price** column on the customer's copy can't be sent or marked won:
+  type a $/MSF for the board first ([Quote editor](quote-editor.md)).
 - When the validity runs out the quote shows "Expired" and counts as expired on the list.
 - The customer says yes: [convert it](convert-a-quote.md). No: [mark it lost](mark-a-quote-lost.md).
 

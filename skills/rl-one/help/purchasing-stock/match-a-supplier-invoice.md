@@ -49,7 +49,15 @@ to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref*
 
 ## Good to know
 
-- Allocating more lines to an entered invoice with the same number adds them to it.
+- Allocating more lines to an entered invoice with the same number adds them to it. Case and
+  spaces in the number don't matter ("inv-77" is INV-77). When you leave the **Supplier invoice
+  no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.
+- A charge the invoice already has (same description and value) is refused: it was entered
+  before.
+- A **Quantity** left blank bills all of the receipt; one that is 0, negative or not a number is
+  refused, never taken as all of it.
+- Two people matching the same receipt at the same moment can't both bill it: the second is
+  told it is already on a supplier invoice.
 - The PO order book shows each line's invoices and "Inv comp" from this matching.
 - A receipt on an invoice can't be cancelled until it is cleared from it.
 - What is still waiting: [Unallocated purchase receipts](purchasing-reports.md).

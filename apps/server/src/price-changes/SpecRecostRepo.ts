@@ -10,7 +10,7 @@ import {
   SpecStatus,
   ValidationFailed,
 } from "@rl-one/domain";
-import { type QuotingContext, runSpecCosting } from "@rl-one/domain/quoting";
+import { type QuotingContext, runSpecCosting, unpricedBoardMessage } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -210,6 +210,8 @@ export class SpecRecostRepo extends Context.Service<
         if (costed.breaks.length === 0 || costed.breaks.length > 10) {
           return skipped("Its costing has no quantity to cost, or more than 10");
         }
+        const unpriced = unpricedBoardMessage(costed.result);
+        if (unpriced !== null) return skipped(unpriced);
         const current = new Map(c.breaks.map((b) => [b.quantity, b]));
         const breaks = costed.breaks.map((b) => {
           const was = current.get(b.quantity);

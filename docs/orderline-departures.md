@@ -29,7 +29,9 @@ line's value whatever the quantity.
 An order line's lot price is **billed once, on its first despatch invoice**. When the line ships
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
-still pending; with none pending, the line's next despatch bills it.
+still pending; with none pending, the line's next despatch bills it. Once credit notes for
+returned goods (not price credits) have taken back the whole sum, the line's next despatch
+bills it again: those goods replace the ones returned.
 So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
 order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
 `apps/server/src/shared/LineValue.ts`).
@@ -506,6 +508,12 @@ parts: G (GST 5%), P (PST 7%), GP (GST 5% + PST 7%), H (HST 13% ON), GQ (GST 5% 
 9.975%), GPS (GST 5% + PST 6% SK) and GE (GST exempt). Rates are not looked up anywhere: when a
 government changes one, accounting changes the code on Setup > Codes, and invoice lines keep
 the rate they were charged at.
+
+A code with no rate at all (the OrderlineBOX import makes each customer's code without one,
+then gives it the rate its imported invoices charged) is never read as 0%: issuing refuses an
+invoice that uses one, and once the code has a rate, issuing charges it on lines raised at 0%
+while it had none (`InvoiceStore.fillMissingTax`). Amending or correcting a line onto such a
+code is refused.
 
 ## Acknowledgements are marked sent, not printed
 
@@ -2209,8 +2217,10 @@ changes to the sales line's quantity carried to the PO line.
   quantity) is left for the buyer, so a sales change never undoes a deal agreed with the
   supplier, and a printed PO never differs from what the supplier holds.
 - **Foreign-currency costing uses the PO's rate.** Stock received on a foreign-currency PO is
-  costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
-  unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
+  costed at the PO price times the exchange rate held on the PO. A PO is never received
+  without a rate: a US$ PO with none takes the latest Bank of Canada daily rate (at most a week
+  old) when goods are booked in and keeps it; any other is refused until the buyer enters the
+  rate. Costed unconverted, US$10,000 of board would go into stock as $10,000 CAD.
 
 ## CSV exports read as they open in Excel
 
