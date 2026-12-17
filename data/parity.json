@@ -201,7 +201,22 @@
     "PCKm008": {
       "area": "finance",
       "plan": "later",
-      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off."
+      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17, once the owner had QuickBooks access); what RL One sends over it and reads back is still open (A3, A4, A19), so sending customers and invoices waits for that answer.",
+      "rpcs": [
+        "getQuickBooksStatus",
+        "startQuickBooksConnection",
+        "checkQuickBooksConnection",
+        "disconnectQuickBooks"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/quickbooks.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/quickbooks.spec.ts"
+      ],
+      "gaps": [
+        "Customers are not matched to QuickBooks customers or sent to QuickBooks (OrderlineBOX's 'Upload Customer To XERO')."
+      ]
     },
     "SLPm001": {
       "area": "sales",

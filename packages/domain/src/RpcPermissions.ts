@@ -46,6 +46,12 @@ export const RPC_PERMISSIONS = {
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
   // admin-only permission (managers hold every other one).
   updateCompanySettings: "users.manage",
+  // QuickBooks Online (docs/quickbooks.md). Anyone who sees setup sees whether it is
+  // connected and can check it; only admins connect or disconnect the company's books.
+  getQuickBooksStatus: "setup.view",
+  checkQuickBooksConnection: "setup.view",
+  startQuickBooksConnection: "users.manage",
+  disconnectQuickBooks: "users.manage",
   setNumberSequence: "setup.edit",
 
   // A record's History: the handler refuses kinds the user can't open
