@@ -14,6 +14,8 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 
 ## What's on it
 
+- **Tax warning**: on a To issue invoice for goods sent to another province but taxed at the
+  customer's code. See [Correct a pending invoice](correct-a-pending-invoice.md).
 - **Totals**: Goods, each tax on its own line, Total and currency (with `prices.view`).
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
   BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,

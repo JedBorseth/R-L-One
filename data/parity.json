@@ -420,7 +420,7 @@
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later). An address can have a short name, which the Deliver to picker shows in place of its name."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later). An address can have a short name, which the Deliver to picker shows in place of its name. An address in another province or country than the customer's, with no tax code of its own, warns that its goods are taxed at the customer's code, as does a pending invoice to it; the code is never picked from the province (docs/orderline-departures.md)."
     },
     "POPm004": {
       "area": "purchasing",

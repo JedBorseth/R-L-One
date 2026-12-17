@@ -119,6 +119,7 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
         : {
             creditStatus: null,
             deliveryAddressCity: l.deliveryAddressCity === null ? null : "",
+            city: "",
             postcode: "",
           }),
     }));

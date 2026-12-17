@@ -13,6 +13,7 @@ import {
   linePallets,
   shipmentFacts,
 } from "@/components/invoices/invoice-meta";
+import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -215,6 +216,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
+          <InvoiceTaxWarning invoice={inv} />
           {prices && (
             <Section title="Totals">
               <DetailList

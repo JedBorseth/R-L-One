@@ -32,7 +32,7 @@ export interface ReadyRow {
   readonly partNo: string;
   readonly description: string;
   readonly customerPo: string;
-  /** Where the order delivers: the delivery address, or "Account address". */
+  /** Where the order delivers: the delivery address, or "Account address", with its city. */
   readonly deliverTo: string;
   readonly dueOn: string;
   readonly dueBucket: DueBucket;
@@ -138,9 +138,14 @@ export function buildReadyRows(
   });
 }
 
-/** A line's delivery address as one short label: "ZZ Yard · Othertown", "Address 2". */
+/**
+ * Where a line's goods go as one short label: "ZZ Yard · Othertown", "Address 2", "Account
+ * address · Testville".
+ */
 export const deliverToLabel = (line: DespatchableLine): string => {
-  if (line.deliveryAddressId === null) return "Account address";
+  if (line.deliveryAddressId === null) {
+    return ["Account address", line.city.trim()].filter(Boolean).join(" · ");
+  }
   const name = line.deliveryAddressName?.trim() || `Address ${line.deliveryAddressNumber ?? ""}`;
   return [name.trim(), line.deliveryAddressCity?.trim()].filter(Boolean).join(" · ");
 };

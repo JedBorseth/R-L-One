@@ -27,7 +27,11 @@ export const customerCsvColumns: ReadonlyArray<CsvColumn<CustomerSummary>> = [
   { header: "Credit", value: (c) => words(c.creditStatus) },
   { header: "Cash account", value: (c) => yesNo(c.cashAccount) },
   { header: "Phone", value: (c) => c.phone },
+  { header: "Address", value: (c) => c.addressLines.join(", ") },
+  { header: "City", value: (c) => c.city },
+  { header: "Province", value: (c) => c.region },
   { header: "Postcode", value: (c) => c.postcode },
+  { header: "Country", value: (c) => c.country },
   { header: "Status", value: (c) => (c.inactive ? "Inactive" : "Active") },
   { header: "Added", value: (c) => isoDate(c.createdAt) },
 ];

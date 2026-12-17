@@ -2754,7 +2754,9 @@ table; there is no screen or RPC to edit it. Migration
   (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
   supplier credit notes on them, until the owner decides where matching belongs.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
-  region automatically needs the owner's tax table.
+  region automatically needs the owner's tax table. Until then RL One warns, and changes
+  nothing, when goods go to another province at the customer's own code: on the address and on
+  the pending invoice (`inDifferentProvinces`, `invoiceTaxWarning`).
 - **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
   site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
   when it is transferred to the site or when the customer reports using it (and then how use is

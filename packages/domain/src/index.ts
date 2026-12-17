@@ -42,6 +42,7 @@ export * from "./PriceChange.ts";
 export * from "./Production.ts";
 export * from "./ProductionPlan.ts";
 export * from "./ProductionReport.ts";
+export * from "./Province.ts";
 export * from "./PurchaseInvoice.ts";
 export * from "./Purchasing.ts";
 export * from "./Queues.ts";
