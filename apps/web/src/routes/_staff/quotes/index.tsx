@@ -13,11 +13,16 @@ interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
   /** On the Lost tab: a lost reason code. */
   readonly reason?: string;
+  /** Every quote open to show all its prices. */
+  readonly prices?: "all";
 }
 
 export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: (search: Record<string, unknown>): QuotesSearch => {
-    const table = tableSearch(search);
+    const table: QuotesSearch = {
+      ...tableSearch(search),
+      ...(search.prices === "all" ? { prices: "all" as const } : {}),
+    };
     if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
     return tab === "lost" && typeof search.reason === "string" && search.reason !== ""
@@ -25,6 +30,12 @@ export const Route = createFileRoute("/_staff/quotes/")({
       : { ...table, tab };
   },
   component: QuotesPage,
+});
+
+/** What stays when the tab or the lost reason changes: search, filters, sort and open prices. */
+const keepView = (s: QuotesSearch): QuotesSearch => ({
+  ...keepTableFilters(s),
+  ...(s.prices ? { prices: s.prices } : {}),
 });
 
 /** Offered only to staff who can create quotes. */
@@ -66,7 +77,7 @@ function QuotesPage() {
           tab={search.tab ?? "all"}
           onTabChange={(tab) =>
             navigate({
-              search: (s) => ({ ...keepTableFilters(s), ...(tab === "all" ? {} : { tab }) }),
+              search: (s) => ({ ...keepView(s), ...(tab === "all" ? {} : { tab }) }),
               replace: true,
             })
           }
@@ -74,10 +85,18 @@ function QuotesPage() {
           onLostReasonChange={(reason) =>
             navigate({
               search: (s) => ({
-                ...keepTableFilters(s),
+                ...keepView(s),
                 ...(reason ? { tab: "lost" as const, reason } : { tab: "lost" as const }),
               }),
               replace: true,
+            })
+          }
+          showAllPrices={search.prices === "all"}
+          onShowAllPricesChange={(all) =>
+            navigate({
+              search: ({ prices: _, ...s }) => (all ? { ...s, prices: "all" as const } : s),
+              replace: true,
+              resetScroll: false,
             })
           }
           newQuoteAction={<NewQuoteButton />}

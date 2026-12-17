@@ -19,6 +19,7 @@ import {
   redactQuoteListSummary,
   redactQuoteSummary,
   redactQuotingSetup,
+  visibleSort,
 } from "./redact.ts";
 
 /**
@@ -62,6 +63,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "refreshFxRate"
     | "setQuotingRates"
     | "listQuotes"
+    | "pageQuotes"
+    | "listQuoteFilterOptions"
     | "summarizeQuotes"
     | "listMyQuoteFollowUps"
     | "getQuote"
@@ -108,6 +111,13 @@ export const quotesHandlers = Effect.gen(function* () {
         const user = yield* CurrentUser;
         return rows.map((q) => redactQuoteSummary(user, q));
       }),
+    pageQuotes: (input) =>
+      Effect.gen(function* () {
+        const user = yield* CurrentUser;
+        const { rows, next } = yield* quotes.page(visibleSort(user, input));
+        return { rows: rows.map((q) => redactQuoteSummary(user, q)), next };
+      }),
+    listQuoteFilterOptions: () => quotes.filterOptions(),
     summarizeQuotes: (filter) =>
       Effect.gen(function* () {
         const summary = yield* quotes.summarize(filter);

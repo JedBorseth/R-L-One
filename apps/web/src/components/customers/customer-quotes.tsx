@@ -6,6 +6,7 @@ import { CalculatorIcon, CircleAlertIcon, PlusIcon, PrinterIcon } from "lucide-r
 import { useState } from "react";
 import { Code, EmptyMessage, Panel } from "@/components/app/page";
 import { ApprovalBadge, QuoteStatusBadge } from "@/components/quotes/editor/badges";
+import { minBreak, PriceCount, priceCells } from "@/components/quotes/list-prices";
 import {
   MAX_PRINT_QUOTES,
   printableAlone,
@@ -16,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /** Open quotes: drafts and quotes sent and not yet won or lost. */
@@ -32,7 +33,8 @@ const startPicked = (quotes: ReadonlyArray<QuoteSummary>) =>
   );
 
 /**
- * The customer's quotes, newest first, on the customer record. For staff who print customer
+ * The customer's quotes, newest first, on the customer record, each with the price at its
+ * smallest quantity as in the quotes list. For staff who print customer
  * copies, each can be ticked (the open ones that can go to the customer start ticked) and
  * **Print together** puts the ticked quotes on one customer's copy (`/quotes/print`).
  */
@@ -151,7 +153,13 @@ function QuotesContent({
               <th className="py-2 pr-3 font-medium">Title</th>
               <th className="py-2 pr-3 font-medium">Status</th>
               <th className="py-2 pr-3 font-medium">Date</th>
-              {seePrices && <th className="py-2 text-right font-medium">Top total</th>}
+              <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Min qty</th>
+              {seePrices && (
+                <>
+                  <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Unit price</th>
+                  <th className="py-2 text-right font-medium">Total</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -177,7 +185,10 @@ function QuotesContent({
                   </Link>
                 </td>
                 <td className="max-w-72 py-2 pr-3">
-                  <div className="truncate font-medium">{q.title || "Untitled"}</div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="truncate font-medium">{q.title || "Untitled"}</span>
+                    <PriceCount quote={q} noun={seePrices ? "prices" : "quantities"} />
+                  </div>
                   {q.description && (
                     <div className="text-muted-foreground truncate text-xs">{q.description}</div>
                   )}
@@ -194,10 +205,18 @@ function QuotesContent({
                 <td className="text-muted-foreground py-2 pr-3 whitespace-nowrap tabular-nums">
                   {formatDate(q.quoteDate)}
                 </td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                  {priceCells.quantity(minBreak(q))}
+                </td>
                 {seePrices && (
-                  <td className="py-2 text-right whitespace-nowrap tabular-nums">
-                    {q.topTotal !== null && q.topTotal > 0 ? formatMoney(q.topTotal) : "—"}
-                  </td>
+                  <>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                      {priceCells.unitPrice(minBreak(q))}
+                    </td>
+                    <td className="py-2 text-right whitespace-nowrap tabular-nums">
+                      {priceCells.total(minBreak(q))}
+                    </td>
+                  </>
                 )}
               </tr>
             ))}

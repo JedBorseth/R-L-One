@@ -25,7 +25,7 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
 import { myPreferencesAtom } from "@/rpc/access";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
@@ -302,6 +302,15 @@ const alignClass = (align: "left" | "right" | "center" | undefined) =>
 const sortState = (sorted: false | "asc" | "desc") =>
   sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none";
 
+/** A line under a row (`DataTable`'s `subRows`): its key and its cells by column id. */
+export interface SubRow {
+  readonly key: string | number;
+  readonly cells: Readonly<Record<string, ReactNode>>;
+}
+
+const cellClass =
+  "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)";
+
 export function DataTable<TData extends RowData>({
   table,
   getRowLink,
@@ -311,6 +320,7 @@ export function DataTable<TData extends RowData>({
   emptyState,
   className,
   dense,
+  subRows,
 }: {
   readonly table: DataTableInstance<TData>;
   /**
@@ -328,6 +338,11 @@ export function DataTable<TData extends RowData>({
   readonly emptyState?: ReactNode;
   readonly className?: string;
   readonly dense?: boolean;
+  /**
+   * Lines to show under a row, in the same columns (an open quote's other prices): what each
+   * holds by column id. A row with any is marked open; return none for a closed one.
+   */
+  readonly subRows?: (row: TData) => ReadonlyArray<SubRow>;
 }) {
   const rows = table.getRowModel().rows;
   const visibleColumns = table.getVisibleLeafColumns();
@@ -397,9 +412,11 @@ export function DataTable<TData extends RowData>({
                   ? onRowClick
                   : undefined;
               const clickable = link !== undefined || opens !== undefined;
-              return (
+              const lines = subRows?.(row.original) ?? [];
+              const main = (
                 <tr
                   key={row.id}
+                  data-open={lines.length > 0 ? "" : undefined}
                   {...(link
                     ? { onClick: followRowLink, onAuxClick: followRowLink }
                     : opens
@@ -407,6 +424,7 @@ export function DataTable<TData extends RowData>({
                       : {})}
                   className={cn(
                     "group/row transition-colors hover:bg-muted/50",
+                    lines.length > 0 && "bg-brand-soft font-medium hover:bg-brand-soft",
                     clickable && "cursor-pointer",
                     opens && !link && clickableRowClass,
                   )}
@@ -415,7 +433,7 @@ export function DataTable<TData extends RowData>({
                     <td
                       key={cell.id}
                       className={cn(
-                        "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
+                        cellClass,
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
@@ -436,6 +454,29 @@ export function DataTable<TData extends RowData>({
                     </td>
                   ))}
                 </tr>
+              );
+              // Always in the fragment, so opening and closing keeps the row, and the focus in it.
+              return (
+                <Fragment key={row.id}>
+                  {main}
+                  {lines.map((line) => (
+                    <tr key={line.key} data-sub-row="" className="bg-brand-soft/30">
+                      {visibleColumns.map((column) => (
+                        <td
+                          key={column.id}
+                          className={cn(
+                            cellClass,
+                            "h-(--row-h-dense)",
+                            alignClass(column.columnDef.meta?.align),
+                            column.columnDef.meta?.align === "right" && "tabular",
+                          )}
+                        >
+                          {line.cells[column.id]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </Fragment>
               );
             })
           )}

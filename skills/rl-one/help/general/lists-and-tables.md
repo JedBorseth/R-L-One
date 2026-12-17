@@ -49,7 +49,7 @@ it. An arrow shows which way it's sorted.
   sideways too, and its headings move with it.
 - Search, filters and sort cover the whole list, not just the rows loaded so far.
 - Some lists stop at a number of rows and say so under the table ("Showing the first 200.
-  Narrow the filters to see the rest."). Quotes lists the newest 1,000.
+  Narrow the filters to see the rest.").
 - How many rows load at a time can be set for you by an admin
   ([Your preferences](your-preferences.md)).
 
