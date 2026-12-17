@@ -75,6 +75,22 @@ interface Pending extends PendingMove {
   readonly version: number;
 }
 
+const noJobs: ReadonlySet<number> = new Set();
+
+/** How much `hiddenJobs` leaves out of the weeks shown, Behind and the drawer. */
+export interface HiddenWork {
+  readonly jobs: number;
+  readonly steps: number;
+}
+
+const hiddenWork = (board: Board, hiddenJobs: ReadonlySet<number>): HiddenWork => {
+  const items = [
+    ...board.unplanned,
+    ...board.rows.flatMap((r) => [...r.behind, ...r.cells.flatMap((c) => c.items)]),
+  ].filter((i) => hiddenJobs.has(i.woNo));
+  return { jobs: new Set(items.map((i) => i.woNo)).size, steps: items.length };
+};
+
 export function PlanningWorkspace({
   weekOf,
   today,
@@ -89,6 +105,8 @@ export function PlanningWorkspace({
   refreshing,
   toolbar,
   whatIf = null,
+  hiddenJobs = noJobs,
+  notice,
 }: {
   readonly weekOf: string;
   readonly today: string;
@@ -111,6 +129,13 @@ export function PlanningWorkspace({
    * make) instead of being saved. Null when the board saves each drop.
    */
   readonly whatIf?: { readonly onMove: (move: PlanMove) => void } | null;
+  /**
+   * Jobs left off the board and out of the drawer (they wait for stock on order). Hours, load and
+   * run order still count them.
+   */
+  readonly hiddenJobs?: ReadonlySet<number>;
+  /** Says above the board what is left out, given how much that is. */
+  readonly notice?: ((hidden: HiddenWork) => React.ReactNode) | undefined;
 }) {
   const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
   const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
@@ -152,6 +177,11 @@ export function PlanningWorkspace({
         weeks,
       }),
     [weekOf, today, machines, schedule, unplanned, pending, showAllMachines, weeks],
+  );
+
+  const shownUnplanned = useMemo(
+    () => board.unplanned.filter((i) => !hiddenJobs.has(i.woNo)),
+    [board, hiddenJobs],
   );
 
   const sensors = useSensors(
@@ -402,6 +432,7 @@ export function PlanningWorkspace({
     crew,
     operators,
     crewBusy,
+    hiddenJobs,
     onCrewChange: canCrew ? (code, codes) => void changeCrew(code, codes) : null,
   };
 
@@ -460,10 +491,11 @@ export function PlanningWorkspace({
                   >
                     {drawerOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
                     Drawer
-                    <span className="text-muted-foreground tabular">{board.unplanned.length}</span>
+                    <span className="text-muted-foreground tabular">{shownUnplanned.length}</span>
                   </Button>
                 </div>
               </div>
+              {notice?.(hiddenWork(board, hiddenJobs))}
               <div className="p-5 pt-3">
                 <PlanningBoard board={board} />
                 <Legend />
@@ -471,7 +503,8 @@ export function PlanningWorkspace({
             </section>
             {drawerOpen && (
               <PlanningDrawer
-                board={board}
+                unplanned={shownUnplanned}
+                hiddenCount={board.unplanned.length - shownUnplanned.length}
                 today={today}
                 byCode={byCode}
                 crew={crew}

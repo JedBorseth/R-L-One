@@ -62,6 +62,14 @@ export const jobBoardStatusQuery = (today: string, woNo: number) =>
     { reactivityKeys: boardKeys },
   );
 
+/** Stock bought and not yet in, the jobs it is for and which of them wait for it (planning). */
+export const stockOnOrderQuery = (today: string) =>
+  RlOneClient.query(
+    "stockOnOrder",
+    { asOf: today as IsoDate },
+    { reactivityKeys: boardKeys, staleTime: "15 seconds" },
+  );
+
 export const jobsWithoutRouteAtom = RlOneClient.query(
   "listJobsWithoutRoute",
   {},

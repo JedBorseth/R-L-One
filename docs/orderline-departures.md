@@ -579,6 +579,15 @@ week's crew and the day's plan, and every line can be typed over or have its mac
 to another operator; the sheet is kept in the browser, one per day, and never changes the
 plan or the crew (OrderlineBOX has nothing like it).
 
+**On order** is a second view on the planning page: the purchase order lines for board, rolls
+and bought-in parts that haven't all come in, the job each is for, and which jobs are planned to
+run before their stock is due. A line leaves it when it is received in full, closed or
+cancelled. **Hide jobs waiting for stock** on the board's toolbar (off by default) leaves the
+cards of jobs not started that wait for such a line off the board and the drawer, and says how
+many; their hours still count in every total, so a full day never looks free. OrderlineBOX's
+board has neither. The team asked for it on 2026-12-16, to plan around stock that isn't here
+yet. `StockOnOrderRepo.ts` says which lines and jobs count.
+
 Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
 ([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set
 automatically only hides which jobs nobody has planned yet. Saving one job at a time means two planners never overwrite each other's board, and the

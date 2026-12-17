@@ -607,6 +607,8 @@ export const RPC_PERMISSIONS = {
   workQueues: "signedIn",
   jobBoardStatus: "production.view",
   listJobsWithoutRoute: "production.view",
+  // Quantities, dates and who supplies: no prices or supplier contacts.
+  stockOnOrder: "production.view",
   listBoughtInLinesToOrder: "purchasing.view",
   // As `createPurchaseOrder`.
   raiseBoughtInPurchaseOrders: "purchasing.edit",

@@ -20,7 +20,7 @@ import {
   SunriseIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
@@ -28,17 +28,20 @@ import { ArrearsButton } from "@/components/planning/arrears";
 import { boardCsv } from "@/components/planning/export";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
 import { isMonday, mondayOf } from "@/components/planning/model";
-import { PlanningWorkspace } from "@/components/planning/workspace";
+import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
+import { type HiddenWork, PlanningWorkspace } from "@/components/planning/workspace";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { RunningTimers } from "@/components/production/running-timers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDayMonth, todayIso } from "@/lib/format";
-import { boolean, searchParams, string } from "@/lib/search-params";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { queryIf } from "@/rpc/allowed";
 import {
   applyPlanMovesAtom,
   machineScheduleQuery,
@@ -50,6 +53,7 @@ import {
   unplannedOperationsAtom,
   weekCrewQuery,
 } from "@/rpc/production";
+import { stockOnOrderQuery } from "@/rpc/queues";
 
 const planningSearch = searchParams({
   /** The Monday of the week shown; omitted = this week. */
@@ -58,6 +62,10 @@ const planningSearch = searchParams({
   all: boolean,
   /** Two weeks from `week`: ten working days on one screen (OrderlineBOX's Machine View). */
   ten: boolean,
+  /** `on-order`: stock on order in place of the board. */
+  view: literal(["on-order"]),
+  /** Jobs waiting for stock on order are left off the board. */
+  hideWaiting: boolean,
 });
 
 export const Route = createFileRoute("/_staff/planning")({
@@ -70,6 +78,7 @@ const LOOKBACK_DAYS = 28;
 
 const noCrew: ReadonlyArray<CrewAssignment> = [];
 const noOperators: ReadonlyArray<ReferenceCode> = [];
+const noJobs: ReadonlySet<number> = new Set();
 const noSuggestions: ReadonlyArray<PlanSuggestion> = [];
 const allSuggestions = planSuggestionsQuery();
 const noWhatIf: Atom.Atom<AsyncResult.AsyncResult<PlanWhatIf, unknown>> = Atom.make(
@@ -85,17 +94,63 @@ function PlanningPage() {
       />
       <RunningTimers />
       <ClientOnly fallback={<PlanningSkeleton />}>
-        <BoardStatusProvider>
-          <PlanningView />
-        </BoardStatusProvider>
-        <JobsWithoutRoute />
-        <OutworkPanel
-          filter={{ openOnly: true }}
-          description="Work with suppliers, or still to order: to order first, then by the day due back"
-          showJob
-        />
+        <PlanningTabs />
       </ClientOnly>
     </Page>
+  );
+}
+
+type View = "board" | "on-order";
+
+/** The board, or what is on order, kept in the URL beside the week. */
+function PlanningTabs() {
+  const view: View = Route.useSearch().view ?? "board";
+  const navigate = Route.useNavigate();
+  const canSeeOnOrder = useAccess().canCall("stockOnOrder");
+  // Once opened the board stays mounted behind the other tab, so a what-if isn't thrown away.
+  const [boardOpened, setBoardOpened] = useState(view === "board");
+  if (view === "board" && !boardOpened) setBoardOpened(true);
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(v) =>
+        void navigate({
+          search: (prev) => ({ ...prev, view: v === "on-order" ? "on-order" : undefined }),
+          replace: true,
+        })
+      }
+      className="gap-6"
+    >
+      {canSeeOnOrder && (
+        <TabsList aria-label="Planning view">
+          <TabsTrigger value="board">Board</TabsTrigger>
+          <TabsTrigger value="on-order">
+            On order
+            <OnOrderCount />
+          </TabsTrigger>
+        </TabsList>
+      )}
+      <TabsContent
+        value="board"
+        forceMount
+        className="flex flex-col gap-6 data-[state=inactive]:hidden"
+      >
+        {boardOpened && (
+          <>
+            <BoardStatusProvider>
+              <PlanningView />
+            </BoardStatusProvider>
+            <JobsWithoutRoute />
+            <OutworkPanel
+              filter={{ openOnly: true }}
+              description="Work with suppliers, or still to order: to order first, then by the day due back"
+              showJob
+            />
+          </>
+        )}
+      </TabsContent>
+      <TabsContent value="on-order">{canSeeOnOrder && <OnOrderView />}</TabsContent>
+    </Tabs>
   );
 }
 
@@ -117,6 +172,13 @@ function PlanningView() {
   const operatorsResult = useAtomValue(operatorsAtom);
   const suggestionsResult = useAtomValue(allSuggestions);
   const { canCall } = useAccess();
+  const hideWaiting = search.hideWaiting === true;
+  const onOrderResult = useAtomValue(
+    queryIf(hideWaiting && canCall("stockOnOrder"), () => stockOnOrderQuery(today)),
+  );
+  const waitingJobs =
+    hideWaiting && AsyncResult.isSuccess(onOrderResult) ? onOrderResult.value?.waitingJobs : null;
+  const hiddenJobs = useMemo(() => (waitingJobs ? new Set(waitingJobs) : noJobs), [waitingJobs]);
   const applyMoves = useAtomSet(applyPlanMovesAtom, { mode: "promiseExit" });
   // What-if (OrderlineBOX's What If): moves are kept here and the board shows the plan they
   // would make, worked out by the server without saving, until they are saved or thrown away.
@@ -168,8 +230,14 @@ function PlanningView() {
       replace: true,
     });
 
+  const setHideWaiting = (hide: boolean) =>
+    navigate({
+      search: (prev) => ({ ...prev, hideWaiting: hide ? true : undefined }),
+      replace: true,
+    });
+
   const toolbar = (
-    <div className="flex items-center gap-3">
+    <div className="contents">
       <label
         htmlFor="planning-all-machines"
         className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
@@ -202,6 +270,19 @@ function PlanningView() {
         />
         Ten days
       </label>
+      {canCall("stockOnOrder") && (
+        <label
+          htmlFor="planning-hide-waiting"
+          className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+        >
+          <Checkbox
+            id="planning-hide-waiting"
+            checked={hideWaiting}
+            onCheckedChange={(v) => setHideWaiting(v === true)}
+          />
+          Hide jobs waiting for stock
+        </label>
+      )}
       <ArrearsButton today={today} />
       <Button
         variant={whatIf === null ? "outline" : "secondary"}
@@ -348,13 +429,31 @@ function PlanningView() {
         operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
         showAllMachines={showAll}
         weeks={weeks}
+        hiddenJobs={hiddenJobs}
+        notice={
+          hideWaiting
+            ? (hidden) => (
+                <HiddenNotice
+                  hidden={hidden}
+                  state={
+                    waitingJobs
+                      ? "ready"
+                      : AsyncResult.isFailure(onOrderResult)
+                        ? "failed"
+                        : "loading"
+                  }
+                  onShow={() => void setHideWaiting(false)}
+                />
+              )
+            : undefined
+        }
         refreshing={
           scheduleResult.waiting ||
           unplannedResult.waiting ||
           (whatIf !== null && !AsyncResult.isSuccess(whatIfResult))
         }
         toolbar={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-muted-foreground hidden text-xs xl:inline">
               {formatDayMonth(weekOf)} – {formatDayMonth(to)}
             </span>
@@ -362,6 +461,55 @@ function PlanningView() {
           </div>
         }
       />
+    </div>
+  );
+}
+
+/** What "Hide jobs waiting for stock" leaves off the board, and that its hours still count. */
+function HiddenNotice({
+  hidden,
+  state,
+  onShow,
+}: {
+  readonly hidden: HiddenWork;
+  readonly state: "loading" | "failed" | "ready";
+  readonly onShow: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-label="Jobs hidden"
+      className="bg-info-soft text-info-ink mx-5 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-2 text-xs"
+    >
+      <span>
+        {state === "loading" ? (
+          "Finding the jobs waiting for stock…"
+        ) : state === "failed" ? (
+          "Couldn't work out which jobs are waiting for stock, so every job shows."
+        ) : hidden.jobs === 0 ? (
+          "No job here is waiting for stock on order, so nothing is hidden."
+        ) : (
+          <>
+            <span className="font-semibold">
+              {hidden.jobs} job{hidden.jobs === 1 ? "" : "s"} hidden ({hidden.steps} step
+              {hidden.steps === 1 ? "" : "s"}), waiting for stock on order.
+            </span>{" "}
+            Their hours still count in every total. Jobs already started always show.
+          </>
+        )}
+      </span>
+      <span className="flex items-center gap-3 font-medium">
+        <Link
+          to="/planning"
+          search={(prev) => ({ ...prev, view: "on-order" as const })}
+          className="underline-offset-4 hover:underline"
+        >
+          See what is on order
+        </Link>
+        <button type="button" onClick={onShow} className="underline-offset-4 hover:underline">
+          Show them
+        </button>
+      </span>
     </div>
   );
 }

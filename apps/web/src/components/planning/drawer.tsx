@@ -26,7 +26,7 @@ import { addDays, formatDayMonth, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
-import { type Board, type PlanItem, resourceOf } from "./model";
+import { type PlanItem, resourceOf } from "./model";
 import { DrawerCard } from "./op-card";
 
 const ALL = "all";
@@ -36,7 +36,8 @@ const ALL = "all";
  * unschedule it) and the week's crew (drag an operator onto a machine).
  */
 export function PlanningDrawer({
-  board,
+  unplanned,
+  hiddenCount,
   today,
   byCode,
   crew,
@@ -50,7 +51,10 @@ export function PlanningDrawer({
   onAcceptSuggestions,
   accepting,
 }: {
-  readonly board: Board;
+  /** Operations with no planned day, earliest due first. */
+  readonly unplanned: ReadonlyArray<PlanItem>;
+  /** How many more are left out: their jobs wait for stock on order. */
+  readonly hiddenCount: number;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
   readonly crew: ReadonlyArray<CrewAssignment>;
@@ -69,7 +73,7 @@ export function PlanningDrawer({
   readonly accepting: boolean;
 }) {
   const [tab, setTab] = useState<"unscheduled" | "crew">("unscheduled");
-  const lateCount = board.unplanned.filter((i) => i.jobDueOn < today).length;
+  const lateCount = unplanned.filter((i) => i.jobDueOn < today).length;
 
   return (
     <aside
@@ -92,7 +96,7 @@ export function PlanningDrawer({
                   lateCount > 0 ? "bg-critical-soft text-critical-ink" : "bg-muted",
                 )}
               >
-                {board.unplanned.length}
+                {unplanned.length}
               </span>
             </TabsTrigger>
             <TabsTrigger value="crew" className="text-xs">
@@ -103,7 +107,8 @@ export function PlanningDrawer({
         </div>
         <TabsContent value="unscheduled" className="flex min-h-0 flex-1 flex-col">
           <Unscheduled
-            board={board}
+            unplanned={unplanned}
+            hiddenCount={hiddenCount}
             today={today}
             byCode={byCode}
             canMove={canMove}
@@ -128,7 +133,8 @@ export function PlanningDrawer({
 }
 
 function Unscheduled({
-  board,
+  unplanned,
+  hiddenCount,
   today,
   byCode,
   canMove,
@@ -136,7 +142,10 @@ function Unscheduled({
   onAccept,
   accepting,
 }: {
-  readonly board: Board;
+  /** Operations with no planned day, earliest due first. */
+  readonly unplanned: ReadonlyArray<PlanItem>;
+  /** How many more are left out: their jobs wait for stock on order. */
+  readonly hiddenCount: number;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
   readonly canMove: boolean;
@@ -156,12 +165,12 @@ function Unscheduled({
   const unplanning = dragged?.kind === "op" && dragged.item.plannedOn !== null;
 
   const resources = useMemo(
-    () => [...new Set(board.unplanned.map((i) => resourceOf(i.machineCode, byCode)))].sort(),
-    [board.unplanned, byCode],
+    () => [...new Set(unplanned.map((i) => resourceOf(i.machineCode, byCode)))].sort(),
+    [unplanned, byCode],
   );
   const items = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return board.unplanned.filter((item) => {
+    return unplanned.filter((item) => {
       if (machine !== ALL && resourceOf(item.machineCode, byCode) !== machine) return false;
       if (!needle) return true;
       return [
@@ -175,7 +184,7 @@ function Unscheduled({
         item.customerPo,
       ].some((v) => v.toLowerCase().includes(needle));
     });
-  }, [board.unplanned, byCode, machine, search]);
+  }, [unplanned, byCode, machine, search]);
   const visibleSuggestions = items.flatMap((i) => {
     const s = suggested.get(i.operationId);
     return s ? [s] : [];
@@ -256,12 +265,19 @@ function Unscheduled({
           Drop here to unschedule
         </div>
       )}
+      {hiddenCount > 0 && (
+        <p className="text-muted-foreground px-4 pb-2 text-xs">
+          {hiddenCount} more hidden: waiting for stock on order
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
         {items.length === 0 ? (
           <p className="text-muted-foreground py-10 text-center text-xs">
-            {board.unplanned.length === 0
-              ? "Every job is on the board."
-              : "Nothing matches the search."}
+            {unplanned.length > 0
+              ? "Nothing matches the search."
+              : hiddenCount > 0
+                ? "Every job not waiting for stock is on the board."
+                : "Every job is on the board."}
           </p>
         ) : (
           items.map((item) => (

@@ -169,6 +169,7 @@ README: what the area is for, its screens and its words.
 - [Send work out (outwork)](production/outwork.md): Have a supplier do one step of a job, or make the whole item, on a purchase order that books the work when it comes back.
 - [Set up a shop floor tablet](production/floor-tablet.md): Open Shop floor on the tablet at a machine, pick the machine, and say who is running it.
 - [Start a job on the tablet](production/floor-start-a-job.md): Find your next job on the machine's tablet, read what to make, and start setup or run.
+- [Stock on order on Planning](production/stock-on-order.md): See what is on order and hasn't come in, which jobs it is for and which are planned too early, and hide jobs waiting for stock from the planning board.
 - [The planning board](production/planning-board.md): The week by machine and day; what each card, colour, flag and button on Planning means.
 - [The Production list](production/production-list.md): Find any job, and see what is late, what still needs its job sheet printed and what is waiting to be booked to stock.
 - [Try a plan with What if](production/what-if.md): Drag jobs around the planning board to see the hours and flags they would give, then save all the moves or throw them away.
