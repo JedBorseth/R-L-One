@@ -113,6 +113,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   leadTimeDays: 15,
   terms:
     "Prices are in Canadian dollars, FOB our plant, plus applicable taxes. Quantities may vary ±10%. Valid for the period shown.",
+  closing: "",
   overUnderPct: 10,
   minBreakValue: 0,
   approval: { required: "all", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },

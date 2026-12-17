@@ -185,6 +185,8 @@ test("a second component's blank and its sheets print on the job sheet", async (
   // Two ends a box, two up: 1,000 boxes take 2,000 ends on 1,000 sheets.
   await expect(band).toContainText("Pieces to make2,000");
   await expect(band).toContainText("Sheets1,000");
+  // 1,000 sheets of 24" x 20": 3,333 ft².
+  await expect(band).toContainText("MSF3.33 MSF");
 });
 
 test("an item with its glue tab on a length panel is flagged on the docket", async ({

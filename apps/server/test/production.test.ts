@@ -587,6 +587,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         sheetDeckle16ths: 480,
         sheetChop16ths: 480,
         sheetsRequired: 334,
+        // 334 sheets of 30" x 30" (6.25 ft²): 2,087.5 ft².
+        msf: 2.088,
       });
     }),
   );
@@ -692,6 +694,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         sheetChop16ths: 1280,
         numberUp: 28,
         sheetsRequired: 36,
+        // 36 sheets of 48" x 80": 960 ft².
+        msf: 0.96,
       });
       // No ordered sheet: the stock sheet.
       yield* setSpec([0, 0]);

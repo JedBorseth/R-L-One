@@ -1,4 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { Quote } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FilesIcon } from "lucide-react";
 import { QuoteDocument } from "@/components/quotes/quote-document";
 import {
@@ -10,10 +13,12 @@ import {
   MarkSentButton,
   PrintButton,
   PrintShell,
+  printableAlone,
   printBlockers,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
+import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 /**
  * The customer's copy of one quote, ready to print (rl-erp's quote PDF). The `_` keeps it out
@@ -53,12 +58,6 @@ function QuotePrintPage() {
                   actions={
                     blockers.length === 0 && (
                       <>
-                        <Button variant="outline" asChild>
-                          <Link to="/quotes/print" search={{ nos: String(no) }}>
-                            <FilesIcon />
-                            Add more quotes
-                          </Link>
-                        </Button>
                         <MarkSentButton quotes={quotes} />
                         <PrintButton />
                       </>
@@ -74,7 +73,10 @@ function QuotePrintPage() {
                       </Button>
                     </Blocked>
                   ) : (
-                    <QuoteDocument quotes={quotes} ctx={ctx} />
+                    <>
+                      {quotes[0] && <AddMoreQuotes quote={quotes[0]} />}
+                      <QuoteDocument quotes={quotes} ctx={ctx} />
+                    </>
                   )}
                 </PrintShell>
               );
@@ -83,5 +85,61 @@ function QuotePrintPage() {
         )}
       </WithQuotingContext>
     </ClientOnly>
+  );
+}
+
+/**
+ * Offers to put the customer's other quotes on the same document (`/quotes/print`), saying
+ * how many can go on it, so a rep sending several prices at once finds it.
+ */
+function AddMoreQuotes({ quote }: { readonly quote: Quote }) {
+  return quote.customerCode === null ? null : (
+    <AddMoreQuotesFor quote={quote} customerCode={quote.customerCode} />
+  );
+}
+
+function AddMoreQuotesFor({
+  quote,
+  customerCode,
+}: {
+  readonly quote: Quote;
+  readonly customerCode: string;
+}) {
+  const others = useAtomValue(customerQuotesQuery(customerCode));
+  const count = AsyncResult.isSuccess(others)
+    ? others.value.filter(
+        (q) => q.quoteNo !== quote.quoteNo && q.status !== "lost" && printableAlone(q),
+      ).length
+    : null;
+  const customer = quote.customerName ?? customerCode;
+  return (
+    <section
+      aria-label="Add more quotes"
+      className="bg-card shadow-card flex flex-col gap-3 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+    >
+      <div className="flex items-start gap-3">
+        <div className="bg-brand-soft flex size-9 shrink-0 items-center justify-center rounded-lg">
+          <FilesIcon className="size-4" />
+        </div>
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-semibold">Sending {customer} more than one quote?</h2>
+          <p className="text-muted-foreground text-sm">
+            {count === null
+              ? "Put several of their quotes on one document, then print it or save it as one PDF."
+              : count === 0
+                ? "They have no other quotes that can go on it yet (approved, checked and not lost)."
+                : `They have ${count} other ${count === 1 ? "quote" : "quotes"} that can go on this document: print them together or save them as one PDF.`}
+          </p>
+        </div>
+      </div>
+      {count !== 0 && (
+        <Button asChild className="shrink-0">
+          <Link to="/quotes/print" search={{ nos: String(quote.quoteNo) }}>
+            <FilesIcon />
+            Add more quotes from this customer
+          </Link>
+        </Button>
+      )}
+    </section>
   );
 }

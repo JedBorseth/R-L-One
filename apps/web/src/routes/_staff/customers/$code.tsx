@@ -22,6 +22,7 @@ import {
   HouseAccountBadge,
 } from "@/components/customers/customer-meta";
 import { CustomerPrices } from "@/components/customers/customer-prices";
+import { CustomerQuotes } from "@/components/customers/customer-quotes";
 import { CustomerSpecs } from "@/components/customers/customer-specs";
 import {
   AddressesTab,
@@ -71,6 +72,7 @@ import {
   customerOrdersAtom,
   customerTasksAtom,
 } from "@/rpc/customers";
+import { customerQuotesQuery } from "@/rpc/quote-workflow";
 
 export const Route = createFileRoute("/_staff/customers/$code")({ component: CustomerPage });
 
@@ -172,6 +174,8 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const seeInvoices = canCall("listInvoices");
   const seeSpecs = canCall("listSpecs");
   const seePrices = canCall("listCustomerPrices");
+  const seeQuotes = canCall("listQuotes");
+  const quotes = useAtomValue(queryIf(seeQuotes, () => customerQuotesQuery(code)));
   const orders = useAtomValue(queryIf(seeOrders, () => customerOrdersAtom(code)));
   const invoices = useAtomValue(queryIf(seeInvoices, () => customerInvoicesAtom(code)));
   const contacts = useAtomValue(contactsAtom(code));
@@ -210,6 +214,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
                 {seeInvoices && (
                   <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
                 )}
+                {seeQuotes && <RecordTab value="quotes" label="Quotes" count={count(quotes)} />}
                 {seeSpecs && <RecordTab value="specs" label="Items" count={undefined} />}
                 {seePrices && <RecordTab value="prices" label="Prices" count={undefined} />}
                 <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
@@ -226,6 +231,11 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
             {seeInvoices && (
               <TabsContent value="invoices" className="min-w-0">
                 <InvoicesTab result={invoices} />
+              </TabsContent>
+            )}
+            {seeQuotes && (
+              <TabsContent value="quotes" className="min-w-0">
+                <CustomerQuotes code={customer.code} />
               </TabsContent>
             )}
             {seeSpecs && (
