@@ -15,7 +15,9 @@ import {
   roundUnitPrice,
   runQuote,
 } from "@rl-one/domain/quoting";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { PencilLineIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger } from "@/lib/format";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
+import { PrintedText, QUOTE_TERMS_ANCHOR } from "./quote-terms";
 
 /**
  * The customer's copy of one or more quotes (printable on letter paper). It carries what
@@ -164,7 +167,10 @@ function DocumentBody({
   const usdSell = ctx.settings.usdSell > 0 ? ctx.settings.usdSell : 1;
   // Addresses, phone, email and attention are contact details (docs/auth.md); the server
   // blanks the quote's, and the copy leaves the customer's out, for staff without them.
-  const seesContacts = useAccess().can("contacts.view");
+  const access = useAccess();
+  const seesContacts = access.can("contacts.view");
+  // Terms are quoting settings: offered to whoever may change them (and see the screen).
+  const canEditTerms = access.canCall("updateQuotingSettings") && access.can("costs.view");
 
   if (!first) return null;
 
@@ -176,10 +182,6 @@ function DocumentBody({
       .at(-1) ?? first.quoteDate;
   const validUntil = quotes.map((q) => q.validUntil).sort()[0] ?? first.validUntil;
   const numbers = quotes.map((q) => q.reference);
-  const terms = ctx.settings.terms
-    .split("\n")
-    .map((t) => t.trim())
-    .filter(Boolean);
   // Document-level choices come from the first quote that sets each one.
   const pick = (f: (q: Quote) => string) => quotes.map(f).find((v) => v.trim() !== "") ?? "";
   const note = pick((q) => q.copy.note);
@@ -195,11 +197,29 @@ function DocumentBody({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-end gap-2 print:hidden">
-        <Checkbox id={usdId} checked={showUsd} onCheckedChange={(v) => setUsdChoice(v === true)} />
-        <Label htmlFor={usdId} className="text-muted-foreground text-sm font-normal">
-          Show US$ prices
-        </Label>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 print:hidden">
+        {canEditTerms ? (
+          <Link
+            to="/setup/quoting-rates"
+            hash={QUOTE_TERMS_ANCHOR}
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm underline-offset-4 hover:underline"
+          >
+            <PencilLineIcon className="size-3.5" />
+            Edit terms and closing
+          </Link>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={usdId}
+            checked={showUsd}
+            onCheckedChange={(v) => setUsdChoice(v === true)}
+          />
+          <Label htmlFor={usdId} className="text-muted-foreground text-sm font-normal">
+            Show US$ prices
+          </Label>
+        </div>
       </div>
 
       <article
@@ -314,7 +334,8 @@ function DocumentBody({
           </table>
         </div>
 
-        {/* Approved by, special instructions, terms */}
+        {/* Approved by and special instructions stay together; the closing and terms may run
+            onto the next page a line at a time. */}
         <section className="mt-6 break-inside-avoid">
           <div className="flex items-end justify-end gap-3 border-t pt-4">
             <span className="text-sm font-semibold">Approved by:</span>
@@ -330,21 +351,28 @@ function DocumentBody({
               <p className="whitespace-pre-wrap break-words">{special}</p>
             </div>
           )}
-          <h2 className="text-muted-foreground mt-5 mb-2 text-xs font-semibold tracking-[0.06em] uppercase">
+        </section>
+        {ctx.settings.closing.trim() !== "" && (
+          <section aria-label="Closing" className="mt-5">
+            <PrintedText text={ctx.settings.closing} className="text-sm print:text-[9pt]" />
+          </section>
+        )}
+        <section aria-label="Terms" className="mt-5">
+          <h2 className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase break-after-avoid">
             Terms
           </h2>
-          <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs sm:columns-2 sm:gap-8 print:columns-2">
-            {terms.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-            <li>Prices are valid until {date(validUntil)}.</li>
-            {showUsd && (
-              <li>
-                US$ prices are for reference: the Canadian dollar price ÷ {usdSell}. Invoices follow
-                your account's currency.
-              </li>
-            )}
-          </ul>
+          <PrintedText
+            text={ctx.settings.terms}
+            extra={[
+              `Prices are valid until ${date(validUntil)}.`,
+              ...(showUsd
+                ? [
+                    `US$ prices are for reference: the Canadian dollar price ÷ ${usdSell}. Invoices follow your account's currency.`,
+                  ]
+                : []),
+            ]}
+            className="text-muted-foreground text-xs print:text-[8pt]"
+          />
         </section>
       </article>
     </div>

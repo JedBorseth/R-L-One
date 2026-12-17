@@ -2270,7 +2270,8 @@
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/ai-conversions.spec.ts"
+        "apps/e2e/tests/ai-conversions.spec.ts",
+        "apps/e2e/tests/quote-print-together.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."
@@ -2286,14 +2287,17 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
-        "apps/web/src/routes/_staff/quotes/print.tsx"
+        "apps/web/src/routes/_staff/quotes/print.tsx",
+        "apps/web/src/routes/_staff/quotes/$quoteNo_.print.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
         "Batch-printed quotations cannot be emailed from RL One."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md).",
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Several of a customer's quotes reach one copy from the quotes list (tick them, Print together), the customer record's Quotes tab, or a quote's copy (Add more quotes from this customer); the seed gives two ZZ customers several open quotes to try it on.",
       "e2e": [
-        "apps/e2e/tests/quotes-batch-print.spec.ts"
+        "apps/e2e/tests/quotes-batch-print.spec.ts",
+        "apps/e2e/tests/quote-print-together.spec.ts"
       ]
     },
     "PCKp033": {
