@@ -44,7 +44,12 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
   const [stockOpen, setStockOpen] = useState(false);
   const boardMissing = job.needsBoard && job.boardIssuedQty <= 0;
   const canIssue = canCall("issueMaterial") && isOutstanding(job.status);
-  const canStock = canCall("bookToStock") && !kitJob && job.status !== "cancelled" && !boardMissing;
+  const canStock =
+    canCall("bookToStock") &&
+    !kitJob &&
+    job.sample === null &&
+    job.status !== "cancelled" &&
+    !boardMissing;
   const labels = job.pallets.some((p) => p.quantity > 0);
   const waiting = job.madeQty - job.bookedToStockQty;
   if (!canIssue && !canStock && !labels) return null;
@@ -59,8 +64,17 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
               <BoardRequirement job={job} inline /> ·{" "}
             </>
           ))}
-        {formatInteger(job.bookedToStockQty)} of {formatInteger(job.quantity)} in stock
-        {waiting > 0 && (
+        {job.sample === null ? (
+          <>
+            {formatInteger(job.bookedToStockQty)} of {formatInteger(job.quantity)} in stock
+          </>
+        ) : (
+          <>
+            {formatInteger(job.madeQty)} of {formatInteger(job.quantity)} made · a sample, not for
+            stock
+          </>
+        )}
+        {waiting > 0 && job.sample === null && (
           <span className="text-warning-ink font-medium">
             {" "}
             · {formatInteger(waiting)} to book to stock

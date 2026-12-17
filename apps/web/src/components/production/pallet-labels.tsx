@@ -27,6 +27,7 @@ import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches, sizeMm } from "@/lib/units";
 import { companySettingsAtom } from "@/rpc/invoices";
 import { jobSheetQuery } from "@/rpc/production";
+import { sampleText } from "./job-sample";
 
 /**
  * Pallet labels (load tags): one label per pallet of finished stock a job made,
@@ -199,7 +200,11 @@ export function PalletLabel({
           {!blind && (
             <Field
               label="Order"
-              value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+              value={
+                sheet.orderNo !== null
+                  ? `${sheet.orderNo}/${sheet.lineNo}`
+                  : (sampleText(sheet.sample) ?? "Stock")
+              }
               mono
             />
           )}

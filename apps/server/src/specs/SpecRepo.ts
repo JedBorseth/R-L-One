@@ -21,6 +21,7 @@ import {
   SpecRouteOp,
   type SpecRouteOpInput,
   SpecSample,
+  type SpecSampleMaking,
   type SpecSampleStatus,
   SpecSizeMatch,
   type SpecStatus,
@@ -42,6 +43,8 @@ import type * as Statement from "effect/sql/Statement";
 import { containsSized } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
+import { MADE_QTY } from "../production/rows.ts";
+import { NEXT_PLACE } from "../production/stepSql.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
 import { actorId } from "../shared/Actor.ts";
 import {
@@ -56,6 +59,7 @@ import {
 import { ItemNumbers, References } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
+import { VERSION_ORDERED } from "../shared/sampleParts.ts";
 import { priceHistoryOf } from "./priceHistory.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
@@ -129,6 +133,7 @@ export interface SampleListQuery {
   readonly specNo?: string;
   readonly customerCode?: string;
   readonly status?: SpecSampleStatus;
+  readonly making?: SpecSampleMaking;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -411,6 +416,7 @@ export class SpecRepo extends Context.Service<
       readonly location: string;
     }) => Effect.Effect<ToolLocation>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
+    readonly getSample: (id: number) => Effect.Effect<SpecSample, NotFound>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
     readonly updateSample: (
       input: SampleChange,
@@ -465,7 +471,7 @@ export class SpecRepo extends Context.Service<
           SELECT s.id AS "specId", s.item_no AS "specNo", s.customer_code AS "customerCode",
                  s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
                  v.version_no AS "versionNo", v.status,
-                 EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id) AS ordered,
+                 ${sql.literal(VERSION_ORDERED("v"))} AS ordered,
                  ${sql.literal(aiUnreviewedSql("s"))} AS "aiUnreviewed"
           FROM specs s
           JOIN spec_versions v
@@ -481,7 +487,8 @@ export class SpecRepo extends Context.Service<
         // Whether it has been ordered is read again after the lock: the statement that waited
         // for it still sees the parts as they were before an order committed meanwhile.
         const [ordered] = yield* sql<{ ordered: boolean }>`
-          SELECT EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = ${row.versionId}) AS ordered
+          SELECT ${sql.literal(VERSION_ORDERED("v"))} AS ordered
+          FROM spec_versions v WHERE v.id = ${row.versionId}
         `.pipe(Effect.orDie);
         return { ...row, ordered: ordered?.ordered ?? row.ordered };
       });
@@ -1053,15 +1060,45 @@ export class SpecRepo extends Context.Service<
         return yield* detail(versionId);
       });
 
+      /** A sample's job is made to the design as it stands, so that holds until it is done. */
+      const requireNoSampleBeingMade = Effect.fn("SpecRepo.requireNoSampleBeingMade")(
+        function* (found: {
+          readonly specNo: string;
+          readonly versionId: number;
+          readonly versionNo: number;
+        }) {
+          const [job] = yield* sql<{ woNo: number }>`
+          SELECT w.wo_no AS "woNo" FROM works_orders w JOIN parts p ON p.id = w.part_id
+          WHERE p.spec_version_id = ${found.versionId} AND w.spec_sample_id IS NOT NULL
+            AND w.status IN ('open', 'in_progress')
+          ORDER BY w.wo_no LIMIT 1
+        `.pipe(Effect.orDie);
+          if (job) {
+            return yield* new InvalidState({
+              entity: "Spec",
+              key: itemNumber(found.specNo, found.versionNo),
+              message: `Version ${found.versionNo} is being made as a sample on job ${job.woNo}; finish or cancel that job to change it`,
+            });
+          }
+        },
+      );
+
       const update = Effect.fn("SpecRepo.update")(function* (input: SpecRef & SpecDesignPatch) {
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(input);
+            yield* requireNoSampleBeingMade(found);
             yield* checkDesign(found.customerCode, input);
             const patch = designRow(input);
             if (Object.keys(patch).length > 0) {
               yield* sql`
                 UPDATE spec_versions SET ${sql.update(patch)} WHERE id = ${found.versionId}
+              `.pipe(Effect.orDie);
+              // A version still being designed has a part only once a sample of it was made.
+              yield* sql`
+                UPDATE parts p SET description = v.description FROM spec_versions v
+                WHERE v.id = ${found.versionId} AND p.spec_version_id = v.id
+                  AND p.description <> v.description
               `.pipe(Effect.orDie);
             }
             yield* touch(found.versionId);
@@ -1630,6 +1667,12 @@ export class SpecRepo extends Context.Service<
 
       // -- Samples ----------------------------------------------------------------------
 
+      /** How far making sample `sa` has got, from its job `w` (domain `SpecSampleMaking`). */
+      const sampleMaking = sql`CASE
+        WHEN w.status = 'complete' THEN 'made'
+        WHEN w.wo_no IS NOT NULL THEN 'being_made'
+        WHEN sa.status = 'pending' THEN 'to_make' END`;
+
       const sampleSelect = sql`
         SELECT sa.id, s.item_no AS "specNo", sa.sample_no AS "sampleNo",
                sa.version_no AS "versionNo", s.customer_code AS "customerCode",
@@ -1639,8 +1682,14 @@ export class SpecRepo extends Context.Service<
                sa.requested_by AS "requestedBy", sa.requested_on::text AS "requestedOn",
                sa.due_on::text AS "dueOn", sa.quantity, sa.notes, sa.status,
                sa.replied_by AS "repliedBy", sa.replied_on::text AS "repliedOn",
-               sa.reply_notes AS "replyNotes"
+               sa.reply_notes AS "replyNotes",
+               CASE WHEN w.wo_no IS NOT NULL THEN json_build_object(
+                 'woNo', w.wo_no, 'status', w.status, 'quantity', w.quantity::float8,
+                 'dueOn', w.due_on::text, 'madeQty', ${sql.literal(MADE_QTY)},
+                 'nextMachineCode', ${sql.literal(NEXT_PLACE)}) END AS job,
+               ${sampleMaking} AS making
         FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
+        LEFT JOIN works_orders w ON w.spec_sample_id = sa.id AND w.status <> 'cancelled'
         JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
         LEFT JOIN styles st ON st.id = v.style_id
         LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
@@ -1663,10 +1712,11 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`s.customer_code = ${query.customerCode}`,
           query.status === undefined ? sql`true` : sql`sa.status = ${query.status}`,
+          query.making === undefined ? sql`true` : sql`${sampleMaking} = ${query.making}`,
         ]);
         return yield* decodeSamples(sql`
           ${sampleSelect} WHERE ${where}
-          ORDER BY sa.requested_on DESC, sa.id DESC
+          ORDER BY ${query.making === undefined ? sql`` : sql`sa.due_on NULLS LAST,`} sa.requested_on DESC, sa.id DESC
           LIMIT ${page.limit} OFFSET ${page.offset}
         `);
       });
@@ -1840,6 +1890,7 @@ export class SpecRepo extends Context.Service<
         listEvents,
         setToolLocation,
         listSamples,
+        getSample,
         createSample,
         updateSample,
         replySample,

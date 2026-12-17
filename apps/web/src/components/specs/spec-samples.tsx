@@ -15,6 +15,7 @@ import {
   PendingSampleActions,
   SampleReplyDialog,
 } from "./sample-dialogs";
+import { SampleMaking } from "./sample-job";
 
 /** `onEdit` and `onReply` are omitted for users who can't change requests or record replies. */
 const sampleColumns = (
@@ -31,6 +32,7 @@ const sampleColumns = (
   { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
   { header: "Notes", cell: (s) => text(s.notes), className: "max-w-xs whitespace-normal" },
+  { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
   { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
   {
     header: "Reply",
@@ -67,7 +69,7 @@ export function SpecSamples({
   return (
     <Panel
       title="Samples"
-      description="Sample requests and the customer's replies"
+      description="Sample requests, the jobs making them and the customer's replies"
       action={
         canCall("createSpecSample") ? (
           <Button variant="outline" size="sm" className="h-8" onClick={() => setCreating(true)}>

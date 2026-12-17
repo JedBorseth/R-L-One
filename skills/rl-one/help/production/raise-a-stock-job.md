@@ -30,6 +30,9 @@ Manager, Admin).
 - Its stock goes in at the item's cost for that quantity.
 - A job with no steps shows under **Jobs with no route** on Planning. Add steps on the job (see
   [Change a job's route](change-a-job-route.md)) and set the item's route for next time.
+- To make a sample for a customer, use **Make sample** on the sample request instead: the item need
+  not be approved and nothing goes into stock. See
+  [Request a sample](../estimating/request-a-sample.md).
 - Order jobs are raised from Sales orders (see the Sales help).
 
 ## Coming from OrderlineBOX

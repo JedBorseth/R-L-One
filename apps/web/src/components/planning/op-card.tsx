@@ -7,6 +7,7 @@ import {
   useBoardStatus,
 } from "@/components/production/board-status";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
+import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import {
@@ -163,6 +164,7 @@ export function DrawerCard({
         </span>
       </span>
       <span className="block mt-0.5 truncate text-[13px] font-medium">
+        {item.sample && <span className="text-info-ink">{sampleText(item.sample)} · </span>}
         {item.customerName ?? "Stock job"}
       </span>
       <span className="block text-muted-foreground truncate text-xs">
@@ -214,6 +216,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       </span>
     </div>,
     <div key="customer" className="font-medium">
+      {item.sample && `${sampleText(item.sample)} · `}
       {item.customerName ?? "Stock job"}
       {item.orderNo !== null && ` · ${orderText({ ...item, orderNo: item.orderNo })}`}
     </div>,

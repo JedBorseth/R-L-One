@@ -18,8 +18,9 @@ Production → **Production**, then press a job. Or type the job number in the s
 
 - **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
-  the customer and item.
-- **Notices**: what needs doing before the job can go on, such as board not issued yet.
+  the customer and item. A job that makes a sample is marked **Sample 1** (its number on the item).
+- **Notices**: what needs doing before the job can go on, such as board not issued yet. A
+  sample's job shows the request's notes, and **See the request** opens Samples.
 - **Running now**: any tablet timer on this job.
 - **Tabs**: **Details** (below), **Documents** (files attached to the job), **Comments**,
   **History** (every change, who and when) and **Notes** (the job notes). A tab with something in
@@ -27,7 +28,8 @@ Production → **Production**, then press a job. Or type the job number in the s
 
 On **Details**:
 
-- **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job"), Job sheet
+- **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job" or
+  "Sample 1"), Job sheet
   (printed or "To print").
 - **Route**: material issued at the top, each step in order, then stock received. Each step
   shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
@@ -65,6 +67,9 @@ What you see depends on your permissions and the job's state.
 
 - A yellow note says when board has not been issued: production and stock can't be booked yet.
 - A note says how many made are waiting to go to stock, with a **Book to stock** button.
+- A sample's job has no **Book to stock**: its boxes go to the customer, never into stock, and it
+  shows how many are **Made** instead. Booking its last step complete finishes it. See
+  [Request a sample](../estimating/request-a-sample.md).
 - If the whole item is bought from a supplier, the page says so: there is nothing to plan or
   book, and the job completes when the goods are received.
 - Costs show only to staff with `costs.view`.

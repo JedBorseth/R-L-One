@@ -42,6 +42,8 @@ Planning, Manager, Admin) record the print.
   sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any.
+- On a sample's job, **Sample 1** (its number on the item) beside the title and under **Our
+  order**, and the request's notes first in the notes.
 
 ## Good to know
 
