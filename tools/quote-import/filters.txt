@@ -1,0 +1,7 @@
+- /*/*/Actualized*/**/Old*/**
+- /*/*/Actualized*/**/old*/**
+- /*/*/Actualized*/**/OLD*/**
+- /*/*/Actualized*/**/Obsolete*/**
+- /*/*/Actualized*/**/~$*
++ /*/* - 2026/Actualized*/**
+- **
