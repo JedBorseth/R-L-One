@@ -15,6 +15,10 @@ its own item, and the quote letter's prices go to the item a letter line names. 
 without a docket is one item, from its letter. Scope: every high-confidence folder, and
 medium or low ones only when the folder's name ends in the ``--year`` given (2026).
 
+``--fills`` adds what Claude read from the same files for items with gaps (step 3b): a fill's
+values replace the script's, its notes become a problem to check, and the item is at most
+medium confidence. Fills are JSON files, one per item number; see docs/quote-import.md.
+
 What can only be settled against RL One (the customer, style, board, whether the item exists)
 is left to the loader, ``pnpm import:quotes``.
 """
@@ -337,6 +341,60 @@ def records_for(item: dict[str, Any]) -> list[Record]:
     return out
 
 
+# A fill whose prices are per pound or per foot: RL One has no such unit, so they are not loaded.
+UNLOADABLE_UNIT = re.compile(r"per\s*(pound|lb|foot|ft)\b|/\s*(lb|ft)\b|\$/lb", re.I)
+STALE_PRICE_PROBLEMS = ("the letter's prices could not be matched", "no prices on the letter")
+USD_PROBLEM = "priced in US dollars: the item's prices are left empty, see history"
+
+
+def apply_fill(r: Record, fill: dict[str, Any]) -> None:
+    """Put what Claude read from the item's files over what the script read."""
+    for key in ("description", "ect", "flute", "colour", "quote_date"):
+        if fill.get(key):
+            setattr(r, key, str(fill[key]))
+    if fill.get("size"):
+        r.size = [float(x) for x in fill["size"]]
+    if fill.get("style"):
+        r.style_no = int(fill["style"])
+    notes = str(fill.get("notes") or "").strip()
+    breaks = fill.get("breaks") or []
+    if breaks and (not fill.get("price_unit") or UNLOADABLE_UNIT.search(notes)):
+        r.problems.append("Claude found prices in a unit RL One has no code for: not loaded")
+        breaks = []
+    if breaks:
+        r.price_unit = fill["price_unit"]
+        new = [
+            Break(quantity=int(b["quantity"]), price=float(b["price"]), currency=b["currency"])
+            for b in sorted(breaks, key=lambda b: b["quantity"])
+            if b.get("quantity") and b.get("price")
+        ][:10]
+        if [(b.quantity, b.price, b.currency) for b in new] != [
+            (b.quantity, b.price, b.currency) for b in r.breaks
+        ]:
+            # The script's prices were wrong or missing, and so was the history read with them.
+            r.breaks = new
+            r.history = (
+                [
+                    PriceEntry(r.quote_date, b.quantity, round(b.price, 4), b.currency, None)
+                    for b in new
+                ]
+                if r.quote_date
+                else []
+            )
+        r.problems = [p for p in r.problems if not p.startswith(STALE_PRICE_PROBLEMS)]
+    r.problems = [p for p in r.problems if p != USD_PROBLEM]
+    if any(b.currency == "USD" for b in r.breaks):
+        r.problems.append(USD_PROBLEM)
+    files = ", ".join(fill.get("filled_from") or []) or "the item's files"
+    r.problems.append(
+        f"filled in by Claude from {files}: {notes}"
+        if notes
+        else f"filled in by Claude from {files}"
+    )
+    if r.confidence == "high":
+        r.confidence = "medium"
+
+
 def in_scope(item: dict[str, Any], year: int) -> bool:
     return item["confidence"] == "high" or item["year_tag"] == year
 
@@ -399,6 +457,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extracted", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--year", type=int, default=2026)
+    parser.add_argument("--fills", type=Path, help="folder of Claude's fills, <item_no>.json")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     records: list[Record] = []
@@ -417,6 +476,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             other.problems.append(f"also in folder {r.item_folder!r} (older, not loaded)")
     kept = sorted(seen.values(), key=lambda r: r.item_no)
+    if args.fills:
+        fills = {p.stem: json.loads(p.read_text()) for p in args.fills.glob("*.json")}
+        used = 0
+        for r in kept:
+            if r.item_no in fills:
+                apply_fill(r, fills[r.item_no])
+                used += 1
+        print(f"{used} of {len(fills)} fills applied")
     with (args.out / "records.jsonl").open("w") as handle:
         for r in kept:
             handle.write(json.dumps(asdict(r), default=str) + "\n")

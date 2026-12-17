@@ -55,6 +55,17 @@ names and prices.
    the same item number, the newer quote wins. `review.csv` has a row per item for a person
    to look through.
 
+   **Claude fills the gaps.** Items still missing prices, a size, board, style or description
+   go to Claude, a few dozen at a time, with their folder's files (PDF letters included) and
+   the spreadsheets' cells. For each, Claude writes `fills/<item_no>.json`: `description`,
+   `size` (inches), `ect`, `flute`, `colour`, `style` (FEFCO number), `price_unit`, `breaks`,
+   `quote_date`, `filled_from` and `notes`, with null for anything the files don't state.
+   Claude never estimates a value, and corrects one the script misread only when the files
+   are clear. Prepare again with `--fills ~/rl-quote-import/fills`: a fill's values replace
+   the script's, new prices replace the price history read with the old ones, prices per
+   pound or foot are left out, the notes become a problem for the person checking the item,
+   and the item is at most medium confidence.
+
 4. **Load**, dry run first:
 
    ```sh
