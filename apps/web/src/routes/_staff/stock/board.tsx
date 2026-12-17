@@ -38,6 +38,7 @@ import { PageFigures } from "@/components/app/page-figures";
 import { TableFrame } from "@/components/data-table/frozen";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -133,6 +134,7 @@ function BoardStockPage() {
                 Board to order for jobs
               </Link>
             </Button>
+            <AdjustStockAction />
             {canCall("createPart") && (
               <Button onClick={() => setNewSize(true)}>
                 <PlusIcon />

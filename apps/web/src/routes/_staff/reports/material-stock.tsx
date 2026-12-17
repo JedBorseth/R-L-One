@@ -14,6 +14,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { categoryLabels } from "@/components/stock/model";
 import { PartNo } from "@/components/stock/part-no";
 import { label } from "@/lib/format";
@@ -92,6 +93,7 @@ function MaterialStockPage() {
   return (
     <StockReportPage
       title="Material stock list"
+      actions={<AdjustStockAction quiet />}
       description="Stock, on order and what open jobs still need. Available = stock + on order − required; below zero is short."
       filters={
         <FilterBar>

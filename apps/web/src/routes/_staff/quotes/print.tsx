@@ -15,6 +15,7 @@ import {
   PrintShell,
   printableAlone,
   printBlockers,
+  quoteFileName,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ function QuotesPrintPage() {
               const blockers = printBlockers(quotes);
               return (
                 <PrintShell
+                  fileName={quoteFileName(quotes)}
                   title={`${title} · customer copy`}
                   back={<BackToQuotes />}
                   actions={

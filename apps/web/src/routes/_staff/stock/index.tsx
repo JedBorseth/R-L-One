@@ -36,6 +36,7 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { keepTableFilters, tableSearch } from "@/components/data-table/url-state";
 import { stockCsvColumns } from "@/components/exports/list-columns";
+import { AdjustStockNotAllowed } from "@/components/stock/adjust-stock-action";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { BelowMinimumList } from "@/components/stock/below-minimum";
@@ -125,11 +126,13 @@ function Header({
               New part
             </Button>
           )}
-          {canCall("adjustStock") && (
+          {canCall("adjustStock") ? (
             <Button onClick={onAdjust} disabled={!onAdjust}>
               <SlidersHorizontalIcon />
               Adjust stock
             </Button>
+          ) : (
+            <AdjustStockNotAllowed />
           )}
         </>
       }

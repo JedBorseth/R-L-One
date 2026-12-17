@@ -54,4 +54,6 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   const doc = page.getByRole("article", { name: "Customer quotation" });
   const refCell = doc.getByRole("table").getByRole("cell").filter({ hasText: ref });
   await expect(refCell).toContainText(reference);
+  // Save as PDF names the file after the tab: the quote number and the customer's ref.
+  await expect(page).toHaveTitle(`${reference} ${ref}`);
 });

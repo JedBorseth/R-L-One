@@ -64,7 +64,10 @@ customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
    quotes from this customer** (the panel above the copy says how many more can go on it), then
    pick from **Add another quote for this customer…** (open quotes that are approved and
    checked). Each quote prints as a numbered item; the arrows reorder them and × takes one off.
-3. Click **Print** and choose your printer or "Save as PDF".
+3. Click **Print** and choose your printer or "Save as PDF". The PDF is already named for you:
+   the quote number and the customer's name for the item (`CPP1001 BOX32`), or the
+   quote number alone when there is none. A copy of several quotes is named after the customer
+   and every quote on it (`CPP CPP1001 CPP1002`). The browser tab shows the same name.
 4. If you are sending it now, click **Mark sent** on the print screen (drafts that need no more
    approval), or use **Send 4 prices** on the quote to record who it went to.
 

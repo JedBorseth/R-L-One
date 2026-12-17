@@ -18,6 +18,7 @@ import {
   StockReportPage,
   StockReportResult,
 } from "@/components/report/stock-report";
+import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { date, money, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { stockKey } from "@/rpc/stock";
@@ -83,6 +84,7 @@ function FinishedValuationPage() {
   return (
     <StockReportPage
       title="Finished parts stock valuation"
+      actions={<AdjustStockAction quiet />}
       description="Customer stock on hand at the end of a day, rebuilt from the stock audit, with each part's last movement."
       filters={
         <FilterBar>

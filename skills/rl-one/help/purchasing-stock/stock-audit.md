@@ -15,6 +15,12 @@ transfers. Use it to find out why a part's stock is what it is.
 Stock → **Stock audit**. Needs `stock.view`. A part's page shows its own recent movements with a
 link here.
 
+## Changing stock
+
+The audit only shows movements. To correct a quantity, click **Adjust stock** at the top (needs
+`stock.adjust`: Purchasing / Stores, Manager or Admin; without it the page says so). See
+[Adjust stock](adjust-stock.md); the adjustment then shows here as an **Adjustment**.
+
 ## Filters and columns
 
 Filter by **Type**, **From** / **To** dates and part.
@@ -44,4 +50,5 @@ Replaces the stock audit (`STKw002`).
 ## Related
 
 - [Stock](stock.md)
+- [Adjust stock](adjust-stock.md)
 - [Valuation and minimums](valuation-and-minimums.md)

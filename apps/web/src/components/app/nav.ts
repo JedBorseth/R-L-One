@@ -380,18 +380,19 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
-        title: "Location stock",
+        title: "Stock by location",
         to: "/stock/locations",
         requires: "stock.view",
         icon: MapPinnedIcon,
-        keywords: ["stock by location", "bins"],
-      },
-      {
-        title: "Located stock",
-        to: "/stock/located",
-        requires: "stock.view",
-        icon: MapPinnedIcon,
-        keywords: ["bins", "warehouse", "stock by bin"],
+        keywords: [
+          "location stock",
+          "located stock",
+          "bins",
+          "warehouse",
+          "stock by bin",
+          "where is stock",
+          "oldest pallet",
+        ],
       },
       {
         title: "Customer location stock",
@@ -405,7 +406,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/stock/movements",
         requires: "stock.view",
         icon: BookMarkedIcon,
-        keywords: ["movements"],
+        keywords: ["movements", "stock movements", "history"],
       },
       {
         title: "Valuation and minimums",

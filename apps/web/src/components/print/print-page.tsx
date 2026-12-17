@@ -3,6 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { BrandLogo } from "@/components/app/brand";
+import { useTabTitle } from "@/components/app/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { code128Bars } from "@/lib/barcode";
@@ -73,6 +74,7 @@ export function PrintShell({
   back,
   actions,
   page,
+  fileName,
   children,
 }: {
   readonly title: ReactNode;
@@ -80,8 +82,14 @@ export function PrintShell({
   readonly actions?: ReactNode;
   /** `@page` rules; letter portrait by default. */
   readonly page?: string | undefined;
+  /**
+   * What Save as PDF names the file (without `.pdf`): the tab title while the page is open,
+   * which browsers use as the PDF's name.
+   */
+  readonly fileName?: string | undefined;
   readonly children: ReactNode;
 }) {
+  useTabTitle(fileName);
   return (
     <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-4 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
       <PrintStyles page={page} />

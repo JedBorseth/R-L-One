@@ -214,6 +214,18 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
 };
 
+/**
+ * The roles that grant `permission`, by label, for telling someone who can do what they
+ * can't: the narrower roles first, then Manager and Admin.
+ */
+export const roleLabelsWith = (permission: Permission): ReadonlyArray<string> => {
+  const holders = ROLES.filter((role) => ROLE_DEFINITIONS[role].permissions.includes(permission));
+  const broad = (role: Role) => role === "admin" || role === "manager";
+  return [...holders.filter((role) => !broad(role)), ...holders.filter(broad).reverse()].map(
+    (role) => ROLE_DEFINITIONS[role].label,
+  );
+};
+
 /** Every permission the given roles grant, in catalogue order. */
 export const permissionsFor = (roles: Iterable<Role>): ReadonlyArray<Permission> => {
   const granted = new Set<Permission>();
