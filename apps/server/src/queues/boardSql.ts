@@ -1,4 +1,6 @@
-import { BOARD_ISSUED, BOARD_KINDS, NEEDS_BOARD } from "../production/rows.ts";
+import { BOARD_ISSUED, BOARD_KINDS, DECIDED_STOCK_PART, NEEDS_BOARD } from "../production/rows.ts";
+
+export { DECIDED_STOCK_PART };
 
 /**
  * Where a job's board is, worked out from its POs, pallets and issues. Used by the board
@@ -26,15 +28,6 @@ export const BOARD_ON_ORDER = `coalesce((
     SELECT sum(greatest(bol.quantity - bol.received_qty, 0)) ${OPEN_BOARD_LINES}), 0)::float8`;
 
 export const BOARD_DUE_ON = `(SELECT min(bol.due_on) ${OPEN_BOARD_LINES})`;
-
-/**
- * The stock board part a board decision chose for job `w` (decided or processed), else null:
- * the job is cut from that stock sheet instead of board bought for it.
- */
-export const DECIDED_STOCK_PART = `(
-    SELECT bdd.stock_part_id FROM board_decisions bdd
-    WHERE bdd.wo_no = w.wo_no AND bdd.choice = 'stock' AND bdd.status IN ('decided', 'processed')
-    ORDER BY bdd.id DESC LIMIT 1)`;
 
 /**
  * The `JobBoardState` of job `w` (joined to its part `p` and spec version `v`), given the

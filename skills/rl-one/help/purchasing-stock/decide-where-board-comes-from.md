@@ -34,14 +34,36 @@ order.) The job shows **Waiting for a decision**.
 1. On **Awaiting decision**, click **Decide** on the job.
 2. The dialog shows what the job needs and anything **Already covered**.
 3. Choose where the board comes from:
-   - **Use stock sheets**: pick a stock sheet of the job's grade (each shows how many up it
-     takes), and **Sheets to use**.
+   - **Use stock sheets**: pick a sheet in the [stock board picker](#the-stock-board-picker),
+     and check **Sheets to use**.
    - **Order board**: **Supplier**, **Sheets**, price and **Due**, prefilled from Board to
      order's proposal.
 4. Optionally a **Note for the office**, then **Use stock sheets** or **Order board**.
 
 The job moves to **Decided, to process**. **Change decision** changes it until it is processed.
 To ask a question instead, click **Send back**, enter a **Question or reason**, and confirm.
+
+## The stock board picker
+
+Lists every stock board with free sheets, of any grade, best use first. For each sheet:
+
+- **Sheet** (part number and size), **Board** (its grade), **Free** sheets (red when fewer
+  than the job needs).
+- **Up**: how many of the job's blanks one sheet gives.
+- **% used**: the area of the blanks cut from one sheet over the sheet's area. The rest is
+  trim, so a higher % wastes less board.
+- **Sheets** the job needs of it and, with `costs.view`, their **Cost** at the free pallets'
+  cost.
+- A sheet whose board is not the item's is marked **Not the item's board**, saying how it
+  differs (for example "44 ECT, not 32 ECT; B flute, not C").
+
+Filters: **Grade** (ECT or test), **Flute**, **Liner** (when stock has more than one), **Item's
+board only**, **Blank fits** (on at first) and **Enough free stock**. The best-fitting sheet of
+the item's own board is chosen to start with; the line under the list says what the chosen
+sheet gives.
+
+A job put on another grade is issued that board as its own (not as a substitute), and the
+sheets it needs are the sheets decided.
 
 ## 3. Process
 
@@ -58,7 +80,11 @@ On **Sent back**, read the question and click **Send again** with an **Answer or
 ## Good to know
 
 - Each step is kept with who and when; **History** on a card, and the job's page, show it.
-- A job on a stock decision leaves Board to order and shows as from stock.
+- A job on a stock decision leaves Board to order at once and shows as from stock.
+- Board to order's **Use stock board** decides stock sheets the same way, in one step (see
+  [Order board for jobs](board-to-order.md)).
+- The decision is the exact sheets the job needs; any overage is added when the board is
+  issued.
 - Cancelling or completing the job cancels its open decision.
 - The decision does not reserve or issue the stock sheets to the job; production issues them.
 - The order uses the item's grade and sheet size: to change either, change the item.
