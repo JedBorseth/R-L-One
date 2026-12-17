@@ -18,16 +18,18 @@ and the quote workings, so in practice Sales / CSR, Estimating, Manager and Admi
 
 ## What is on it
 
-Per item: **Our ref** (our item number) and **Your ref** (the customer's part number), or the
-quote number when neither is set; the product (title, the description lines and the notes for
+Per item: **Our ref** (our item number; the quote number when it is blank) and under it **Your
+ref**, the customer's own name for the item (BOX32) from **Customer's name for it** in the
+quote details, so it prints before any item exists; the product (title, the description lines and the notes for
 the customer); Join; Printed (PLAIN when blank); one row per quantity with unit price and total;
 one-time charges as "lot" rows. No costs or margins ever print.
 
-What else prints is set on the quote's **Customer's copy** panel and saved with it:
+Your ref is typed beside the title, as **Customer's name for it**. What else prints is set on
+the quote's **Customer's copy** panel and saved with it:
 
 | Field | Does |
 | --- | --- |
-| Our ref (item #), Your ref (customer part #) | The references above. |
+| Our ref (item #) | Our reference above; blank prints the quote number. |
 | Join, Printed | As printed for the product. |
 | Price per | each, or per M (prints the unit price × 1,000). |
 | Ship to | One of the customer's delivery addresses; blank uses their default delivery address. |

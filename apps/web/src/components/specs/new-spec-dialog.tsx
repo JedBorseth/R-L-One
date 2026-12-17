@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
+import { CUSTOMER_REF_HINT, CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { describeExit } from "@/lib/errors";
 import { stylesAtom } from "@/rpc/estimating";
 import { createSpecMutation, specsKey } from "@/rpc/specs";
@@ -165,12 +166,14 @@ function NewSpecForm({
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor="new-spec-ref">Customer ref</FieldLabel>
+        <FieldLabel htmlFor="new-spec-ref">{CUSTOMER_REF_LABEL}</FieldLabel>
         <Input
           id="new-spec-ref"
           value={customerRef}
+          placeholder="e.g. BOX32"
           onChange={(e) => setCustomerRef(e.target.value)}
         />
+        <FieldDescription>{CUSTOMER_REF_HINT}</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="new-spec-style">Style and flute</FieldLabel>

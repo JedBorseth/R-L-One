@@ -40,11 +40,12 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   const [hidden, ...shown] = breaks;
 
   await openQuote(page, quote);
+  // What the customer calls the item sits beside the title; it prints as "Your ref".
+  await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
   const panel = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Customer's copy" }) });
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
-  await panel.getByRole("textbox", { name: "Your ref (customer part #)" }).fill("ZZ-PART-9");
   await panel.getByRole("combobox", { name: "Join" }).click();
   await page.getByRole("option", { name: "Stitch", exact: true }).click();
   await panel.getByRole("textbox", { name: "Printed" }).fill("2 colours");

@@ -261,6 +261,13 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const { customerCode } = yield* customer();
       const invoiceNo = yield* despatchInvoice(customerCode);
       const line = (yield* client.getInvoice({ invoiceNo })).lines[0]!;
+      expect(line.customerRef).toBe("");
+      // The line carries what the customer calls the item, from its spec.
+      yield* sql`
+        UPDATE spec_versions SET customer_ref = 'ZZBOX32'
+        WHERE id = (SELECT spec_version_id FROM parts WHERE id = ${line.partId})
+      `;
+      expect((yield* client.getInvoice({ invoiceNo })).lines[0]!.customerRef).toBe("ZZBOX32");
       // Goods that don't come from price x unit, as an imported line's can be.
       yield* sql`UPDATE invoice_lines SET goods_value = 600, tax_value = 78 WHERE id = ${line.id}`;
       yield* sql`

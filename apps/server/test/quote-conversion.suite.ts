@@ -289,6 +289,9 @@ export const quoteConversionSuite = () =>
               VALUES (${customerCode}, 1, 'ZZ Warehouse', true) RETURNING id
             `);
 
+              // What the customer calls it, given on the quote before any item exists.
+              yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { yourRef: " ZZBOX32 " } });
+
               const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
               expect(preview.boardRequired).toBe(true);
               expect(preview.boardLabel).toContain(grade.replace("ECT", ""));
@@ -319,6 +322,8 @@ export const quoteConversionSuite = () =>
               expect(spec.blankLength16ths).toBeGreaterThan(0);
               expect(spec.length16ths).toBeGreaterThan(0);
               expect(spec.palletQty).toBe(300);
+              // The quote's "Your ref" becomes the item's customer ref.
+              expect(spec.customerRef).toBe("ZZBOX32");
               expect(spec.closure).toBe("glue");
               expect(spec.joint).toBe("internal");
               expect(spec.printed).toBe(true);
@@ -335,6 +340,7 @@ export const quoteConversionSuite = () =>
 
               const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
               expect(order.deliveryAddressId).toBe(addressId);
+              expect(order.lines[0]?.customerRef).toBe("ZZBOX32");
               // The history tags the version won with its date and the quantity ordered.
               expect(result.quote.versions.at(-1)).toMatchObject({
                 status: "won",
@@ -350,7 +356,9 @@ export const quoteConversionSuite = () =>
 
               // The spec leads back to its quote (1.6).
               const source = yield* quotes.listQuotes({ specNo: result.specNo });
-              expect(source.map((q) => q.quoteNo)).toEqual([quote.quoteNo]);
+              expect(source.map((q) => [q.quoteNo, q.yourRef])).toEqual([
+                [quote.quoteNo, "ZZBOX32"],
+              ]);
             }),
           );
         }),

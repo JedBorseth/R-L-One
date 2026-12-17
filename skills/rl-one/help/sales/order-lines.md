@@ -24,6 +24,7 @@ Up to 200 lines:
 | Customer | The account. |
 | Item | The item (with its version), or the part. |
 | Description | What it is. |
+| Customer ref | What the customer calls the item (BOX32), from the item. |
 | Qty, Despatched, Outstanding | Ordered, shipped so far, still to ship. |
 | Value | Hidden without `prices.view`. |
 | Due | The next date to ship (the next call-off's, for a line with call-offs). |

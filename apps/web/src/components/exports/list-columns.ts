@@ -80,6 +80,7 @@ export const quoteCsvColumns: ReadonlyArray<CsvColumn<QuoteSummary>> = [
   { header: "Customer code", value: (q) => q.customerCode },
   { header: "Customer", value: (q) => q.customerName },
   { header: "Title", value: (q) => q.title },
+  { header: "Customer ref", value: (q) => q.yourRef },
   { header: "Description", value: (q) => q.description },
   { header: "Quote date", value: (q) => q.quoteDate },
   { header: "Valid until", value: (q) => q.validUntil },

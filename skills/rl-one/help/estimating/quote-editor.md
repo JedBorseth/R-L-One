@@ -17,8 +17,8 @@ needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
 
 ## New quote
 
-**New quote** asks for **Customer** and **Title: what is it?** (both optional, you can fill them
-in later), then a card per quote type, grouped: Boxes (Slotted boxes, Pads, Trays, 5-panel
+**New quote** asks for **Customer**, **Title: what is it?** and **Customer's name for it** (all
+optional, you can fill them in later), then a card per quote type, grouped: Boxes (Slotted boxes, Pads, Trays, 5-panel
 wraps, Specialty boxes), Die cut, Partitions & sheets (Partitions, Sheeter & laminating),
 Laminated & kitted (Laminated, Kitted) and Other (Custom (free-form)). Picking a card creates the
 draft from a worked example and opens it.
@@ -48,7 +48,17 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 
 ## The body
 
-- **Quote details**: Customer, Contact, Title, Quote date, Valid for (days).
+- **At a glance** (top of the page): the quote as sales read it, following every edit:
+  Customer (name and code), Buyer (the contact; needs `contacts.view`), What it is (the title),
+  Customer ref, Style, Inside size (inches), Closure / join (the copy's Join, else glued or
+  stitched as quoted), Print (the copy's Printed, else the colours quoted, else Plain), Board,
+  Quantities, Margin (lowest to highest; needs `costs.view`) and Pallet (pieces per pallet and
+  the pallet size, on box quotes). "—" where the quote doesn't say.
+- **Quote details**: Customer, Contact, Title, **Customer's name for it**, Quote date, Valid
+  for (days). **Customer's name for it** is what the customer calls the item, their part number
+  or name (BOX32). It prints as "Your ref" on their copy, shows as "Customer ref" in the quotes
+  list, finds the quote in search, and becomes the item's customer ref when the quote is
+  converted.
 - **The quote type's cards**: sizes, board, print, die, extras. A box takes its inside Length,
   Width and Depth in inches (type `12 3/8` or `12.375`), and a Glue tab; hints show the blank,
   inside and outside sizes, number up and trim as you type. See [Box sizes, blanks and
@@ -72,8 +82,10 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 - **One-time charges**: plates, dies, tooling billed once.
 - **Notes**: **Notes for the customer (on the quote)** and **Internal notes (not shown to the
   customer)**.
-- **Customer's copy**: what the printed quote carries besides prices (see
-  [Customer's copy](quote-customers-copy.md)).
+- **Customer's copy**: what the printed quote carries besides prices: Our ref, Join, Printed,
+  Price per, Ship to, Attention, Approved by, which breaks print, notes (see
+  [Customer's copy](quote-customers-copy.md)). Its "Your ref" is the Customer's name for it,
+  set in Quote details.
 - **Sent log**, **Versions** (when there are requotes), **History**.
 - **Customer requirements** (the side rail on a wide screen, a tab on a narrow one): a page for
   what the customer needs, for whoever approves and makes it. It becomes the item's special

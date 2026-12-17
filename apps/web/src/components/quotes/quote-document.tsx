@@ -478,14 +478,13 @@ function QuoteItemRows({
   const lead = (
     <>
       <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
-        {q.copy.ourRef !== "" || q.copy.yourRef !== "" ? (
-          <>
-            {q.copy.ourRef !== "" && <div>{q.copy.ourRef}</div>}
-            {q.copy.yourRef !== "" && <div>{q.copy.yourRef}</div>}
-          </>
+        {/* Our ref (else the quote number), and under it what the customer calls the item. */}
+        {q.copy.ourRef !== "" ? (
+          <div>{q.copy.ourRef}</div>
         ) : (
-          <span className="font-mono">{q.reference}</span>
+          <div className="font-mono">{q.reference}</div>
         )}
+        {q.copy.yourRef !== "" && <div>{q.copy.yourRef}</div>}
       </td>
       <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
         <div className="font-semibold">

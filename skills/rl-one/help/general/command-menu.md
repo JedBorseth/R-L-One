@@ -33,7 +33,9 @@ sidebar, or **Jump to…** in the top bar.
   purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received, dies and
   printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
-  the newest records of each kind; type a third to search them all. A phone number is found
+  the newest records of each kind; type a third to search them all. What a customer calls an
+  item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A phone
+  number is found
   however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
   or spaces, it is looked for only among customers, suppliers and contacts.
 - **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Light / Dark / System

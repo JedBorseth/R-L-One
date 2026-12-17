@@ -139,7 +139,7 @@ const columns = columnHelper.columns([
         <span className="truncate">{info.getValue() || "—"}</span>
         {info.row.original.customerRef && (
           <span className="text-muted-foreground mt-0.5 truncate text-xs">
-            Ref {info.row.original.customerRef}
+            Customer ref {info.row.original.customerRef}
           </span>
         )}
       </div>
@@ -346,7 +346,10 @@ function SpecCatalogue() {
             }
           />
         </div>
-        <DataTableToolbar table={table} searchPlaceholder="Search items, customers, refs…" />
+        <DataTableToolbar
+          table={table}
+          searchPlaceholder="Search items, customers, customer refs…"
+        />
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)
           .onFailure(() => (

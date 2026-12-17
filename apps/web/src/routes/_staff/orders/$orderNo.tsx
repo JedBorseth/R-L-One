@@ -520,6 +520,11 @@ const lineColumns = lineHelper.columns([
           <span className="text-muted-foreground mt-0.5 truncate text-[13px]">
             {line.description || "No description"}
           </span>
+          {line.customerRef !== "" && (
+            <span className="mt-0.5 truncate text-xs">
+              <span className="text-muted-foreground">Customer ref</span> {line.customerRef}
+            </span>
+          )}
           {lineFlags(line).length > 0 && (
             <span className="text-muted-foreground mt-0.5 text-xs">
               {lineFlags(line).join(" · ")}
