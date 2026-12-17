@@ -24,7 +24,8 @@ on the quote engine" or "Costed … by …".
    and ordered sheet, print colours, die, the board read from its grade, machines from its
    route, and its price breaks as the quantities.
 2. Read the warnings at the top: anything it could not read from the item, to set by hand.
-3. Check the board (grade, liner, upgrades, supplier), print, gluing, extras and the margin.
+3. Check the board (grade, liner, upgrades, supplier), print, gluing, extras and the margin. The
+   item's colours come in by name, all as stock inks: set **Custom** on any that aren't.
    The price table updates as you go.
 4. Change the quantities if needed.
 5. Click **Apply costing**. **Start again from the design** throws your changes away and reads

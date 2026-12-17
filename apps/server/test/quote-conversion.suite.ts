@@ -270,7 +270,17 @@ export const quoteConversionSuite = () =>
                   flaps: "RSC",
                   board: quoteBoard(grade, book),
                   machines: { gluing: true, jumboprint: true, tbd: true },
-                  print: { colours: 2, coverage: 20 },
+                  print: {
+                    coverage: 20,
+                    inks: [
+                      { name: "Black", kind: "stock" },
+                      { name: "ZZ red 186", kind: "custom" },
+                      { name: "", kind: "stock" },
+                      { name: "ZZ blue", kind: "stock" },
+                      { name: "ZZ green", kind: "stock" },
+                      { name: "ZZ gold", kind: "custom" },
+                    ],
+                  },
                   freight: { truck: 0, perPallet: 300, orderQty: null },
                   columns: { mode: "qty", values: [1000, 2500] },
                 }),
@@ -301,7 +311,9 @@ export const quoteConversionSuite = () =>
               );
               expect(preview.boards[0]?.matches).toBe(true);
               expect(preview.palletQty).toBe(300);
-              expect(preview.colours).toBe(2);
+              const inks = ["Black", "ZZ red 186", "", "ZZ blue", "ZZ green", "ZZ gold"];
+              expect(preview.colours).toBe(6);
+              expect(preview.inkNames).toEqual(inks);
               expect(preview.ratesKey).toBe("boxes");
               // "To be decided" names no machine: the dialog warns of it.
               const byProblem = (p: string | null) =>
@@ -328,7 +340,11 @@ export const quoteConversionSuite = () =>
               expect(spec.joint).toBe("internal");
               expect(spec.printed).toBe(true);
               expect(spec.printMethod).toBe("flexo");
-              expect(spec.colours).toEqual(["Colour 1", "Colour 2"]);
+              // Every colour the quote names reaches the item; one it doesn't is named there.
+              expect(spec.colours).toEqual(inks.map((name) => name || "Colour 3"));
+              expect(spec.jobNotes).toContain(
+                "Print: 6 colours: Black, ZZ red 186 (custom ink), Colour 3, ZZ blue, ZZ green, ZZ gold (custom ink)",
+              );
               expect(spec.deliveryAddressId).toBe(addressId);
               expect(spec.route.map((r) => r.machineCode).sort()).toEqual([glue, print].sort());
               expect(spec.jobNotes).toContain(`From quote ${quote.reference}`);

@@ -999,6 +999,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   dieCut: Schema.Boolean,
   /** Print colours the quote priced; 0 when plain. */
   colours: NonNegativeInt,
+  /** The name of each colour, "" for one the quote leaves unnamed; empty when it names none. */
+  inkNames: Schema.Array(Schema.String),
   steps: Schema.Array(ConversionStep),
   /** A kitted quote: the dialog asks for the kit's components (`components`). */
   kit: Schema.Boolean,

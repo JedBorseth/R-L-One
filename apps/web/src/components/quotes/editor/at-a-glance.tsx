@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CustomerCode } from "@rl-one/domain";
 import {
   type CalcResult,
+  coloursText,
   inchesText,
   intText,
   priceBreaks,
@@ -54,11 +55,7 @@ export function QuoteAtAGlance({
           : "");
   const print =
     copy.printed ||
-    (spec === null
-      ? ""
-      : spec.printed
-        ? `${spec.colours || 1} colour${spec.colours > 1 ? "s" : ""}`
-        : "Plain");
+    (spec === null ? "" : spec.printed ? coloursText(spec.colours || 1, spec.inks) : "Plain");
 
   return (
     <Panel title="At a glance" description="What sales look for, as the quote stands now">

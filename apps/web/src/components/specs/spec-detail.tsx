@@ -11,6 +11,7 @@ import type {
   SpecVersionSummary,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { itemColoursText } from "@rl-one/domain/quoting";
 import { PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
@@ -202,10 +203,7 @@ export function SpecFacts({
           <span>
             {spec.printMethod ? printLabel[spec.printMethod] : "Printed"}
             {spec.colours.length > 0 && (
-              <span className="text-muted-foreground">
-                {" "}
-                · {spec.colours.length} colour{spec.colours.length === 1 ? "" : "s"}
-              </span>
+              <span className="text-muted-foreground"> · {itemColoursText(spec.colours)}</span>
             )}
           </span>
         ) : (

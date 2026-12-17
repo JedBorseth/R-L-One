@@ -24,9 +24,9 @@ import {
   QuoteHint,
   QuoteSection,
   Segmented,
-  SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine, summary } from "./boxes/shared.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 
@@ -43,10 +43,8 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const money = (v: number) => `$${v.toFixed(2)}`;
 const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const COLOURS = [1, 2, 3, 4].map((c) => ({
-  value: String(c),
-  label: `${c} colour${c > 1 ? "s" : ""}`,
-}));
+/** The most colours offered on a laminated box's outer. */
+const MAX_COLOURS = 4;
 
 /** The first column, for live hints. */
 const firstColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null => columns[0] ?? null;
@@ -174,28 +172,12 @@ function PieceSection({
 
       {which === "outer" && p.machine === "jumboprint" && (
         <div className="space-y-2">
-          <FieldGrid cols={3}>
-            <SelectInput
-              label="Colours"
-              value={String(Math.min(4, Math.max(1, p.print.colours)))}
-              options={COLOURS}
-              onChange={(v) => setPiece({ print: { ...p.print, colours: Number(v) } })}
-            />
-            <NumberInput
-              label="Ink coverage"
-              suffix="%"
-              min={0}
-              value={p.print.coverage}
-              onChange={(v) => setPiece({ print: { ...p.print, coverage: Math.min(100, v ?? 0) } })}
-            />
-            <NumberInput
-              label="Plates (one-time)"
-              prefix="$"
-              min={0}
-              value={p.print.plateCost}
-              onChange={(v) => setPiece({ print: { ...p.print, plateCost: v ?? 0 } })}
-            />
-          </FieldGrid>
+          <InkFields
+            print={p.print}
+            onChange={(print) => setPiece({ print })}
+            ctx={ctx}
+            max={MAX_COLOURS}
+          />
           <QuoteHint>
             Printing set-up, ink and the print add-on come from the Boxes rates. Plates are billed
             once, not in the unit price.

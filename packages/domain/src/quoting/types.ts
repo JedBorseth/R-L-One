@@ -1,6 +1,7 @@
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
 import type { BoardPricer } from "./board.ts";
 import type { PalletFacts } from "./pallet.ts";
+import type { PrintInk } from "./types/boxes/print.ts";
 
 /**
  * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
@@ -164,6 +165,8 @@ export interface QuoteDescription {
    * the lines above always agree.
    */
   readonly colours?: number;
+  /** Which colours, when the quote says; printed by name beside the count. */
+  readonly inks?: ReadonlyArray<PrintInk>;
 }
 
 /** A machine step of the job, in process order. `machineKey` is a key of the engine's rate table. */
@@ -216,6 +219,8 @@ export interface SpecDraft {
   readonly dieCut: boolean;
   readonly printed: boolean;
   readonly colours: number;
+  /** Which colours, when the quote says: the item's print colours. */
+  readonly inks?: ReadonlyArray<PrintInk>;
   readonly board: BoardSpec | null;
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;

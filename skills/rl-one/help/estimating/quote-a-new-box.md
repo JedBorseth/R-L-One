@@ -30,7 +30,9 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    blank and the inside/outside sizes in the hints.
 4. Choose the board: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book.
-5. Set print colours, gluing, die and extras on the remaining cards.
+5. Set gluing, die and extras on the remaining cards. If it prints, tick **Jumbo printing** and
+   give each ink colour a row: its name, and **Stock** or **Custom** ink. **Add a colour** for
+   more.
 6. Under **Price columns**, enter the quantities the customer asked for. If a quantity sits just
    under a cheaper board tier, the suggestion offers to add that quantity.
 7. Read **Price by volume**. To quote your own price at a quantity, type it in **Your price /

@@ -8,6 +8,7 @@ import type {
   QuoteBreak,
 } from "@rl-one/domain";
 import {
+  coloursText,
   type OneTimeCharge,
   type QuoteDescription,
   type QuotingContext,
@@ -97,14 +98,11 @@ const describe = (quote: Quote, ctx: QuotingContext): DocItem => {
 
 /**
  * The Printed column when the quote's copy leaves it blank: the colours the quote's own
- * description prints with, so the column never says PLAIN under "Printed 1 colour".
+ * description prints with (by name once they are named), so the column never says PLAIN under
+ * "Printed 1 colour".
  */
 export const printedText = (d: QuoteDescription | null): string =>
-  d?.colours === undefined
-    ? ""
-    : d.colours > 0
-      ? `${d.colours} colour${d.colours > 1 ? "s" : ""}`
-      : "PLAIN";
+  d?.colours === undefined ? "" : d.colours > 0 ? coloursText(d.colours, d.inks) : "PLAIN";
 
 /** The breaks a quote prints: those with a quantity that the copy does not leave off. */
 export const copyBreaks = (q: Quote): ReadonlyArray<QuoteBreak> => {

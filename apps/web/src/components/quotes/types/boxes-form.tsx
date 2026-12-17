@@ -19,6 +19,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";
 import {
   AllowanceHint,
@@ -31,7 +32,6 @@ import {
   MachinesSection,
   MarginSection,
   OrderSheetSection,
-  PrintFields,
   ratesFor,
   ScoreNote,
   type SetInputs,

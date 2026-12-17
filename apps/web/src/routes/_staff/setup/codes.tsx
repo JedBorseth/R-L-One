@@ -67,6 +67,7 @@ const kindLabels: Record<Kind, string> = {
   downtime_reason: "Downtime reasons",
   waste_reason: "Waste reasons",
   buyer: "Buyers",
+  ink: "Stock inks",
 };
 
 const kindOptions = ReferenceCodeKind.literals
