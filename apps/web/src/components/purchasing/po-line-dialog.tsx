@@ -6,6 +6,7 @@ import {
   type PurchaseOrderLine,
   type ReferenceCode,
   type StockPart,
+  sizeSpellings,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
@@ -641,7 +642,9 @@ function BoardPicker({
   const id = useId();
   const [search, setSearch] = useState("");
   const result = useAtomValue(partsOfKindAtom("board"));
-  const needle = search.trim().toLowerCase();
+  // A size typed as a fraction finds the decimals shown.
+  const needles = sizeSpellings(search.trim().toLowerCase());
+  const found = (text: string) => needles.some((n) => text.toLowerCase().includes(n));
   return (
     <Field>
       <FieldLabel htmlFor={id}>Board</FieldLabel>
@@ -664,11 +667,10 @@ function BoardPicker({
               .filter(
                 (p) =>
                   p.active &&
-                  (needle === "" ||
-                    p.partNo.toLowerCase().includes(needle) ||
-                    (boardSize(p.partNo, p.deckle16ths, p.chop16ths) ?? "").includes(needle) ||
-                    (p.grade ?? "").toLowerCase().includes(needle) ||
-                    p.description.toLowerCase().includes(needle)),
+                  (found(p.partNo) ||
+                    found(boardSize(p.partNo, p.deckle16ths, p.chop16ths) ?? "") ||
+                    found(p.grade ?? "") ||
+                    found(p.description)),
               )
               .toSorted(
                 (a, b) =>

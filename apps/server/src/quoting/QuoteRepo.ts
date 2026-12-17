@@ -41,7 +41,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { containsPattern, containsSized } from "../customers/sqlHelpers.ts";
 import { TaskNotices } from "../notifications/TaskNotices.ts";
 import { customerIncreasesSince } from "../sales/lastOrder.ts";
 import {
@@ -798,8 +798,8 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`(${exact}
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
-                   OR q.title ILIKE ${containsPattern(search)}
-                   OR q.description ILIKE ${containsPattern(search)}
+                   OR ${containsSized(sql, "q.title", search)}
+                   OR ${containsSized(sql, "q.description", search)}
                    OR q.your_ref ILIKE ${containsPattern(search)}
                    OR q.customer_code ILIKE ${containsPattern(search)}
                    OR c.name ILIKE ${containsPattern(search)})`,

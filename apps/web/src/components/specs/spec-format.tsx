@@ -15,14 +15,14 @@ export const parseSixteenths = (text: string): number | undefined => {
   return Number.isFinite(inches) && inches >= 0 ? Math.round(inches * 16) : undefined;
 };
 
-/** Sixteenths as inches to type over: 293 → "18 5/16", 0 → "". */
+/** Sixteenths as inches to type over: 293 → "18.3125", 0 → "". */
 export const sixteenthsText = (value: number) =>
   value === 0 ? "" : formatSixteenths(value).replace("″", "");
 
 /** A form field holding inches. */
 export const InchesField = Schema.String.check(
   Schema.makeFilter((v: string) =>
-    parseSixteenths(v) === undefined ? "Enter inches, e.g. 18 5/16" : undefined,
+    parseSixteenths(v) === undefined ? "Enter inches, e.g. 18.3125" : undefined,
   ),
 );
 

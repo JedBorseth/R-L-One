@@ -540,13 +540,13 @@ function SpecDesignFields({
           </form.AppField>
           <div className="grid gap-4 sm:grid-cols-3">
             <form.AppField name="length">
-              {(f) => <f.TextField label="Length (in)" placeholder="18 5/16" />}
+              {(f) => <f.TextField label="Length (in)" placeholder="18.3125" />}
             </form.AppField>
             <form.AppField name="width">
-              {(f) => <f.TextField label="Width (in)" placeholder="12 1/2" />}
+              {(f) => <f.TextField label="Width (in)" placeholder="12.5" />}
             </form.AppField>
             <form.AppField name="depth">
-              {(f) => <f.TextField label="Depth (in)" placeholder="10 1/2" />}
+              {(f) => <f.TextField label="Depth (in)" placeholder="10.5" />}
             </form.AppField>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -615,7 +615,7 @@ function SpecDesignFields({
               <f.TextField
                 label="Mill scores (in)"
                 description="Across the blank width, in order, separated by commas. They add up to the blank width."
-                placeholder="2 1/8, 14 1/16, 2 1/8"
+                placeholder="2.125, 14.0625, 2.125"
               />
             )}
           </form.AppField>
@@ -624,7 +624,7 @@ function SpecDesignFields({
               <f.TextField
                 label="Cross scores (in)"
                 description="Along the blank length, glue flap first. They add up to the blank length."
-                placeholder="1 5/8, 12 1/8, 10 1/8, 12 1/8, 10"
+                placeholder="1.625, 12.125, 10.125, 12.125, 10"
               />
             )}
           </form.AppField>

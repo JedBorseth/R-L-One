@@ -107,7 +107,7 @@ export function BoardDecisionStatusBadge({ status }: { readonly status: BoardDec
 
 /**
  * The decision in words, the sheet size first: "Stock sheets: 175 of 48 × 96 in, 4 up
- * (ECT 32 C-48x96)", "Order 350 sheets of 37 5/8 × 46 in, 2 up, from …".
+ * (ECT 32 C-48x96)", "Order 350 sheets of 37.625 × 46 in, 2 up, from …".
  */
 export const decisionText = (d: BoardDecision): string => {
   const size =

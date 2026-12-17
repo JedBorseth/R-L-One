@@ -5,7 +5,7 @@ import {
   ceilInt,
   clamp,
   columnLabel,
-  frac,
+  inchesText,
   intText,
   marginOf,
   num,
@@ -72,15 +72,16 @@ const money4Format = new Intl.NumberFormat("en-CA", {
 });
 export const money = (v: number) => `$${money2Format.format(v)}`;
 export const money4 = (v: number) => (Math.abs(v) < 10 ? `$${money4Format.format(v)}` : money(v));
-const dimsText3 = (d: Dims) => [d.L, d.W, d.D].map(frac).join(" × ");
-const sizeText = (w: number, l: number) => (w > 0 && l > 0 ? `${frac(w)} × ${frac(l)}` : "—");
+const dimsText3 = (d: Dims) => [d.L, d.W, d.D].map(inchesText).join(" × ");
+const sizeText = (w: number, l: number) =>
+  w > 0 && l > 0 ? `${inchesText(w)} × ${inchesText(l)}` : "—";
 const upText = (u: number) =>
   `${Math.abs(u - Math.round(u)) < 1e-9 ? String(Math.round(u)) : String(Math.round(u * 100) / 100)} up`;
-/** "12 3/16 × 37 3/4 · 1 up → 1,030" (rl-erp sheetOrder.text). */
+/** "12.1875 × 37.75 · 1 up → 1,030" (rl-erp sheetOrder.text). */
 export const orderLineText = (line: SheetLine, sheets?: number | null) =>
   `${sizeText(line.sheetW, line.sheetL)} · ${upText(line.up)}${sheets == null ? "" : ` → ${intText(sheets)}`}`;
 export const scoreText = (sl: ScoreLayout | null) =>
-  sl?.corrugator.length ? sl.corrugator.map(frac).join(" – ") : "none";
+  sl?.corrugator.length ? sl.corrugator.map(inchesText).join(" – ") : "none";
 
 // ---------------------------------------------------------------------------------------
 // Board
@@ -434,7 +435,7 @@ export const calcBoxes = (
     actualSqft + 1e-9 < g.sqftBlank * 0.98
   ) {
     warnings.push(
-      `The small-run sheet (${frac(num(inp.actualW))} × ${frac(num(inp.actualL))}, ${num(inp.perSheet)} per sheet = ${fixed(actualSqft, 2)} sq ft a ${one}) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the actual sheet size.`,
+      `The small-run sheet (${inchesText(num(inp.actualW))} × ${inchesText(num(inp.actualL))}, ${num(inp.perSheet)} per sheet = ${fixed(actualSqft, 2)} sq ft a ${one}) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the actual sheet size.`,
     );
   }
   const smallLine = g.smallLine;
@@ -695,7 +696,10 @@ export const calcBoxes = (
     );
   }
   summary.push(
-    { label: "Blank (W × L)", value: sqftBox > 0 ? `${frac(blank.w)} × ${frac(blank.l)} in` : "—" },
+    {
+      label: "Blank (W × L)",
+      value: sqftBox > 0 ? `${inchesText(blank.w)} × ${inchesText(blank.l)} in` : "—",
+    },
     {
       label: `Sq ft / ${one}`,
       value: `${fixed(sqftBox, 3)}${custom ? ` (ordered sheet ÷ ${oline.up})` : ""}${
@@ -736,7 +740,7 @@ export const calcBoxes = (
     }
     if (pallet.load.oversize && !pallet.typed) {
       warnings.push(
-        `The ${one} ships ${frac(pallet.piece.w)} × ${frac(pallet.piece.l)}, bigger than the ${frac(pallet.load.pallet.w)} × ${frac(pallet.load.pallet.l)} pallet with ${frac(pallet.load.allowed)} overhang: worked out at one a layer. Check the pallet or type the quantity per pallet.`,
+        `The ${one} ships ${inchesText(pallet.piece.w)} × ${inchesText(pallet.piece.l)}, bigger than the ${inchesText(pallet.load.pallet.w)} × ${inchesText(pallet.load.pallet.l)} pallet with ${inchesText(pallet.load.allowed)} overhang: worked out at one a layer. Check the pallet or type the quantity per pallet.`,
       );
     }
   }

@@ -5,7 +5,7 @@ import {
   clone,
   columnLabel,
   dimsText,
-  frac,
+  inchesText,
   intText,
   mergeRates,
   normalizeColumns,
@@ -1003,7 +1003,10 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     });
   }
   if (I.blank)
-    summary.push({ label: "Blank", value: `${frac(I.blank.w)} × ${frac(I.blank.l)} in` });
+    summary.push({
+      label: "Blank",
+      value: `${inchesText(I.blank.w)} × ${inchesText(I.blank.l)} in`,
+    });
   summary.push({
     label: "Margin · waste · overhead",
     value: `${eff.marginPct}% · ${eff.wastePct}% · ${eff.overheadPct}% on labour`,
@@ -1011,7 +1014,9 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   I.board.forEach((ln, i) => {
     const l = top?.lines[i];
     const size =
-      ln.sheetW > 0 && ln.sheetL > 0 ? `${frac(ln.sheetW)} × ${frac(ln.sheetL)}` : "no size";
+      ln.sheetW > 0 && ln.sheetL > 0
+        ? `${inchesText(ln.sheetW)} × ${inchesText(ln.sheetL)}`
+        : "no size";
     const label = boardLabelOf(ln, ctx);
     const price = l
       ? `${CUSTOM_COST_SOURCE_TEXT[l.source]} $${l.costPerSheet.toFixed(4)}/sheet${l.perMSF !== null ? ` ($${l.perMSF.toFixed(2)}/MSF)` : ""}`
@@ -1092,14 +1097,14 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       dims
         ? ` · inside ${[I.dims.L, I.dims.W, I.dims.D]
             .filter((x) => x > 0)
-            .map(frac)
+            .map(inchesText)
             .join(" × ")} in`
         : ""
-    }${I.blank ? ` · blank ${frac(I.blank.w)} × ${frac(I.blank.l)}` : ""}`,
+    }${I.blank ? ` · blank ${inchesText(I.blank.w)} × ${inchesText(I.blank.l)}` : ""}`,
   );
   I.board.forEach((ln, i) => {
     notes.push(
-      `Board ${i + 1}: ${[ln.desc, boardLabelOf(ln, ctx)].filter(Boolean).join(" — ")}${ln.sheetW > 0 ? ` ${frac(ln.sheetW)}×${frac(ln.sheetL)}` : ""} · ${ln.outs > 0 ? ln.outs : 1} out · ${ln.piecesPerUnit} pc/unit · ${intText(sheetsByLine[i] ?? 0)} sheets incl. waste`,
+      `Board ${i + 1}: ${[ln.desc, boardLabelOf(ln, ctx)].filter(Boolean).join(" — ")}${ln.sheetW > 0 ? ` ${inchesText(ln.sheetW)}×${inchesText(ln.sheetL)}` : ""} · ${ln.outs > 0 ? ln.outs : 1} out · ${ln.piecesPerUnit} pc/unit · ${intText(sheetsByLine[i] ?? 0)} sheets incl. waste`,
     );
   });
   I.ops.forEach((op, i) => {
@@ -1148,7 +1153,7 @@ const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecD
       }),
       jobNotes: [
         `${label}: ${ln.piecesPerUnit} a unit of ${d.title}`,
-        `Sheet ${frac(ln.sheetW)} × ${frac(ln.sheetL)} · ${outs} out${boardLabel ? ` · ${boardLabel}` : ""}`,
+        `Sheet ${inchesText(ln.sheetW)} × ${inchesText(ln.sheetL)} · ${outs} out${boardLabel ? ` · ${boardLabel}` : ""}`,
         ...(own
           ? []
           : ["Blank worked out from the sheet and its number out: check it on the item"]),

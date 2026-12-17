@@ -1,4 +1,5 @@
 import {
+  fractionsToDecimals,
   type GlobalSearchInput,
   type GlobalSearchResult,
   SEARCH_HITS_PER_KIND,
@@ -7,6 +8,7 @@ import {
   SearchHit,
   type SearchKind,
   type StaffUser,
+  sizeSpellings,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -49,6 +51,8 @@ const parseQuery = (query: string) => {
     .replace(/["″“”]/g, "")
     // Only between plain numbers: "ZZP12X 4471" is a code and a number, not a size.
     .replace(/(?<=(?:^|\s)[\dx×./-]*\d)\s*[x×]\s*(?=\d)/gi, "x")
+    // A board sheet as screens show it: "39.25 × 78.5 in".
+    .replace(/(x\d+(?:\.\d+|(?:\s+|-)\d+\/\d+)?)\s*in(?=\s|$)/gi, "$1")
     .trim()
     .replace(/\s+/g, " ");
   const words = text === "" ? [] : [...new Set(text.split(" "))];
@@ -57,6 +61,14 @@ const parseQuery = (query: string) => {
   return {
     text,
     words,
+    /**
+     * The words with each size in the ways it may be written ("18.3125x12", "18 5/16x12",
+     * "18-5/16x12"), or null when no size has a part of an inch.
+     */
+    sizes:
+      sizeSpellings(text).length > 1
+        ? fractionsToDecimals(text).split(" ").map(sizeSpellings)
+        : null,
     /** "5" is in nearly every document number, so a number this short finds only itself. */
     exactOnly: /^\d{1,2}$/.test(text),
     /**
@@ -141,9 +153,13 @@ export class SearchRepo extends Context.Service<
         kinds: ReadonlyArray<SearchKind>,
         query: ReturnType<typeof parseQuery>,
       ) {
-        const allWords = sql.and(
-          query.words.map((w) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`),
-        );
+        const has = (w: string) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`;
+        const typed = sql.and(query.words.map(has));
+        // Records hold a size in decimals, in fractions or both, whichever way it is typed.
+        const allWords =
+          query.sizes === null
+            ? typed
+            : sql.or([typed, sql.and(query.sizes.map((w) => sql.or(w.map(has))))]);
         // Only documents with phone numbers are looked through for one's digits. Typed as
         // bare digits, those digits hold the words, so they are all that is looked for.
         const phone =

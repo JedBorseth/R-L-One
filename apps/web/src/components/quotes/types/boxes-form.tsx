@@ -2,7 +2,7 @@ import {
   BOX_TYPES,
   type BoxesInputs,
   boxTypeOf as boxType,
-  frac,
+  inchesText,
   type QuotingContext,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -93,7 +93,7 @@ function SizeFields({
           label="Glue tab"
           value={inputs.glueTab}
           onChange={(v) => set({ glueTab: v })}
-          hint="Standard 1 5/8"
+          hint="Standard 1.625"
         />
       )}
     </FieldGrid>
@@ -169,7 +169,7 @@ function FlatForm(props: BoxFormProps) {
           inputs={inputs}
           set={set}
           label="Extra scores"
-          placeholder="e.g. score at 5 1/2 in"
+          placeholder="e.g. score at 5.5 in"
         />
       </QuoteSection>
       <BoardSection {...props} set={set} />
@@ -304,7 +304,7 @@ function SheetLayoutFields({
       )}
       {ps.mode === "manual" ? (
         <LiveLine>
-          Cutting <b>{line.up} up</b> from {frac(line.sheetW)} × {frac(line.sheetL)}
+          Cutting <b>{line.up} up</b> from {inchesText(line.sheetW)} × {inchesText(line.sheetL)}
           {inputs.style === "diecut" ? " (e.g. from the ArtiosCAD layout)" : ""}.
         </LiveLine>
       ) : lay ? (
@@ -315,7 +315,7 @@ function SheetLayoutFields({
       {inputs.style === "diecut" && ps.mode !== "manual" && (
         <QuoteHint>
           {R.dcGutter > 0 || R.dcMargin > 0
-            ? `Blanks are spaced ${frac(R.dcGutter)} apart with ${frac(R.dcMargin)} at the edges.`
+            ? `Blanks are spaced ${inchesText(R.dcGutter)} apart with ${inchesText(R.dcMargin)} at the edges.`
             : "Common-line layout: blanks share cut lines, no gaps."}{" "}
           A no-trim sheet adds ${R.padCustomSetup} one-time.
         </QuoteHint>
@@ -346,7 +346,7 @@ export function PadForm(props: BoxFormProps) {
           inputs={inputs}
           set={set}
           label="Scores / slots"
-          placeholder="e.g. score at 5 1/2 in"
+          placeholder="e.g. score at 5.5 in"
         />
       </QuoteSection>
       <BoardSection {...props} set={set} />

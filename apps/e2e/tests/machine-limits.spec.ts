@@ -61,7 +61,7 @@ test("keeps a machine's panel limits, extra crew, day start and tooling", async 
   await expect(page.getByText(`${code}'s standards carried over`)).toBeVisible();
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
-  await expect(dialog.getByLabel("Panel to")).toHaveValue("40 1/2");
+  await expect(dialog.getByLabel("Panel to")).toHaveValue("40.5");
   await expect(dialog.getByLabel("Cut length to")).toHaveValue("100");
   await expect(dialog.getByLabel("Extra operators")).toHaveValue("1");
   await expect(dialog.getByLabel("On sheets wider than")).toHaveValue("50");

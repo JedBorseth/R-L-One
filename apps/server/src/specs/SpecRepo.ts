@@ -39,6 +39,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { containsSized } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { lastOrderOf } from "../sales/lastOrder.ts";
@@ -647,7 +648,7 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
                    OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
-                   OR v.alt_ref ILIKE ${`%${search}%`} OR v.description ILIKE ${`%${search}%`})`,
+                   OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)})`,
         ]);
         return yield* decodeSummaries(sql`
           ${summaryFrom} ${summaryJoins}
@@ -677,7 +678,7 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
                    OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
-                   OR v.alt_ref ILIKE ${`%${search}%`} OR v.description ILIKE ${`%${search}%`}
+                   OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)}
                    OR s.customer_code ILIKE ${`%${search}%`} OR c.name ILIKE ${`%${search}%`})`,
           paging.where ?? sql`true`,
         ]);

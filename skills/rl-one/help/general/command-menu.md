@@ -34,9 +34,9 @@ sidebar, or **Jump to…** in the top bar.
   printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
   Two characters find a code or number typed in full anywhere, but anything else only among
   the newest records of each kind; type a third to search them all. What a customer calls an
-  item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A phone
-  number is found
-  however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
+  item (its customer ref, "BOX32") finds the item, its quotes and the orders for it. A size is
+  found in decimals or fractions: `21.375 x 38` and `21 3/8 x 38` find the same. A phone number
+  is found however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
   or spaces, it is looked for only among customers, suppliers and contacts.
 - **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Compact view on or
   off, Light / Dark / System theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes

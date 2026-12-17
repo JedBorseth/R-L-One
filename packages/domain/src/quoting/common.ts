@@ -1,6 +1,9 @@
+import { inchesText } from "../Inches.ts";
 import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
 import { makeBoardPricer } from "./board.ts";
 import type { CalcColumn, CalcResult, ColumnsInput, OrderSheet, QuotingContext } from "./types.ts";
+
+export { inchesText };
 
 /**
  * Helpers every quote type shares: settings defaults, rate-table merging, rounding, inches
@@ -38,26 +41,6 @@ export const round16 = (inches: number) => Math.round(inches * 16) / 16;
 export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** 18.3125 → "18 5/16". */
-export const frac = (inches: number): string => {
-  const neg = inches < 0;
-  let v = Math.abs(num(inches));
-  let whole = Math.floor(v + 1e-9);
-  let s = Math.round((v - whole) * 16);
-  if (s === 16) {
-    whole += 1;
-    s = 0;
-  }
-  v = whole;
-  if (!s) return `${neg ? "-" : ""}${whole}`;
-  let d = 16;
-  while (s % 2 === 0) {
-    s /= 2;
-    d /= 2;
-  }
-  return `${neg ? "-" : ""}${whole ? `${whole} ` : ""}${s}/${d}`;
-};
-
 /** "18 5/16", "18-5/16", "18.3125", "5/8" → inches; NaN when unreadable. */
 export const parseInches = (text: string): number => {
   const s = text
@@ -72,8 +55,8 @@ export const parseInches = (text: string): number => {
   return Number.isFinite(whole + part) ? whole + part : NaN;
 };
 
-/** 12, 10, 8 → "12 × 10 × 8". */
-export const dimsText = (...dims: ReadonlyArray<number>) => dims.map(frac).join(" × ");
+/** 12.25, 10, 8 → "12.25 × 10 × 8". */
+export const dimsText = (...dims: ReadonlyArray<number>) => dims.map(inchesText).join(" × ");
 
 const intFormat = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 export const intText = (v: number) => intFormat.format(v);
@@ -313,7 +296,7 @@ export const sheetOrder = (line: SheetLine, qty: number): OrderSheet => {
 
 /** "48 × 96 · 4 up → 258". */
 export const sheetText = (s: OrderSheet) =>
-  `${frac(s.sheetW)} × ${frac(s.sheetL)} · ${s.up} up → ${intText(s.sheets)}`;
+  `${inchesText(s.sheetW)} × ${inchesText(s.sheetL)} · ${s.up} up → ${intText(s.sheets)}`;
 
 // ---------------------------------------------------------------------------------------
 // Price breaks

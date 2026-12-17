@@ -48,6 +48,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { containsSized } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
@@ -538,8 +539,9 @@ export class WorksOrderRepo extends Context.Service<
           const like = containing(search);
           where.push(sql`(w.wo_no::text LIKE ${like} OR l.order_no::text LIKE ${like}
                           OR c.code ILIKE ${like} OR c.name ILIKE ${like}
-                          OR p.part_no ILIKE ${like} OR p.description ILIKE ${like}
-                          OR l.description ILIKE ${like} OR v.description ILIKE ${like})`);
+                          OR p.part_no ILIKE ${like} OR ${containsSized(sql, "p.description", search)}
+                          OR ${containsSized(sql, "l.description", search)}
+                          OR ${containsSized(sql, "v.description", search)})`);
         }
         const order = input.newestFirst ? sql`w.due_on DESC, w.wo_no DESC` : sql`w.due_on, w.wo_no`;
         return yield* sql`

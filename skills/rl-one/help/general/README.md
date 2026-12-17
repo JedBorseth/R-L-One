@@ -102,4 +102,5 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - **Access hours**: the hours of the day an admin lets someone use RL One.
 - **Preview as role**: an admin seeing RL One exactly as a role sees it.
 - **Production / staging**: the real RL One, and a copy with made-up data for trying things.
-- **Sizes**: in inches with fractions (12 3/8"). Board is **width × length**.
+- **Sizes**: in decimal inches (12.375"). You may type a fraction (`12 3/8`); it then shows as
+  12.375. Board is **width × length**.

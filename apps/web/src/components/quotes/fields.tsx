@@ -1,4 +1,4 @@
-import { frac, parseInches } from "@rl-one/domain/quoting";
+import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -185,7 +185,7 @@ export function NumberInput({
   );
 }
 
-/** Inches, typed as "12 3/8", "12-3/8" or "12.375"; shown back in sixteenths. */
+/** Inches, typed as "12.375", "12 3/8" or "12-3/8"; shown back in decimals, to the sixteenth. */
 export function InchInput({
   label,
   value,
@@ -202,7 +202,7 @@ export function InchInput({
   readonly className?: string | undefined;
 }) {
   const id = useId();
-  const [text, setText, setLast] = useDraft(value, frac);
+  const [text, setText, setLast] = useDraft(value, inchesText);
   return (
     <QField label={label} hint={hint} htmlFor={id} className={className}>
       <div className="relative flex items-center">
@@ -221,7 +221,7 @@ export function InchInput({
               onChange(v);
             }
           }}
-          onBlur={() => setText(frac(value))}
+          onBlur={() => setText(inchesText(value))}
         />
         <span className="text-muted-foreground pointer-events-none absolute right-2 text-xs">
           in

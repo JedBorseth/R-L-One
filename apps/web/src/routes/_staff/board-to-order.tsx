@@ -8,6 +8,7 @@ import {
   boardMsf,
   boardOrderHints,
   IsoDate,
+  inchesText,
   type JobWithoutBoard,
   type PurchaseOrder,
 } from "@rl-one/domain";
@@ -951,7 +952,7 @@ function UseStockBoardDialog({
               Item's board <Code>{p.grade}</Code>
             </span>
             <span>
-              Blank {formatNumber(p.blankW)} × {formatNumber(p.blankL)} in
+              Blank {inchesText(p.blankW)} × {inchesText(p.blankL)} in
             </span>
             <span>
               Short {qty(p.sheets)} sheets of {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}{" "}

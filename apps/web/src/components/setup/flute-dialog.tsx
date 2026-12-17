@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Flute } from "@rl-one/domain";
-import { frac, parseInches } from "@rl-one/domain/quoting";
+import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -20,7 +20,7 @@ import {
 import { describeExit } from "@/lib/errors";
 import { flutesAtom, flutesKey, upsertFluteMutation } from "@/rpc/setup";
 
-/** Inches as typed ("1 1/4", "1.25", "5/16") to whole sixteenths; undefined when unreadable. */
+/** Inches as typed ("1.25", "1 1/4", "5/16") to whole sixteenths; undefined when unreadable. */
 const toSixteenths = (value: string): number | undefined => {
   const inches = parseInches(value);
   if (!Number.isFinite(inches) || inches < 0) return undefined;
@@ -30,7 +30,7 @@ const toSixteenths = (value: string): number | undefined => {
 
 const InchesText = Schema.String.check(
   Schema.makeFilter((v) =>
-    toSixteenths(v) === undefined ? "Enter inches to the nearest 1/16, e.g. 1 1/4" : undefined,
+    toSixteenths(v) === undefined ? "Enter inches in steps of 0.0625, e.g. 1.25" : undefined,
   ),
 );
 
@@ -96,13 +96,13 @@ const newFlute: FluteValues = {
 const valuesOf = (f: Flute): FluteValues => ({
   code: f.code,
   description: f.description,
-  glueFlap: frac(f.glueFlap16ths / 16),
-  thickness: frac(f.thickness16ths / 16),
+  glueFlap: inchesText(f.glueFlap16ths / 16),
+  thickness: inchesText(f.thickness16ths / 16),
   stackHeight: f.stackHeight,
   boardFlutes: f.boardFlutes.join(" "),
   takeUp: f.takeUp,
-  cellDiffFrom: frac(f.cellDiffFrom16ths / 16),
-  cellDiffTo: frac(f.cellDiffTo16ths / 16),
+  cellDiffFrom: inchesText(f.cellDiffFrom16ths / 16),
+  cellDiffTo: inchesText(f.cellDiffTo16ths / 16),
   active: f.active,
 });
 

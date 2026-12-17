@@ -1,6 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { DieType, InUseCondition, Tooling, ToolingKind } from "@rl-one/domain";
-import { frac, parseInches } from "@rl-one/domain/quoting";
+import { inchesText, parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
@@ -50,7 +50,7 @@ const toSixteenths = (value: string): number | undefined => {
 
 const InchesText = Schema.String.check(
   Schema.makeFilter((v) =>
-    toSixteenths(v) === undefined ? "Enter inches, e.g. 48 1/2, or leave blank" : undefined,
+    toSixteenths(v) === undefined ? "Enter inches, e.g. 48.5, or leave blank" : undefined,
   ),
 );
 
@@ -86,7 +86,7 @@ const splitColours = (text: string) =>
     .map((c) => c.trim())
     .filter((c) => c !== "");
 
-const inchesOf = (sixteenths: number) => (sixteenths > 0 ? frac(sixteenths / 16) : "");
+const inchesOf = (sixteenths: number) => (sixteenths > 0 ? inchesText(sixteenths / 16) : "");
 
 /**
  * Add a die or printing plate (`tool` null) or change one: its number, details, where it is

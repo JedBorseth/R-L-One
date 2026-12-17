@@ -47,7 +47,7 @@ for."
 
 ## Good to know
 
-- You don't approve quotes (the Quoting role does), but you can approve items.
+- You don't approve quotes or items: the Quoting role and managers do.
 - Customer prices and price increases are edited by the Quoting role; you can see them.
 - An account on stop needs a credit override from Accounts before its order or despatch goes
   through.

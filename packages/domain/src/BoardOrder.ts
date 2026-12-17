@@ -1,3 +1,4 @@
+import { inchesText } from "./Inches.ts";
 import { stockSheetFit } from "./quoting/stock-sheets.ts";
 
 /**
@@ -139,7 +140,6 @@ const money = (v: number) =>
 const count = (v: number) => Math.round(v).toLocaleString("en-CA");
 const msfText = (v: number) =>
   `${round3(v).toLocaleString("en-CA", { maximumFractionDigits: 3 })} MSF`;
-const inchText = (v: number) => String(Math.round(v * 10000) / 10000);
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
 const hint = (h: Partial<BoardHint> & Pick<BoardHint, "kind" | "message">): BoardHint => ({
@@ -291,7 +291,7 @@ export const boardOrderHints = (input: BoardHintInput): ReadonlyArray<BoardHint>
         hint({
           kind: "stock_sheet",
           message:
-            `Stock sheet ${s.partNo} (${inchText(s.sheetW)} x ${inchText(s.sheetL)}) gives ${best.up} up at ` +
+            `Stock sheet ${s.partNo} (${inchesText(s.sheetW)} x ${inchesText(s.sheetL)}) gives ${best.up} up at ` +
             `${Math.round(best.trimPct)}% waste: ${count(best.needed)} of the ${count(s.onHand)} free sheets ` +
             `cost ${money(best.cost)}, ${money(value - best.cost)} less than ordering.`,
           partId: s.partId,

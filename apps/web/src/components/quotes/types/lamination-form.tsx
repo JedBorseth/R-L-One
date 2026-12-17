@@ -1,6 +1,6 @@
 import {
   type CalcColumn,
-  frac,
+  inchesText,
   LAMINATION_DEFAULT_RATES,
   LAMINATION_FLAPS,
   LAMINATION_MACHINES,
@@ -130,7 +130,7 @@ function PieceSection({
           </FieldGrid>
         )}
         <LiveLine>
-          Inside <b>{[dims.L, dims.W, dims.D].map(frac).join(" × ")}</b>
+          Inside <b>{[dims.L, dims.W, dims.D].map(inchesText).join(" × ")}</b>
           {which === "inner" ? " (the outer's size, glue tab and scores)" : ""}
           {blank && (
             <>
@@ -157,7 +157,7 @@ function PieceSection({
             label="Glue tab"
             value={p.glueTab}
             onChange={(glueTab) => setPiece({ glueTab })}
-            hint="Standard 1 5/8"
+            hint="Standard 1.625"
           />
         )}
         <NumberInput

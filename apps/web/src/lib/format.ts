@@ -3,7 +3,7 @@
  * wire are ISO strings ("2026-12-11") and are shown in the en-CA short form.
  */
 
-import { businessDate } from "@rl-one/domain";
+import { businessDate, inchesText } from "@rl-one/domain";
 
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -201,19 +201,9 @@ export const date = (value: string | null | undefined) =>
 export const dateTime = (value: Date | null | undefined) =>
   value ? dateTimeFormat.format(value) : dash;
 
-/** Sixteenths of an inch as inches and a reduced fraction: 293 → `18 5/16"`. */
-export const inches = (sixteenths: number | null | undefined) => {
-  if (sixteenths == null) return dash;
-  const whole = Math.floor(sixteenths / 16);
-  let num = sixteenths % 16;
-  let den = 16;
-  while (num > 0 && num % 2 === 0) {
-    num /= 2;
-    den /= 2;
-  }
-  if (num === 0) return `${whole}"`;
-  return whole === 0 ? `${num}/${den}"` : `${whole} ${num}/${den}"`;
-};
+/** Sixteenths of an inch as decimal inches: 293 → `18.3125"`. */
+export const inches = (sixteenths: number | null | undefined) =>
+  sixteenths == null ? dash : `${inchesText(sixteenths / 16)}"`;
 
 /** A range of sixteenths as inches: `18–34"`, `to 34"`, `from 18"`, or "any". */
 export const inchRange = (min: number | null, max: number | null) => {

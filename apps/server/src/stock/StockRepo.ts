@@ -4,6 +4,7 @@ import {
   type InsufficientStock,
   InvalidState,
   type IsoDate,
+  inchesText,
   isSharedStock,
   LocationStockLine,
   MinimumStockLine,
@@ -180,9 +181,8 @@ const decodeWorksOrders = Schema.decodeUnknownEffect(
 );
 const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt: Schema.String })));
 
-const inches = (sixteenths: number) => (sixteenths / 16).toFixed(4);
 /** Sixteenths as decimal inches for a part number: 768 → "48", 628 → "39.25". */
-const partNoInches = (sixteenths: number) => String(Number((sixteenths / 16).toFixed(4)));
+const partNoInches = (sixteenths: number) => inchesText(sixteenths / 16);
 
 /**
  * The part number a new board part gets when none is given: the grade and the sheet's width
@@ -449,7 +449,7 @@ export class StockRepo extends Context.Service<
             );
             if (isTrim) partNo = `TRIM ${partNo}`;
           }
-          description ??= `${isTrim ? "Trim " : ""}${material.grade}-${inches(input.deckle16ths)} x${inches(input.chop16ths)}`;
+          description ??= `${isTrim ? "Trim " : ""}${material.grade}-${partNoInches(input.deckle16ths)} x ${partNoInches(input.chop16ths)}`;
         } else if (input.kind === "roll") {
           const grade = input.grade?.trim() ?? "";
           if (grade === "" || input.rollWidthIn === undefined || input.lbPerMsf === undefined) {

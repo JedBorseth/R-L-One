@@ -7,8 +7,9 @@ roles: [sales, estimating, production, manager, admin]
 
 # Box sizes, blanks and scores
 
-The words the quote and item screens use for a box's sizes. All sizes are in inches; type
-`12 3/8` or `12.375`. RL One keeps them to the sixteenth.
+The words the quote and item screens use for a box's sizes. All sizes are in inches. Type
+`12.375` or `12 3/8`: either way it shows in decimals (12.375), here and on everything printed.
+RL One keeps sizes to the sixteenth (0.0625), so 12.3 shows as 12.3125.
 
 ## Inside size: Length × Width × Depth
 
@@ -45,7 +46,7 @@ from the CAD drawing. The style's **Blank layout (FEFCO)** tells RL One which to
 Scores are the fold lines pressed into the blank.
 
 - **Mill scores** run across the blank width: on an RSC, flap, depth, flap
-  (`2 1/8, 14 1/16, 2 1/8`). They add up to the blank width.
+  (`2.125, 14.0625, 2.125`). They add up to the blank width.
 - **Cross scores** run along the blank length, glue flap first: the glue tab, then each panel.
   They add up to the blank length.
 

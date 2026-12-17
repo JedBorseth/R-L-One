@@ -41,7 +41,7 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("1,750");
   await expect(row).toContainText("45");
-  await expect(row).toContainText('18–34" × 35–94 1/2"');
+  await expect(row).toContainText('18–34" × 35–94.5"');
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await dialog.getByLabel("Active").uncheck();

@@ -47,7 +47,7 @@ date.
 - Only a step with nothing booked and not ticked complete can change machine or be removed. A
   new step can't go before a step that has bookings.
 - A step with a running timer can't be moved, removed or completed.
-- If the job's sheet is too big or small for the machine, RL One says how ("The 29 1/4" × 46"
+- If the job's sheet is too big or small for the machine, RL One says how ("The 29.25" × 46"
   sheet is wider than 28" for ZZM1") and names the machines it fits ("Use another machine?"). You
   can still go ahead.
 - "Behind plan" or "After due date" on a step means it is late against its plan or the job's due

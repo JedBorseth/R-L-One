@@ -8,6 +8,7 @@ import {
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
+  sizeSpellings,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -89,7 +90,7 @@ const levelTone: Record<StockBoardLevel, Tone> = {
   ok: "success",
 };
 
-/** "48 × 80 1/2 in", fractions to the 16th: width (across the corrugator) × length. */
+/** "48 × 80.5 in": width (across the corrugator) × length. */
 const sizeText = (l: { readonly width16ths: number; readonly length16ths: number }) =>
   sheetSizeText(l.width16ths, l.length16ths);
 
@@ -143,7 +144,7 @@ function BoardStockPage() {
       <FilterBar>
         <SearchFilter
           label="Search"
-          placeholder="Grade or part"
+          placeholder="Grade, size or part"
           value={search.q ?? ""}
           onChange={(q) => setSearch({ q: q || undefined })}
         />
@@ -243,15 +244,14 @@ function BoardStockLoaded({
   const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
 
   const shown = useMemo(() => {
-    const needle = q.trim().toUpperCase();
+    // By the size as shown, or the same size typed as a fraction.
+    const needles = sizeSpellings(q.trim().toUpperCase());
+    const found = (text: string) => needles.some((n) => text.toUpperCase().includes(n));
     return lines.filter(
       (l) =>
         (!onHandOnly || l.onHand > 0) &&
         (!reorderOnly || l.level !== "ok") &&
-        (needle === "" ||
-          l.grade.toUpperCase().includes(needle) ||
-          l.partNo.toUpperCase().includes(needle) ||
-          l.description.toUpperCase().includes(needle)),
+        (found(l.grade) || found(l.partNo) || found(l.description) || found(sizeText(l))),
     );
   }, [lines, q, onHandOnly, reorderOnly]);
   const byId = useMemo(() => new Map(lines.map((l) => [l.partId, l])), [lines]);

@@ -1,4 +1,4 @@
-import { clamp, frac, intText, num, sheetOrder } from "../../common.ts";
+import { clamp, inchesText, intText, num, sheetOrder } from "../../common.ts";
 import type {
   CalcColumn,
   OrderSheet,
@@ -33,20 +33,22 @@ export const describeBoxes = (
         ? "Die-cut blank"
         : bt.label;
   const lines: Array<string> = [];
-  let title = `${name} ${typed.map(frac).join(" × ")}`;
+  let title = `${name} ${typed.map(inchesText).join(" × ")}`;
   let dims: QuoteDescription["dims"] = { length: inp.L, width: inp.W, depth: hasD ? inp.D : 0 };
   let dimsAre: QuoteDescription["dimsAre"] = null;
   if (g.dims) {
     const id = g.dims.id;
     const od = g.dims.od;
-    title = `${name} ${[id.L, id.W, id.D].map(frac).join(" × ")} ID`;
+    title = `${name} ${[id.L, id.W, id.D].map(inchesText).join(" × ")} ID`;
     lines.push(
-      `${name} · ${[id.L, id.W, id.D].map(frac).join(" × ")} in ID (outside ${[od.L, od.W, od.D].map(frac).join(" × ")})`,
+      `${name} · ${[id.L, id.W, id.D].map(inchesText).join(" × ")} in ID (outside ${[od.L, od.W, od.D].map(inchesText).join(" × ")})`,
     );
     dims = { length: id.L, width: id.W, depth: id.D };
     dimsAre = "ID";
   } else {
-    lines.push(`${name} · ${typed.map(frac).join(" × ")} in ${hasD ? "(L × W × D)" : "(L × W)"}`);
+    lines.push(
+      `${name} · ${typed.map(inchesText).join(" × ")} in ${hasD ? "(L × W × D)" : "(L × W)"}`,
+    );
   }
   if (st.dieCut) {
     lines.push(
@@ -66,7 +68,7 @@ export const describeBoxes = (
   const ol = inp.orderSheets[0];
   if (!st.padSheet && ol && (ol.auto === false || num(ol.up) > 1)) {
     lines.push(
-      `Ordered sheet ${ol.auto === false ? `${frac(ol.sheetW)} × ${frac(ol.sheetL)} in, ` : ""}${Math.max(1, Math.round(num(ol.up) || 1))} up`,
+      `Ordered sheet ${ol.auto === false ? `${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} in, ` : ""}${Math.max(1, Math.round(num(ol.up) || 1))} up`,
     );
   }
   if (st.extras) {
@@ -189,7 +191,7 @@ export const boxesToSpec = (
   const perBlank = !(line.key === "blank" && !g.customSheet) || useSmall;
   const scoreParts = [
     sl
-      ? `${scoreText(sl)}${perBlank ? ` (per ${frac(sl.width)} × ${frac(sl.length)} blank)` : ""}`
+      ? `${scoreText(sl)}${perBlank ? ` (per ${inchesText(sl.width)} × ${inchesText(sl.length)} blank)` : ""}`
       : null,
     note ? `extra scores: ${note}` : null,
   ].filter((x): x is string => x !== null);
@@ -205,7 +207,7 @@ export const boxesToSpec = (
     const lay = g.layout;
     const ol = g.orderLine;
     notes.push(
-      `Cut ${intText(ol.up)} up${lay && lay.up === ol.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${frac(ol.sheetW)} × ${frac(ol.sheetL)} ${
+      `Cut ${intText(ol.up)} up${lay && lay.up === ol.up ? ` (${lay.cols} × ${lay.rows})` : ""} from ${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} ${
         inp.padSheet.mode === "custom"
           ? "custom sheet, no trim"
           : inp.padSheet.mode === "stock" && lay
@@ -216,14 +218,14 @@ export const boxesToSpec = (
   }
   if (sl) {
     notes.push(
-      `Blank to order ${frac(sl.width)} × ${frac(sl.length)} in · corrugator scores ${scoreText(sl)}`,
-      `Slotter panels: ${sl.panels.map(frac).join(" | ")} in (${sl.panelsAre})`,
+      `Blank to order ${inchesText(sl.width)} × ${inchesText(sl.length)} in · corrugator scores ${scoreText(sl)}`,
+      `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
     );
   }
   notes.push(
-    `Blank ${frac(g.blank.w)} × ${frac(g.blank.l)} in · ${g.sqftBlank.toFixed(3)} sq ft${
+    `Blank ${inchesText(g.blank.w)} × ${inchesText(g.blank.l)} in · ${g.sqftBlank.toFixed(3)} sq ft${
       useSmall && g.smallLine
-        ? ` · small run on ${frac(g.smallLine.sheetW)} × ${frac(g.smallLine.sheetL)} sheet, ${g.smallLine.up} per sheet`
+        ? ` · small run on ${inchesText(g.smallLine.sheetW)} × ${inchesText(g.smallLine.sheetL)} sheet, ${g.smallLine.up} per sheet`
         : ""
     }`,
   );

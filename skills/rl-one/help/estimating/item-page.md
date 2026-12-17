@@ -85,7 +85,7 @@ sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours 
 cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
-type `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
+type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
 
 ## Good to know
 

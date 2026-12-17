@@ -21,7 +21,7 @@ Stock → **New part**; Stock → Board stock → **New sheet size**; **Edit par
 1. Click **New part**, and choose the **Type**: **Board**, **Trim (offcut)**, **Roll** or
    **Other item**.
 2. Fill in what that type needs:
-   - **Board**: the **Grade**, **Width (in)** and **Length (in)** (like `48 1/2` or `48.5`).
+   - **Board**: the **Grade**, **Width (in)** and **Length (in)** (like `48.5` or `48 1/2`).
      Leave **Part no.** blank to number it from the grade and size in inches, for example
      `ECT 32 C-48x96`.
    - **Trim (offcut)**: like board, the **Grade**, **Width (in)** and **Length (in)** of the
