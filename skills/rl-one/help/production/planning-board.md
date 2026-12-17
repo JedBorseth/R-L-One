@@ -39,8 +39,8 @@ When a job has more than one step, each card says which one it is and whether it
 - **2/3 In progress** (blue): started early, while the step before it is still going.
 - **1/3 All booked**: everything is booked but the step is not ticked complete.
 
-When a step is ticked complete or all booked, the next one becomes the current step by itself.
-Jobs with one step show none of this.
+When a step is ticked complete or all booked (scrap counts), the next one becomes the
+current step by itself. Jobs with one step show none of this.
 
 Flags on a card: **Behind** (planned before today), **Overdue** (job past due), **After due**
 (planned after the due date), **Before previous op** (planned before the job's step before it),

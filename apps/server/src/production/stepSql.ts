@@ -8,10 +8,12 @@ import { dueBack, placeOf } from "./outworkSql.ts";
 
 /**
  * Operation `<alias>` has nothing left to do: ticked complete, or its planned quantity all
- * booked (a step before the last is not ticked for that, but the next one can run).
+ * booked, scrap included as in the quantity left (a step before the last is not ticked for that,
+ * but the next one can run). A step with only scrap booked made nothing for the next one.
  */
 export const stepDone = (alias: string) => `(${alias}.completed_at IS NOT NULL
-  OR (${alias}.planned_qty > 0 AND ${alias}.booked_qty >= ${alias}.planned_qty))`;
+  OR (${alias}.planned_qty > 0 AND ${alias}.booked_qty > 0
+      AND ${alias}.booked_qty + ${alias}.scrapped_qty >= ${alias}.planned_qty))`;
 
 /** Work was booked on operation `<alias>`, or a timer is on it or stopped for now. */
 const stepStarted = (alias: string) => `(${alias}.booked_qty > 0 OR ${alias}.scrapped_qty > 0

@@ -599,9 +599,9 @@ step says nothing. Nothing is stored: `JobStep` is worked out as the jobs are re
 once on the planning board and drawer, the tablets, the work-to list, the morning sheet, the CSV,
 Arrears, the job page and Bookings.
 
-- A step is **done** when it is ticked complete or its planned quantity is all booked. Booking
-  all of a step does not tick it (only the last step ticks itself), but the next one has
-  everything it waits for. Such a step reads "All booked" until it is ticked.
+- A step is **done** when it is ticked complete or its planned quantity is all booked, scrap
+  included (980 good and 20 scrap of 1,000 leaves nothing to run). Booking all of a step does
+  not tick it (only the last step ticks itself), but the next one has everything it waits for. Such a step reads "All booked" until it is ticked.
 - A step **waits** for the nearest earlier one of its job not done, outwork included. The first
   step, in route order, that waits for nothing is the **current** one.
 - A step that was booked or timed (a timer stopped for now counts) while an earlier one is still

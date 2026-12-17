@@ -188,6 +188,31 @@ layer(testLayer(Layer.mergeAll(FloorHandlers, OutworkHandlers, ProductionHandler
       }),
     );
 
+    it.effect("scrap counts towards all of a step, but a step of only scrap is not done", () =>
+      Effect.gen(function* () {
+        const { production, op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
+        const book = (goodQty: number, scrapQty: number) =>
+          production.bookProduction({ operationId: op(1), goodQty, scrapQty, operatorCode });
+        yield* book(0, 20);
+        expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
+        yield* book(980, 0);
+        expect(yield* steps()).toEqual(["1 done", "2 current"]);
+      }),
+    );
+
+    it.effect("a job of only scrap still waits", () =>
+      Effect.gen(function* () {
+        const { production, op, operatorCode, steps } = yield* newJob(["outer", "outer"]);
+        yield* production.bookProduction({
+          operationId: op(1),
+          goodQty: 0,
+          scrapQty: 1000,
+          operatorCode,
+        });
+        expect(yield* steps()).toEqual(["1 current", "2 later after 1"]);
+      }),
+    );
+
     it.effect("a job of one step is current, and steps are counted again as they change", () =>
       Effect.gen(function* () {
         const { production, steps, woNo } = yield* newJob(["outer"]);

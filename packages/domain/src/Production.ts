@@ -55,7 +55,7 @@ export type WorksOrderStatus = typeof WorksOrderStatus.Type;
  *   the sleeve and the outer each have one until they meet.
  * - `started`: work was booked or timed on it although a step before it is not finished.
  * - `later`: it waits for the step before it.
- * - `done`: ticked complete, or its planned quantity all booked.
+ * - `done`: ticked complete, or its planned quantity all booked, scrap included.
  */
 export const JobStepState = Schema.Literals(["current", "started", "later", "done"]);
 export type JobStepState = typeof JobStepState.Type;
