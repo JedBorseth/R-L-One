@@ -23,8 +23,6 @@ export interface BearerConfig {
   readonly resource: string;
   /** `ADMIN_EMAILS`. */
   readonly admins: ReadonlyArray<string>;
-  /** Whether this is the production deploy. */
-  readonly production: boolean;
 }
 
 export type BearerAuth =
@@ -146,7 +144,7 @@ export const staffUserFromAccessToken = async (
   );
   return {
     ok: true,
-    user: { id, email, name, ...access, production: config.production },
+    user: { id, email, name, ...access },
     scopes,
   };
 };

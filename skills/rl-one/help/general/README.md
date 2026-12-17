@@ -64,7 +64,6 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 
 - [Dashboard](dashboard.md), [Waiting on you](waiting-on-you.md), [Dashboard panels](dashboard-panels.md)
 - [Connect Claude](connect-claude.md)
-- [Progress vs OrderlineBOX](progress-vs-orderlinebox.md)
 
 ## Reports
 

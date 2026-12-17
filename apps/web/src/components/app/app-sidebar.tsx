@@ -1,5 +1,5 @@
 import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, rootRouteId, useLoaderData, useRouterState } from "@tanstack/react-router";
 import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
@@ -72,6 +72,7 @@ export function AppSidebar({
   readonly onSignOut: () => void;
 }) {
   const { email, name } = user;
+  const appName = useLoaderData({ from: rootRouteId });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = navItemFor(pathname);
   const { preference, setPreference } = useTheme();
@@ -101,7 +102,7 @@ export function AppSidebar({
                 </span>
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="text-sidebar-accent-foreground text-[15px] font-semibold tracking-[-0.01em]">
-                    RL One
+                    {appName}
                   </span>
                   <span className="text-muted-foreground text-xs">RL Packaging</span>
                 </div>

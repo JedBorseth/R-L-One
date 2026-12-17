@@ -4,7 +4,6 @@ import { pinnable, togglePin, withPins } from "../src/components/app/nav-pins.ts
 
 const sections = visibleNavSections({
   permissions: ["sales.view", "stock.view"],
-  production: true,
 });
 
 const titles = (label: string, pins: ReadonlyArray<string>) =>

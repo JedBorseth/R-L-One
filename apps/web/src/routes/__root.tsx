@@ -3,19 +3,23 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import type { ReactNode } from "react";
 import { brandMarkSvg } from "@/components/app/brand-mark";
 import { ThemeProvider, themeInitScript } from "@/lib/theme";
+import { getAppName } from "@/server/app-name";
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
-  head: () => ({
+  loader: () => getAppName(),
+  // The same for the whole visit, so going from page to page never asks again.
+  staleTime: Number.POSITIVE_INFINITY,
+  head: ({ loaderData: appName = "RL One" }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "RL One" },
+      { title: appName },
       // Installed as an app (docs/notifications.md): its window's colour and the iPhone's
       // Home Screen name.
       { name: "theme-color", content: "#ffffff" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-title", content: "RL One" },
+      { name: "apple-mobile-web-app-title", content: appName },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
