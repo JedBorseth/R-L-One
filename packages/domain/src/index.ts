@@ -5,6 +5,7 @@ export * from "./Auth.ts";
 export * from "./BoardDecision.ts";
 export * from "./BoardGrades.ts";
 export * from "./BoardOrder.ts";
+export * from "./Brief.ts";
 export * from "./CallOff.ts";
 export * from "./ChangeHistory.ts";
 export * from "./CollectionTrip.ts";

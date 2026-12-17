@@ -1,4 +1,84 @@
-import type { McpTool } from "../tool.ts";
+import { type McpTool, readTool } from "../tool.ts";
+
+/**
+ * Rows in each of the brief's lists unless Claude asks for more. The brief has nine lists, and
+ * a full one of 50 rows each would pass the largest result a tool may return.
+ */
+const BRIEF_PAGE = 15;
 
 /** The day at a glance: the brief, what waits on whom, the dashboard figures, search, colleagues. */
-export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [];
+export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
+  readTool("operationsBrief", {
+    title: "Run the operations brief",
+    description:
+      'What needs attention today, in one call: start here for "what needs my attention", "run ' +
+      'my brief" or "what\'s going wrong". Sections: tasks (the signed-in person\'s own CRM tasks: ' +
+      "overdue, dueToday, recentlyCompleted in the last 7 days); overdueJobs; planFlags " +
+      "(finishingLate: jobs with work planned after their due date; overloadedDays: machines in " +
+      "the next 14 days with more hours planned than they have, or with work on a closed day); " +
+      "boardShortages (jobs planned from today to nextWorkingDay whose board isn't here); " +
+      "deliveriesAtRisk (due in the next 7 days and short_of_stock, or no_trip when they go on " +
+      "our truck); overduePurchaseOrders (lines, with what they buy as kind: board, roll, finished or other); outstandingJobSheets " +
+      "(not printed, planned or due by nextWorkingDay). Each list has count, how many there are " +
+      `in all, and rows, the most urgent ${BRIEF_PAGE} (limit gives up to 50): say so when count ` +
+      "is more than the rows. A section that is null is one the person's role can't see, not one " +
+      "with nothing to report. asOf is the day, today unless given.",
+    defaults: ({ today }) => ({ asOf: today, limit: BRIEF_PAGE }),
+  }),
+  readTool("workQueues", {
+    title: "Count what is waiting",
+    description:
+      "How many things wait at each hand-off from quote to invoice, for the person signed in: " +
+      "quotes and items to approve, orders to acknowledge, jobs needing board, board decisions, " +
+      "bought-in lines to order, stock board to re-order, late purchase order lines, board to " +
+      "issue, jobs to book to stock, lines ready to ship, missing proofs of delivery, customer " +
+      "requests, samples, quotes awaiting a reply, invoices to issue or post, and more. Counts " +
+      "only: use the area's list tool to see which. A null count is work their role doesn't do, " +
+      "not zero.",
+    defaults: ({ today }) => ({ asOf: today }),
+  }),
+  readTool("dashboardSummary", {
+    title: "Get the dashboard figures",
+    description:
+      "The dashboard's daily figures: late jobs and late order lines (count and the 5 oldest), " +
+      "orders taken today, this week and this month, the open order book, jobs open and in " +
+      "progress, and how many jobs are planned on each of the next 14 days. Order values are 0 " +
+      "when the person may not see prices, and the job figures are 0 when they may not see " +
+      "production.",
+    defaults: ({ today }) => ({ asOf: today }),
+  }),
+  readTool("morningNumbers", {
+    title: "Get the morning numbers",
+    description:
+      "How the plant is doing: on-time shipping this week and this month, this week's downtime " +
+      "with its top reason and worst machine, quotes won this week and this month, plant " +
+      "efficiency over the last seven days (standard hours over booked hours, 1 = 100%), and " +
+      "this month's revenue per labour hour against its target. A null section is one the " +
+      "person's role can't see.",
+    defaults: ({ today }) => ({ asOf: today }),
+  }),
+  readTool("orderBookSummary", {
+    title: "Get order intake by month",
+    description:
+      "Order intake for the last months (months, 1 to 24, default 6), oldest first: orders and " +
+      "their value; then the open order book: orders, value still to ship, late orders and " +
+      "lines, and what is due this week. Values are 0 when the person may not see prices.",
+    defaults: ({ today }) => ({ asOf: today, months: 6 }),
+  }),
+  readTool("globalSearch", {
+    title: "Search RL One",
+    description:
+      "Finds any record by its number, code or name, up to 5 of each kind: customers, orders, " +
+      "jobs, quotes, items (spec), purchase orders, despatch notes, invoices, suppliers, stock " +
+      "parts, contacts, goods receipts, dies and plates. Use it when it isn't clear what kind of " +
+      "record a number or name is; every word must match. kinds narrows it. key is what the " +
+      "kind's get tool takes. approximate true means nothing matched and these accounts only " +
+      "have a similar name. Kinds the person may not open are left out.",
+  }),
+  readTool("listStaffDirectory", {
+    title: "List colleagues",
+    description:
+      "The names and work emails of everyone who uses RL One. Use it to turn a colleague's name " +
+      "into the email that CRM tasks are assigned to.",
+  }),
+];

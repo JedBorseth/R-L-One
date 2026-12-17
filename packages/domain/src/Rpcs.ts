@@ -1,6 +1,7 @@
 import { AccessRpcs } from "./Access.ts";
 import { AttachmentRpcs } from "./Attachment.ts";
 import { BoardDecisionRpcs } from "./BoardDecision.ts";
+import { BriefRpcs } from "./Brief.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
@@ -92,6 +93,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OrderReportRpcs,
   FloorRpcs,
   QueueRpcs,
+  BriefRpcs,
   SearchRpcs,
   TransportSetupRpcs,
   TripRpcs,

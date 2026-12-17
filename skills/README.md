@@ -2,7 +2,8 @@
 
 `rl-one/` is the **RL One skill** for Claude: what RL One is, how it writes things, and a user
 guide to every screen and task, so staff can ask Claude how to use RL One. It works alongside
-the RL One connector ([docs/mcp.md](../docs/mcp.md)), which gives Claude live, read-only data.
+the RL One connector ([docs/mcp.md](../docs/mcp.md)), which gives Claude live data and some
+changes it may make.
 The skill holds no data and no secrets; it is uploaded to claude.ai by an Owner.
 
 - `rl-one/SKILL.md`: when to use it and how to answer.

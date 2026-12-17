@@ -20,8 +20,11 @@ export type ToolArgs =
 const argsFor = (args: ToolArgs, caller: ToolCaller) =>
   typeof args === "function" ? args(caller) : args;
 
+/** Nobody in particular, to ask a tool which arguments it fills in. */
+const ANY_CALLER: ToolCaller = { email: "nobody@example.com", today: "2000-01-03" };
+
 /** The names of the arguments `args` fills in, whoever is calling. */
-const argNames = (args: ToolArgs) => Object.keys(argsFor(args, { email: "", today: "" }));
+const argNames = (args: ToolArgs) => Object.keys(argsFor(args, ANY_CALLER));
 
 /**
  * One RL One RPC offered to MCP clients as a tool (docs/mcp.md). The tool's input schema is
@@ -49,6 +52,11 @@ export interface McpTool {
    * checks them against, shown in its input schema in their place.
    */
   readonly fields: Readonly<Record<string, Schema.Top>>;
+  /**
+   * The only payload fields the tool takes, when the RPC takes more than it should offer (a
+   * price, on a tool for moving a date). Undefined: all of them.
+   */
+  readonly only: ReadonlyArray<string> | undefined;
   /** Whether it changes records: it then needs the connection's `WRITE_SCOPE`. */
   readonly writes: boolean;
   /** Tool annotations (MCP `ToolAnnotations`): hints for the client, not a guarantee. */
@@ -76,6 +84,7 @@ interface ToolSpec {
   readonly defaults?: ToolArgs;
   readonly fixed?: ToolArgs;
   readonly fields?: Readonly<Record<string, Schema.Top>>;
+  readonly only?: ReadonlyArray<string>;
 }
 
 /**
@@ -122,6 +131,7 @@ const make = (
   defaults: spec.defaults ?? {},
   fixed: spec.fixed ?? {},
   fields: spec.fields ?? {},
+  only: spec.only,
   writes,
   annotations: {
     title: spec.title,
@@ -143,6 +153,10 @@ export const toolPayload = (
   ...argsFor(tool.fixed, caller),
 });
 
+/** Whether the tool takes the payload field `key` (`only`). */
+export const takes = (tool: McpTool, key: string): boolean =>
+  tool.only === undefined || tool.only.includes(key);
+
 /**
  * The tool's input: the JSON Schema of its RPC's payload in the encoded (wire) form, without
  * its fixed arguments, with those it has a default for optional, and with its typed fields in
@@ -157,7 +171,7 @@ export const inputSchema = (tool: McpTool): JsonSchema.JsonSchema => {
   const filled = [...fixed, ...argNames(tool.defaults)];
   const properties = Object.fromEntries(
     Object.entries(schema.properties ?? {})
-      .filter(([key]) => !fixed.includes(key))
+      .filter(([key]) => !fixed.includes(key) && takes(tool, key))
       .map(([key, value]) => {
         const typed = tool.fields[key];
         return [key, typed === undefined ? value : Tool.getJsonSchemaFromSchema(typed)];

@@ -1,9 +1,18 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { isWrite, type Role, RPC_PERMISSIONS, type RpcName } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
 import { WRITE_SCOPE } from "../src/server/auth-options.ts";
 import { staffUserFromAccessToken } from "../src/server/bearer.ts";
 import { makeMcpHandler, READ_ONLY_CONNECTION } from "../src/server/mcp/server.ts";
-import { readTool, writeTool } from "../src/server/mcp/tool.ts";
+import {
+  CONFIRM,
+  inputSchema,
+  readTool,
+  rpcFor,
+  toolPayload,
+  writeTool,
+} from "../src/server/mcp/tool.ts";
 import { MCP_TOOLS } from "../src/server/mcp/tools.ts";
 import {
   backend,
@@ -142,6 +151,10 @@ describe("the MCP endpoint", () => {
     const missing = await callTool(handler, "getCustomer", { code: zz() });
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain("CustomerNotFound");
+
+    // Why the backend refused it, not only what kind of refusal.
+    const bad = await callTool(handler, "weekCrew", { weekOf: "2026-01-06" });
+    expect(bad).toEqual({ isError: true, text: expect.stringMatching(/^ValidationFailed: \S+/) });
 
     const unknown = await rpc(handler, "tools/call", { name: "createSpec", arguments: {} });
     expect(unknown.error?.code).toBe(-32602);
@@ -398,6 +411,47 @@ describe("the MCP tools", () => {
   it("are marked as writes exactly when their RPC writes", () => {
     for (const tool of MCP_TOOLS) expect(isWrite(tool.rpc), tool.name).toBe(tool.writes);
     expect(new Set(MCP_TOOLS.map((t) => t.name)).size).toBe(MCP_TOOLS.length);
+  });
+
+  it("fill in today and the caller, and need no argument they fill in", () => {
+    const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
+    const brief = MCP_TOOLS.find((t) => t.name === "operationsBrief")!;
+    expect(toolPayload(brief, {}, caller)).toMatchObject({ asOf: "2026-12-17" });
+    expect(toolPayload(brief, { asOf: "2026-12-01" }, caller)).toMatchObject({
+      asOf: "2026-12-01",
+    });
+    expect(inputSchema(brief)).not.toHaveProperty("required");
+    expect(inputSchema(brief).properties).toHaveProperty("asOf");
+
+    // A fixed argument wins over whatever is sent, and isn't in the schema.
+    const mine = MCP_TOOLS.find((t) => t.name === "listMyCrmTasks")!;
+    expect(toolPayload(mine, { assignedTo: "zz-other@rlpackaging.ca" }, caller)).toMatchObject({
+      assignedTo: "zz@rlpackaging.ca",
+    });
+    expect(inputSchema(mine).properties).not.toHaveProperty("assignedTo");
+  });
+
+  it("name only fields their RPC takes, and say so when they change something", () => {
+    const caller = { email: "zz@rlpackaging.ca", today: "2026-12-17" };
+    for (const tool of MCP_TOOLS) {
+      const payload = (rpcFor(tool.rpc)!.payloadSchema as { fields?: object }).fields ?? {};
+      const named = [
+        ...Object.keys(toolPayload(tool, {}, caller)),
+        ...Object.keys(tool.fields),
+        ...(tool.only ?? []),
+      ];
+      for (const field of named) expect(Object.keys(payload), tool.name).toContain(field);
+      // A preview changes nothing although its RPC needs an edit permission.
+      if (tool.writes && !tool.name.startsWith("preview")) {
+        expect(tool.description.endsWith(CONFIRM), tool.name).toBe(true);
+      }
+    }
+  });
+
+  it("are all listed in docs/mcp.md", () => {
+    const docs = readFileSync(resolve(import.meta.dirname, "../../../docs/mcp.md"), "utf8");
+    const missing = MCP_TOOLS.filter((t) => !docs.includes(`\`${t.name}\``)).map((t) => t.name);
+    expect(missing).toEqual([]);
   });
 
   it("can't make a read-only tool from an RPC that writes, or a write tool from a read", () => {

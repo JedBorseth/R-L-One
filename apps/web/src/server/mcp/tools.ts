@@ -7,6 +7,7 @@ import { OVERVIEW_TOOLS } from "./tools/overview.ts";
 import { PRODUCTION_TOOLS } from "./tools/production.ts";
 import { PURCHASING_TOOLS } from "./tools/purchasing.ts";
 import { SETUP_TOOLS } from "./tools/setup.ts";
+import { STOCK_TOOLS } from "./tools/stock.ts";
 
 /**
  * Every tool RL One offers, area by area (docs/mcp.md, "Tools"). An area's file holds its
@@ -19,6 +20,7 @@ export const MCP_TOOLS: ReadonlyArray<McpTool> = [
   ...ORDER_TOOLS,
   ...PRODUCTION_TOOLS,
   ...PURCHASING_TOOLS,
+  ...STOCK_TOOLS,
   ...DESPATCH_TOOLS,
   ...SETUP_TOOLS,
 ];

@@ -1,4 +1,4 @@
-import { type McpTool, PAGE, readTool } from "../tool.ts";
+import { CONFIRM, type McpTool, PAGE, readTool, writeTool } from "../tool.ts";
 
 /** Box styles, board grades, specs, samples and quotes. */
 export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
@@ -50,5 +50,104 @@ export const ESTIMATING_TOOLS: ReadonlyArray<McpTool> = [
       "One spec by its number (the latest version unless versionNo is given): design (style, " +
       "flute, grade, sizes), print, tooling, process route, quantities and status. Prices " +
       "and costs are left out if the signed-in person may not see them.",
+  }),
+  readTool("listSpecSamples", {
+    title: "List samples",
+    description:
+      "Sample requests, latest requested first: id, item (specNo and version), customer, size " +
+      "(sixteenths of an inch), grade, quantity, who asked, when it is due, and the customer's " +
+      "answer with who gave it and their notes. status pending means still waiting for the " +
+      "customer's answer; a pending one whose dueOn has passed is late. Also by specNo or " +
+      "customerCode.",
+    defaults: { limit: PAGE },
+  }),
+  writeTool("replySpecSample", {
+    title: "Record a sample's answer",
+    description:
+      "Records whether the customer approved or rejected a pending sample, by its id (from " +
+      "listSpecSamples): status, who answered (repliedBy), when (repliedOn, today unless given) " +
+      "and what they said (replyNotes). It is recorded once and can't be changed afterwards. " +
+      "The item itself isn't changed." +
+      CONFIRM,
+    defaults: ({ today }) => ({ repliedOn: today }),
+    destructive: true,
+    idempotent: true,
+  }),
+  readTool("listQuotes", {
+    title: "Find quotes",
+    description:
+      "Quotes, newest first, with customer, title, description, quote date, validUntil, " +
+      "status (draft, sent, won, lost), approval, win rating and the price at each quantity. " +
+      "Waiting for the customer's answer is status sent, less those with replacedBy set (a " +
+      "requote took over); one whose validUntil has passed has expired. Filter by " +
+      "customerCode, search (quote number, title, description or customer), from and to (quote " +
+      "date), mine (the signed-in person's own), awaitingMyApproval (waiting for them to " +
+      "approve), lostReasonCode or specNo. There is no limit to pass and only about 70 quotes " +
+      "fit in an answer, so on a broad question give from and to; for counts and totals use " +
+      "summarizeQuotes.",
+  }),
+  readTool("getQuote", {
+    title: "Get a quote",
+    description:
+      "One quote in full: the price at each quantity, how it was worked out, notes, its " +
+      "history, each time it was sent and to whom, its other versions, why it was lost, and " +
+      "its open follow-up task. quoteNo is the plain number listQuotes returns, not the " +
+      "reference people use (ZZ1001): find it by searching listQuotes for the reference.",
+  }),
+  readTool("summarizeQuotes", {
+    title: "Summarize quotes",
+    description:
+      "Counts and values of the quotes a filter matches (the same filters as listQuotes, no " +
+      "row limit): drafts, sent, expired, won, and lost by reason. openCount and openValue are " +
+      "sent quotes not replaced by a requote, weightedValue the same by win rating. A quote " +
+      "counts at the largest of its totals. Win rate is wonCount / (wonCount + lostCount); " +
+      "from and to are quote dates, not when it was won or lost. Values are 0, not blank, when " +
+      "the person may not see prices.",
+  }),
+  writeTool("setQuoteStatus", {
+    name: "markQuoteLost",
+    title: "Mark a quote lost",
+    description:
+      "Marks a draft or sent quote lost: the customer said no or stopped answering. quoteNo is " +
+      "the plain number from listQuotes. lostReasonCode comes from listReferenceCodes (kind " +
+      "lost_reason) and is required when any are set up; note says who they went with or what " +
+      "would have won it. It also completes the quote's open follow-up task, and takes the " +
+      "quote out of approval if it was waiting. It can't be undone from here: to quote the " +
+      "customer again, staff requote it in RL One. A quote is marked won by converting it to an " +
+      "item in RL One, not here." +
+      CONFIRM,
+    fixed: { status: "lost" },
+    destructive: true,
+    idempotent: true,
+  }),
+  readTool("listCustomerPrices", {
+    title: "List customer prices",
+    description:
+      "What a customer pays for each part on repeat orders: one price list per part, with its " +
+      "currency and bands (from a quantity, price each). Pass customerCode. A list with a " +
+      "deliveryAddressNumber is only for orders delivered there and comes before the default " +
+      "one. Lists no longer live are left out unless includeInactive is true. An item not " +
+      "ordered yet usually has no list: its quoted prices are in getSpec. Why a price changed is " +
+      "in listCustomerPriceHistory.",
+    defaults: { limit: PAGE },
+  }),
+  readTool("listCustomerPriceHistory", {
+    title: "Customer price history",
+    description:
+      "Changes to customers' price lists, latest first: when, customer, part, the band's " +
+      "starting quantity, old and new price each, and the reason. Old is null when the band was " +
+      "added, new is null when it was removed. Narrow by customerCode, partId or " +
+      "customerPriceId (both from listCustomerPrices).",
+    defaults: { limit: PAGE },
+  }),
+  readTool("listStockSheets", {
+    title: "Find stock sheets of a board",
+    description:
+      "Stock board sheets on hand of one plain board, for cutting a job or quoting from stock: " +
+      "part number, sheet width and length (sheetW, sheetL in inches), free sheets (onHand), " +
+      "all sheets including those held for jobs (physical) and where they are. All four fields " +
+      "are required: wall SW (single) or DW (double), flute (null for any), grade such as ECT32 " +
+      "or 200#, and liner kraft, white or coated. Sizes with no free sheets, and special board " +
+      "(wax, WRA), never show.",
   }),
 ];

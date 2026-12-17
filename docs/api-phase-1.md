@@ -696,6 +696,16 @@ the bought-in order lines still to order.
 | `listBoughtInLinesToOrder` | Open bought-in order lines less what is on order or shipped, each with the suppliers that have a price on file for the item, cheapest first. |
 | `raiseBoughtInPurchaseOrders` | Back-to-back POs for the bought-in lines a buyer confirmed, one per supplier and order, priced from the supplier's price on file unless given. |
 
+### Operations brief: `BriefRpcs`
+
+What needs attention on a day, worked out with the screens' own rules, so everyone who asks gets
+the same answer. No money and no contact details. Claude's connector offers it
+([mcp.md](mcp.md)).
+
+| RPC | What |
+| --- | --- |
+| `operationsBrief` | The plant's next working day; the caller's CRM tasks (overdue, due today, completed in the last 7 days); overdue jobs; plan flags (jobs planned to finish after they are due, machines past their hours or closed on a day with work in the next 14 days); jobs planned by the next working day whose board isn't here; deliveries due in the next 7 days short of stock or on no trip; overdue PO lines; job sheets to print by the next working day. Each list counts everything and holds the first 50 rows (`limit` for fewer). A section is null for staff without its `view` permission (`BRIEF_PERMISSIONS`). |
+
 ### Production reports: `ProductionReportRpcs`
 
 The production reports people still use (go-live questionnaire R1), read from production

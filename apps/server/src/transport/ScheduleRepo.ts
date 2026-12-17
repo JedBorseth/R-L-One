@@ -21,6 +21,18 @@ import { outstandingDeliveries } from "../sales/deliveries.ts";
 import { estimatedPallets } from "./planningSql.ts";
 
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
+
+/** A delivery that may not go out, and why (`BriefDeliveryProblem`). */
+const AtRiskRow = Schema.Struct({
+  ...ScheduleRow.fields,
+  lineOutstandingQty: Schema.Number,
+  /** It goes on our truck: not by carrier, picked up, or shipped by the supplier it is bought from. */
+  onOurTrips: Schema.Boolean,
+  total: Schema.Int,
+});
+export type AtRiskRow = typeof AtRiskRow.Type;
+const decodeAtRisk = Schema.decodeUnknownEffect(Schema.Array(AtRiskRow));
+
 const decodeDays = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ day: IsoDate, working: Schema.Boolean })),
 );
@@ -53,6 +65,9 @@ const SCHEDULE_SELECT = (today: string) => `
            coalesce(nullif(sol.description, ''), p.description) AS description,
            d.quantity::float8 AS quantity,
            ${estimatedPallets("d.quantity")} AS pallets,
+           (sol.quantity - sol.despatched_qty)::float8 AS "lineOutstandingQty",
+           c.delivery_method = 'own_truck'
+             AND v.bought_in_type IS DISTINCT FROM 'supplier_despatch' AS "onOurTrips",
            st.allocated::float8 AS "allocatedStock", st.free::float8 AS "freeStock",
            (st.allocated + st.free >= sol.quantity - sol.despatched_qty) AS covered,
            w.wo_no AS "worksOrderNo", w.status AS "jobStatus",
@@ -98,6 +113,15 @@ export class ScheduleRepo extends Context.Service<
       input: DeliverySchedulePayload,
     ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
     readonly byDay: (from: IsoDate) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
+    /**
+     * Deliveries due between two dates that stock doesn't cover, or that go on our truck and
+     * are on no trip, soonest first; each row's `total` counts them all.
+     */
+    readonly atRisk: (input: {
+      readonly from: IsoDate;
+      readonly to: IsoDate;
+      readonly limit: number;
+    }) => Effect.Effect<ReadonlyArray<AtRiskRow>>;
   }
 >()("rl-one/transport/ScheduleRepo") {
   static readonly layer = Layer.effect(
@@ -185,7 +209,24 @@ export class ScheduleRepo extends Context.Service<
         }));
       });
 
-      return ScheduleRepo.of({ schedule, byDay });
+      const atRisk = Effect.fn("ScheduleRepo.atRisk")(function* (input: {
+        readonly from: IsoDate;
+        readonly to: IsoDate;
+        readonly limit: number;
+      }) {
+        return yield* sql`
+          SELECT r.*, count(*) OVER ()::int AS total FROM (
+            ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
+              AND d.due_on BETWEEN ${input.from}::date AND ${input.to}::date
+            ) l
+            WHERE NOT l.covered OR (l."onOurTrips" AND l."tripNo" IS NULL)
+          ) r
+          ORDER BY r."dueOn", r."customerCode", r."orderNo", r."lineNo", r."callOffSeq"
+          LIMIT ${input.limit}
+        `.pipe(Effect.flatMap(decodeAtRisk), Effect.orDie);
+      });
+
+      return ScheduleRepo.of({ schedule, byDay, atRisk });
     }),
   );
 }

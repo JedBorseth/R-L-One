@@ -605,6 +605,9 @@ export const RPC_PERMISSIONS = {
   // Queues: whose turn it is. Each count is null for staff without the permission of the
   // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
   workQueues: "signedIn",
+  // The operations brief: each section is null for staff without its `view` permission
+  // (`BRIEF_PERMISSIONS`). No money or contact details.
+  operationsBrief: "signedIn",
   jobBoardStatus: "production.view",
   listJobsWithoutRoute: "production.view",
   // Quantities, dates and who supplies: no prices or supplier contacts.

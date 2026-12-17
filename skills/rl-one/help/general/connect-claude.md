@@ -1,6 +1,6 @@
 ---
 title: Connect Claude
-summary: Connect RL One to Claude so it can look things up for you, and make some setup changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
+summary: Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 screens: ["/connect-claude", "/oauth/consent"]
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -59,16 +59,49 @@ Claude and connect again.
 
 - It acts as you, with your permissions: it sees and changes only what your roles let you.
   Prices, costs and contact details are hidden from it exactly where RL One hides them from you.
-- It can look up customers, items (including items near a size), box styles, flutes, board
-  grades, suppliers and their board prices, code tables, and dies and plates.
-- If you let it make changes, it can add and change tax codes, retire or restore any code, add,
-  change and retire dies and plates, and apply a supplier board price change (after showing you
-  a preview). More comes later. It can't delete anything.
+- It can look up almost anything you can see in RL One, and change some of it if you let it:
+  both lists are below. It can't delete anything.
 - Claude asks you before each change. The change shows in the record's **History** under your
   name, as if you had made it on screen.
 - If it says the connection "can only read", you unticked **Let it make changes as you** (or
   connected before changes existed): disconnect RL One in Claude and connect again.
 - What it reads from RL One becomes part of your chat with Claude.
+
+## What to ask
+
+**"What needs my attention today?"** or **"Run my brief."** One answer with: your CRM tasks that
+are overdue, due today or done in the last 7 days; overdue jobs; jobs planned to finish after
+they're due, and machines with more hours planned than they have; jobs running by the next working
+day without their board; deliveries due in the next 7 days that are short of stock or not on a
+trip; overdue purchase orders; and job sheets still to print by the next working day. You only get
+the parts your role can see.
+
+Or ask about one thing:
+
+| About | For example |
+| --- | --- |
+| Customers | What follow-ups do I have? When did we last talk to ZZACME, and who do I call? |
+| Quotes and samples | Which quotes are waiting for an answer? Why do we lose quotes? |
+| Orders and invoices | Which order lines are late? Which orders still need acknowledging? What's waiting to be invoiced? |
+| Production | Where is job 10234? Which days are over capacity? What does a machine have to run? Why did machines stand last week? |
+| Purchasing and stock | What's late from a supplier? Which jobs are short of board? What should we re-order? Where is this part? |
+| Despatch | What's due out this week and not on a trip? What's on today's trucks? Which BOLs have no signed proof? |
+| Setup | Items near a size, box styles, board grades, dies and plates, supplier board prices, code tables |
+
+**Changes it can make**, if you let it and your role may:
+
+- Add, move and complete CRM tasks, log a call, add or correct a contact, record a sample's answer,
+  mark a quote lost.
+- Change an order line's quantity or due date (it shows you first what else moves), an order's PO
+  or delivery, a call-off schedule; add an order note.
+- Plan, move and unplan steps, clear arrears, re-plan a job, change a job's quantity, date or notes.
+- Move a PO line's due date, mark it acknowledged, clear a supplier follow-up, set a part's
+  minimum stock. A PO that was printed or sent is locked: unlock it on its page first.
+- Move delivery dates, put order lines on a trip, make a trip or change its truck, driver and stops.
+- Tax codes and other codes, dies and plates, a supplier board price change (after a preview).
+
+Do the rest in RL One: entering or cancelling orders, raising or sending POs, receiving goods,
+booking production or stock, despatching, issuing or crediting invoices, and anything about users.
 
 ## Disconnecting
 

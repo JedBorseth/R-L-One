@@ -2,6 +2,7 @@ import * as Layer from "effect/Layer";
 import { AuthenticationLive } from "./Authentication.ts";
 import { AccessHandlers } from "./access/handlers.ts";
 import { AttachmentHandlers } from "./attachments/handlers.ts";
+import { BriefHandlers } from "./brief/handlers.ts";
 import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -87,6 +88,7 @@ export const RpcHandlers = Layer.mergeAll(
   OrderReportHandlers,
   FloorHandlers,
   QueueHandlers,
+  BriefHandlers,
   SearchHandlers,
   TransportSetupHandlers,
   TripHandlers,

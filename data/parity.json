@@ -931,6 +931,7 @@
         "orderBookSummary",
         "dashboardSummary",
         "workQueues",
+        "operationsBrief",
         "globalSearch",
         "morningNumbers"
       ],
