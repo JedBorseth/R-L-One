@@ -6,6 +6,8 @@ import { AlertCircleIcon, HistoryIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { JobLink } from "@/components/links";
+import { StepLine } from "@/components/production/job-step";
+import { stepSentence } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -155,7 +157,10 @@ function ArrearsForm({
                   <JobLink woNo={r.woNo} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{r.seq}</TableCell>
-                <TableCell>{r.machineCode}</TableCell>
+                <TableCell>
+                  {r.machineCode}
+                  <StepLine step={r.step} title={stepSentence(r.step)} className="text-[11px]" />
+                </TableCell>
                 <TableCell className="max-w-48 truncate">{text(r.customerName)}</TableCell>
                 <TableCell>{date(r.jobDueOn)}</TableCell>
                 <TableCell className="text-right tabular-nums">

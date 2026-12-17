@@ -245,8 +245,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
-| `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
-| `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
+| `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route, its step (current, in progress, later and what it waits for) and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
+| `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with its step, loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation (or one of its machine's kept alternates), a day and a place in that day's run order. |
 | `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020c`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
 | `planArrears`, `rescheduleArrears` | Arrears: operations still to do that were planned before a day; move them (all or some) to a working day, at the end of its run order. |
@@ -373,7 +373,7 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 
 | RPC | What |
 | --- | --- |
-| `floorMachine` | One machine's tablet: the timers running on it (several only for multi-op steps) and its operations planned for today or earlier and still to do, in the planning board's run order. |
+| `floorMachine` | One machine's tablet: the timers running on it (several only for multi-op steps) and its operations planned for today or earlier and still to do, in the planning board's run order, each with its step of the job (current, in progress, later and what it waits for). |
 | `floorJob` | A job by its number (scanned from the job sheet) on that machine, planned or not. |
 | `startTimer` | Start setup, run or downtime (with an optional reason) on a job operation. One timer per machine; refused when the job could not be booked (board not issued, closed, with a supplier) and for kits and hand work, which are booked by crew. |
 | `stopTimer` | Stop it and book its hours, less any pauses and with the time held on the operation by timers stopped for now; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |

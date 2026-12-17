@@ -32,6 +32,16 @@ A card is one step of a job: job number, quantity left, customer. Its edge is:
 
 - **red** when something is wrong, **blue** once it has started, **amber** when planned.
 
+When a job has more than one step, each card says which one it is and whether it can run now:
+
+- **▶ 1/3 Current step** (solid green): the step to run now.
+- **2/3 After step 1, ZZM1** (dashed, greyed card): it waits for that step. You can still move it.
+- **2/3 In progress** (blue): started early, while the step before it is still going.
+- **1/3 All booked**: everything is booked but the step is not ticked complete.
+
+When a step is ticked complete or all booked, the next one becomes the current step by itself.
+Jobs with one step show none of this.
+
 Flags on a card: **Behind** (planned before today), **Overdue** (job past due), **After due**
 (planned after the due date), **Before previous op** (planned before the job's step before it),
 **Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
@@ -57,11 +67,16 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
   date, earliest due first.
 - A machine that shares a line (a **planning resource**) shows on that machine's row.
 - The board updates by itself when someone else plans or books.
+- A laminated box can show two current steps: the outer and the inner sleeve are made side by
+  side until the step that joins them.
+- If step 2 is finished but step 1 was never booked or ticked, step 1 stays the current step.
+  Book it or tick it complete on the job page.
 
 ## Coming from OrderlineBOX
 
 Replaces the Works Order Plan (`PCKt020`) and Machine View (`PCKt020x`). Each drop saves one
-step, so two planners never overwrite each other.
+step, so two planners never overwrite each other. OrderlineBOX's board showed a job once, at its
+next machine; here every step has a card.
 
 ## Related
 

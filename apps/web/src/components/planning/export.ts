@@ -1,5 +1,6 @@
 import type { Machine, MachineSchedule } from "@rl-one/domain";
 import { boardGradeText, boardWhereText } from "@/components/production/job-board";
+import { shownStep, stepStatus } from "@/components/production/job-step-text";
 import { toCsv } from "@/lib/csv";
 import { orderNumber } from "@/lib/order-ref";
 import { resourceOf } from "./model";
@@ -51,6 +52,8 @@ export function boardCsv(
       "Board in stock",
       "Board where",
       "Route",
+      "Step",
+      "Step status",
     ],
     rows.map(({ op, resource }) => [
       op.plannedOn,
@@ -75,6 +78,14 @@ export function boardCsv(
       op.board ? (op.board.inStock ? "Yes" : "Short") : "",
       op.board ? boardWhereText(op.board) : "",
       op.route ?? "",
+      ...stepCells(op),
     ]),
   );
 }
+
+/** "2 of 3" and "After step 1, JLP"; blank on a job of one step. */
+const stepCells = (op: MachineSchedule["operations"][number]): readonly [string, string] => {
+  const step = shownStep(op.step);
+  // Not "2/3", which a spreadsheet opens as a date.
+  return step === null ? ["", ""] : [`${step.no} of ${step.of}`, stepStatus(step)];
+};

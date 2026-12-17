@@ -48,6 +48,28 @@ export type WorksOrderStatus = typeof WorksOrderStatus.Type;
 // ---------------------------------------------------------------------------------------
 // Outputs
 
+/**
+ * Where one step of a job stands among the others, in route order:
+ *
+ * - `current`: nothing has to run before it. The job's first step not done; on a laminated box
+ *   the sleeve and the outer each have one until they meet.
+ * - `started`: work was booked or timed on it although a step before it is not finished.
+ * - `later`: it waits for the step before it.
+ * - `done`: ticked complete, or its planned quantity all booked.
+ */
+export const JobStepState = Schema.Literals(["current", "started", "later", "done"]);
+export type JobStepState = typeof JobStepState.Type;
+
+export class JobStep extends Schema.Class<JobStep>("JobStep")({
+  /** Its place in the job's route, from 1, steps done and steps done outside included. */
+  no: PositiveInt,
+  /** The job's steps. */
+  of: PositiveInt,
+  state: JobStepState,
+  /** The nearest step not done that has to run before it; "outwork" when a supplier does it. */
+  waitsFor: Schema.NullOr(Schema.Struct({ no: PositiveInt, machineCode: Schema.String })),
+}) {}
+
 export class JobOperation extends Schema.Class<JobOperation>("JobOperation")({
   id: RowId,
   woNo: Schema.Int,
@@ -97,6 +119,8 @@ export class JobOperation extends Schema.Class<JobOperation>("JobOperation")({
   outsideProcess: Schema.NullOr(Schema.String),
   /** Hand work (assembly, stripping, ...): booked by crew, without hours. */
   handWork: Schema.Boolean,
+  /** Its place in the job's route, and whether it is the one to run. */
+  step: Schema.optionalKey(JobStep),
 }) {}
 
 export class ProductionBooking extends Schema.Class<ProductionBooking>("ProductionBooking")({
@@ -244,7 +268,7 @@ const WorksOrderSummaryFields = {
   status: WorksOrderStatus,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
-  /** Machine of the first incomplete operation; "outwork" when a supplier does it. */
+  /** Machine of the first operation not done (`JobStep`); "outwork" when a supplier does it. */
   nextMachineCode: Schema.NullOr(Schema.String),
   /** Earliest planned date of an incomplete operation. */
   plannedOn: Schema.NullOr(IsoDate),
@@ -608,13 +632,14 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
 }) {}
 
 /**
- * The job's previous operation still to do, which should run first. Null when there is none
- * (or, for the date, when it is not planned yet). For a step done outside, "outwork" and the
- * day it is due back.
+ * The operation's place in its job's route, and the job's previous operation still to do, which
+ * should run first. Null when there is none (or, for the date, when it is not planned yet). For
+ * a step done outside, "outwork" and the day it is due back.
  */
 const PreviousOperationFields = {
   previousMachineCode: Schema.NullOr(Schema.String),
   previousPlannedOn: Schema.NullOr(IsoDate),
+  step: Schema.optionalKey(JobStep),
 };
 
 /**
@@ -825,6 +850,8 @@ export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
   remainingQty: Schema.Number,
   bookable: Schema.Boolean,
   estimatedHours: Schema.Number,
+  /** Its place in the job's route, and whether it is the one to run. */
+  step: Schema.optionalKey(JobStep),
 }) {}
 
 export const MachineJobsInput = Schema.Struct({

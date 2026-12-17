@@ -4,21 +4,44 @@ import {
   boardStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
+import { StepIcon, stepChip } from "@/components/production/job-step";
+import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { formatDayMonth } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Flag } from "./touch";
 
-/** What an operator should know before picking a job. Renders nothing when all is well. */
+/**
+ * Which of the job's steps this machine has, and whether it is the one to run now, in words big
+ * enough to choose a job by. Nothing on a job of one step.
+ */
+export function StepBadge({ job, className }: { readonly job: FloorJob; className?: string }) {
+  const step = shownStep(job.step);
+  if (step === null) return null;
+  return (
+    <span
+      data-step={step.state}
+      className={cn(
+        "inline-flex min-h-10 max-w-full items-center gap-2 rounded-xl border-2 px-3 py-1 text-lg leading-tight",
+        stepChip[step.state],
+        className,
+      )}
+    >
+      <StepIcon state={step.state} className="size-5" />
+      {stepSentence(step)}
+    </span>
+  );
+}
+
+/** What an operator should know before picking a job: its step, then anything in the way. */
 export function JobFlags({ job, today }: { readonly job: FloorJob; readonly today: string }) {
   // Where its board is, while that needs watching (to order, due, late, in).
   const board = useBoardStatus(job.woNo);
   return (
-    <span className="flex flex-wrap gap-2 empty:hidden">
+    <span className="flex flex-wrap items-center gap-2 empty:hidden">
+      <StepBadge job={job} />
       {job.boardMissing && <Flag tone="critical">No board issued</Flag>}
       {board && board.state !== "issued" && (
         <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
-      )}
-      {job.previousMachineCode !== null && (
-        <Flag tone="serious">After {job.previousMachineCode}</Flag>
       )}
       {job.plannedOn !== null && job.plannedOn < today && (
         <Flag tone="warning">Behind, from {formatDayMonth(job.plannedOn)}</Flag>

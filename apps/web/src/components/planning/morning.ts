@@ -1,4 +1,5 @@
 import type { CrewAssignment, Machine, ReferenceCode, ScheduledOperation } from "@rl-one/domain";
+import { stepLine } from "@/components/production/job-step-text";
 import { resourceOf } from "./model";
 
 /**
@@ -66,9 +67,17 @@ export const machineOf = (text: string, machines: ReadonlyArray<Machine>): Machi
   return byCode.get(resourceOf(machine.code, byCode).toUpperCase()) ?? machine;
 };
 
-/** A run order as the sheet prints it: "1. 10234 · Customer", a line each. */
+/**
+ * A run order as the sheet prints it: "1. 10234 · Customer", a line each, with the step on a job
+ * of several ("2. 10235 · Customer (Step 2/3, after step 1, JLP)").
+ */
 export const orderText = (operations: ReadonlyArray<ScheduledOperation>): string =>
-  operations.map((op, i) => `${i + 1}. ${op.woNo} · ${op.customerName ?? "Stock job"}`).join("\n");
+  operations
+    .map((op, i) => {
+      const step = stepLine(op.step);
+      return `${i + 1}. ${op.woNo} · ${op.customerName ?? "Stock job"}${step ? ` (${step})` : ""}`;
+    })
+    .join("\n");
 
 /** What a row's order says: typed by hand, else the run order of its machine. */
 export const rowOrder = (

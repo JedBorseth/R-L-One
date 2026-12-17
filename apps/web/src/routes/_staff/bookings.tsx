@@ -6,6 +6,8 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
+import { StepLine } from "@/components/production/job-step";
+import { stepSentence } from "@/components/production/job-step-text";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -67,6 +69,10 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
   { header: "Due", cell: (j) => date(j.jobDueOn) },
   { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
   { header: "Seq", cell: (j) => j.seq, numeric: true },
+  {
+    header: "Step",
+    cell: (j) => <StepLine step={j.step} title={stepSentence(j.step)} className="text-xs" />,
+  },
   { header: "Customer", cell: (j) => text(j.customerName), className: "max-w-48 truncate" },
   { header: "Customer PO", cell: (j) => text(j.customerPo) },
   { header: "Customer ref", cell: (j) => text(j.customerRef) },

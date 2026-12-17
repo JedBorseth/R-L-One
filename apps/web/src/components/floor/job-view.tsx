@@ -181,7 +181,7 @@ function JobSheetCards({ job, sheet }: { readonly job: FloorJob; readonly sheet:
         <BoardCard sheet={sheet} />
         <PackingCard sheet={sheet} />
       </div>
-      <RouteCard operations={sheet.operations} here={job.seq} />
+      <RouteCard operations={sheet.operations} here={job.seq} waitsFor={job.step?.waitsFor?.no} />
     </>
   );
 }
@@ -366,15 +366,18 @@ function PackingCard({ sheet }: { readonly sheet: JobSheet }) {
 function RouteCard({
   operations,
   here,
+  waitsFor,
 }: {
   readonly operations: ReadonlyArray<JobSheetOperation>;
   readonly here: number;
+  /** The step, counted from 1, that has to run before this machine's. */
+  readonly waitsFor: number | undefined;
 }) {
   const done = operations.filter((o) => o.completedAt !== null).length;
   return (
     <Card title="Route" aside={`${done} of ${operations.length} done`}>
       <ol className="space-y-1">
-        {operations.map((op) => {
+        {operations.map((op, i) => {
           const current = op.seq === here;
           const complete = op.completedAt !== null;
           return (
@@ -421,6 +424,7 @@ function RouteCard({
                       : op.plannedOn
                         ? formatDayMonth(op.plannedOn)
                         : "Not planned"}
+                  {waitsFor === i + 1 && " · runs before this machine"}
                 </span>
               </span>
               <span className="shrink-0 text-lg tabular">

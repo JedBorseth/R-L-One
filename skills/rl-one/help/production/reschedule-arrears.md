@@ -15,8 +15,8 @@ Production → **Planning** → **Arrears** (the button shows how many). Needs `
 
 ## Steps
 
-1. Press **Arrears**. **Reschedule arrears** lists them: planned day, job, step, machine,
-   customer, due, and how much is left.
+1. Press **Arrears**. **Reschedule arrears** lists them: planned day, job, step, machine
+   (and on a job of several steps, whether it is the current one), customer, due, and how much is left.
 2. Tick the steps to move (or tick every one).
 3. **Move to**: today or a later day.
 4. Press **Move 6 to 18 Dec** (it counts the steps and names the day). Each goes at the end of that day's run order on its machine's

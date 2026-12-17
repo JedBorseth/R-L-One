@@ -22,6 +22,8 @@ One page per machine with work that day:
 - Machine, number of jobs, hours.
 - Each job in run order: **Job**, **Customer · PO**, **Item · ref**, **To make**, **Hours**,
   **Due**, and **Board · where**.
+- Under the job number, on a job of several steps: **Step 1/3, current step** in bold, or
+  **Step 2/3, after step 1, ZZM1** in italics when another step has to run first.
 
 Press **Print**.
 
@@ -29,6 +31,8 @@ Press **Print**.
 
 - "Nothing to print" means no work is planned for that day (or that machine).
 - The order is the board's run order. Change it on the [planning board](plan-the-week.md).
+- The steps are as they stood when you opened the page. The paper does not change when a step is
+  finished later in the day.
 - The tablet at each machine shows the same list, live: see [Start a job on the
   tablet](floor-start-a-job.md).
 

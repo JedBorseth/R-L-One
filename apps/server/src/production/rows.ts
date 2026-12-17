@@ -9,8 +9,9 @@ import {
 import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
-import { dueBack, placeOf, WHOLE_ITEM_PO } from "./outworkSql.ts";
+import { WHOLE_ITEM_PO } from "./outworkSql.ts";
 import { PIECES_PER_BOX, SECOND_COMPONENT_SHEETS } from "./pieces.ts";
+import { JOB_STEP_JSON, NEXT_PLACE } from "./stepSql.ts";
 
 /**
  * SQL select lists and row decoders shared by the production services. Each select list
@@ -81,7 +82,8 @@ export const OPERATION_COLUMNS = `
   (SELECT count(*) FROM production_bookings pb WHERE pb.job_operation_id = o.id)::int
     AS "bookingCount",
   o.completed_at AS "completedAt", o.outside_process_code AS "outsideProcessCode",
-  ${OUTSIDE_PROCESS} AS "outsideProcess", ${HAND_WORK} AS "handWork"`;
+  ${OUTSIDE_PROCESS} AS "outsideProcess", ${HAND_WORK} AS "handWork",
+  ${JOB_STEP_JSON} AS step`;
 
 export const REMAINING_QTY = `${REMAINING}::float8`;
 
@@ -199,9 +201,7 @@ export const WORKS_ORDER_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
-  (SELECT ${placeOf("o")} FROM job_operations o
-   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
-   ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
+  ${NEXT_PLACE} AS "nextMachineCode",
   (SELECT min(o.planned_on)::text FROM job_operations o
    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
   coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
@@ -240,21 +240,6 @@ export const SHEET_COLUMNS = `
                           THEN v.blank_length_16ths * v.number_out_chop + v.trim_chop_16ths END)
   END AS "sheetLength16ths"`;
 
-/**
- * Joins an operation `o` to its job's nearest earlier operation still to do (`prev`), which
- * should run first. `BOARD_JOB_COLUMNS` selects from it. A step done outside shows as
- * "outwork", on the day it is due back.
- */
-export const PREVIOUS_OPERATION_JOIN = `
-  LEFT JOIN LATERAL (
-    SELECT ${placeOf("po")} AS machine_code,
-           CASE WHEN po.outside_process_code IS NULL THEN po.planned_on
-                ELSE ${dueBack("po")} END AS planned_on
-    FROM job_operations po
-    WHERE po.wo_no = o.wo_no AND po.seq < o.seq AND po.completed_at IS NULL
-    ORDER BY po.seq DESC LIMIT 1
-  ) prev ON true`;
-
 const PREVIOUS_OPERATION_COLUMNS = `
   prev.machine_code AS "previousMachineCode", prev.planned_on::text AS "previousPlannedOn"`;
 
@@ -269,7 +254,7 @@ export const BOARD_JOB_COLUMNS = `
   c.name AS "customerName", p.part_no AS "partNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
-  ${PREVIOUS_OPERATION_COLUMNS},
+  ${PREVIOUS_OPERATION_COLUMNS}, ${JOB_STEP_JSON} AS step,
   ${SHEET_COLUMNS}`;
 
 export const PALLET_COLUMNS = `

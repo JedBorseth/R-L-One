@@ -19,10 +19,10 @@ import {
   BOARD_JOB_COLUMNS,
   HAND_WORK,
   NEEDS_BOARD,
-  PREVIOUS_OPERATION_JOIN,
   REMAINING_QTY,
   WORKS_ORDER_JOINS,
 } from "../production/rows.ts";
+import { PREVIOUS_OPERATION_JOIN } from "../production/stepSql.ts";
 import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
 const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
