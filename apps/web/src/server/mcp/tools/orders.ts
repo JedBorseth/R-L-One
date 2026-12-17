@@ -18,8 +18,12 @@ export const ORDER_TOOLS: ReadonlyArray<McpTool> = [
       "order dates, inclusive. awaitingAcknowledgement true gives the orders to acknowledge: open " +
       "ones whose acknowledgement was never sent, or that changed since (acknowledgement: " +
       "not_sent, changed). Each row has the order's value, the value still to ship and nextDueOn, " +
-      "the next delivery due; use getSalesOrder for its lines. If next isn't null there are more: " +
-      "pass it as after.",
+      "the next delivery due; use getSalesOrder for its lines. repCodes narrows it to customers " +
+      'with those sales reps ("" for none; listReferenceCodes kind rep names them); dueBy gives ' +
+      "open orders with a line due by that day, late ones included; stages narrows open orders " +
+      "to production stages (waiting_materials, waiting_production, in_production, " +
+      "ready_to_ship, part_shipped). Each row has its repCode and stage. If next isn't null " +
+      "there are more: pass it as after.",
     defaults: { limit: PAGE },
   }),
   readTool("getSalesOrder", {

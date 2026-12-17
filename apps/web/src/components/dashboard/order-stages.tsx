@@ -6,6 +6,7 @@ import { ArrowRightIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Panel } from "@/components/app/page";
 import { chartColor, DonutChart } from "@/components/charts/charts";
+import { orderStageDetail, orderStageLabel } from "@/components/orders/order-stage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Access, useAccess } from "@/lib/access";
 import { formatInteger, formatPercent } from "@/lib/format";
@@ -22,32 +23,35 @@ interface StageDefinition {
 
 const STAGES: Record<OrderStage, StageDefinition> = {
   waiting_materials: {
-    label: "Waiting for materials",
-    detail: "Board, bought-in goods or stock not here yet",
+    label: orderStageLabel.waiting_materials,
+    detail: orderStageDetail.waiting_materials,
     list: { link: { to: "/board-to-order" }, allowed: ({ can }) => can("costs.view") },
   },
   waiting_production: {
-    label: "Waiting for production",
-    detail: "Materials here, job not started",
+    label: orderStageLabel.waiting_production,
+    detail: orderStageDetail.waiting_production,
     list: {
       link: { to: "/production", search: { list: "open" } },
       allowed: ({ can }) => can("production.view"),
     },
   },
   in_production: {
-    label: "In production",
-    detail: "Job started, not all in stock",
+    label: orderStageLabel.in_production,
+    detail: orderStageDetail.in_production,
     list: {
       link: { to: "/production", search: { list: "in_progress" } },
       allowed: ({ can }) => can("production.view"),
     },
   },
   ready_to_ship: {
-    label: "Ready to ship",
-    detail: "In stock, nothing shipped yet",
+    label: orderStageLabel.ready_to_ship,
+    detail: orderStageDetail.ready_to_ship,
     list: { link: { to: "/despatch" }, allowed: ({ can }) => can("despatch.view") },
   },
-  part_shipped: { label: "Part shipped", detail: "Some shipped, the rest still to go" },
+  part_shipped: {
+    label: orderStageLabel.part_shipped,
+    detail: orderStageDetail.part_shipped,
+  },
 };
 
 /** Open sales orders by how far they have got: a ring, and each stage's count and share. */

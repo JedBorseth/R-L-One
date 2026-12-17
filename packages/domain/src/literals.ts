@@ -11,6 +11,15 @@ export const boardTypes = ["single", "double", "triple", "other"] as const;
 
 export const crmTaskStatuses = ["open", "completed", "all"] as const;
 
+/** How far an open sales order has got in production, first to last (`OrdersByStage`). */
+export const orderStages = [
+  "waiting_materials",
+  "waiting_production",
+  "in_production",
+  "ready_to_ship",
+  "part_shipped",
+] as const;
+
 export const despatchStatuses = ["confirmed", "cancelled"] as const;
 
 /** Why a customer sent goods back (`recordCustomerReturn`). */

@@ -5,6 +5,7 @@ import {
   type SalesOrderSummary,
   type StockCategory,
 } from "@rl-one/domain";
+import { orderStageLabel } from "@/components/orders/order-stage";
 import { categoryLabels, levelLabels, type StockLevel } from "@/components/stock/model";
 import { type CsvColumn, yesNo } from "@/lib/csv";
 import { label } from "@/lib/format";
@@ -68,9 +69,11 @@ export const salesOrderCsvColumns: ReadonlyArray<CsvColumn<SalesOrderSummary>> =
   { header: "Order", value: (o) => o.orderNo },
   { header: "Customer code", value: (o) => o.customerCode },
   { header: "Customer", value: (o) => o.customerName },
+  { header: "Rep", value: (o) => o.repCode },
   { header: "Order date", value: (o) => o.orderDate },
   { header: "Customer PO", value: (o) => o.customerPo },
   { header: "Status", value: (o) => words(o.status) },
+  { header: "Production", value: (o) => (o.stage ? orderStageLabel[o.stage] : null) },
   { header: "Lines", value: (o) => o.lineCount },
   { header: "Order value", value: (o) => o.orderValue },
   { header: "Outstanding value", value: (o) => o.outstandingValue },

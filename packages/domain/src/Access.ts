@@ -129,6 +129,11 @@ export type DashboardLayout = typeof DashboardLayout.Type;
 export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
   /** A `location` code; null for none. */
   defaultLocationCode: Schema.NullOr(Code),
+  /**
+   * The sales rep (`rep` code) this person is: their orders and customers are the ones whose
+   * customer has this rep. Null when they aren't one.
+   */
+  repCode: Schema.NullOr(Code),
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
   printImmediately: Schema.Boolean,
   /**
@@ -147,6 +152,8 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
 export const SetStaffPreferencesInput = Schema.Struct({
   userId: Schema.NonEmptyString,
   defaultLocationCode: Schema.NullOr(Code),
+  /** Omit to keep the user's current rep. */
+  repCode: Schema.optionalKey(Schema.NullOr(Code)),
   printImmediately: Schema.Boolean,
   /** Omit to keep the user's current page size. */
   listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),
