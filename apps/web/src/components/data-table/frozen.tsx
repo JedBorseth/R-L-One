@@ -95,12 +95,12 @@ function FrozenHead({
     const elsewhere = () => {
       used.current = false;
     };
-    // The capture phase on the document runs before React hears the event below.
-    document.addEventListener("pointerdown", elsewhere, true);
-    document.addEventListener("keydown", elsewhere, true);
+    // On the window, so it runs before React hears the event below: React listens on the document.
+    window.addEventListener("pointerdown", elsewhere, true);
+    window.addEventListener("keydown", elsewhere, true);
     return () => {
-      document.removeEventListener("pointerdown", elsewhere, true);
-      document.removeEventListener("keydown", elsewhere, true);
+      window.removeEventListener("pointerdown", elsewhere, true);
+      window.removeEventListener("keydown", elsewhere, true);
     };
   }, []);
   const use = () => {

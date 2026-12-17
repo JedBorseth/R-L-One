@@ -3,7 +3,6 @@ import type { BoardSpec } from "../../Quote.ts";
 import { normalizeBoardSpec } from "../board.ts";
 import {
   breakGp,
-  clamp,
   clone,
   columnLabel,
   gpByColIfAny,

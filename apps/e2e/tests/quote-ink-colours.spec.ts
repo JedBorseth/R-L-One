@@ -6,6 +6,7 @@ import {
   newCustomer,
   newQuote,
   openQuote,
+  openQuoteTab,
   type QuoteRef,
   retirePriceBook,
   rpc,
@@ -180,6 +181,8 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
     await page.getByLabel("Ink for colour 1").selectOption("custom");
     // With no charge set the row says only that it is a custom ink, and the costs have no line.
     await expect(colours(page).getByText("Custom ink", { exact: true })).toBeVisible();
+    await openQuoteTab(page, "Board and costing");
+    await expect(page.getByRole("row").filter({ hasText: "Set-up charge" })).toBeVisible();
     await expect(row).toHaveCount(0);
     await save(page, quote);
 
@@ -196,9 +199,13 @@ test("a custom ink adds the set-up from Quoting rates, as a line of the costs", 
     await openQuote(page, quote);
     await expect(colours(page)).toContainText("$60.00 ink set-up");
     // $60 over 1,000 boxes.
+    await openQuoteTab(page, "Board and costing");
     await expect(row).toContainText("1 × $60.00");
     await expect(row).toContainText("$0.06");
+    await openQuoteTab(page, "Quote");
     await page.getByLabel("Ink for colour 1").selectOption("stock");
+    await openQuoteTab(page, "Board and costing");
+    await expect(page.getByRole("row").filter({ hasText: "Set-up charge" })).toBeVisible();
     await expect(row).toHaveCount(0);
   } finally {
     await rpc(request, "setQuotingRates", {

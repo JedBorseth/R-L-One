@@ -61,7 +61,8 @@ const addLink = (page: Page) =>
   page.getByRole("button", { name: "+ Add a board that isn't listed" });
 const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add a board", exact: true });
 const custom = (page: Page) => page.getByRole("region", { name: "Custom board" });
-const selling = (page: Page) => page.getByRole("row", { name: /^Selling price/ });
+/** The price each of the quote's first quantity. */
+const selling = (page: Page) => page.getByRole("textbox", { name: /^Price each, / }).first();
 
 async function fillBoard(
   page: Page,
@@ -111,14 +112,14 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   await expect(page.getByText("No board price")).toHaveCount(0);
   // Its price is the board's price: "Your $/MSF" would be a second one.
   await expect(page.getByRole("textbox", { name: "Your $/MSF" })).toHaveCount(0);
-  const price = (await selling(page).textContent()) ?? "";
-  expect(price).toMatch(/\$\d/);
+  const price = await selling(page).inputValue();
+  expect(price).toMatch(/\d/);
 
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
   await page.reload();
   await expect(custom(page)).toContainText("$238.00/MSF");
-  await expect(selling(page)).toHaveText(price);
+  await expect(selling(page)).toHaveValue(price);
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 
   // The customer's copy names the board, never its supplier or what it costs.
@@ -138,7 +139,7 @@ test("a board that isn't listed is typed in the quote and keeps its price", asyn
   await change.getByRole("button", { name: "Use this board" }).click();
   await expect(custom(page)).toContainText("has run out: check it with");
   await expect(custom(page)).toContainText("$300.00/MSF");
-  await expect(selling(page)).not.toHaveText(price);
+  await expect(selling(page)).not.toHaveValue(price);
 
   await custom(page).getByRole("button", { name: "Remove, pick a listed board" }).click();
   await expect(custom(page)).toHaveCount(0);
