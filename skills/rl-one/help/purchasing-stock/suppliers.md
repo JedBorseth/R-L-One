@@ -18,6 +18,8 @@ Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor
 
 - Tiles: **Active suppliers** (and how many are outwork contractors), **Open purchase orders**,
   and **Value on order** (costs only).
+  [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+  away.
 - Columns: **Code**, **Name**, **Type** (Supplier or Outworker), **Phone**, **Email**,
   **Currency**, **Open POs**, **On order** (costs only), **Status**.
 - It opens on **Active** suppliers; clear the Status filter to see inactive ones too.

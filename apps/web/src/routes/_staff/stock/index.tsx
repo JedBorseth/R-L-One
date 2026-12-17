@@ -21,6 +21,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { RankChart } from "@/components/charts/charts";
 import {
   DataTable,
@@ -139,11 +140,13 @@ function StockSkeleton() {
   return (
     <Page>
       <Header />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[118px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/stock">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[118px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={8} />
       </Panel>
@@ -305,17 +308,13 @@ function StockScreen() {
   const valuationResult = useAtomValue(
     queryIf(canCall("stockValuation"), () => stockValuationAtom),
   );
-  const minimumResult = useAtomValue(minimumStockAtom);
-  const palletsResult = useAtomValue(openPalletsAtom);
   const customersResult = useAtomValue(queryIf(canCall("listCustomers"), () => stockCustomersAtom));
 
   const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
   const valuation = AsyncResult.isSuccess(valuationResult)
     ? (valuationResult.value ?? undefined)
     : undefined;
-  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
   const totalValue = valuation?.lines.reduce((sum, l) => sum + l.value, 0);
-  const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
   const customers = AsyncResult.isSuccess(customersResult)
     ? (customersResult.value ?? undefined)
     : undefined;
@@ -378,46 +377,15 @@ function StockScreen() {
         onNewPart={() => setPartForm({ kind: "new" })}
       />
 
-      <StockStats
-        rows={partRows}
-        showValue={showCosts}
-        totalValue={totalValue}
-        belowMinimum={minimum}
-        palletCount={pallets?.length}
-        allocatedPallets={pallets?.filter((p) => p.worksOrderNo !== null).length}
-      />
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Panel
-          className={showCosts ? "lg:col-span-3" : "lg:col-span-5"}
-          title="Below minimum"
-          description="Free stock plus stock on order, against each part's minimum"
-          action={
-            minimum && minimum.length > 0 ? (
-              <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={showBelowMinimum}>
-                View all {minimum.length}
-              </Button>
-            ) : undefined
-          }
-        >
-          {AsyncResult.builder(minimumResult)
-            .onInitial(() => <ListSkeleton />)
-            .onFailure(() => <FailedMessage what="the minimum stock list" />)
-            .onSuccess(() => (
-              <BelowMinimumList lines={minimum ?? []} onSelect={(id) => setOpenPartId(id)} />
-            ))
-            .render()}
-        </Panel>
-        {showCosts && (
-          <Panel
-            className="lg:col-span-2"
-            title="Top parts by value"
-            description={valuation ? `Stock value as at today` : undefined}
-          >
-            {partRows ? <TopParts rows={partRows} /> : <ListSkeleton />}
-          </Panel>
-        )}
-      </div>
+      <PageFigures page="/stock">
+        <StockFigures
+          rows={partRows}
+          showCosts={showCosts}
+          totalValue={totalValue}
+          onShowBelowMinimum={showBelowMinimum}
+          onSelectPart={setOpenPartId}
+        />
+      </PageFigures>
 
       <div ref={tableRef} className="scroll-mt-6">
         <Panel contentClassName="space-y-4">
@@ -508,6 +476,70 @@ function StockScreen() {
         onCreated={(part) => setOpenPartId(part.id)}
       />
     </Page>
+  );
+}
+
+/** The tiles, the Below minimum list and the top parts. The pallets and minimums are read here only. */
+function StockFigures({
+  rows,
+  showCosts,
+  totalValue,
+  onShowBelowMinimum,
+  onSelectPart,
+}: {
+  readonly rows: ReadonlyArray<StockRow> | undefined;
+  /** False for staff who can't see costs: no stock value and no top parts. */
+  readonly showCosts: boolean;
+  /** Undefined until the valuation loads. */
+  readonly totalValue: number | undefined;
+  readonly onShowBelowMinimum: () => void;
+  readonly onSelectPart: (partId: number) => void;
+}) {
+  const minimumResult = useAtomValue(minimumStockAtom);
+  const palletsResult = useAtomValue(openPalletsAtom);
+  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
+  const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
+  return (
+    <>
+      <StockStats
+        rows={rows}
+        showValue={showCosts}
+        totalValue={totalValue}
+        belowMinimum={minimum}
+        palletCount={pallets?.length}
+        allocatedPallets={pallets?.filter((p) => p.worksOrderNo !== null).length}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Panel
+          className={showCosts ? "lg:col-span-3" : "lg:col-span-5"}
+          title="Below minimum"
+          description="Free stock plus stock on order, against each part's minimum"
+          action={
+            minimum && minimum.length > 0 ? (
+              <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={onShowBelowMinimum}>
+                View all {minimum.length}
+              </Button>
+            ) : undefined
+          }
+        >
+          {AsyncResult.builder(minimumResult)
+            .onInitial(() => <ListSkeleton />)
+            .onFailure(() => <FailedMessage what="the minimum stock list" />)
+            .onSuccess(() => <BelowMinimumList lines={minimum ?? []} onSelect={onSelectPart} />)
+            .render()}
+        </Panel>
+        {showCosts && (
+          <Panel
+            className="lg:col-span-2"
+            title="Top parts by value"
+            description={totalValue !== undefined ? `Stock value as at today` : undefined}
+          >
+            {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
+          </Panel>
+        )}
+      </div>
+    </>
   );
 }
 

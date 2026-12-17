@@ -10,6 +10,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, SparklesIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
   AccountTypeBadge,
@@ -74,7 +75,9 @@ function CustomersPage() {
 function CustomersLoading() {
   return (
     <>
-      <StatsLoading />
+      <PageFigures page="/customers">
+        <StatsLoading />
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={7} />
       </Panel>
@@ -98,7 +101,9 @@ function StatsLoading() {
 function CustomersContent() {
   return (
     <>
-      <CustomerStats />
+      <PageFigures page="/customers">
+        <CustomerStats />
+      </PageFigures>
       <CustomerTable />
     </>
   );

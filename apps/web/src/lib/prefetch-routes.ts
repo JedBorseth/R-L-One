@@ -2,6 +2,7 @@ import { CustomerCode, type RpcName } from "@rl-one/domain";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
+import { figuresHidden } from "@/components/app/hidden-figures";
 import { accessOf } from "@/lib/access";
 import { prefetch } from "@/lib/atom-registry";
 import { todayIso } from "@/lib/format";
@@ -65,7 +66,7 @@ const isCustomerCode = Schema.is(CustomerCode);
  * purchase order pages are left out while they are being rewritten.
  */
 const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Query>>> = {
-  "/customers": () => [customerListFirstPage, customerListSummaryAtom],
+  "/customers": () => [customerListFirstPage],
   "/customers/$code": ({ code = "" }) => {
     const c = code.toUpperCase();
     if (!isCustomerCode(c)) return [];
@@ -90,7 +91,7 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
       supplierAddressesAtom(c),
     ];
   },
-  "/orders": () => [orderBookFirstPage({ status: "open" }), orderBookSummaryQuery(todayIso(), 12)],
+  "/orders": () => [orderBookFirstPage({ status: "open" })],
   "/orders/$orderNo": ({ orderNo }) => {
     const n = positive(orderNo);
     if (n === undefined) return [];
@@ -101,16 +102,24 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
     const n = positive(quoteNo);
     return n === undefined ? [] : [quoteQuery(n)];
   },
-  "/invoices": () => [invoiceRegisterAtom(todayIso()), invoiceSummaryAtom(todayIso())],
+  "/invoices": () => [invoiceRegisterAtom(todayIso())],
   "/invoices/$invoiceNo": ({ invoiceNo }) => {
     const n = positive(invoiceNo);
     return n === undefined ? [] : [invoiceAtom(n)];
   },
-  "/stock": () => [stockPartsAtom, minimumStockAtom, openPalletsAtom],
+  "/stock": () => [stockPartsAtom],
   "/stock/$partId": ({ partId }) => {
     const n = positive(partId);
     return n === undefined ? [] : [partDetailAtom(n), partMovementsAtom(n, 50)];
   },
+};
+
+/** What only the figures at the top of a list page read: skipped while the user hides them. */
+const figureQueries: Readonly<Record<string, () => ReadonlyArray<Query>>> = {
+  "/customers": () => [customerListSummaryAtom],
+  "/orders": () => [orderBookSummaryQuery(todayIso(), 12)],
+  "/invoices": () => [invoiceSummaryAtom(todayIso())],
+  "/stock": () => [minimumStockAtom, openPalletsAtom],
 };
 
 /**
@@ -123,7 +132,8 @@ export function prefetchRoute(to: string, params: Params = {}): void {
   const user = getCachedSessionUser();
   if (queries === undefined || user === undefined || user.status !== "active") return;
   const { canCall } = accessOf(user);
-  for (const query of queries(params)) {
+  const figures = figuresHidden(user.id, to) ? [] : (figureQueries[to]?.() ?? []);
+  for (const query of [...queries(params), ...figures]) {
     const rpc = queryRpc(query);
     if (rpc !== undefined && canCall(rpc as RpcName)) prefetch(query);
   }

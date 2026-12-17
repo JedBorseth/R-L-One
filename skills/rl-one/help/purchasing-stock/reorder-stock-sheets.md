@@ -18,6 +18,8 @@ Stock → **Board stock**. Needs `stock.view`. Raising POs needs `purchasing.edi
 ## What it shows
 
 - Tiles: **Sheet sizes**, **Below minimum**, **At re-order level**, **Sheets on order**.
+  [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+  away.
 - **Sheet sizes** table: **Grade**, **Test**, **Width × Length (in)**, **On hand**,
   **Allocated** (held for jobs), **On order** (for stock), **Required** (by open jobs),
   **Available**, **Min**, **Re-order**, **Status** (Below min, Re-order, In stock).

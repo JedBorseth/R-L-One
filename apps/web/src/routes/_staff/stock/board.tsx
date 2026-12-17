@@ -33,6 +33,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
@@ -181,11 +182,13 @@ function BoardStockPage() {
 function LoadingState() {
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[110px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/stock/board">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[110px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Skeleton className="h-64 rounded-xl" />
     </div>
   );
@@ -354,25 +357,27 @@ function BoardStockLoaded({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Sheet sizes" icon={LayersIcon} value={formatInteger(lines.length)} />
-        <StatCard
-          label="Below minimum"
-          icon={AlertTriangleIcon}
-          value={formatInteger(belowMin)}
-          footer={
-            belowMin === 0 ? (
-              <StatusBadge tone="success">Every size covered</StatusBadge>
-            ) : undefined
-          }
-        />
-        <StatCard
-          label="At re-order level"
-          icon={AlertTriangleIcon}
-          value={formatInteger(atReorder)}
-        />
-        <StatCard label="Sheets on order" icon={TruckIcon} value={formatNumber(onOrder)} />
-      </div>
+      <PageFigures page="/stock/board">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Sheet sizes" icon={LayersIcon} value={formatInteger(lines.length)} />
+          <StatCard
+            label="Below minimum"
+            icon={AlertTriangleIcon}
+            value={formatInteger(belowMin)}
+            footer={
+              belowMin === 0 ? (
+                <StatusBadge tone="success">Every size covered</StatusBadge>
+              ) : undefined
+            }
+          />
+          <StatCard
+            label="At re-order level"
+            icon={AlertTriangleIcon}
+            value={formatInteger(atReorder)}
+          />
+          <StatCard label="Sheets on order" icon={TruckIcon} value={formatNumber(onOrder)} />
+        </div>
+      </PageFigures>
 
       {raised.length > 0 && (
         <div

@@ -9,6 +9,16 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 
 Most screens are a list: sales orders, jobs, purchase orders, stock. They all work the same way.
 
+## Hide the figures above a list
+
+Most lists have figures, and some have charts, across the top. **Hide figures**, at the top right
+of them, folds them away so the list starts near the top of the screen; **Show figures** brings
+them back.
+
+Your choice is remembered for you on this computer, for each screen on its own: hide them on
+Sales orders and Purchase orders still shows its own. The main figures are on the
+[dashboard](dashboard.md) too.
+
 ## Search and filter
 
 - **Search…** box at the top: type part of a number, code, name or reference. The list narrows as

@@ -25,6 +25,9 @@ staff who can create quotes (`estimating.edit`: Sales / CSR, Estimating, Manager
 - **Win rate**: won ÷ (won + lost).
 - **Needs my approval**: quotes submitted and waiting for you.
 
+[Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+away.
+
 ## Tabs
 
 | Tab | Shows |

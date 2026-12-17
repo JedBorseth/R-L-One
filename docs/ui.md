@@ -87,6 +87,7 @@ under `apps/web/src/routes/_staff/`.
 | --- | --- |
 | Page frame and title | `Page`, `PageHeader` from `components/app/page.tsx` |
 | Headline numbers | `StatCard` (label, value, optional delta and `Sparkline`) |
+| Figures at the top of a list page | `PageFigures` around the stat tiles and charts (see "Tables") |
 | Status pill | `StatusBadge tone="success"…` (dot + label) |
 | Account codes, order numbers | `Code` (monospace) |
 | Empty or failed list | `EmptyMessage` |
@@ -152,6 +153,12 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
   is in the URL (`?invoice=`, `?spec=`) is a link too. Use `onRowClick` only for a sheet held in
   component state; those rows are focusable and open with Enter or Space.
+- **Figures above a list can be hidden**: wrap the stat tiles and charts in
+  `<PageFigures page="/orders">` (`components/app/page-figures.tsx`), in the loading skeleton
+  too. The choice is kept in a cookie per user and page (`hidden-figures.ts`), so the server
+  renders it and nothing jumps. Hidden figures aren't mounted: read a query only they need
+  inside them, and list it under `figureQueries` in `lib/prefetch-routes.ts` if it is
+  prefetched. A figure that filters the list needs another way to that filter.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
   filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
   and pressing Back returns to the same view. Keep it to one such table per page.
