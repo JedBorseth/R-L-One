@@ -322,6 +322,13 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     const unglued = specOf(slottedEngine, slotted({ machines: { aopack: true } }));
     expect([unglued.glueFlapIn, unglued.closure]).toEqual([1.625, undefined]);
   });
+  it("keeps the ordered sheet off the customer's description", () => {
+    const inp = slotted({
+      orderSheets: [{ auto: false, sheetW: 80, sheetL: 100, up: 2, oversPct: null }],
+    });
+    const lines = slottedEngine.describe(inp, ctx).lines;
+    expect(lines.some((l) => /sheet|\bup\b|80 × 100/i.test(l))).toBe(false);
+  });
 });
 
 describe("a full price column", () => {

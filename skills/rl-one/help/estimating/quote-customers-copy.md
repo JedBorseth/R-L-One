@@ -7,8 +7,9 @@ roles: [sales, estimating, manager, admin]
 
 # Customer's copy of a quote
 
-The printed quote on letter paper: bill-to and ship-to, an account block (date, quote number,
-account, phone, email, rep, valid until), then each item with its prices by quantity, the
+The printed quote on letter paper: our logo with RL Packaging's name, address, phone and email
+under it (from Setup → [Company](../general/company-details.md)), bill-to and ship-to, an
+account block (date, quote number, account, phone, email, rep, valid until), then each item with its prices by quantity, the
 closing and the terms. Save it as a PDF to email from your own mailbox.
 
 ## Where
@@ -29,7 +30,9 @@ Printed (blank prints the colours the quote prints with, e.g. "1 colour" or "2 c
 PMS 186 red", or PLAIN for plain
 board, so it always agrees with the description); one row per quantity ticked to **Send**, with
 unit price and total;
-one-time charges as "lot" rows. No costs or margins ever print.
+one-time charges as "lot" rows. No costs or margins ever print, and nor does the sheet we order
+from the board supplier or how many come out of it (those stay on the quote's **Sheets to
+order**).
 
 Set on the quote and saved with it. **Send**, **Customer's name for it** and **Ship to** are in
 view on the Quote tab; the rest is under **More** → **Terms and customer's copy**:

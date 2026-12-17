@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
+  CompanySettings,
   Contact,
   Customer,
   CustomerCode,
@@ -21,17 +22,20 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PencilLineIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
+import { companyAddressLines } from "@/components/invoices/invoice-document";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger } from "@/lib/format";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
+import { companySettingsAtom } from "@/rpc/invoices";
 import { PrintedText, QUOTE_TERMS_ANCHOR } from "./quote-terms";
 
 /**
  * The customer's copy of one or more quotes (printable on letter paper). It carries what
  * rl-erp's quote PDF carries, which copies the plant's paper quote form: bill to and ship to,
- * an account block, per item our ref / your ref, the product, join, printed, each break's
+ * our own name, address, phone and email (Setup > Company) under the logo, an account block,
+ * per item our ref / your ref, the product, join, printed, each break's
  * price each or per M (and the delivered price when chosen), the note, special instructions
  * and an "Approved by" line (docs/quoting.md, "The customer's copy"). Never shows costs or
  * margins; prices come from the server and are null for staff without prices.view.
@@ -172,6 +176,7 @@ function DocumentBody({
   const customerCode = first?.customerCode ?? null;
   const [usdChoice, setUsdChoice] = useState<boolean | null>(null);
   const usdId = useId();
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const showUsd = usdChoice ?? customer?.currencyCode === "USD";
   const usdSell = ctx.settings.usdSell > 0 ? ctx.settings.usdSell : 1;
   // Addresses, phone, email and attention are contact details (docs/auth.md); the server
@@ -236,8 +241,11 @@ function DocumentBody({
         className="quote-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-relaxed sm:p-10 print:max-w-none print:rounded-none print:p-0 print:text-[9.5pt] print:shadow-none"
       >
         {/* Letterhead */}
-        <header className="flex flex-col gap-4 border-b-2 border-foreground pb-4 sm:flex-row sm:items-start sm:justify-between">
-          <BrandLogo className="h-16 shrink-0" />
+        <header className="flex flex-col gap-4 border-b-2 border-foreground pb-4 sm:flex-row sm:items-start sm:justify-between print:flex-row">
+          <div className="flex shrink-0 flex-col gap-2">
+            <BrandLogo className="h-16 w-fit" />
+            {company && <CompanyBlock company={company} />}
+          </div>
           <div className="text-2xl font-bold tracking-[0.08em] uppercase sm:text-right">
             Quotation
           </div>
@@ -385,6 +393,20 @@ function DocumentBody({
         </section>
       </article>
     </div>
+  );
+}
+
+/** Our name, address, phone and email from Setup > Company, under the logo. */
+function CompanyBlock({ company }: { readonly company: CompanySettings }) {
+  const contact = [company.phone && `Phone ${company.phone}`, company.email].filter(Boolean);
+  return (
+    <address aria-label="From" className="text-xs leading-snug not-italic print:text-[8.5pt]">
+      <div className="font-semibold">{company.name}</div>
+      {companyAddressLines(company).map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+      {contact.length > 0 && <div>{contact.join(" · ")}</div>}
+    </address>
   );
 }
 
