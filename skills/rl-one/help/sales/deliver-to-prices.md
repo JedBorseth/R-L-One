@@ -17,7 +17,7 @@ from it before the customer's default list.
   part's default list; or
 - the customer's **Delivery addresses** tab → **Prices** on the address card.
 
-Needs `prices.edit` (Estimating, Manager, Admin).
+Needs `prices.edit` (Quoting, Manager, Admin).
 
 ## Start a deliver-to list
 

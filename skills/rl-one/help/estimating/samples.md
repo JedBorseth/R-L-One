@@ -13,7 +13,7 @@ and whether the customer approved or rejected it.
 ## Where
 
 Sales → **Samples**. Needs `estimating.view`. Requesting, changing and recording replies need
-`estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+`estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## What it shows
 

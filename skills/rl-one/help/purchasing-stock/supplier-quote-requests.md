@@ -47,4 +47,4 @@ Replaces Supplier Requests (`PCKp023`) and Outstanding Supplier Quotes (`PCKp026
 ## Related
 
 - [Supplier prices](supplier-prices.md)
-- [Estimating area](../estimating/README.md)
+- [Quoting area](../estimating/README.md)

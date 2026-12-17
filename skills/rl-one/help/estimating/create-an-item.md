@@ -13,7 +13,7 @@ something you already make.
 
 ## Where
 
-Sales → Items → **New item**. Needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+Sales → Items → **New item**. Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## Steps
 

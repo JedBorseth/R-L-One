@@ -47,8 +47,8 @@ for."
 
 ## Good to know
 
-- You don't approve quotes (Estimating does), but you can approve items.
-- Customer prices and price increases are edited by Estimating; you can see them.
+- You don't approve quotes (the Quoting role does), but you can approve items.
+- Customer prices and price increases are edited by the Quoting role; you can see them.
 - An account on stop needs a credit override from Accounts before its order or despatch goes
   through.
 

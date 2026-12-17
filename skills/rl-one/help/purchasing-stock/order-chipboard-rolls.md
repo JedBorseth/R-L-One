@@ -43,4 +43,4 @@ New in RL One: OrderlineBOX bought board only as sheets.
 ## Related
 
 - [Add or edit a stock part](add-or-edit-a-stock-part.md)
-- [Estimating area](../estimating/README.md): partition quotes
+- [Quoting area](../estimating/README.md): partition quotes

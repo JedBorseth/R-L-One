@@ -9,13 +9,13 @@ roles: [sales, manager, admin, estimating, accounts, readonly]
 
 The **Sales** section of the sidebar is where RL Packaging keeps its customers, follows them up,
 sets what they pay, and takes their orders. Quotes, items, items by size, recost and samples sit
-in the same sidebar section but have their own guide: [Estimating](../estimating/README.md).
+in the same sidebar section but have their own guide: [Quoting and items](../estimating/README.md).
 
 ## Who uses it
 
 - **Sales / CSR** (`sales` role): customers, contacts, CRM, orders, status links. Sees selling
   prices but can't change price lists.
-- **Estimating**: changes customer prices, runs price increases, approves deliver-to prices.
+- **Quoting**: changes customer prices, runs price increases, approves deliver-to prices.
 - **Accounts**: reads customers and orders, sees prices, lets an account on stop through with a
   credit override.
 - **Manager / Admin**: everything here.

@@ -28,6 +28,8 @@ import { LastOrder } from "./LastOrder.ts";
 import { specSampleStatuses } from "./literals.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
+export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
+
 /**
  * Specifications (the customer's product design, estimate, price list and production
  * template in one record, versioned), their samples, and per-customer price bands for parts.
@@ -666,7 +668,7 @@ export class SpecRpcs extends RpcGroup.make(
       length16ths: Sixteenths,
       width16ths: Sixteenths,
       depth16ths: Sixteenths,
-      /** Allowed difference per dimension; default 48 (3"). */
+      /** Allowed difference per dimension; default `SPEC_SIZE_TOLERANCE_16THS` (1"). */
       tolerance16ths: Schema.optionalKey(Sixteenths),
       customerCode: Schema.optionalKey(AccountCode),
       includeArchived: Schema.optionalKey(Schema.Boolean),

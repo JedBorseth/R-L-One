@@ -33,7 +33,7 @@ To take a role away, untick it and save. With no roles ticked they're back to wa
 ## Good to know
 
 - Pick the role for the job ([Roles and permissions](roles-and-permissions.md)). Roles add up,
-  so a CSR who also quotes can hold Sales / CSR and Estimating.
+  so a CSR who also quotes can hold Sales / CSR and Quoting.
 - Give **Admin** sparingly: it's the only role that manages users and company details. Manager
   does everything else.
 - Shop floor users never see prices, costs or customer contact details. Someone who loads trucks

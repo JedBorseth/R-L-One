@@ -72,6 +72,12 @@ describe("matching the menu's screens", () => {
     expect(titles("production zzacme")).toEqual([]);
   });
 
+  it("finds the quoting screens by OrderlineBOX's name for the area", () => {
+    for (const typed of ["estimating", "estimat"]) {
+      expect(titles(typed)).toEqual(["Quotes", "Items", "Quoting rates"]);
+    }
+  });
+
   it("ignores case and punctuation, and matches nothing on punctuation alone", () => {
     expect(titles("INVOICES")[0]).toBe("Invoices");
     expect(titles("call-off")).toEqual(["Customer stock status"]);

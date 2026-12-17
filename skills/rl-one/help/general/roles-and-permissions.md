@@ -18,7 +18,7 @@ roles; nobody can make up new ones.
 | **Admin** | Everything, including users and roles, and the company details | Prices and costs |
 | **Manager** | Everything except managing users | Prices and costs |
 | **Sales / CSR** | Edit customers, CRM, items, quotes and sales orders; view every other area | Selling prices, no costs |
-| **Estimating** | Edit items, quotes and samples, customer prices and price increases; approve quotes and item prices | Prices and costs |
+| **Quoting** | Edit items, quotes and samples, customer prices and price increases; approve quotes and item prices | Prices and costs |
 | **Production / Planning** | Edit jobs and planning, book production, edit stock parts, transfers and allocations | No |
 | **Shop floor** | View jobs, items, sales orders, stock and despatch; book production | No; no customer contact details either |
 | **Purchasing / Stores** | Edit suppliers, purchase orders and goods in; edit and adjust stock; decide where a job's board comes from; despatch | Costs, no selling prices |
@@ -53,7 +53,7 @@ role with every permission it grants. Some you'll hear about:
 - **See selling prices** and **See costs, margins and supplier prices** are separate.
 - **See customer addresses, phone numbers, emails, contacts, terms and credit**: every role but
   Shop floor.
-- **Approve or reject quotes**: Estimating, Manager, Admin.
+- **Approve or reject quotes**: Quoting, Manager, Admin.
 - **Decide board sourcing**: Purchasing / Stores, Manager, Admin.
 - **Let one order or despatch through for an account on stop**: Accounts, Manager, Admin.
 - **Manage users and roles**: Admin only.

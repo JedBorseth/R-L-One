@@ -13,8 +13,8 @@ with the inputs saved when it was last costed.
 
 ## Where
 
-Sales → **Recost items**. Needs `costs.view` to open and preview (Estimating, Purchasing,
-Accounts, Manager, Admin); applying needs `prices.edit` (Estimating, Manager, Admin).
+Sales → **Recost items**. Needs `costs.view` to open and preview (Quoting, Purchasing,
+Accounts, Manager, Admin); applying needs `prices.edit` (Quoting, Manager, Admin).
 
 Also reached from:
 

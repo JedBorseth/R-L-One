@@ -19,7 +19,7 @@ The sidebar groups every screen by area. Each area has its own section of this g
 | Sidebar section | What's there | Guide |
 | --- | --- | --- |
 | Overview | Your dashboard, Connect Claude | this section |
-| Sales | Customers, CRM tasks, quotes, items, samples, customer prices, price increases, sales orders, order lines, customer requests | [Sales](../sales/README.md), [Estimating](../estimating/README.md) |
+| Sales | Customers, CRM tasks, quotes, items, samples, customer prices, price increases, sales orders, order lines, customer requests | [Sales](../sales/README.md), [Quoting and items](../estimating/README.md) |
 | Production | Jobs, planning, production plan, shop floor tablet, bookings, dies and plates | [Production](../production/README.md) |
 | Purchasing, Stock | Suppliers, purchase orders, board to order, board decisions, goods received, supplier invoices; stock, board stock, pallets, locations, stocktakes | [Purchasing and stock](../purchasing-stock/README.md) |
 | Despatch and invoicing, Finance | Despatch, BOLs, returns, trips, driver mode, invoices, accounting periods, invoice export, credit overrides | [Despatch and finance](../despatch-finance/README.md) |
@@ -37,7 +37,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 3. Learn the [command menu](command-menu.md) (⌘K or Ctrl+K). It is the quickest way to any
    screen, record or "New …" form.
 4. Read the "Day one" page for your job:
-   [Sales / CSR](day-one-sales.md) · [Estimating](day-one-estimating.md) ·
+   [Sales / CSR](day-one-sales.md) · [Quoting](day-one-estimating.md) ·
    [Production / Planning](day-one-production.md) · [Shop floor](day-one-shop-floor.md) ·
    [Purchasing / Stores](day-one-purchasing.md) · [Accounts](day-one-accounts.md) ·
    [Driver](day-one-driver.md) · [Admin and managers](day-one-admin.md)

@@ -14,7 +14,7 @@ its job (works order) and its price follow.
 
 Sales → Sales orders → the order → click the line → **Amend quantity, date or price…**. Only on
 an **open** line. Needs `orders.edit` (Sales / CSR, Manager, Admin); changing the price also
-needs `prices.edit` (Estimating, Manager, Admin).
+needs `prices.edit` (Quoting, Manager, Admin).
 
 ## Steps
 

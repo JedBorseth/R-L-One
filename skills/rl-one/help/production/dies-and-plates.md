@@ -45,7 +45,7 @@ condition.
   them, ignoring case and spaces.
 - The location prints on the job sheet, in the DIE CUT and PRINTED bands, so the floor can find
   the tool before the run.
-- The location can also be set from the item's Tooling panel (see the Estimating help).
+- The location can also be set from the item's Tooling panel (see the Quoting help).
 
 ## Coming from OrderlineBOX
 

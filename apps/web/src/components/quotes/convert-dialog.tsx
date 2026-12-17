@@ -913,7 +913,7 @@ function ConvertForm({
 function WaitsForApproval({ pieces }: { readonly pieces: number }) {
   return (
     <p className="text-muted-foreground text-sm">
-      The item starts pending. It waits for Sales or Estimating to approve it on the item page; then
+      The item starts pending. It waits for Sales or Quoting to approve it on the item page; then
       the order can be entered from the item.
       {pieces > 0 ? " Approve its piece items too: a kit orders only approved components." : ""}
     </p>

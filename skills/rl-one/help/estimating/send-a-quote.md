@@ -13,7 +13,7 @@ prices.
 
 ## Where
 
-On the quote, **Mark sent**. Needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+On the quote, **Mark sent**. Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## Steps
 

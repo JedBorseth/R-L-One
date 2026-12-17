@@ -21,7 +21,7 @@ unless:
 - its largest quantity's total is under **Auto-approve under**.
 
 With nobody named, nothing needs approval. An approver must be named there **and** hold
-`quotes.approve` (Estimating, Manager, Admin).
+`quotes.approve` (Quoting, Manager, Admin).
 
 The quote's approval badge reads Needs approval, Awaiting approval, Approved, Changes asked or
 Rejected.

@@ -124,7 +124,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     ],
   },
   estimating: {
-    label: "Estimating",
+    label: "Quoting",
     description: "Quotes and items waiting on you, and how the pipeline looks.",
     queues: [
       "quotesToApprove",

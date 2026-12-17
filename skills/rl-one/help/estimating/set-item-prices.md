@@ -16,8 +16,8 @@ the item; you can also type them.
 On the item page, the **Price breaks** and **Additional charges** panels.
 
 - **Edit** price breaks and charges: `estimating.edit` and `prices.view` (Sales / CSR,
-  Estimating, Manager, Admin), only on the latest version while pending or unapproved.
-- **Minimums**: `prices.edit` (Estimating, Manager, Admin), at any status.
+  Quoting, Manager, Admin), only on the latest version while pending or unapproved.
+- **Minimums**: `prices.edit` (Quoting, Manager, Admin), at any status.
 
 ## Price breaks
 

@@ -52,13 +52,13 @@ adjustments, transfers and stocktakes all move pallets, and every move is writte
 | Purchasing / Stores | Everything: suppliers, POs, board decisions, goods in, returns, stock adjustments and stocktakes. Sees costs. |
 | Production / Planning | Sees it all; edits stock parts, transfers and allocates pallets, counts stocktakes. Cannot adjust stock or post a stocktake. No costs. |
 | Accounts | Sees it all with costs; marks supplier invoices posted. |
-| Estimating | Sees it, with costs (so Board to order and Supplier invoices open). |
+| Quoting | Sees it, with costs (so Board to order and Supplier invoices open). |
 | Sales / CSR, Read-only | Can look at suppliers, POs and stock, without costs; changes nothing here. |
 | Shop floor | Stock screens only, no costs. |
 | Manager, Admin | Everything. |
 
 Money (prices, PO values, stock values) shows only to people with **costs.view** (Purchasing,
-Estimating, Accounts, Manager, Admin). Others see quantities with the money columns left out.
+Quoting, Accounts, Manager, Admin). Others see quantities with the money columns left out.
 
 ## Pages in this area
 

@@ -985,8 +985,15 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       const customerCode = yield* fixtures.customer();
       const exact = yield* fixtures.spec(customerCode);
       const near = yield* fixtures.spec(customerCode);
+      const edge = yield* fixtures.spec(customerCode);
+      const beyond = yield* fixtures.spec(customerCode);
       const far = yield* fixtures.spec(customerCode);
       yield* sql`UPDATE spec_versions SET length_16ths = 200 WHERE id = ${near.specVersionId}`;
+      // The tolerance is per side: 1" off on every side is in, 1 1/16" off on one is not.
+      yield* sql`UPDATE spec_versions
+                 SET length_16ths = 176, width_16ths = 176, depth_16ths = 144
+                 WHERE id = ${edge.specVersionId}`;
+      yield* sql`UPDATE spec_versions SET width_16ths = 177 WHERE id = ${beyond.specVersionId}`;
       yield* sql`UPDATE spec_versions SET length_16ths = 300 WHERE id = ${far.specVersionId}`;
 
       const matches = yield* rpc.searchSpecsBySize({
@@ -998,7 +1005,16 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(matches.map((m) => [m.spec.specNo, m.difference16ths])).toEqual([
         [exact.specNo, 0],
         [near.specNo, 8],
+        [edge.specNo, 48],
       ]);
+      const only = yield* rpc.searchSpecsBySize({
+        customerCode,
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+        tolerance16ths: 0,
+      });
+      expect(only.map((m) => m.spec.specNo)).toEqual([exact.specNo]);
       const wide = yield* rpc.searchSpecsBySize({
         customerCode,
         length16ths: 192,

@@ -11,7 +11,7 @@ After an increase takes effect, the odd order is agreed at the old price. Rollin
 puts it at its price before the increase, on that order only. The price list and other orders
 keep the new prices.
 
-Needs `prices.edit` (Estimating, Manager, Admin).
+Needs `prices.edit` (Quoting, Manager, Admin).
 
 ## On an order already entered
 

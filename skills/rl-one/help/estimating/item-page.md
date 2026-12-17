@@ -13,7 +13,7 @@ makes, the prices it sells at, and the record of every order and change.
 ## Where
 
 Sales → Items → click an item → **Open full item**, or any link to an item number. Needs
-`estimating.view`. Changes need `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+`estimating.view`. Changes need `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## The header
 

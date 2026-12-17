@@ -64,7 +64,8 @@ under `apps/web/src/routes/_staff/`.
   retry; both are in `components/app/page.tsx`.
 - **Type**: Inter (UI) and JetBrains Mono (codes, order numbers). Page titles are 24px semibold
   with tight tracking; panel titles 14px semibold; table text 14px; secondary text muted.
-- **Names**: say item, job and BOL, never spec, works order or despatch note. Name an order with
+- **Names**: say item, job, BOL and Quoting, never spec, works order, despatch note or
+  Estimating (ids and folders keep `estimating`). Name an order with
   `OrderRef` (`components/links.tsx`), or `orderText` (`lib/order-ref.ts`) in a sentence: the
   customer's PO first, then our number. In a table with both columns, Customer PO comes first.
   A board sheet's sizes are **width** (across the corrugator) and **length** (along it), never

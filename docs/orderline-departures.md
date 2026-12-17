@@ -245,9 +245,22 @@ on the job, planning, buying and summary records.
 
 **RL One** says item, job and BOL on screens and paper, the words the plant uses. A spec number
 is always the item number. Code, RPCs, tables and URLs keep `spec`, `worksOrder` and
-`despatch`, and these docs use both. "Despatch" stays as the name of the shipping screen.
+`despatch`, and these docs use both. "Despatch" stays as the name of the shipping screen. The
+Estimating area is called Quoting (the role, the dashboard, the help); its ids, permissions and
+folders keep `estimating`.
 
 Why: the owner's word (2026-12-15): "I want it to always be item number".
+
+## Items by size look within 1 inch, not 3
+
+**OrderlineBOX** finds specs within a whole number of inches of a length, width and depth, 3
+unless changed (`PCKe027`, parameter `searchdimtol`).
+
+**RL One** allows 1 inch on each side when the tolerance is left blank, and any tolerance to
+the sixteenth when it isn't; 0 finds exact sizes only. The closest still comes first.
+
+Why: office feedback. On a small box 3 inches takes in half the catalogue, while 1 still finds
+the near match worth reusing (8 × 6.75 × 3 for 8 × 6 × 3).
 
 ## Board prices are supplier price books
 
@@ -1865,7 +1878,7 @@ with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and som
 **RL One** has a fixed list of permissions (each area's view and edit, plus actions such as
 seeing prices, seeing costs, approving quotes, booking production, adjusting stock, issuing
 invoices and managing users) and ten fixed roles built from them: Admin, Manager,
-Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts,
+Sales/CSR, Quoting, Production/Planning, Shop floor, Purchasing/Stores, Accounts,
 Read-only and Driver (driver mode only, added with transport). Admins give roles on Setup > Users and roles; a user can hold several and their
 permissions add up. Every RPC names the permission it needs, and the server refuses the call
 without it, so locking a menu entry is never the only protection. Prices and costs are

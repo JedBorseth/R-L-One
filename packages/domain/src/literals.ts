@@ -180,3 +180,9 @@ export const isItemNo = (text: string): boolean => itemNoPattern.test(text);
 /** One version of an item as staff and customers see it: CPP1001, CPP1001.1 for version 2. */
 export const itemNumber = (itemNo: string, versionNo: number | null = 1): string =>
   versionNo !== null && versionNo > 1 ? `${itemNo}.${versionNo - 1}` : itemNo;
+
+/**
+ * How far off each dimension a search by size allows when none is given: 1 inch, in
+ * sixteenths. Wide enough that 8 × 6 × 3 finds 8 × 6.75 × 3, and little more.
+ */
+export const SPEC_SIZE_TOLERANCE_16THS = 16;

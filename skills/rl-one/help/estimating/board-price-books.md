@@ -13,7 +13,7 @@ CAD or US$. Quotes and item costing build every grade, liner and upgrade combina
 
 ## Where
 
-Setup → **Board prices**. Needs `costs.view` (Estimating, Purchasing, Accounts, Manager, Admin).
+Setup → **Board prices**. Needs `costs.view` (Quoting, Purchasing, Accounts, Manager, Admin).
 Creating and saving books needs `setup.edit` (Manager, Admin).
 
 ## The list

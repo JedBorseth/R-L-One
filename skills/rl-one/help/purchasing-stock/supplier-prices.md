@@ -40,4 +40,4 @@ never resets the price. With no price on file the line starts at 0.00.
 
 - [Suppliers](suppliers.md)
 - [Raise a purchase order](raise-a-purchase-order.md)
-- [Estimating area](../estimating/README.md) for board price books
+- [Quoting area](../estimating/README.md) for board price books

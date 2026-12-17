@@ -20,7 +20,7 @@ then:
   there are some). Unchecked rows carry an "AI, not checked" badge.
 - On the record, the **Converted by AI, not checked yet** banner.
 
-Marking checked needs `estimating.edit` (Sales / CSR, Estimating, Manager, Admin).
+Marking checked needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 
 ## Steps
 

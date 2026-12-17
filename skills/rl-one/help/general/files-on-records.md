@@ -34,7 +34,7 @@ page: "Drawings, artwork, POs, photos and other files kept with this …".
 - Who sees files: items and jobs need only the area's view, so operators can read artwork at
   the machine. Files on customers, quotes, orders and BOLs can carry addresses and prices, so
   they also need the right to see contact details: Shop floor users don't see them.
-- Who changes them: whoever can edit that kind of record (sales for customers, estimating for
+- Who changes them: whoever can edit that kind of record (sales for customers, quoting for
   quotes and items, orders for orders, production for jobs, purchasing for POs and suppliers,
   despatch for BOLs).
 - The signed proof of delivery has its own panel on the BOL.

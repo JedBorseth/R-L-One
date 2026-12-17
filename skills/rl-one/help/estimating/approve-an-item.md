@@ -13,7 +13,7 @@ be ordered. Only approved and live items can go on an order.
 ## Where
 
 On the item page, **Approve**. Shown on the latest version of a pending or unapproved item to
-staff with `quotes.approve` and `estimating.edit` (Estimating, Manager, Admin). Sales / CSR can't
+staff with `quotes.approve` and `estimating.edit` (Quoting, Manager, Admin). Sales / CSR can't
 approve.
 
 The queue: the dashboard's **Items to approve** card opens Items filtered to Pending and

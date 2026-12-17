@@ -14,7 +14,7 @@ sees your answer on their page.
 ## Where
 
 Sales → **Customer requests** → the request. Accepting or declining a **quote** request needs
-`estimating.edit` (Sales / CSR, Estimating, Manager, Admin); a **repeat order** request needs
+`estimating.edit` (Sales / CSR, Quoting, Manager, Admin); a **repeat order** request needs
 `orders.edit` (Sales / CSR, Manager, Admin).
 
 ## A quote request

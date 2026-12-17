@@ -1,4 +1,5 @@
 import type { SpecSizeMatch } from "@rl-one/domain";
+import { SPEC_SIZE_TOLERANCE_16THS } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -6,6 +7,7 @@ import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { BoardCell } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +16,8 @@ import { boolean, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
+/** In inches, as the screen writes it. */
+const DEFAULT_TOLERANCE = String(SPEC_SIZE_TOLERANCE_16THS / 16);
 
 /** A size as typed. A URL typed by hand (`?w=12.5`) carries a bare number, read as its text. */
 const sizeText = (value: unknown) =>
@@ -62,24 +66,26 @@ const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
   { header: "Customer", cell: (m) => <CustomerLink code={m.spec.customerCode} /> },
   { header: "Customer ref", cell: (m) => text(m.spec.customerRef) },
   { header: "Description", cell: (m) => text(m.spec.description), className: "max-w-xs truncate" },
+  { header: "Style", cell: (m) => text(m.spec.styleNo) },
   {
-    header: "Style / flute",
-    cell: (m) => `${m.spec.styleNo ?? "—"} / ${m.spec.fluteCode ?? "—"}`,
+    header: "Board",
+    cell: (m) => <BoardCell grade={m.spec.grade} flute={m.spec.fluteCode} />,
   },
   {
     header: "Size (L × W × D)",
     cell: (m) => size(m.spec.length16ths, m.spec.width16ths, m.spec.depth16ths),
   },
-  { header: "Grade", cell: (m) => text(m.spec.grade) },
   { header: "Status", cell: (m) => <StatusBadge kind="spec" status={m.spec.status} /> },
 ];
 
 function SizeInput({
   label,
+  placeholder = "18.3125",
   value,
   onChange,
 }: {
   label: string;
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -91,7 +97,7 @@ function SizeInput({
       <Input
         id={id}
         className="w-32"
-        placeholder={'18 5/16"'}
+        placeholder={placeholder}
         value={value}
         aria-invalid={invalid}
         onChange={(event) => onChange(event.target.value)}
@@ -114,9 +120,16 @@ function BySizePage() {
   return (
     <Page
       title="Search items by size"
-      description="Items of any customer within a tolerance of a size. Type inches as 18, 18.3125 or 18 5/16."
+      description="Items of any customer close to a size. Type inches as decimals, like 18.3125. Fractions, like 18 5/16, work too."
     >
-      <Section title="Size">
+      <Section
+        title="Size"
+        description={
+          `Finds items whose length, width and depth are each within the tolerance of the size you ` +
+          `type, closest first. Left blank, the tolerance is ${DEFAULT_TOLERANCE} inch: 8 × 6 × 3 ` +
+          `finds 8 × 6.75 × 3, but not 8 × 8 × 3. Type 0 for an exact match.`
+        }
+      >
         <div className="space-y-4">
           <FilterBar>
             <SizeInput
@@ -135,7 +148,8 @@ function BySizePage() {
               onChange={(v) => setSearch({ d: v || undefined })}
             />
             <SizeInput
-              label="Tolerance (default 3)"
+              label={`Tolerance (default ${DEFAULT_TOLERANCE})`}
+              placeholder={DEFAULT_TOLERANCE}
               value={search.tol ?? ""}
               onChange={(v) => setSearch({ tol: v || undefined })}
             />

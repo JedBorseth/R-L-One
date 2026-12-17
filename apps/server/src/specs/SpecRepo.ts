@@ -7,6 +7,7 @@ import {
   itemNumber,
   NotFound,
   type PageSpecsInput,
+  SPEC_SIZE_TOLERANCE_16THS,
   SpecArchiveCandidate,
   SpecArchivePreview,
   SpecCharge,
@@ -691,7 +692,7 @@ export class SpecRepo extends Context.Service<
 
       const searchBySize = Effect.fn("SpecRepo.searchBySize")(function* (query: SpecSizeQuery) {
         const page = pageOf(query);
-        const tolerance = query.tolerance16ths ?? 48;
+        const tolerance = query.tolerance16ths ?? SPEC_SIZE_TOLERANCE_16THS;
         const dl = sql`abs(v.length_16ths - ${query.length16ths}::int)`;
         const dw = sql`abs(v.width_16ths - ${query.width16ths}::int)`;
         const dd = sql`abs(v.depth_16ths - ${query.depth16ths}::int)`;
