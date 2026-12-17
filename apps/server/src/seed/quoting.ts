@@ -8,11 +8,13 @@ import {
 import { mergeRates, quoteEngines } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
-import { addDays } from "./catalogue.ts";
+import * as SqlClient from "effect/sql/SqlClient";
+import { addDays, seedUserId } from "./catalogue.ts";
 
 /**
  * Quoting for the seed (docs/quoting.md): two made-up board price books and a dozen quotes
- * across the quote types, in every status, for the seed's customers. Everything goes in
+ * across the quote types, in every status, for the seed's customers, then several open quotes
+ * each for two of them to print together. Everything goes in
  * through the quoting RPCs as the seed user. Prices come from whatever rate tables and
  * settings the database has (the engine's placeholders, or rates imported from rl-erp): the
  * seed never changes a price. It only links rate rows that name no machine to the seed's
@@ -435,6 +437,181 @@ const QUOTES: ReadonlyArray<SeedQuote> = [
   },
 ];
 
+/**
+ * Several open quotes each for two customers, so a customer's copy with several quotes on it
+ * (`/quotes/print`, "Print together") has something to show. Each has several quantity
+ * breaks. `state`:
+ * - `draft`: a draft that can go to the customer;
+ * - `approved`: a draft approved for the customer (see `approveForDemo`);
+ * - `sent`: approved where approval applies, then marked sent;
+ * - `waiting`: submitted for approval and left waiting, where approval applies (a plain draft
+ *   otherwise), to show a quote that can't go on the copy yet.
+ */
+interface PrintTogetherQuote {
+  readonly type: QuoteTypeId;
+  readonly customer: string;
+  readonly title: string;
+  readonly daysAgo: number;
+  readonly inputs: Record<string, unknown>;
+  readonly state: "draft" | "approved" | "sent" | "waiting";
+  readonly customerNotes?: string;
+}
+
+const qty = (...values: ReadonlyArray<number>) => ({ mode: "qty", values });
+
+const PRINT_TOGETHER: ReadonlyArray<PrintTogetherQuote> = [
+  {
+    type: "slotted",
+    customer: "ZZNORTHWD",
+    title: "Spice jar shipper RSC",
+    daysAgo: 5,
+    inputs: {
+      L: 14,
+      W: 10,
+      D: 8,
+      flaps: "RSC",
+      board: board(CAD_BOOK),
+      machines: { gluing: true },
+      columns: qty(1000, 2500, 5000, 10000),
+    },
+    state: "sent",
+    customerNotes: "Plain brown, glued joint.",
+  },
+  {
+    type: "pad",
+    customer: "ZZNORTHWD",
+    title: "Layer pads 40 × 48",
+    daysAgo: 5,
+    inputs: { L: 40, W: 48, board: board(CAD_BOOK), columns: qty(500, 1000, 2500) },
+    state: "approved",
+  },
+  {
+    type: "tray",
+    customer: "ZZNORTHWD",
+    title: "Counter display tray",
+    daysAgo: 4,
+    inputs: {
+      L: 12,
+      W: 9,
+      D: 3,
+      board: board(CAD_BOOK, "SW", "B"),
+      columns: qty(1000, 2500, 5000),
+    },
+    state: "draft",
+  },
+  {
+    type: "slotted",
+    customer: "ZZNORTHWD",
+    title: "Bulk shipper HSC, double wall",
+    daysAgo: 2,
+    inputs: {
+      L: 24,
+      W: 16,
+      D: 16,
+      flaps: "HSC",
+      board: board(CAD_BOOK, "DW"),
+      machines: { gluing: true, jumbo: true },
+      columns: qty(250, 500, 1000),
+    },
+    state: "waiting",
+  },
+  {
+    type: "diecut",
+    customer: "ZZMAPLERG",
+    title: "Gift box mailer",
+    daysAgo: 9,
+    inputs: {
+      L: 9,
+      W: 6,
+      D: 2,
+      dcShape: "mailer",
+      board: board(CAD_BOOK, "SW", "E"),
+      columns: qty(1000, 2500, 5000, 10000),
+    },
+    state: "sent",
+  },
+  {
+    type: "pad",
+    customer: "ZZMAPLERG",
+    title: "Bottle divider pads 16 × 11",
+    daysAgo: 7,
+    inputs: { L: 16, W: 11, board: board(CAD_BOOK), columns: qty(2500, 5000, 10000) },
+    state: "approved",
+  },
+  {
+    type: "slotted",
+    customer: "ZZMAPLERG",
+    title: "Four-pack carrier RSC",
+    daysAgo: 3,
+    inputs: {
+      L: 11,
+      W: 8,
+      D: 7,
+      flaps: "RSC",
+      board: board(CAD_BOOK, "SW", "B"),
+      machines: { gluing: true, jumboprint: true },
+      columns: qty(2500, 5000, 10000),
+    },
+    state: "draft",
+    customerNotes: "One colour print, plates supplied by the customer.",
+  },
+];
+
+/**
+ * Approves a quote for the demo where the settings make it need approval. The seed signs in
+ * as itself, and is never one of the approvers the settings name (the seed never changes
+ * them), so it can't approve through `decideQuote`: it records the approval the way
+ * `decideQuote` does, as the seed user, with a note saying so.
+ */
+const approveForDemo = (quoteNo: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      UPDATE quotes SET approval_status = 'approved', updated_by = ${seedUserId}, updated_at = now()
+      WHERE quote_no = ${quoteNo}
+    `;
+    yield* sql`
+      INSERT INTO quote_events (quote_id, action, note, created_by)
+      SELECT id, 'approved', 'Seed: approved for the demo data', ${seedUserId}
+      FROM quotes WHERE quote_no = ${quoteNo}
+    `;
+  }).pipe(Effect.orDie);
+
+/** Loads `PRINT_TOGETHER`; returns the count of each state as it ended up. */
+const loadPrintTogether = (today: IsoDate) =>
+  Effect.gen(function* () {
+    const client = yield* RpcTest.makeClient(QuoteRpcs);
+    const counts = new Map<string, number>();
+    for (const q of PRINT_TOGETHER) {
+      const created = yield* client.createQuote({
+        quoteType: q.type,
+        customerCode: q.customer,
+        title: q.title,
+        inputs: q.inputs,
+      });
+      const saved = yield* client.saveQuote({
+        quoteNo: created.quoteNo,
+        quoteDate: addDays(today, -q.daysAgo) as IsoDate,
+        ...(q.customerNotes ? { customerNotes: q.customerNotes } : {}),
+      });
+      let state: string = "draft";
+      if (saved.needsApproval) {
+        yield* client.submitQuote({ quoteNo: saved.quoteNo, note: "Seed: ready for the customer" });
+        state = "waiting for approval";
+        if (q.state !== "waiting") {
+          yield* approveForDemo(saved.quoteNo);
+          state = "approved";
+        }
+      }
+      if (q.state === "sent" && state !== "waiting for approval") {
+        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "sent" });
+        state = "sent";
+      }
+      counts.set(state, (counts.get(state) ?? 0) + 1);
+    }
+    return counts;
+  });
+
 const NOTES_DOC = [
   { id: "n1", type: "h2" as const, text: "What the customer asked for" },
   { id: "n2", type: "bullet" as const, text: "Stacks five high on a pallet" },
@@ -520,6 +697,14 @@ export const loadQuotingSeed = Effect.gen(function* () {
   }
   yield* Effect.log(
     `Quoting: 2 price books, ${QUOTES.length} quotes (${[...counts]
+      .map(([s, n]) => `${s} ${n}`)
+      .join(", ")})`,
+  );
+  const together = yield* loadPrintTogether(today);
+  yield* Effect.log(
+    `Quoting: ${PRINT_TOGETHER.length} more open quotes for ${new Set(PRINT_TOGETHER.map((q) => q.customer)).size} customers to print together (${[
+      ...together,
+    ]
       .map(([s, n]) => `${s} ${n}`)
       .join(", ")})`,
   );

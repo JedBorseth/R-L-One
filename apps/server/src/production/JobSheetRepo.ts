@@ -1,4 +1,12 @@
-import { blanksOnSheet, type DocketType, innerSleeveOf, JobSheet, NotFound } from "@rl-one/domain";
+import {
+  blanksOnSheet,
+  boardMsf,
+  type DocketType,
+  innerSleeveOf,
+  JobSheet,
+  NotFound,
+  sheetFt2Of,
+} from "@rl-one/domain";
 import { isHandWork } from "@rl-one/domain/literals";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -7,6 +15,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PIECES_PER_BOX, PIECES2_PER_BOX } from "./pieces.ts";
 import { BOARD_OVERAGE_PCT, ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
+
+/**
+ * MSF of `sheets` sheets of `sheetFt2` ft², to three places, as Board to order rounds it, so
+ * the job sheet shows what a board PO for the same sheets would order.
+ */
+const msfOf = (sheets: number, sheetFt2: number) =>
+  Math.round(boardMsf(sheets, sheetFt2) * 1000) / 1000;
 
 /**
  * The job sheet (production docket) of a works order: the job with its order line, customer
@@ -370,7 +385,7 @@ export class JobSheetRepo extends Context.Service<
             (facts.blankLength16ths > 0
               ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
               : 0));
-        const sheetFt2 = (deckle * chop) / 256 / 144;
+        const sheetFt2 = sheetFt2Of(deckle, chop);
 
         const docketType = docketTypeOf({
           texts: [facts.styleDescription, facts.description, facts.partDescription],
@@ -391,7 +406,7 @@ export class JobSheetRepo extends Context.Service<
         const innerBoard = innerBoards[0];
         const innerDeckle = innerBoard?.deckle16ths ?? sleeve?.blankWidth16ths ?? 0;
         const innerChop = innerBoard?.chop16ths ?? sleeve?.blankLength16ths ?? 0;
-        const innerFt2 = (innerDeckle * innerChop) / 256 / 144;
+        const innerFt2 = sheetFt2Of(innerDeckle, innerChop);
         const innerSheets = Math.ceil(facts.quantity);
 
         // A second component's blank (OrderlineBOX `dimwidth2`, `nodecal2`): its pieces a box
@@ -399,6 +414,7 @@ export class JobSheetRepo extends Context.Service<
         const hasSecond = facts.blank2Width16ths > 0 && facts.blank2Length16ths > 0;
         const numberUp2 = Math.max(1, facts.numberOutDeckle2 * facts.numberOutChop2);
         const pieces2PerBox = Math.max(1, facts.pieces2PerBox);
+        const sheets2 = Math.ceil((facts.quantity * pieces2PerBox) / numberUp2);
         const secondComponent = hasSecond
           ? {
               blankWidth16ths: facts.blank2Width16ths,
@@ -408,7 +424,14 @@ export class JobSheetRepo extends Context.Service<
               piecesPerBox: pieces2PerBox,
               sheetDeckle16ths: facts.blank2Width16ths * facts.numberOutDeckle2,
               sheetChop16ths: facts.blank2Length16ths * facts.numberOutChop2,
-              sheetsRequired: Math.ceil((facts.quantity * pieces2PerBox) / numberUp2),
+              sheetsRequired: sheets2,
+              msf: msfOf(
+                sheets2,
+                sheetFt2Of(
+                  facts.blank2Width16ths * facts.numberOutDeckle2,
+                  facts.blank2Length16ths * facts.numberOutChop2,
+                ),
+              ),
             }
           : null;
 
@@ -424,7 +447,7 @@ export class JobSheetRepo extends Context.Service<
             )
           : null;
         const decidedFt2 = stockDecision
-          ? (stockDecision.deckle16ths * stockDecision.chop16ths) / 256 / 144
+          ? sheetFt2Of(stockDecision.deckle16ths, stockDecision.chop16ths)
           : 0;
 
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
@@ -450,6 +473,7 @@ export class JobSheetRepo extends Context.Service<
                 sheetsRequired: stockDecision.sheets,
                 sheetFt2: Math.round(decidedFt2 * 1000) / 1000,
                 totalFt2: Math.round(decidedFt2 * stockDecision.sheets * 10) / 10,
+                msf: msfOf(stockDecision.sheets, decidedFt2),
               }
             : board
               ? {
@@ -465,6 +489,7 @@ export class JobSheetRepo extends Context.Service<
                   sheetsRequired,
                   sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
                   totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
+                  msf: msfOf(sheetsRequired, sheetFt2),
                 }
               : null,
           boardOrders,
@@ -485,6 +510,7 @@ export class JobSheetRepo extends Context.Service<
                       sheetsRequired: innerSheets,
                       sheetFt2: Math.round(innerFt2 * 1000) / 1000,
                       totalFt2: Math.round(innerFt2 * innerSheets * 10) / 10,
+                      msf: msfOf(innerSheets, innerFt2),
                     }
                   : null,
               }

@@ -1,16 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import type { Row } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalculatorIcon,
   FilePenLineIcon,
+  FilesIcon,
   GaugeIcon,
   HourglassIcon,
+  PrinterIcon,
   SendIcon,
   TrophyIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { AiUncheckedBadge } from "@/components/app/ai-conversion";
 import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
 import {
@@ -24,6 +27,8 @@ import {
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
@@ -49,6 +54,7 @@ import {
 import { formatUnitPrice } from "./price-table";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { useQuotingSetup } from "./use-quoting";
+import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
 const tabLabel: Record<QuoteTab, string> = {
   all: "All",
@@ -96,7 +102,44 @@ type QuoteRow = Row<DataTableFeatures, QuoteSummary>;
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
+/**
+ * The quotes ticked to print together, kept by the list (across its tabs and pages) and read
+ * by the tick-box column; null when the user can't print customer copies.
+ */
+interface PrintPick {
+  readonly picked: ReadonlyMap<number, QuoteSummary>;
+  readonly toggle: (quote: QuoteSummary, on: boolean) => void;
+}
+
+const PrintPickContext = createContext<PrintPick | null>(null);
+
+function PickBox({ quote }: { readonly quote: QuoteSummary }) {
+  const pick = useContext(PrintPickContext);
+  if (!pick) return null;
+  return (
+    // The cell swallows clicks so ticking a box never opens the quote.
+    // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
+    <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+      <Checkbox
+        aria-label={`Pick quote ${quote.reference} to print together`}
+        checked={pick.picked.has(quote.quoteNo)}
+        onCheckedChange={(v) => pick.toggle(quote, v === true)}
+        className="translate-y-0.5"
+      />
+    </span>
+  );
+}
+
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "pick",
+    header: () => <span className="sr-only">Pick to print together</span>,
+    cell: (info) => <PickBox quote={info.row.original} />,
+    enableSorting: false,
+    enableHiding: false,
+    meta: { label: "Print together", cellClassName: "w-10 pr-0" },
+  }),
   columnHelper.accessor("reference", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
     cell: (info) => {
@@ -318,6 +361,24 @@ export function QuoteList({
   const access = useAccess();
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("costs.view");
+  const canPrint = useCanPrintQuotes();
+  const [picked, setPicked] = useState<ReadonlyMap<number, QuoteSummary>>(() => new Map());
+  const pick = useMemo<PrintPick | null>(
+    () =>
+      canPrint
+        ? {
+            picked,
+            toggle: (quote, on) =>
+              setPicked((now) => {
+                const next = new Map(now);
+                if (on) next.set(quote.quoteNo, quote);
+                else next.delete(quote.quoteNo);
+                return next;
+              }),
+          }
+        : null,
+    [canPrint, picked],
+  );
   const table = useDataTable({
     urlState: true,
     data: rows,
@@ -325,6 +386,7 @@ export function QuoteList({
     getRowId: (r) => String(r.quoteNo),
     initialState: {
       columnVisibility: {
+        pick: canPrint,
         quoteType: false,
         author: false,
         unitPrice: seePrices,
@@ -370,6 +432,9 @@ export function QuoteList({
       <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…">
         <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
       </DataTableToolbar>
+      {canPrint && (
+        <PrintTogetherBar picked={[...picked.values()]} onClear={() => setPicked(new Map())} />
+      )}
       {AsyncResult.builder(result)
         .onInitial(() => <DataTableSkeleton columns={8} />)
         .onFailure(() => (
@@ -380,7 +445,7 @@ export function QuoteList({
           />
         ))
         .onSuccess(() => (
-          <>
+          <PrintPickContext.Provider value={pick}>
             <DataTable
               table={table}
               getRowLink={(row) => ({
@@ -399,10 +464,78 @@ export function QuoteList({
               }
             />
             <DataTablePagination table={table} />
-          </>
+          </PrintPickContext.Provider>
         ))
         .render()}
     </Panel>
+  );
+}
+
+/**
+ * The quotes ticked on the list: one customer's go on one customer's copy (`/quotes/print`)
+ * to print or save as one PDF. Quotes the print rules refuse say why, and can't be printed.
+ */
+function PrintTogetherBar({
+  picked,
+  onClear,
+}: {
+  readonly picked: ReadonlyArray<QuoteSummary>;
+  readonly onClear: () => void;
+}) {
+  if (picked.length === 0) {
+    return (
+      <p className="text-muted-foreground flex items-center gap-2 text-xs">
+        <FilesIcon className="size-3.5 shrink-0" />
+        Tick quotes for one customer to print them together or save them as one PDF.
+      </p>
+    );
+  }
+  const blockers = printBlockers(picked);
+  const customer = picked[0]?.customerName ?? picked[0]?.customerCode ?? "";
+  const nos = [...picked].sort((a, b) => a.quoteNo - b.quoteNo).map((q) => q.quoteNo);
+  return (
+    <section
+      aria-label="Print together"
+      className="bg-muted/40 flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="min-w-0 space-y-1 text-sm">
+        <div className="font-medium">
+          {picked.length === 1 ? "1 quote picked" : `${picked.length} quotes picked`}
+          {blockers.length === 0 && customer !== "" && (
+            <span className="text-muted-foreground font-normal"> for {customer}</span>
+          )}
+          <span className="text-muted-foreground font-normal">
+            {" "}
+            · {picked.map((q) => q.reference).join(", ")}
+          </span>
+        </div>
+        {blockers.length > 0 && (
+          <ul className="text-warning-ink space-y-0.5 text-sm" role="alert">
+            {blockers.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onClear}>
+          Clear
+        </Button>
+        {blockers.length > 0 ? (
+          <Button size="sm" disabled>
+            <PrinterIcon />
+            Print together
+          </Button>
+        ) : (
+          <Button size="sm" asChild>
+            <Link to="/quotes/print" search={{ nos: nos.join(",") }}>
+              <PrinterIcon />
+              Print together
+            </Link>
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 

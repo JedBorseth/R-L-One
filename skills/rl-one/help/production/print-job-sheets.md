@@ -33,9 +33,13 @@ Planning, Manager, Admin) record the print.
 - A **DIE CUT** band with the die number and where it is kept, and a **PRINTED** band with the
   plate, where it is kept and the inks, and "See the CAD for the print". A printed box has
   PRINTED across its flat blank.
-- The board: grade, sheet size (width × length), number up, sheets needed, and a "Sheets
-  received" box to write in. On stock board, "To issue" adds the overage stores issue with
-  ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
+- The board: grade, sheet size (width × length), number up, sheets needed, their **MSF**
+  (thousands of square feet), and a "Sheets received" box to write in. A board PO for the job
+  shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
+  with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
+- A box with a second component shows that component's sheets and MSF in its **Component 2**
+  band, and the board's **MSF with comp. 2**. A laminated box's inner sleeve page shows the
+  sleeve board's MSF.
 - The machine route with write-ins for good quantity and initials; packing with pallet tallies;
   notes only when there are any.
 
@@ -43,6 +47,9 @@ Planning, Manager, Admin) record the print.
 
 - A laminated box prints two pages: the outer box, then the inner sleeve.
 - A long docket prints scaled down to fit one page.
+- The MSF counts the sheets needed with no overs, worked out as Board to order works it out,
+  so it matches what a board PO for those sheets would order. Once a job is decided onto stock
+  sheets, the sheets and MSF are the stock sheets chosen.
 - A reprint keeps the first print date and says "Reprint".
 - **Mark sheet printed** on the job records the print without printing (for a sheet printed
   another way).

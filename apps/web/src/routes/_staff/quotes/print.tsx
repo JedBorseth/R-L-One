@@ -9,9 +9,11 @@ import {
   Blocked,
   DocumentSkeleton,
   LoadQuotes,
+  MAX_PRINT_QUOTES,
   MarkSentButton,
   PrintButton,
   PrintShell,
+  printableAlone,
   printBlockers,
   WithQuotingContext,
 } from "@/components/quotes/workflow/print-page";
@@ -32,9 +34,6 @@ import { customerQuotesQuery } from "@/rpc/quote-workflow";
  * OWNER: quote workflow web agent.
  */
 
-/** At most this many quotes on one document. */
-const MAX_ITEMS = 20;
-
 interface PrintSearch {
   /** Comma-separated quote numbers, in document order. */
   readonly nos?: string;
@@ -48,7 +47,7 @@ const parseNos = (raw: unknown): ReadonlyArray<number> => {
     const n = Number(p);
     if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
   }
-  return out.slice(0, MAX_ITEMS);
+  return out.slice(0, MAX_PRINT_QUOTES);
 };
 
 export const Route = createFileRoute("/_staff/quotes/print")({
@@ -66,7 +65,9 @@ function QuotesPrintPage() {
     return (
       <PrintShell title="Customer copy" back={<BackToQuotes />}>
         <Blocked
-          reasons={["No quotes picked. Open a quote's customer copy and choose “Add more quotes”."]}
+          reasons={[
+            "No quotes picked. Tick quotes for one customer on the quotes list (or on the customer's Quotes tab) and choose “Print together”, or open a quote's customer copy and choose “Add more quotes from this customer”.",
+          ]}
         />
       </PrintShell>
     );
@@ -179,7 +180,7 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
           </span>
         ))}
       </div>
-      {customerCode !== null && nos.length < MAX_ITEMS && (
+      {customerCode !== null && nos.length < MAX_PRINT_QUOTES && (
         <AddQuote customerCode={customerCode} exclude={nos} onAdd={(n) => void go([...nos, n])} />
       )}
     </div>
@@ -199,19 +200,21 @@ function AddQuote({
   if (!AsyncResult.isSuccess(result)) return null;
   // As in rl-erp's builder: open quotes of this customer that are cleared for the customer.
   const options = result.value
-    .filter((q) => !exclude.includes(q.quoteNo) && !q.needsApproval && q.status !== "lost")
+    .filter((q) => !exclude.includes(q.quoteNo) && q.status !== "lost" && printableAlone(q))
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (options.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        No other approved open quotes for this customer.
+        This customer has no other quotes that can go on the document (approved, checked, not lost).
       </p>
     );
   }
   return (
     <Select value="" onValueChange={(v) => v && onAdd(Number(v))}>
       <SelectTrigger className="w-full sm:w-96" aria-label="Add another quote">
-        <SelectValue placeholder="Add another quote for this customer…" />
+        <SelectValue
+          placeholder={`Add another quote for this customer (${options.length} more)…`}
+        />
       </SelectTrigger>
       <SelectContent>
         {options.map((q) => (

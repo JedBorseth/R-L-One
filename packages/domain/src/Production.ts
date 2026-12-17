@@ -480,6 +480,11 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
   /** Square feet of one sheet. */
   sheetFt2: Schema.Number,
   totalFt2: Schema.Number,
+  /**
+   * Thousands of square feet of the sheets required (`boardMsf`), to three places: what Board
+   * to order and the board PO count for the same sheets.
+   */
+  msf: Schema.Number,
 }) {}
 
 /** A purchase order line raised for the job (its board). */
@@ -547,6 +552,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
       sheetDeckle16ths: Sixteenths,
       sheetChop16ths: Sixteenths,
       sheetsRequired: NonNegativeInt,
+      /** Thousands of square feet of those sheets (`boardMsf`), to three places. */
+      msf: Schema.Number,
     }),
   ),
   quantity: Schema.Number,

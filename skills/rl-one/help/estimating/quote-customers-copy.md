@@ -1,6 +1,6 @@
 ---
 title: Customer's copy of a quote
-summary: Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer, and choose what it shows.
+summary: Print or save as PDF the quote the customer gets, alone or with other quotes for the same customer (one PDF), and choose what it shows; the closing and terms on it.
 screens: ["/quotes/$quoteNo/print", "/quotes/print"]
 roles: [sales, estimating, manager, admin]
 ---
@@ -8,13 +8,16 @@ roles: [sales, estimating, manager, admin]
 # Customer's copy of a quote
 
 The printed quote on letter paper: bill-to and ship-to, an account block (date, quote number,
-account, phone, email, rep, valid until), then each item with its prices by quantity and the
-terms. Save it as a PDF to email from your own mailbox.
+account, phone, email, rep, valid until), then each item with its prices by quantity, the
+closing and the terms. Save it as a PDF to email from your own mailbox.
 
 ## Where
 
-On a quote, **Print**. Needs `prices.view` (Sales / CSR, Estimating, Accounts, Manager, Admin)
-and the quote workings, so in practice Sales / CSR, Estimating, Manager and Admin.
+On a quote, **Print**. Several of one customer's quotes on one document: tick them on the
+[quotes list](quotes-list.md) or the customer record's **Quotes** tab and click **Print
+together**, or use **Add more quotes from this customer** on a quote's copy. Needs
+`prices.view` (Sales / CSR, Estimating, Accounts, Manager, Admin) and the quote workings, so in
+practice Sales / CSR, Estimating, Manager and Admin.
 
 ## What is on it
 
@@ -45,7 +48,9 @@ customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
 
 1. Open the quote and click **Print**.
 2. Check the copy. To put several of the customer's quotes on one document, click **Add more
-   quotes**, then pick from **Add another quote for this customer…** (approved, open quotes only).
+   quotes from this customer** (the panel above the copy says how many more can go on it), then
+   pick from **Add another quote for this customer…** (open quotes that are approved and
+   checked). Each quote prints as a numbered item; the arrows reorder them and × takes one off.
 3. Click **Print** and choose your printer or "Save as PDF".
 4. If you are sending it now, click **Mark sent** on the print screen (drafts that need no more
    approval), or use **Mark sent** on the quote to record who it went to.
@@ -53,12 +58,26 @@ customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
 ## Good to know
 
 - The copy won't print while a quote needs approval, was converted by AI and not checked, has no
-  customer, or (several quotes) is for different customers. The screen says which.
+  customer, or (several quotes) is for different customers. The screen says which. One document
+  holds up to 20 quotes.
 - Once sent, the copy stays as sent: a reprint matches what the customer got. Requote to change it.
 - Staff without `contacts.view` get no addresses, phone, email or attention on it.
-- Terms, validity and lead time come from the quoting settings.
+
+## The closing and terms
+
+After the items and the **Approved by** line, the copy prints the **closing** (a line inviting
+questions and the sign-off), then **Terms**, then "Prices are valid until *date*". Both come from
+Setup → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
+line of its own, in one column, never split; a blank line starts a new paragraph. Long terms run
+onto a second page.
+
+Staff who may change the quoting settings (`setup.edit`: Manager, Admin) see **Edit terms and
+closing** above the copy, which opens the editor. See
+[Quoting rates and settings](quoting-rates.md#quote-terms).
 
 ## Related
 
 - [Send a quote](send-a-quote.md)
 - [Quote editor](quote-editor.md)
+- [Quotes list](quotes-list.md)
+- [Quoting rates and settings](quoting-rates.md)

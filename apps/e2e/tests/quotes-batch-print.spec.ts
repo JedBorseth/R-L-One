@@ -38,7 +38,9 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   await page.getByRole("combobox", { name: "Add another quote" }).click();
   await page.getByRole("option", { name: new RegExp(second.reference) }).click();
   await expect(page).toHaveURL(new RegExp(`nos=${first.quoteNo}(%2C|,)${second.quoteNo}$`));
-  await expect(page.getByText("No other approved open quotes for this customer.")).toBeVisible();
+  await expect(
+    page.getByText(/This customer has no other quotes that can go on the document/),
+  ).toBeVisible();
 
   await expect(doc).toContainText(first.reference);
   await expect(doc).toContainText(second.reference);

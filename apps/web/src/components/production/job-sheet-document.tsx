@@ -1,4 +1,4 @@
-import { type DocketType, type JobSheet, withOverage } from "@rl-one/domain";
+import { boardMsf, type DocketType, type JobSheet, sheetFt2Of, withOverage } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -15,7 +15,7 @@ import {
 } from "@/components/production/laminate-inner";
 import { printMethodText, specFacts } from "@/components/production/spec-facts";
 import { packingText } from "@/components/specs/spec-detail";
-import { formatDate, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
@@ -191,6 +191,7 @@ function DocketPage({
               issuedQty={sheet.issuedQty}
               overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
+              second={sheet.secondComponent}
             />
           </Box>
         )}
@@ -612,6 +613,7 @@ function SecondComponentBand({ sheet }: { readonly sheet: JobSheet }) {
         {formatInteger(sheet.quantity * second.piecesPerBox)}
       </BandFact>
       <BandFact label="Sheets">{formatInteger(second.sheetsRequired)}</BandFact>
+      <BandFact label="MSF">{msfText(second.msf)}</BandFact>
     </Band>
   );
 }
@@ -664,12 +666,15 @@ function BoardBlock({
   issuedQty = 0,
   overagePct = 0,
   orders = [],
+  second = null,
 }: {
   readonly board: JobSheet["board"];
   readonly issuedQty?: number;
   /** Stock board's overage at issue, percent; 0 for none. */
   readonly overagePct?: number;
   readonly orders?: JobSheet["boardOrders"];
+  /** Component 2, cut from its own sheets of the same board: counted in the MSF total. */
+  readonly second?: JobSheet["secondComponent"];
 }) {
   if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
@@ -697,9 +702,20 @@ function BoardBlock({
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
+        <Row label="MSF">
+          <span data-testid="job-sheet-msf">{msfText(board.msf)}</span>
+        </Row>
+        {second && (
+          <Row label="MSF with comp. 2">
+            <span data-testid="job-sheet-msf-total">{msfText(board.msf + second.msf)}</span>
+          </Row>
+        )}
         {board.source === "stock" && overagePct > 0 && (
           <Row label="To issue">
-            {formatInteger(withOverage(board.sheetsRequired, overagePct))}
+            {/* Both components, as the issue dialog counts them. */}
+            {formatInteger(
+              withOverage(board.sheetsRequired + (second?.sheetsRequired ?? 0), overagePct),
+            )}
             <span className="text-muted-foreground font-normal"> (+{overagePct}% at issue)</span>
           </Row>
         )}
@@ -712,13 +728,20 @@ function BoardBlock({
       {orders.map((o) => (
         <div key={`${o.poNo}-${o.lineNo}`} className="text-muted-foreground text-[11px]">
           <span className="text-foreground font-mono">PO {o.poNo}</span> ·{" "}
-          {formatInteger(o.quantity)} due {formatDate(o.dueOn)}
+          {formatInteger(o.quantity)}
+          {o.sheetDeckle16ths !== null && o.sheetChop16ths !== null && o.sheetDeckle16ths > 0
+            ? ` (${msfText(boardMsf(o.quantity, sheetFt2Of(o.sheetDeckle16ths, o.sheetChop16ths)))})`
+            : ""}{" "}
+          due {formatDate(o.dueOn)}
           {o.receivedQty > 0 && ` · ${formatInteger(o.receivedQty)} in`}
         </div>
       ))}
     </div>
   );
 }
+
+/** Thousands of square feet of board: "12.35 MSF". */
+const msfText = (msf: number) => `${formatNumber(msf)} MSF`;
 
 function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
   const pallets = sheet.palletQty > 0 ? Math.ceil(sheet.quantity / sheet.palletQty) : null;
