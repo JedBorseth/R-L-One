@@ -1340,7 +1340,12 @@ export const loadSeed = Effect.gen(function* () {
   const stockSteps: Array<StockStep> = [];
   const boardYear = boardParts.map((board, index) => ({
     pallets: [{ ref: `opening ${index}`, quantity: openingQty(board) }],
-    pending: null as { order: number; quantity: number; receiveOn: string } | null,
+    pending: null as {
+      order: number;
+      orderedOn: string;
+      quantity: number;
+      receiveOn: string;
+    } | null,
   }));
   const yearReceive = (index: number) => {
     const state = boardYear[index]!;
@@ -1379,6 +1384,26 @@ export const loadSeed = Effect.gen(function* () {
       }
     }
   };
+  // A job is never run short of board: with too few sheets on the floor for it, the reorder on
+  // its way (or one placed now) comes in the working day before.
+  const yearExpedite = (index: number, day: string, sheets: number) => {
+    const state = boardYear[index]!;
+    while (state.pallets.reduce((sum, p) => sum + p.quantity, 0) < sheets) {
+      if (!state.pending) {
+        stockSteps.push({ kind: "order", board: index, day });
+        state.pending = {
+          order: stockSteps.length - 1,
+          orderedOn: day,
+          quantity: boardParts[index]!.reorderQty,
+          receiveOn: day,
+        };
+      }
+      const { orderedOn, receiveOn } = state.pending;
+      const inTime = laterDay(orderedOn, addWorkingDays(day, -1));
+      state.pending = { ...state.pending, receiveOn: earlierDay(receiveOn, inTime) };
+      yearReceive(index);
+    }
+  };
   for (const [i, order] of plan.entries()) {
     yearFlush(order.orderDate);
     if (order.fate === "cancelled" || (order.fate === "open" && order.state === "open")) continue;
@@ -1393,6 +1418,7 @@ export const loadSeed = Effect.gen(function* () {
       const state = boardYear[stock.index]!;
       const issues: Array<{ palletRef: string; quantity: number }> = [];
       let left = Math.ceil((line.quantity / stock.numberOut) * 1.04);
+      yearExpedite(stock.index, day, left);
       for (const pallet of state.pallets) {
         if (left <= 0) break;
         const take = Math.min(left, pallet.quantity);
@@ -1408,6 +1434,7 @@ export const loadSeed = Effect.gen(function* () {
         stockSteps.push({ kind: "order", board: stock.index, day });
         state.pending = {
           order: stockSteps.length - 1,
+          orderedOn: day,
           quantity: board.reorderQty,
           receiveOn: addWorkingDays(day, stockRandom.int(4, 7)),
         };
