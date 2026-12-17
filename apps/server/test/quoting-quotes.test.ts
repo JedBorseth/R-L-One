@@ -284,6 +284,7 @@ const QuoteTestHandlers = QuoteRpcs.toLayer(
   Effect.map(quotesHandlers, (h) => ({
     ...h,
     listPriceBooks: todo("listPriceBooks"),
+    addBoard: todo("addBoard"),
     upsertPriceBook: todo("upsertPriceBook"),
     listPriceBookHistory: todo("listPriceBookHistory"),
     restorePriceBook: todo("restorePriceBook"),

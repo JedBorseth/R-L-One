@@ -1,5 +1,5 @@
 import type { BoardSpec } from "../../../Quote.ts";
-import { defaultBoardSpec } from "../../board.ts";
+import { customBoardPart, defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
 import type { ColumnsInput, QuotingContext } from "../../types.ts";
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
@@ -266,6 +266,7 @@ const normalizeBoard = (v: unknown, fallback: BoardSpec): BoardSpec => {
     ...(Array.isArray(v.extras) ? { extras: v.extras.filter((x) => typeof x === "string") } : {}),
     ...(typeof v.whiteTo === "string" ? { whiteTo: v.whiteTo } : {}),
     supplier: typeof v.supplier === "string" && v.supplier !== "" ? v.supplier : "auto",
+    ...customBoardPart(v),
   };
 };
 

@@ -20,7 +20,7 @@ import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Converting a quote of every type with the real engines (docs/quote-to-invoice-gaps.md 1.1
@@ -979,6 +979,82 @@ export const quoteConversionSuite = () =>
             [insertNo, 2],
           ]);
         }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a board typed on the quote keeps its price through requotes and copies, and is put on the board list to convert",
+      () =>
+        rolledBack(
+          Effect.gen(function* () {
+            const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+            const specs = yield* RpcTest.makeClient(SpecRpcs);
+            const ect = yield* freeEct;
+            const mill = yield* fixtures.supplier();
+            const custom = { perMSF: 238, supplierCode: mill, supplierName: "ZZ Board Co" };
+            const board = {
+              wall: "DW",
+              flute: "BC",
+              grade: `ECT${ect}`,
+              liner: "kraft",
+              upgrades: {},
+              supplier: "auto",
+              custom,
+            };
+            const { quote } = yield* quoteFor("slotted", (d) =>
+              withBoard({ ...(d as object), columns: { mode: "qty", values: [1000] } }, board),
+            );
+            const prices = (q: Quote) => q.breaks.map((b) => b.unitPrice);
+            expect(prices(quote)[0]).toBeGreaterThan(0);
+            expect(quote.inputs).toMatchObject({ board });
+            expect(quote.results).toMatchObject({ columns: [{ values: { perMSF: 238 } }] });
+
+            const copy = yield* quotes.duplicateQuote({ quoteNo: quote.quoteNo });
+            expect(copy.inputs).toMatchObject({ board });
+            expect(prices(copy)).toEqual(prices(quote));
+            yield* quotes.sendQuote({ quoteNo: copy.quoteNo, recipients: ["zz@example.com"] });
+            for (const how of ["as_sent", "today"] as const) {
+              const next = yield* quotes.requoteQuote({
+                quoteNo: copy.quoteNo,
+                reason: "pricing",
+                prices: how,
+              });
+              expect(next.inputs).toMatchObject({ board });
+              expect(prices(next)).toEqual(prices(quote));
+              yield* quotes.deleteQuote({ quoteNo: next.quoteNo });
+            }
+
+            // No grade on the board list is this board: the dialog is told what was typed.
+            const before = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+            expect(before).toMatchObject({
+              suggestedBoard: null,
+              board: { grade: `ECT${ect}`, custom },
+            });
+            const refused = yield* quotes
+              .convertQuote({ quoteNo: quote.quoteNo })
+              .pipe(Effect.flip);
+            expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+
+            const added = yield* quotes.addBoard({
+              ect,
+              wall: "DW",
+              flute: "BC",
+              liner: "kraft",
+              supplierCode: mill as never,
+              perMSF: 238,
+              onlyMissing: true,
+            });
+            const after = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+            expect(after.suggestedBoard).toEqual({
+              kind: "supplier",
+              id: added.supplierMaterialId,
+            });
+            const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+            const spec = yield* specs.getSpec({ specNo: result.specNo });
+            expect(spec.supplierMaterialId).toBe(added.supplierMaterialId);
+            expect(prices(result.quote)).toEqual(prices(quote));
+          }).pipe(withQuoting({})),
+        ),
       60_000,
     );
   });

@@ -137,6 +137,17 @@ export const zz = (prefix = "") => {
   return code.slice(0, 10);
 };
 
+/** An edge crush test no board grade on this database has, for a board nobody lists. */
+export const freeEct = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ grade: string }>`SELECT upper(grade) AS grade FROM materials`;
+  const taken = new Set(rows.map((r) => r.grade.replace(/\s/g, "")));
+  for (let ect = 199; ect > 0; ect--) {
+    if (![...taken].some((g) => g.includes(`ECT${ect}`) || g.includes(`${ect}ECT`))) return ect;
+  }
+  return yield* Effect.die("every ECT is taken");
+}).pipe(Effect.orDie);
+
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
   rows.pipe(

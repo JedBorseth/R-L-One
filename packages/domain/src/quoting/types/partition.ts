@@ -1,5 +1,5 @@
 import type { BoardSpec } from "../../Quote.ts";
-import { type BoardResolution, defaultBoardSpec } from "../board.ts";
+import { type BoardResolution, customBoardPart, defaultBoardSpec } from "../board.ts";
 import {
   benefitsTotal,
   clone,
@@ -500,6 +500,9 @@ const chipPrice = (I: PartitionInputs, R: PartitionRates, idx: number) => {
   return v === undefined || !Number.isFinite(v) ? num(p[p.length - 1]) : v;
 };
 
+/** Your own $/MSF, 0 when none is in use: a board typed on the quote carries its own price. */
+const typedMsf = (I: PartitionInputs) => (I.board.custom ? 0 : num(I.msfOverride));
+
 /** Why the books gave the board no usable price. */
 const unpricedWhy = (bp: BoardResolution) =>
   bp.ok ? "the price book gives $0/MSF" : (bp.reason ?? "no price book prices it");
@@ -519,7 +522,7 @@ const boardPrice = (
   warnings: ReadonlyArray<string>;
 } => {
   const bp = ctx.board.resolve(spec, msf);
-  const ov = num(I.msfOverride);
+  const ov = typedMsf(I);
   if (ov > 0) return { ok: true, perMSF: ov, setup: 0, bp, manual: true, warnings: [] };
   if (bp.ok && Number.isFinite(bp.perMSFCAD) && bp.perMSFCAD > 0) {
     return {
@@ -854,8 +857,8 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
       value:
         I.material === "board"
           ? ctx.board.label(I.board) +
-            (num(I.msfOverride) > 0
-              ? ` — your $/MSF ${money(num(I.msfOverride))}`
+            (typedMsf(I) > 0
+              ? ` — your $/MSF ${money(typedMsf(I))}`
               : firstBoard
                 ? ` — ${firstBoard.label}`
                 : "")
@@ -939,7 +942,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
 const nearBreakList = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<NearBreak> => {
   const { I, g, ctx } = C;
   if (I.columns.mode !== "qty" || !(g.sqft > 0)) return [];
-  if (I.material === "board" && num(I.msfOverride) > 0) return [];
+  if (I.material === "board" && typedMsf(I) > 0) return [];
   const pct = num(ctx.settings.nearBreakPct) || 15;
   const out: Array<NearBreak> = [];
   const seen = new Set<number>();
@@ -1044,6 +1047,7 @@ const normalizeBoard = (raw: unknown, d: BoardSpec): BoardSpec => {
       ? { extras: raw.extras.filter((x): x is string => typeof x === "string") }
       : {}),
     ...(typeof raw.whiteTo === "string" ? { whiteTo: raw.whiteTo } : {}),
+    ...customBoardPart(raw),
   };
 };
 

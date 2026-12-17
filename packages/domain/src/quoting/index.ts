@@ -23,6 +23,7 @@ import type {
 
 export * from "./board.ts";
 export * from "./board-breaks.ts";
+export * from "./board-list.ts";
 export * from "./common.ts";
 export * from "./pallet.ts";
 export * from "./spec-costing.ts";
