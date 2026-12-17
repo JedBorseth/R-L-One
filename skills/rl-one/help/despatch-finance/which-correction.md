@@ -13,7 +13,7 @@ What you do depends on what is wrong and how far the invoice has got.
 | --- | --- | --- |
 | Goods didn't go, or went on the wrong BOL, invoice still **To issue** | [Cancel the BOL](cancel-a-bol.md): stock back, line reopened, invoice voided | `despatch.edit` |
 | Price, tax code or PO wrong, invoice **To issue** | [Edit](correct-a-pending-invoice.md) | `invoicing.edit` |
-| Price, per, tax, cost, PO, date or notes wrong, invoice **Issued** | [Amend](amend-an-issued-invoice.md) with a reason | `invoices.amend` |
+| Quantity billed, price, per, tax, cost, PO, date or notes wrong, invoice **Issued** | [Amend](amend-an-issued-invoice.md) with a reason | `invoices.amend` |
 | Anything wrong, invoice **Posted** | [Credit note](raise-a-credit-note.md), and a manual invoice if more is owed | `invoices.credit` |
 | Goods came back | [Record a return](record-a-customer-return.md) on the BOL, then [credit it](credit-a-return.md) | `despatch.edit`, `invoices.credit` |
 | Manual invoice or credit note raised in error, **To issue** | [Void](void-an-invoice.md) | `invoices.credit` |
@@ -25,7 +25,8 @@ What you do depends on what is wrong and how far the invoice has got.
 
 - An issued despatch invoice means the BOL stands: it can't be cancelled.
 - Quantities on a despatch invoice come from the BOL. To change what shipped before issue,
-  cancel and despatch again; after issue, credit.
+  cancel and despatch again. After issue, amend the quantity billed (the BOL and stock don't
+  change) or, once posted, credit it.
 - Every amendment is kept on the invoice with who, when and why.
 
 ## Related

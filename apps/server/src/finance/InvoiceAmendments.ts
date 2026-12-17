@@ -27,6 +27,7 @@ const HeaderRow = Schema.Struct({
 const LineRow = Schema.Struct({
   id: Schema.Int,
   lineNo: Schema.Int,
+  quantity: Schema.Number,
   price: Schema.Number,
   priceUnitCode: Schema.String,
   taxCode: Schema.NullOr(Schema.String),
@@ -49,12 +50,22 @@ interface Change {
 /** How a value is written in the amendment history. */
 const shown = (value: number | string | null) => (value === null ? "" : String(value));
 
+/** A quantity as an invoice line keeps it: to 2 decimals. */
+const billedQuantity = (quantity: number | undefined) =>
+  quantity === undefined ? undefined : Math.round(quantity * 100) / 100;
+
 /** The fields that change what was billed, refused on a line a credit note has credited. */
-const MONEY_FIELDS: ReadonlySet<InvoiceAmendmentField> = new Set(["price", "priceUnit", "taxCode"]);
+const MONEY_FIELDS: ReadonlySet<InvoiceAmendmentField> = new Set([
+  "quantity",
+  "price",
+  "priceUnit",
+  "taxCode",
+]);
 
 /**
  * PCKs025 Maintain Printed/Updated Invoices: amend an issued (not yet posted) invoice in
- * place, recording each changed value with who changed it and why. docs/finance.md.
+ * place, recording each changed value with who changed it and why. A changed quantity changes
+ * what is billed only: the BOL, the order and stock keep theirs. docs/finance.md.
  */
 export class InvoiceAmendments extends Context.Service<
   InvoiceAmendments,
@@ -114,7 +125,8 @@ export class InvoiceAmendments extends Context.Service<
                 FROM invoices WHERE id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
               const lines = yield* sql`
-                SELECT l.id, l.line_no AS "lineNo", l.price::float8 AS price,
+                SELECT l.id, l.line_no AS "lineNo", l.quantity::float8 AS quantity,
+                       l.price::float8 AS price,
                        l.price_unit_code AS "priceUnitCode", l.tax_code AS "taxCode",
                        l.cost_price::float8 AS "costPrice", l.customer_po AS "customerPo",
                        EXISTS (SELECT 1 FROM invoice_lines cl
@@ -161,6 +173,7 @@ export class InvoiceAmendments extends Context.Service<
                     number | string | undefined,
                   ]
                 > = [
+                  ["quantity", line.quantity, billedQuantity(change.quantity)],
                   ["price", line.price, change.price],
                   ["priceUnit", line.priceUnitCode, change.priceUnitCode],
                   ["taxCode", line.taxCode, change.taxCode],
@@ -173,7 +186,7 @@ export class InvoiceAmendments extends Context.Service<
                     return yield* new InvalidState({
                       entity: "Invoice",
                       key,
-                      message: `Line ${line.lineNo} has been credited, so its price, unit and tax code stay as billed`,
+                      message: `Line ${line.lineNo} has been credited, so its quantity, price, unit and tax code stay as billed`,
                     });
                   }
                   changes.push({
@@ -193,11 +206,12 @@ export class InvoiceAmendments extends Context.Service<
                   changes.filter((c) => c.lineId === change.invoiceLineId).map((c) => c.field),
                 );
                 if (changed.size === 0) continue;
-                // Goods are worked out again only when the price or its unit changed, and tax
-                // only when the goods or the tax code did: a line whose PO or cost alone
-                // changed keeps the values it was billed at (an imported line's goods may
+                // Goods are worked out again only when the quantity, price or unit changed,
+                // and tax only when the goods or the tax code did: a line whose PO or cost
+                // alone changed keeps the values it was billed at (an imported line's goods may
                 // not come from its price and unit).
-                const regoods = changed.has("price") || changed.has("priceUnit");
+                const regoods =
+                  changed.has("quantity") || changed.has("price") || changed.has("priceUnit");
                 const retax = regoods || changed.has("taxCode");
                 const rate =
                   change.taxCode === undefined || !changed.has("taxCode")
@@ -205,8 +219,8 @@ export class InvoiceAmendments extends Context.Service<
                     : yield* store.requireTaxRate(change.taxCode);
                 yield* sql`
                   UPDATE invoice_lines l
-                  SET price = v.price, price_unit_code = v.unit, tax_code = v.tax_code,
-                      tax_rate_pct = v.rate, cost_price = v.cost, customer_po = v.customer_po,
+                  SET quantity = v.quantity, price = v.price, price_unit_code = v.unit,
+                      tax_code = v.tax_code, tax_rate_pct = v.rate, cost_price = v.cost, customer_po = v.customer_po,
                       goods_value = v.goods,
                       tax_value = CASE WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
                                        ELSE l.tax_value END
@@ -219,7 +233,9 @@ export class InvoiceAmendments extends Context.Service<
                                            * (1 - x.discount_pct / 100), 2)
                            END AS goods
                     FROM (
-                      SELECT id, quantity, is_charge, plussage_pct, discount_pct, goods_value,
+                      SELECT id, is_charge, plussage_pct, discount_pct, goods_value,
+                             coalesce(${billedQuantity(change.quantity) ?? null}::numeric, quantity)
+                               AS quantity,
                              round(coalesce(${change.price ?? null}::numeric, price), 4)
                                AS price,
                              coalesce(${change.priceUnitCode ?? null}::text, price_unit_code)

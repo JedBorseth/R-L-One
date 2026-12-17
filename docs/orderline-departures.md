@@ -2150,15 +2150,17 @@ keeps no record of what changed.
 `updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
 customer PO and notes, and each line's price, tax code and PO. The invoice date is set when it
 is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
-`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025`, and
-a reason is required: every changed value is kept with the old and new value, who and when
-(`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
-voided and raised again, and a credited line keeps its price, per and tax code.
+`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
+each line's quantity, which OrderlineBOX only shows, and a reason is required: every changed
+value is kept with the old and new value, who and when (`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
+voided and raised again, and a credited line keeps its quantity, price, per and tax
+code. An amended quantity changes what is billed only: the BOL, the order and stock keep theirs.
 
 Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
 and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
 leaves the customer's copy and ours different, so RL One says who changed what and why, and
-stops once accounting has posted it ([finance.md](finance.md)).
+stops once accounting has posted it ([finance.md](finance.md)). The quantity was added because
+accounting needs to correct it before posting, without a credit note (2026-12-17).
 
 ## A credit override lets one order or one despatch through
 

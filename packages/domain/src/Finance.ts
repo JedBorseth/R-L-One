@@ -174,6 +174,7 @@ export const InvoiceAmendmentField = Schema.Literals([
   "customerPo",
   "narrative",
   "invoiceDate",
+  "quantity",
   "price",
   "priceUnit",
   "taxCode",
@@ -184,6 +185,8 @@ export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
 /** A change to one line of an issued invoice; omitted fields stay as they are. */
 export const IssuedInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
+  /** The quantity billed, to 2 decimals. The BOL, the order and stock keep theirs. */
+  quantity: Schema.optionalKey(NonNegative),
   price: Schema.optionalKey(NonNegative),
   priceUnitCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Code),
