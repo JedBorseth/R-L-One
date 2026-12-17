@@ -132,6 +132,7 @@ README: what the area is for, its screens and its words.
 - [Supplier price changes](estimating/supplier-price-changes.md): Move one supplier's board purchase prices together by a % or an amount per MSF, preview every band, apply with a reason, and look back at past changes.
 - [Turn a won quote into an item and order](estimating/convert-a-quote.md): Convert a quote the customer accepted into an item with its board, style, route and price breaks, and optionally raise the sales order.
 - [Update board prices](estimating/update-board-prices.md): Load a supplier's new price list into its price book (paste from Excel or type), add a book for a new supplier, restore an old version, then recost items.
+- [Use a board that isn't listed](estimating/use-a-board-that-isnt-listed.md): Quote an unusual board (say 93 ECT) that no price book has, with the price the supplier gave you, without leaving the quote; keep it to that quote or add it to the board list for everyone.
 
 ## Production and the shop floor
 

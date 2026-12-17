@@ -197,6 +197,44 @@ line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
 to it (`unpricedBoardMessage`). A typed price must be more than $0.
 
+### A board that isn't listed
+
+Office feedback: an unusual board (say 93 ECT) meant leaving the quote in the old system to
+create the material and flute first. In RL One the board picker has **+ Add a board that isn't
+listed**: ECT, wall, flute, liner, supplier, price per MSF (CA$ or US$) and an optional good-until
+date, typed over the open quote, whose unsaved edits stay.
+
+- **On this quote only** (the default). The board goes in the quote's own inputs as
+  `BoardSpec.custom` (`CustomBoard`), so saves, requotes and copies carry it. `resolve` gives
+  that price and reads no book: no tiers, adders, surcharges or set-up, because what was typed
+  is the whole price. The quote reads "custom board, price typed" where a book's tier would be,
+  has a board price (it is never `unpriced`), and the customer's copy names the board without its
+  supplier or price. It replaces an older **Your $/MSF** (and a custom quote's $/sheet): the
+  form hides those fields while the board is custom and the engines ignore them. Quotes without
+  `custom` read and price exactly as they did.
+- **For everyone** (`addBoard`, `setup.edit`; staff without it don't see the choice). One board is
+  three records: the grade (`materials`), the supplier's price for it (`supplier_materials`)
+  and a row in the supplier's price book, made in one transaction by `BoardList` through the
+  repos those screens use. It uses the records that exist: a grade is the same board when its
+  text reads as the same ECT, flute and liner (`isBoardMaterial`), a price purchasing already
+  keeps is left as it is, and a board the supplier's book already prices is refused
+  (`AlreadyExists`). A supplier with no active book gets one, with one tier for any quantity. The
+  quote then picks the listed board, with no `custom`.
+- **A quoted row** in a price book (`PriceGrade.quoted`) is the supplier's price for that one
+  board in its own liner, the same at every tier. The pricer adds no liner adder, surcharge,
+  small-sheet adder or set-up to it, so the quote that added it keeps its price; picked upgrades
+  still add up. Setup › Board prices marks the row and edits its price and good-until date.
+- **Already listed.** When a book prices what is being typed, the dialog says which and offers to
+  pick it. The typed price can still be used on this quote.
+- **Good until.** From the day after, the quote carries a warning (the quote's typed board and a
+  quoted row alike). It blocks nothing.
+- **The Board prices panel** compares with what the books charge for the same board and says
+  the quote is priced at the typed price; **Use** on a supplier drops the typed board.
+- **Converting.** See "Board" under Convert: the job needs a grade to buy.
+
+`quoting/board.ts` (`normalizeCustomBoard`, `resolve`), `quoting/board-list.ts`,
+`components/quotes/add-board-dialog.tsx`.
+
 ### Board prices by supplier
 
 Owner (December 2026, as relayed): he wants every big board supplier's price breakdown on
@@ -481,7 +519,11 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   book's supplier when it sells it; or a stock board part of that grade when the quote cuts the
   job from a stock sheet of that size (pads, partitions). The dialog lists the matches first and
   every other active board after; a quote that priced a board with no match on file cannot be
-  converted until one is picked. Kits, chipboard partitions (bought as rolls) and sheeter
+  converted until one is picked. Where nothing matches (a board typed on the quote, or a book's
+  board nobody has entered), the preview carries the quoted `board` and the dialog offers **Add
+  it to the board list**, filled in from the quote, to staff with `setup.edit`: `addBoard` with
+  `onlyMissing`, which makes the grade and the supplier's price and leaves a price already
+  listed alone. The new grade is then picked; the quote's price does not change. Kits, chipboard partitions (bought as rolls) and sheeter
   quotes need none.
 - **Style, packing, die and print.** The RL One style whose number or name matches the quote's
   style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
@@ -775,7 +817,7 @@ increase, and an item's last order (docs/sales.md, "The last order and the incre
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,quote-board-prices,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,quote-board-prices,quote-custom-board,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

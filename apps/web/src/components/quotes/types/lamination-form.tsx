@@ -158,16 +158,18 @@ function PieceSection({
             hint="Standard 1.625"
           />
         )}
-        <NumberInput
-          label="Your $/MSF"
-          prefix="$"
-          allowBlank
-          min={0}
-          value={p.msfOverride}
-          onChange={(v) => setPiece({ msfOverride: v && v > 0 ? v : null })}
-          hint="Blank = the price book"
-          className="col-span-2 sm:col-span-1"
-        />
+        {!p.board.custom && (
+          <NumberInput
+            label="Your $/MSF"
+            prefix="$"
+            allowBlank
+            min={0}
+            value={p.msfOverride}
+            onChange={(v) => setPiece({ msfOverride: v && v > 0 ? v : null })}
+            hint="Blank = the price book"
+            className="col-span-2 sm:col-span-1"
+          />
+        )}
       </FieldGrid>
 
       {which === "outer" && p.machine === "jumboprint" && (

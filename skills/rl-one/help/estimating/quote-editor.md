@@ -82,7 +82,8 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
     unnamed colours as it was priced with; its prices don't change.
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
-  book that makes it) and Upgrades. Box quotes also have a **Stock sheets** card listing full
+  book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the price
+  books don't have ([how](use-a-board-that-isnt-listed.md)). Box quotes also have a **Stock sheets** card listing full
   stock sheets of matching board with free stock; **Use** cuts the job from one.
 - **Price columns**: the quantities the customer asked for (or square-foot brackets on some
   types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
@@ -137,5 +138,6 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 ## Related
 
 - [Quote a new box](quote-a-new-box.md)
+- [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Quotes list](quotes-list.md)
 - [Quoting rates and settings](quoting-rates.md)

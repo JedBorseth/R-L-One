@@ -1,5 +1,5 @@
 import type { BoardSpec } from "../../Quote.ts";
-import type { BoardResolution } from "../board.ts";
+import { type BoardResolution, CUSTOM_BOARD_TEXT, customBoardPart } from "../board.ts";
 import {
   ceil16,
   clone,
@@ -429,14 +429,16 @@ const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
       if (typeof x === "boolean" || typeof x === "string") upgrades[k] = x;
     }
   }
+  const { custom: _custom, ...stored } = clone(v) as Record<string, unknown>;
   return {
-    ...(clone(v) as Record<string, unknown>),
+    ...stored,
     wall,
     flute: typeof v.flute === "string" ? v.flute : null,
     grade: str(v.grade, wall === "SW" ? "ECT32" : "ECT48"),
     liner,
     upgrades,
     supplier: str(v.supplier, "auto") || "auto",
+    ...customBoardPart(v),
   } as BoardSpec;
 };
 
@@ -491,12 +493,13 @@ const normalizeTooling = (v: unknown): CustomTooling => {
 // ---------------------------------------------------------------------------------------
 // Costing (calc.js quoteOne)
 
-export type CustomCostSource = "override" | "book" | "manual" | "none";
+export type CustomCostSource = "override" | "book" | "manual" | "board" | "none";
 
 export const CUSTOM_COST_SOURCE_TEXT: Readonly<Record<CustomCostSource, string>> = {
   override: "your price",
   book: "price book, to size",
   manual: "your $/MSF, to size",
+  board: `${CUSTOM_BOARD_TEXT}, to size`,
   none: "no price yet",
 };
 
@@ -536,6 +539,18 @@ export const customLineSheetCost = (
   ctx: QuotingContext,
   msf: number,
 ): CustomLineCost => {
+  const area = sqftOf(line.sheetW, line.sheetL);
+  // A board typed on the quote carries its own price, whatever was typed before it.
+  if (line.board?.custom) {
+    const res = ctx.board.resolve(line.board, msf);
+    return {
+      costPerSheet: (res.perMSFCAD * area) / 1000,
+      source: "board",
+      perMSF: res.perMSFCAD,
+      setup: 0,
+      resolution: res,
+    };
+  }
   if (line.costPerSheet !== null && line.costPerSheet > 0) {
     return {
       costPerSheet: line.costPerSheet,
@@ -545,7 +560,6 @@ export const customLineSheetCost = (
       resolution: null,
     };
   }
-  const area = sqftOf(line.sheetW, line.sheetL);
   if (line.msfOverride !== null && line.msfOverride > 0) {
     return {
       costPerSheet: (line.msfOverride * area) / 1000,
@@ -932,12 +946,12 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   );
   I.board.forEach((ln, i) => {
     const name = lineName(ln, i);
-    if (ln.costPerSheet !== null && ln.costPerSheet > 0) return;
+    if (!ln.board?.custom && ln.costPerSheet !== null && ln.costPerSheet > 0) return;
     if (!(ln.sheetW > 0 && ln.sheetL > 0)) {
       warnings.push(`${name}: enter the sheet size, or type a $/sheet.`);
       return;
     }
-    if (ln.msfOverride !== null && ln.msfOverride > 0) return;
+    if (!ln.board?.custom && ln.msfOverride !== null && ln.msfOverride > 0) return;
     if (!ln.board) {
       warnings.push(`${name}: no price yet. Pick a board or type a $/sheet.`);
       return;

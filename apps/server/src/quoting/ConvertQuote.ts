@@ -431,8 +431,10 @@ export class ConvertQuote extends Context.Service<
         const stock = stockSheet
           ? rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, stockSheet))
           : undefined;
-        const [book] =
-          board.supplier === "auto"
+        // A board typed on the quote names its supplier; otherwise the price book does.
+        const [book] = board.custom
+          ? [{ supplierCode: board.custom.supplierCode ?? null }]
+          : board.supplier === "auto"
             ? []
             : yield* sql`
                 SELECT supplier_code AS "supplierCode" FROM board_price_books
@@ -532,6 +534,7 @@ export class ConvertQuote extends Context.Service<
               blankL: p.blankLengthIn,
               boardLabel: p.boardLabel,
               boardRequired: p.board !== null,
+              board: p.board,
               ...choices,
               steps: steps(a, p.route),
             }),
@@ -541,6 +544,7 @@ export class ConvertQuote extends Context.Service<
         const innerBoard = inner
           ? new ConversionInnerBoard({
               boardLabel: inner.boardLabel,
+              board: inner.board,
               ...(yield* boardChoices(rows, inner.board)),
             })
           : null;
@@ -549,6 +553,7 @@ export class ConvertQuote extends Context.Service<
           ratesKey: engines.engine(quoteType).ratesKey,
           boardLabel: a.draft?.boardLabel ?? a.run.description.boardLabel,
           boardRequired: a.draft?.board != null,
+          board: a.draft?.board ?? null,
           boards,
           suggestedBoard: suggested,
           style: a.draft?.style ?? "",
@@ -736,7 +741,7 @@ export class ConvertQuote extends Context.Service<
                 return yield* new ValidationFailed({
                   message: `Pick the board to buy${what}: no active RL One board grade matches ${
                     label || "the quote's board"
-                  }`,
+                  }. Pick another board, or add it to the board list first`,
                 });
               }
             }

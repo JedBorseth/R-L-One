@@ -1,5 +1,5 @@
 import type { BoardSpec, QuotingSettingsValue } from "../../../Quote.ts";
-import type { BoardResolution } from "../../board.ts";
+import { type BoardResolution, CUSTOM_BOARD_TEXT } from "../../board.ts";
 import {
   breakGp,
   ceilInt,
@@ -149,7 +149,8 @@ const boardPrice = (
   } catch (e) {
     reason = `Board pricing error: ${String(e)}`;
   }
-  const ov = num(override);
+  // A board typed on the quote carries its own price: an older typed $/MSF was for another board.
+  const ov = spec.custom ? 0 : num(override);
   if (ov > 0) return { perMSF: ov, ok: true, manual: true, res, reason };
   const ok = !!res?.ok;
   return { perMSF: ok && res ? num(res.perMSFCAD) : 0, ok, manual: false, res, reason };
@@ -536,7 +537,9 @@ export const calcBoxes = (
     const os = sheetOrder(line, qty);
     const tier = bp.manual
       ? "your $/MSF"
-      : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
+      : bp.res?.custom
+        ? CUSTOM_BOARD_TEXT
+        : [bp.res?.supplier, bp.res?.tier?.label].filter((x) => x).join(" ");
     Object.assign(values, {
       sqft: c.bracket ?? qty * sqftPc,
       qty,

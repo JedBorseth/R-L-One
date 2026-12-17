@@ -5,6 +5,7 @@ import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  AlreadyExists,
   Code,
   InvalidState,
   IsoDate,
@@ -18,6 +19,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
 import type { Permission } from "./Permissions.ts";
@@ -102,6 +104,14 @@ export const PriceGrade = Schema.Struct({
   onRequest: Schema.optionalKey(Schema.Boolean),
   /** Sheet and score limits for this grade; warned about when a quote's sheet breaks them. */
   limits: Schema.optionalKey(PriceGradeLimits),
+  /**
+   * A price the supplier quoted for this one board (`addBoard`), not a row of its printed list:
+   * it is the whole price with its own `liner`, so the book's liner adders, surcharges,
+   * small-sheet adders and set-up charges don't go on top. Picked upgrades still do.
+   */
+  quoted: Schema.optionalKey(Schema.Boolean),
+  /** The last day a quoted price holds; a quote priced from it later gets a warning. */
+  goodUntil: Schema.optionalKey(IsoDate),
 });
 export type PriceGrade = typeof PriceGrade.Type;
 
@@ -229,6 +239,24 @@ export const UpsertPriceBookInput = Schema.Struct({
 });
 export type UpsertPriceBookInput = typeof UpsertPriceBookInput.Type;
 
+/**
+ * A board no price book lists, typed on the quote ("Add a board that isn't listed",
+ * docs/quoting.md): what the supplier asked for it, everything included. It lives in the
+ * quote's own inputs, so it stays with the quote, its requotes and its copies.
+ */
+export const CustomBoard = Schema.Struct({
+  /** Per MSF, more than 0, in `currency`. */
+  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  /** Absent: CAD. */
+  currency: Schema.optionalKey(Currency),
+  /** Absent: the supplier is not on file, only named. */
+  supplierCode: Schema.optionalKey(AccountCode),
+  supplierName: Schema.String,
+  /** The last day the price holds. Past it the quote carries a warning; nothing is refused. */
+  goodUntil: Schema.optionalKey(IsoDate),
+});
+export type CustomBoard = typeof CustomBoard.Type;
+
 /** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 export const BoardSpec = Schema.Struct({
   wall: Wall,
@@ -244,8 +272,42 @@ export const BoardSpec = Schema.Struct({
   sheetL: Schema.optionalKey(Schema.Number),
   /** 'auto' = cheapest book that can make it, in CAD; otherwise a book code. */
   supplier: Schema.String,
+  /** A board the books don't list, with its typed price: the books and `supplier` are not read. */
+  custom: Schema.optionalKey(CustomBoard),
 });
 export type BoardSpec = typeof BoardSpec.Type;
+
+/** A board and its price, to put on the board list for everyone (`addBoard`). */
+export const AddBoardInput = Schema.Struct({
+  /** Edge crush test, lb/in. */
+  ect: EctValue,
+  wall: Wall,
+  flute: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(4))),
+  liner: Schema.Literals(["kraft", "white", "coated"]),
+  supplierCode: AccountCode,
+  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  /** Defaults to CAD. Must be the currency of the supplier's price book, when it has one. */
+  currency: Schema.optionalKey(Currency),
+  goodUntil: Schema.optionalKey(IsoDate),
+  /**
+   * Make only what is missing and leave a price already listed as it is, instead of refusing a
+   * board the supplier's book lists (converting a quote needs the grade, not a new price).
+   */
+  onlyMissing: Schema.optionalKey(Schema.Boolean),
+});
+export type AddBoardInput = typeof AddBoardInput.Type;
+
+/** The records the board has now: its price book, its grade, and the supplier's price for it. */
+export class AddedBoard extends Schema.Class<AddedBoard>("AddedBoard")({
+  bookCode: PriceBookCode,
+  bookName: Schema.String,
+  /** The grade key a quote picks it by: "ECT93". */
+  grade: Schema.String,
+  materialId: RowId,
+  /** The grade's name on the board list: "ECT 93 BC". */
+  materialGrade: Schema.String,
+  supplierMaterialId: RowId,
+}) {}
 
 // ---------------------------------------------------------------------------------------
 // Settings
@@ -958,6 +1020,8 @@ export class ConversionPiece extends Schema.Class<ConversionPiece>("ConversionPi
   blankL: Schema.Number,
   boardLabel: Schema.NullOr(Schema.String),
   boardRequired: Schema.Boolean,
+  /** The board the quote priced, to fill in "Add it to the board list"; null for chipboard. */
+  board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
   /** The boards in `boards` that match this piece's board. */
   matchingBoards: Schema.Array(BoardRef),
@@ -970,6 +1034,7 @@ export class ConversionInnerBoard extends Schema.Class<ConversionInnerBoard>(
   "ConversionInnerBoard",
 )({
   boardLabel: Schema.String,
+  board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
   matchingBoards: Schema.Array(BoardRef),
 }) {}
@@ -985,6 +1050,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   boardLabel: Schema.NullOr(Schema.String),
   /** The quote priced a board the job must be cut from, so the spec needs one. */
   boardRequired: Schema.Boolean,
+  /** That board, to fill in "Add it to the board list" when no RL One grade matches it. */
+  board: Schema.NullOr(BoardSpec),
   /** Boards that match first, then every other active board. */
   boards: Schema.Array(ConversionBoard),
   /** The board conversion uses when none is picked. */
@@ -1272,6 +1339,17 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: UpsertPriceBookInput,
     success: PriceBook,
     error: Schema.Union([UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * Puts a board on the board list for everyone, all or nothing: its grade (material), the
+   * supplier's price for it, and a row in the supplier's price book (a new book when the
+   * supplier has none). Uses the records that already exist; refuses (AlreadyExists) a board
+   * the supplier's book lists, unless `onlyMissing`.
+   */
+  Rpc.make("addBoard", {
+    payload: AddBoardInput,
+    success: AddedBoard,
+    error: Schema.Union([AlreadyExists, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listPriceBookHistory", {
     payload: { code: PriceBookCode },

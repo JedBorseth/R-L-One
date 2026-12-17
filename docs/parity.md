@@ -52,7 +52,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKm003` | Styles | `phase-1` | `e2e` | 6 | Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this. |
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 8 |  |
-| `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
+| `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 5 |  |
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `done` | 46 |  |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 2 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |

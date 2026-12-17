@@ -33,7 +33,7 @@ export function PriceCheck({
     >
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem]">
         <div className="order-2 md:order-1">
-          <BoardPicker value={spec} onChange={setSpec} ctx={ctx} msf={msf ?? 0} />
+          <BoardPicker value={spec} onChange={setSpec} ctx={ctx} msf={msf ?? 0} listedOnly />
         </div>
         <div className="order-1 md:order-2">
           <NumberInput

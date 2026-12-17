@@ -609,6 +609,8 @@ export const RPC_PERMISSIONS = {
   setQuotingRates: "setup.edit",
   listPriceBooks: "costs.view",
   upsertPriceBook: "setup.edit",
+  // Makes a grade, a supplier price and a price-book row: what each of those needs.
+  addBoard: "setup.edit",
   listPriceBookHistory: "costs.view",
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
