@@ -18,11 +18,13 @@ sample**. Needs `estimating.edit`.
 ## Request a sample
 
 1. Click **New sample request** (or **New sample** on the item, which fills in the item).
-2. Pick the **Item** (search by item number, customer ref or description) and the **Version**
-   (blank = latest).
-3. Fill in **Quantity**, **Requested by** (who asked for it), **Requested on**, **Due** and
+2. Pick the **Item** (search by item number, customer, customer ref or description). Each one
+   shows its status. The list leaves out approved and live items: for a sample of a product you
+   already make, tick **Include approved items** first.
+3. If the item has more than one version, pick the **Version** (it starts on the latest).
+4. Fill in **Quantity**, **Requested by** (who asked for it), **Requested on**, **Due** and
    **Notes** ("Two plain, one printed, for a trial pack").
-4. Click **Request sample**. It is numbered on the item and shows as pending.
+5. Click **Request sample**. It is numbered on the item and shows as pending.
 
 To correct a pending request, click **Change** on its row, edit and **Save changes**.
 
@@ -36,6 +38,10 @@ To correct a pending request, click **Change** on its row, edit and **Save chang
 
 ## Good to know
 
+- An item of any status can have a sample. Can't find the one you want? It is probably approved
+  or live: tick **Include approved items**. Unticking it clears an approved or live item you had
+  picked.
+- **New sample** on an item's page works whatever the item's status, with nothing to tick.
 - A rejected sample usually means a change to the item: if it is approved already, raise a
   [new version](change-an-approved-item.md).
 - A sample request is a record of what was asked and answered; it raises no job or order.

@@ -873,7 +873,7 @@
       "screens": [
         "apps/web/src/routes/_staff/samples.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x).",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status.",
       "e2e": [
         "apps/e2e/tests/samples.spec.ts"
       ]

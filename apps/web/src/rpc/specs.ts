@@ -1,4 +1,4 @@
-import type { SpecSampleStatus, SpecSummary } from "@rl-one/domain";
+import type { SpecSampleStatus, SpecStatus, SpecSummary } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 import { salesOrdersKey } from "./orders";
 
@@ -53,11 +53,16 @@ export interface SpecSamplesFilter {
 export const specSamplesQuery = (filter: SpecSamplesFilter) =>
   RlOneClient.query("listSpecSamples", filter, { reactivityKeys: [specSamplesKey] });
 
-/** Specs whose number, references or description contain `search`, for pickers. */
-export const specSearchQuery = (search: string) =>
-  RlOneClient.query("listSpecs", search ? { search, limit: 20 } : { limit: 20 }, {
-    reactivityKeys: [specsKey],
-  });
+/**
+ * Specs whose number, references, description or customer contain `search`, for pickers. With
+ * `statuses`, only specs in one of them.
+ */
+export const specSearchQuery = (search: string, statuses?: ReadonlyArray<SpecStatus>) =>
+  RlOneClient.query(
+    "pageSpecs",
+    { ...(search ? { search } : {}), ...(statuses ? { statuses } : {}), limit: 20 },
+    { reactivityKeys: [specsKey] },
+  );
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
