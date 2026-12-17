@@ -80,7 +80,12 @@ comments, someone disabled, or whose roles can't open the quote (or CRM tasks), 
 The bell at the top right shows how many notifications are unread and lists the latest 30,
 newest first: who, what, the record ("Quote 1234 · ZZ Boxes Ltd") and the start of the comment.
 Clicking one marks it read and opens the record at the comment (`#comment-12`), opening the
-comments and highlighting it. **Mark all read** clears the count. The installed app's icon
+comments and highlighting it. **Mark all read** clears the count.
+
+A read notification leaves the bell 7 days after it was read (`READ_NOTIFICATION_DAYS`,
+`packages/domain/src/Notification.ts`): `listNotifications` leaves it out, and the next time
+that person marks anything read its row is deleted. Unread ones stay until they are read. The
+comment or follow-up it was about is untouched. The installed app's icon
 shows the count as a badge where the system allows it.
 
 It needs nothing new to stay current: `notifications` is in the live change feed

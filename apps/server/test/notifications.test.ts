@@ -250,6 +250,43 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("comments and notifications",
     }),
   );
 
+  it.effect("clears read notifications from the bell after a week, keeping the comment", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const customer = yield* fixtures.customer(zz("CE"));
+      const austin = yield* staff(["sales"], "ZZ Austin");
+      for (const body of ["@ZZ Austin first", "@ZZ Austin second", "@ZZ Austin third"]) {
+        yield* client.addComment({
+          kind: "customer",
+          key: customer,
+          body,
+          mentions: [austin.email],
+        });
+      }
+      const [third, second, first] = (yield* client.listNotifications({}).pipe(as(austin)))
+        .notifications;
+      // The first was read 8 days ago, the second 6; the third is still unread, from long ago.
+      yield* sql`UPDATE notifications SET read_at = now() - interval '8 days' WHERE id = ${first!.id}`;
+      yield* sql`UPDATE notifications SET read_at = now() - interval '6 days' WHERE id = ${second!.id}`;
+      yield* sql`UPDATE notifications SET created_at = now() - interval '30 days' WHERE id = ${third!.id}`;
+
+      const page = yield* client.listNotifications({}).pipe(as(austin));
+      expect(page.notifications.map((n) => n.excerpt)).toEqual([
+        "@ZZ Austin third",
+        "@ZZ Austin second",
+      ]);
+      expect(page.unread).toBe(1);
+
+      // Marking read deletes what has left the bell; the comments stay.
+      yield* client.markNotificationsRead({ ids: [third!.id] }).pipe(as(austin));
+      const left = yield* sql`SELECT id FROM notifications WHERE id = ${first!.id}`;
+      expect(left).toEqual([]);
+      const thread = yield* client.listComments({ kind: "customer", key: customer });
+      expect(thread).toHaveLength(3);
+    }),
+  );
+
   it.effect("lets only the author change or delete a comment", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);
