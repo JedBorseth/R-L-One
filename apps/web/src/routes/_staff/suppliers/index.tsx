@@ -13,6 +13,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -200,11 +201,13 @@ function SuppliersPage() {
 function LoadingState() {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-[118px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/suppliers">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-[118px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={7} />
       </Panel>
@@ -263,36 +266,39 @@ function SuppliersLoaded({
 
   return (
     <>
-      <div className={cn("grid gap-4", showCosts ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-        <StatCard
-          label="Active suppliers"
-          icon={TruckIcon}
-          value={formatInteger(active.length)}
-          footer={
-            <span>
-              {formatInteger(outworkers)} outwork {outworkers === 1 ? "contractor" : "contractors"}
-            </span>
-          }
-        />
-        <StatCard
-          label="Open purchase orders"
-          icon={ClipboardListIcon}
-          value={formatInteger(openPos)}
-          footer={
-            <span>
-              with {formatInteger(withOpen)} {withOpen === 1 ? "supplier" : "suppliers"}
-            </span>
-          }
-        />
-        {showCosts && (
+      <PageFigures page="/suppliers">
+        <div className={cn("grid gap-4", showCosts ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
           <StatCard
-            label="Value on order"
-            icon={WalletIcon}
-            value={formatMoneyCompact(onOrder)}
-            footer={<span>still to be received</span>}
+            label="Active suppliers"
+            icon={TruckIcon}
+            value={formatInteger(active.length)}
+            footer={
+              <span>
+                {formatInteger(outworkers)} outwork{" "}
+                {outworkers === 1 ? "contractor" : "contractors"}
+              </span>
+            }
           />
-        )}
-      </div>
+          <StatCard
+            label="Open purchase orders"
+            icon={ClipboardListIcon}
+            value={formatInteger(openPos)}
+            footer={
+              <span>
+                with {formatInteger(withOpen)} {withOpen === 1 ? "supplier" : "suppliers"}
+              </span>
+            }
+          />
+          {showCosts && (
+            <StatCard
+              label="Value on order"
+              icon={WalletIcon}
+              value={formatMoneyCompact(onOrder)}
+              footer={<span>still to be received</span>}
+            />
+          )}
+        </div>
+      </PageFigures>
       <Panel contentClassName="space-y-4">
         <DataTableToolbar table={table} searchPlaceholder="Search suppliers…">
           <ExportCsvButton table={table} columns={supplierCsvColumns} filename="suppliers" />

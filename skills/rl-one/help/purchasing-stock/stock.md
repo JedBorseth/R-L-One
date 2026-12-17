@@ -43,6 +43,9 @@ even when it is allocated to a new job. The part's sheet shows the whole part, w
   hand**, **Free stock** (free against allocated).
 - **Below minimum** panel: free stock plus stock on order against each part's minimum. With
   costs, **Top parts by value**.
+- [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds the
+  tiles and both panels away. The parts below minimum are still under **Status** › Below minimum
+  in the list.
 - Table: **Part**, **Type** (the tab names above), **Customer**, **Status** (In stock, No
   stock, Below min), **On hand**, **Allocated**, **Free**, **Min**, and with costs **Unit value**
   and **Value**. Rolls show tons, pounds, MSF and linear feet.

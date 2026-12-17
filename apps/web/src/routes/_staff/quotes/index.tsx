@@ -1,6 +1,7 @@
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { keepTableFilters, type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { QuoteList, QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-list";
@@ -49,9 +50,11 @@ function QuotesPage() {
         description="Price work from the board price books and real labour, get it approved, then turn the winner into an item."
         actions={<NewQuoteButton />}
       />
-      <ClientOnly fallback={<QuoteStatsSkeleton />}>
-        <QuoteStats />
-      </ClientOnly>
+      <PageFigures page="/quotes">
+        <ClientOnly fallback={<QuoteStatsSkeleton />}>
+          <QuoteStats />
+        </ClientOnly>
+      </PageFigures>
       <ClientOnly
         fallback={
           <Panel>

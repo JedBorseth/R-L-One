@@ -26,6 +26,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
 import {
   DataTable,
@@ -111,11 +112,13 @@ function DespatchSkeleton() {
   return (
     <Page>
       <Header />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[118px] rounded-xl" />
-        ))}
-      </div>
+      <PageFigures page="/despatch">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[118px] rounded-xl" />
+          ))}
+        </div>
+      </PageFigures>
       <Panel>
         <DataTableSkeleton columns={7} />
       </Panel>
@@ -520,11 +523,9 @@ function DespatchScreen() {
   }, [history.query]);
   const historyList = useInfiniteList("pageDespatches", historyPayload, despatchHistoryPaging);
   const historyResult = historyList.result;
-  const weekResult = useAtomValue(confirmedDespatchesFromAtom(startOfWeek(today)));
 
   const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
   const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
-  const despatchedThisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
 
   const { isLot } = usePriceUnits();
   const readyRows = useMemo(
@@ -609,12 +610,9 @@ function DespatchScreen() {
   return (
     <Page className={cn(showBar && "pb-24 lg:pb-24")}>
       <Header />
-      <DespatchStats
-        readyRows={readyRows}
-        thisWeek={despatchedThisWeek}
-        weekStart={startOfWeek(today)}
-        prices={prices}
-      />
+      <PageFigures page="/despatch">
+        <DespatchStats readyRows={readyRows} weekStart={startOfWeek(today)} prices={prices} />
+      </PageFigures>
       {trip && (
         <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
           <p>
@@ -825,17 +823,17 @@ function SelectionBar({
 
 function DespatchStats({
   readyRows,
-  thisWeek,
   weekStart,
   prices,
 }: {
   readonly readyRows: ReadonlyArray<ReadyRow> | undefined;
-  /** The despatches confirmed this week. */
-  readonly thisWeek: ReadonlyArray<DespatchSummary> | undefined;
   readonly weekStart: string;
   /** Without, the value tiles give pieces instead of money. */
   readonly prices: boolean;
 }) {
+  const weekResult = useAtomValue(confirmedDespatchesFromAtom(weekStart));
+  /** The despatches confirmed this week. */
+  const thisWeek = AsyncResult.isSuccess(weekResult) ? weekResult.value : undefined;
   const ready = readyRows?.filter((r) => r.shipQty > 0);
   const readyValue = ready?.reduce((s, r) => s + (r.valueReady ?? 0), 0);
   const readyQty = ready?.reduce((s, r) => s + r.shipQty, 0);

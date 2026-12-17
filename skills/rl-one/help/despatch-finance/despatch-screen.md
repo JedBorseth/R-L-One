@@ -20,6 +20,8 @@ despatching needs `despatch.edit` (Purchasing / Stores, Manager, Admin).
 Four figures across the top: **Lines ready**, **Value ready** (at order prices, stock on hand;
 pieces instead of money without `prices.view`), **Pieces ready**, **Late lines ready** (past
 due date) and **Despatched this week**.
+[Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
+away.
 
 Three tabs:
 

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import { PageFigures } from "@/components/app/page-figures";
 import { StackedColumnChart } from "@/components/charts/charts";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
@@ -142,7 +143,9 @@ function Register() {
   const today = todayIso();
   return (
     <>
-      <RegisterFigures today={today} />
+      <PageFigures page="/invoices">
+        <RegisterFigures today={today} />
+      </PageFigures>
       <RegisterRows today={today} />
     </>
   );
@@ -617,7 +620,9 @@ function RegisterTable({
 function RegisterLoading() {
   return (
     <>
-      <FiguresLoading />
+      <PageFigures page="/invoices">
+        <FiguresLoading />
+      </PageFigures>
       <TableLoading />
     </>
   );
