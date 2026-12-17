@@ -69,6 +69,7 @@ import { BoardCompareOff } from "./board-picker";
 import { ColumnsEditor } from "./columns-editor";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
+import { QuoteAtAGlance } from "./editor/at-a-glance";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
 import { BoardPrices, quoteBoard } from "./editor/board-prices";
 import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
@@ -157,6 +158,16 @@ export function QuoteEditor({
     [saved.quoteType, draft.inputs, ctx],
   );
   const columns: ColumnsInput = draft.inputs.columns ?? run.inputs.columns;
+  // What converting the first break would make: the at-a-glance card's style, closure, print.
+  const glanceSpec = useMemo(() => {
+    const first = run.result.columns[0];
+    if (first === undefined) return null;
+    try {
+      return engine.toSpec(run.inputs, first, ctx);
+    } catch {
+      return null;
+    }
+  }, [engine, run, ctx]);
 
   // Refs read by callbacks that outlive a render (keyboard, leave guard, async saves).
   const savedRef = useRef(saved);
@@ -388,12 +399,21 @@ export function QuoteEditor({
   // of prices stay pinned while the inputs scroll.
   const inputsBody = (
     <div className="flex min-w-0 flex-col gap-4">
+      <QuoteAtAGlance
+        draft={draft}
+        customerName={draft.header.customerCode === saved.customerCode ? saved.customerName : null}
+        run={run}
+        spec={glanceSpec}
+        showCosts={seeCosts}
+      />
       <Panel title="Quote details">
         <QuoteHeaderFields
           value={header}
           customerName={saved.customerName}
           readOnly={readOnly}
           onChange={(patch) => edit((d) => ({ ...d, header: { ...d.header, ...patch } }))}
+          yourRef={draft.copy.yourRef}
+          onYourRefChange={(yourRef) => edit((d) => ({ ...d, copy: { ...d.copy, yourRef } }))}
         />
       </Panel>
       <BoardCompareOff off={boardPrices}>

@@ -205,6 +205,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         description={
           <span className="flex flex-wrap items-center gap-x-1.5">
             <span className="text-foreground">{spec.description || "No description"}</span>
+            {spec.customerRef && (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  Customer ref{" "}
+                  <span className="text-foreground font-medium">{spec.customerRef}</span>
+                </span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <Link
               to="/customers/$code"

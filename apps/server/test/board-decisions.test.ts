@@ -336,4 +336,30 @@ layer(TestLive)("board sourcing decisions", (it) => {
       expect(purchaseOrder?.lines[0]).toMatchObject({ quantity: 350, price: 95 });
     }),
   );
+
+  it.effect("prints the MSF of the job's board, before a decision and on stock sheets", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      // Not decided yet: the sheets ordered for the job, the same MSF Board to order proposes.
+      const before = yield* c.production.getJobSheet({ woNo: s.woNo });
+      const [proposal] = (yield* c.purchasing.listJobBoardProposals({})).filter(
+        (p) => p.worksOrderNo === s.woNo,
+      );
+      expect(before.board).toMatchObject({ source: "mill", sheetsRequired: 350 });
+      expect(before.board?.msf).toBeGreaterThan(0);
+      expect(before.board?.msf).toBe(proposal?.msf);
+
+      // Decided onto stock sheets: the 175 48" x 96" sheets (32 ft² each) chosen, 5.6 MSF.
+      const sent = yield* c.decisions.sendForBoardDecision({ woNo: s.woNo });
+      yield* c.decisions.decideBoardSourcing({
+        id: sent.id,
+        choice: "stock",
+        stockPartId: s.stockPartId,
+        sheets: 175,
+      });
+      const after = yield* c.production.getJobSheet({ woNo: s.woNo });
+      expect(after.board).toMatchObject({ source: "stock", sheetsRequired: 175, msf: 5.6 });
+    }),
+  );
 });

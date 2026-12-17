@@ -158,6 +158,7 @@ const QuoteSummaryRowFields = {
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
   title: Schema.String,
+  yourRef: Schema.String,
   description: Schema.String,
   quoteDate: Schema.String,
   validUntil: Schema.String,
@@ -201,7 +202,6 @@ const QuoteRowSchema = Schema.Struct({
   familyId: Schema.NullOr(Schema.Int),
   requoteOf: Schema.NullOr(Schema.String),
   ourRef: Schema.String,
-  yourRef: Schema.String,
   join: Schema.String,
   printed: Schema.String,
   priceUnit: Schema.Literals(["each", "per_m"]),
@@ -303,7 +303,7 @@ const QUOTE_SUMMARY_SELECT = `
   q.id, q.quote_no AS "quoteNo", q.item_no AS "itemNo", q.item_version AS "itemVersion", q.reference,
   q.quote_type AS "quoteType",
   q.customer_code AS "customerCode", c.name AS "customerName",
-  q.title, q.description, q.quote_date::text AS "quoteDate",
+  q.title, q.your_ref AS "yourRef", q.description, q.quote_date::text AS "quoteDate",
   (q.quote_date + q.valid_days)::text AS "validUntil", q.status,
   q.approval_status AS "approvalStatus",
   s.item_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
@@ -328,7 +328,7 @@ const QUOTE_SELECT = `
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
   (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
-  q.our_ref AS "ourRef", q.your_ref AS "yourRef", q.join_type AS join, q.printed,
+  q.our_ref AS "ourRef", q.join_type AS join, q.printed,
   q.price_unit AS "priceUnit", q.ship_to_address_id AS "shipToAddressId",
   q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
   q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
@@ -622,6 +622,7 @@ export class QuoteRepo extends Context.Service<
           customerCode: row.customerCode,
           customerName: row.customerName,
           title: row.title,
+          yourRef: row.yourRef,
           description: row.description,
           quoteDate: row.quoteDate,
           validUntil: row.validUntil,
@@ -797,6 +798,7 @@ export class QuoteRepo extends Context.Service<
                    OR q.reference ILIKE ${`${search.replace(/[\\%_]/g, "\\$&")}%`}
                    OR q.title ILIKE ${containsPattern(search)}
                    OR q.description ILIKE ${containsPattern(search)}
+                   OR q.your_ref ILIKE ${containsPattern(search)}
                    OR q.customer_code ILIKE ${containsPattern(search)}
                    OR c.name ILIKE ${containsPattern(search)})`,
         ]);
@@ -1308,6 +1310,7 @@ export class QuoteRepo extends Context.Service<
               contactId,
               title: input.title ?? "",
               validDays: ctx.settings.defaultValidDays,
+              ...(input.yourRef === undefined ? {} : { copy: { yourRef: input.yourRef } }),
               ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
             });
             const raw =

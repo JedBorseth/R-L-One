@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
+import { CUSTOMER_REF_LABEL } from "@/lib/customer-ref";
 import { formatInteger } from "@/lib/format";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import type { QuoteCopyValue } from "./editor/draft";
@@ -24,9 +25,10 @@ const NO_JOIN = "none-set";
 
 /**
  * The customer's copy fields (rl-erp's "On the quote PDF" fields and its PDF builder's
- * choices; docs/quoting.md, "The customer's copy"): the item's refs, join, print and price
+ * choices; docs/quoting.md, "The customer's copy"): our ref, join, print and price
  * unit, where it ships, which breaks print, the delivered price, and the note, attention,
- * special instructions and "Approved by" line. Saved with the quote and kept as sent.
+ * special instructions and "Approved by" line. Saved with the quote and kept as sent. The
+ * customer's name for the item ("Your ref") is set beside the title, in the quote details.
  */
 export function CustomerCopyFields({
   value,
@@ -49,7 +51,7 @@ export function CustomerCopyFields({
   // Ship to and attention are contact details: hidden for staff without contacts.view.
   const seesContacts = useAccess().can("contacts.view");
   const f = (name: string) => `${id}-${name}`;
-  const text = (key: "ourRef" | "yourRef" | "printed" | "attention" | "approvedBy") => ({
+  const text = (key: "ourRef" | "printed" | "attention" | "approvedBy") => ({
     id: f(key),
     value: value[key],
     disabled: readOnly,
@@ -63,12 +65,13 @@ export function CustomerCopyFields({
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <QField label="Our ref (item #)" htmlFor={f("ourRef")}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <QField
+          label="Our ref (item #)"
+          htmlFor={f("ourRef")}
+          hint={`Blank prints the quote number. ${CUSTOMER_REF_LABEL} (set in Quote details) prints under it as “Your ref”.`}
+        >
           <Input {...text("ourRef")} />
-        </QField>
-        <QField label="Your ref (customer part #)" htmlFor={f("yourRef")}>
-          <Input {...text("yourRef")} />
         </QField>
         <QField label="Join" htmlFor={f("join")}>
           <Select

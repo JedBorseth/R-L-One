@@ -89,6 +89,7 @@ export function InvoiceDocument({
   // A line names its own order and PO when the invoice covers several, or its PO differs.
   const lineRef = (l: InvoiceDetail["lines"][number]) =>
     [
+      l.customerRef && `Your ref ${l.customerRef}`,
       l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
       inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
     ]

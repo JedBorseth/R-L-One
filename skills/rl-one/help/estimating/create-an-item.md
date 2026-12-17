@@ -18,8 +18,9 @@ Sales → Items → **New item**. Needs `estimating.edit` (Sales / CSR, Estimati
 ## Steps
 
 1. Click **New item**.
-2. Pick the **Customer**, write a **Description** ("RSC shipper, 1 colour") and the **Customer
-   ref** (their part number) if they have one.
+2. Pick the **Customer**, write a **Description** ("RSC shipper, 1 colour") and **Customer's
+   name for it** (their part number or name, e.g. BOX32) if they have one. It shows as
+   "Customer ref" on our screens and prints as "Your ref" on their paperwork.
 3. Pick the **Style and flute** (or "No style yet"). A style brings its standard route.
 4. Type the **Length (in)**, **Width (in)** and **Depth (in)**: the box's inside sizes.
 5. Click **Create item**. The item opens, **Pending**, with the next item number for that customer.

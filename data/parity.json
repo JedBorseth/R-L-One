@@ -912,7 +912,8 @@
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/production-plan.spec.ts"
+        "apps/e2e/tests/production-plan.spec.ts",
+        "apps/e2e/tests/job-sheet-msf.spec.ts"
       ]
     },
     "PCKe003": {
@@ -2269,6 +2270,7 @@
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
+        "apps/e2e/tests/quote-customer-ref.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",

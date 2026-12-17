@@ -18,8 +18,10 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 ## Steps
 
 1. Pick the **Customer** (type the code or part of the name) and give a **Title** (what it is,
-   e.g. "Shipper for 12 × 750 ml"). Both can wait; a quote without a customer has no item number
-   yet (`XXX…`).
+   e.g. "Shipper for 12 × 750 ml"). If the customer has their own name or part number for it
+   (they call it "BOX32"), type it in **Customer's name for it**: it prints as "Your ref" on
+   their quote and follows the item onto their acknowledgement, BOL and invoice. All three can
+   wait; a quote without a customer has no item number yet (`XXX…`).
 2. Pick the quote type. For a regular slotted box, **Slotted boxes**; flat pieces, **Pads**;
    cut shapes, **Die cut**; anything unusual, **Custom (free-form)**. The quote opens priced from
    a worked example.

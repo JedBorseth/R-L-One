@@ -568,7 +568,10 @@ export const QUOTE_JOINS = [
 export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
   /** Our ref: our item number. */
   ourRef: Schema.String,
-  /** Your ref: the customer's part number. */
+  /**
+   * Your ref: what the customer calls the item (their part number or name, e.g. BOX32).
+   * Staff screens call it "Customer's name for it"; it prints as "Your ref".
+   */
   yourRef: Schema.String,
   /** How the box is joined (Glue, Stitch, ...); free text. */
   join: Schema.String,
@@ -631,6 +634,11 @@ const QuoteSummaryFields = {
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
   title: Schema.String,
+  /**
+   * What the customer calls the item (their part number or name, e.g. BOX32): the copy's
+   * "Your ref". It becomes the item's customer ref when the quote is converted.
+   */
+  yourRef: Schema.String,
   /** One line from the engine's describe(), e.g. "RSC 12 × 10 × 8 ID · C 32 ECT kraft". */
   description: Schema.String,
   quoteDate: IsoDate,
@@ -720,7 +728,7 @@ export const QuoteFilter = Schema.Struct({
   awaitingMyApproval: Schema.optionalKey(Schema.Boolean),
   /**
    * Quote number (CPP0001, CPP, 0001 or 1: an exact number comes first), or title,
-   * description or customer contains.
+   * description, the customer's name for the item (your ref) or customer contains.
    */
   search: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(IsoDate),
@@ -806,6 +814,8 @@ export const CreateQuoteInput = Schema.Struct({
   customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
   contactId: Schema.optionalKey(Schema.NullOr(RowId)),
   title: Schema.optionalKey(Schema.String),
+  /** What the customer calls the item (e.g. BOX32): the copy's "Your ref". */
+  yourRef: Schema.optionalKey(Schema.String),
   /** Omit for the engine's defaults. */
   inputs: Schema.optionalKey(Json),
   /** The quote was read from an old file by AI: it waits for a check before it goes anywhere. */
