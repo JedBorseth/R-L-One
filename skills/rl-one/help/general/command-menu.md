@@ -32,6 +32,10 @@ sidebar, or **Jump to…** in the top bar.
 - **Records** by number, name or reference: customers, sales orders, jobs, quotes, items,
   purchase orders, BOLs, invoices, suppliers, stock parts, contacts, goods received, dies and
   printing plates. Type at least two characters, or one digit. `#300123` is read as 300123.
+  Two characters find a code or number typed in full anywhere, but anything else only among
+  the newest records of each kind; type a third to search them all. A phone number is found
+  however it is written, as `(604) 555-0199` or `6045550199`; written with brackets, dashes
+  or spaces, it is looked for only among customers, suppliers and contacts.
 - **RL One** actions: Copy link to this page, Toggle sidebar (⌘B), Light / Dark / System
   theme, Sign out, and for admins Preview as a role. Type one in full ("logout") and it goes
   to the top.

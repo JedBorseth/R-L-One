@@ -12,6 +12,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { decodeRows } from "../estimating/sqlSupport.ts";
 
 /**
@@ -20,6 +21,26 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
  * about 0.4 to 0.8.
  */
 const SIMILAR_NAME = 0.4;
+
+/**
+ * How many of a kind's newest documents are read before its index is. Five matches among
+ * them are its five newest, so a word in most documents of a kind is found there.
+ */
+const NEWEST = 250;
+
+/**
+ * How long a search may run. Hyperdrive does not pass a cancel on to the database, so a
+ * search nobody waits for any more would otherwise run to the end.
+ */
+const STATEMENT_TIMEOUT = "3s";
+
+/** The kinds whose documents hold phone numbers, and their digits (`search_digits`). */
+const PHONE_KINDS: ReadonlySet<SearchKind> = new Set([
+  "customer",
+  "supplier",
+  "contact",
+  "supplier_contact",
+]);
 
 /** The text typed, and how it is looked up. Case and accents are left to SQL's `search_text`. */
 const parseQuery = (query: string) => {
@@ -38,6 +59,11 @@ const parseQuery = (query: string) => {
     words,
     /** "5" is in nearly every document number, so a number this short finds only itself. */
     exactOnly: /^\d{1,2}$/.test(text),
+    /**
+     * No word has three letters or digits in a row, which the trigram index needs to look
+     * anything up ("zz", "a b"), so only a kind's newest documents are searched for them.
+     */
+    short: !words.some((w) => /[\p{L}\p{N}]{3}/u.test(w)),
     /** The digits of something punctuated like a phone number. */
     phone: digits.length >= 7 && /^[\d\s()+./-]+$/.test(text) ? digits : null,
     /** Numbers that count as exact: all of it, any word, and 0042 as 42 (a quote's number). */
@@ -71,21 +97,42 @@ export class SearchRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const decodeHits = decodeRows(SearchHit);
 
+      /** What a hit is made of, from a table or subquery named `d`. */
+      const columns = sql.literal(
+        "d.kind, d.key, d.number, d.title, d.subtitle, d.account_code, d.status, d.is_open, d.doc_date, d.seq",
+      );
       const hitColumns = sql.literal(`
         d.kind, d.key, d.number, d.title, d.subtitle, d.account_code AS "accountCode", d.status,
         d.is_open AS "isOpen", d.doc_date::text AS date`);
       const newestFirst = sql.literal("is_open DESC, doc_date DESC NULLS LAST, seq DESC");
       const limit = sql.literal(String(SEARCH_HITS_PER_KIND));
+      const newest = sql.literal(String(NEWEST));
 
-      /** `kinds` as rows, numbered in the order their groups are listed. */
+      /**
+       * `kinds` as rows, numbered in the order their groups are listed, and whether their
+       * documents hold phone numbers.
+       */
       const kindRows = (kinds: ReadonlyArray<SearchKind>) =>
-        sql`(VALUES ${sql.csv(kinds.map((kind, i) => sql`(${kind}::text, ${i}::int)`))}) AS k(kind, ord)`;
+        sql`(VALUES ${sql.csv(
+          kinds.map(
+            (kind, i) =>
+              sql`(${kind}::text, ${i}::int, ${sql.literal(String(PHONE_KINDS.has(kind)))})`,
+          ),
+        )}) AS k(kind, ord, phones)`;
 
       /**
        * Each kind is searched on its own and stops at its five hits, so a word that is
        * everywhere costs no more than a rare one. Numbers are looked up apart from the text
        * for the same reason: ranking them in with the text matches would mean reading every
        * match before the first could be returned.
+       *
+       * The text is first looked for in the kind's newest documents, and only when fewer than
+       * five of those have it, in the trigram index. Left to choose, Postgres picks one plan
+       * for every kind from counts over all of them: for a word common in some kinds it walks
+       * each kind newest first expecting to stop soon, and reads the whole of a kind that
+       * never has it. Text with nothing the index can look up (`short`, as "zz" or "a b") is
+       * looked for only among the newest, in the text and as the start of a number; a whole
+       * number or code is still looked up everywhere.
        *
        * Run `unprepared`: a prepared statement settles on one plan for every query, and a
        * rare word and a common one need different indexes.
@@ -97,47 +144,88 @@ export class SearchRepo extends Context.Service<
         const allWords = sql.and(
           query.words.map((w) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`),
         );
-        const matchesText =
+        // Only documents with phone numbers are looked through for one's digits. Typed as
+        // bare digits, those digits hold the words, so they are all that is looked for.
+        const phone =
           query.phone === null
-            ? allWords
-            : sql`(${allWords} OR d.haystack LIKE ${`%${query.phone}%`})`;
+            ? null
+            : /^\d+$/.test(query.text)
+              ? sql`d.haystack LIKE ${`%${query.phone}%`}`
+              : sql`(${allWords} OR d.haystack LIKE ${`%${query.phone}%`})`;
+        const matchesText =
+          phone === null ? allWords : sql`CASE WHEN k.phones THEN ${phone} ELSE ${allWords} END`;
         const isNumber = sql`IN (${sql.csv(query.numbers.map((n) => sql`search_text(${n})`))})`;
         // One word is the number itself; among several, the others have to match too.
         const andTheRest = query.words.length > 1 ? sql`AND ${allWords}` : sql``;
-        const prefix = `${escapeLike(query.text)}%`;
+        const prefix = sql`search_text(${`${escapeLike(query.text)}%`})`;
 
-        // OFFSET 0 keeps these on the number indexes: left to choose, Postgres walks the newest
-        // index for a prefix it expects to meet early, and reads the whole kind when it doesn't.
-        const startsAndText = sql`
-          UNION ALL
-          (SELECT 1, d.* FROM (
-             SELECT * FROM search_documents d
-             WHERE d.kind = k.kind AND d.number_key LIKE search_text(${prefix}) OFFSET 0) d
+        const exact = sql`
+          (SELECT 0 AS rank, ${columns} FROM search_documents d
+           WHERE d.kind = k.kind AND d.number_key ${isNumber} ${andTheRest}
            ORDER BY ${newestFirst} LIMIT ${limit})
           UNION ALL
-          (SELECT 1, d.* FROM (
-             SELECT * FROM search_documents d
-             WHERE d.kind = k.kind AND d.number_alt LIKE search_text(${prefix}) OFFSET 0) d
-           ORDER BY ${newestFirst} LIMIT ${limit})
-          UNION ALL
-          (SELECT 2, d.* FROM search_documents d
-           WHERE d.kind = k.kind AND ${matchesText}
+          (SELECT 0, ${columns} FROM search_documents d
+           WHERE d.kind = k.kind AND d.number_alt ${isNumber} ${andTheRest}
            ORDER BY ${newestFirst} LIMIT ${limit})`;
+
+        const shortText = sql`
+          WITH latest AS MATERIALIZED (
+            SELECT ${columns}, d.number_key, d.number_alt, d.haystack FROM search_documents d
+            WHERE d.kind = k.kind ORDER BY ${newestFirst} LIMIT ${newest})
+          ${exact}
+          UNION ALL
+          (SELECT 1, ${columns} FROM latest d
+           WHERE d.number_key LIKE ${prefix} OR d.number_alt LIKE ${prefix}
+           ORDER BY ${newestFirst} LIMIT ${limit})
+          UNION ALL
+          (SELECT 2, ${columns} FROM latest d WHERE ${matchesText}
+           ORDER BY ${newestFirst} LIMIT ${limit})`;
+
+        // The trigram index, for when the newest documents hold fewer than five matches. The
+        // test is made once per kind, before any of the index is read.
+        const fromIndex = (gate: Statement.Fragment, text: Statement.Fragment) => sql`
+          UNION ALL
+          (SELECT 2, ${columns} FROM (
+             SELECT ${columns} FROM search_documents d
+             WHERE d.kind = k.kind AND ${text} OFFSET 0) d
+           WHERE ${gate} (SELECT count(*) FROM probe) < ${limit}
+           ORDER BY ${newestFirst} LIMIT ${limit})`;
+        // OFFSET 0 keeps these on the number and trigram indexes: left to choose, Postgres walks
+        // the newest index for a prefix or a word it expects to meet early, and reads the whole
+        // kind when it doesn't.
+        const text = sql`
+          WITH probe AS MATERIALIZED (
+            SELECT ${columns} FROM (
+              SELECT ${columns}, d.haystack FROM search_documents d
+              WHERE d.kind = k.kind ORDER BY ${newestFirst} LIMIT ${newest}) d
+            WHERE ${matchesText}
+            ORDER BY ${newestFirst} LIMIT ${limit})
+          ${exact}
+          UNION ALL
+          (SELECT 1, ${columns} FROM (
+             SELECT ${columns} FROM search_documents d
+             WHERE d.kind = k.kind AND d.number_key LIKE ${prefix} OFFSET 0) d
+           ORDER BY ${newestFirst} LIMIT ${limit})
+          UNION ALL
+          (SELECT 1, ${columns} FROM (
+             SELECT ${columns} FROM search_documents d
+             WHERE d.kind = k.kind AND d.number_alt LIKE ${prefix} OFFSET 0) d
+           ORDER BY ${newestFirst} LIMIT ${limit})
+          UNION ALL
+          (SELECT 2, ${columns} FROM probe d)
+          ${
+            phone === null
+              ? fromIndex(sql``, allWords)
+              : sql`${fromIndex(sql`NOT k.phones AND`, allWords)} ${fromIndex(sql`k.phones AND`, phone)}`
+          }`;
 
         return yield* decodeHits(
           sql`
             WITH found AS (
-              SELECT DISTINCT ON (k.ord, d.key) k.ord, d.*
+              SELECT DISTINCT ON (k.ord, d.key) k.ord, d.rank, ${columns}
               FROM ${kindRows(kinds)}
               CROSS JOIN LATERAL (
-                (SELECT 0 AS rank, d.* FROM search_documents d
-                 WHERE d.kind = k.kind AND d.number_key ${isNumber} ${andTheRest}
-                 ORDER BY ${newestFirst} LIMIT ${limit})
-                UNION ALL
-                (SELECT 0, d.* FROM search_documents d
-                 WHERE d.kind = k.kind AND d.number_alt ${isNumber} ${andTheRest}
-                 ORDER BY ${newestFirst} LIMIT ${limit})
-                ${query.exactOnly ? sql`` : startsAndText}
+                ${query.exactOnly ? exact : query.short ? shortText : text}
               ) d
               ORDER BY k.ord, d.key, d.rank
             ),
@@ -153,7 +241,11 @@ export class SearchRepo extends Context.Service<
         );
       });
 
-      /** Accounts whose name is like the words typed, closest first. */
+      /**
+       * Accounts whose name is like the words typed, closest first. `<%` is `word_similarity`
+       * at least `pg_trgm.word_similarity_threshold`, which the search sets to `SIMILAR_NAME`,
+       * and finds them in the index of account names.
+       */
       const similarNames = Effect.fn("SearchRepo.similarNames")(function* (
         kinds: ReadonlyArray<SearchKind>,
         text: string,
@@ -163,10 +255,11 @@ export class SearchRepo extends Context.Service<
             SELECT ${hitColumns}
             FROM ${kindRows(kinds)}
             CROSS JOIN LATERAL (
-              SELECT d.*, word_similarity(search_text(${text}), search_text(d.title)) AS likeness
+              SELECT ${columns},
+                     word_similarity(search_text(${text}), search_text(d.title)) AS likeness
               FROM search_documents d
-              WHERE d.kind = k.kind
-                AND word_similarity(search_text(${text}), search_text(d.title)) >= ${SIMILAR_NAME}
+              WHERE d.kind = k.kind AND d.kind IN ('customer', 'supplier')
+                AND search_text(${text}) <% search_text(d.title)
               ORDER BY likeness DESC, is_open DESC, seq DESC
               LIMIT ${limit}
             ) d
@@ -174,6 +267,17 @@ export class SearchRepo extends Context.Service<
           `.unprepared,
         );
       });
+
+      /**
+       * Settings for the rest of the search's transaction, as `SET LOCAL` but in one round
+       * trip. A migration turns JIT off for the whole database (20270109000000_faster_search),
+       * but a pooled connection opened before it keeps JIT until it reconnects.
+       */
+      const settings = sql`
+        SELECT set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true),
+               set_config('jit', 'off', true),
+               set_config('pg_trgm.word_similarity_threshold', ${String(SIMILAR_NAME)}, true)
+      `;
 
       const search = Effect.fn("SearchRepo.search")(function* (
         user: StaffUser,
@@ -187,14 +291,18 @@ export class SearchRepo extends Context.Service<
         const query = parseQuery(input.query);
         if (query.words.length === 0 || kinds.length === 0) return { hits: [], approximate: false };
 
-        const hits = yield* matches(kinds, query);
-        if (hits.length > 0) return { hits, approximate: false };
+        // A search that runs out of time is a defect: the contract has no error for it.
+        return yield* Effect.gen(function* () {
+          yield* settings;
+          const hits = yield* matches(kinds, query);
+          if (hits.length > 0) return { hits, approximate: false };
 
-        const accounts = kinds.filter((kind) => kind === "customer" || kind === "supplier");
-        const letters = query.text.match(/\p{L}/gu)?.length ?? 0;
-        if (letters < 3 || accounts.length === 0) return { hits, approximate: false };
-        const similar = yield* similarNames(accounts, query.text);
-        return { hits: similar, approximate: similar.length > 0 };
+          const accounts = kinds.filter((kind) => kind === "customer" || kind === "supplier");
+          const letters = query.text.match(/\p{L}/gu)?.length ?? 0;
+          if (letters < 3 || accounts.length === 0) return { hits, approximate: false };
+          const similar = yield* similarNames(accounts, query.text);
+          return { hits: similar, approximate: similar.length > 0 };
+        }).pipe(sql.withTransaction, Effect.orDie);
       });
 
       return SearchRepo.of({ search });

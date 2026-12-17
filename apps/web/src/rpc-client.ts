@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
-import { RpcClient, RpcSerialization } from "effect/rpc";
+import { type Rpc, RpcClient, type RpcGroup, RpcSerialization } from "effect/rpc";
 import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
 import {
   clearCachedSessionUser,
@@ -292,6 +292,13 @@ const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
   makeEffect: makeRlOneRpcClient,
 });
 
+type Rpcs = RpcGroup.Rpcs<typeof RlOneRpcs>;
+
+/** `RlOneClient.query`'s options: AtomRpc's, and `transient`. */
+interface QueryOptions extends NonNullable<Parameters<typeof RlOneClientBase.query>[2]> {
+  readonly transient?: boolean | undefined;
+}
+
 /**
  * Reactive RPC client: `.query()` / `.mutation()` return atoms. Serialization
  * must match the backend (`RpcSerialization.layerJson`).
@@ -303,16 +310,30 @@ const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
  * it is older than 30 seconds (5 minutes for setup tables) or older than the last write
  * made in this browser. While mounted they also refetch when anybody changes the database.
  * Pass `staleTime` to choose another freshness.
+ *
+ * Pass `transient: true` for a query that is only worth anything while it is on screen, such
+ * as the ⌘K search for what is being typed. It is not kept, revalidated or refetched when the
+ * database changes (`timeToLive` and `staleTime` are ignored): once nothing reads it, it is
+ * dropped, and a call still in flight is interrupted, which aborts its fetch. Reading the same
+ * query again asks the server again.
  */
 export class RlOneClient extends RlOneClientBase {
-  static override readonly query: typeof RlOneClientBase.query = (tag, payload, options) => {
+  static override readonly query = <Tag extends Rpc.Tag<Rpcs>>(
+    tag: Tag,
+    payload: Rpc.PayloadConstructor<Rpc.ExtractTag<Rpcs, Tag>>,
+    { transient = false, ...options }: QueryOptions = {},
+  ): AtomRpc.Query<Rpc.ExtractTag<Rpcs, Tag>> => {
+    if (transient) {
+      const { timeToLive: _ttl, staleTime: _stale, ...rest } = options;
+      return RlOneClientBase.query(tag, payload, rest);
+    }
     const source = RlOneClientBase.query(tag, payload, {
       ...options,
-      timeToLive: options?.timeToLive ?? DEFAULT_QUERY_TTL,
+      timeToLive: options.timeToLive ?? DEFAULT_QUERY_TTL,
       staleTime: undefined,
     });
     const staleMs =
-      options?.staleTime !== undefined
+      options.staleTime !== undefined
         ? Duration.toMillis(Duration.fromInputUnsafe(options.staleTime))
         : referenceTags.has(tag)
           ? REFERENCE_STALE_MS
