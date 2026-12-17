@@ -202,6 +202,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                                       : address.name,
                                     ...address.addressLines,
                                     address.postcode,
+                                    address.contactName,
                                     address.phone,
                                   ]
                                     .filter(Boolean)

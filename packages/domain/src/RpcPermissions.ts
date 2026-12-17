@@ -75,6 +75,12 @@ export const RPC_PERMISSIONS = {
   subscribePush: "signedIn",
   unsubscribePush: "signedIn",
   sendTestPush: "signedIn",
+  getNotificationSettings: "signedIn",
+  setNotificationSettings: "signedIn",
+  // Watching a record: the handlers refuse kinds the user can't open.
+  getRecordWatch: "signedIn",
+  setRecordWatch: "signedIn",
+  listWatchedRecords: "signedIn",
 
   // The ⌘K menu: the handler leaves out kinds of record the user can't open
   // (SEARCH_KIND_PERMISSIONS).
@@ -699,7 +705,7 @@ export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): b
 /**
  * RPCs that write although anyone who may read their area may call them: a driver's
  * deliveries, a salesperson turning down a customer's request, comments on records, and
- * each user's own notifications and push subscriptions.
+ * each user's own notifications, push subscriptions, settings for them and watched records.
  */
 const WRITES_ON_READ_PERMISSION = [
   "declineCustomerRequest",
@@ -712,6 +718,8 @@ const WRITES_ON_READ_PERMISSION = [
   "subscribePush",
   "unsubscribePush",
   "sendTestPush",
+  "setNotificationSettings",
+  "setRecordWatch",
 ] as const;
 
 /**

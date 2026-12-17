@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { runAfterCommit } from "../shared/afterCommit.ts";
 import { excerptOf, type NewNotification, NotificationRepo } from "./NotificationRepo.ts";
 
 /** A CRM task with the signed-in member of staff it is assigned to, if they have signed in. */
@@ -190,6 +191,7 @@ export class TaskNotices extends Context.Service<
         },
         sql.withTransaction,
         Effect.orDie,
+        runAfterCommit,
       );
 
       return { assigned, remindDue };

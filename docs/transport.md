@@ -192,7 +192,7 @@ phone (375 px wide) first.
   that trip's driver and day.
 - **What a driver sees.** The Driver role holds `deliveries.drive` and `contacts.view`, and
   nothing else: their own trips for the day, in stop order, with each stop's address, phone,
-  delivery window, call-ahead note and delivery instructions, pallets and weight. No prices,
+  who to ask for there, delivery window, call-ahead note and delivery instructions, pallets and weight. No prices,
   no other screens. "Navigate" opens Google Maps to the stop, "Call" rings its phone, and the
   call-ahead tick is the same one the office sees on the trip.
 - **At the door.** The driver records who received it, whether it was all good, short,

@@ -1,6 +1,6 @@
 ---
 title: Comments, @mentions and notifications
-summary: Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, and get notified on the bell and on your phone.
+summary: Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -22,6 +22,11 @@ deliver today?" on the order. Type **@** and a name to mention someone; they're 
 - **Trips**: the speech-bubble button on each trip card.
 - **The bell**: top right of every screen.
 
+- **Watch**: at the right of a record's tabs; on a quote, the schedule and trips, above the
+  comments. On a phone the tabs show just the eye.
+- **Notification settings**: the gear on the bell, or your name at the bottom of the sidebar, or
+  ⌘K and type "notifications".
+
 ## Steps
 
 1. Open the comments (see Where) and type in **Write a comment**.
@@ -34,6 +39,44 @@ To read what you've been sent, click the **bell**. A red number shows how many a
 Click a notification to go straight to the comment; **Mark all read** clears the number.
 A notification you've read leaves the bell after 7 days. Only the notification goes: the
 comment stays on its record, under **Comments**, for good.
+
+### Watch a record
+
+Click **Watch** on any record you can open to hear about it without joining in. It turns to
+**Watching**; click again to stop. The comments say who is watching. You're told about every new
+comment, and when something important happens to it:
+
+| Record | You're told when it's |
+| --- | --- |
+| Quote | submitted for approval, approved, sent back for changes, rejected, sent, won, lost, put back to draft |
+| Sales order | confirmed (its acknowledgement is marked sent), complete (nothing left to despatch), cancelled, reopened |
+| Job | started, completed, cancelled, reopened |
+| Item | approved, marked dead |
+| BOL | delivered, delivered short or damaged, refused, cancelled |
+| Trip | on the road, done |
+| Purchase order | completed, cancelled, reopened |
+| Invoice | issued, voided |
+| Customer | put on stop, taken off stop |
+| Supplier | comments only |
+
+Other edits, such as a changed date or price, don't notify anyone; see the record's
+[History](record-history.md).
+
+To see everything you watch, open **Notification settings** → **Watching**. Click a record to open
+it, or **Stop** to stop watching it.
+
+### Choose what you're told about
+
+1. Click the bell, then the gear (**Notification settings**).
+2. Each row is one kind of news: **Mentions**, **Replies**, **Comments on records you watch**,
+   **Changes to records you watch**, **Follow-ups given to you** and **Follow-ups due**. Switch
+   **Bell** and **Push** on or off; each click saves. Push is your phone and computer, and needs
+   Bell on.
+3. Under **Watch records automatically when I…**, choose to watch every quote, sales order and
+   item you create, or every record you comment on. Both are off until you turn them on.
+
+Mentions always show on the bell, so nobody misses being asked something; you can only turn their
+push off. The settings are yours alone and follow you to any computer.
 
 ### Turn on notifications on your phone or computer
 
@@ -50,13 +93,22 @@ Edge show an install button in the address bar.
 
 - **Who is told**: everyone you mention, and everyone already in the conversation (who
   commented there before, or was mentioned there). So if Angela asks you something and you
-  reply, Angela hears about it without you mentioning her. You're never told about your own
-  comments.
+  reply, Angela hears about it without you mentioning her. Everyone watching the record is told
+  too. You're told once about each comment, and never about your own comments or changes.
 - If you mention someone who can't open that kind of record (a driver on a quote, say), RL One
   says they weren't notified.
 - Anyone who can open the record can read and add its comments, including read-only staff.
 - Changing a comment only notifies people you've newly mentioned. Deleting one removes the
   notifications it sent.
+- **Stopped watching? It stays stopped.** Commenting again doesn't start it, even with automatic
+  watching on; click **Watch** to start again. If you've commented there or been mentioned, you
+  still get replies, unless you turn **Replies** off.
+- Something that changes several records you watch at once, such as marking a batch of
+  acknowledgements sent, is one notification ("12 orders").
+- If your roles change and you can no longer open a record, you stop hearing about it.
+- A setting applies from then on: turning something back on doesn't bring back what you missed.
+- RL One can't watch a customer's records because you're its rep: rep codes aren't tied to people's
+  accounts. Watch the customer itself, and the quotes and orders you care about.
 - **Follow-ups** reach the bell too. When someone else gives you a CRM task, or sends a quote
   you wrote so its follow-up is yours, you're told ("gave you a follow-up"). Each working
   morning at about 7am you're reminded of the follow-ups due that day, and any that fell due

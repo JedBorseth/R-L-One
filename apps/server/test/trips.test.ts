@@ -317,6 +317,17 @@ layer(
       const first = yield* despatch(c, date);
       const second = yield* despatch(c, date);
       const other = yield* despatch(c, date);
+      // The second goes to a site with its own contact and no phone of its own.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        WITH site AS (
+          INSERT INTO delivery_addresses (customer_code, number, name, contact_name, contact_email)
+          VALUES (${c.customerCode}, 1, 'ZZ Dock', 'Zed Dock', 'dock@zz.example')
+          RETURNING id
+        )
+        UPDATE despatch_notes SET delivery_address_id = (SELECT id FROM site)
+        WHERE despatch_no = ${second}
+      `;
       const trip = yield* rpc.createTrip({
         tripDate: date,
         truckCode: lorry.code,
@@ -339,6 +350,17 @@ layer(
         lines: ["1 ZZ Road"],
         phone: "604-555-0101",
       });
+      expect(mine.trips[0]!.stops[0]!.deliverTo.contactName).toBeUndefined();
+      // With no phone of its own, a site still rings the account's.
+      expect(mine.trips[0]!.stops[1]!.deliverTo).toMatchObject({
+        name: "ZZ Dock",
+        phone: "604-555-0101",
+        contactName: "Zed Dock",
+      });
+      expect(JSON.stringify(mine)).not.toContain("dock@zz.example");
+      const floorTrip = yield* rpc.getTrip({ tripNo: trip.tripNo }).pipe(asRoles(["shopfloor"]));
+      expect(floorTrip.stops[1]!.deliverTo).toMatchObject({ name: "ZZ Dock", phone: "" });
+      expect(floorTrip.stops[1]!.deliverTo.contactName).toBeUndefined();
       // Not another driver's day, nor their trip.
       const nosy = yield* drive
         .getDriverDay({ date, driverCode: someoneElse.usualDriverCode! })

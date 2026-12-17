@@ -78,7 +78,6 @@ export const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
 /** Friendly wording for reference-table fields named in `UnknownReference`. */
 const fieldLabels: Record<string, string> = {
   repCode: "rep",
-  salesCoordinatorCode: "sales coordinator",
   areaCode: "area",
   classificationCode: "classification",
   marketCode: "market",

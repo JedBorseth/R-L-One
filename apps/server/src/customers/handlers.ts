@@ -40,6 +40,12 @@ const each =
   (user: StaffUser, rows: ReadonlyArray<A>): ReadonlyArray<A> =>
     rows.map((row) => redact(user, row));
 
+/** "Zoe Anne Zed" as a contact's forename and surname: the last word is the surname. */
+const nameParts = (name: string) => {
+  const words = name.trim().split(/\s+/);
+  return { surname: words.at(-1)!, forename: words.slice(0, -1).join(" ") };
+};
+
 /** Customer, contact, delivery address and CRM task persistence. Requires `References`. */
 export const CustomerReposLive = Layer.mergeAll(
   ContactRepo.layer,
@@ -96,18 +102,29 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     });
 
     /**
-     * Opens the account and, with `shipTo`, its default delivery address, in one transaction:
-     * either both exist afterwards or neither does.
+     * Opens the account and, with `shipTo`, its default delivery address and, with `buyer`, its
+     * first contact, in one transaction: either all of them exist afterwards or none does.
      */
     const createCustomer = Effect.fn("CustomerHandlers.createCustomer")(function* (
       input: CreateCustomerInput,
     ) {
-      const { shipTo, ...account } = input;
+      const { shipTo, buyer, ...account } = input;
       return yield* Effect.gen(function* () {
         const customer = yield* customers.create(account);
         if (shipTo) {
           yield* addresses
             .create({ customerCode: customer.code, ...shipTo, isDefault: true })
+            .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
+        }
+        if (buyer) {
+          const { name, ...details } = buyer;
+          yield* contacts
+            .create({
+              customerCode: customer.code,
+              ...nameParts(name),
+              jobTitle: "Buyer",
+              ...details,
+            })
             .pipe(Effect.catchTag("CustomerNotFound", Effect.die));
         }
         return customer;

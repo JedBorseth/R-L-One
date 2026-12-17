@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WatchButton, WatcherNames } from "@/components/watching/watch-button";
 import { useAccess } from "@/lib/access";
 import { describeCause, describeExit } from "@/lib/errors";
 import { dateTime, initials, timeAgo } from "@/lib/format";
@@ -50,23 +51,31 @@ const reportNotNotified = (posted: CommentPosted, kind: CommentKind) => {
 /**
  * A record's comments, oldest first, and a box to add one (docs/notifications.md). Typing `@`
  * suggests staff to mention; they are notified, and so is everyone already in the
- * conversation. Each person can change or delete their own comments.
+ * conversation and everyone watching the record, which the button above the comments turns on
+ * and off. Each person can change or delete their own comments.
  */
 export function CommentThread({
   kind,
   recordKey,
   className,
   autoFocus = false,
+  watchButton = true,
 }: {
   readonly kind: CommentKind;
   /** The record as its page names it (a code, an item number or a document number). */
   readonly recordKey: string;
   readonly className?: string;
   readonly autoFocus?: boolean;
+  /** False where the page has a Watch button of its own (`RecordTabs`). */
+  readonly watchButton?: boolean;
 }) {
   const result = useAtomValue(commentsQuery(kind, recordKey));
   return (
     <div className={cn("flex min-h-0 flex-col gap-3", className)} data-testid="comment-thread">
+      <div className="flex items-center justify-between gap-2 empty:hidden">
+        <WatcherNames kind={kind} recordKey={recordKey} />
+        {watchButton && <WatchButton kind={kind} recordKey={recordKey} className="-mr-1 ml-auto" />}
+      </div>
       {AsyncResult.builder(result)
         .onInitial(() => (
           <div className="grid gap-3">

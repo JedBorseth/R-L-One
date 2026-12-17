@@ -12,12 +12,81 @@ import { RowId, ValidationFailed } from "./Common.ts";
 
 /**
  * Why someone is told: they were mentioned in a comment; somebody added to a conversation
- * they are in (they commented there, or were mentioned there, before); somebody else gave
- * them a CRM follow-up (`assigned`); or one of their follow-ups is due (`due`, the morning
- * reminder RL One sends itself).
+ * they are in (they commented there, or were mentioned there, before); somebody commented on
+ * a record they watch (`watched`), or changed it in a way that matters (`change`: a quote
+ * won, an order cancelled); somebody else gave them a CRM follow-up (`assigned`); or one of
+ * their follow-ups is due (`due`, the morning reminder RL One sends itself).
  */
-export const NotificationKind = Schema.Literals(["mention", "reply", "assigned", "due"]);
+export const NOTIFICATION_KINDS = [
+  "mention",
+  "reply",
+  "watched",
+  "change",
+  "assigned",
+  "due",
+] as const;
+export const NotificationKind = Schema.Literals(NOTIFICATION_KINDS);
 export type NotificationKind = typeof NotificationKind.Type;
+
+/** Where a kind of notification goes: the bell, and the person's devices as a push. */
+export const NotificationChannels = Schema.Struct({ bell: Schema.Boolean, push: Schema.Boolean });
+export type NotificationChannels = typeof NotificationChannels.Type;
+
+/**
+ * What someone is notified about, which each person sets for themselves. The defaults
+ * (`DEFAULT_NOTIFICATION_SETTINGS`) are everything on and nothing watched automatically.
+ */
+export const NotificationSettings = Schema.Struct({
+  /** Always on in the bell, so nobody misses being asked something: only its push turns off. */
+  mention: NotificationChannels,
+  reply: NotificationChannels,
+  watched: NotificationChannels,
+  change: NotificationChannels,
+  assigned: NotificationChannels,
+  due: NotificationChannels,
+  /** Watch each quote, sales order and item they create. */
+  autoWatchCreate: Schema.Boolean,
+  /** Watch each record they comment on. */
+  autoWatchComment: Schema.Boolean,
+});
+export type NotificationSettings = typeof NotificationSettings.Type;
+
+const both: NotificationChannels = { bell: true, push: true };
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  mention: both,
+  reply: both,
+  watched: both,
+  change: both,
+  assigned: both,
+  due: both,
+  autoWatchCreate: false,
+  autoWatchComment: false,
+};
+
+/** What to change; anything left out stays as it is. */
+export const NotificationSettingsPatch = Schema.Struct({
+  mention: Schema.optionalKey(NotificationChannels),
+  reply: Schema.optionalKey(NotificationChannels),
+  watched: Schema.optionalKey(NotificationChannels),
+  change: Schema.optionalKey(NotificationChannels),
+  assigned: Schema.optionalKey(NotificationChannels),
+  due: Schema.optionalKey(NotificationChannels),
+  autoWatchCreate: Schema.optionalKey(Schema.Boolean),
+  autoWatchComment: Schema.optionalKey(Schema.Boolean),
+});
+export type NotificationSettingsPatch = typeof NotificationSettingsPatch.Type;
+
+/**
+ * Where a kind of notification really goes for someone: mentions always reach the bell, and a
+ * push needs the bell on.
+ */
+export const channelsFor = (
+  settings: NotificationSettings,
+  kind: NotificationKind,
+): NotificationChannels => {
+  const bell = kind === "mention" || settings[kind].bell;
+  return { bell, push: bell && settings[kind].push };
+};
 
 /**
  * How long a notification stays on the bell once it has been read. After that it leaves the
@@ -36,7 +105,7 @@ export class Notification extends Schema.Class<Notification>("Notification")({
   recordLabel: Schema.String,
   /** Where it opens in RL One: the record's page, at the comment, or the follow-ups list. */
   path: Schema.String,
-  /** The start of the comment, or what the follow-up is and when it is due. */
+  /** The start of the comment, what changed, or what the follow-up is and when it is due. */
   excerpt: Schema.String,
   createdAt: Schema.Date,
   readAt: Schema.NullOr(Schema.Date),
@@ -121,6 +190,15 @@ export class NotificationRpcs extends RpcGroup.make(
   Rpc.make("markNotificationsRead", {
     payload: { ids: Schema.optionalKey(Schema.Array(RowId)) },
     success: Schema.Struct({ unread: Schema.Int }),
+  }),
+  /** What the signed-in user is notified about. */
+  Rpc.make("getNotificationSettings", {
+    success: NotificationSettings,
+  }),
+  /** Changes what the signed-in user is notified about; what is left out stays as it is. */
+  Rpc.make("setNotificationSettings", {
+    payload: NotificationSettingsPatch,
+    success: NotificationSettings,
   }),
   /** RL One's public key, for a browser to subscribe to push notifications with. */
   Rpc.make("getPushSetup", {

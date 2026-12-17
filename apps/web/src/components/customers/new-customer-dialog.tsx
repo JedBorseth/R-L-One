@@ -3,9 +3,8 @@ import { CreateCustomerInput, type Customer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { salesCoordinatorCodesAtom, useDefaultCoordinator } from "@/components/app/use-my-defaults";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,8 +27,10 @@ import { taxCodeHint, useCurrencyOptions, useTaxCodeOptions } from "./code-choic
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
-const NO_COORDINATOR = "__none";
 
+const EmailText = Schema.String.check(
+  Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
+);
 const AddressText = Schema.String.check(
   Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
     message: "At most 4 lines",
@@ -47,11 +48,11 @@ const NewCustomerForm = Schema.Struct({
   name: Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty({ message: "Enter a name" })),
   accountType: Schema.Literals(["customer", "prospect"]),
   repCode: Schema.String,
-  salesCoordinatorCode: Schema.String,
   phone: Schema.String,
-  email: Schema.String.check(
-    Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
-  ),
+  email: EmailText,
+  buyerName: Schema.String,
+  buyerEmail: EmailText,
+  buyerPhone: Schema.String,
   address: AddressText,
   city: Schema.String,
   region: RegionText,
@@ -179,8 +180,6 @@ function NewCustomerFields({
 }) {
   const createCustomer = useAtomSet(createCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
-  const coordinators = AsyncResult.getOrElse(useAtomValue(salesCoordinatorCodesAtom), () => []);
-  const defaultCoordinator = useDefaultCoordinator();
   const taxCodes = useTaxCodeOptions();
   const currencies = useCurrencyOptions("CAD");
   /** A customer account needs its tax code before its first invoice; a prospect can wait. */
@@ -198,9 +197,11 @@ function NewCustomerFields({
       name: "",
       accountType: "customer" as "customer" | "prospect",
       repCode: NO_REP,
-      salesCoordinatorCode: NO_COORDINATOR,
       phone: "",
       email: "",
+      buyerName: "",
+      buyerEmail: "",
+      buyerPhone: "",
       address: "",
       city: "",
       region: "",
@@ -222,11 +223,17 @@ function NewCustomerFields({
         name: value.name.trim(),
         accountType: value.accountType,
         ...(value.repCode !== NO_REP ? { repCode: value.repCode } : {}),
-        ...(value.salesCoordinatorCode !== NO_COORDINATOR
-          ? { salesCoordinatorCode: value.salesCoordinatorCode }
-          : {}),
         ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
         ...(value.email.trim() ? { email: value.email.trim() } : {}),
+        ...(value.buyerName.trim()
+          ? {
+              buyer: {
+                name: value.buyerName.trim(),
+                email: value.buyerEmail.trim(),
+                phone: value.buyerPhone.trim(),
+              },
+            }
+          : {}),
         ...addressPayload(value),
         ...(value.taxCode ? { taxCode: value.taxCode } : {}),
         currencyCode: value.currencyCode,
@@ -246,7 +253,11 @@ function NewCustomerFields({
       });
       const exit = await createCustomer({
         payload,
-        reactivityKeys: [customersListKey, customerKeys(value.code).addresses],
+        reactivityKeys: [
+          customersListKey,
+          customerKeys(value.code).addresses,
+          customerKeys(value.code).contacts,
+        ],
       });
       if (exit._tag === "Success") {
         toast.success(`${exit.value.name} added`, { description: `Account ${exit.value.code}` });
@@ -315,16 +326,24 @@ function NewCustomerFields({
     </>
   );
 
-  // A new account starts with the user's own sales coordinator (their preferences), once
-  // those load, unless someone has picked one already.
-  useEffect(() => {
-    if (
-      defaultCoordinator === undefined ||
-      form.getFieldValue("salesCoordinatorCode") !== NO_COORDINATOR
-    )
-      return;
-    form.setFieldValue("salesCoordinatorCode", defaultCoordinator, { dontUpdateMeta: true });
-  }, [defaultCoordinator]);
+  /** A buyer's email or phone belongs to someone: ask who. */
+  const buyerNameError = ({
+    value,
+    fieldApi,
+  }: {
+    readonly value: string;
+    readonly fieldApi: {
+      readonly form: { getFieldValue: (name: "buyerEmail" | "buyerPhone") => string };
+    };
+  }) =>
+    value.trim() === "" &&
+    (fieldApi.form.getFieldValue("buyerEmail").trim() !== "" ||
+      fieldApi.form.getFieldValue("buyerPhone").trim() !== "")
+      ? "Enter the buyer's name"
+      : undefined;
+  /** A field shows its error once touched: the name counts as touched after the other two. */
+  const showBuyerNameError = () =>
+    form.setFieldMeta("buyerName", (meta) => ({ ...meta, isTouched: true }));
 
   return (
     <form
@@ -385,27 +404,11 @@ function NewCustomerFields({
             />
           )}
         </form.AppField>
-        {coordinators.length > 0 && (
-          <form.AppField name="salesCoordinatorCode">
-            {(field) => (
-              <field.SelectField
-                label="Sales coordinator"
-                options={[
-                  { value: NO_COORDINATOR, label: "No sales coordinator" },
-                  ...coordinators.map((c) => ({
-                    value: c.code,
-                    label: c.description ? `${c.description} (${c.code})` : c.code,
-                  })),
-                ]}
-              />
-            )}
-          </form.AppField>
-        )}
         <form.AppField name="phone">
-          {(field) => <field.TextField label="Phone" type="tel" autoComplete="off" />}
+          {(field) => <field.TextField label="Company phone" type="tel" autoComplete="off" />}
         </form.AppField>
         <form.AppField name="email">
-          {(field) => <field.TextField label="Email" type="email" autoComplete="off" />}
+          {(field) => <field.TextField label="Company email" type="email" autoComplete="off" />}
         </form.AppField>
         <form.AppField
           name="taxCode"
@@ -434,6 +437,29 @@ function NewCustomerFields({
           {(field) => <field.SelectField label="Currency" options={currencies} />}
         </form.AppField>
       </div>
+      <FieldSet className="gap-4">
+        <FieldLegend className="mb-0">Buyer</FieldLegend>
+        <FieldDescription className="-mt-3">
+          Who orders from us. Saved as the account's first contact.
+        </FieldDescription>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <form.AppField
+            name="buyerName"
+            validators={{
+              onChangeListenTo: ["buyerEmail", "buyerPhone"],
+              onChange: buyerNameError,
+            }}
+          >
+            {(field) => <field.TextField label="Buyer's name" autoComplete="off" />}
+          </form.AppField>
+          <form.AppField name="buyerEmail" listeners={{ onBlur: showBuyerNameError }}>
+            {(field) => <field.TextField label="Buyer's email" type="email" autoComplete="off" />}
+          </form.AppField>
+          <form.AppField name="buyerPhone" listeners={{ onBlur: showBuyerNameError }}>
+            {(field) => <field.TextField label="Buyer's phone" type="tel" autoComplete="off" />}
+          </form.AppField>
+        </div>
+      </FieldSet>
       <FieldSet className="gap-4">
         <FieldLegend className="mb-0">Billing address (bill-to)</FieldLegend>
         <FieldDescription className="-mt-3">

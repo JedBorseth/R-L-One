@@ -28,9 +28,3 @@ export const defaultLocationFor = (
   const centre = costCentres.find((c) => c.active && c.attributes.isDefault === true);
   return activeCode(locations, centre?.attributes.locationCode);
 };
-
-/** The sales coordinator a new record starts with: the user's own, when it is still active. */
-export const defaultCoordinatorFor = (
-  mine: string | null | undefined,
-  coordinators: ReadonlyArray<CodeLike>,
-): string | undefined => activeCode(coordinators, mine);

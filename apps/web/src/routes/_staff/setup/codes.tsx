@@ -39,7 +39,6 @@ type Kind = typeof ReferenceCodeKind.Type;
 
 const kindLabels: Record<Kind, string> = {
   rep: "Reps",
-  sales_coordinator: "Sales coordinators",
   area: "Areas",
   classification: "Classifications",
   market: "Markets",
@@ -85,7 +84,7 @@ export const Route = createFileRoute("/_staff/setup/codes")({
 });
 
 /** Code tables whose codes stand for one of our own people, named in the description. */
-const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "sales_coordinator", "operator", "buyer"]);
+const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "operator", "buyer"]);
 
 const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 

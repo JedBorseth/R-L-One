@@ -7,7 +7,7 @@ roles: [admin, manager, sales, estimating, production, purchasing, accounts, rea
 
 # Code tables
 
-The small code lists other records pick from: reps, sales coordinators, areas, units, tax codes,
+The small code lists other records pick from: reps, areas, units, tax codes,
 downtime reasons, stock locations and so on. "Codes are never deleted: retire them instead."
 
 ## Where
@@ -19,7 +19,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore.
 
 | For | Code tables |
 | --- | --- |
-| Customers and CRM | Reps, Sales coordinators, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types |
+| Customers and CRM | Reps, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types |
 | Delivery | Delivery codes, Zones |
 | Quoting | Stock inks |
 | Pricing and invoicing | Units, Currencies, Tax codes, Charge types |
@@ -57,7 +57,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore.
 - **Stock inks**: the description is the ink's name as it should read on a quote (`Black`). They
   are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.
-- **Reps, Sales coordinators, Operators, Buyers**: the description is the person's name; it
+- **Reps, Operators, Buyers**: the description is the person's name; it
   suggests staff names as you type.
 - **Operators**: below the list, **Operator accounts** link each operator to a Microsoft 365
   account ([Operator accounts](operator-accounts.md)).

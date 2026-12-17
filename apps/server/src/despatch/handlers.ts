@@ -44,7 +44,7 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
 
 /**
  * Staff without `contacts.view` (the shop floor) see where the goods went by name only: no
- * street, city, post code or phone, no phone numbers or emails in the delivery instructions
+ * street, city, post code, phone or contact, no phone numbers or emails in the delivery instructions
  * or the call-ahead note, and not where the driver signed. The pallet label needs only the
  * delivery address's name.
  */
@@ -61,6 +61,7 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
           postcode: "",
           country: "",
           phone: "",
+          contactName: "",
         },
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
@@ -88,6 +89,7 @@ const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
         postcode: "",
         country: "",
         phone: "",
+        contactName: "",
       },
       invoiceAddress: nameOnly(draft.invoiceAddress),
       deliveryInstructions: withoutContacts(draft.deliveryInstructions),

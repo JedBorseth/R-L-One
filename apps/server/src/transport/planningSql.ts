@@ -18,7 +18,7 @@ export const SHIP_TO_RESTRICTIONS = `
 
 /**
  * Where the goods go as a `PrintedAddress`: delivery address `da` (with the account's name or
- * phone when it has none), else account `c`'s own.
+ * phone when it has none, and its own contact), else account `c`'s own.
  */
 export const SHIP_TO_ADDRESS = `
   CASE WHEN da.id IS NULL
@@ -29,5 +29,6 @@ export const SHIP_TO_ADDRESS = `
                               'lines', da.address_lines, 'city', da.city,
                               'region', da.region, 'postcode', da.postcode,
                               'country', da.country,
-                              'phone', coalesce(nullif(da.phone, ''), c.phone))
+                              'phone', coalesce(nullif(da.phone, ''), c.phone),
+                              'contactName', da.contact_name)
   END`;

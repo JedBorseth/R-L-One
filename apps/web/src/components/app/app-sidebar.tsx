@@ -1,6 +1,7 @@
 import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
 import { Link, rootRouteId, useLoaderData, useRouterState } from "@tanstack/react-router";
 import {
+  BellIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   EyeIcon,
@@ -61,6 +62,7 @@ import {
   togglePin,
   withPins,
 } from "./nav-pins";
+import { showNotificationSettings } from "./notification-settings-store";
 
 export function AppSidebar({
   user,
@@ -194,6 +196,14 @@ export function AppSidebar({
                 <DropdownMenuCheckboxItem checked={compact} onCheckedChange={setCompact}>
                   Compact view
                 </DropdownMenuCheckboxItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setOpenMobile(false);
+                    showNotificationSettings("settings");
+                  }}
+                >
+                  <BellIcon /> Notification settings
+                </DropdownMenuItem>
                 {isAdmin && (
                   <>
                     <DropdownMenuSeparator />

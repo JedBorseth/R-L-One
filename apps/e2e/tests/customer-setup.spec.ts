@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
-import { newTaxCode, rpc, testCode } from "./quotes-helpers.ts";
+import { newQuote, newTaxCode, openQuote, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
  * Setting a new customer up on screen so it can be shipped to and taxed (quote-to-invoice
@@ -94,6 +94,63 @@ test("adds a customer with its tax code and currency, and makes its PO required"
     { code },
   );
   expect([saved.taxCode, saved.currencyCode, saved.poRequired]).toEqual([tax.code, "USD", true]);
+});
+
+test("adds a customer with its buyer, who is then the contact to pick on a quote", async ({
+  page,
+  request,
+}) => {
+  // It opens the customer, then a quote and its customer's copy, each on a page of its own.
+  test.slow();
+  const tax = await newTaxCode(request, 13);
+  const code = testCode();
+  await page.goto("/customers");
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await page.getByRole("button", { name: "New customer" }).click();
+  const dialog = page.getByRole("dialog", { name: "New customer" });
+  await dialog.getByLabel("Code", { exact: true }).fill(code);
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Buying Co");
+  await choose(page, dialog, "Tax code", tax.label);
+  await dialog.getByLabel("Company phone").fill("555-0100");
+  await dialog.getByLabel("Company email").fill("office@zz-test.example");
+  await expect(dialog.getByRole("combobox", { name: "Sales coordinator" })).toHaveCount(0);
+
+  // An email is someone's: the name is asked for.
+  const buyer = dialog.getByRole("group", { name: "Buyer" });
+  await buyer.getByLabel("Buyer's email").fill("bea@zz-test.example");
+  await buyer.getByLabel("Buyer's email").blur();
+  await expect(buyer.getByText("Enter the buyer's name")).toBeVisible();
+  await buyer.getByLabel("Buyer's name").fill("ZZ Bea Buyerson");
+  await expect(buyer.getByText("Enter the buyer's name")).toBeHidden();
+  await buyer.getByLabel("Buyer's phone").fill("555-0123");
+  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
+
+  // The company keeps its own phone and email; the buyer is its first contact.
+  const details = page.getByRole("complementary");
+  await expect(details).toContainText("555-0100");
+  await expect(details).toContainText("office@zz-test.example");
+  await page.getByRole("tab", { name: /Contacts/ }).click();
+  const row = page.getByRole("row").filter({ hasText: "ZZ Bea Buyerson" });
+  await expect(row).toContainText("Buyer");
+  await expect(row).toContainText("555-0123");
+  await expect(row).toContainText("bea@zz-test.example");
+
+  // Picked on a quote, they are who the customer's copy is for the attention of.
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: code,
+    title: "ZZ for the buyer",
+  });
+  await openQuote(page, quote);
+  await page.getByRole("combobox", { name: "Contact", exact: true }).click();
+  await page.getByRole("option", { name: "ZZ Bea Buyerson · Buyer" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  await expect(page.getByRole("article", { name: "Customer quotation" })).toContainText(
+    "Attn: ZZ Bea Buyerson",
+  );
 });
 
 test("opens a customer with a separate ship-to and keeps its standing instructions", async ({
@@ -204,6 +261,12 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await dialog.getByLabel("City").fill("Zedton");
   await dialog.getByLabel("Province").fill("bc");
   await dialog.getByLabel("Tail lift").check();
+  // The site's own person, apart from the customer's contacts.
+  await dialog.getByLabel("Contact name").fill("ZZ Dana Dock");
+  await dialog.getByLabel("Contact email").fill("dana@");
+  await expect(dialog.getByText("Enter a valid email")).toBeVisible();
+  await dialog.getByLabel("Contact email").fill("dana@zz-test.example");
+  await dialog.getByLabel("Phone").fill("555-0142");
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog).toBeHidden();
 
@@ -211,12 +274,20 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await expect(card).toContainText("ZZ East Yard");
   await expect(card).toContainText("Zedton BC");
   await expect(card).toContainText("Tail lift");
+  await expect(card).toContainText("ZZ Dana Dock");
+  await expect(card).toContainText("555-0142");
+  await expect(card.getByRole("link", { name: "dana@zz-test.example" })).toHaveAttribute(
+    "href",
+    "mailto:dana@zz-test.example",
+  );
 
   await card.getByRole("button", { name: "Actions for ZZ East Yard" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await edit.getByLabel("Name", { exact: true }).fill("ZZ East Depot");
   await edit.getByLabel("Short name").fill("ZZ East");
+  await expect(edit.getByLabel("Contact email")).toHaveValue("dana@zz-test.example");
+  await edit.getByLabel("Contact name").fill("ZZ Drew Dock");
   await choose(page, edit, "Tax code", tax.label);
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
@@ -242,6 +313,8 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
     name: "ZZ East Depot",
     shortName: "ZZ East",
     city: "Zedton",
+    contactName: "ZZ Drew Dock",
+    contactEmail: "dana@zz-test.example",
     taxCode: tax.code,
     isDefault: false,
     active: false,

@@ -3,28 +3,18 @@ import { STAFF_STATE, signIn } from "./auth.ts";
 import { newJob, rpc, testCode } from "./print-helpers.ts";
 
 /**
- * Screens that start from what is set up elsewhere: a user's default stock location and
- * sales coordinator (Setup › Users and roles › Preferences, OrderlineBOX UTLm001), and what a
- * pallet type weighs empty beside a BOL's gross weight. Every record is a made-up ZZ one.
+ * Screens that start from what is set up elsewhere: a user's default stock location (Setup ›
+ * Users and roles › Preferences, OrderlineBOX UTLm001), and what a pallet type weighs empty beside a BOL's gross weight. Every record is a made-up ZZ one.
  */
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
-test("starts the stock location and sales coordinator from the user's preferences", async ({
-  page,
-  browser,
-}) => {
+test("starts the stock location from the user's preferences", async ({ page, browser }) => {
   const location = testCode("L");
-  const coordinator = testCode("S");
   await rpc(page.request, "upsertReferenceCode", {
     kind: "location",
     code: location,
     description: `ZZ Bay ${location}`,
-  });
-  await rpc(page.request, "upsertReferenceCode", {
-    kind: "sales_coordinator",
-    code: coordinator,
-    description: `ZZ Coordinator ${coordinator}`,
   });
   const { woNo } = await newJob(page.request);
 
@@ -43,7 +33,6 @@ test("starts the stock location and sales coordinator from the user's preference
   await rpc(page.request, "setStaffPreferences", {
     userId,
     defaultLocationCode: location,
-    salesCoordinatorCode: coordinator,
     printImmediately: false,
     listPageSize: 10,
     accessHours: null,
@@ -80,24 +69,6 @@ test("starts the stock location and sales coordinator from the user's preference
   );
   await user.keyboard.press("Escape");
   await expect(stock).toBeHidden();
-
-  // A new customer starts with their sales coordinator.
-  await user.goto("/customers");
-  await user.getByRole("button", { name: "New customer" }).click();
-  const dialog = user.getByRole("dialog", { name: "New customer" });
-  const field = dialog.getByRole("combobox", { name: "Sales coordinator", exact: true });
-  await expect(field).toContainText(`ZZ Coordinator ${coordinator}`);
-  const code = testCode();
-  await dialog.getByLabel("Code", { exact: true }).fill(code);
-  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Coordinated Prospect");
-  await dialog.getByRole("combobox", { name: "Type", exact: true }).click();
-  await user.getByRole("option", { name: "Prospect", exact: true }).click();
-  await dialog.getByRole("button", { name: "Add customer" }).click();
-  await expect(user).toHaveURL(new RegExp(`/customers/${code}$`));
-  const created = await rpc<{ salesCoordinatorCode: string | null }>(page.request, "getCustomer", {
-    code,
-  });
-  expect(created.salesCoordinatorCode).toBe(coordinator);
   await context.close();
 });
 

@@ -16,6 +16,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
+import { runAfterCommit } from "./shared/afterCommit.ts";
+import { ChangeNotices } from "./watching/ChangeNotices.ts";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
 
@@ -25,15 +27,20 @@ const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUs
  * The setting is transaction-local, so it never leaks to the next call on a pooled
  * connection, and a handler's own transactions nest inside as savepoints. Reads run as they
  * are: a transaction would make their parallel queries wait on one connection.
+ *
+ * Before it saves, whoever watches a record the call changed is told (`changes`,
+ * docs/notifications.md); once it has saved, the pushes go out.
  */
 export const asActor =
-  (sql: SqlClient.SqlClient, user: StaffUser, name: RpcName) =>
+  (sql: SqlClient.SqlClient, changes: ChangeNotices["Service"], user: StaffUser, name: RpcName) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     isWrite(name)
       ? sql`SELECT set_config('rlone.user_id', ${user.id}, true)`.pipe(
           Effect.andThen(effect),
+          Effect.tap(changes.send(user)),
           sql.withTransaction,
           Effect.catchIf(isSqlError, Effect.die),
+          runAfterCommit,
         )
       : effect;
 
@@ -52,6 +59,7 @@ export const AuthenticationLive = Layer.effect(
   Authentication,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const changes = yield* ChangeNotices;
     return Authentication.of((effect, { headers, rpc }) => {
       const raw = headers[STAFF_USER_HEADER];
       const user = raw === undefined ? Option.none<StaffUser>() : decodeStaffUser(raw);
@@ -62,9 +70,11 @@ export const AuthenticationLive = Layer.effect(
           if (!(name in RPC_PERMISSIONS) || !canCall(user.permissions, name)) {
             return Effect.fail(new Forbidden({ permission: RPC_PERMISSIONS[name] ?? "unknown" }));
           }
-          return Effect.provideService(effect, CurrentUser, user).pipe(asActor(sql, user, name));
+          return Effect.provideService(effect, CurrentUser, user).pipe(
+            asActor(sql, changes, user, name),
+          );
         },
       });
     });
   }),
-);
+).pipe(Layer.provide(ChangeNotices.layer));

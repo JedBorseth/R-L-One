@@ -50,6 +50,7 @@ import { DriverHandlers } from "./transport/driverHandlers.ts";
 import { ScheduleHandlers } from "./transport/scheduleHandlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
+import { WatchHandlers } from "./watching/handlers.ts";
 
 /**
  * Every RPC handler the backend serves, one layer per group of `RlOneRpcs`, plus the
@@ -60,6 +61,7 @@ export const RpcHandlers = Layer.mergeAll(
   CommentHandlers,
   RecordTabsHandlers,
   NotificationHandlers,
+  WatchHandlers,
   ReferenceHandlers,
   CustomerHandlers,
   SupplierHandlers,

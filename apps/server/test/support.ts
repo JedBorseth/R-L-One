@@ -19,6 +19,7 @@ import { AuthenticationLive, asActor } from "../src/Authentication.ts";
 import { FileStorage } from "../src/files/FileStorage.ts";
 import { PushSender } from "../src/notifications/PushSender.ts";
 import { SharedLive } from "../src/shared/index.ts";
+import { ChangeNotices } from "../src/watching/ChangeNotices.ts";
 
 /**
  * Test plumbing. Tests run against DATABASE_URL (the local Postgres, migrated) and never
@@ -48,15 +49,16 @@ export const TestAuthentication = Layer.effect(
   Effect.gen(function* () {
     const live = yield* Authentication.pipe(Effect.provide(AuthenticationLive));
     const sql = yield* SqlClient.SqlClient;
+    const changes = yield* ChangeNotices;
     return Authentication.of((effect, options) =>
       options.headers[STAFF_USER_HEADER] === undefined
         ? Effect.provideService(effect, CurrentUser, testUser).pipe(
-            asActor(sql, testUser, options.rpc._tag as RpcName),
+            asActor(sql, changes, testUser, options.rpc._tag as RpcName),
           )
         : live(effect, options),
     );
   }),
-);
+).pipe(Layer.provide(ChangeNotices.layer));
 
 /**
  * Runs calls as a made-up member of staff holding `roles` (or as `user`), with their

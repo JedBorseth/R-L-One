@@ -1,12 +1,13 @@
 import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
-import { type CustomerCode, isWrite, RlOneRpcs } from "@rl-one/domain";
+import { type CustomerCode, isWrite, RlOneRpcs, staffUserWithRoles } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
+import { mayRead } from "../src/history/ChangeHistoryRepo.ts";
 import { historySession } from "../src/history/session.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -65,6 +66,31 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("the record of changes", (it)
         before: c,
         after: renamed,
       });
+    }),
+  );
+
+  it.effect("records a delivery address's contact, for staff who see contact details", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const c = code();
+      yield* client.createCustomer({ code: c, name: "ZZ Docks" });
+      const dock = yield* client.createDeliveryAddress({ customerCode: c, name: "ZZ Dock" });
+      yield* client.updateDeliveryAddress({
+        id: dock.id,
+        contactName: "Zed Dock",
+        contactEmail: "dock@zz.example",
+      });
+      const page = yield* client.listRecordHistory({ kind: "customer", key: c });
+      expect(page.entries[0]).toMatchObject({ table: "delivery_addresses", label: "ZZ Dock" });
+      expect(page.entries[0]!.fields.map((f) => [f.field, f.after])).toEqual([
+        ["contact_email", "dock@zz.example"],
+        ["contact_name", "Zed Dock"],
+      ]);
+      const office = staffUserWithRoles(testUser, ["readonly"]);
+      const floor = staffUserWithRoles(testUser, ["shopfloor"]);
+      for (const field of ["phone", "contact_name", "contact_email"]) {
+        expect([mayRead(office, field), mayRead(floor, field)]).toEqual([true, false]);
+      }
     }),
   );
 

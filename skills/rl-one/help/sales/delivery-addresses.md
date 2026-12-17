@@ -23,19 +23,22 @@ billing address**; see [Add a customer](add-a-customer.md)).
 ## Add an address
 
 1. Press **Add address**.
-2. **Name**: the site or consignee (required). A blind BOL shows only this name and address.
+2. **Name**: the site or consignee (required). A blind BOL shows this name, never the
+   customer's.
 3. **Short name** (optional): shown instead of the name when picking an address for an order.
 4. **Address** (street lines, one per row, up to 4), **City**, **Province** (two letters),
-   **Postcode**, **Phone**.
-5. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
-6. **Tax code**: "The customer's tax code", or another one if goods delivered here are taxed
+   **Postcode**.
+5. **Contact name**, **Contact email** and **Phone** (all optional): who to ask for at this site.
+   See [Who to ask for](#who-to-ask-for).
+6. **Location on the map** (optional): a Google Maps link or coordinates, used to plan trips.
+7. **Tax code**: "The customer's tax code", or another one if goods delivered here are taxed
    differently. See [Which tax code is used](#which-tax-code-is-used).
-7. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
+8. **Delivery restrictions**: tick any of 40ft trailer, Short vehicle, Tail lift, Pallet truck,
    24h booking.
-8. **Trade delivery** if it applies.
-9. **Default address**: new orders and quotes for this customer go here unless changed, and
-   freight is priced to it.
-10. Press **Add address**.
+9. **Trade delivery** if it applies.
+10. **Default address**: new orders and quotes for this customer go here unless changed, and
+    freight is priced to it.
+11. Press **Add address**.
 
 ## Change an address
 
@@ -47,6 +50,18 @@ Each address card has a **…** menu:
 - **Deactivate**: it is no longer offered for new orders (and stops being the default). It stays
   on file, greyed, at the end of the list.
 - **Reactivate**: offers it again.
+
+## Who to ask for
+
+Each address can have its own person, apart from the customer's [contacts](customer-contacts.md),
+so every warehouse has the right one. The card shows the name, email and phone.
+
+- The **name and phone** print under Ship to on the BOL (a blind one too) and on draft BOLs and
+  trip drop lists. The driver sees "Ask for …" on the stop, and **Call** rings the phone.
+- The **email** is only shown here; it never prints on a BOL.
+- With no phone on the address, the driver and the drop list use the customer's own phone. With no
+  contact name, nothing is shown in its place.
+- A change shows on every BOL printed from then on, reprints included.
 
 ## Which tax code is used
 

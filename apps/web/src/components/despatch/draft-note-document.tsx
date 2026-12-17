@@ -48,6 +48,7 @@ export function DraftNoteDocument({ draft }: { readonly draft: DraftDespatch }) 
                     postcode: address.postcode,
                     country: address.country,
                     phone: address.phone,
+                    contactName: address.contactName,
                   }
                 : draft.invoiceAddress
             }

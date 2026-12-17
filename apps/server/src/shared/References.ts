@@ -7,7 +7,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 /** The `reference_codes.kind` values. Keep in step with the migration's CHECK list. */
 export type ReferenceKind =
   | "rep"
-  | "sales_coordinator"
   | "area"
   | "classification"
   | "market"

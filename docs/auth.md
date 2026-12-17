@@ -180,7 +180,9 @@ built from the same panels, with the work that role acts on first:
   While an admin previews a role they see the role's default and can't customize.
 
 Compact view is another choice each person makes for themselves (`staff_preferences.compact_view`,
-`setCompactView`, which any signed-in user may call for themselves; [ui.md](ui.md#compact-view)).
+`setCompactView`, which any signed-in user may call for themselves; [ui.md](ui.md#compact-view)), and so is what
+each person is notified about (`staff_preferences.notifications`, `setNotificationSettings`;
+[notifications.md](notifications.md#settings)).
 
 How it is enforced:
 

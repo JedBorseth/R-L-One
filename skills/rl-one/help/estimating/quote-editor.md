@@ -137,7 +137,8 @@ way to make it** when it is cheaper (**Use** switches to it).
 - **Documents**: drawings, artwork, the customer's email. Drop files on it or **Upload files**.
 - **Customer requirements**: what the customer needs, for whoever approves and makes it. It becomes
   the item's special requirements on convert.
-- **Comments**: the conversation about the quote; type @ to mention someone
+- **Comments**: the conversation about the quote; type @ to mention someone. **Watch**, beside the
+  tabs, tells you of new comments and of the quote being approved, sent, won or lost
   ([Comments, @mentions and notifications](../general/comments-and-notifications.md)).
 - **History**: what happened to the quote, the **Sent log**, **Versions** (when there are requotes)
   and every change, with who and when.

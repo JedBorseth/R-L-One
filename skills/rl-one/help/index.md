@@ -16,7 +16,7 @@ README: what the area is for, its screens and its words.
 - [Access hours](general/access-hours.md): Restrict someone to set hours of the day (Vancouver time); outside them they see "Outside your access hours".
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
-- [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, and get notified on the bell and on your phone.
+- [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, quote figures, quote follow-ups, ready to send, lead times).
@@ -48,20 +48,20 @@ README: what the area is for, its screens and its words.
 - [Roles and permissions](general/roles-and-permissions.md): The ten roles in RL One, what each can see and do, and how roles add up when you hold more than one.
 - [Screens update themselves](general/live-updates.md): Every screen refreshes on its own within a second or two when anyone changes something; there is no need to reload.
 - [Sign in and sign out](general/sign-in-and-out.md): Sign in with your @rlpackaging.ca Microsoft 365 account, and sign out when you're done.
-- [User preferences](general/user-preferences.md): Set a user's default stock location, sales coordinator, rows to load at a time, print immediately and access hours.
+- [User preferences](general/user-preferences.md): Set a user's default stock location, rows to load at a time, print immediately and access hours.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
 - [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
-- [Your preferences](general/your-preferences.md): Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows to load at a time and print immediately, which an admin sets for you.
+- [Your preferences](general/your-preferences.md): Theme, dashboard panels and notifications you set yourself; default stock location, rows to load at a time and print immediately, which an admin sets for you.
 
 ## Sales and CRM
 
 - [Sales and CRM](sales/README.md): Customers and prospects, CRM follow-ups, customer prices and increases, sales orders, and what customers ask for through their status links.
 - [A customer's record](sales/customer-record.md): One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, quotes (print several together), items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 - [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
-- [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, tax code, currency, billing address and where its goods ship.
+- [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
 - [Add, edit and complete a CRM task](sales/manage-a-crm-task.md): Raise a follow-up on an account or item, change it, and close it with an outcome and the next step.

@@ -59,7 +59,7 @@ export const formatHistoryValue = (field: string, value: unknown): string | null
 
 const COST_FIELD = /cost|markup|margin|^inputs$|^results$/;
 const PRICE_FIELD = /price|value|amount|total|discount|plussage/;
-const CONTACT_FIELD = /^(phone|mobile|email|fax|po_email)$/;
+const CONTACT_FIELD = /^(phone|mobile|email|fax|po_email|contact_name|contact_email)$/;
 
 /** Whether `user` may see a field's values: prices, costs and contact details need theirs. */
 export const mayRead = (user: StaffUser, field: string): boolean => {

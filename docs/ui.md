@@ -35,7 +35,7 @@ under `apps/web/src/routes/_staff/`.
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.
   - Records come from the `globalSearch` RPC in the server's order, then the app's own actions
-    (`app-actions.ts`: copy link, sidebar, compact view, theme, preview as a role, confetti and box rain, sign out). One of those
+    (`app-actions.ts`: copy link, sidebar, compact view, notification settings, theme, preview as a role, confetti and box rain, sign out). One of those
     typed in full ("logout") goes above the records instead; a partial match never does, or
     "sign" and Enter would sign out someone looking for Signature Foods.
     Typing highlights the first row, and results arriving later never move the highlight.
@@ -310,6 +310,9 @@ Documents (`afterDocuments`) ([quoting.md](quoting.md#web-the-quote-page)).
 - A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
   empty one is plain. The count is in its accessible name too ("Documents, 3"). Pass `count` for a
   tab that is a list, and leave it out otherwise. History always has entries, so it has none.
+- **Watch** sits at the end of the row, whichever tab is open (`WatchButton`,
+  [notifications.md](notifications.md#watching)). A page without `RecordTabs` gets it from
+  `CommentThread`, above the comments.
 - The Documents and Comments counts come from one call, `countRecordTabs`. Only the open tab's
   content is mounted, so each loads when it is opened. State a tab must not lose (a dialog a header
   button opens) belongs to the page, outside the tabs.

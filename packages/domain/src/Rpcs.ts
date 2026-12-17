@@ -51,6 +51,7 @@ import { SupplierReturnRpcs } from "./SupplierReturn.ts";
 import { ToolingRpcs } from "./Tooling.ts";
 import { TransportSetupRpcs } from "./Transport.ts";
 import { TripRpcs } from "./Trip.ts";
+import { WatchRpcs } from "./Watch.ts";
 
 /**
  * The RPC contract between the web app and the backend worker: every group merged into
@@ -66,6 +67,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   CommentRpcs,
   RecordTabsRpcs,
   NotificationRpcs,
+  WatchRpcs,
   CustomerRpcs,
   SupplierRpcs,
   EstimatingRpcs,
