@@ -2,6 +2,8 @@ import type {
   CreateCreditNotePayload,
   CreateManualInvoicePayload,
   CurrentUser,
+  InvoiceableOrder,
+  InvoiceableOrdersPayload,
   InvoiceDetail,
   InvoiceStatus,
   InvoiceSummary,
@@ -13,6 +15,7 @@ import {
   InsufficientStock,
   InvalidState,
   NotFound,
+  OverInvoiced,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -24,8 +27,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
+import { BILLED_AHEAD_LEFT, LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { isHouseAccount } from "../shared/houseAccount.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { IS_LOT_UNIT, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -101,6 +107,7 @@ const CreditableLine = Schema.Struct({
   creditedQty: Schema.Number,
   creditedGoods: Schema.Number,
   creditedTax: Schema.Number,
+  billsAhead: Schema.Boolean,
 });
 const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
 const decodeEditableLines = Schema.decodeUnknownEffect(
@@ -113,6 +120,88 @@ const decodeEditableLines = Schema.decodeUnknownEffect(
     }),
   ),
 );
+
+/** An order line a manual invoice line names, with what it defaults to. */
+const LinkedOrderLine = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  partId: Schema.Int,
+  description: Schema.String,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+  orderType: Schema.String,
+  status: Schema.String,
+  customerPo: Schema.String,
+});
+const decodeLinkedLines = Schema.decodeUnknownEffect(Schema.Array(LinkedOrderLine));
+const LinkedCharge = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  description: Schema.String,
+  value: Schema.Number,
+  recurring: Schema.Boolean,
+  invoiced: Schema.Boolean,
+});
+const decodeLinkedCharges = Schema.decodeUnknownEffect(Schema.Array(LinkedCharge));
+/** An order line's room to bill, read once it is locked. */
+const decodeRoom = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      left: Schema.Number,
+      aheadLeft: Schema.Number,
+      lot: Schema.Boolean,
+      lotBilled: Schema.Boolean,
+    }),
+  ),
+);
+/** A billed-ahead line of an invoice being voided, or a credit line that gave some back. */
+const decodeAheadLines = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      salesOrderLineId: Schema.Int,
+      orderNo: Schema.Int,
+      lineNo: Schema.Int,
+      quantity: Schema.Number,
+    }),
+  ),
+);
+const decodeAheadLeft = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, left: Schema.Number })),
+);
+
+const InvoiceableOrderRow = Schema.Struct({
+  orderNo: Schema.Int,
+  orderDate: Schema.String,
+  customerPo: Schema.String,
+  deliveryAddressId: Schema.NullOr(Schema.Int),
+  outstandingValue: Schema.Number,
+  lines: Schema.Unknown,
+  charges: Schema.Unknown,
+});
+const decodeInvoiceableOrders = Schema.decodeUnknownEffect(Schema.Array(InvoiceableOrderRow));
+const InvoiceableLineRow = Schema.Struct({
+  salesOrderLineId: Schema.Int,
+  lineNo: Schema.Int,
+  partId: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  billedAheadQty: Schema.Number,
+  leftToInvoice: Schema.Number,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+  customerPo: Schema.String,
+});
+const InvoiceableChargeRow = Schema.Struct({
+  id: Schema.Int,
+  description: Schema.String,
+  value: Schema.Number,
+});
 
 const decodePeriods = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int })),
@@ -150,11 +239,23 @@ export class InvoiceService extends Context.Service<
     readonly lineDefaults: (
       input: ManualInvoiceLineDefaultsPayload,
     ) => Effect.Effect<ManualInvoiceLineDefaults, NotFound | ValidationFailed>;
+    /**
+     * The customer's open orders with something a manual invoice can still bill: lines with
+     * quantity left to invoice, one-off charges not invoiced. Prices and costs unredacted.
+     */
+    readonly invoiceableOrders: (
+      input: InvoiceableOrdersPayload,
+    ) => Effect.Effect<ReadonlyArray<InvoiceableOrder>>;
     readonly createManualInvoice: (
       input: CreateManualInvoicePayload,
     ) => Effect.Effect<
       InvoiceDetail,
-      NotFound | InvalidState | ValidationFailed | UnknownReference | InsufficientStock,
+      | NotFound
+      | InvalidState
+      | ValidationFailed
+      | UnknownReference
+      | InsufficientStock
+      | OverInvoiced,
       CurrentUser
     >;
     readonly createCreditNote: (
@@ -393,6 +494,66 @@ export class InvoiceService extends Context.Service<
         );
       });
 
+      const decodeInvoiceableLines = decodeJsonRows(InvoiceableLineRow);
+      const decodeInvoiceableCharges = decodeJsonRows(InvoiceableChargeRow);
+      const invoiceableOrders = Effect.fn("InvoiceService.invoiceableOrders")(function* (
+        input: InvoiceableOrdersPayload,
+      ) {
+        const lineRows = `
+          SELECT l.id AS "salesOrderLineId", l.line_no AS "lineNo", l.part_id AS "partId",
+                 p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), p.description) AS description,
+                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
+                 greatest(${BILLED_AHEAD_LEFT("l.id")}, 0)::float8 AS "billedAheadQty",
+                 ${LEFT_TO_INVOICE("l")}::float8 AS "leftToInvoice",
+                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+                 l.cost_price::float8 AS "costPrice",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo"
+          FROM sales_order_lines l JOIN parts p ON p.id = l.part_id
+          WHERE l.order_no = so.order_no AND ${LEFT_TO_INVOICE("l")} > 0`;
+        const chargeRows = `
+          SELECT ch.id, ch.description, ch.value::float8 AS value
+          FROM sales_order_charges ch
+          WHERE ch.order_no = so.order_no AND NOT ch.invoiced AND NOT ch.recurring`;
+        const rows = yield* sql`
+          SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate",
+                 so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
+                 (coalesce((SELECT sum(round(${sql.literal(VALUE_TO_SHIP(LEFT_TO_INVOICE("l")))}, 2))
+                            FROM sales_order_lines l WHERE l.order_no = so.order_no), 0)
+                  + coalesce((SELECT sum(ch.value) FROM sales_order_charges ch
+                              WHERE ch.order_no = so.order_no AND NOT ch.invoiced
+                                AND NOT ch.recurring), 0))::float8 AS "outstandingValue",
+                 ${sql.literal(jsonRows(lineRows, `x."lineNo"`))} AS lines,
+                 ${sql.literal(jsonRows(chargeRows, "x.id"))} AS charges
+          FROM sales_orders so
+          WHERE so.customer_code = ${input.customerCode}
+            -- A complete order still offers a one-off charge no despatch billed.
+            AND (so.status = 'open'
+                 OR (so.status = 'complete'
+                     AND EXISTS (SELECT 1 FROM sales_order_charges ch
+                                 WHERE ch.order_no = so.order_no AND NOT ch.invoiced
+                                   AND NOT ch.recurring)))
+          ORDER BY so.order_no DESC
+          LIMIT 200
+        `.pipe(Effect.flatMap(decodeInvoiceableOrders), Effect.orDie);
+        const orders: Array<InvoiceableOrder> = [];
+        for (const row of rows) {
+          const lines = yield* decodeInvoiceableLines(row.lines);
+          const charges = yield* decodeInvoiceableCharges(row.charges);
+          if (lines.length === 0 && charges.length === 0) continue;
+          orders.push({
+            orderNo: row.orderNo,
+            orderDate: row.orderDate as InvoiceableOrder["orderDate"],
+            customerPo: row.customerPo,
+            deliveryAddressId: row.deliveryAddressId,
+            outstandingValue: row.outstandingValue,
+            lines,
+            charges,
+          });
+        }
+        return orders;
+      });
+
       const createManualInvoice = Effect.fn("InvoiceService.createManualInvoice")(
         function* (input: CreateManualInvoicePayload) {
           const [customer] = yield* sql`
@@ -439,7 +600,64 @@ export class InvoiceService extends Context.Service<
           }
 
           const invoiceOnly = input.invoiceOnly ?? true;
-          const lines: Array<Omit<InvoiceLineInput, "invoiceId" | "lineNo" | "isCharge">> = [];
+
+          // Lines picked from the order: its lines billed ahead of despatch, its one-off
+          // charges (docs/orderline-departures.md, "Manual invoices from an open order").
+          const lineIds = input.lines.flatMap((l) =>
+            l.salesOrderLineId === undefined ? [] : [l.salesOrderLineId],
+          );
+          const chargeIds = input.lines.flatMap((l) =>
+            l.salesOrderChargeId === undefined ? [] : [l.salesOrderChargeId],
+          );
+          if ((lineIds.length > 0 || chargeIds.length > 0) && input.salesOrderNo === undefined) {
+            return yield* new ValidationFailed({
+              message: "Give our order number to bill its lines or charges",
+            });
+          }
+          if (new Set(lineIds).size !== lineIds.length) {
+            return yield* new ValidationFailed({
+              message: "An order line is on the invoice more than once",
+            });
+          }
+          if (new Set(chargeIds).size !== chargeIds.length) {
+            return yield* new ValidationFailed({
+              message: "An order charge is on the invoice more than once",
+            });
+          }
+          const orderLines =
+            lineIds.length === 0
+              ? []
+              : yield* sql`
+                  SELECT l.id, l.order_no AS "orderNo", l.line_no AS "lineNo",
+                         l.part_id AS "partId",
+                         coalesce(nullif(l.description, ''), p.description) AS description,
+                         l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+                         l.cost_price::float8 AS "costPrice", l.order_type AS "orderType",
+                         l.status,
+                         coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo"
+                  FROM sales_order_lines l
+                  JOIN sales_orders so ON so.order_no = l.order_no
+                  JOIN parts p ON p.id = l.part_id
+                  WHERE l.id IN ${sql.in(lineIds)}
+                `.pipe(Effect.flatMap(decodeLinkedLines), Effect.orDie);
+          const orderLineById = new Map(orderLines.map((l) => [l.id, l]));
+          const orderCharges =
+            chargeIds.length === 0
+              ? []
+              : yield* sql`
+                  SELECT id, order_no AS "orderNo", description, value::float8 AS value,
+                         recurring, invoiced
+                  FROM sales_order_charges WHERE id IN ${sql.in(chargeIds)}
+                `.pipe(Effect.flatMap(decodeLinkedCharges), Effect.orDie);
+          const chargeById = new Map(orderCharges.map((c) => [c.id, c]));
+          /** Order lines billed ahead, by input index, for the checks once they are locked. */
+          const ahead: Array<{
+            readonly index: number;
+            readonly line: typeof LinkedOrderLine.Type;
+            readonly quantity: number;
+          }> = [];
+
+          const lines: Array<Omit<InvoiceLineInput, "invoiceId" | "lineNo">> = [];
           const stock: Array<{
             readonly index: number;
             readonly lineNo: number;
@@ -455,6 +673,101 @@ export class InvoiceService extends Context.Service<
             let price = line.price;
             let priceUnitCode = line.priceUnitCode ?? "EAC";
             let costPrice = line.costPrice ?? 0;
+            const n = index + 1;
+            if (line.salesOrderLineId !== undefined && line.salesOrderChargeId !== undefined) {
+              return yield* new ValidationFailed({
+                message: `Line ${n} bills an order line or an order charge, not both`,
+              });
+            }
+            if (line.salesOrderChargeId !== undefined) {
+              const charge = chargeById.get(line.salesOrderChargeId);
+              if (!charge || charge.orderNo !== input.salesOrderNo) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: charge ${line.salesOrderChargeId} is not a charge of order ${input.salesOrderNo}`,
+                });
+              }
+              if (charge.recurring) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: "${charge.description}" is charged on every despatch, so it is not billed ahead`,
+                });
+              }
+              if (line.partId !== undefined || line.pallets !== undefined) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n} bills an order charge: it takes no part`,
+                });
+              }
+              if (cents(line.quantity) !== 100) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n} bills an order charge: its quantity is 1`,
+                });
+              }
+              const taxCode = line.taxCode ?? defaultTaxCode;
+              lines.push({
+                description: description === "" ? charge.description : description,
+                partId: null,
+                salesOrderChargeId: charge.id,
+                salesOrderNo: charge.orderNo,
+                customerPo: input.customerPo ?? "",
+                quantity: 1,
+                price: line.price ?? charge.value,
+                priceUnitCode: "EAC",
+                taxCode,
+                taxRatePct: yield* store.taxRate(taxCode),
+                costPrice: 0,
+                isCharge: true,
+              });
+              continue;
+            }
+            if (line.salesOrderLineId !== undefined) {
+              const orderLine = orderLineById.get(line.salesOrderLineId);
+              if (!orderLine || orderLine.orderNo !== input.salesOrderNo) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: order line ${line.salesOrderLineId} is not on order ${input.salesOrderNo}`,
+                });
+              }
+              const ref = `${orderLine.orderNo}/${orderLine.lineNo}`;
+              if (orderLine.orderType === "works_only") {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: order line ${ref} is made without invoicing`,
+                });
+              }
+              if (orderLine.status === "cancelled") {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: order line ${ref} is cancelled`,
+                });
+              }
+              // Goods for an order ship on a BOL, which bills what this did not.
+              if (!invoiceOnly) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n} bills order line ${ref} ahead of its despatch: tick Invoice only, and ship the goods on a BOL`,
+                });
+              }
+              if (line.partId !== undefined && line.partId !== orderLine.partId) {
+                return yield* new ValidationFailed({
+                  message: `Line ${n}: order line ${ref} is for another part`,
+                });
+              }
+              const taxCode = line.taxCode ?? defaultTaxCode;
+              ahead.push({ index, line: orderLine, quantity: line.quantity });
+              lines.push({
+                description: description === "" ? orderLine.description : description,
+                partId: orderLine.partId,
+                salesOrderLineId: orderLine.id,
+                salesOrderNo: orderLine.orderNo,
+                customerPo: orderLine.customerPo,
+                billsAhead: true,
+                quantity: line.quantity,
+                price: line.price ?? orderLine.price,
+                priceUnitCode: line.priceUnitCode ?? orderLine.priceUnitCode,
+                taxCode,
+                taxRatePct: yield* store.taxRate(taxCode),
+                costPrice: line.costPrice ?? orderLine.costPrice,
+                isCharge: false,
+                plussagePct: line.plussagePct ?? 0,
+                discountPct: line.discountPct ?? 0,
+              });
+              continue;
+            }
             if (line.pallets !== undefined && (invoiceOnly || line.partId === undefined)) {
               return yield* new ValidationFailed({
                 message: `Line ${index + 1}: pallets are only named for a part on an invoice that also despatches`,
@@ -516,11 +829,72 @@ export class InvoiceService extends Context.Service<
               costPrice,
               plussagePct: line.plussagePct ?? 0,
               discountPct: line.discountPct ?? 0,
+              isCharge: false,
             });
           }
 
           const invoiceNo = yield* sql.withTransaction(
             Effect.gen(function* () {
+              if (ahead.length > 0) {
+                // Lock the order lines (in id order, as a despatch does), then read what each
+                // has left in a fresh statement, so it sees a despatch committed meanwhile.
+                const ids = ahead.map((a) => a.line.id).sort((a, b) => a - b);
+                yield* sql`
+                  SELECT id FROM sales_order_lines WHERE id IN ${sql.in(ids)}
+                  ORDER BY id FOR UPDATE
+                `.pipe(Effect.orDie);
+                const room = yield* sql`
+                  SELECT l.id, ${sql.literal(LEFT_TO_INVOICE("l"))}::float8 AS left,
+                         greatest(${sql.literal(BILLED_AHEAD_LEFT("l.id"))}, 0)::float8
+                           AS "aheadLeft",
+                         ${sql.literal(IS_LOT_UNIT("l.price_unit_code"))} AS lot,
+                         EXISTS (SELECT 1 FROM invoice_lines il
+                                 JOIN invoices i ON i.id = il.invoice_id
+                                 WHERE il.sales_order_line_id = l.id
+                                   AND (i.type = 'invoice' OR il.bills_ahead)
+                                   AND i.status <> 'void' AND il.goods_value > 0) AS "lotBilled"
+                  FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
+                `.pipe(Effect.flatMap(decodeRoom), Effect.orDie);
+                const roomById = new Map(room.map((r) => [r.id, r]));
+                for (const { index, line, quantity } of ahead) {
+                  const r = roomById.get(line.id)!;
+                  if (cents(quantity) > cents(r.left)) {
+                    return yield* new OverInvoiced({
+                      orderNo: line.orderNo,
+                      lineNo: line.lineNo,
+                      requested: quantity,
+                      left: r.left,
+                    });
+                  }
+                  // A lot price is billed once; whoever billed it first, a despatch or
+                  // another manual invoice, billed it all.
+                  if (r.lot && r.lotBilled && lines[index]!.price > 0) {
+                    return yield* new ValidationFailed({
+                      message: `Line ${index + 1}: order line ${line.orderNo}/${line.lineNo} has a lot price that is already invoiced`,
+                    });
+                  }
+                }
+              }
+              if (chargeIds.length > 0) {
+                const locked = yield* sql`
+                  SELECT id, order_no AS "orderNo", description, value::float8 AS value,
+                         recurring, invoiced
+                  FROM sales_order_charges WHERE id IN ${sql.in([...chargeIds].sort((a, b) => a - b))}
+                  ORDER BY id FOR UPDATE
+                `.pipe(Effect.flatMap(decodeLinkedCharges), Effect.orDie);
+                const billed = locked.find((c) => c.invoiced);
+                if (billed) {
+                  return yield* new InvalidState({
+                    entity: "SalesOrder",
+                    key: String(billed.orderNo),
+                    message: `"${billed.description}" on order ${billed.orderNo} is already invoiced`,
+                  });
+                }
+                // Billed now: no despatch bills it again (a void hands it back).
+                yield* sql`
+                  UPDATE sales_order_charges SET invoiced = true WHERE id IN ${sql.in(chargeIds)}
+                `.pipe(Effect.orDie);
+              }
               // Goods leaving on a manual invoice are a despatch: an account on stop needs a
               // despatch credit override (PCKs017), used up by this invoice, as a BOL does.
               const shipsStock = stock.length > 0;
@@ -554,19 +928,14 @@ export class InvoiceService extends Context.Service<
                 noteNo: input.noteNo?.trim() ?? "",
                 invoiceOnly,
               });
-              const lineIds: Array<number> = [];
+              const insertedIds: Array<number> = [];
               for (const [index, line] of lines.entries()) {
-                lineIds.push(
-                  yield* store.insertLine({
-                    ...line,
-                    invoiceId,
-                    lineNo: index + 1,
-                    isCharge: false,
-                  }),
+                insertedIds.push(
+                  yield* store.insertLine({ ...line, invoiceId, lineNo: index + 1 }),
                 );
               }
               for (const line of stock) {
-                yield* issueStock(invoiceNo, lineIds[line.index]!, line);
+                yield* issueStock(invoiceNo, insertedIds[line.index]!, line);
               }
               if (shipsStock) {
                 yield* bindCreditOverrides(sql, customer.code, "despatch", invoiceNo);
@@ -627,7 +996,8 @@ export class InvoiceService extends Context.Service<
                        l.discount_pct::float8 AS "discountPct",
                        coalesce(cr.qty, 0)::float8 AS "creditedQty",
                        coalesce(cr.goods, 0)::float8 AS "creditedGoods",
-                       coalesce(cr.tax, 0)::float8 AS "creditedTax"
+                       coalesce(cr.tax, 0)::float8 AS "creditedTax",
+                       l.bills_ahead AS "billsAhead"
                 FROM invoice_lines l
                 LEFT JOIN LATERAL (
                   SELECT sum(cl.quantity) FILTER (WHERE NOT cl.price_credit) AS qty,
@@ -641,7 +1011,14 @@ export class InvoiceService extends Context.Service<
               const byId = new Map(creditable.map((line) => [line.id, line]));
 
               const seen = new Set<number>();
-              const creditLines = [];
+              const creditLines: Array<
+                Omit<InvoiceLineInput, "invoiceId" | "lineNo"> & {
+                  readonly salesOrderLineId: number | null;
+                  readonly priceCredit: boolean;
+                  readonly partId: number | null;
+                  readonly billsAhead: boolean;
+                }
+              > = [];
               for (const request of input.lines) {
                 const line = byId.get(request.invoiceLineId);
                 if (!line) {
@@ -696,6 +1073,7 @@ export class InvoiceService extends Context.Service<
                     priceCredit: true,
                     goodsValue: goods / 100,
                     taxValue: tax / 100,
+                    billsAhead: false,
                   });
                   continue;
                 }
@@ -733,8 +1111,47 @@ export class InvoiceService extends Context.Service<
                   priceCredit: false,
                   goodsValue: share(line.goodsValue, goodsLeft),
                   taxValue: share(line.taxValue, taxLeft),
+                  billsAhead: line.billsAhead,
                 });
               }
+
+              // Crediting quantity billed ahead of despatch gives back what has not shipped
+              // yet, so the despatch that ships it bills it; what has shipped stays shipped
+              // (docs/orderline-departures.md, "Manual invoices from an open order").
+              const released = new Map<number, number>();
+              const aheadIds = [
+                ...new Set(
+                  creditLines.flatMap((l) =>
+                    l.billsAhead && l.salesOrderLineId !== null ? [l.salesOrderLineId] : [],
+                  ),
+                ),
+              ].sort((a, b) => a - b);
+              if (aheadIds.length > 0) {
+                yield* sql`
+                  SELECT id FROM sales_order_lines WHERE id IN ${sql.in(aheadIds)}
+                  ORDER BY id FOR UPDATE
+                `.pipe(Effect.orDie);
+                const left = yield* sql`
+                  SELECT l.id, greatest(${sql.literal(BILLED_AHEAD_LEFT("l.id"))}, 0)::float8 AS left
+                  FROM sales_order_lines l WHERE l.id IN ${sql.in(aheadIds)}
+                `.pipe(Effect.flatMap(decodeAheadLeft), Effect.orDie);
+                for (const row of left) released.set(row.id, cents(row.left));
+              }
+              if (returnGoods) {
+                const shippedLater = creditLines.find((l) => l.billsAhead && !l.priceCredit);
+                if (shippedLater) {
+                  return yield* new ValidationFailed({
+                    message: `"${shippedLater.description}" was billed ahead of its despatch, so no goods went with this invoice: record goods that come back as a return on their BOL`,
+                  });
+                }
+              }
+              const releaseFor = (line: (typeof creditLines)[number]) => {
+                if (!line.billsAhead || line.salesOrderLineId === null) return 0;
+                const room = released.get(line.salesOrderLineId) ?? 0;
+                const take = Math.min(cents(line.quantity), room);
+                released.set(line.salesOrderLineId, room - take);
+                return take / 100;
+              };
 
               const creditNoteNo = yield* sequences.next("credit_note");
               const creditId = yield* store.insertHeader({
@@ -753,10 +1170,12 @@ export class InvoiceService extends Context.Service<
                 creditRef: input.creditRef?.trim() ?? "",
               });
               for (const [index, line] of creditLines.entries()) {
+                const { billsAhead: _, ...credit } = line;
                 const lineId = yield* store.insertLine({
-                  ...line,
+                  ...credit,
                   invoiceId: creditId,
                   lineNo: index + 1,
+                  prebillReleasedQty: releaseFor(line),
                 });
                 // 'Return Goods': the quantity credited comes back on a new pallet at the
                 // line's cost. Price credits and charges return nothing.
@@ -886,6 +1305,59 @@ export class InvoiceService extends Context.Service<
           }),
         ).pipe(Effect.withSpan("InvoiceService.markPosted"));
 
+      /**
+       * What voiding `invoice` undoes on its orders. A manual invoice's billed-ahead quantity
+       * stops counting, and its one-off charges are billed by the next despatch again; a credit
+       * note's given-back quantity counts as billed ahead again. Either is refused when a
+       * despatch has since shipped against that quantity: the goods would then be unbilled, or
+       * billed twice.
+       */
+      const releaseOnVoid = Effect.fn("InvoiceService.releaseOnVoid")(function* (
+        invoice: LockedInvoice,
+      ) {
+        const credit = invoice.type === "credit_note";
+        const rows = yield* sql`
+          SELECT l.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
+                 sol.line_no AS "lineNo",
+                 ${credit ? sql`l.prebill_released_qty` : sql`l.quantity`}::float8 AS quantity
+          FROM invoice_lines l JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
+          WHERE l.invoice_id = ${invoice.id}
+            AND ${credit ? sql`l.prebill_released_qty > 0` : sql`l.bills_ahead`}
+        `.pipe(Effect.flatMap(decodeAheadLines), Effect.orDie);
+        if (rows.length > 0) {
+          const ids = [...new Set(rows.map((r) => r.salesOrderLineId))].sort((a, b) => a - b);
+          yield* sql`
+            SELECT id FROM sales_order_lines WHERE id IN ${sql.in(ids)} ORDER BY id FOR UPDATE
+          `.pipe(Effect.orDie);
+          const left = yield* sql`
+            SELECT l.id, ${sql.literal(BILLED_AHEAD_LEFT("l.id"))}::float8 AS left
+            FROM sales_order_lines l WHERE l.id IN ${sql.in(ids)}
+          `.pipe(Effect.flatMap(decodeAheadLeft), Effect.orDie);
+          const room = new Map(left.map((r) => [r.id, cents(r.left)]));
+          for (const row of rows) {
+            const after = (room.get(row.salesOrderLineId) ?? 0) - cents(row.quantity);
+            room.set(row.salesOrderLineId, after);
+            if (after < 0) {
+              return yield* new InvalidState({
+                entity: "Invoice",
+                key: String(invoice.invoiceNo),
+                message: credit
+                  ? `Order line ${row.orderNo}/${row.lineNo} has shipped and been invoiced since this credit gave its quantity back, so voiding it would bill those goods twice`
+                  : `Order line ${row.orderNo}/${row.lineNo} has shipped goods this invoice billed ahead, so voiding it would leave them unbilled: cancel that despatch first, or issue this invoice and credit what did not ship`,
+              });
+            }
+          }
+        }
+        if (!credit) {
+          yield* sql`
+            UPDATE sales_order_charges SET invoiced = false
+            WHERE NOT recurring AND id IN (
+              SELECT sales_order_charge_id FROM invoice_lines
+              WHERE invoice_id = ${invoice.id} AND sales_order_charge_id IS NOT NULL)
+          `.pipe(Effect.orDie);
+        }
+      });
+
       const voidInvoice = Effect.fn("InvoiceService.voidInvoice")(
         function* (invoiceNo: number, reason: string) {
           yield* sql.withTransaction(
@@ -905,6 +1377,7 @@ export class InvoiceService extends Context.Service<
                   message: `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
                 });
               }
+              yield* releaseOnVoid(invoice);
               // Stock the invoice moved goes back: a manual invoice's issued stock returns to
               // its pallets; a credit note's returned goods come off theirs again.
               const moved = yield* linePallets(invoice.id);
@@ -1058,6 +1531,7 @@ export class InvoiceService extends Context.Service<
       );
 
       return InvoiceService.of({
+        invoiceableOrders,
         updatePending,
         lineDefaults,
         createManualInvoice,

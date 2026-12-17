@@ -34,6 +34,7 @@ const LineRow = Schema.Struct({
   costPrice: Schema.Number,
   customerPo: Schema.String,
   credited: Schema.Boolean,
+  billsAhead: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -132,7 +133,8 @@ export class InvoiceAmendments extends Context.Service<
                        EXISTS (SELECT 1 FROM invoice_lines cl
                                JOIN invoices cn ON cn.id = cl.invoice_id
                                WHERE cl.credited_line_id = l.id AND cn.status <> 'void')
-                         AS credited
+                         AS credited,
+                       l.bills_ahead AS "billsAhead"
                 FROM invoice_lines l WHERE l.invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
@@ -182,6 +184,14 @@ export class InvoiceAmendments extends Context.Service<
                 ];
                 for (const [field, before, after] of candidates) {
                   if (after === undefined || after === before) continue;
+                  // Its order counts that quantity as invoiced, and despatches use it up.
+                  if (line.billsAhead && field === "quantity") {
+                    return yield* new InvalidState({
+                      entity: "Invoice",
+                      key,
+                      message: `Line ${line.lineNo} bills an order line ahead of despatch, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
+                    });
+                  }
                   if (line.credited && MONEY_FIELDS.has(field)) {
                     return yield* new InvalidState({
                       entity: "Invoice",

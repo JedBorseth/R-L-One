@@ -4,7 +4,12 @@ import * as Layer from "effect/Layer";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { InvoiceService } from "./InvoiceService.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
-import { redactInvoice, redactInvoiceSummary, redactLineDefaults } from "./redact.ts";
+import {
+  redactInvoice,
+  redactInvoiceableOrder,
+  redactInvoiceSummary,
+  redactLineDefaults,
+} from "./redact.ts";
 
 /** Blanks the amounts the caller may not see. */
 const visible = <E, R>(effect: Effect.Effect<InvoiceDetail, E, R>) =>
@@ -31,6 +36,12 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
         Effect.gen(function* () {
           const defaults = yield* invoices.lineDefaults(input);
           return redactLineDefaults(yield* CurrentUser, defaults);
+        }),
+      invoiceableOrders: (input) =>
+        Effect.gen(function* () {
+          const orders = yield* invoices.invoiceableOrders(input);
+          const user = yield* CurrentUser;
+          return orders.map((order) => redactInvoiceableOrder(user, order));
         }),
       createManualInvoice: (input) => visible(invoices.createManualInvoice(input)),
       createCreditNote: (input) => visible(invoices.createCreditNote(input)),

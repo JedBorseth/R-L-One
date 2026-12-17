@@ -577,6 +577,7 @@ export const RPC_PERMISSIONS = {
   invoiceRegister: "invoicing.view",
   getInvoice: "invoicing.view",
   manualInvoiceLineDefaults: "invoicing.edit",
+  invoiceableOrders: "invoicing.edit",
   createManualInvoice: "invoicing.edit",
   updatePendingInvoice: "invoicing.edit",
   createCreditNote: "invoices.credit",

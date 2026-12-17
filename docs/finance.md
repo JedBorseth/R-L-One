@@ -79,6 +79,10 @@ needs the `invoices.amend` permission (Accounts, Manager, Admin).
 - A new quantity changes what is billed only: the BOL, the order, stock and the pallets a manual
   invoice issued stay as they are. Goods that came back are recorded as a return.
 - A line a credit note has credited keeps its quantity, price, per and tax code.
+- A manual invoice line that bills an order line ahead of despatch keeps its quantity: the
+  order counts it as invoiced and despatches use it up. Credit it, or invoice more on another
+  manual invoice ([orderline-departures.md](orderline-departures.md), "Manual invoices from an
+  open order").
 - The customer already has the issued copy: amend, then send them the new one.
 
 This also lets accounting correct an issued invoice's customer PO (SOPe002 `CustOrder`), which
