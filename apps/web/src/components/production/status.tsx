@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
-import { entityName } from "@/lib/errors";
+import { describeError, entityName } from "@/lib/errors";
 import { daysBetween, formatDue, todayIso } from "@/lib/format";
 import { describePartNo } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -128,6 +128,8 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
         return capitalise(String(e.message ?? "Some values aren't valid."));
       case "AlreadyExists":
         return "Something already sits at that place on the route. Reload and try again.";
+      case "JobRouteChanged":
+        return describeError(error);
       case "UnknownReference":
         return `Unknown ${String(e.field)
           .replace(/([A-Z])/g, " $1")

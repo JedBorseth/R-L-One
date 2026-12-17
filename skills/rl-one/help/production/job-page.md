@@ -58,7 +58,7 @@ What you see depends on your permissions and the job's state.
 | Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
 | Complete job / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
-| Add step, step menu | Change the route | [Change a job's route](change-a-job-route.md) |
+| Add step, step menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |
 
 ## Good to know

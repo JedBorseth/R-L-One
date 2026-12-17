@@ -150,6 +150,7 @@ export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted
 export const addJobOperationAtom = RlOneClient.mutation("addJobOperation");
 export const updateJobOperationAtom = RlOneClient.mutation("updateJobOperation");
 export const deleteJobOperationAtom = RlOneClient.mutation("deleteJobOperation");
+export const reorderJobOperationsAtom = RlOneClient.mutation("reorderJobOperations");
 /** Re-planning a job's dates and cancelling it, from its page. */
 export const replanWorksOrderAtom = RlOneClient.mutation("replanWorksOrder");
 export const cancelWorksOrderAtom = RlOneClient.mutation("cancelWorksOrder");

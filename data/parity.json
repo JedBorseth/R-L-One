@@ -1370,6 +1370,7 @@
         "addJobOperation",
         "updateJobOperation",
         "deleteJobOperation",
+        "reorderJobOperations",
         "completeOperation",
         "completeWorksOrder",
         "reopenWorksOrder",
