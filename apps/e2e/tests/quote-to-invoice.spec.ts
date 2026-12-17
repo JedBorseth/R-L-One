@@ -293,7 +293,9 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await raised.getByRole("link", { name: /^PO \d+$/ }).click();
     await expect(page).toHaveURL(/\/purchasing\/\d+$/);
     const poNo = Number(new URL(page.url()).pathname.split("/").pop());
-    await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
+    await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible();
+    await page.getByRole("tab", { name: "Details" }).click();
 
     await page.getByRole("link", { name: "Print", exact: true }).click();
     const document = page.getByRole("article", { name: `Purchase order ${poNo}` });

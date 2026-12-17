@@ -139,7 +139,8 @@ test("proposes a job's board with hints and raises the PO the buyer confirms", a
   await expect(card(page, woNo)).toHaveCount(0);
   await raised.getByRole("link", { name: /^PO \d+$/ }).click();
   await expect(page).toHaveURL(/\/purchasing\/\d+$/);
-  await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Notes, 1" }).click({ timeout: 30_000 });
+  await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible();
   await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
 });
 
