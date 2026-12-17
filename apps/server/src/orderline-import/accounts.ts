@@ -1,7 +1,7 @@
 /** Customer and prospect accounts, their contacts and delivery addresses. */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { accountCode, creditStatus, num, parseAddress, text } from "./mapping.ts";
+import { accountCode, accountTaxCode, creditStatus, num, parseAddress, text } from "./mapping.ts";
 import { ensureCode, importContacts } from "./master.ts";
 import {
   count,
@@ -59,7 +59,7 @@ const customerColumns = (run: Run, c: Customer) =>
       delivery_instructions: text(c.delivery_instructions),
       credit_limit: num(c.credit_limit),
       credit_status: credit ?? "clear",
-      tax_code: yield* ensureCode(run, "tax_code", c.tax_code),
+      tax_code: yield* ensureCode(run, "tax_code", accountTaxCode(c.tax_code)),
       tax_number: text(c.tax_number),
       email_invoices: c.email_invoices === true,
       inactive: c.inactive === true,
@@ -88,7 +88,7 @@ const prospectColumns = (run: Run, p: Prospect) =>
       sector_code: yield* ensureCode(run, "sector", p.sector),
       enquiry_source_code: yield* ensureCode(run, "enquiry_source", p.enquiry_source),
       currency_code: (yield* ensureCode(run, "currency", text(p.currency) || "CAD")) ?? "CAD",
-      tax_code: yield* ensureCode(run, "tax_code", p.tax_code),
+      tax_code: yield* ensureCode(run, "tax_code", accountTaxCode(p.tax_code)),
     };
   });
 

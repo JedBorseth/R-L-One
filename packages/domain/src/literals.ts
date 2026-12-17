@@ -108,6 +108,7 @@ export const referenceCodeKinds = [
   "waste_reason",
   "buyer",
   "ink",
+  "income_account",
 ] as const;
 
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;

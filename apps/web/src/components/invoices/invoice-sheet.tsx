@@ -21,6 +21,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
+import { IncomeAccount } from "./income-account";
 import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import {
@@ -335,6 +336,12 @@ function Lines({
                     {line.isCharge && <span>Charge</span>}
                     {lineAdjustments(line) && <span>{lineAdjustments(line)}</span>}
                     {linePallets(line) && <span>{linePallets(line)}</span>}
+                    {line.incomeAccount !== null && (
+                      <span title="Income account (not printed)">
+                        Account{" "}
+                        <IncomeAccount code={line.incomeAccount} name={line.incomeAccountName} />
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>

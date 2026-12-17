@@ -84,7 +84,8 @@ Invoicing and finance:
 - [Which correction?](which-correction.md): [edit](correct-a-pending-invoice.md),
   [amend](amend-an-issued-invoice.md), [credit note](raise-a-credit-note.md),
   [void](void-an-invoice.md).
-- [Raise a manual invoice](raise-a-manual-invoice.md).
+- [Create a manual invoice](raise-a-manual-invoice.md), and the
+  [income accounts and charge items](income-accounts-and-charge-items.md) its lines use.
 - [Accounting periods](accounting-periods.md) and [close a period](close-a-period.md).
 - [Invoice export](invoice-export.md) and [credit overrides](credit-overrides.md).
 - [Connect QuickBooks](quickbooks.md): the link to QuickBooks Online.
@@ -128,6 +129,9 @@ Setup and reports:
   customer, waiting for QuickBooks), **Posted** (keyed into QuickBooks), **Void**.
 - **Issue vs post**: issuing records accounts have sent it; posting records it is in QuickBooks.
 - **Manual invoice**: an invoice not raised by a despatch (tooling, one-off charges).
+- **Income account**: the QuickBooks account an invoice line is charged to; one is the default.
+- **Charge item**: something billed that is not a part (admin fee, tariff charge), with its own
+  account, price and tax; picked on a manual invoice line.
 - **Credit note**: a negative invoice against an issued or posted one.
 - **Price credit**: a credit line with its own price, for an overcharge.
 - **Void**: cancelling a pending manual invoice or credit note. It keeps its number.

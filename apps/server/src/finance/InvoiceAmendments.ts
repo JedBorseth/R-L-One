@@ -33,7 +33,9 @@ const LineRow = Schema.Struct({
   taxCode: Schema.NullOr(Schema.String),
   costPrice: Schema.Number,
   customerPo: Schema.String,
+  incomeAccount: Schema.NullOr(Schema.String),
   credited: Schema.Boolean,
+  billsAhead: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -97,6 +99,7 @@ export class InvoiceAmendments extends Context.Service<
               (change, index): ReadonlyArray<ReferenceCheck> => [
                 [`lines[${index}].taxCode`, "tax_code", change.taxCode],
                 [`lines[${index}].priceUnitCode`, "unit", change.priceUnitCode],
+                [`lines[${index}].incomeAccount`, "income_account", change.incomeAccount],
               ],
             ),
           );
@@ -129,10 +132,12 @@ export class InvoiceAmendments extends Context.Service<
                        l.price::float8 AS price,
                        l.price_unit_code AS "priceUnitCode", l.tax_code AS "taxCode",
                        l.cost_price::float8 AS "costPrice", l.customer_po AS "customerPo",
+                       l.income_account AS "incomeAccount",
                        EXISTS (SELECT 1 FROM invoice_lines cl
                                JOIN invoices cn ON cn.id = cl.invoice_id
                                WHERE cl.credited_line_id = l.id AND cn.status <> 'void')
-                         AS credited
+                         AS credited,
+                       l.bills_ahead AS "billsAhead"
                 FROM invoice_lines l WHERE l.invoice_id = ${invoice.id}
               `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
               const byId = new Map(lines.map((line) => [line.id, line]));
@@ -179,9 +184,18 @@ export class InvoiceAmendments extends Context.Service<
                   ["taxCode", line.taxCode, change.taxCode],
                   ["costPrice", line.costPrice, change.costPrice],
                   ["customerPo", line.customerPo, change.customerPo?.trim()],
+                  ["incomeAccount", line.incomeAccount, change.incomeAccount],
                 ];
                 for (const [field, before, after] of candidates) {
                   if (after === undefined || after === before) continue;
+                  // Its order counts that quantity as invoiced, and despatches use it up.
+                  if (line.billsAhead && field === "quantity") {
+                    return yield* new InvalidState({
+                      entity: "Invoice",
+                      key,
+                      message: `Line ${line.lineNo} bills an order line ahead of despatch, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
+                    });
+                  }
                   if (line.credited && MONEY_FIELDS.has(field)) {
                     return yield* new InvalidState({
                       entity: "Invoice",
@@ -221,6 +235,7 @@ export class InvoiceAmendments extends Context.Service<
                   UPDATE invoice_lines l
                   SET quantity = v.quantity, price = v.price, price_unit_code = v.unit,
                       tax_code = v.tax_code, tax_rate_pct = v.rate, cost_price = v.cost, customer_po = v.customer_po,
+                      income_account = v.income_account,
                       goods_value = v.goods,
                       tax_value = CASE WHEN ${retax} THEN round(v.goods * v.rate / 100, 2)
                                        ELSE l.tax_value END
@@ -244,7 +259,9 @@ export class InvoiceAmendments extends Context.Service<
                              coalesce(${rate}::numeric, tax_rate_pct) AS rate,
                              coalesce(${change.costPrice ?? null}::numeric, cost_price) AS cost,
                              coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)
-                               AS customer_po
+                               AS customer_po,
+                             coalesce(${change.incomeAccount ?? null}::text, income_account)
+                               AS income_account
                       FROM invoice_lines WHERE id = ${change.invoiceLineId}
                     ) x
                   ) v

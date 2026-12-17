@@ -1,4 +1,11 @@
-import { CurrentUser, OutsideProcessContract, ReferenceRpcs } from "@rl-one/domain";
+import {
+  CurrentUser,
+  Forbidden,
+  invoicingCodeKinds,
+  OutsideProcessContract,
+  type ReferenceCodeKind,
+  ReferenceRpcs,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ContractRepo } from "./ContractRepo.ts";
@@ -20,6 +27,16 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         ? contract
         : new OutsideProcessContract({ ...contract, cost: null });
     });
+    /**
+     * Setup edits every code table; staff who only invoice (`invoicing.edit`) keep the income
+     * accounts and charge items, and nothing else.
+     */
+    const mayEdit = Effect.fn("ReferenceHandlers.mayEdit")(function* (kind: ReferenceCodeKind) {
+      const user = yield* CurrentUser;
+      if (user.can("setup.edit")) return;
+      if (user.can("invoicing.edit") && invoicingCodeKinds.includes(kind)) return;
+      return yield* new Forbidden({ permission: "setup.edit" });
+    });
     return {
       listReferenceCodes: (input) =>
         Effect.gen(function* () {
@@ -29,6 +46,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         }),
       upsertReferenceCode: (input) =>
         Effect.gen(function* () {
+          yield* mayEdit(input.kind);
           const user = yield* CurrentUser;
           const { attributes } = input;
           const stored =
@@ -50,6 +68,7 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
         }),
       setReferenceCodeActive: ({ kind, code, active }) =>
         Effect.gen(function* () {
+          yield* mayEdit(kind);
           const saved = yield* repo.setActive(kind, code, active);
           return redactReferenceCode(yield* CurrentUser, saved);
         }),

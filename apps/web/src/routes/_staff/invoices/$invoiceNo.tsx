@@ -5,6 +5,7 @@ import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { CustomerReturnList } from "@/components/despatch/customer-returns";
 import { DetailList } from "@/components/detail-list";
+import { IncomeAccount } from "@/components/invoices/income-account";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import {
   invoiceTaxLabel,
@@ -66,6 +67,10 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
     cell: (l) => (l.taxCode ? `${l.taxCode} (${qty(l.taxRatePct)}%)` : "—"),
   },
   { header: "Tax", cell: (l) => money(l.taxValue), numeric: true },
+  {
+    header: "Income account",
+    cell: (l) => <IncomeAccount code={l.incomeAccount} name={l.incomeAccountName} />,
+  },
 ];
 
 const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
@@ -86,6 +91,7 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   priceUnit: "Per",
   taxCode: "Tax code",
   costPrice: "Cost",
+  incomeAccount: "Income account",
 };
 
 const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [

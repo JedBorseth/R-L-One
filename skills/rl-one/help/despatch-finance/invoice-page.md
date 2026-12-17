@@ -27,7 +27,8 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   only (manual invoices) and Created, and the BOL's shipping details (Despatched on, Haulier,
   weights, volume, stillages).
 - **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
-  Goods and Tax code.
+  Goods, Tax code, Tax and **Income account** (the account accounting keys the line to; never
+  printed: see [income accounts and charge items](income-accounts-and-charge-items.md)).
 - **Amendments**: each change made after issue, with when, who, what, old and new value and
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against

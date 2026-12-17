@@ -17,8 +17,8 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 ## Steps
 
 1. Open the invoice and click **Edit**.
-2. Change the **Customer PO** and **Notes**, and on each line the **Price**, **Tax code** and
-   PO.
+2. Change the **Customer PO** and **Notes**, and on each line the **Price**, **Tax code**,
+   PO and the income account under its description.
 3. To add or remove extra space between lines on the printed invoice, tick or untick **Gap
    above line …** under a line (every line but the first has one).
 4. Check Goods, Tax and Total at the bottom.

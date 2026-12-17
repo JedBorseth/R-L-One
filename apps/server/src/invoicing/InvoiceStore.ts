@@ -70,6 +70,10 @@ export interface InvoiceLineInput {
   readonly plussagePct?: number;
   readonly discountPct?: number;
   readonly priceCredit?: boolean;
+  /** Manual invoices: bills its order line ahead of despatch (`BilledAhead.ts`). */
+  readonly billsAhead?: boolean;
+  /** Credit notes: the billed-ahead quantity of its order line this line gave back. */
+  readonly prebillReleasedQty?: number;
   /**
    * Fixed values (charges, credit notes). Omitted: goods = round(quantity / per * price
    * x (1 + plussage/100) x (1 - discount/100), 2) with the unit's per-value (0 = a lot
@@ -77,6 +81,12 @@ export interface InvoiceLineInput {
    */
   readonly goodsValue?: number;
   readonly taxValue?: number;
+  /**
+   * The income account (an `income_account` code) the line is charged to. Omitted: a credit
+   * note line takes the account of the line it credits, any other line the default income
+   * account (none while there are no accounts).
+   */
+  readonly incomeAccount?: string;
 }
 
 /** An invoice row locked for update. */
@@ -203,6 +213,8 @@ const DETAIL_LISTS = `
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
             l.price_credit AS "priceCredit", l.space_before AS "spaceBefore",
+            l.income_account AS "incomeAccount", coalesce(ia.description, '') AS "incomeAccountName",
+            l.bills_ahead AS "billsAhead",
             coalesce((SELECT json_agg(json_build_object('palletId', ilp.pallet_id,
                                                         'quantity', ilp.quantity::float8)
                                       ORDER BY ilp.id)
@@ -210,6 +222,7 @@ const DETAIL_LISTS = `
                      '[]'::json) AS pallets
      FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
      LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+     LEFT JOIN reference_codes ia ON ia.kind = l.income_account_k AND ia.code = l.income_account
      WHERE l.invoice_id = h.id`,
     `x."lineNo"`,
   )} AS lines,
@@ -350,7 +363,8 @@ export class InvoiceStore extends Context.Service<
                                      description, quantity, price, price_unit_code, goods_value,
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
                                      plussage_pct, discount_pct, price_credit, sales_order_no,
-                                     customer_po, space_before)
+                                     customer_po, space_before, income_account, bills_ahead,
+                                     prebill_released_qty)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -368,7 +382,14 @@ export class InvoiceStore extends Context.Service<
                                         AND NOT g.is_charge AND g.line_no < ${input.lineNo})
                           AND NOT EXISTS (SELECT 1 FROM invoice_lines c
                                           WHERE c.invoice_id = ${input.invoiceId}
-                                            AND c.is_charge AND c.line_no < ${input.lineNo}))
+                                            AND c.is_charge AND c.line_no < ${input.lineNo})),
+                 coalesce(${input.incomeAccount ?? null}::text,
+                          (SELECT cl.income_account FROM invoice_lines cl
+                           WHERE cl.id = ${input.creditedLineId ?? null}::integer),
+                          (SELECT a.code FROM reference_codes a
+                           WHERE a.kind = 'income_account' AND a.active
+                             AND a.attributes @> '{"isDefault": true}')),
+                 ${input.billsAhead ?? false}, ${input.prebillReleasedQty ?? 0}
           FROM (
             -- The price as stored (4 decimals), so the printed price times the quantity
             -- comes to the goods value.

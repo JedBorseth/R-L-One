@@ -1,4 +1,5 @@
 import type {
+  InvoiceableOrder,
   InvoiceDetail,
   InvoiceSummary,
   ManualInvoiceLineDefaults,
@@ -45,3 +46,23 @@ export const redactLineDefaults = (
   ...(user.can("prices.view") ? {} : { price: null, priceSource: null }),
   ...(user.can("costs.view") ? {} : { costPrice: null }),
 });
+
+/** An order's values to invoice need `prices.view`, its lines' costs `costs.view`. */
+export const redactInvoiceableOrder = (
+  user: StaffUser,
+  order: InvoiceableOrder,
+): InvoiceableOrder => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  if (prices && costs) return order;
+  return {
+    ...order,
+    outstandingValue: prices ? order.outstandingValue : null,
+    lines: order.lines.map((l) => ({
+      ...l,
+      price: prices ? l.price : null,
+      costPrice: costs ? l.costPrice : null,
+    })),
+    charges: order.charges.map((c) => ({ ...c, value: prices ? c.value : null })),
+  };
+};

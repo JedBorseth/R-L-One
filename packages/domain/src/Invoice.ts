@@ -57,6 +57,11 @@ export const InvoiceLine = Schema.Struct({
   creditedLineId: Schema.NullOr(RowId),
   /** Order charges: the charge this line bills. */
   salesOrderChargeId: Schema.NullOr(RowId),
+  /**
+   * Manual invoices: the line bills its order line ahead of despatch, so the despatch that
+   * ships the goods does not bill them again (docs/orderline-departures.md).
+   */
+  billsAhead: Schema.Boolean,
   /** The sales order the line bills (its order line's or charge's); null on manual lines. */
   orderNo: Schema.NullOr(RowId),
   /**
@@ -81,6 +86,14 @@ export const InvoiceLine = Schema.Struct({
   taxValue: Schema.NullOr(Schema.Number),
   costPrice: Schema.NullOr(Schema.Number),
   isCharge: Schema.Boolean,
+  /**
+   * The income account (an `income_account` code) the line is charged to, for accounting to
+   * key it into QuickBooks; null on lines raised before there were accounts. Never printed
+   * on the customer's invoice.
+   */
+  incomeAccount: Schema.NullOr(Schema.String),
+  /** The account's description; "" when there is none. */
+  incomeAccountName: Schema.String,
   /**
    * A blank gap printed above the line, to set it apart (a new invoice puts one before its
    * first charge when goods come first). Layout only: values and the export ignore it.
@@ -290,6 +303,18 @@ export type ListInvoicesPayload = typeof ListInvoicesPayload.Type;
 const Percent = NonNegative.check(Schema.isLessThanOrEqualTo(100));
 
 export const ManualInvoiceLineInput = Schema.Struct({
+  /**
+   * Bill this line of the invoice's sales order (`salesOrderNo`) ahead of despatch: it counts
+   * as invoiced on the order, and the despatch that ships it bills only what is left. Up to
+   * what the line has left to invoice (`OverInvoiced`); invoice only. The part, price, unit
+   * and cost default to the order line's.
+   */
+  salesOrderLineId: Schema.optionalKey(RowId),
+  /**
+   * Bill this one-off charge of the invoice's sales order: it is marked invoiced, so no
+   * despatch bills it again. Quantity 1; the description and price default to the charge's.
+   */
+  salesOrderChargeId: Schema.optionalKey(RowId),
   /** Defaults to the part's description when a part is given. */
   description: Schema.String,
   quantity: Positive,
@@ -304,6 +329,16 @@ export const ManualInvoiceLineInput = Schema.Struct({
   /** Defaults to the customer's tax code. */
   taxCode: Schema.optionalKey(Code),
   partId: Schema.optionalKey(RowId),
+  /**
+   * A charge item (an active `charge_type` code) the line bills, instead of a part: its
+   * description, price, unit, tax code and income account fill whatever the line leaves out.
+   */
+  chargeType: Schema.optionalKey(Code),
+  /**
+   * The income account the line is charged to (an active `income_account` code). Defaults to
+   * the charge item's, else the default income account.
+   */
+  incomeAccount: Schema.optionalKey(Code),
   /**
    * Defaults to the part's cost. Required for a part that has none ('ENTER COST PRICE');
    * 0 for a line without a part.
@@ -343,6 +378,67 @@ export const CreateManualInvoicePayload = Schema.Struct({
   lines: Schema.Array(ManualInvoiceLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateManualInvoicePayload = typeof CreateManualInvoicePayload.Type;
+
+/**
+ * A manual invoice line asks to bill more of an order line than it has left to invoice: its
+ * quantity less what has shipped and what is already billed ahead.
+ */
+export class OverInvoiced extends Schema.TaggedError<OverInvoiced>()("OverInvoiced", {
+  orderNo: Schema.Number,
+  lineNo: Schema.Number,
+  requested: Schema.Number,
+  /** What the order line has left to invoice. */
+  left: Schema.Number,
+}) {}
+
+export const InvoiceableOrdersPayload = Schema.Struct({ customerCode: AccountCode });
+export type InvoiceableOrdersPayload = typeof InvoiceableOrdersPayload.Type;
+
+/** An order line a manual invoice can bill ahead of despatch. */
+export const InvoiceableOrderLine = Schema.Struct({
+  salesOrderLineId: RowId,
+  lineNo: RowId,
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  /** Billed ahead on manual invoices and not shipped yet. */
+  billedAheadQty: Schema.Number,
+  /** What a manual invoice can still bill: quantity less shipped less billed ahead. */
+  leftToInvoice: Schema.Number,
+  /** Null for staff without `prices.view`; the cost without `costs.view`. */
+  price: Schema.NullOr(Schema.Number),
+  priceUnitCode: Schema.String,
+  costPrice: Schema.NullOr(Schema.Number),
+  customerPo: Schema.String,
+});
+export type InvoiceableOrderLine = typeof InvoiceableOrderLine.Type;
+
+/** A one-off order charge not invoiced yet. */
+export const InvoiceableOrderCharge = Schema.Struct({
+  id: RowId,
+  description: Schema.String,
+  /** Null for staff without `prices.view`. */
+  value: Schema.NullOr(Schema.Number),
+});
+export type InvoiceableOrderCharge = typeof InvoiceableOrderCharge.Type;
+
+/**
+ * An open sales order of the customer, with what a manual invoice can still bill on it: the
+ * lines with something left to invoice and the one-off charges not invoiced.
+ */
+export const InvoiceableOrder = Schema.Struct({
+  orderNo: RowId,
+  orderDate: IsoDate,
+  customerPo: Schema.String,
+  deliveryAddressId: Schema.NullOr(RowId),
+  /** The value of what is left to invoice, charges included; null without `prices.view`. */
+  outstandingValue: Schema.NullOr(Schema.Number),
+  lines: Schema.Array(InvoiceableOrderLine),
+  charges: Schema.Array(InvoiceableOrderCharge),
+});
+export type InvoiceableOrder = typeof InvoiceableOrder.Type;
 
 export const CreditNoteLineInput = Schema.Struct({
   invoiceLineId: RowId,
@@ -389,13 +485,15 @@ export const PendingInvoiceLineChange = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
   /** A blank gap printed above the line; layout only. */
   spaceBefore: Schema.optionalKey(Schema.Boolean),
+  /** The income account the line is charged to (an active `income_account` code). */
+  incomeAccount: Schema.optionalKey(Code),
 });
 export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
- * on the header, and each line's price, tax code, PO and the gap printed above it. The totals
- * are worked out again.
+ * on the header, and each line's price, tax code, PO, income account and the gap printed above
+ * it. The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
 export const UpdatePendingInvoicePayload = Schema.Struct({
@@ -459,6 +557,11 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: ManualInvoiceLineDefaults,
     error: Schema.Union([NotFound, ValidationFailed]),
   }),
+  /** The customer's open orders a manual invoice can bill from ("Our order no."). */
+  Rpc.make("invoiceableOrders", {
+    payload: InvoiceableOrdersPayload,
+    success: Schema.Array(InvoiceableOrder),
+  }),
   Rpc.make("createManualInvoice", {
     payload: CreateManualInvoicePayload,
     success: InvoiceDetail,
@@ -468,6 +571,7 @@ export class InvoiceRpcs extends RpcGroup.make(
       UnknownReference,
       ValidationFailed,
       InsufficientStock,
+      OverInvoiced,
     ]),
   }),
   Rpc.make("createCreditNote", {
