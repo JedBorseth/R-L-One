@@ -1,4 +1,4 @@
-"""Offline tests for extract.py on made-up ZZ workbooks laid out like the real templates.
+"""Offline tests for extract.py and prepare.py on made-up ZZ workbooks and records.
 
 uv run --with openpyxl python -m unittest discover -s tools/quote-import
 """
@@ -17,6 +17,7 @@ import openpyxl
 sys.path.insert(0, str(Path(__file__).parent))
 
 import extract
+import prepare
 
 
 def write(path: Path, sheets: dict[str, dict[str, object]]) -> None:
@@ -195,6 +196,101 @@ class ExtractTest(unittest.TestCase):
         [path] = (out / "items").glob("*.json")
         self.assertEqual(json.loads(path.read_text())["item_no"], "ZZW7")
         self.assertIn("ZZW7", (out / "index.csv").read_text())
+
+
+def record(**changes: object) -> prepare.Record:
+    base: dict[str, object] = {
+        "item_no": "ZZW7",
+        "item_no_from": "folder",
+        "folder_id": "zz",
+        "confidence": "high",
+        "customer_folder": "ZZ Test Widgets - ZZW - 2026",
+        "customer_name": "ZZ Test Widgets",
+        "customer_code": "ZZW",
+        "actualized_note": "",
+        "item_folder": "ZZW7 Widget Box - 2026",
+        "year_tag": 2026,
+        "source_file": "ZZW7.xlsx",
+        "files": [],
+        "description": "",
+        "customer_ref": "",
+        "docket_type": None,
+        "box_type": None,
+        "style_no": None,
+        "ect": None,
+        "flute": None,
+        "colour": None,
+        "size": [],
+        "die_ref": None,
+        "plate_ref": None,
+        "cad_ref": None,
+        "print_colours": None,
+        "out_per_sheet": None,
+        "stock_sheet_no": None,
+        "partition_layout": None,
+        "quote_no": None,
+        "quote_date": "2026-03-01",
+        "price_unit": "EAC",
+        "problems": ["no prices on the letter for this item"],
+    }
+    return prepare.Record(**{**base, **changes})  # type: ignore[arg-type]
+
+
+def fill(**changes: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "item_no": "ZZW7",
+        "filled_from": ["ZZW7 Letter.pdf"],
+        "description": "12 x 10 x 8 ECT32 C Kraft RSC",
+        "size": [12, 10, 8],
+        "ect": "32",
+        "flute": "C",
+        "colour": "Kraft",
+        "style": "201",
+        "price_unit": "EAC",
+        "breaks": [
+            {"quantity": 1000, "price": 1.1, "currency": "CAD"},
+            {"quantity": 500, "price": 1.25, "currency": "CAD"},
+        ],
+        "quote_date": None,
+        "notes": "Prices from the PDF letter.",
+    }
+    return {**base, **changes}
+
+
+class FillTest(unittest.TestCase):
+    def test_fill_replaces_what_was_missing_and_marks_it(self) -> None:
+        r = record()
+        prepare.apply_fill(r, fill())
+        self.assertEqual(r.size, [12.0, 10.0, 8.0])
+        self.assertEqual((r.ect, r.flute, r.colour, r.style_no), ("32", "C", "Kraft", 201))
+        self.assertEqual([(b.quantity, b.price) for b in r.breaks], [(500, 1.25), (1000, 1.1)])
+        self.assertEqual(
+            [(h.priced_on, h.quantity) for h in r.history],
+            [
+                ("2026-03-01", 500),
+                ("2026-03-01", 1000),
+            ],
+        )
+        self.assertEqual(r.confidence, "medium")
+        self.assertEqual(len(r.problems), 1)
+        self.assertIn("filled in by Claude from ZZW7 Letter.pdf", r.problems[0])
+
+    def test_nulls_keep_what_the_script_read(self) -> None:
+        r = record(ect="44", flute="BC", size=[20.0, 16.0, 10.0])
+        prepare.apply_fill(r, fill(ect=None, flute=None, size=None, breaks=None, price_unit=None))
+        self.assertEqual((r.ect, r.flute, r.size), ("44", "BC", [20.0, 16.0, 10.0]))
+        self.assertEqual(r.breaks, [])
+
+    def test_prices_in_an_unknown_unit_are_not_loaded(self) -> None:
+        r = record()
+        prepare.apply_fill(r, fill(notes="Poly tubing priced per pound, 500 lb minimum."))
+        self.assertEqual(r.breaks, [])
+        self.assertTrue(any("unit RL One has no code" in p for p in r.problems))
+
+    def test_us_dollars_are_flagged(self) -> None:
+        r = record()
+        prepare.apply_fill(r, fill(breaks=[{"quantity": 100, "price": 3.5, "currency": "USD"}]))
+        self.assertIn(prepare.USD_PROBLEM, r.problems)
 
 
 if __name__ == "__main__":
