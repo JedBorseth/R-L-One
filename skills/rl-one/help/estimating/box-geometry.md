@@ -66,7 +66,8 @@ The board is bought or taken from stock as **sheets**, sized **width × length**
 
 ## Where you see them
 
-- Quotes: the type's cards and hints, Sheets to order, Stock sheets.
+- Quotes: the box's own rows and the facts under the prices; Sheets to order and Stock sheets on
+  **Board and costing**.
 - Items: the Design panel and the **Blank** section of **Edit**.
 - The job sheet draws the blank with its scores.
 

@@ -20,7 +20,7 @@ import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { QuoteHandlers } from "../src/quoting/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, freeEct, rolledBack, testLayer, zz } from "./support.ts";
 
 /**
  * Converting a quote of every type with the real engines (docs/quote-to-invoice-gaps.md 1.1
@@ -270,7 +270,17 @@ export const quoteConversionSuite = () =>
                   flaps: "RSC",
                   board: quoteBoard(grade, book),
                   machines: { gluing: true, jumboprint: true, tbd: true },
-                  print: { colours: 2, coverage: 20 },
+                  print: {
+                    coverage: 20,
+                    inks: [
+                      { name: "Black", kind: "stock" },
+                      { name: "ZZ red 186", kind: "custom" },
+                      { name: "", kind: "stock" },
+                      { name: "ZZ blue", kind: "stock" },
+                      { name: "ZZ green", kind: "stock" },
+                      { name: "ZZ gold", kind: "custom" },
+                    ],
+                  },
                   freight: { truck: 0, perPallet: 300, orderQty: null },
                   columns: { mode: "qty", values: [1000, 2500] },
                 }),
@@ -301,7 +311,9 @@ export const quoteConversionSuite = () =>
               );
               expect(preview.boards[0]?.matches).toBe(true);
               expect(preview.palletQty).toBe(300);
-              expect(preview.colours).toBe(2);
+              const inks = ["Black", "ZZ red 186", "", "ZZ blue", "ZZ green", "ZZ gold"];
+              expect(preview.colours).toBe(6);
+              expect(preview.inkNames).toEqual(inks);
               expect(preview.ratesKey).toBe("boxes");
               // "To be decided" names no machine: the dialog warns of it.
               const byProblem = (p: string | null) =>
@@ -328,7 +340,11 @@ export const quoteConversionSuite = () =>
               expect(spec.joint).toBe("internal");
               expect(spec.printed).toBe(true);
               expect(spec.printMethod).toBe("flexo");
-              expect(spec.colours).toEqual(["Colour 1", "Colour 2"]);
+              // Every colour the quote names reaches the item; one it doesn't is named there.
+              expect(spec.colours).toEqual(inks.map((name) => name || "Colour 3"));
+              expect(spec.jobNotes).toContain(
+                "Print: 6 colours: Black, ZZ red 186 (custom ink), Colour 3, ZZ blue, ZZ green, ZZ gold (custom ink)",
+              );
               expect(spec.deliveryAddressId).toBe(addressId);
               expect(spec.route.map((r) => r.machineCode).sort()).toEqual([glue, print].sort());
               expect(spec.jobNotes).toContain(`From quote ${quote.reference}`);
@@ -979,6 +995,82 @@ export const quoteConversionSuite = () =>
             [insertNo, 2],
           ]);
         }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a board typed on the quote keeps its price through requotes and copies, and is put on the board list to convert",
+      () =>
+        rolledBack(
+          Effect.gen(function* () {
+            const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+            const specs = yield* RpcTest.makeClient(SpecRpcs);
+            const ect = yield* freeEct;
+            const mill = yield* fixtures.supplier();
+            const custom = { perMSF: 238, supplierCode: mill, supplierName: "ZZ Board Co" };
+            const board = {
+              wall: "DW",
+              flute: "BC",
+              grade: `ECT${ect}`,
+              liner: "kraft",
+              upgrades: {},
+              supplier: "auto",
+              custom,
+            };
+            const { quote } = yield* quoteFor("slotted", (d) =>
+              withBoard({ ...(d as object), columns: { mode: "qty", values: [1000] } }, board),
+            );
+            const prices = (q: Quote) => q.breaks.map((b) => b.unitPrice);
+            expect(prices(quote)[0]).toBeGreaterThan(0);
+            expect(quote.inputs).toMatchObject({ board });
+            expect(quote.results).toMatchObject({ columns: [{ values: { perMSF: 238 } }] });
+
+            const copy = yield* quotes.duplicateQuote({ quoteNo: quote.quoteNo });
+            expect(copy.inputs).toMatchObject({ board });
+            expect(prices(copy)).toEqual(prices(quote));
+            yield* quotes.sendQuote({ quoteNo: copy.quoteNo, recipients: ["zz@example.com"] });
+            for (const how of ["as_sent", "today"] as const) {
+              const next = yield* quotes.requoteQuote({
+                quoteNo: copy.quoteNo,
+                reason: "pricing",
+                prices: how,
+              });
+              expect(next.inputs).toMatchObject({ board });
+              expect(prices(next)).toEqual(prices(quote));
+              yield* quotes.deleteQuote({ quoteNo: next.quoteNo });
+            }
+
+            // No grade on the board list is this board: the dialog is told what was typed.
+            const before = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+            expect(before).toMatchObject({
+              suggestedBoard: null,
+              board: { grade: `ECT${ect}`, custom },
+            });
+            const refused = yield* quotes
+              .convertQuote({ quoteNo: quote.quoteNo })
+              .pipe(Effect.flip);
+            expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+
+            const added = yield* quotes.addBoard({
+              ect,
+              wall: "DW",
+              flute: "BC",
+              liner: "kraft",
+              supplierCode: mill as never,
+              perMSF: 238,
+              onlyMissing: true,
+            });
+            const after = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+            expect(after.suggestedBoard).toEqual({
+              kind: "supplier",
+              id: added.supplierMaterialId,
+            });
+            const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+            const spec = yield* specs.getSpec({ specNo: result.specNo });
+            expect(spec.supplierMaterialId).toBe(added.supplierMaterialId);
+            expect(prices(result.quote)).toEqual(prices(quote));
+          }).pipe(withQuoting({})),
+        ),
       60_000,
     );
   });

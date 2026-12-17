@@ -23,7 +23,10 @@ export function ExportCsvButton<TData extends RowData>({
   fetchAll,
 }: {
   readonly table: DataTableInstance<TData>;
-  readonly columns: ReadonlyArray<CsvColumn<TData>>;
+  /** The columns, or what works them out from the rows saved (as many prices as any has). */
+  readonly columns:
+    | ReadonlyArray<CsvColumn<TData>>
+    | ((rows: ReadonlyArray<TData>) => ReadonlyArray<CsvColumn<TData>>);
   /** The file's name without date or extension: "customers" saves customers-2026-12-15.csv. */
   readonly filename: string;
   readonly fetchAll?: () => Promise<ReadonlyArray<TData>>;
@@ -31,7 +34,10 @@ export function ExportCsvButton<TData extends RowData>({
   const [busy, setBusy] = useState(false);
   const rows = table.getPrePaginatedRowModel().rows;
   const save = (data: ReadonlyArray<TData>) =>
-    downloadCsv(`${filename}-${todayIso()}.csv`, csvOf(columns, data));
+    downloadCsv(
+      `${filename}-${todayIso()}.csv`,
+      csvOf(typeof columns === "function" ? columns(data) : columns, data),
+    );
   const exportAll = async (fetch: () => Promise<ReadonlyArray<TData>>) => {
     setBusy(true);
     try {

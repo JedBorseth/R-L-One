@@ -27,6 +27,8 @@ export interface RecordTab {
   readonly label: string;
   /** How much it holds: more than 0 tints the tab. Left out for a tab that isn't a list. */
   readonly count?: number | undefined;
+  /** Puts it after Documents instead of before. */
+  readonly afterDocuments?: boolean | undefined;
   readonly content: ReactNode;
 }
 
@@ -90,7 +92,7 @@ export function RecordTabs({
   const counts = AsyncResult.isSuccess(countsResult) ? countsResult.value : undefined;
 
   const all: ReadonlyArray<RecordTab> = [
-    ...tabs,
+    ...tabs.filter((t) => !t.afterDocuments),
     ...(keepsFiles(kind) && canViewAttachments(kind, can)
       ? [
           {
@@ -106,6 +108,7 @@ export function RecordTabs({
           },
         ]
       : []),
+    ...tabs.filter((t) => t.afterDocuments),
     ...(can(COMMENT_KIND_PERMISSIONS[kind])
       ? [
           {
@@ -187,7 +190,11 @@ export function RecordTabs({
         ref={row}
         className="-mx-1 scroll-mt-16 overflow-x-auto overflow-y-hidden border-b px-1 [scrollbar-width:none]"
       >
-        <TabsList variant="line" aria-label="Parts of this record" className="h-11 gap-1 p-0 py-1">
+        <TabsList
+          variant="line"
+          aria-label="Parts of this record"
+          className="h-11 gap-1 p-0 py-1 compact:h-9"
+        >
           {all.map((tab) => (
             <RecordTabTrigger key={tab.value} tab={tab} />
           ))}

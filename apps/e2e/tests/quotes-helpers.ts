@@ -94,6 +94,54 @@ export async function newPriceBook(request: APIRequestContext) {
   return { code, option: `${name} (CAD)` };
 }
 
+/**
+ * A board grade only this test quotes ("ECT" + six random digits, C flute), a mill that sells
+ * it, and a price book for it from that mill. Returns the grade key and the book's code.
+ */
+export async function boardOnFile(request: APIRequestContext) {
+  const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
+  const mill = testCode(10);
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${grade} C`,
+    description: "ZZ e2e board",
+  });
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: material.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
+  });
+  const book = testCode(10);
+  await rpc(request, "upsertPriceBook", {
+    code: book,
+    name: `ZZ Convert ${book}`,
+    supplierCode: mill,
+    currency: "CAD",
+    effectiveDate: businessToday(),
+    active: true,
+    body: {
+      tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
+      grades: [
+        {
+          id: "g1",
+          key: grade,
+          label: `ZZ ${grade}`,
+          wall: "SW",
+          flutes: ["C", "B"],
+          liner: "kraft",
+          mediums: 1,
+          prices: [150],
+        },
+      ],
+      adders: [],
+      surcharges: [],
+      sizeAdders: [],
+      setup: [],
+    },
+  });
+  return { grade, book, mill };
+}
+
 export interface QuoteRef {
   readonly quoteNo: number;
   /** The quote number as shown: the customer's letters + the sequence (CPP0001). */
@@ -216,9 +264,56 @@ export async function acquireQuotingSettingsLock(
   return release;
 }
 
-/** The values of the price column chips, as shown ("1,000"). */
-export const columnValues = (page: Page) =>
-  page
-    .getByRole("list", { name: "Price columns" })
-    .getByRole("textbox")
+/** "Quantities and prices" on the quote's first tab. */
+export const pricePanel = (page: Page) =>
+  page.getByRole("region", { name: "Quantities and prices", exact: true });
+
+/** The quantities on the quote, as shown ("1,000"). */
+export const breakQuantities = (page: Page) =>
+  pricePanel(page)
+    .getByRole("textbox", { name: /^(Quantity|Sq ft bracket) \d+$/ })
     .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+
+/** The price, margin or Send tick of the row for `quantity` ("1,000"). */
+export const priceOf = (page: Page, quantity: string) =>
+  pricePanel(page).getByRole("textbox", { name: `Price each, ${quantity}`, exact: true });
+export const marginOf = (page: Page, quantity: string) =>
+  pricePanel(page).getByRole("textbox", { name: `Margin, ${quantity}`, exact: true });
+export const sendTick = (page: Page, quantity: string) =>
+  pricePanel(page).getByRole("checkbox", { name: `Send ${quantity}`, exact: true });
+
+/** The whole row for `quantity`. */
+export const priceRow = (page: Page, quantity: string) =>
+  pricePanel(page)
+    .getByRole("row")
+    .filter({ has: page.getByRole("textbox", { name: `Price each, ${quantity}`, exact: true }) });
+
+/** Opens one of the quote's tabs; returns its panel. A tab's name may end in its count. */
+export async function openQuoteTab(
+  page: Page,
+  name:
+    | "Quote"
+    | "Board and costing"
+    | "Documents"
+    | "Customer requirements"
+    | "Comments"
+    | "History",
+) {
+  const named = new RegExp(`^${name}(, \\d+)?$`);
+  await page.getByRole("tab", { name: named }).click();
+  await expect(page.getByRole("tab", { name: named })).toHaveAttribute("aria-selected", "true");
+  return page.getByRole("tabpanel", { name: named });
+}
+
+/** Opens a part of the Quote tab's More row (closed at first); returns it. */
+export async function openMore(
+  page: Page,
+  title: "Pallets and freight" | "Terms and customer's copy" | "Notes",
+) {
+  const button = page.getByRole("button", { name: new RegExp(`^${title}`) });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return page.getByRole("region", { name: title, exact: true });
+}
+
+/** The header's button that records a send ("Send 4 prices"). */
+export const sendButton = (page: Page) => page.getByRole("button", { name: /^Send \d+ prices?$/ });

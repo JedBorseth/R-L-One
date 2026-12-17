@@ -1,4 +1,5 @@
-import type { QuoteFilter } from "@rl-one/domain";
+import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
+import { firstPageAtom } from "@/lib/paged-list";
 import { crmTasksKey } from "@/rpc/customers";
 import { RlOneClient } from "@/rpc-client";
 
@@ -20,11 +21,21 @@ export const quoteKey = (quoteNo: number) => `quote:${quoteNo}`;
  */
 export const quoteKeys = (quoteNo: number) => [quotesKey, quoteKey(quoteNo), crmTasksKey];
 
-/** Quotes matching a filter. Identical filters share one atom. */
-export const quotesQuery = (filter: QuoteFilter) =>
-  RlOneClient.query("listQuotes", filter, { reactivityKeys: [quotesKey] });
+/** How the quotes list pages (`useInfiniteList("pageQuotes", …)`). */
+export const quoteListPaging = {
+  reactivityKeys: [quotesKey],
+  rowKey: (quote: QuoteSummary) => quote.quoteNo,
+};
 
-/** Pipeline and lost-by-reason totals for a filter (no list limit). */
+/** The quotes list's first page, as the screen first asks for it (to prefetch). */
+export const quoteListFirstPage = firstPageAtom("pageQuotes", {}, quoteListPaging);
+
+/** The customers and authors of every quote on file: the list's filters. */
+export const quoteFilterOptionsAtom = RlOneClient.query("listQuoteFilterOptions", undefined, {
+  reactivityKeys: [quotesKey],
+});
+
+/** Totals, counts and lost reasons over every quote a filter matches. */
 export const quoteSummaryQuery = (filter: QuoteFilter) =>
   RlOneClient.query("summarizeQuotes", filter, { reactivityKeys: [quotesKey] });
 

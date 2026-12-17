@@ -5,8 +5,11 @@ import {
   newCustomer,
   newQuote,
   newTaxCode,
+  openMore,
   openQuote,
+  openQuoteTab,
   rpc,
+  sendButton,
   testCode,
 } from "./quotes-helpers.ts";
 
@@ -39,7 +42,7 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
     .locator("..");
 
   // Mark sent records who it went to; the prices as sent are kept with the record.
-  await page.getByRole("button", { name: "Mark sent" }).click();
+  await sendButton(page).click();
   const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
   await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
   await send.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ emailed the PDF");
@@ -47,14 +50,17 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await expect(send).toHaveCount(0);
   await expect(page.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
   await expect(header.getByText("Sent", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
+  await expect(sendButton(page)).toHaveCount(0);
+  await openQuoteTab(page, "History");
   const log = page.getByRole("list", { name: "Sent log" });
   await expect(log).toContainText("zz.buyer@example.com");
   await expect(log).toContainText("ZZ emailed the PDF");
 
   // Kept as the customer got it: the inputs lock, internal notes still save.
+  await openQuoteTab(page, "Quote");
   await expect(page.getByText(/kept as the customer got it/)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Partition height" })).toBeDisabled();
+  await openMore(page, "Notes");
   await page
     .getByRole("textbox", { name: "Internal notes (not shown to the customer)" })
     .fill("ZZ follow up Friday");
@@ -69,6 +75,7 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await dialog.getByRole("button", { name: "Mark lost" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/This quote is lost \(ZZ Price: ZZ went elsewhere\)/)).toBeVisible();
+  await openQuoteTab(page, "History");
   await expect(page.getByText("ZZ Price: ZZ went elsewhere", { exact: true })).toBeVisible();
 
   // Requoting makes the next version as a new draft; the lost one stays as it was.
@@ -78,10 +85,11 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await requote.getByRole("textbox", { name: "Detail (optional)" }).fill("ZZ came back");
   await requote.getByRole("button", { name: "Make new version" }).click();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
+  await openQuoteTab(page, "History");
   const versions = page.getByRole("list", { name: "Versions" });
   await expect(versions).toContainText(quote.reference);
   await expect(versions).toContainText("ZZ came back");
-  await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
 
   await versions.getByRole("link", { name: quote.reference }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
@@ -177,7 +185,7 @@ test("the customer's copy shows prices, never costs or margins", async ({ page, 
     title: "ZZ print",
   });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Print" }).click();
+  await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
   const main = page.getByRole("main");
   await expect(main.getByText("QUOTATION", { exact: false }).first()).toBeVisible();
@@ -247,9 +255,9 @@ test.describe("approval", () => {
       await openQuote(authorPage, quote);
       const bar = authorPage.getByRole("region", { name: "Approval" });
       await expect(bar).toContainText("Needs approval before it goes to the customer");
-      await expect(authorPage.getByRole("button", { name: "Mark sent" })).toBeDisabled();
+      await expect(sendButton(authorPage)).toBeDisabled();
       await expect(authorPage.getByRole("button", { name: "Convert to order" })).toBeDisabled();
-      await expect(authorPage.getByRole("button", { name: "Print" })).toBeDisabled();
+      await expect(authorPage.getByRole("button", { name: "Print", exact: true })).toBeDisabled();
 
       // An unsaved change is saved before the quote goes for approval.
       const height = authorPage.getByRole("textbox", { name: "Partition height" });
@@ -289,7 +297,7 @@ test.describe("approval", () => {
       await authorPage.reload();
       await expect(bar).toContainText("Approved by");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
-      await authorPage.getByRole("button", { name: "Mark sent" }).click();
+      await sendButton(authorPage).click();
       const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });
       await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
       await send.getByRole("button", { name: "Mark sent" }).click();

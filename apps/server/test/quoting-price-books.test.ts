@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  type AddBoardInput,
   type IsoDate,
   type PriceBookBody,
   QuoteRpcs,
@@ -8,9 +9,10 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
-import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, freeEct, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /** The price-book RPCs on their own; the other quoting RPCs are placeholders here. */
 const PriceBookHandlers = QuoteRpcs.toLayer(
@@ -224,6 +226,173 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
         .upsertPriceBook(book(code, { body: body(120) }))
         .pipe(asRoles(["estimating"]), Effect.flip);
       expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+    }),
+  );
+
+  // "Also add it to the board list for everyone" (docs/quoting.md). Rolled back: a board and
+  // its price are seen by every quote on this shared database.
+
+  /** What the board list has for a supplier: its books' grade rows, and its grades' prices. */
+  const listed = (supplierCode: string) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const books = yield* sql<{
+        code: string;
+        name: string;
+        currency: string;
+        body: PriceBookBody;
+      }>`SELECT code, name, currency, body FROM board_price_books WHERE supplier_code = ${supplierCode} ORDER BY code`;
+      const prices = yield* sql<{
+        materialId: number;
+        grade: string;
+        fluteCode: string | null;
+        boardType: string;
+        ect: number;
+        currency: string;
+        bands: ReadonlyArray<{ from: number; to: number; price: number }>;
+      }>`
+        SELECT m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
+               m.board_type AS "boardType", m.ect, sm.currency_code AS currency,
+               (SELECT json_agg(json_build_object('from', b.from_ft2::float8,
+                         'to', b.to_ft2::float8, 'price', b.price_per_msf::float8))
+                FROM supplier_material_price_bands b WHERE b.supplier_material_id = sm.id) AS bands
+        FROM supplier_materials sm JOIN materials m ON m.id = sm.material_id
+        WHERE sm.supplier_code = ${supplierCode} ORDER BY m.id`;
+      return { books, prices };
+    }).pipe(Effect.orDie);
+
+  const boardOf = (supplierCode: string, ect: number, over: Partial<AddBoardInput> = {}) =>
+    ({
+      ect,
+      wall: "DW",
+      flute: "BC",
+      liner: "kraft",
+      supplierCode: supplierCode as AddBoardInput["supplierCode"],
+      perMSF: 238,
+      ...over,
+    }) satisfies AddBoardInput;
+
+  it.effect("adds a board for a supplier with no list: its grade, its price and a new book", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const supplier = yield* fixtures.supplier();
+        const ect = yield* freeEct;
+        const added = yield* rpc.addBoard(boardOf(supplier, ect, { goodUntil: day("2027-01-16") }));
+        expect(added).toMatchObject({
+          bookCode: supplier,
+          grade: `ECT${ect}`,
+          materialGrade: `ECT ${ect} BC`,
+        });
+        const now = yield* listed(supplier);
+        expect(now.books).toHaveLength(1);
+        expect(now.books[0]).toMatchObject({ name: "Test Supplier", currency: "CAD" });
+        expect(now.books[0]?.body.grades).toMatchObject([
+          {
+            key: `ECT${ect}`,
+            wall: "DW",
+            flutes: ["BC"],
+            liner: "kraft",
+            prices: [238],
+            quoted: true,
+            goodUntil: "2027-01-16",
+          },
+        ]);
+        expect(now.prices).toMatchObject([
+          {
+            materialId: added.materialId,
+            grade: `ECT ${ect} BC`,
+            boardType: "double",
+            ect,
+            currency: "CAD",
+            bands: [{ from: 0, to: 9_999_999, price: 238 }],
+          },
+        ]);
+      }),
+    ),
+  );
+
+  it.effect("never adds the same board twice, and uses the records that exist", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const supplier = yield* fixtures.supplier();
+        const ect = yield* freeEct;
+        const first = yield* rpc.addBoard(boardOf(supplier, ect));
+        const before = yield* listed(supplier);
+        const again = yield* Effect.flip(
+          rpc.addBoard(boardOf(supplier, ect, { flute: "bc", perMSF: 99 })),
+        );
+        expect(again).toMatchObject({ _tag: "AlreadyExists" });
+        expect(yield* listed(supplier)).toEqual(before);
+        // Converting a quote asks only for what is missing: nothing is, so nothing changes.
+        expect(
+          yield* rpc.addBoard(boardOf(supplier, ect, { onlyMissing: true, perMSF: 99 })),
+        ).toEqual(first);
+        expect(yield* listed(supplier)).toEqual(before);
+
+        // Another supplier's price for it: the same grade, in that supplier's own book.
+        const other = yield* fixtures.supplier();
+        const code = zz("PB");
+        yield* rpc.upsertPriceBook(book(code, { supplierCode: other }));
+        const second = yield* rpc.addBoard(boardOf(other, ect, { perMSF: 250 }));
+        expect(second).toMatchObject({ bookCode: code, materialId: first.materialId });
+        const theirs = yield* listed(other);
+        // One price for each of the book's two tiers, beside the grade it had.
+        expect(theirs.books).toHaveLength(1);
+        expect(theirs.books[0]?.body.grades.map((g) => [g.key, g.prices])).toEqual([
+          ["ECT32", [100, 90]],
+          [`ECT${ect}`, [250, 250]],
+        ]);
+        const history = yield* rpc.listPriceBookHistory({ code });
+        expect(history[0]?.reason).toBe(`ECT ${ect} BC added from a quote`);
+      }),
+    ),
+  );
+
+  it.effect("adds nothing at all when any part of it is refused", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const sql = yield* SqlClient.SqlClient;
+        const supplier = yield* fixtures.supplier();
+        const ect = yield* freeEct;
+        const added = yield* rpc.addBoard(boardOf(supplier, ect));
+        yield* sql`UPDATE supplier_materials SET active = false WHERE id = ${added.supplierMaterialId}`;
+        yield* sql`DELETE FROM board_price_books WHERE supplier_code = ${supplier}`;
+        // The book would be written first; the inactive price then refuses the whole of it.
+        expect(yield* Effect.flip(rpc.addBoard(boardOf(supplier, ect)))).toMatchObject({
+          _tag: "ValidationFailed",
+        });
+        expect((yield* listed(supplier)).books).toEqual([]);
+
+        const usd = yield* fixtures.supplier();
+        yield* rpc.upsertPriceBook(book(zz("PB"), { supplierCode: usd, currency: "USD" }));
+        const wrongCurrency = yield* Effect.flip(rpc.addBoard(boardOf(usd, ect)));
+        expect(wrongCurrency).toMatchObject({ _tag: "ValidationFailed" });
+        expect((yield* listed(usd)).prices).toEqual([]);
+
+        for (const bad of [{ flute: "C" }, { flute: "ZZ" }, { wall: "SW" as const }])
+          expect(yield* Effect.flip(rpc.addBoard(boardOf(supplier, ect, bad)))).toMatchObject({
+            _tag: "ValidationFailed",
+          });
+        expect(yield* Effect.flip(rpc.addBoard(boardOf(zz("NO"), ect)))).toMatchObject({
+          _tag: "UnknownReference",
+        });
+      }),
+    ),
+  );
+
+  it.effect("only staff who may change the board list can add to it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const supplier = yield* fixtures.supplier();
+      for (const role of ["sales", "estimating", "purchasing", "readonly"] as const) {
+        expect(
+          yield* Effect.flip(rpc.addBoard(boardOf(supplier, 93)).pipe(asRoles([role]))),
+        ).toMatchObject({ _tag: "Forbidden" });
+      }
+      expect(yield* listed(supplier)).toEqual({ books: [], prices: [] });
     }),
   );
 });

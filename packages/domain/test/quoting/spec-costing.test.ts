@@ -91,6 +91,24 @@ describe("seedSpecCosting machines", () => {
     ]);
   });
 
+  it("starts from the item's colours by name, its placeholders unnamed and all of them stock", () => {
+    const print = (patch: Partial<SpecCostingFacts>) =>
+      (
+        seedSpecCosting(facts({ printed: true, colours: 2, ...patch }), QUOTE_ENGINES, ctx)
+          .inputs as unknown as { readonly print: unknown }
+      ).print;
+    const count = { colours: 2, coverage: 25, plateCost: 0 };
+    expect(print({})).toEqual(count);
+    expect(print({ colourNames: ["Colour 1", "Colour 2"] })).toEqual(count);
+    expect(print({ colourNames: ["Black", "Colour 2"] })).toEqual({
+      ...count,
+      inks: [
+        { name: "Black", kind: "stock" },
+        { name: "", kind: "stock" },
+      ],
+    });
+  });
+
   it("never ticks a row the quote type does not run, and one row per shared machine", () => {
     // The laminator shares the AO pack's code, but slotted boxes do not use it.
     expect(ticked({ routeMachineCodes: ["ZZAOPK"] }).machines).toEqual(["aopack"]);

@@ -112,7 +112,7 @@ const SpecDesignForm = Schema.Struct({
   printRef: Schema.String,
   colours: Schema.String.check(
     Schema.makeFilter((v: string) =>
-      v.split(",").filter((c) => c.trim()).length > 5 ? "At most 5 colours" : undefined,
+      v.split(",").filter((c) => c.trim()).length > 6 ? "At most 6 colours" : undefined,
     ),
   ),
   dieCut: Schema.Boolean,
@@ -750,7 +750,7 @@ function SpecDesignFields({
             {(f) => (
               <f.TextField
                 label="Colours"
-                description="Up to 5, separated by commas."
+                description="Up to 6, separated by commas."
                 placeholder="Black, PMS 186"
               />
             )}

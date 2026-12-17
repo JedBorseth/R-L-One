@@ -21,6 +21,7 @@ view setup can look; only Admin and Manager can add, change, retire or restore.
 | --- | --- |
 | Customers and CRM | Reps, Sales coordinators, Areas, Classifications, Markets, Sectors, Enquiry sources, Lapsed reasons, Lost reasons, Outcomes, CRM task types |
 | Delivery | Delivery codes, Zones |
+| Quoting | Stock inks |
 | Pricing and invoicing | Units, Currencies, Tax codes, Charge types |
 | Production | Operation codes, Cost centres, Outside processes, Operators, Reasons, Downtime reasons, Waste reasons |
 | Stock and purchasing | Warehouses, Stock locations, Pallet types, Standard PO notes, Buyers |
@@ -53,6 +54,8 @@ view setup can look; only Admin and Manager can add, change, retire or restore.
   each process, at what cost, any blanket PO, and the preferred supplier that fills in a new
   outwork PO.
 - **CRM task types**: the **Initial default task** raised to follow up a quote when it's sent.
+- **Stock inks**: the description is the ink's name as it should read on a quote (`Black`). They
+  are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.
 - **Reps, Sales coordinators, Operators, Buyers**: the description is the person's name; it
   suggests staff names as you type.

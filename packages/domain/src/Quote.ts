@@ -5,11 +5,15 @@ import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
+  AlreadyExists,
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Positive,
   PositiveInt,
   PrintedAddress,
@@ -18,6 +22,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
 import type { Permission } from "./Permissions.ts";
@@ -102,6 +107,14 @@ export const PriceGrade = Schema.Struct({
   onRequest: Schema.optionalKey(Schema.Boolean),
   /** Sheet and score limits for this grade; warned about when a quote's sheet breaks them. */
   limits: Schema.optionalKey(PriceGradeLimits),
+  /**
+   * A price the supplier quoted for this one board (`addBoard`), not a row of its printed list:
+   * it is the whole price with its own `liner`, so the book's liner adders, surcharges,
+   * small-sheet adders and set-up charges don't go on top. Picked upgrades still do.
+   */
+  quoted: Schema.optionalKey(Schema.Boolean),
+  /** The last day a quoted price holds; a quote priced from it later gets a warning. */
+  goodUntil: Schema.optionalKey(IsoDate),
 });
 export type PriceGrade = typeof PriceGrade.Type;
 
@@ -229,6 +242,24 @@ export const UpsertPriceBookInput = Schema.Struct({
 });
 export type UpsertPriceBookInput = typeof UpsertPriceBookInput.Type;
 
+/**
+ * A board no price book lists, typed on the quote ("Add a board that isn't listed",
+ * docs/quoting.md): what the supplier asked for it, everything included. It lives in the
+ * quote's own inputs, so it stays with the quote, its requotes and its copies.
+ */
+export const CustomBoard = Schema.Struct({
+  /** Per MSF, more than 0, in `currency`. */
+  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  /** Absent: CAD. */
+  currency: Schema.optionalKey(Currency),
+  /** Absent: the supplier is not on file, only named. */
+  supplierCode: Schema.optionalKey(AccountCode),
+  supplierName: Schema.String,
+  /** The last day the price holds. Past it the quote carries a warning; nothing is refused. */
+  goodUntil: Schema.optionalKey(IsoDate),
+});
+export type CustomBoard = typeof CustomBoard.Type;
+
 /** What the estimator picked: base grade + liner + upgrades, priced from the books. */
 export const BoardSpec = Schema.Struct({
   wall: Wall,
@@ -244,8 +275,42 @@ export const BoardSpec = Schema.Struct({
   sheetL: Schema.optionalKey(Schema.Number),
   /** 'auto' = cheapest book that can make it, in CAD; otherwise a book code. */
   supplier: Schema.String,
+  /** A board the books don't list, with its typed price: the books and `supplier` are not read. */
+  custom: Schema.optionalKey(CustomBoard),
 });
 export type BoardSpec = typeof BoardSpec.Type;
+
+/** A board and its price, to put on the board list for everyone (`addBoard`). */
+export const AddBoardInput = Schema.Struct({
+  /** Edge crush test, lb/in. */
+  ect: EctValue,
+  wall: Wall,
+  flute: Schema.NonEmptyString.pipe(Schema.check(Schema.isMaxLength(4))),
+  liner: Schema.Literals(["kraft", "white", "coated"]),
+  supplierCode: AccountCode,
+  perMSF: Schema.Number.pipe(Schema.check(Schema.isGreaterThan(0))),
+  /** Defaults to CAD. Must be the currency of the supplier's price book, when it has one. */
+  currency: Schema.optionalKey(Currency),
+  goodUntil: Schema.optionalKey(IsoDate),
+  /**
+   * Make only what is missing and leave a price already listed as it is, instead of refusing a
+   * board the supplier's book lists (converting a quote needs the grade, not a new price).
+   */
+  onlyMissing: Schema.optionalKey(Schema.Boolean),
+});
+export type AddBoardInput = typeof AddBoardInput.Type;
+
+/** The records the board has now: its price book, its grade, and the supplier's price for it. */
+export class AddedBoard extends Schema.Class<AddedBoard>("AddedBoard")({
+  bookCode: PriceBookCode,
+  bookName: Schema.String,
+  /** The grade key a quote picks it by: "ECT93". */
+  grade: Schema.String,
+  materialId: RowId,
+  /** The grade's name on the board list: "ECT 93 BC". */
+  materialGrade: Schema.String,
+  supplierMaterialId: RowId,
+}) {}
 
 // ---------------------------------------------------------------------------------------
 // Settings
@@ -463,7 +528,7 @@ export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   /** Why it was requoted ("" for the first quote). */
   reason: Schema.String,
-  /** Its quoted prices; empty for staff without `prices.view`. */
+  /** The prices it offers the customer; empty for staff without `prices.view`. */
   prices: Schema.Array(SentPrice),
   specNo: Schema.NullOr(ItemNo),
   /** When the customer approved it (marked won or converted); null unless won. */
@@ -583,7 +648,11 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
    * else the account address. Null for staff without `contacts.view`.
    */
   shipToAddressId: Schema.NullOr(RowId),
-  /** Break quantities left off the copy (they follow the quantity, like manual prices). */
+  /**
+   * Break quantities not sent to the customer (the Send ticks beside the prices): left off the
+   * customer's copy, the send record and the quote text. Approving and converting still see
+   * them. They follow the quantity, like manual prices; none = every break is sent.
+   */
   hiddenQuantities: Schema.Array(NonNegative),
   /** Print the delivered price beside the price (when the quote prices freight). */
   showDelivered: Schema.Boolean,
@@ -677,6 +746,14 @@ const QuoteSummaryFields = {
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
 
+/**
+ * A quote's prices from its smallest quantity up, as the quotes list shows them: the first is
+ * the one a closed row shows.
+ */
+export const breaksByQuantity = <B extends Pick<QuoteBreak, "quantity" | "seq">>(
+  breaks: ReadonlyArray<B>,
+): ReadonlyArray<B> => [...breaks].sort((a, b) => a.quantity - b.quantity || a.seq - b.seq);
+
 export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
   contactId: Schema.NullOr(RowId),
@@ -750,6 +827,65 @@ export const QuoteFilter = Schema.Struct({
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
+/**
+ * The columns the quotes list can be sorted by on the server. The prices and the margin are
+ * the ones at the quote's smallest quantity.
+ */
+export const quoteSorts = [
+  "reference",
+  "customer",
+  "title",
+  "quoteType",
+  "minQty",
+  "unitPrice",
+  "margin",
+  "total",
+  "winRating",
+  "status",
+  "approval",
+  "quoteDate",
+  "author",
+] as const;
+export type QuoteSort = (typeof quoteSorts)[number];
+
+/** Where a quote stands on approval in the list: `needs` is one not submitted that needs it. */
+export const QuoteApprovalState = Schema.Literals([
+  "none",
+  "needs",
+  "submitted",
+  "approved",
+  "changes",
+  "rejected",
+]);
+export type QuoteApprovalState = typeof QuoteApprovalState.Type;
+
+/**
+ * One page of the quotes list (`pageQuotes`), searched, filtered and sorted on the server.
+ * Newest first unless `sort` says otherwise; then a quote number typed exactly comes first. A
+ * sort by a price needs `prices.view` and one by the margin `costs.view` too: without, the list
+ * stays newest first.
+ */
+export const PageQuotesInput = Schema.Struct({
+  ...QuoteFilter.fields,
+  /** Any of these statuses. */
+  statuses: Schema.optionalKey(Schema.Array(QuoteStatus)),
+  approvals: Schema.optionalKey(Schema.Array(QuoteApprovalState)),
+  quoteTypes: Schema.optionalKey(Schema.Array(QuoteTypeId)),
+  /** Any of these customers; "" is a quote with none. */
+  customerCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Started by any of these staff (user ids); "" is a quote with no author on file. */
+  authors: Schema.optionalKey(Schema.Array(Schema.String)),
+  sort: Schema.optionalKey(ListSort(quoteSorts)),
+  ...PageRequest,
+});
+export type PageQuotesInput = typeof PageQuotesInput.Type;
+
+/** Who the quotes on file are for and who started them, by name: the list's filters. */
+export class QuoteFilterOptions extends Schema.Class<QuoteFilterOptions>("QuoteFilterOptions")({
+  customers: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+  authors: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+}) {}
+
 /** Which follow-up of a sent quote: the first (`followUpDays`) or the second. */
 export const QuoteFollowUpRound = Schema.Literals([1, 2]);
 export type QuoteFollowUpRound = typeof QuoteFollowUpRound.Type;
@@ -810,6 +946,10 @@ export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListS
   unratedCount: NonNegativeInt,
   lostCount: NonNegativeInt,
   lostByReason: Schema.Array(LostReasonCount),
+  /** Submitted quotes the signed-in user may approve: the "Needs my approval" tab. */
+  awaitingMyApprovalCount: NonNegativeInt,
+  /** Converted by AI and not checked yet. */
+  aiUnreviewedCount: NonNegativeInt,
 }) {}
 
 export const CreateQuoteInput = Schema.Struct({
@@ -958,6 +1098,8 @@ export class ConversionPiece extends Schema.Class<ConversionPiece>("ConversionPi
   blankL: Schema.Number,
   boardLabel: Schema.NullOr(Schema.String),
   boardRequired: Schema.Boolean,
+  /** The board the quote priced, to fill in "Add it to the board list"; null for chipboard. */
+  board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
   /** The boards in `boards` that match this piece's board. */
   matchingBoards: Schema.Array(BoardRef),
@@ -970,6 +1112,7 @@ export class ConversionInnerBoard extends Schema.Class<ConversionInnerBoard>(
   "ConversionInnerBoard",
 )({
   boardLabel: Schema.String,
+  board: Schema.NullOr(BoardSpec),
   suggestedBoard: Schema.NullOr(BoardRef),
   matchingBoards: Schema.Array(BoardRef),
 }) {}
@@ -985,6 +1128,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   boardLabel: Schema.NullOr(Schema.String),
   /** The quote priced a board the job must be cut from, so the spec needs one. */
   boardRequired: Schema.Boolean,
+  /** That board, to fill in "Add it to the board list" when no RL One grade matches it. */
+  board: Schema.NullOr(BoardSpec),
   /** Boards that match first, then every other active board. */
   boards: Schema.Array(ConversionBoard),
   /** The board conversion uses when none is picked. */
@@ -999,6 +1144,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   dieCut: Schema.Boolean,
   /** Print colours the quote priced; 0 when plain. */
   colours: NonNegativeInt,
+  /** The name of each colour, "" for one the quote leaves unnamed; empty when it names none. */
+  inkNames: Schema.Array(Schema.String),
   steps: Schema.Array(ConversionStep),
   /** A kitted quote: the dialog asks for the kit's components (`components`). */
   kit: Schema.Boolean,
@@ -1271,6 +1418,17 @@ export class QuoteRpcs extends RpcGroup.make(
     success: PriceBook,
     error: Schema.Union([UnknownReference, ValidationFailed]),
   }),
+  /**
+   * Puts a board on the board list for everyone, all or nothing: its grade (material), the
+   * supplier's price for it, and a row in the supplier's price book (a new book when the
+   * supplier has none). Uses the records that already exist; refuses (AlreadyExists) a board
+   * the supplier's book lists, unless `onlyMissing`.
+   */
+  Rpc.make("addBoard", {
+    payload: AddBoardInput,
+    success: AddedBoard,
+    error: Schema.Union([AlreadyExists, UnknownReference, ValidationFailed]),
+  }),
   Rpc.make("listPriceBookHistory", {
     payload: { code: PriceBookCode },
     success: Schema.Array(PriceBookVersion),
@@ -1286,6 +1444,13 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("listQuotes", {
     payload: QuoteFilter,
     success: Schema.Array(QuoteSummary),
+  }),
+  Rpc.make("pageQuotes", {
+    payload: PageQuotesInput,
+    success: ListPage(QuoteSummary),
+  }),
+  Rpc.make("listQuoteFilterOptions", {
+    success: QuoteFilterOptions,
   }),
   Rpc.make("summarizeQuotes", {
     payload: QuoteFilter,

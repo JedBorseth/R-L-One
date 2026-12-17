@@ -1,7 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { businessToday } from "./dates.ts";
-import { newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+import { boardOnFile, newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -12,54 +11,6 @@ test.use({ storageState: STAFF_STATE });
  * kitted quote asks for its components; a partition becomes a kit of an item per piece.
  * Made-up ZZ data only.
  */
-
-/**
- * A board grade only this test quotes ("ECT" + six random digits, C flute), a mill that sells
- * it, and a price book for it from that mill. Returns the grade key and the book's code.
- */
-async function boardOnFile(request: APIRequestContext) {
-  const grade = `ECT${100000 + Math.floor(Math.random() * 899999)}`;
-  const mill = testCode(10);
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
-  const material = await rpc<{ id: number }>(request, "createMaterial", {
-    grade: `${grade} C`,
-    description: "ZZ e2e board",
-  });
-  await rpc(request, "upsertSupplierMaterial", {
-    materialId: material.id,
-    supplierCode: mill,
-    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 120 }],
-  });
-  const book = testCode(10);
-  await rpc(request, "upsertPriceBook", {
-    code: book,
-    name: `ZZ Convert ${book}`,
-    supplierCode: mill,
-    currency: "CAD",
-    effectiveDate: businessToday(),
-    active: true,
-    body: {
-      tiers: [{ key: "t1", label: "Any", minMsf: 0 }],
-      grades: [
-        {
-          id: "g1",
-          key: grade,
-          label: `ZZ ${grade}`,
-          wall: "SW",
-          flutes: ["C", "B"],
-          liner: "kraft",
-          mediums: 1,
-          prices: [150],
-        },
-      ],
-      adders: [],
-      surcharges: [],
-      sizeAdders: [],
-      setup: [],
-    },
-  });
-  return { grade, book, mill };
-}
 
 /** A slotted box quote on that board, 250 to a pallet, with a step on no machine ("to be decided"). */
 async function slottedQuote(

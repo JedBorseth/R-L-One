@@ -86,7 +86,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         key !== "truckLengthIn" &&
         key !== "smallSqft" &&
         key !== "dcGutter" &&
-        key !== "dcMargin" ? (
+        key !== "dcMargin" &&
+        key !== "customInkSetup" ? (
           <Placeholder on />
         ) : (
           opts.hint
@@ -258,6 +259,10 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         <FieldGrid cols={4}>
           {rule("printSetupMinPerColour", "Print set-up / colour", { suffix: "min" })}
           {rule("inkPerMSF", "Ink $/MSF per colour", { prefix: "$", hint: "at 100% coverage" })}
+          {rule("customInkSetup", "Custom ink set-up, each", {
+            prefix: "$",
+            hint: "per custom colour, spread over the run like other set-up; 0 = no charge",
+          })}
           {rule("printMaterialPct", "Printing: % of material", { suffix: "%" })}
           {rule("gpPct", "Starting gross profit", {
             suffix: "%",

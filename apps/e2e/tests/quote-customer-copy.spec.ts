@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc } from "./quotes-helpers.ts";
+import { newCustomer, newQuote, openMore, openQuote, rpc, sendTick } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -42,22 +42,18 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   await openQuote(page, quote);
   // What the customer calls the item sits beside the title; it prints as "Your ref".
   await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer's copy" }) });
+  await page.getByRole("combobox", { name: "Ship to" }).click();
+  await page.getByRole("option", { name: /ZZ Warehouse/ }).click();
+  const panel = await openMore(page, "Terms and customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await panel.getByRole("combobox", { name: "Join" }).click();
   await page.getByRole("option", { name: "Stitch", exact: true }).click();
   await panel.getByRole("textbox", { name: "Printed" }).fill("2 colours");
   await panel.getByRole("combobox", { name: "Price per" }).click();
   await page.getByRole("option", { name: "per M (1,000)" }).click();
-  await panel.getByRole("combobox", { name: "Ship to" }).click();
-  await page.getByRole("option", { name: /ZZ Warehouse/ }).click();
   await panel.getByRole("textbox", { name: "Attention" }).fill("ZZ Pat Buyer");
   await panel.getByRole("textbox", { name: "Approved by" }).fill("ZZ Lee Estimator");
-  await panel
-    .getByRole("checkbox", { name: hidden!.quantity.toLocaleString("en-CA"), exact: true })
-    .click();
+  await sendTick(page, hidden!.quantity.toLocaleString("en-CA")).uncheck();
   await panel
     .getByRole("textbox", { name: "Note to the customer (top of the copy)" })
     .fill("ZZ thanks for the chance to quote");

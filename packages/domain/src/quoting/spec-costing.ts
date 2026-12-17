@@ -5,6 +5,7 @@ import { applyMinimumPerBreak, roundUnitPrice } from "./common.ts";
 import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
 import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
+import { inksOfItem } from "./types/boxes/print.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "./types.ts";
 
@@ -36,6 +37,8 @@ export interface SpecCostingFacts {
   readonly bookCode: string | null;
   readonly printed: boolean;
   readonly colours: number;
+  /** The colours by name, as the item lists them; left out = just how many. */
+  readonly colourNames?: ReadonlyArray<string>;
   readonly dieRef: string;
   readonly numberUp: number;
   /** The ordered sheet, inches; 0 when none is recorded. */
@@ -187,7 +190,10 @@ export const seedSpecCosting = (
     glueTab: facts.glueFlapIn,
     board,
     machines,
-    print: { colours: Math.max(1, Math.min(6, facts.colours || 1)) },
+    print: {
+      colours: Math.max(1, Math.min(6, facts.colours || 1)),
+      ...(facts.colourNames ? { inks: inksOfItem(facts.colourNames) } : {}),
+    },
     orderSheets: [
       sheet || up > 1
         ? {

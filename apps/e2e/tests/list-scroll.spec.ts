@@ -156,23 +156,38 @@ test("on a phone, a table that scrolls sideways keeps its headings over their co
   );
 });
 
-test("a list with labelled filters keeps them and its headings in view", async ({ page }) => {
-  await page.goto("/progress");
+test("a list with labelled filters keeps them and its headings in view", async ({
+  page,
+  request,
+}) => {
+  const tag = `${Date.now().toString(36).slice(-5)}`.toUpperCase();
+  const gradeOf = (i: number) => `ZZ ${tag} ${String(i).padStart(3, "0")}`;
+  for (let from = 0; from < COUNT; from += 10) {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, k) =>
+        rpc(request, "createMaterial", { grade: gradeOf(from + k), description: "ZZ scroll" }),
+      ),
+    );
+  }
+  await page.goto(`/setup/materials?q=${tag}`);
   const search = page.getByLabel("Search", { exact: true });
-  await expect(search).toBeVisible({ timeout: 30_000 });
+  const grades = page.getByRole("row").filter({ hasText: tag });
+  await expect(grades).toHaveCount(COUNT, { timeout: 30_000 });
   // Until the page has loaded, the router puts it back to the top.
   await expect(async () => {
-    await bodyRows(page).nth(60).scrollIntoViewIfNeeded();
+    await grades.nth(60).scrollIntoViewIfNeeded();
     await expect(search).toBeInViewport({ ratio: 1, timeout: 1_000 });
     // The table may be wider than the page, when a copy of its headings shows.
     await expect(
-      page.getByText("Program", { exact: true }).filter({ visible: true }).first(),
+      page.getByText("Board type", { exact: true }).filter({ visible: true }).first(),
     ).toBeInViewport({ ratio: 1, timeout: 1_000 });
   }).toPass();
 
   // Filtering from down there keeps the filters under the hand and shows the first match.
-  await search.fill("UTLm001");
-  await expect(page).toHaveURL(/q=UTLm001/);
+  // `fill` alone presses nothing, and the page only moves for someone using the filters.
+  await search.click();
+  await search.fill(gradeOf(3));
+  await expect(grades).toHaveCount(1);
   await expect(search).toBeInViewport({ ratio: 1 });
-  await expect(bodyRows(page).first()).toBeInViewport();
+  await expect(grades.first()).toBeInViewport();
 });

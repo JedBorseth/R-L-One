@@ -21,20 +21,23 @@ import {
   NumberInput,
   QField,
   QuantityListInput,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
   Segmented,
-  SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { BoardAndPrice } from "./board-and-price.tsx";
+import { InkFields } from "./boxes/print-fields.tsx";
 import { LiveLine, summary } from "./boxes/shared.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { GpField } from "./pricing.tsx";
 
 /**
  * Laminated quote form (engine: @rl-one/domain quoting/types/lamination.ts, a port of rl-erp's
  * laminate.js 'lamination', round 19): the finished box inside, an outer and an inner piece
  * (style, size, board, machine, print, glue tab), and the laminator. The editor draws the
- * quantity columns and the price table.
+ * quantities and prices, with `LaminationPricing` under them.
  */
 
 type Props = QuoteFormProps<LaminationInputs>;
@@ -43,10 +46,8 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const money = (v: number) => `$${v.toFixed(2)}`;
 const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const COLOURS = [1, 2, 3, 4].map((c) => ({
-  value: String(c),
-  label: `${c} colour${c > 1 ? "s" : ""}`,
-}));
+/** The most colours offered on a laminated box's outer. */
+const MAX_COLOURS = 4;
 
 /** The first column, for live hints. */
 const firstColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null => columns[0] ?? null;
@@ -89,6 +90,12 @@ function PieceSection({
     <QuoteSection
       title={title}
       hint={which === "outer" ? "made to the box inside" : "a sleeve, the same size as the outer"}
+      help={
+        <p>
+          {which === "outer" ? "The standard glue tab is 1.625 in. " : ""}Your $/MSF prices the
+          board yourself; blank takes the price book's.
+        </p>
+      }
     >
       <div className="flex flex-wrap items-end gap-3">
         {which === "outer" && (
@@ -111,11 +118,19 @@ function PieceSection({
         </QField>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2 compact:space-y-1">
         {which === "outer" && (
-          <CheckChip checked={p.auto} onChange={toggleAuto}>
-            Same as the box inside
-          </CheckChip>
+          <div className="flex flex-wrap items-end gap-3">
+            <InchInput
+              label="Glue tab"
+              className="w-24"
+              value={p.glueTab}
+              onChange={(glueTab) => setPiece({ glueTab })}
+            />
+            <CheckChip checked={p.auto} onChange={toggleAuto}>
+              Same as the box inside
+            </CheckChip>
+          </div>
         )}
         {which === "outer" && !p.auto && (
           <FieldGrid cols={3}>
@@ -141,61 +156,40 @@ function PieceSection({
         </LiveLine>
       </div>
 
-      <BoardPicker
-        label={`${title} board`}
-        value={p.board}
-        onChange={(board) => setPiece({ board })}
-        ctx={ctx}
-        msf={typeof msf === "number" ? msf : undefined}
-        compact
-        readOnly={readOnly}
-      />
-
-      <FieldGrid cols={3}>
-        {which === "outer" && (
-          <InchInput
-            label="Glue tab"
-            value={p.glueTab}
-            onChange={(glueTab) => setPiece({ glueTab })}
-            hint="Standard 1.625"
-          />
-        )}
-        <NumberInput
-          label="Your $/MSF"
-          prefix="$"
-          allowBlank
-          min={0}
-          value={p.msfOverride}
-          onChange={(v) => setPiece({ msfOverride: v && v > 0 ? v : null })}
-          hint="Blank = the price book"
-          className="col-span-2 sm:col-span-1"
+      <BoardAndPrice
+        price={
+          !p.board.custom && (
+            <NumberInput
+              label="Your $/MSF"
+              prefix="$"
+              allowBlank
+              min={0}
+              value={p.msfOverride}
+              placeholder="book"
+              onChange={(v) => setPiece({ msfOverride: v && v > 0 ? v : null })}
+            />
+          )
+        }
+      >
+        <BoardPicker
+          label={`${title} board`}
+          value={p.board}
+          onChange={(board) => setPiece({ board })}
+          ctx={ctx}
+          msf={typeof msf === "number" ? msf : undefined}
+          compact
+          readOnly={readOnly}
         />
-      </FieldGrid>
+      </BoardAndPrice>
 
       {which === "outer" && p.machine === "jumboprint" && (
         <div className="space-y-2">
-          <FieldGrid cols={3}>
-            <SelectInput
-              label="Colours"
-              value={String(Math.min(4, Math.max(1, p.print.colours)))}
-              options={COLOURS}
-              onChange={(v) => setPiece({ print: { ...p.print, colours: Number(v) } })}
-            />
-            <NumberInput
-              label="Ink coverage"
-              suffix="%"
-              min={0}
-              value={p.print.coverage}
-              onChange={(v) => setPiece({ print: { ...p.print, coverage: Math.min(100, v ?? 0) } })}
-            />
-            <NumberInput
-              label="Plates (one-time)"
-              prefix="$"
-              min={0}
-              value={p.print.plateCost}
-              onChange={(v) => setPiece({ print: { ...p.print, plateCost: v ?? 0 } })}
-            />
-          </FieldGrid>
+          <InkFields
+            print={p.print}
+            onChange={(print) => setPiece({ print })}
+            ctx={ctx}
+            max={MAX_COLOURS}
+          />
           <QuoteHint>
             Printing set-up, ink and the print add-on come from the Boxes rates. Plates are billed
             once, not in the unit price.
@@ -215,27 +209,38 @@ export function LaminationForm(props: Props) {
   const glueSqft = first?.values.glueSqft;
   const made = first?.values.made;
   return (
-    <fieldset
-      disabled={readOnly}
-      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
-    >
-      <QuoteSection title="Box" hint="corrugated to corrugated">
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Box"
+        hint="corrugated to corrugated"
+        help={
+          <p>
+            The finished box inside. The outer is made to it and the inner is a sleeve the same
+            size, glued flat to the back of the outer and scored where its panels are; each piece
+            has its own board.
+          </p>
+        }
+      >
         <FieldGrid cols={3}>
           <InchInput label="Inside length" value={inputs.L} onChange={(v) => set({ L: v })} />
           <InchInput label="Inside width" value={inputs.W} onChange={(v) => set({ W: v })} />
           <InchInput label="Inside depth" value={inputs.D} onChange={(v) => set({ D: v })} />
         </FieldGrid>
-        <QuoteHint>
-          The finished box inside. The outer is made to it and the inner is a sleeve the same size,
-          glued flat to the back of the outer and scored where its panels are; each piece has its
-          own board.
-        </QuoteHint>
       </QuoteSection>
 
       <PieceSection {...props} which="outer" title="Outer piece" />
       <PieceSection {...props} which="inner" title="Inner piece" />
 
-      <QuoteSection title="Laminating" hint="gluing happens here">
+      <QuoteSection
+        title="Laminating"
+        hint="gluing happens here"
+        help={
+          <p>
+            Price = (both pieces + laminator set-up and running + glue) ÷ (1 − margin), plus the
+            print add-on. Each piece is costed as a slotted box, without gluing.
+          </p>
+        }
+      >
         <FieldGrid cols={4}>
           <NumberInput
             label="Crew (people)"
@@ -279,13 +284,6 @@ export function LaminationForm(props: Props) {
             value={L.spoilPct}
             onChange={(v) => setLam({ spoilPct: v ?? 0 })}
           />
-          <NumberInput
-            label="Margin"
-            suffix="%"
-            min={0}
-            value={inputs.marginPct}
-            onChange={(v) => set({ marginPct: v ?? 0 })}
-          />
         </FieldGrid>
         <LiveLine>
           Crew <b>{money(n(L.crew) * n(L.ratePerPerson))}</b>/hr
@@ -303,12 +301,19 @@ export function LaminationForm(props: Props) {
             </>
           )}
         </LiveLine>
-        <QuoteHint>
-          Price = (both pieces + laminator set-up and running + glue) ÷ (1 − margin), plus the print
-          add-on. Each piece is costed as a slotted box, without gluing.
-        </QuoteHint>
       </QuoteSection>
-    </fieldset>
+    </QuoteForm>
+  );
+}
+
+/** The margin every break takes unless it has its own. */
+export function LaminationPricing({ inputs, onChange }: Props) {
+  return (
+    <GpField
+      label="Margin, all breaks"
+      value={inputs.marginPct}
+      onChange={(marginPct) => onChange({ ...inputs, marginPct, gpByCol: {} })}
+    />
   );
 }
 

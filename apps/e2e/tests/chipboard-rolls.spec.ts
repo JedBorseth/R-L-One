@@ -34,7 +34,7 @@ test("orders a won partition's rolls in one action and receives them by weight",
   });
   await rpc(request, "setQuoteStatus", { quoteNo: quote.quoteNo, status: "won" });
 
-  await page.goto(`/quotes/${quote.quoteNo}`);
+  await page.goto(`/quotes/${quote.quoteNo}?tab=costing`);
   const panel = page.locator("section").filter({
     has: page.getByRole("heading", { name: "Chipboard rolls to order" }),
   });

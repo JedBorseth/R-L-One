@@ -5,6 +5,7 @@ import {
   newCustomer,
   newQuote,
   openQuote,
+  openQuoteTab,
   retirePriceBook,
   rpc,
   testCode,
@@ -156,9 +157,12 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
   const dw = await book(request, 73, "CAD", [{ key: "d1", label: "All", minMsf: 0 }], [90], "DW");
 
   await openQuote(page, quote);
-  await expect(panel(page)).toBeVisible();
-  // The panel replaces the board picker's own comparison.
+  // Board and costing replaces the board picker's own comparison; the facts link to it.
+  await expect(page.getByRole("combobox", { name: "Supplier" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Compare suppliers" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(page).toHaveURL(/tab=costing/);
+  await expect(panel(page)).toBeVisible();
 
   const breaks = panel(page).getByRole("region", { name: "Price breaks", exact: true });
   await expect(breaks).toContainText(`1,000 boxes: ${int(order.sheets)} sheets`);
@@ -201,9 +205,11 @@ test("shows every supplier's tiers and the break worth ordering, and Use picks a
   // Use the dearer supplier: the board's supplier changes, and the cheap book's break is now
   // advice to switch back.
   await usdLadder.getByRole("button", { name: `Use ${usd.name}` }).click();
-  await expect(page.getByRole("combobox", { name: "Supplier" })).toHaveValue(usd.code);
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await expect(usdLadder).toContainText("In use");
+  await openQuoteTab(page, "Quote");
+  await expect(page.getByRole("combobox", { name: "Supplier" })).toHaveValue(usd.code);
+  await openQuoteTab(page, "Board and costing");
   await expect(usdLadder.getByRole("button", { name: `Use ${usd.name}` })).toHaveCount(0);
   await expect(breaks).toContainText(`Use ${cheap.name} and order the extra ${int(extra)}`);
 });
@@ -237,6 +243,7 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
   await rpc(request, "sendQuote", { quoteNo: quote.quoteNo, recipients: [] });
 
   await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
   const ladder = supplier(page, only.name);
   await expect(ladder).toContainText("In use");
   await expect(ladder.getByRole("row").filter({ hasText: "Every order" })).toContainText("$180.00");
@@ -249,7 +256,8 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
   const sales = await pageAs(browser, ["sales"]);
   try {
     await openQuote(sales, quote);
-    await expect(sales.getByRole("heading", { name: "Price by volume" })).toBeVisible();
+    await openQuoteTab(sales, "Board and costing");
+    await expect(sales.getByRole("heading", { name: "Cost breakdown" })).toBeVisible();
     await expect(panel(sales)).toHaveCount(0);
   } finally {
     await sales.context().close();
@@ -284,6 +292,7 @@ test("lists every supplier's upgrade options, and Add puts one on the quote", as
   ]);
 
   await openQuote(page, quote);
+  await openQuoteTab(page, "Board and costing");
   const upgrades = panel(page).getByRole("region", { name: "Upgrades by supplier", exact: true });
   await expect(upgrades.getByRole("columnheader", { name: a.name })).toBeVisible();
   await expect(upgrades.getByRole("columnheader", { name: b.name })).toBeVisible();

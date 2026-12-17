@@ -34,7 +34,7 @@ Tabs:
 
 | Tab | Holds |
 | --- | --- |
-| Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). |
+| Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). A row marked **Quoted price** was added from a quote: it is the whole price of that one board in its own liner, with no adders, surcharges or set-up on top, and can have a **good until** date, after which quotes warn. |
 | Sheet limits | Per grade, the smallest width and length and the score limits the supplier can run. Quotes warn when a sheet is under a minimum. Blank = no limit. |
 | Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. |
 | Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |
@@ -50,6 +50,8 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
 
 - Quotes priced from the moment you save use the new prices. Saved quotes keep theirs until
   recalculated; items keep theirs until [recosted](recost-items.md).
+- Managers and Admins can also add one board from a quote
+  ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)).
 - **Auto — cheapest** on a quote picks the cheapest active book that makes the board, converting
   US$ books at the quoting FX.
 - A whole book can also be raised by a supplier increase from Sales → Price increases.

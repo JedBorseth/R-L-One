@@ -1,3 +1,4 @@
+import type { IsoDate } from "@rl-one/domain";
 import { XIcon } from "lucide-react";
 import { Fragment, memo } from "react";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
@@ -7,6 +8,8 @@ const LINER_OPTIONS = [
   { value: "kraft", label: "Kraft" },
   { value: "white", label: "White" },
 ] as const;
+/** A price quoted for one board can be for coated white too. */
+const QUOTED_LINER_OPTIONS = [...LINER_OPTIONS, { value: "coated", label: "Coated" }] as const;
 
 /** The base grid: one row per grade, one price per tier (blank = price on request). */
 export function PriceGrid({
@@ -27,7 +30,8 @@ export function PriceGrid({
         No grades yet. Add one, or paste a grid from Excel.
       </p>
     );
-  const linerInGrades = body.linerInGrades ?? body.grades.some((g) => g.liner === "white");
+  const linerInGrades =
+    body.linerInGrades ?? body.grades.some((g) => !g.quoted && g.liner === "white");
   const colSpan = tiers.length + (linerInGrades ? 6 : 5);
   let section = "";
   return (
@@ -122,6 +126,23 @@ const GradeRow = memo(function GradeRow({
             {g.note}
           </div>
         )}
+        {g.quoted && (
+          <label className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+            {g.liner === "kraft" ? "Quoted price" : `Quoted price, ${g.liner}`}, good until
+            <input
+              type="date"
+              aria-label={`${g.label} price good until`}
+              value={g.goodUntil ?? ""}
+              onChange={(e) => {
+                const until = e.target.value;
+                onEdit(index, ({ goodUntil: _was, ...cur }) =>
+                  until === "" ? cur : { ...cur, goodUntil: until as IsoDate },
+                );
+              }}
+              className="border-input bg-background h-7 rounded-md border px-1 text-[11px]"
+            />
+          </label>
+        )}
       </td>
       {tiers.map((t, j) => (
         <td key={t.key} className="px-1 py-1 text-right">
@@ -162,7 +183,7 @@ const GradeRow = memo(function GradeRow({
           <SelectCell
             label="Liner"
             value={g.liner}
-            options={LINER_OPTIONS}
+            options={g.quoted ? QUOTED_LINER_OPTIONS : LINER_OPTIONS}
             onChange={(liner) => onEdit(index, (cur) => ({ ...cur, liner }))}
           />
         </td>

@@ -4,6 +4,7 @@ import {
   type Alternative,
   type BaseInputs,
   type ColumnsInput,
+  overrideKey,
   type QuotingContext,
   quoteEngine,
   runQuote,
@@ -18,8 +19,6 @@ import {
   FileOutputIcon,
   LockIcon,
   MoreHorizontalIcon,
-  PanelRightCloseIcon,
-  PanelRightOpenIcon,
   PrinterIcon,
   SaveIcon,
   SendIcon,
@@ -27,12 +26,19 @@ import {
   UndoIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
-import { CommentThread, useLocationHash } from "@/components/comments/comment-thread";
-import { useCommentCounts } from "@/components/comments/comments-button";
-import { HistoryButton } from "@/components/history/history-sheet";
+import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
@@ -53,11 +59,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   deleteQuoteMutation,
@@ -68,33 +73,33 @@ import {
 } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
 import { BoardCompareOff } from "./board-picker";
-import { ColumnsEditor } from "./columns-editor";
 import { ConvertQuoteDialog } from "./convert-dialog";
 import { CustomerCopyFields } from "./copy-fields";
-import { QuoteAtAGlance } from "./editor/at-a-glance";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
-import { BoardPrices, quoteBoard } from "./editor/board-prices";
-import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
+import { quoteBoard } from "./editor/board-prices";
+import {
+  type Breaks,
+  hiddenQuantitiesOf,
+  withBreakGp,
+  withBreakValue,
+  withoutBreak,
+} from "./editor/breaks";
+import { CostingTab } from "./editor/costing-tab";
+import { changesOf, changesPricing, draftOf, type QuoteDraft, withBreaks } from "./editor/draft";
+import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
+import { type MoreSection, MoreSections } from "./editor/more-sections";
+import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
-import {
-  Alternatives,
-  NearBreaks,
-  OneTimeCharges,
-  ResultBlock,
-  SheetsToOrder,
-  Warnings,
-} from "./editor/result-panels";
-import { useMediaQuery } from "./editor/use-media-query";
+import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
 import { QuoteVersions, SentLog } from "./editor/versions";
-import { QField } from "./fields";
+import { QField, QuoteForm } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
-import { PriceTable, withBreakGp } from "./price-table";
 import { QuoteAiConversion } from "./quote-ai-conversion";
 import { printedText } from "./quote-document";
-import { QuoteHeaderFields, type QuoteHeaderValue } from "./quote-header";
+import { JobSection, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
 import { RequoteDialog } from "./requote-dialog";
 import { SendQuoteDialog } from "./send-dialog";
@@ -104,9 +109,10 @@ import { FollowUpNote, WinRatingSelect } from "./win-rating";
 /**
  * The quote editor (docs/quoting.md, "Web"; rl-erp quotes.js `renderTplDetail`). It keeps a
  * local draft of the header, inputs, manual prices and notes, runs the engine on every change
- * for the live price table, and saves only what changed. The quote type's own form edits the
- * rest of the inputs; the approval bar, notes page, timeline and the lost / convert dialogs
- * are the workflow pieces it places. Staff who can't save quotes see it read-only; the price
+ * for the live prices, and saves only what changed. Under the header and any banners are the
+ * quote's tabs (`RecordTabs`): Quote has the inputs on the left, in the quote type's own
+ * sections, and "Quantities and prices" always in view on the right. The draft lives here,
+ * above the tabs, so moving between them keeps unsaved changes. Staff who can't save quotes see it read-only; the price
  * panels need `prices.view`, and the engine's cost workings and margins `costs.view`.
  */
 export function QuoteEditor({
@@ -138,7 +144,7 @@ export function QuoteEditor({
   const dirty = Object.keys(changes).length > 0;
 
   const engine = quoteEngine(saved.quoteType);
-  const Form = QUOTE_TYPE_UI[saved.quoteType].Form;
+  const { Form, Pricing, Shipping, StockSheets } = QUOTE_TYPE_UI[saved.quoteType];
   const access = useAccess();
   const canEdit = access.canCall("saveQuote");
   const seePrices = access.can("prices.view");
@@ -161,17 +167,6 @@ export function QuoteEditor({
     [saved.quoteType, draft.inputs, ctx],
   );
   const columns: ColumnsInput = draft.inputs.columns ?? run.inputs.columns;
-  // What converting the first break would make: the at-a-glance card's style, closure, print.
-  const glanceSpec = useMemo(() => {
-    const first = run.result.columns[0];
-    if (first === undefined) return null;
-    try {
-      return engine.toSpec(run.inputs, first, ctx);
-    } catch {
-      return null;
-    }
-  }, [engine, run, ctx]);
-
   // Refs read by callbacks that outlive a render (keyboard, leave guard, async saves).
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -224,9 +219,23 @@ export function QuoteEditor({
   const editNotes = (fn: (d: QuoteDraft) => QuoteDraft) => {
     if (!notesReadOnly) setDraft(fn);
   };
-  const setInputs = (inputs: BaseInputs) => edit((d) => ({ ...d, inputs }));
+  const { quoteType } = saved;
+  const setInputs = (inputs: BaseInputs) => edit((d) => withBreaks(d, quoteType, ctx, { inputs }));
   const setColumns = (next: ColumnsInput) =>
-    edit((d) => ({ ...d, inputs: { ...d.inputs, columns: next } }));
+    edit((d) => withBreaks(d, quoteType, ctx, { inputs: { ...d.inputs, columns: next } }));
+  const setBreaks = (change: (b: Breaks, columns: ColumnsInput) => Breaks) =>
+    edit((d) =>
+      withBreaks(
+        d,
+        quoteType,
+        ctx,
+        change({ inputs: d.inputs, unsent: d.unsent }, d.inputs.columns ?? columns),
+      ),
+    );
+  const setOverride = (d: QuoteDraft, key: string, price: number | null): QuoteDraft => {
+    const { [key]: _, ...rest } = d.priceOverrides;
+    return { ...d, priceOverrides: price === null ? rest : { ...rest, [key]: price } };
+  };
 
   /* -------------------------------------------------------------------------------------- */
   /* Mutations                                                                              */
@@ -237,6 +246,11 @@ export function QuoteEditor({
 
   const changesRef = useRef(changes);
   changesRef.current = changes;
+  const hiddenNowRef = useRef<ReadonlyArray<number> | null>(null);
+  hiddenNowRef.current =
+    readOnly || draft.unsent.length === 0
+      ? null
+      : hiddenQuantitiesOf(run.result.columns, draft.unsent);
   const inFlightSaveRef = useRef<Promise<Quote | null> | null>(null);
 
   /** Saves what changed. Resolves the saved quote, or null when it failed (toasted). */
@@ -252,8 +266,16 @@ export function QuoteEditor({
       busyRef.current = "save";
       setBusy("save");
       const sentDraft = draftRef.current;
+      const changes = changesRef.current;
+      // The server prices the quote again as it saves, and a sq ft bracket's quantity can come
+      // out different under today's rates: the breaks not sent go by where they stand now.
+      const hiddenQuantities = hiddenNowRef.current;
       const exit = await saveQuote({
-        payload: { quoteNo, ...changesRef.current },
+        payload: {
+          quoteNo,
+          ...changes,
+          ...(hiddenQuantities === null ? {} : { copy: { ...changes.copy, hiddenQuantities } }),
+        },
         reactivityKeys: quoteKeys(quoteNo),
       });
       busyRef.current = null;
@@ -372,19 +394,31 @@ export function QuoteEditor({
   /* -------------------------------------------------------------------------------------- */
   /* Layout                                                                                 */
 
-  const wide = useMediaQuery("(min-width: 1280px)");
-  const [railOpen, setRailOpen] = useRailOpen();
-  const [railTab, setRailTab] = useState<RailTab>("comments");
-  const [narrowTab, setNarrowTab] = useState<NarrowTab>("quote");
-  const commentCount = useCommentCounts("quote", [String(saved.quoteNo)])(saved.quoteNo);
-  // A notification's link (`#comment-12`) opens the comments wherever they are on screen.
-  const hash = useLocationHash();
+  const openTab = useOpenRecordTab();
+  const [openMore, setOpenMore] = useState<ReadonlySet<string>>(new Set());
+  const toggleMore = (key: string) =>
+    setOpenMore((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  /** Opens a part of the More row and goes to it. */
+  const showMore = (key: string) => {
+    setOpenMore((open) => new Set(open).add(key));
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-more="${key}"]`)?.scrollIntoView({ block: "nearest" }),
+    );
+  };
+  const remembered = useRef<RememberedColumns>({});
+  // "Quantities and prices" sticks under the header, whose height changes as it wraps.
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
   useEffect(() => {
-    if (!/^comments?(-\d+)?$/.test(hash)) return;
-    setRailOpen(true);
-    setRailTab("comments");
-    setNarrowTab("comments");
-  }, [hash, setRailOpen]);
+    if (!header) return;
+    const observer = new ResizeObserver(() => setHeaderHeight(header.offsetHeight));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [header]);
   const minMarginPct = ctx.settings.approval.minMarginPct;
   const expired = isExpired(saved);
   const gateTitle = saved.aiUnreviewed
@@ -392,15 +426,28 @@ export function QuoteEditor({
     : saved.needsApproval
       ? "Needs approval first"
       : undefined;
-  const unitWord = engine.unit === "boxes" ? "box" : "piece";
-  const hasOrderSheets = run.result.columns.some((c) => c.orderSheets.length > 0);
-  // One-time charges are prices: staff without `prices.view` don't see them.
-  const oneTime = seePrices ? run.result.oneTime : [];
   // Supplier prices are costs: the Board prices panel needs both, and replaces the board
-  // picker's own "Compare suppliers" table where it shows.
+  // picker's own "Compare suppliers" table where there is one.
   const boardPrices = seePrices && seeCosts && quoteBoard(saved.quoteType, run.inputs) !== null;
 
-  const header: QuoteHeaderValue = draft.header;
+  const priced = run.result.columns.filter((c) => c.qty > 0);
+  const sending = priced.filter((c) => !draft.unsent.includes(c.key)).length;
+  const form = {
+    inputs: draft.inputs,
+    onChange: setInputs,
+    ctx,
+    result: run.result,
+    readOnly,
+  };
+  const setHeaderFields = (patch: Partial<QuoteHeaderValue>) =>
+    edit((d) => ({
+      ...d,
+      header: { ...d.header, ...patch },
+      // The address is the old customer's.
+      ...(patch.customerCode === undefined ? {} : { copy: { ...d.copy, shipToAddressId: null } }),
+    }));
+  const setCopy = (patch: Partial<QuoteDraft["copy"]>) =>
+    edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }));
   const noteIds = { customer: useId(), internal: useId() };
 
   const discard = () => {
@@ -408,205 +455,183 @@ export function QuoteEditor({
     toast.success("Changes discarded");
   };
 
-  // rl-erp's layout: the quote details, then the quote type's cards two by two across the
-  // page, then the price columns and the price table at full width. The header and a strip
-  // of prices stay pinned while the inputs scroll.
-  const inputsBody = (
-    <div className="flex min-w-0 flex-col gap-4">
-      <QuoteAtAGlance
-        draft={draft}
-        customerName={draft.header.customerCode === saved.customerCode ? saved.customerName : null}
-        run={run}
-        spec={glanceSpec}
-        showCosts={seeCosts}
-      />
-      <Panel title="Quote details">
-        <QuoteHeaderFields
-          value={header}
-          customerName={saved.customerName}
-          readOnly={readOnly}
-          onChange={(patch) => edit((d) => ({ ...d, header: { ...d.header, ...patch } }))}
-          yourRef={draft.copy.yourRef}
-          onYourRefChange={(yourRef) => edit((d) => ({ ...d, copy: { ...d.copy, yourRef } }))}
-        />
-      </Panel>
-      <BoardCompareOff off={boardPrices}>
-        <Form
-          inputs={draft.inputs}
-          onChange={setInputs}
-          ctx={ctx}
-          result={run.result}
-          readOnly={readOnly}
-        />
-      </BoardCompareOff>
-    </div>
-  );
-
-  const pricingBody = (
-    <div className="flex min-w-0 flex-col gap-4">
-      <Panel
-        title="Price columns"
-        description={`The ${engine.unit} the customer asked for`}
-        contentClassName="space-y-4"
-      >
-        <ColumnsEditor
-          value={columns}
-          onChange={setColumns}
-          modes={engine.columnModes}
-          unit={engine.unit}
-          readOnly={readOnly}
-        />
-        {seePrices && run.result.nearBreaks.length > 0 && (
-          <NearBreaks
-            nearBreaks={run.result.nearBreaks}
-            columns={columns}
-            result={run.result}
-            readOnly={readOnly}
-            onAdd={(v) =>
-              setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
-            }
-          />
-        )}
-      </Panel>
-
-      <Panel
-        title="Price by volume"
-        description={`CAD per ${unitWord}; the quoted price is at the bottom`}
-        contentClassName="space-y-4"
-      >
-        <Warnings warnings={run.result.warnings} />
-        {seePrices ? (
-          <PriceTable
-            result={run.result}
-            overrides={draft.priceOverrides}
-            onOverridesChange={(priceOverrides) => edit((d) => ({ ...d, priceOverrides }))}
-            minMarginPct={minMarginPct}
-            unit={engine.unit}
-            readOnly={readOnly}
-            showCosts={seeCosts}
-            onGpChange={(colKey, gp) =>
-              edit((d) => ({
-                ...d,
-                inputs: {
-                  ...d.inputs,
-                  gpByCol: withBreakGp(d.inputs.gpByCol, run.result.columns, colKey, gp),
-                },
-              }))
-            }
-          />
-        ) : (
-          <p className="text-muted-foreground text-sm">Prices are not shown for your role.</p>
-        )}
-        {seePrices && !readOnly && (
-          <p className="text-muted-foreground text-xs">
-            Type a price in "Your price / pc" to override a column; clear it to go back to the
-            calculated price.
-            {seeCosts && minMarginPct > 0 && ` Margins under ${minMarginPct}% need a second look.`}
-          </p>
-        )}
-        {seePrices && run.result.alternatives.length > 0 && (
-          <ResultBlock title="Alternatives">
-            <Alternatives
-              alternatives={run.result.alternatives}
-              columns={run.result.columns}
-              readOnly={readOnly}
-              onUse={(a: Alternative) =>
-                edit((d) => ({
-                  ...d,
-                  inputs: { ...d.inputs, ...(a.patch as Partial<BaseInputs>) },
-                }))
-              }
-            />
-          </ResultBlock>
-        )}
-      </Panel>
-
-      {boardPrices && (
-        <BoardPrices
-          quoteType={saved.quoteType}
-          inputs={run.inputs}
-          result={run.result}
-          ctx={ctx}
-          unit={engine.unit}
-          readOnly={readOnly}
-          onBoardChange={(board) =>
-            edit((d) => ({ ...d, inputs: { ...d.inputs, board } as BaseInputs }))
-          }
-        />
-      )}
-
-      {(oneTime.length > 0 || hasOrderSheets) && (
-        <div
-          className={cn(
-            "grid min-w-0 items-start gap-4",
-            oneTime.length > 0 && hasOrderSheets && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
-          )}
-        >
-          {hasOrderSheets && (
-            <Panel
-              title="Sheets to order"
-              description="From the board supplier, with overs; for the order, never on the quote"
-            >
-              <SheetsToOrder columns={run.result.columns} />
-            </Panel>
-          )}
-          {oneTime.length > 0 && (
-            <Panel title="One-time charges" description="Billed once, as their own lines">
-              <OneTimeCharges charges={oneTime} />
-            </Panel>
-          )}
-        </div>
-      )}
-
-      {saved.status === "won" && saved.quoteType === "partition" && access.canCall("rollNeeds") && (
-        <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
-      )}
-
-      <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
-        <QField label="Notes for the customer (on the quote)" htmlFor={noteIds.customer}>
-          <Textarea
-            id={noteIds.customer}
-            rows={3}
-            value={draft.customerNotes}
-            disabled={readOnly}
-            placeholder="Print, lead time, packing…"
-            onChange={(e) => {
-              const customerNotes = e.target.value;
-              edit((d) => ({ ...d, customerNotes }));
-            }}
-          />
-        </QField>
-        <QField label="Internal notes (not shown to the customer)" htmlFor={noteIds.internal}>
-          <Textarea
-            id={noteIds.internal}
-            rows={3}
-            value={draft.internalNotes}
-            disabled={notesReadOnly}
-            placeholder="ArtiosCAD file, assumptions, who asked…"
-            onChange={(e) => {
-              const internalNotes = e.target.value;
-              editNotes((d) => ({ ...d, internalNotes }));
-            }}
-          />
-        </QField>
-      </Panel>
-
-      <Panel
-        title="Customer's copy"
-        description="What the printed quote carries besides the prices"
-      >
+  const noteCount = [draft.customerNotes, draft.internalNotes].filter((t) => t.trim()).length;
+  const copyFilled = [
+    draft.copy.ourRef,
+    draft.copy.join,
+    draft.copy.printed,
+    draft.copy.attention,
+    draft.copy.approvedBy,
+    draft.copy.note,
+    draft.copy.specialInstructions,
+  ].some((t) => t.trim() !== "");
+  const perPallet = run.result.pallet?.perPallet ?? 0;
+  const more: ReadonlyArray<MoreSection> = [
+    ...(Shipping
+      ? [
+          {
+            key: "shipping",
+            title: "Pallets and freight",
+            says: perPallet > 0 ? `${formatInteger(perPallet)} a pallet` : undefined,
+            content: <Shipping {...form} />,
+          },
+        ]
+      : []),
+    {
+      key: "copy",
+      title: "Terms and customer's copy",
+      says: `${draft.header.validDays} days`,
+      filled: copyFilled,
+      content: (
         <CustomerCopyFields
+          header={draft.header}
+          onHeaderChange={setHeaderFields}
           value={draft.copy}
-          onChange={(patch) => edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }))}
-          customerCode={header.customerCode}
-          quantities={run.result.columns.map((c) => c.qty).filter((q) => q > 0)}
+          onChange={setCopy}
           hasFreight={run.result.columns.some(
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
           printedDefault={printedText(run.description)}
           readOnly={readOnly}
         />
-      </Panel>
+      ),
+    },
+    {
+      key: "notes",
+      title: "Notes",
+      says: noteCount > 0 ? String(noteCount) : undefined,
+      filled: noteCount > 0,
+      content: (
+        <div className="grid gap-3 pb-2.5 md:grid-cols-2">
+          <QField label="Notes for the customer (on the quote)" htmlFor={noteIds.customer}>
+            <Textarea
+              id={noteIds.customer}
+              rows={3}
+              value={draft.customerNotes}
+              disabled={readOnly}
+              placeholder="Print, lead time, packing…"
+              onChange={(e) => {
+                const customerNotes = e.target.value;
+                edit((d) => ({ ...d, customerNotes }));
+              }}
+            />
+          </QField>
+          <QField label="Internal notes (not shown to the customer)" htmlFor={noteIds.internal}>
+            <Textarea
+              id={noteIds.internal}
+              rows={3}
+              value={draft.internalNotes}
+              disabled={notesReadOnly}
+              placeholder="ArtiosCAD file, assumptions, who asked…"
+              onChange={(e) => {
+                const internalNotes = e.target.value;
+                editNotes((d) => ({ ...d, internalNotes }));
+              }}
+            />
+          </QField>
+        </div>
+      ),
+    },
+  ];
+
+  // The inputs on the left in labelled rows, the prices beside them; one under the other where
+  // the page is narrow (by its own width, so the open sidebar counts).
+  const quoteTab = (
+    <div className="grid min-w-0 gap-x-6 gap-y-4 @4xl/quote:grid-cols-[minmax(0,1fr)_29.5rem] compact:@4xl/quote:gap-x-5">
+      <div className="min-w-0">
+        <QuoteForm readOnly={readOnly}>
+          <JobSection
+            value={draft.header}
+            onChange={setHeaderFields}
+            customerName={saved.customerName}
+            readOnly={readOnly}
+            yourRef={draft.copy.yourRef}
+            onYourRefChange={(yourRef) => setCopy({ yourRef })}
+            shipToAddressId={draft.copy.shipToAddressId}
+            onShipToChange={(shipToAddressId) => setCopy({ shipToAddressId })}
+          />
+        </QuoteForm>
+        <div className="border-t pt-2 compact:pt-1">
+          <BoardCompareOff off={boardPrices}>
+            <Form {...form} />
+          </BoardCompareOff>
+        </div>
+        <MoreSections sections={more} open={openMore} onToggle={toggleMore} />
+      </div>
+      <PricePanel
+        className="scroll-mt-40 self-start @4xl/quote:sticky @4xl/quote:top-(--quote-panel-top) @4xl/quote:max-h-[calc(100svh-var(--quote-panel-top)-1rem)] @4xl/quote:overflow-y-auto"
+        columns={columns}
+        gpByCol={draft.inputs.gpByCol}
+        result={run.result}
+        overrides={draft.priceOverrides}
+        unsent={draft.unsent}
+        modes={engine.columnModes}
+        unit={engine.unit}
+        minMarginPct={minMarginPct}
+        readOnly={readOnly}
+        showPrices={seePrices}
+        showCosts={seeCosts}
+        remembered={remembered}
+        onColumnsChange={setColumns}
+        onValueChange={(place, value, own) =>
+          setBreaks((b, cols) => withBreakValue(b, cols, place, value, own))
+        }
+        onRemove={(place) => setBreaks((b, cols) => withoutBreak(b, cols, place))}
+        onGpChange={(column, gpPct) =>
+          // Margin and price set the same thing: a typed margin takes back a typed price.
+          edit((d) => ({
+            ...setOverride(d, overrideKey(column), null),
+            inputs: withBreakGp(d.inputs, d.inputs.columns ?? columns, column.key, gpPct),
+          }))
+        }
+        onPriceChange={(column, price) => edit((d) => setOverride(d, overrideKey(column), price))}
+        onSentChange={(column, sent) =>
+          edit((d) =>
+            withBreaks(d, quoteType, ctx, {
+              unsent: sent ? d.unsent.filter((k) => k !== column.key) : [...d.unsent, column.key],
+            }),
+          )
+        }
+        pricing={<Pricing {...form} />}
+      >
+        <div className="space-y-2.5 px-3 py-2 compact:space-y-2">
+          <Warnings warnings={run.result.warnings} />
+          <QuoteFacts
+            result={run.result}
+            showPrices={seePrices}
+            showCosts={seeCosts}
+            quoteDate={draft.header.quoteDate}
+            validDays={draft.header.validDays}
+            onCompareBoard={boardPrices ? () => openTab("costing") : undefined}
+            onEditShipping={Shipping ? () => showMore("shipping") : undefined}
+            onEditTerms={() => showMore("copy")}
+          />
+          {seePrices && run.result.nearBreaks.length > 0 && (
+            <NearBreaks
+              nearBreaks={run.result.nearBreaks}
+              columns={columns}
+              result={run.result}
+              readOnly={readOnly}
+              onAdd={(v) =>
+                setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
+              }
+            />
+          )}
+          {seePrices && run.result.alternatives.length > 0 && (
+            <section aria-label="Alternatives" className="space-y-1">
+              <h3 className="text-xs font-semibold">Another way to make it</h3>
+              <Alternatives
+                alternatives={run.result.alternatives}
+                columns={run.result.columns}
+                readOnly={readOnly}
+                onUse={(a: Alternative) =>
+                  setInputs({ ...draft.inputs, ...(a.patch as Partial<BaseInputs>) })
+                }
+              />
+            </section>
+          )}
+        </div>
+      </PricePanel>
     </div>
   );
 
@@ -617,47 +642,61 @@ export function QuoteEditor({
       readOnly={notesReadOnly}
     />
   );
-  const timeline = <QuoteTimeline events={saved.events} />;
-  const comments = <CommentThread kind="quote" recordKey={String(saved.quoteNo)} />;
+  // What has been written down: the headings and dividers of the template don't count.
+  const requirements = draft.notesDoc.filter(
+    (b) => b.text.trim() !== "" && !["h1", "h2", "h3", "divider"].includes(b.type),
+  ).length;
   const replacement = saved.replacedBy
     ? saved.versions.find((v) => v.reference === saved.replacedBy)
     : undefined;
-  const records = (
+  const history = (
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-      <Panel title="Sent log" description="Who each send went to, with the prices sent">
-        <SentLog quote={saved} />
+      <Panel title="What happened">
+        <QuoteTimeline events={saved.events} />
       </Panel>
-      {saved.versions.length > 1 && (
-        <Panel title="Versions" description="This quote and its requotes">
-          <QuoteVersions quote={saved} />
+      <div className="grid min-w-0 gap-4">
+        <Panel title="Sent log" description="Who each send went to, with the prices sent">
+          <SentLog quote={saved} />
         </Panel>
-      )}
+        {saved.versions.length > 1 && (
+          <Panel title="Versions" description="This quote and its requotes">
+            <QuoteVersions quote={saved} />
+          </Panel>
+        )}
+      </div>
     </div>
   );
 
   return (
-    <>
+    <div
+      className="@container/quote flex min-w-0 flex-col gap-3 compact:gap-1.5 [&_[data-slot=tabs]]:gap-4 compact:[&_[data-slot=tabs]]:gap-2"
+      style={
+        {
+          "--quote-panel-top": `calc(var(--app-header-h) + ${headerHeight + 8}px)`,
+        } as CSSProperties
+      }
+    >
       <LeaveGuard
+        withinPage
         shouldBlock={() => dirtyRef.current && !leavingRef.current}
         onSave={async () => (await saveRef.current()) !== null}
       />
 
-      <header className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-14 z-20 -mx-4 flex flex-col gap-2 border-b px-4 pt-2 pb-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-0.5">
+      <header
+        ref={setHeader}
+        className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-(--app-header-h) z-20 -mx-4 -mt-4 flex lg:-mt-6 compact:-mt-2 flex-col gap-2 border-b px-4 py-2 backdrop-blur-md compact:-mx-4 compact:py-1.5 compact:px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+      >
+        <div className="flex flex-col gap-2 @3xl/quote:flex-row @3xl/quote:items-center @3xl/quote:justify-between">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link
-                to="/quotes"
-                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors"
-              >
-                <ArrowLeftIcon className="size-3.5" />
-                All quotes
-              </Link>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h1 className="text-foreground text-xl font-semibold tracking-[-0.02em]">
-                <span className="inline-flex items-baseline gap-2">
-                  Quote <Code className="text-xl">{saved.reference}</Code>
+              <Button asChild variant="ghost" size="icon-sm" className="-ml-2">
+                <Link to="/quotes" aria-label="All quotes" title="All quotes">
+                  <ArrowLeftIcon />
+                </Link>
+              </Button>
+              <h1 className="text-foreground text-lg font-semibold tracking-[-0.02em]">
+                <span className="inline-flex items-baseline gap-1.5">
+                  Quote <Code className="text-lg">{saved.reference}</Code>
                 </span>
               </h1>
               <QuoteStatusBadge status={saved.status} />
@@ -675,27 +714,31 @@ export function QuoteEditor({
               {(saved.status === "draft" || saved.status === "sent") &&
                 saved.replacedBy === null &&
                 access.canCall("rateQuote") && <WinRatingSelect quote={saved} onRated={accept} />}
+            </div>
+            <p className="text-muted-foreground flex min-w-0 items-center gap-2 text-xs leading-4">
+              {/* On this line, so the header keeps its height when the first change is typed. */}
               {dirty && (
                 <span
-                  className="bg-warning-soft text-warning-ink rounded-full px-2 py-0.5 text-xs font-medium"
+                  className="bg-warning-soft text-warning-ink shrink-0 rounded-full px-2 font-medium"
                   role="status"
                 >
                   Unsaved changes
                 </span>
               )}
-            </div>
-            <p className="text-muted-foreground truncate text-xs">
-              {engine.title}
-              {run.description.title && run.description.title !== engine.title
-                ? ` · ${run.description.title}`
-                : ""}
-              {saved.customerName ? ` · ${saved.customerName}` : ""}
+              <span className="truncate">
+                {engine.title}
+                {run.description.title && run.description.title !== engine.title
+                  ? ` · ${run.description.title}`
+                  : ""}
+                {saved.customerName ? ` · ${saved.customerName}` : ""}
+              </span>
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             <EditorActions
               quote={saved}
               dirty={dirty}
+              sending={sending}
               readOnly={notesReadOnly}
               busy={busy}
               gateTitle={gateTitle}
@@ -709,20 +752,24 @@ export function QuoteEditor({
               onDuplicate={duplicate}
               onDelete={() => setDialog("delete")}
             />
-            <HistoryButton
-              kind="quote"
-              recordKey={saved.quoteNo}
-              title={`Quote ${saved.reference}`}
-            />
           </div>
         </div>
         {seePrices && (
           <PriceStrip
+            className="@4xl/quote:hidden"
             result={run.result}
             overrides={draft.priceOverrides}
             minMarginPct={minMarginPct}
             unit={engine.unit}
             showCosts={seeCosts}
+            onOpen={() => {
+              openTab(undefined);
+              requestAnimationFrame(() =>
+                document
+                  .querySelector('[data-slot="price-panel"]')
+                  ?.scrollIntoView({ block: "start" }),
+              );
+            }}
           />
         )}
       </header>
@@ -833,103 +880,56 @@ export function QuoteEditor({
         </Banner>
       )}
 
-      {wide ? (
-        <div
-          className={cn(
-            "grid items-start gap-4",
-            railOpen
-              ? "grid-cols-[minmax(0,1fr)_minmax(320px,360px)]"
-              : "grid-cols-[minmax(0,1fr)_2.75rem]",
-          )}
-        >
-          <div className="flex min-w-0 flex-col gap-4">
-            {inputsBody}
-            {pricingBody}
-            {records}
-            <Panel title="History">{timeline}</Panel>
-          </div>
-          <aside
-            aria-label="Comments and requirements"
-            className="sticky top-48 flex max-h-[calc(100vh-13rem)] min-w-0 flex-col overflow-y-auto pb-2"
-          >
-            {railOpen ? (
-              <Tabs value={railTab} onValueChange={(v) => setRailTab(v as RailTab)}>
-                <Panel
-                  title={railTab === "comments" ? "Comments" : "Customer requirements"}
-                  description={
-                    railTab === "comments"
-                      ? "Feedback and questions about this quote. Type @ to mention someone."
-                      : "What the customer needs, for whoever approves and makes it"
-                  }
-                  action={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Hide comments and requirements"
-                      onClick={() => setRailOpen(false)}
-                    >
-                      <PanelRightCloseIcon />
-                    </Button>
-                  }
-                >
-                  <TabsList className="mb-3 w-full">
-                    <TabsTrigger value="comments">
-                      Comments{commentCount > 0 ? ` (${commentCount})` : ""}
-                    </TabsTrigger>
-                    <TabsTrigger value="requirements">Requirements</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="comments">{comments}</TabsContent>
-                  <TabsContent value="requirements">{notes}</TabsContent>
-                </Panel>
-              </Tabs>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setRailOpen(true)}
-                aria-label="Show comments and requirements"
-                className="bg-card shadow-card text-muted-foreground hover:text-foreground flex flex-col items-center gap-2 rounded-xl px-2 py-3 text-xs font-medium transition-colors"
+      <RecordTabs
+        kind="quote"
+        recordKey={saved.quoteNo}
+        tabs={[
+          { value: "quote", label: "Quote", content: quoteTab },
+          {
+            value: "costing",
+            label: "Board and costing",
+            content: (
+              <CostingTab
+                quote={saved}
+                run={run}
+                ctx={ctx}
+                overrides={draft.priceOverrides}
+                unsent={draft.unsent}
+                unit={engine.unit}
+                showPrices={seePrices}
+                showCosts={seeCosts}
+                showBoardPrices={boardPrices}
+                readOnly={readOnly}
+                stockSheets={StockSheets && <StockSheets {...form} />}
+                rollNeeds={
+                  saved.status === "won" &&
+                  saved.quoteType === "partition" &&
+                  access.canCall("rollNeeds") && (
+                    <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
+                  )
+                }
+                onBoardChange={(board) => setInputs({ ...draft.inputs, board } as BaseInputs)}
+              />
+            ),
+          },
+          {
+            value: "requirements",
+            label: "Customer requirements",
+            count: requirements,
+            afterDocuments: true,
+            content: (
+              <Panel
+                title="Customer requirements"
+                description="What the customer needs, for whoever approves and makes it"
+                className="w-full max-w-3xl"
               >
-                <PanelRightOpenIcon className="size-4" />
-                {commentCount > 0 && (
-                  <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[0.7rem] leading-4 font-semibold tabular-nums">
-                    {commentCount}
-                  </span>
-                )}
-                <span className="[writing-mode:vertical-rl]">Comments and requirements</span>
-              </button>
-            )}
-          </aside>
-        </div>
-      ) : (
-        <Tabs
-          value={narrowTab}
-          onValueChange={(v) => setNarrowTab(v as NarrowTab)}
-          className="gap-4"
-        >
-          <TabsList className="w-full">
-            <TabsTrigger value="quote">Quote</TabsTrigger>
-            <TabsTrigger value="comments">
-              Comments{commentCount > 0 ? ` (${commentCount})` : ""}
-            </TabsTrigger>
-            <TabsTrigger value="notes">Requirements</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-          </TabsList>
-          <TabsContent value="quote" className="flex flex-col gap-4">
-            {inputsBody}
-            {pricingBody}
-          </TabsContent>
-          <TabsContent value="comments">
-            <Panel>{comments}</Panel>
-          </TabsContent>
-          <TabsContent value="notes">
-            <Panel>{notes}</Panel>
-          </TabsContent>
-          <TabsContent value="history" className="flex flex-col gap-4">
-            {records}
-            <Panel title="History">{timeline}</Panel>
-          </TabsContent>
-        </Tabs>
-      )}
+                {notes}
+              </Panel>
+            ),
+          },
+        ]}
+        history={history}
+      />
 
       <LostQuoteDialog
         quote={saved}
@@ -980,7 +980,7 @@ export function QuoteEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 
@@ -998,6 +998,7 @@ export function QuoteEditor({
 function EditorActions({
   quote,
   dirty,
+  sending,
   readOnly,
   busy,
   gateTitle,
@@ -1013,6 +1014,8 @@ function EditorActions({
 }: {
   readonly quote: Quote;
   readonly dirty: boolean;
+  /** How many quantities are ticked to send. */
+  readonly sending: number;
   readonly readOnly: boolean;
   readonly busy: string | null;
   /** Why sending, printing and converting are blocked (AI conversion, approval), if they are. */
@@ -1075,11 +1078,11 @@ function EditorActions({
       {canSend && s === "draft" && (
         <ActionButton
           icon={<SendIcon />}
-          disabled={working || gated || locked}
-          title={gateTitle}
+          disabled={working || gated || locked || sending === 0}
+          title={gateTitle ?? (sending === 0 ? "Tick a quantity to send" : undefined)}
           onClick={onSend}
         >
-          Mark sent
+          Send {sending} {sending === 1 ? "price" : "prices"}
         </ActionButton>
       )}
       {canConvert && (
@@ -1172,34 +1175,6 @@ function ActionButton({
   );
 }
 
-type RailTab = "comments" | "requirements";
-type NarrowTab = "quote" | "comments" | "notes" | "history";
-
-const RAIL_KEY = "rl-one.quote-requirements-open";
-
-/**
- * Whether the comments and requirements rail is open, remembered on this device (open at
- * first, so the conversation about a quote is in view).
- */
-function useRailOpen(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(RAIL_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const set = useCallback((next: boolean) => {
-    setOpen(next);
-    try {
-      window.localStorage.setItem(RAIL_KEY, next ? "1" : "0");
-    } catch {
-      // Private mode: the choice lasts for this page only.
-    }
-  }, []);
-  return [open, set];
-}
-
 const bannerTone = {
   neutral: "bg-muted text-foreground",
   info: "bg-info-soft text-info-ink",
@@ -1217,7 +1192,7 @@ function Banner({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm",
+        "flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm compact:rounded-lg compact:px-3 compact:py-1.5 compact:text-[13px]",
         bannerTone[tone],
       )}
     >

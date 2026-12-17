@@ -13,8 +13,9 @@ import { boardAgeDays, gradeLabel } from "@rl-one/domain/quoting";
  * a book is edited as a mutable draft and saved whole with a reason.
  */
 
-type DeepMutable<T> =
-  T extends ReadonlyArray<infer U>
+type DeepMutable<T> = T extends string
+  ? T
+  : T extends ReadonlyArray<infer U>
     ? Array<DeepMutable<U>>
     : T extends object
       ? { -readonly [K in keyof T]: DeepMutable<T[K]> }

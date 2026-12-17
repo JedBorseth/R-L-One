@@ -37,7 +37,9 @@ Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
 
 - Inactive grades stay on old records but are no longer offered.
 - Quoting doesn't use this list: a quote picks grade, liner and upgrades from the price books.
-  If the quote's grade has no match here, convert asks you to pick a board.
+  If the quote's grade has no match here, convert asks you to pick a board, or to add it to this
+  list from there. A quote can also add one board to both lists at once
+  ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)).
 - The stock sheets on a quote match grades by reading the grade text (`ECT 32 C`, `200# B`,
   `ECT32 W`); a grade with other words in it (WRA, wax) counts as special board.
 

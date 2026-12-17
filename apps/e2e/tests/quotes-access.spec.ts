@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { pageAs, STAFF_STATE } from "./auth.ts";
-import { newCustomer, newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+import {
+  newCustomer,
+  newQuote,
+  openQuote,
+  openQuoteTab,
+  pricePanel,
+  rpc,
+  testCode,
+} from "./quotes-helpers.ts";
 
 /**
  * What quoting and setup look like to roles that can't change them or see costs: made-up ZZ
@@ -26,16 +34,18 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
     await expect(page.getByRole("heading", { name: "Quotes", level: 1 })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(page.getByRole("link", { name: "New quote" })).toHaveCount(0);
-    await expect(page.getByRole("columnheader", { name: "Top total" })).toHaveCount(0);
-    await expect(page.getByRole("columnheader", { name: "Min margin" })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
+    for (const name of ["Unit price", "Total", "Margin"]) {
+      await expect(page.getByRole("columnheader", { name, exact: true })).toHaveCount(0);
+    }
 
     await openQuote(page, quote);
     await expect(page.getByText("Prices are not shown for your role")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Print" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Send \d+ price/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: /Your price per piece/ })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: /^Price each/ })).toHaveCount(0);
 
     await page.goto("/quotes/new");
     await expect(page.getByText("You can't create quotes")).toBeVisible();
@@ -57,7 +67,13 @@ test("sales price quotes without seeing costs or margins", async ({ browser, req
     await openQuote(page, quote);
     await expect(page.getByRole("button", { name: /^Save/ })).toBeVisible();
     await expect(page.getByText("Prices are not shown for your role")).toHaveCount(0);
-    await expect(page.getByRole("rowheader", { name: "Margin", exact: true })).toHaveCount(0);
+    const prices = pricePanel(page);
+    await expect(prices.getByRole("textbox", { name: /^Price each/ }).first()).toBeVisible();
+    await expect(prices.getByRole("columnheader", { name: "Cost" })).toHaveCount(0);
+    await expect(prices.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
+    const costing = await openQuoteTab(page, "Board and costing");
+    await expect(costing.getByRole("rowheader", { name: "Price each" })).toBeVisible();
+    await expect(costing.getByRole("rowheader", { name: "Margin", exact: true })).toHaveCount(0);
   } finally {
     await page.context().close();
   }

@@ -19,6 +19,7 @@ import {
   intText,
   normalizeBoardSpec,
   type QuotingContext,
+  withoutCustomBoard,
 } from "@rl-one/domain/quoting";
 import { useMemo } from "react";
 import { Panel } from "@/components/app/page";
@@ -118,7 +119,9 @@ export function BoardPrices({
   const { spec, cols, orders, ladder, breaks, upgrades } = data;
   const canMake = ladder.books.filter((b) => b.ok);
   const cannot = ladder.books.filter((b) => !b.ok);
-  const typedPrice = Number((inputs as { readonly msfOverride?: unknown }).msfOverride) > 0;
+  const custom = spec.custom;
+  const typedPrice =
+    !custom && Number((inputs as { readonly msfOverride?: unknown }).msfOverride) > 0;
   const pct = Number(ctx.settings.nearBreakPct) || 15;
 
   return (
@@ -128,6 +131,13 @@ export function BoardPrices({
         description="Every supplier's price list for this board, in CAD. For buying the board; never on the quote."
         contentClassName="space-y-5"
       >
+        {custom && (
+          <p className="text-muted-foreground text-sm">
+            This quote is on a custom board at {boardMoney(custom.perMSF, custom.currency ?? "CAD")}
+            /MSF, price typed; what the suppliers' lists charge for the same board is for
+            comparison.
+          </p>
+        )}
         {typedPrice && (
           <p className="text-muted-foreground text-sm">
             This quote is priced at your own $/MSF; the supplier prices are for comparison.
@@ -151,6 +161,7 @@ export function BoardPrices({
                     breaks={breaks[i]!}
                     unit={unit}
                     pct={pct}
+                    custom={custom !== undefined}
                   />
                 ))}
               </ul>
@@ -174,13 +185,15 @@ export function BoardPrices({
                 cheapest={ladder.cheapest}
                 inUse={spec.supplier === b.bookCode}
                 readOnly={readOnly}
-                onUse={() => onBoardChange({ ...(raw ?? spec), supplier: b.bookCode })}
+                onUse={() =>
+                  onBoardChange({ ...withoutCustomBoard(raw ?? spec), supplier: b.bookCode })
+                }
               />
             ))}
           </section>
         )}
 
-        {upgrades.rows.length > 0 && upgrades.books.some((b) => b.ok) && (
+        {!custom && upgrades.rows.length > 0 && upgrades.books.some((b) => b.ok) && (
           <UpgradesBySupplier
             table={upgrades}
             at={cols[0] ? `${intText(cols[0].qty)} ${unit}` : null}
@@ -245,12 +258,15 @@ function ColumnBreaks({
   breaks,
   unit,
   pct,
+  custom,
 }: {
   readonly col: CalcColumn;
   readonly order: BoardOrder;
   readonly breaks: BoardOrderBreaks;
   readonly unit: string;
   readonly pct: number;
+  /** The quote's board is typed on the quote: no supplier's list has the price it uses. */
+  readonly custom: boolean;
 }) {
   const quoted = breaks.suppliers.find((s) => s.quoted && s.ok) ?? null;
   const items: Array<{ key: string; tone: "save" | "quiet"; text: string }> = [];
@@ -319,7 +335,9 @@ function ColumnBreaks({
         <p className="text-muted-foreground text-xs">
           {quoted
             ? `No price break within ${formatNumber(pct)}% of this order.`
-            : "The quote's board has no supplier price at this quantity."}
+            : custom
+              ? "The quote's board is priced at what you typed, whatever the order size."
+              : "The quote's board has no supplier price at this quantity."}
         </p>
       )}
     </li>

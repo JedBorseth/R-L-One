@@ -16,8 +16,6 @@ takes comments (`COMMENT_KINDS`, `packages/domain/src/Comment.ts`). They show:
 
 - on a record's page, as the **Comments** tab, with the count on the tab
   ([ui.md](ui.md#record-pages)); a notification's link (`#comment-12`) opens it at the comment;
-- on a quote, in the rail beside the quote, as the **Comments** tab next to **Requirements**
-  (the rail opens on comments; below 1280px wide, a Comments tab);
 - on the **Delivery schedule** and **by day**, as a comment button on each row: a delivery is
   talked over on its sales order, so the row's comments are its order's;
 - on each trip card on the **Trips** board.

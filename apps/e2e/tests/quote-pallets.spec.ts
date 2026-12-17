@@ -4,7 +4,9 @@ import {
   acquireQuotingSettingsLock,
   newCustomer,
   newQuote,
+  openMore,
   openQuote,
+  openQuoteTab,
   rpc,
 } from "./quotes-helpers.ts";
 
@@ -83,6 +85,7 @@ test("works out the boxes per pallet and per truck, and a typed quantity wins", 
   });
 
   await openQuote(page, quote);
+  await openMore(page, "Pallets and freight");
   const perPallet = page.getByRole("textbox", { name: "Qty per pallet" });
   await expect(perPallet).toHaveValue("");
   await expect(perPallet).toHaveAttribute("placeholder", "auto 612");
@@ -104,9 +107,11 @@ test("works out the boxes per pallet and per truck, and a typed quantity wins", 
     "1,000 boxes: 2 pallets, 0.05 truck",
     "5,000 boxes: 9 pallets, 0.27 truck",
   ]);
-  // The bottom table's Shipping rows.
+  // The cost breakdown's Shipping rows.
+  await openQuoteTab(page, "Board and costing");
   const palletsRow = page.getByRole("row", { name: /^Pallets \(612 per pallet\)/ });
   await expect(palletsRow.getByRole("cell")).toHaveText(["2", "9"]);
+  await openQuoteTab(page, "Quote");
 
   // A typed quantity wins: 300 a pallet is 9,000 a truck.
   await perPallet.fill("300");

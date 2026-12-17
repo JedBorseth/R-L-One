@@ -1,10 +1,12 @@
 import type { BoardSpec } from "../../Quote.ts";
-import type { BoardResolution } from "../board.ts";
+import { type BoardResolution, CUSTOM_BOARD_TEXT, customBoardPart } from "../board.ts";
 import {
+  breakGp,
   ceil16,
   clone,
   columnLabel,
   dimsText,
+  gpByColIfAny,
   inchesText,
   intText,
   mergeRates,
@@ -429,14 +431,16 @@ const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
       if (typeof x === "boolean" || typeof x === "string") upgrades[k] = x;
     }
   }
+  const { custom: _custom, ...stored } = clone(v) as Record<string, unknown>;
   return {
-    ...(clone(v) as Record<string, unknown>),
+    ...stored,
     wall,
     flute: typeof v.flute === "string" ? v.flute : null,
     grade: str(v.grade, wall === "SW" ? "ECT32" : "ECT48"),
     liner,
     upgrades,
     supplier: str(v.supplier, "auto") || "auto",
+    ...customBoardPart(v),
   } as BoardSpec;
 };
 
@@ -491,12 +495,13 @@ const normalizeTooling = (v: unknown): CustomTooling => {
 // ---------------------------------------------------------------------------------------
 // Costing (calc.js quoteOne)
 
-export type CustomCostSource = "override" | "book" | "manual" | "none";
+export type CustomCostSource = "override" | "book" | "manual" | "board" | "none";
 
 export const CUSTOM_COST_SOURCE_TEXT: Readonly<Record<CustomCostSource, string>> = {
   override: "your price",
   book: "price book, to size",
   manual: "your $/MSF, to size",
+  board: `${CUSTOM_BOARD_TEXT}, to size`,
   none: "no price yet",
 };
 
@@ -536,6 +541,18 @@ export const customLineSheetCost = (
   ctx: QuotingContext,
   msf: number,
 ): CustomLineCost => {
+  const area = sqftOf(line.sheetW, line.sheetL);
+  // A board typed on the quote carries its own price, whatever was typed before it.
+  if (line.board?.custom) {
+    const res = ctx.board.resolve(line.board, msf);
+    return {
+      costPerSheet: (res.perMSFCAD * area) / 1000,
+      source: "board",
+      perMSF: res.perMSFCAD,
+      setup: 0,
+      resolution: res,
+    };
+  }
   if (line.costPerSheet !== null && line.costPerSheet > 0) {
     return {
       costPerSheet: line.costPerSheet,
@@ -545,7 +562,6 @@ export const customLineSheetCost = (
       resolution: null,
     };
   }
-  const area = sqftOf(line.sheetW, line.sheetL);
   if (line.msfOverride !== null && line.msfOverride > 0) {
     return {
       costPerSheet: (line.msfOverride * area) / 1000,
@@ -613,6 +629,8 @@ export interface CustomBreak {
   readonly freightSeparate: number;
   readonly labourSharePct: number;
   readonly marginPct: number;
+  /** The gross profit % the price was worked out at. */
+  readonly gpPct: number;
   readonly lines: ReadonlyArray<{
     readonly sheets: number;
     readonly costPerSheet: number;
@@ -648,7 +666,8 @@ export const customBreak = (
 ): CustomBreak => {
   const qty = num(qtyIn);
   const eff = effective(I, R, ctx);
-  const margin = eff.marginPct / 100;
+  const gpPct = Math.max(0, Math.min(95, breakGp(I.gpByCol, `q${qty}`, eff.marginPct)));
+  const margin = gpPct / 100;
 
   const lines = I.board.map((ln) => {
     const sheets = customLineSheets(ln, qty, eff.wastePct);
@@ -744,6 +763,7 @@ export const customBreak = (
     freightSeparate: r2(freightSeparate),
     labourSharePct: totalCost > 0 ? r2(((labourCost + overheadCost) / totalCost) * 100) : 0,
     marginPct: calcPrice > 0 ? r2(((calcPrice - totalCost) / calcPrice) * 100) : 0,
+    gpPct,
     lines: lines.map((l) => ({
       ...l,
       costPerSheet: r4(l.costPerSheet),
@@ -916,6 +936,7 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
     pricePerPc: b.unitPrice,
     total: b.price,
     marginPct: b.marginPct,
+    gpPct: b.gpPct,
     labourHrs: b.labourHrs,
     values: columnValues(b),
     orderSheets: orderSheetsFor(I, b, ctx, eff.wastePct),
@@ -932,12 +953,12 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   );
   I.board.forEach((ln, i) => {
     const name = lineName(ln, i);
-    if (ln.costPerSheet !== null && ln.costPerSheet > 0) return;
+    if (!ln.board?.custom && ln.costPerSheet !== null && ln.costPerSheet > 0) return;
     if (!(ln.sheetW > 0 && ln.sheetL > 0)) {
       warnings.push(`${name}: enter the sheet size, or type a $/sheet.`);
       return;
     }
-    if (ln.msfOverride !== null && ln.msfOverride > 0) return;
+    if (!ln.board?.custom && ln.msfOverride !== null && ln.msfOverride > 0) return;
     if (!ln.board) {
       warnings.push(`${name}: no price yet. Pick a board or type a $/sheet.`);
       return;
@@ -1238,6 +1259,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
     wastePct: "wastePct" in raw ? optNum(raw.wastePct) : d.wastePct,
     marginPct: "marginPct" in raw ? optNum(raw.marginPct) : d.marginPct,
     overheadPct: optNum(raw.overheadPct),
+    ...gpByColIfAny(raw),
   };
 };
 

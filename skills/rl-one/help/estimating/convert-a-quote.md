@@ -26,6 +26,9 @@ requote. Greyed while the quote still needs approval or AI checking.
      A bought-in item has no board or route and its order line goes to purchasing.
    - **Board**: the board the job is cut from. Matches for the quoted board are listed first.
      If "No RL One board matches it", pick one: without it the job can't reach Board to order.
+     For a board [typed on the quote](use-a-board-that-isnt-listed.md), **Add it to the board
+     list** (Managers and Admins) opens filled in from the quote and then picks it. The quote's
+     price doesn't change.
    - **Inner sleeve board** (laminated quotes), **Style** (matched from the quote's style),
      **Pallet quantity** and **Die number** (blank = new die). Change any of them.
    - A quote made of pieces (partition long and short pieces, a custom quote with several board
@@ -47,7 +50,8 @@ The quote shows "Converted to item … with order …" with links to both.
 
 Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
 sizes, scores, glue flap, number up and the ordered sheet, die
-and print (one placeholder colour per quoted colour, `Colour 1`…, to name on the item), packing,
+and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
+item. The job notes say which are custom inks), packing,
 the route, the chosen price breaks, one-time charges as item charges, the requirements page as
 special requirements, and the internal notes, sheets to order and layout in the job notes.
 

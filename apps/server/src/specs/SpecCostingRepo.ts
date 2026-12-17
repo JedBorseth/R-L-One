@@ -171,6 +171,7 @@ export class SpecCostingRepo extends Context.Service<
           bookCode: board.bookCode,
           printed: spec.printed,
           colours: spec.colours.length,
+          colourNames: spec.colours,
           dieRef: spec.dieRef,
           numberUp: spec.numberOutDeckle * spec.numberOutChop,
           sheetWidthIn: inches(spec.sheetDeckle16ths),

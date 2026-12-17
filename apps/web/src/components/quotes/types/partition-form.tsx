@@ -32,6 +32,7 @@ import {
   NumberInput,
   QField,
   QuantityListInput,
+  QuoteForm,
   QuoteHint,
   QuoteSection,
   Segmented,
@@ -39,23 +40,20 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { StockSheetsCard } from "../stock-sheets-card.tsx";
+import { BoardAndPrice } from "./board-and-price.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+import { GpField, PricingField } from "./pricing.tsx";
 
 /**
  * Partitions (rl-erp legacy/js/templates/partition.js): cells from the box size, 40pt
  * chipboard off the roll or corrugated stock / custom sheets, machines, sheets to order.
- * The editor host draws the quantity columns, the price table, near breaks and the
- * stock-vs-custom suggestion.
+ * The editor host draws the quantities and prices (with `PartitionPricing` under them), near
+ * breaks, the stock-vs-custom suggestion and the stock sheets (`PartitionStockSheets`).
  */
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(v));
 const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
-const GP_LIST = [
-  0, 5, 10, 15, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50, 52.5, 55,
-  57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80,
-];
-
 function Live({ children }: { readonly children: ReactNode }) {
   return (
     <div className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs leading-relaxed [&_b]:text-foreground [&_b]:font-semibold [&_b]:tabular-nums">
@@ -126,50 +124,18 @@ export function PartitionForm({
     { value: "0", label: "Least trim" },
     ...R.rollWidths.map((w) => ({ value: String(w), label: `${w}"` })),
   ];
-  const gpOptions = (
-    GP_LIST.includes(I.gpPct) ? GP_LIST : [...GP_LIST, I.gpPct].sort((a, b) => a - b)
-  ).map((v) => ({ value: String(v), label: `${v}%` }));
 
   return (
-    <fieldset
-      disabled={readOnly}
-      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
-    >
+    <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Partition" hint="box size and cell count">
-        <FieldGrid cols={3}>
+        <div className="flex flex-wrap items-end gap-2.5">
           <SelectInput
             label="Cells"
             value={I.cellType}
             options={cellOptions}
             onChange={(cellType) => set({ cellType })}
-            className="col-span-2 sm:col-span-3"
+            className="min-w-48 flex-1"
           />
-          {I.cellType === "custom" && (
-            <>
-              <NumberInput
-                label="Long pieces"
-                value={I.custom.long}
-                min={0}
-                onChange={(v) => set({ custom: { ...I.custom, long: v ?? 0 } })}
-              />
-              <NumberInput
-                label="Short pieces"
-                value={I.custom.short}
-                min={0}
-                onChange={(v) => set({ custom: { ...I.custom, short: v ?? 0 } })}
-              />
-              <NumberInput
-                label="Manual assembly"
-                value={I.custom.manual}
-                prefix="$"
-                suffix="/pc"
-                min={0}
-                onChange={(v) => set({ custom: { ...I.custom, manual: v ?? 0 } })}
-              />
-            </>
-          )}
-        </FieldGrid>
-        <ChipRow>
           <CheckChip
             checked={I.metric}
             onChange={(metric) => set({ metric })}
@@ -177,7 +143,31 @@ export function PartitionForm({
           >
             Metric (mm)
           </CheckChip>
-        </ChipRow>
+        </div>
+        {I.cellType === "custom" && (
+          <FieldGrid cols={3}>
+            <NumberInput
+              label="Long pieces"
+              value={I.custom.long}
+              min={0}
+              onChange={(v) => set({ custom: { ...I.custom, long: v ?? 0 } })}
+            />
+            <NumberInput
+              label="Short pieces"
+              value={I.custom.short}
+              min={0}
+              onChange={(v) => set({ custom: { ...I.custom, short: v ?? 0 } })}
+            />
+            <NumberInput
+              label="Manual assembly"
+              value={I.custom.manual}
+              prefix="$"
+              suffix="/pc"
+              min={0}
+              onChange={(v) => set({ custom: { ...I.custom, manual: v ?? 0 } })}
+            />
+          </FieldGrid>
+        )}
         <FieldGrid cols={3}>
           {I.metric ? (
             <>
@@ -240,7 +230,16 @@ export function PartitionForm({
         </Live>
       </QuoteSection>
 
-      <QuoteSection title="Material">
+      <QuoteSection
+        title="Material"
+        help={
+          <p>
+            {chip
+              ? "40pt chipboard $/MSF by the order's total sq ft."
+              : "Your $/MSF prices the board yourself; blank takes the price book's."}
+          </p>
+        }
+      >
         <Segmented
           label="Material"
           value={I.material}
@@ -252,56 +251,58 @@ export function PartitionForm({
         />
         {chip ? (
           <>
-            <FieldGrid cols={3}>
-              <TextInput
-                label="Material name"
-                value={I.chipLabel}
-                onChange={(chipLabel) => set({ chipLabel })}
-                className="col-span-2 sm:col-span-3"
-              />
+            <TextInput
+              label="Material name"
+              value={I.chipLabel}
+              onChange={(chipLabel) => set({ chipLabel })}
+            />
+            <div className="grid grid-cols-2 gap-2.5 @xl/quote-form:grid-cols-5">
               {PARTITION_CHIP_BRACKETS.map((b, i) => (
                 <NumberInput
                   key={b}
                   label={`${b} sq ft`}
                   value={I.chipPrices[i] ?? 0}
                   prefix="$"
-                  suffix="/MSF"
                   min={0}
                   onChange={(v) =>
                     set({ chipPrices: I.chipPrices.map((p, j) => (j === i ? (v ?? 0) : p)) })
                   }
                 />
               ))}
-            </FieldGrid>
-            <QuoteHint>40pt chipboard $/MSF by the order's total sq ft.</QuoteHint>
+            </div>
           </>
         ) : (
-          <>
+          <BoardAndPrice
+            price={
+              !I.board.custom && (
+                <NumberInput
+                  label="Your $/MSF"
+                  value={I.msfOverride}
+                  prefix="$"
+                  min={0}
+                  allowBlank
+                  placeholder="book"
+                  onChange={(msfOverride) => set({ msfOverride })}
+                />
+              )
+            }
+          >
             <BoardPicker
               value={I.board}
               onChange={(board: BoardSpec) => set({ board })}
               ctx={ctx}
               msf={firstCol?.msf ?? undefined}
+              compact
               readOnly={readOnly}
             />
-            <FieldGrid cols={2}>
-              <NumberInput
-                label="Your $/MSF"
-                hint="blank = price book"
-                value={I.msfOverride}
-                prefix="$"
-                min={0}
-                allowBlank
-                onChange={(msfOverride) => set({ msfOverride })}
-              />
-            </FieldGrid>
-          </>
+          </BoardAndPrice>
         )}
       </QuoteSection>
 
       <QuoteSection
         title="Sheet layout"
         hint={chip ? "chipboard off the roll" : "corrugated stock or custom sheets"}
+        help={<p>Waste is on top of the sheet area.</p>}
       >
         {chip ? (
           <Segmented
@@ -361,7 +362,6 @@ export function PartitionForm({
           )}
           <NumberInput
             label="Waste"
-            hint="on top of the sheet area"
             value={I.wastePct}
             suffix="%"
             min={0}
@@ -370,7 +370,7 @@ export function PartitionForm({
         </FieldGrid>
         <Live>
           {layoutMode === "manual"
-            ? "Type the vendor sheet and number up in Sheets to order."
+            ? "Type the vendor sheet and number up in Sheets, below."
             : g.parts.map((p) => {
                 const t = h.layoutText(p);
                 return (
@@ -393,19 +393,43 @@ export function PartitionForm({
         </Live>
       </QuoteSection>
 
-      {/* Round 21: corrugated only; chipboard comes off the roll. */}
-      {!chip && (
-        <StockSheetsCard
-          board={I.board}
-          pieces={partitionStockPieces(I, R)}
-          rotate
-          readOnly={readOnly}
-          what="Piece"
-          onUse={(sheet) => onChange(stockSheetOnPartition(I, sheet))}
-        />
-      )}
-
-      <QuoteSection title="Machines">
+      <QuoteSection
+        title="Making it"
+        hint="tick what the job runs on"
+        help={
+          <div className="space-y-0.5 tabular-nums [&_b]:text-foreground">
+            {PARTITION_MACHINE_ORDER.filter((k) => on[k]).map((k) => {
+              const mc = R.machines[k];
+              const per =
+                mc.basis === "partition" ? "partition" : mc.basis === "sheet" ? "sheet" : "piece";
+              return (
+                <div key={k}>
+                  {mc.label} <b>{money4(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per}{" "}
+                  · set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
+                  {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
+                </div>
+              );
+            })}
+            {on.strip && (
+              <div>
+                Stripping <b>{money4(R.stripPerPc * Math.max(1, I.stripDiff))}</b>/piece
+              </div>
+            )}
+            <div>
+              {I.assembly ? (
+                <>
+                  Assembly <b>{money4(g.cell.manual)}</b>/partition
+                </>
+              ) : (
+                "Shipped knocked down (no assembly) — noted on the quote and the job"
+              )}
+            </div>
+            <div>
+              Set-up charges <b>{formatMoney(h.setupTotal)}</b> per run
+            </div>
+          </div>
+        }
+      >
         <ChipRow>
           <CheckChip checked={I.sheeter} onChange={(sheeter) => set({ sheeter })}>
             Sheeter
@@ -433,7 +457,7 @@ export function PartitionForm({
           </CheckChip>
         </ChipRow>
         {(on.rotary || on.flatbed) && (
-          <div className="space-y-3 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Segmented
               label="Die cutter"
               value={I.dcMachine}
@@ -444,21 +468,29 @@ export function PartitionForm({
               // Flatbed sheets are stripped by hand.
               onChange={(dcMachine) => set({ dcMachine, strip: dcMachine === "flatbed" })}
             />
-            <FieldGrid cols={2}>
+            <span
+              className="flex items-center gap-2"
+              title="0 = an existing die. A new one is billed separately."
+            >
+              <span className="text-muted-foreground text-xs font-medium" aria-hidden>
+                New die (one-time)
+              </span>
               <NumberInput
-                label="New die (one-time)"
-                hint="0 = existing die; billed separately"
+                aria-label="New die (one-time)"
+                className="w-24"
                 value={I.dieCost}
                 prefix="$"
                 min={0}
                 onChange={(v) => set({ dieCost: v ?? 0 })}
               />
-            </FieldGrid>
-            <ChipRow>
-              <CheckChip checked={I.strip} onChange={(strip) => set({ strip })}>
-                Stripping · {money4(R.stripPerPc)}/piece per level
-              </CheckChip>
-            </ChipRow>
+            </span>
+            <CheckChip
+              checked={I.strip}
+              onChange={(strip) => set({ strip })}
+              title={`${money4(R.stripPerPc)}/piece per level`}
+            >
+              Stripping
+            </CheckChip>
             {I.strip && (
               <Segmented
                 label="Stripping difficulty"
@@ -473,45 +505,24 @@ export function PartitionForm({
             )}
           </div>
         )}
-        <Live>
-          {PARTITION_MACHINE_ORDER.filter((k) => on[k]).map((k) => {
-            const mc = R.machines[k];
-            const per =
-              mc.basis === "partition" ? "partition" : mc.basis === "sheet" ? "sheet" : "piece";
-            return (
-              <div key={k}>
-                {mc.label} <b>{money4(partitionMachPerPc(mc, h.benefits, h.doubleWall))}</b>/{per} ·
-                set-up <b>{formatMoney(partitionMachSetup(mc, h.benefits))}</b>
-                {k === "slotter" && h.slotterSetups === 2 ? " × 2 (long and short pieces)" : ""}
-              </div>
-            );
-          })}
-          {on.strip && (
-            <div>
-              Stripping <b>{money4(R.stripPerPc * Math.max(1, I.stripDiff))}</b>/piece
-            </div>
-          )}
-          <div>
-            {I.assembly ? (
-              <>
-                Assembly <b>{money4(g.cell.manual)}</b>/partition
-              </>
-            ) : (
-              "Shipped knocked down (no assembly) — noted on the quote and the job"
-            )}
-          </div>
-          <div>
-            Set-up charges <b>{formatMoney(h.setupTotal)}</b> per run
-          </div>
-        </Live>
       </QuoteSection>
 
       <QuoteSection
-        title="Sheets to order"
-        hint={layoutMode === "manual" ? "the vendor sheet and pieces per sheet" : "from the layout"}
-        className="lg:col-span-2"
+        title="Sheets"
+        hint={
+          layoutMode === "manual"
+            ? "the vendor sheet to order and pieces per sheet"
+            : "what you order, from the layout"
+        }
+        help={
+          <p>
+            {I.costFromSheets
+              ? "Material cost from the ordered sheets (incl. overs), $/MSF tier at the total ordered MSF."
+              : `Material cost: ${g.laid ? "sheet area per piece incl. trim" : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
+          </p>
+        }
       >
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-2">
           {h.orderLines.map((l) => {
             const stored = I.orderSheets.find((o) => o.key === l.key);
             const auto = stored === undefined || stored.auto;
@@ -520,7 +531,7 @@ export function PartitionForm({
               <fieldset
                 key={l.key}
                 aria-label={l.label}
-                className="min-w-0 space-y-2 rounded-lg border p-3"
+                className="min-w-0 space-y-1 rounded-lg border px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{l.label}</span>
@@ -587,30 +598,6 @@ export function PartitionForm({
             Cost from ordered sheets
           </CheckChip>
         </ChipRow>
-        <QuoteHint>
-          {I.costFromSheets
-            ? "Material cost from the ordered sheets (incl. overs), $/MSF tier at the total ordered MSF."
-            : `Material cost: ${g.laid ? "sheet area per piece incl. trim" : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
-        </QuoteHint>
-      </QuoteSection>
-
-      <QuoteSection title="Pricing">
-        <FieldGrid cols={2}>
-          <SelectInput
-            label="Gross profit"
-            value={String(I.gpPct)}
-            options={gpOptions}
-            onChange={(v) => set({ gpPct: Number(v) })}
-          />
-          <NumberInput
-            label="Discount"
-            value={I.discountPct}
-            suffix="%"
-            min={0}
-            onChange={(v) => set({ discountPct: v ?? 0 })}
-          />
-        </FieldGrid>
-        <QuoteHint>Guide: 40% to a manufacturer or distributor · 50% to an end user.</QuoteHint>
       </QuoteSection>
 
       <Helpers
@@ -621,7 +608,50 @@ export function PartitionForm({
             : set({ L: Math.round(L * 1000) / 1000, W: Math.round(W * 1000) / 1000 })
         }
       />
-    </fieldset>
+    </QuoteForm>
+  );
+}
+
+/** The gross profit every break takes unless it has its own, and the discount off all of them. */
+export function PartitionPricing({ inputs, onChange }: QuoteFormProps<PartitionInputs>) {
+  return (
+    <>
+      <GpField
+        label="Gross profit, all breaks"
+        value={inputs.gpPct}
+        onChange={(gpPct) => onChange({ ...inputs, gpPct, gpByCol: {} })}
+      />
+      <PricingField
+        label="Discount"
+        max={100}
+        value={inputs.discountPct}
+        onChange={(v) => onChange({ ...inputs, discountPct: v ?? 0 })}
+      />
+      <span className="text-muted-foreground text-xs">
+        Guide: 40% to a manufacturer or distributor, 50% to an end user.
+      </span>
+    </>
+  );
+}
+
+/** Round 21: stock sheets on hand, corrugated only; chipboard comes off the roll. */
+export function PartitionStockSheets({
+  inputs,
+  onChange,
+  ctx,
+  readOnly,
+}: QuoteFormProps<PartitionInputs>) {
+  const { rates } = useMemo(() => partitionHints(inputs, ctx), [inputs, ctx]);
+  if (inputs.material !== "board") return null;
+  return (
+    <StockSheetsCard
+      board={inputs.board}
+      pieces={partitionStockPieces(inputs, rates)}
+      rotate
+      readOnly={readOnly}
+      what="Piece"
+      onUse={(sheet) => onChange(stockSheetOnPartition(inputs, sheet))}
+    />
   );
 }
 

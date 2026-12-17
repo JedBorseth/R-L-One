@@ -26,7 +26,11 @@ import {
   breakForQuantity,
   type CalcColumn,
   type CalcResult,
+  inkName,
   intText,
+  itemColours,
+  jobPrintText,
+  MAX_PRINT_COLOURS,
   parseStockGrade,
   type QuotingContext,
   r2,
@@ -315,12 +319,12 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * the ordered sheet (stock or custom) and the glue flap, die cut and print flags; the board (the
  * supplier grade or stock board picked in the convert dialog, else the one that matches the
  * quote's board), the RL One style that matches the quote's, joint, closure, pallet quantity,
- * die and print colours where the quote holds them; the chosen breaks as the spec's quantity
+ * die and ink colours where the quote holds them; the chosen breaks as the spec's quantity
  * breaks (cost per 1000 = unit cost × 1000, price each = the quoted unit price, price pinned);
  * one-time charges as LOT spec charges; the route rows whose rate row names an active RL One
  * machine; the requirements page as special requirements; and the job notes: quote and board,
- * print colours, the engine's job lines, the sheets to order with scores, the quote's internal
- * notes, and route steps without a machine. The delivery address is the one picked, else the
+ * print colours (and which are custom inks), the engine's job lines, the sheets to order with
+ * scores, the quote's internal notes, and route steps without a machine. The delivery address is the one picked, else the
  * customer's default.
  * When it raises an order, the one-time charges also become that order's non-recurring
  * charges, so the first invoice bills them.
@@ -427,8 +431,10 @@ export class ConvertQuote extends Context.Service<
         const stock = stockSheet
           ? rows.find((r) => r.kind === "stock" && matches(r) && sameSheet(r, stockSheet))
           : undefined;
-        const [book] =
-          board.supplier === "auto"
+        // A board typed on the quote names its supplier; otherwise the price book does.
+        const [book] = board.custom
+          ? [{ supplierCode: board.custom.supplierCode ?? null }]
+          : board.supplier === "auto"
             ? []
             : yield* sql`
                 SELECT supplier_code AS "supplierCode" FROM board_price_books
@@ -528,6 +534,7 @@ export class ConvertQuote extends Context.Service<
               blankL: p.blankLengthIn,
               boardLabel: p.boardLabel,
               boardRequired: p.board !== null,
+              board: p.board,
               ...choices,
               steps: steps(a, p.route),
             }),
@@ -537,6 +544,7 @@ export class ConvertQuote extends Context.Service<
         const innerBoard = inner
           ? new ConversionInnerBoard({
               boardLabel: inner.boardLabel,
+              board: inner.board,
               ...(yield* boardChoices(rows, inner.board)),
             })
           : null;
@@ -545,6 +553,7 @@ export class ConvertQuote extends Context.Service<
           ratesKey: engines.engine(quoteType).ratesKey,
           boardLabel: a.draft?.boardLabel ?? a.run.description.boardLabel,
           boardRequired: a.draft?.board != null,
+          board: a.draft?.board ?? null,
           boards,
           suggestedBoard: suggested,
           style: a.draft?.style ?? "",
@@ -553,6 +562,7 @@ export class ConvertQuote extends Context.Service<
           dieRef: a.draft?.dieRef ?? "",
           dieCut: a.draft?.dieCut ?? false,
           colours: a.draft?.printed ? Math.max(0, Math.round(a.draft.colours)) : 0,
+          inkNames: (a.draft?.inks ?? []).map(inkName),
           steps: steps(a),
           kit: quoteType === "kitting",
           pieces,
@@ -731,7 +741,7 @@ export class ConvertQuote extends Context.Service<
                 return yield* new ValidationFailed({
                   message: `Pick the board to buy${what}: no active RL One board grade matches ${
                     label || "the quote's board"
-                  }`,
+                  }. Pick another board, or add it to the board list first`,
                 });
               }
             }
@@ -852,7 +862,7 @@ export class ConvertQuote extends Context.Service<
           if (draft?.style) notes.push(`Style: ${draft.style}`);
           if (boardLabel) notes.push(`Board: ${boardLabel}`);
           if (draft?.printed) {
-            notes.push(`Print: ${draft.colours} colour${draft.colours === 1 ? "" : "s"}`);
+            notes.push(`Print: ${jobPrintText(draft.colours, draft.inks)}`);
           }
           if (kitPieces) {
             notes.push(
@@ -887,7 +897,9 @@ export class ConvertQuote extends Context.Service<
             row.description ||
             row.title;
           const printed = draft?.printed ?? false;
-          const colourCount = printed ? Math.min(5, Math.max(1, Math.round(draft!.colours))) : 0;
+          const colourCount = printed
+            ? Math.min(MAX_PRINT_COLOURS, Math.max(1, Math.round(draft!.colours)))
+            : 0;
           const dieRef = (input.dieRef ?? draft?.dieRef ?? "").trim();
 
           // A blank with scores is as long and wide as they add up to, so a cut to its
@@ -943,8 +955,8 @@ export class ConvertQuote extends Context.Service<
             ...mainBoard,
             printed,
             printMethod: printed ? (draft?.printMethod ?? null) : null,
-            // The quote prices a number of colours, not which: named on the spec later.
-            colours: Array.from({ length: colourCount }, (_, i) => `Colour ${i + 1}`),
+            // The quote's ink names; one it leaves unnamed is `Colour n`, to name on the item.
+            colours: itemColours(colourCount, draft?.inks),
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,

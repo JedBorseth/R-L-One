@@ -6,8 +6,14 @@ import type {
   QuoteNoteBlock,
   SaveQuoteInput,
 } from "@rl-one/domain";
-import { type BaseInputs, type QuotingContext, quoteEngine } from "@rl-one/domain/quoting";
+import {
+  type BaseInputs,
+  type QuotingContext,
+  quoteEngine,
+  runQuote,
+} from "@rl-one/domain/quoting";
 import type { QuoteHeaderValue } from "../quote-header";
+import { hiddenQuantitiesOf, unsentKeys } from "./breaks";
 
 /**
  * The editor's local copy of a quote: what the estimator is changing, compared against the
@@ -22,6 +28,11 @@ export interface QuoteDraft {
   readonly internalNotes: string;
   /** What the customer's copy carries besides the prices. */
   readonly copy: QuoteCopyValue;
+  /**
+   * The breaks not sent to the customer, by column key (`editor/breaks.ts`): what the Send
+   * ticks edit. `copy.hiddenQuantities`, which is saved, follows it.
+   */
+  readonly unsent: ReadonlyArray<string>;
 }
 
 /** The customer's copy fields as the editor holds them. */
@@ -43,6 +54,14 @@ const normalizeInputs = (
 
 /** The draft of a saved quote, its inputs read by the engine's `normalize`. */
 export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => ({
+  unsent:
+    q.copy.hiddenQuantities.length === 0
+      ? []
+      : unsentKeys(
+          q.copy.hiddenQuantities,
+          q.breaks.map((b) => b.quantity),
+          runQuote(q.quoteType, q.inputs, ctx).result.columns,
+        ),
   header: {
     customerCode: q.customerCode,
     contactId: q.contactId,
@@ -107,3 +126,25 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
 /** Whether the changes touch what an approval covers (inputs and prices). */
 export const changesPricing = (c: Changes) =>
   c.inputs !== undefined || c.priceOverrides !== undefined;
+
+/**
+ * `d` with its inputs, its Send ticks or both changed, and the quantities the customer's copy
+ * leaves off worked out again: a sq ft bracket's quantity moves with the size of the box.
+ */
+export const withBreaks = (
+  d: QuoteDraft,
+  quoteType: Quote["quoteType"],
+  ctx: QuotingContext,
+  next: { readonly inputs?: BaseInputs; readonly unsent?: ReadonlyArray<string> },
+): QuoteDraft => {
+  const inputs = next.inputs ?? d.inputs;
+  const unsent = next.unsent ?? d.unsent;
+  if (unsent.length === 0 && d.copy.hiddenQuantities.length === 0) return { ...d, inputs, unsent };
+  const { columns } = runQuote(quoteType, inputs, ctx).result;
+  return {
+    ...d,
+    inputs,
+    unsent,
+    copy: { ...d.copy, hiddenQuantities: hiddenQuantitiesOf(columns, unsent) },
+  };
+};

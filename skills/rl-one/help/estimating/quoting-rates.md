@@ -76,7 +76,8 @@ The box table holds:
 - **Small runs, waste and freight**: handling, waste, and the pallet and truck sizes used to work
   out quantity per pallet and per truck.
 - **Margin, printing, extras and pads**: including **Starting gross profit**, the margin new box
-  quotes and item costing start from.
+  quotes and item costing start from, and **Custom ink set-up, each**: $ for each custom ink colour
+  on a quote, spread over the run like other set-up. 0 charges nothing.
 - **Die cut**: gap between blanks (0 = common-line), sheet edge, the stripping machine.
 - **Flute allowances**: per flute, the inches added to each inside Length, Width and Depth per
   panel, and the caliper.

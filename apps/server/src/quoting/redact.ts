@@ -1,6 +1,7 @@
 import {
   ConvertQuoteResult,
   LostReasonCount,
+  type PageQuotesInput,
   Quote,
   QuoteBreak,
   QuoteCopy,
@@ -65,6 +66,20 @@ export const redactQuoteSummary = (user: StaffUser, q: QuoteSummary): QuoteSumma
     topTotal: sight.prices ? q.topTotal : null,
     minMarginPct: sight.margins ? q.minMarginPct : null,
   });
+};
+
+/**
+ * A page of quotes as `user` may ask for it: a sort by a price or the margin they can't see is
+ * dropped (newest first), since the order alone would tell, and so would the cursor.
+ */
+export const visibleSort = (user: StaffUser, input: PageQuotesInput): PageQuotesInput => {
+  const sight = sightOf(user);
+  const by = input.sort?.by;
+  const hidden =
+    by === "margin" ? !sight.margins : (by === "unitPrice" || by === "total") && !sight.prices;
+  if (!hidden) return input;
+  const { sort: _, ...rest } = input;
+  return rest;
 };
 
 /**

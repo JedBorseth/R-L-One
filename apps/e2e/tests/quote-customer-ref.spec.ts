@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { openCommandMenu } from "./command-menu.ts";
-import { newCustomer, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
+import { newCustomer, openMore, quoteNoOf, referenceOf, testCode } from "./quotes-helpers.ts";
 
 /**
  * What the customer calls an item (their part number or name, e.g. BOX32): typed beside the
- * title when the quote starts, shown at a glance and in the quotes list, found by search, and
+ * title when the quote starts, shown in the quotes list, found by search, and
  * printed as "Your ref" under the quote number before any item exists. Made-up ZZ data only.
  */
 
@@ -27,19 +27,12 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   const reference = await referenceOf(page);
   const quoteNo = quoteNoOf(page);
 
-  // Beside the title in the quote details, and in the at-a-glance card at the top.
+  // Beside the customer in the quote's Job section.
   await expect(page.getByRole("textbox", { name: "Customer's name for it" })).toHaveValue(ref);
-  const glance = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "At a glance" }) });
-  await expect(glance).toContainText(`${customer.name} (${customer.code})`);
-  await expect(glance).toContainText("ZZ shipper");
-  await expect(glance).toContainText(ref);
-  await expect(glance).toContainText(/Inside size\s*12 × 9 × 13 in/);
-  // The customer's copy panel no longer asks for it twice.
-  const copyPanel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Customer's copy" }) });
+  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
+  await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
+  // The customer's copy fields don't ask for it twice.
+  const copyPanel = await openMore(page, "Terms and customer's copy");
   await expect(copyPanel.getByRole("textbox", { name: /Your ref/ })).toHaveCount(0);
 
   // The quotes list shows it under the title and finds the quote by it.

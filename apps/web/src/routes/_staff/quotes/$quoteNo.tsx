@@ -11,9 +11,13 @@ import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-q
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { quoteQuery } from "@/rpc/quotes";
 
-export const Route = createFileRoute("/_staff/quotes/$quoteNo")({ component: QuotePage });
+export const Route = createFileRoute("/_staff/quotes/$quoteNo")({
+  validateSearch: searchParams(recordTab),
+  component: QuotePage,
+});
 
 function QuotePage() {
   const { quoteNo } = Route.useParams();
@@ -76,7 +80,6 @@ function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup:
   return (
     <Page>
       <QuoteEditor quote={quote} ctx={ctx} viewer={user} />
-      <RecordFiles kind="quote" recordKey={String(quote.quoteNo)} className="mt-6" />
     </Page>
   );
 }
@@ -122,17 +125,13 @@ function EditorSkeleton() {
     <Page>
       <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-6">
         <div className="space-y-2">
-          <Skeleton className="h-3.5 w-20" />
-          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-7 w-64" />
           <Skeleton className="h-4 w-72" />
         </div>
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex flex-col gap-6">
-            <Skeleton className="h-36 rounded-xl" />
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="h-72 rounded-xl" />
-          </div>
-          <Skeleton className="hidden h-96 rounded-xl lg:block" />
+        <Skeleton className="h-9 w-full max-w-2xl" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_29.5rem]">
+          <Skeleton className="h-[34rem] rounded-xl" />
+          <Skeleton className="h-96 rounded-xl" />
         </div>
       </div>
     </Page>
