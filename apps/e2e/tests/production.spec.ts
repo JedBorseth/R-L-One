@@ -175,6 +175,108 @@ test("routes a job to another machine: add, change and remove a step", async ({
   await expect(page.getByText("Material in, 1 operation, stock out")).toBeVisible();
 });
 
+test("puts a step added in the wrong place where it belongs", async ({ page, request }) => {
+  test.slow();
+  const { woNo, machineCode } = await newJob(request);
+  const gluer = await createTestMachine(request, { description: "ZZ test gluer" });
+  const cutter = await createTestMachine(request, { description: "ZZ test cutter" });
+  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: gluer });
+  await page.goto(`/production/${woNo}`);
+  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  const step = (code: string) =>
+    route.getByRole("listitem").filter({ has: page.getByText(code, { exact: true }) });
+  /** The machines down the route, as the page shows them. */
+  const order = async () => {
+    const tops = await Promise.all(
+      [machineCode, gluer, cutter].map(async (code) => ({
+        code,
+        top: (await step(code).boundingBox())?.y ?? 0,
+      })),
+    );
+    return tops.sort((a, b) => a.top - b.top).map((t) => t.code);
+  };
+
+  // Added after the gluer by mistake.
+  await page.getByRole("button", { name: "Add step" }).click();
+  const add = page.getByRole("dialog");
+  await add.getByRole("combobox", { name: "Machine" }).click();
+  await page.getByRole("option", { name: `${cutter} · ZZ test cutter` }).click();
+  await add.getByRole("button", { name: "Add to route" }).click();
+  await expect(add).toBeHidden();
+  await expect(step(cutter)).toBeVisible();
+  expect(await order()).toEqual([machineCode, gluer, cutter]);
+
+  // Up one from its menu, with the keyboard.
+  await step(cutter)
+    .getByRole("button", { name: /^Change step/ })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Move up" }).press("Enter");
+  await expect(page.getByText(`${cutter} is now step 2 of 3`)).toBeVisible();
+  await expect.poll(order).toEqual([machineCode, cutter, gluer]);
+
+  // Then dragged to the front by its grip.
+  const grip = step(cutter).locator('[data-slot="step-grip"]');
+  await expect(grip).toBeVisible();
+  await grip.scrollIntoViewIfNeeded();
+  const from = (await grip.boundingBox())!;
+  const onto = (await step(machineCode).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y - 20, { steps: 5 });
+  await page.mouse.move(from.x + 8, onto.y + onto.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByText(`${cutter} is now step 1 of 3`)).toBeVisible();
+  await expect.poll(order).toEqual([cutter, machineCode, gluer]);
+
+  // The server has it, and the first step is the one to run.
+  await page.reload();
+  await expect(step(cutter)).toContainText("Current step");
+  expect(await order()).toEqual([cutter, machineCode, gluer]);
+
+  // A finished step stays where it is, and nothing can go ahead of it.
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number; machineCode: string }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  const first = job.operations.find((o) => o.machineCode === cutter)!;
+  await rpc(request, "completeOperation", { operationId: first.id });
+  await page.reload();
+  await expect(step(cutter)).toContainText("Complete");
+  await expect(step(cutter).locator('[data-slot="step-grip"]')).toHaveCount(0);
+  await step(machineCode)
+    .getByRole("button", { name: /^Change step/ })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Move down" })).toBeEnabled();
+});
+
+test("explains a move when someone else changed the route", async ({ page, request }) => {
+  test.slow();
+  const { woNo, machineCode } = await newJob(request);
+  const second = await createTestMachine(request, { description: "ZZ test gluer" });
+  await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
+  await page.goto(`/production/${woNo}`);
+  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  await route.getByRole("button", { name: `Change step 20 (${second})` }).click();
+  const up = page.getByRole("menuitem", { name: "Move up" });
+  await expect(up).toBeVisible();
+  // Between reading the page and moving the step, another person adds one.
+  let added = false;
+  await page.route(/\/rpc\/?(\?.*)?$/, async (call) => {
+    if (!added && call.request().postData()?.includes('"reorderJobOperations"')) {
+      added = true;
+      await rpc(request, "addJobOperation", { woNo, seq: 30, machineCode });
+    }
+    await call.continue();
+  });
+  await up.click();
+  await expect(page.getByText(`Someone else changed the steps of job ${woNo}`)).toBeVisible();
+  // The route shows as it is now.
+  await expect(page.getByText("Material in, 3 operations, stock out")).toBeVisible();
+  await expect(route.getByRole("button", { name: `Change step 20 (${second})` })).toBeVisible();
+});
+
 test("explains a booking the server refuses", async ({ page, request }) => {
   const { code, woNo } = await newJob(request);
   await page.goto(`/production/${woNo}`);

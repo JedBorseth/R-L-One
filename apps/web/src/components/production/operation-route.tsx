@@ -1,3 +1,12 @@
+import {
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   JobOperation,
@@ -9,10 +18,13 @@ import type {
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
+  ArrowDownIcon,
   ArrowRightLeftIcon,
+  ArrowUpIcon,
   CalendarCheckIcon,
   CheckIcon,
   FactoryIcon,
+  GripVerticalIcon,
   LockIcon,
   MoreHorizontalIcon,
   PackageCheckIcon,
@@ -22,7 +34,7 @@ import {
   TriangleAlertIcon,
   TruckIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
@@ -47,7 +59,7 @@ import { BoardRequirement } from "./issue-material-dialog";
 import { StepLine } from "./job-step";
 import { stepSentence } from "./job-step-text";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
-import { isOperationEditable, isRouteEditable } from "./route-editor";
+import { firstMovable, isOperationEditable, isRouteEditable, useStepOrder } from "./route-editor";
 import { Meter } from "./status";
 
 type OpState = "done" | "running" | "planned" | "unplanned" | "outside";
@@ -109,7 +121,7 @@ export function OperationRoute({
   /** Ticks an in-house step complete, or back; omitted when the office may not. */
   readonly onToggleComplete?: ((op: JobOperation) => void) | undefined;
 }) {
-  const ops = [...job.operations].sort((a, b) => a.seq - b.seq);
+  const { ops, move, saving } = useStepOrder(job);
   const today = todayIso();
   const { canCall } = useAccess();
   const open = job.status === "open" || job.status === "in_progress";
@@ -119,7 +131,17 @@ export function OperationRoute({
   const canRaisePo = canCall("raiseOutworkOrder");
   /** Suggested days are only offered to staff who can plan on them. */
   const canPlan = open && canCall("acceptPlanSuggestions");
-  const canEdit = isRouteEditable(job) && (canChangeMachine || canRemove || canRaisePo);
+  const canReorder = isRouteEditable(job) && canCall("reorderJobOperations");
+  const movableFrom = canReorder ? firstMovable(ops, outwork) : ops.length;
+  const canEdit =
+    isRouteEditable(job) && (canChangeMachine || canRemove || canRaisePo || canReorder);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (over === null) return;
+    const at = ops.findIndex((op) => op.id === active.id);
+    const to = ops.findIndex((op) => op.id === over.id);
+    if (at >= 0 && to >= 0) void move(at, to);
+  };
   const machinesResult = useAtomValue(machinesAtom);
   const machines: ReadonlyArray<Machine> = AsyncResult.isSuccess(machinesResult)
     ? machinesResult.value
@@ -134,216 +156,310 @@ export function OperationRoute({
     canPlan && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
   const suggestionOf = new Map(suggestions.map((s) => [s.operationId, s]));
   return (
-    <ol className="relative">
-      {suggestions.length > 0 && <SuggestionsBar suggestions={suggestions} />}
-      <MaterialStep job={job} canIssue={canIssue} onIssue={onIssue} />
-      {ops.map((op) => {
-        const state = opState(op);
-        const progress = op.plannedQty > 0 ? op.bookedQty / op.plannedQty : 0;
-        const latePlan = op.plannedOn !== null && op.plannedOn > job.dueOn && state !== "done";
-        const behind = op.plannedOn !== null && op.plannedOn < today && state !== "done";
-        const { label, tone } = stateLabel[state];
-        const machine = machines.find((m) => m.code === op.machineCode);
-        const check =
-          state !== "done" && op.outsideProcessCode === null
-            ? machineCheck(machine, op.operationCode, fit, machines)
-            : { misfits: [], fitsOn: [] };
-        const misfits = check.misfits;
-        const fitsOn = check.fitsOn.map((m) => m.code);
-        const suggestion = suggestionOf.get(op.id);
-        const outside = op.outsideProcessCode !== null;
-        const items = outwork.filter((i) => i.operationId === op.id);
-        // The purchase order the step is on now, else the last one it was on.
-        const order =
-          items.find((i) => i.poNo !== null && i.status !== "back") ??
-          items.findLast((i) => i.poNo !== null);
-        const onOrder = order !== undefined && order.status !== "back";
-        return (
-          <li key={op.id} className="relative flex gap-4 pb-6 last:pb-0">
-            <Connector done={state === "done"} />
-            <StepMarker state={state} op={op} />
-            <div className="min-w-0 flex-1 pt-0.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-muted-foreground font-mono text-xs tabular">{op.seq}</span>
-                <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
-                  {outside ? op.outsideProcessCode : op.machineCode}
-                </span>
-                <span className="text-sm font-medium">
-                  {outside
-                    ? op.outsideProcess
-                    : (machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation")}
-                </span>
-                <StatusBadge tone={tone}>{label}</StatusBadge>
-                {open && state !== "done" && (
-                  <StepLine step={op.step} title={stepSentence(op.step)} className="text-[11px]" />
-                )}
-                {(latePlan || behind) && (
-                  <StatusBadge tone="critical">
-                    {behind ? "Behind plan" : "After due date"}
-                  </StatusBadge>
-                )}
-                <span className="ml-auto flex items-center gap-1">
-                  {canBook && isBookable(op) && (
-                    <Button variant="ghost" size="sm" className="h-7" onClick={() => onBook(op)}>
-                      Book
-                    </Button>
-                  )}
-                  {onToggleComplete && !outside && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7"
-                      onClick={() => onToggleComplete(op)}
-                      aria-label={`${state === "done" ? "Reopen" : "Complete"} step ${op.seq} (${op.machineCode})`}
-                    >
-                      {state === "done" ? "Reopen step" : "Complete step"}
-                    </Button>
-                  )}
-                  {canRaisePo && open && outside && state !== "done" && !onOrder && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7"
-                      onClick={() => onSendOutside(op)}
-                    >
-                      Raise PO
-                    </Button>
-                  )}
-                  {canEdit && isOperationEditable(op) && !onOrder && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-7"
-                          aria-label={`Change step ${op.seq} (${op.machineCode})`}
-                        >
-                          <MoreHorizontalIcon />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {canRaisePo && !outside && (
-                          <DropdownMenuItem onSelect={() => onSendOutside(op)}>
-                            <TruckIcon />
-                            Send to a supplier
-                          </DropdownMenuItem>
-                        )}
-                        {canChangeMachine && outside && (
-                          <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
-                            <FactoryIcon />
-                            Do it in-house on {op.machineCode}
-                          </DropdownMenuItem>
-                        )}
-                        {canChangeMachine && !outside && (
-                          <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
-                            <ArrowRightLeftIcon />
-                            Change machine
-                          </DropdownMenuItem>
-                        )}
-                        {canRemove && (
-                          <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
-                            <Trash2Icon />
-                            Remove step
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </span>
-              </div>
-              {outside ? (
-                <OutsideStepFacts op={op} order={order} />
-              ) : (
-                <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-                  <span className="inline-flex items-center gap-1">
-                    {op.plannedOn ? `Planned ${formatDate(op.plannedOn)}` : "No date yet"}
-                    {op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />}
+    <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+      <ol className="relative" aria-busy={saving}>
+        {suggestions.length > 0 && <SuggestionsBar suggestions={suggestions} />}
+        <MaterialStep job={job} canIssue={canIssue} onIssue={onIssue} />
+        {ops.map((op, index) => {
+          const state = opState(op);
+          const progress = op.plannedQty > 0 ? op.bookedQty / op.plannedQty : 0;
+          const latePlan = op.plannedOn !== null && op.plannedOn > job.dueOn && state !== "done";
+          const behind = op.plannedOn !== null && op.plannedOn < today && state !== "done";
+          const { label, tone } = stateLabel[state];
+          const machine = machines.find((m) => m.code === op.machineCode);
+          const check =
+            state !== "done" && op.outsideProcessCode === null
+              ? machineCheck(machine, op.operationCode, fit, machines)
+              : { misfits: [], fitsOn: [] };
+          const misfits = check.misfits;
+          const fitsOn = check.fitsOn.map((m) => m.code);
+          const suggestion = suggestionOf.get(op.id);
+          const outside = op.outsideProcessCode !== null;
+          const items = outwork.filter((i) => i.operationId === op.id);
+          // The purchase order the step is on now, else the last one it was on.
+          const order =
+            items.find((i) => i.poNo !== null && i.status !== "back") ??
+            items.findLast((i) => i.poNo !== null);
+          const onOrder = order !== undefined && order.status !== "back";
+          // A step on order stays put; the others can be moved past it.
+          const movable = index >= movableFrom && !onOrder && ops.length - movableFrom > 1;
+          return (
+            <StepRow
+              key={op.id}
+              op={op}
+              index={index}
+              movable={movable && !saving}
+              target={index >= movableFrom}
+            >
+              <Connector done={state === "done"} />
+              <StepMarker state={state} op={op} />
+              <div className="min-w-0 flex-1 pt-0.5">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="text-muted-foreground font-mono text-xs tabular">{op.seq}</span>
+                  <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
+                    {outside ? op.outsideProcessCode : op.machineCode}
                   </span>
-                  <span className="tabular">
-                    {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup · {op.operators}{" "}
-                    crew
+                  <span className="text-sm font-medium">
+                    {outside
+                      ? op.outsideProcess
+                      : (machineNames.get(op.machineCode) ??
+                        op.operationCode ??
+                        "Machine operation")}
                   </span>
-                  {state !== "done" && (
+                  <StatusBadge tone={tone}>{label}</StatusBadge>
+                  {open && state !== "done" && (
+                    <StepLine
+                      step={op.step}
+                      title={stepSentence(op.step)}
+                      className="text-[11px]"
+                    />
+                  )}
+                  {(latePlan || behind) && (
+                    <StatusBadge tone="critical">
+                      {behind ? "Behind plan" : "After due date"}
+                    </StatusBadge>
+                  )}
+                  <span className="ml-auto flex items-center gap-1">
+                    {canBook && isBookable(op) && (
+                      <Button variant="ghost" size="sm" className="h-7" onClick={() => onBook(op)}>
+                        Book
+                      </Button>
+                    )}
+                    {onToggleComplete && !outside && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7"
+                        onClick={() => onToggleComplete(op)}
+                        aria-label={`${state === "done" ? "Reopen" : "Complete"} step ${op.seq} (${op.machineCode})`}
+                      >
+                        {state === "done" ? "Reopen step" : "Complete step"}
+                      </Button>
+                    )}
+                    {canRaisePo && open && outside && state !== "done" && !onOrder && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7"
+                        onClick={() => onSendOutside(op)}
+                      >
+                        Raise PO
+                      </Button>
+                    )}
+                    {canEdit && isOperationEditable(op) && !onOrder && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            aria-label={`Change step ${op.seq} (${op.machineCode})`}
+                          >
+                            <MoreHorizontalIcon />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {canRaisePo && !outside && (
+                            <DropdownMenuItem onSelect={() => onSendOutside(op)}>
+                              <TruckIcon />
+                              Send to a supplier
+                            </DropdownMenuItem>
+                          )}
+                          {canChangeMachine && outside && (
+                            <DropdownMenuItem onSelect={() => onBringInHouse(op)}>
+                              <FactoryIcon />
+                              Do it in-house on {op.machineCode}
+                            </DropdownMenuItem>
+                          )}
+                          {canChangeMachine && !outside && (
+                            <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
+                              <ArrowRightLeftIcon />
+                              Change machine
+                            </DropdownMenuItem>
+                          )}
+                          {movable && (
+                            <>
+                              <DropdownMenuItem
+                                disabled={saving || index === movableFrom}
+                                onSelect={() => void move(index, index - 1)}
+                              >
+                                <ArrowUpIcon />
+                                Move up
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={saving || index === ops.length - 1}
+                                onSelect={() => void move(index, index + 1)}
+                              >
+                                <ArrowDownIcon />
+                                Move down
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {canRemove && (
+                            <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
+                              <Trash2Icon />
+                              Remove step
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </span>
+                </div>
+                {outside ? (
+                  <OutsideStepFacts op={op} order={order} />
+                ) : (
+                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+                    <span className="inline-flex items-center gap-1">
+                      {op.plannedOn ? `Planned ${formatDate(op.plannedOn)}` : "No date yet"}
+                      {op.dateLocked && <LockIcon className="size-3" aria-label="Date locked" />}
+                    </span>
                     <span className="tabular">
-                      ~{formatNumber(Math.round(op.estimatedHours * 10) / 10)}h to go
+                      {formatInteger(op.runSpeed)}/h · {op.setupMinutes} min setup · {op.operators}{" "}
+                      crew
                     </span>
-                  )}
-                  {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
-                  {suggestion && (
-                    <span className={cn(suggestion.late && "text-critical-ink font-medium")}>
-                      Suggested {formatDate(suggestion.suggestedOn)}
-                      {suggestion.late
-                        ? ` · behind: should have started ${formatDate(suggestion.latestStart)}`
-                        : ""}
+                    {state !== "done" && (
+                      <span className="tabular">
+                        ~{formatNumber(Math.round(op.estimatedHours * 10) / 10)}h to go
+                      </span>
+                    )}
+                    {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
+                    {suggestion && (
+                      <span className={cn(suggestion.late && "text-critical-ink font-medium")}>
+                        Suggested {formatDate(suggestion.suggestedOn)}
+                        {suggestion.late
+                          ? ` · behind: should have started ${formatDate(suggestion.latestStart)}`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {misfits.length > 0 && (
+                  <div
+                    role="alert"
+                    className="bg-critical-soft text-critical-ink mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs"
+                  >
+                    <TriangleAlertIcon className="size-3.5 shrink-0" />
+                    <span>
+                      {misfitSentence(op.machineCode, fit, misfits, machine)}{" "}
+                      {fitsOn.length > 0
+                        ? `It fits ${fitsOn.join(", ")}.`
+                        : "No other machine for this work takes it."}
                     </span>
-                  )}
-                </div>
-              )}
-              {misfits.length > 0 && (
-                <div
-                  role="alert"
-                  className="bg-critical-soft text-critical-ink mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs"
-                >
-                  <TriangleAlertIcon className="size-3.5 shrink-0" />
-                  <span>
-                    {misfitSentence(op.machineCode, fit, misfits, machine)}{" "}
-                    {fitsOn.length > 0
-                      ? `It fits ${fitsOn.join(", ")}.`
-                      : "No other machine for this work takes it."}
-                  </span>
-                  {canEdit && isOperationEditable(op) && fitsOn.length > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="ml-auto h-6 text-xs"
-                      onClick={() => onChangeMachine(op)}
-                    >
-                      Change machine
-                    </Button>
-                  )}
-                </div>
-              )}
-              <div className="mt-2.5 flex max-w-md items-center gap-3">
-                <Meter
-                  value={progress}
-                  tone={state === "done" ? "success" : "info"}
-                  className="h-2"
-                  label={`${op.machineCode} booked`}
-                />
-                <span className="shrink-0 text-xs tabular">
-                  <span className="font-medium">{formatInteger(op.bookedQty)}</span>
-                  <span className="text-muted-foreground"> / {formatInteger(op.plannedQty)}</span>
-                  {op.scrappedQty > 0 && (
-                    <span className="text-serious-ink ml-2">
-                      {formatInteger(op.scrappedQty)} scrap
-                    </span>
-                  )}
-                  {/* OrderlineBOX's loading: printing the sheet loads the first step, each
+                    {canEdit && isOperationEditable(op) && fitsOn.length > 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="ml-auto h-6 text-xs"
+                        onClick={() => onChangeMachine(op)}
+                      >
+                        Change machine
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <div className="mt-2.5 flex max-w-md items-center gap-3">
+                  <Meter
+                    value={progress}
+                    tone={state === "done" ? "success" : "info"}
+                    className="h-2"
+                    label={`${op.machineCode} booked`}
+                  />
+                  <span className="shrink-0 text-xs tabular">
+                    <span className="font-medium">{formatInteger(op.bookedQty)}</span>
+                    <span className="text-muted-foreground"> / {formatInteger(op.plannedQty)}</span>
+                    {op.scrappedQty > 0 && (
+                      <span className="text-serious-ink ml-2">
+                        {formatInteger(op.scrappedQty)} scrap
+                      </span>
+                    )}
+                    {/* OrderlineBOX's loading: printing the sheet loads the first step, each
                       booking the next. Shown, not enforced (docs/orderline-departures.md). */}
-                  {op.completedAt === null && op.outsideProcessCode === null && (
-                    <span
-                      className={cn(
-                        "ml-2",
-                        op.bookable ? "text-muted-foreground" : "text-warning-ink",
-                      )}
-                    >
-                      {formatInteger(op.loadedQty)} loaded ·{" "}
-                      {op.bookable ? "bookable" : "not bookable"}
-                    </span>
-                  )}
-                </span>
+                    {op.completedAt === null && op.outsideProcessCode === null && (
+                      <span
+                        className={cn(
+                          "ml-2",
+                          op.bookable ? "text-muted-foreground" : "text-warning-ink",
+                        )}
+                      >
+                        {formatInteger(op.loadedQty)} loaded ·{" "}
+                        {op.bookable ? "bookable" : "not bookable"}
+                      </span>
+                    )}
+                  </span>
+                </div>
               </div>
-            </div>
-          </li>
-        );
-      })}
-      <StockStep
-        job={job}
-        canBook={canBookToStock}
-        label={stockLabel}
-        onBookToStock={onBookToStock}
-      />
-    </ol>
+            </StepRow>
+          );
+        })}
+        <StockStep
+          job={job}
+          canBook={canBookToStock}
+          label={stockLabel}
+          onBookToStock={onBookToStock}
+        />
+      </ol>
+    </DndContext>
+  );
+}
+
+/**
+ * One step, dragged by its grip onto the place it should take. The grip is for the mouse and
+ * touch; the step's menu moves it with the keyboard.
+ */
+function StepRow({
+  op,
+  index,
+  movable,
+  target,
+  children,
+}: {
+  readonly op: JobOperation;
+  readonly index: number;
+  /** It can be picked up now. */
+  readonly movable: boolean;
+  /** Another step can be dropped in its place. */
+  readonly target: boolean;
+  readonly children: ReactNode;
+}) {
+  const drag = useDraggable({ id: op.id, data: { index }, disabled: !movable });
+  const drop = useDroppable({ id: op.id, disabled: !target });
+  const over = drop.isOver && drop.active?.id !== op.id;
+  const down = Number(drop.active?.data.current?.index) < index;
+  return (
+    <li
+      ref={(node) => {
+        drag.setNodeRef(node);
+        drop.setNodeRef(node);
+      }}
+      className={cn(
+        "relative flex gap-4 pb-6 last:pb-0",
+        drag.isDragging && "bg-card z-20 rounded-lg opacity-80",
+      )}
+      style={drag.transform ? { transform: `translate3d(0, ${drag.transform.y}px, 0)` } : undefined}
+    >
+      {over && (
+        <span
+          aria-hidden
+          className={cn(
+            "bg-brand absolute right-0 left-0 z-10 h-0.5 rounded",
+            down ? "bottom-2.5" : "-top-2.5",
+          )}
+        />
+      )}
+      {movable && (
+        <span
+          aria-hidden
+          data-slot="step-grip"
+          title="Drag to change the order"
+          className="text-muted-foreground hover:text-foreground absolute top-10 left-2 z-10 cursor-grab touch-none bg-inherit"
+          {...drag.listeners}
+        >
+          <GripVerticalIcon className="bg-card size-4" />
+        </span>
+      )}
+      {children}
+    </li>
   );
 }
 
