@@ -61,6 +61,11 @@ export function CashAccountBadge() {
   return <StatusBadge tone="warning">Cash account</StatusBadge>;
 }
 
+/** Marks the house account: it holds RL's own generic items, which any customer orders. */
+export function HouseAccountBadge() {
+  return <StatusBadge tone="info">House account</StatusBadge>;
+}
+
 export const onboardingCheckLabels: Record<OnboardingCheck, string> = {
   new_customer_form: "New customer form",
   credit_application: "Credit application",

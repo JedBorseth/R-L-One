@@ -237,3 +237,31 @@ export const ensureCustomer = (run: Run, value: string | null | undefined) =>
     warn(run, "Placeholder accounts (named by records, not in the snapshot)", `customer ${code}`);
     return code;
   });
+
+/**
+ * OrderlineBOX's account for RL's own generic boxes: its "stocked specs" belong to it and its
+ * stock jobs name it (docs/screens/PCKp004.md, `stockcust`).
+ */
+export const ORDERLINE_HOUSE_ACCOUNT = "STOCK";
+
+/**
+ * Makes OrderlineBOX's STOCK account RL One's house account, so its items are stock items any
+ * customer may order and their stock is Finish stock. Left alone when the import did not bring
+ * it, or when another account is already the house account (reported).
+ */
+export const markHouseAccount = Effect.fn("OrderlineImport.houseAccount")(function* (run: Run) {
+  const code = ORDERLINE_HOUSE_ACCOUNT;
+  if (!run.ids.customers.has(code)) return;
+  const others = yield* run.sql<{ code: string }>`
+    SELECT code FROM customers WHERE house_account AND code <> ${code}
+  `;
+  if (others.length > 0) {
+    warn(
+      run,
+      "House account left as it was",
+      `${others[0]!.code} is the house account, so ${code} was not made it`,
+    );
+    return;
+  }
+  yield* run.sql`UPDATE customers SET house_account = true WHERE code = ${code}`;
+});

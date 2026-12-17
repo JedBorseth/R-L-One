@@ -9,8 +9,10 @@ import {
   at,
   customerCodes,
   HAULIERS,
+  houseAccount,
   kitPartNos,
   machineCrews,
+  makeRandom,
   materialGrades,
   type Random,
   styles,
@@ -724,6 +726,86 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
       WHERE despatch_no = ${note.despatchNo}
     `.pipe(Effect.orDie);
   }
+
+  // ---- the house account: stock items any customer orders -----------------------------------
+
+  // Its own random numbers, so the data before and after it stays as it was.
+  const houseRandom = makeRandom(20_270_108);
+  const otherHouse = yield* sql`
+    SELECT code FROM customers WHERE house_account AND code <> ${houseAccount.code}
+  `.pipe(Effect.orDie);
+  if (otherHouse.length > 0) {
+    yield* Effect.log("Another account is the house account: no seeded stock items");
+    return;
+  }
+  yield* client.createCustomer({
+    code: account(houseAccount.code),
+    name: houseAccount.name,
+    city: "Hollow Creek",
+    region: "ON",
+    taxCode: "HST13",
+    notes: "Made-up house account: RL's own generic boxes, which any customer can order.",
+  });
+  yield* client.updateCustomer({ code: account(houseAccount.code), houseAccount: true });
+  const stockItems = yield* Effect.forEach(houseAccount.products, (product) =>
+    Effect.gen(function* () {
+      const [l, w, d] = product.size;
+      const { specNo } = yield* client.createSpec({
+        customerCode: houseAccount.code,
+        description: product.name,
+        length16ths: Math.round(l * 16),
+        width16ths: Math.round(w * 16),
+        depth16ths: Math.round(d * 16),
+        palletTypeCode: "STD",
+        palletQty: 250,
+      });
+      yield* client.setSpecQtyBreaks({
+        specNo,
+        breaks: [
+          { quantity: 250, totalCostPer1000: 610, markupPct: 35 },
+          { quantity: 1000, totalCostPer1000: 540, markupPct: 30 },
+        ],
+      });
+      yield* client.setSpecStatus({ specNo, status: "approved" });
+      return specNo;
+    }),
+  );
+  // Two steady customers order the first stock item: one from stock, one made for them.
+  const buyers = ctx.specs
+    .filter(steady)
+    .map((spec) => spec.customer)
+    .filter((c, i, all) => all.indexOf(c) === i)
+    .slice(0, 2);
+  const stockItemOrdered = weekdayOnOrBefore(addDays(today, -6));
+  const fromStock = yield* client.createOrderFromSpec({
+    specNo: stockItems[0]!,
+    customerCode: account(buyers[0]!.code),
+    quantity: 250,
+    orderType: "sales_only",
+    orderDate: iso(stockItemOrdered),
+    dueOn: iso(addWorkingDays(today, 3)),
+    customerPo: `PO${houseRandom.int(10000, 99999)}`,
+  });
+  yield* stamped(
+    at(addWorkingDays(stockItemOrdered, -2), 15),
+    client.adjustStock({
+      partId: fromStock.line.partId,
+      quantityDelta: 1500,
+      reasonCode: "COUNT",
+      reasonText: "Stock items counted in",
+      locationCode: "FGBAY",
+      palletTypeCode: "STD",
+      confirmSharedStock: true,
+    }),
+  );
+  yield* client.createOrderFromSpec({
+    specNo: stockItems[0]!,
+    customerCode: account(buyers[1]!.code),
+    quantity: 1000,
+    orderDate: iso(today),
+    dueOn: iso(addWorkingDays(today, 12)),
+    customerPo: `PO${houseRandom.int(10000, 99999)}`,
+  });
 });
 
 /**

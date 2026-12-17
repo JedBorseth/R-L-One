@@ -8,8 +8,9 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The Stock tabs the stock team asked for: stock sheets, finished, rolls, trim, overrun,
- * custom sheets and other, each a link of its own.
+ * The Stock tabs the stock team asked for: stock sheets, finish stock, rolls, trim, overrun,
+ * custom sheets, finish customer's product and other, each a link of its own. Finish stock
+ * (the house account's items) is in house-account.spec.ts.
  */
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
@@ -130,11 +131,12 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   for (const name of [
     "All",
     "Stock sheets",
-    "Finished",
+    "Finish stock",
     "Rolls",
     "Trim",
     "Overrun",
     "Custom sheets",
+    "Finish customer's product",
     "Other",
   ]) {
     await expect(tab(page, name)).toBeVisible();
@@ -151,8 +153,9 @@ test("splits stock into the stock team's tabs, each a link", async ({ page, requ
   await expect(page.getByRole("row").filter({ hasText: custom })).toHaveCount(1);
   await expect(page.getByRole("row").filter({ hasText: sheet })).toHaveCount(0);
 
-  // A job's leftovers sent to stock are overrun; the order's own 100 stay under Finished.
-  await tab(page, "Finished").click();
+  // A job's leftovers sent to stock are overrun; the order's own 100 stay with the customer's
+  // product.
+  await tab(page, "Finish customer's product").click();
   const own = await findRow(page, finished);
   await expect(own).toHaveCount(1);
   await expect(own.getByRole("cell").nth(4)).toHaveText("100");

@@ -33,7 +33,7 @@ import { useAccess } from "@/lib/access";
 import { formatDue, formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
-import { itemSize } from "./item-picker";
+import { itemSize, StockItemBadge } from "./item-picker";
 import {
   isDate,
   type LineDraft,
@@ -58,6 +58,7 @@ const priceUnit = (units: PriceUnits, code: string) => {
 export function LineCard({
   line,
   number,
+  customerCode,
   deliveryAddressId,
   orderDate,
   problem,
@@ -67,6 +68,8 @@ export function LineCard({
 }: {
   readonly line: LineDraft;
   readonly number: number;
+  /** Who is ordering: a stock item is priced with their price list. */
+  readonly customerCode: string;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
   readonly problem: string | null;
@@ -96,6 +99,7 @@ export function LineCard({
       : {
           specNo: item.specNo,
           versionNo: item.versionNo,
+          customerCode,
           quantity,
           ...(asked === undefined ? {} : { price: asked }),
           deliveryAddressId,
@@ -139,11 +143,12 @@ export function LineCard({
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Code>{item.partNo}</Code>
+            {item.stockItem && <StockItemBadge />}
             {item.kit && <StatusBadge tone="info">Kit</StatusBadge>}
             {item.boughtIn && <StatusBadge tone="neutral">Bought in</StatusBadge>}
             <span className="text-muted-foreground text-xs">
               {item.lastOrderedOn ? "Repeat" : "First order"}
-              {item.customerRef && <> · {item.customerRef}</>}
+              {item.customerRef && !item.stockItem && <> · {item.customerRef}</>}
               {item.freeStockQty > 0 && <> · {formatInteger(item.freeStockQty)} in free stock</>}
             </span>
           </div>

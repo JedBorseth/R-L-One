@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import { ItemNumbers } from "../shared/ItemNumbers.ts";
-import { importCustomers, loadDeliveryAddresses } from "./accounts.ts";
+import { importCustomers, loadDeliveryAddresses, markHouseAccount } from "./accounts.ts";
 import {
   importCrmTasks,
   importDespatches,
@@ -152,6 +152,7 @@ const steps: ReadonlyArray<(run: Run) => Effect.Effect<unknown, SqlError>> = [
   importDespatches,
   importInvoices,
   importCrmTasks,
+  markHouseAccount,
 ];
 
 export class OrderlineImport extends Context.Service<

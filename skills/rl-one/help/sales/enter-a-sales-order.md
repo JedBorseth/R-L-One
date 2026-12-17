@@ -19,14 +19,16 @@ CSR, Manager, Admin).
 ## Steps
 
 1. **Customer**: pick the account (type part of its name or code). Its credit status, credit
-   limit and cash account flag show underneath.
+   limit and cash account flag show underneath. The house account is not offered: it never
+   orders.
 2. **Customer PO**: their purchase order number.
 3. **Order date**: today by default. Prices are as of this date.
 4. **Deliver to**: the account's own address or one of its delivery addresses (**New address**
    adds one). An address with its own price list is priced from that list.
 5. **Special instructions**, if any.
 6. Press **Add line** and pick the item. The search covers the customer's approved and live items
-   ("Item, part number, their reference or description…"), last ordered first.
+   and the **Stock items** ("Item, part number, their reference or description…"), last ordered
+   first, the customer's own before stock items.
 7. On the line, type the **Quantity** and **Due date**. The price fills in, with where it came
    from (see [How an order line is priced](how-a-line-is-priced.md)). Type over it if you agreed
    another price.
@@ -61,6 +63,11 @@ acknowledgement** (send it next: [Send an order acknowledgement](order-acknowled
   ([Convert a prospect](convert-a-prospect.md)).
 - **No PO** for a customer that requires one: a warning shows; press **Enter order** again to
   save without it.
+- A **Stock item** badge marks RL's own generic boxes, the items of the
+  [house account](edit-a-customer.md#the-house-account). Any customer can order them. The
+  first time a customer orders one it is priced from the item's quoted breaks, and that price
+  starts the customer's own price list for it; other customers' prices are not used. Free stock
+  of it shows on the line ("… in stock"); use **Sell from stock** to sell that stock.
 - Only approved and live items can be ordered. "This customer has no approved or live item"
   means an item must be approved first ([Approve an item](../estimating/approve-an-item.md)).
 - A line below its minimum order value needs **Take the line below the minimum** ticked.

@@ -24,6 +24,7 @@ People who used OrderlineBOX may use its words. RL One says:
 | Deckle | Board **width** |
 | Chop | Board **length** |
 | Millimetres | Inches and fractions (12 3/8") |
+| `STOCK` customer, stocked specs | The **house account** and its **stock items** |
 | A program code (`PCKm012`) | The screen's name in the sidebar; each help page's "Coming from OrderlineBOX" names the program it replaces |
 
 ## A to Z
@@ -89,6 +90,9 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Driver / driver mode**: a driver's setup record, and the phone screen they work from.
 - **Drop-ship / direct**: a back-to-back line the supplier ships straight to the customer.
 - **Files**: documents kept on a record (artwork, POs, photos).
+- **Finish customer's product**: finished boxes made to one customer's spec; a Stock tab.
+- **Finish stock**: RL's own generic boxes, sold to any customer (the house account's items); a
+  Stock tab.
 - **Floor spots / stacked high**: pallet spaces on a truck's floor, and how many high.
 - **Flute**: the corrugation (B, C, E, BC…); sets thickness, glue flap and allowances.
 - **Follow-up**: a flag to ask a supplier for credit or for the rest of a delivery.
@@ -97,6 +101,8 @@ People who used OrderlineBOX may use its words. RL One says:
 - **GRN**: goods received note, one receipt against one PO.
 - **Hand work**: assembly, stripping and labour-only work, booked by crew.
 - **History**: a record's list of who changed what and when.
+- **House account**: the one customer account that holds RL's own generic items (stock items).
+  Any customer orders them; the house account never orders.
 - **Invoice statuses**: **To issue**, **Issued** (sent to the customer), **Posted** (in
   QuickBooks), **Void**.
 - **Issue (board)**: giving board from a pallet to a job.
@@ -156,6 +162,8 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Shipping tolerance**: how far over or under a supplier delivery may be.
 - **Status link**: a page a customer opens without signing in to follow their orders.
 - **Stock audit**: every stock movement, with its reason.
+- **Stock item**: an item of the house account, one of RL's own generic boxes that any customer
+  can order; marked **Stock item** in order entry.
 - **Stock sheet**: a sheet size kept in stock for any job.
 - **Stocktake**: a frozen count list, counted live and posted in one step.
 - **Stop / drop**: one BOL on a trip, in driving order.

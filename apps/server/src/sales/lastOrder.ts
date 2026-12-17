@@ -50,16 +50,18 @@ const decodeLastLines = Schema.decodeUnknownEffect(Schema.Array(LastLineRow));
  * The spec's customer's last order of it, any version, dated on or before `asOf` (default
  * today), with the customer's increases since (docs/sales.md, "The last order and the
  * increases since"). Cancelled lines do not count; orders the spec's customer did not place
- * (before the spec was moved to them) neither. Null when they have never ordered it.
+ * (before the spec was moved to them) neither. Null when they have never ordered it. For a
+ * stock item, which any customer orders, `customerCode` names whose last order.
  */
 export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
   sql: SqlClient.SqlClient,
   specNo: string,
   asOf?: string,
+  customerCode?: string,
 ) {
   const upTo = asOf ?? businessDate();
   const [line] = yield* sql`
-    SELECT s.customer_code AS "customerCode", l.order_no AS "orderNo", l.line_no AS "lineNo",
+    SELECT so.customer_code AS "customerCode", l.order_no AS "orderNo", l.line_no AS "lineNo",
            so.order_date::text AS "orderDate", v.version_no AS "versionNo",
            l.quantity::float8 AS quantity, l.price_unit_code AS "priceUnitCode",
            l.price::float8 AS price
@@ -68,7 +70,8 @@ export const lastOrderOf = Effect.fn("lastOrderOf")(function* (
     JOIN parts p ON p.spec_version_id = v.id
     JOIN sales_order_lines l ON l.part_id = p.id
     JOIN sales_orders so ON so.order_no = l.order_no
-    WHERE s.item_no = ${specNo} AND so.customer_code = s.customer_code
+    WHERE s.item_no = ${specNo}
+      AND so.customer_code = coalesce(${customerCode ?? null}::text, s.customer_code)
       AND l.status <> 'cancelled' AND so.order_date <= ${upTo}::date
     ORDER BY so.order_date DESC, l.order_no DESC, l.line_no DESC
     LIMIT 1

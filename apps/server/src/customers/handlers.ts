@@ -100,7 +100,14 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       customerListSummary: () => customers.summary(),
       getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
       createCustomer: (input) => customers.create(input).pipe(visible(redactCustomer)),
-      updateCustomer: (input) => customers.update(input).pipe(visible(redactCustomer)),
+      updateCustomer: (input) =>
+        Effect.gen(function* () {
+          // Which account is the house account changes how its items sell: setup only.
+          if (input.houseAccount !== undefined && !(yield* CurrentUser).can("setup.edit")) {
+            return yield* new Forbidden({ permission: "setup.edit" });
+          }
+          return yield* customers.update(input);
+        }).pipe(visible(redactCustomer)),
       renameCustomer: (input) => customers.rename(input).pipe(visible(redactCustomer)),
       convertProspect: (input) => customers.convertProspect(input).pipe(visible(redactCustomer)),
       recordOnboardingCheck: (input) => customers.recordCheck(input).pipe(visible(redactCustomer)),

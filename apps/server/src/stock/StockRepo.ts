@@ -30,6 +30,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
+import { isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -40,6 +41,7 @@ export interface ListPartsInput {
   readonly kind?: StockPartKind;
   readonly search?: string;
   readonly customerCode?: string;
+  readonly withStockItems?: boolean;
   readonly materialId?: number;
   readonly includeInactive?: boolean;
   readonly inStockOnly?: boolean;
@@ -371,7 +373,14 @@ export class StockRepo extends Context.Service<
         const where = [
           ...(input.includeInactive ? [] : [sql`p.active`]),
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
-          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          ...(input.customerCode
+            ? [
+                input.withStockItems
+                  ? sql`(p.customer_code = ${input.customerCode}
+                         OR ${sql.literal(isHouseAccount("p.customer_code"))})`
+                  : sql`p.customer_code = ${input.customerCode}`,
+              ]
+            : []),
           ...(input.materialId ? [sql`p.material_id = ${input.materialId}`] : []),
           ...(input.inStockOnly ? [sql`s.physical > 0`] : []),
           ...(input.stockBoardOnly ? [sql`p.is_stock_board`, sql`p.kind = 'board'`] : []),

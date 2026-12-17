@@ -563,7 +563,13 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
-  /** Add the line to this open order of the spec's customer; omit for a new order. */
+  /**
+   * Who orders it: the spec's customer, or for a house account item (a stock item) any
+   * customer but the house account. Needed for a stock item on a new order; with `orderNo`
+   * it is the order's customer.
+   */
+  customerCode: Schema.optionalKey(AccountCode),
+  /** Add the line to this open order of the ordering customer; omit for a new order. */
   orderNo: Schema.optionalKey(PositiveInt),
   quantity: Positive,
   /**
@@ -601,7 +607,7 @@ export type CreateOrderFromSpecInput = typeof CreateOrderFromSpecInput.Type;
 
 export const AddOrderLineInput = Schema.Struct({
   orderNo: PositiveInt,
-  /** A finished part of the order's customer. */
+  /** A finished part of the order's customer, or of the house account (a stock item). */
   partId: RowId,
   quantity: Positive,
   /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */

@@ -266,6 +266,7 @@ function ManualInvoiceBody({
                   allowNone={false}
                   placeholder="Choose a customer"
                   customersOnly
+                  buyersOnly
                   onChange={(code) => {
                     field.handleChange(code ?? "");
                     form.setFieldValue("deliveryAddressId", ACCOUNT_ADDRESS);

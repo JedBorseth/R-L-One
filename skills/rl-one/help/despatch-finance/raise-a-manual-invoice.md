@@ -34,7 +34,9 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
 
 - A part's price comes from the item's quote for exactly that quantity, else the customer's
   price list, as it stood on the invoice date; you can still change it.
-- Only the customer's own parts, and parts belonging to no customer, can be picked.
+- Only the customer's own parts, the stock items (RL's own generic boxes, the
+  [house account](../sales/edit-a-customer.md#the-house-account)'s), and parts belonging to no
+  customer can be picked. The house account itself can't be invoiced.
 - A free-text line's cost is 0 unless typed.
 - Until issued it can be [edited](correct-a-pending-invoice.md) or [voided](void-an-invoice.md).
 

@@ -1,6 +1,6 @@
 ---
 title: Edit a customer's details
-summary: Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, or make it inactive.
+summary: Change an account's address, credit and terms, tax code, trading flags, item letters, delivery terms and notes, make it inactive, or make it the house account for stock items.
 screens: ["/customers/$code"]
 roles: [sales, manager, admin]
 ---
@@ -23,8 +23,8 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
      Province (two letters, like ON) and Postcode.
    - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax number.
    - **Tax and currency**: Tax code and Currency.
-   - **Trading**: Home or export, **Cash account**, **Apply delivery charge**, and **PO number
-     required**.
+   - **Trading**: Home or export, **Cash account**, **Apply delivery charge**, **PO number
+     required**, and **House account** (Manager and Admin only, see below).
    - **Item numbers**: **Item letters (2 to 5)**, the start of the customer's item and quote
      numbers (`ZZA` gives `ZZA1000`).
    - **Delivery**: Delivery method (Our truck, Carrier, Customer pickup), Freight terms
@@ -51,11 +51,27 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 - The account code can't be changed here. It can only change when a prospect is converted.
 - Every change is kept: **History** on the record shows who changed what.
 
+## The house account
+
+The house account holds RL's own generic boxes, sold to any customer. Its items are **stock
+items**: any customer can order them in [order entry](enter-a-sales-order.md), each at their
+own prices, and their stock is under **Finish stock** on [Stock](../purchasing-stock/stock.md).
+Make an item a stock item by raising it for the house account, or by moving it there.
+
+- Tick **House account** on the account's sheet and press **Save**. Only Manager and Admin
+  (`setup.edit`) see the box.
+- Only one account can be the house account. To change it, untick it on the old one first; RL
+  One says which account holds it.
+- The house account shows a **House account** badge. It never orders: it has no **New order**
+  button, it is not offered in order entry or on a manual invoice, and an order for it is
+  refused. Make its items for stock with a [stock job](../production/raise-a-stock-job.md).
+
 ## Coming from OrderlineBOX
 
 Replaces amending an account in Customer Details (`SLPm010`). OrderlineBOX's many flags (FSC,
 consignment, OTIF, GS1 and others) are not kept: only home or export, cash account and apply
-delivery charge, the three RL Packaging uses.
+delivery charge, the three RL Packaging uses. OrderlineBOX's `STOCK` customer, which owns its
+"stocked specs", is RL One's house account; the import marks it.
 
 ## Related
 

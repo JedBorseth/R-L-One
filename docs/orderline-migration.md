@@ -312,6 +312,11 @@ A few OrderlineBOX values mean something else in RL One:
   value is still to bill, and RL One bills it with the order's next despatch.
 - A minimum stock set in OrderlineBOX (customer stock status report) becomes the part's
   minimum stock.
+- The `STOCK` account, which owns OrderlineBOX's "stocked specs" (RL's own generic boxes),
+  becomes RL One's house account (`customers.house_account`), so its items are stock items any
+  customer can order and their stock shows as Finish stock. The code is
+  `ORDERLINE_HOUSE_ACCOUNT` in `accounts.ts`. If another account is already the house account,
+  it stays so and the report says so.
 
 The stages the extractor reads only for the archive feed the report, not tables:
 `account_history` (cross-checks: every order and PO line it names is also in the detail

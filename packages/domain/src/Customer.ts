@@ -118,6 +118,8 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   repCode: Schema.NullOr(Code),
   creditStatus: CreditStatus,
   cashAccount: Schema.Boolean,
+  /** The house account (`Customer.houseAccount`). */
+  houseAccount: Schema.Boolean,
   inactive: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
@@ -174,6 +176,12 @@ export class Customer extends Schema.Class<Customer>("Customer")({
    * numbers").
    */
   itemPrefix: Schema.NullOr(ItemPrefix),
+  /**
+   * The house account: it owns RL's own generic items (OrderlineBOX's STOCK customer), which
+   * any customer can order and whose finished stock is Finish stock. At most one account is
+   * the house account; nobody orders as it.
+   */
+  houseAccount: Schema.Boolean,
   notes: Schema.String,
   inactive: Schema.Boolean,
   sales: CustomerSalesStatus,
@@ -258,6 +266,11 @@ export const UpdateCustomerInput = Schema.Struct({
   code: CustomerCode,
   name: Schema.optionalKey(Schema.NonEmptyString),
   ...CustomerFields,
+  /**
+   * Make the account the house account, or stop it being one. Needs `setup.edit`
+   * (`Forbidden`). Refused (`ValidationFailed`) while another account is the house account.
+   */
+  houseAccount: Schema.optionalKey(Schema.Boolean),
 });
 export type UpdateCustomerInput = typeof UpdateCustomerInput.Type;
 
@@ -300,6 +313,8 @@ export const ListCustomersInput = Schema.Struct({
   repCode: Schema.optionalKey(Code),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
+  /** Only the house account (`true`), or every account but it (`false`); omit for both. */
+  houseAccount: Schema.optionalKey(Schema.Boolean),
   ...Paging,
 });
 export type ListCustomersInput = typeof ListCustomersInput.Type;
@@ -627,7 +642,13 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("updateCustomer", {
     payload: UpdateCustomerInput,
     success: Customer,
-    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed, ItemPrefixTaken]),
+    error: Schema.Union([
+      Forbidden,
+      CustomerNotFound,
+      UnknownReference,
+      ValidationFailed,
+      ItemPrefixTaken,
+    ]),
   }),
   /**
    * The letters the customer's next item or quote takes: its own, else those its account code

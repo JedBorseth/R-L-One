@@ -1,6 +1,6 @@
 ---
 title: Stock
-summary: The stock list split by type (stock sheets, finished, rolls, trim, overrun, custom sheets, other), and a part's page with its pallets and movements.
+summary: The stock list split by type (stock sheets, finish stock, rolls, trim, overrun, custom sheets, finish customer's product, other), and a part's page with its pallets and movements.
 screens: ["/stock", "/stock/$partId"]
 roles: [purchasing, production, manager, admin, shopfloor, accounts, estimating, sales, readonly]
 ---
@@ -21,18 +21,19 @@ Tabs above the list show one type at a time, each with its count. **All** shows 
 | Tab | What it holds |
 | --- | --- |
 | **Stock sheets** | Stock-size board, kept for any job. |
-| **Finished** | Customers' finished goods. |
+| **Finish stock** | RL's own generic boxes, sold to any customer: the items of the [house account](../sales/edit-a-customer.md#the-house-account). |
 | **Rolls** | Chipboard rolls. |
 | **Trim** | Offcuts of board big enough to use again, kept by size like stock sheets. |
 | **Overrun** | Finished goods a job made beyond its order, sent to stock when the job was closed out. |
 | **Custom sheets** | Board bought for one job (not a stock size). |
+| **Finish customer's product** | Boxes made to one customer's spec. |
 | **Other** | Tape, pallets, sundries and kit parts. |
 
 The tab is in the page's link (`/stock?type=overrun`), so a link opens on that tab. The search,
 filters and sort stay as you switch tabs.
 
-A finished part with overrun shows on both tabs: **Overrun** has only its overrun pallets, and
-**Finished** has the rest of its stock. Overrun stays overrun while it is on the same pallet,
+A finished part with overrun shows on two tabs: **Overrun** has only its overrun pallets, and
+**Finish stock** or **Finish customer's product** has the rest of its stock. Overrun stays overrun while it is on the same pallet,
 even when it is allocated to a new job. The part's sheet shows the whole part, with an
 **overrun** badge and **Overrun** against those pallets.
 
@@ -77,11 +78,15 @@ Buttons, each shown only to those allowed:
 - **Free** is on hand less what is allocated to jobs. A part is **Below min** when free plus on
   order is under its minimum.
 - Stock values are each pallet's own unit cost.
+- An item is finish stock because its customer is the house account. Its part appears with its
+  first order, as any item's does. Make more of it with a
+  [stock job](../production/raise-a-stock-job.md).
 
 ## Coming from OrderlineBOX
 
 Replaces spec stock (`PCKt001s`) and the stock enquiries. OrderlineBOX has no Trim or Overrun
-types; RL One adds them at the stock team's request.
+types; RL One adds them at the stock team's request. OrderlineBOX's "stocked specs" of the
+`STOCK` customer are **Finish stock**.
 
 ## Related
 

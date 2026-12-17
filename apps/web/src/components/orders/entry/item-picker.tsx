@@ -24,10 +24,16 @@ const PAGE = 50;
 export const itemSize = (item: OrderItem) =>
   sizeInches([item.length16ths, item.width16ths, item.depth16ths]);
 
+/** Marks a stock item: RL's own generic box (a house account item), not the customer's. */
+export function StockItemBadge() {
+  return <StatusBadge tone="info">Stock item</StatusBadge>;
+}
+
 /**
- * "Add line": searches the customer's approved and live specs, last ordered first. A part
- * already on the order says so but can be picked again: the same item on another date is
- * another line, with a job of its own.
+ * "Add line": searches the customer's approved and live specs and the stock items (the house
+ * account's, which any customer orders), last ordered first, the customer's own before stock
+ * items. A part already on the order says so but can be picked again: the same item on
+ * another date is another line, with a job of its own.
  */
 export function ItemPicker({
   customerCode,
@@ -109,9 +115,10 @@ function ItemSearch({
                 <span className="grid min-w-0 flex-1 gap-0.5 leading-tight">
                   <span className="flex items-center gap-2">
                     <Code>{item.partNo}</Code>
+                    {item.stockItem && <StockItemBadge />}
                     {item.kit && <StatusBadge tone="info">Kit</StatusBadge>}
                     {item.boughtIn && <StatusBadge tone="neutral">Bought in</StatusBadge>}
-                    {item.customerRef && (
+                    {item.customerRef && !item.stockItem && (
                       <span className="text-muted-foreground truncate text-xs">
                         {item.customerRef}
                       </span>
