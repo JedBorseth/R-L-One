@@ -29,6 +29,10 @@ describe("matching the menu's screens", () => {
     ]);
   });
 
+  it("leaves “adjust stock” to the Adjust stock action: no screen claims it", () => {
+    expect(titles("Adjust stock")).toEqual([]);
+  });
+
   it("matches only where words start, not scattered or inner letters", () => {
     // A fuzzy scorer finds "acme" in "Machines" keywords and "rod" in "Production".
     for (const typed of ["acme", "rod", "duction", "ack", "pdn"]) {

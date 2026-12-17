@@ -406,7 +406,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/stock/movements",
         requires: "stock.view",
         icon: BookMarkedIcon,
-        keywords: ["movements", "stock movements", "adjustments", "history"],
+        keywords: ["movements", "stock movements", "history"],
       },
       {
         title: "Valuation and minimums",
