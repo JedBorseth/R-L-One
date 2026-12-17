@@ -1,0 +1,165 @@
+import * as NodePath from "node:path";
+import { PgClient } from "@effect/sql-pg";
+import { RlOneRpcs, type Role, staffUserWithRoles } from "@rl-one/domain";
+import { RpcHandlers } from "@rl-one/server";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as HttpEffect from "effect/http/HttpEffect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { RpcSerialization, RpcServer } from "effect/rpc";
+import * as Scope from "effect/Scope";
+import pg from "pg";
+import { afterAll, beforeAll, expect } from "vitest";
+import { devDatabaseUrl } from "../../../../infra/dev-database.ts";
+import { WRITE_SCOPE } from "../../src/server/auth-options.ts";
+import { type BackendFetch, callBackend } from "../../src/server/mcp/backend.ts";
+import { type McpAuthentication, makeMcpHandler } from "../../src/server/mcp/server.ts";
+
+// Runs against DATABASE_URL (CI), or locally this checkout's migrated database, like the
+// server tests. The backend is the real one, in process: every handler and the real
+// `Authentication` middleware, so permissions are enforced as on the deployed worker.
+const connectionString =
+  process.env.DATABASE_URL ?? devDatabaseUrl(NodePath.resolve(import.meta.dirname, "../../../.."));
+export const pool = new pg.Pool({ connectionString });
+
+const scope = Effect.runSync(Scope.make());
+let inProcess: BackendFetch;
+/** The backend worker, in process (ready once `beforeAll` has run). */
+export const backend: BackendFetch = (request) => inProcess(request);
+
+beforeAll(async () => {
+  // The made-up member of staff `staff()` gives, as a user, since changes record who made them.
+  await pool.query(
+    `INSERT INTO auth_user (id, name, email, email_verified)
+     VALUES ('zz-mcp-user', 'ZZ MCP', 'zz-mcp@rlpackaging.ca', true) ON CONFLICT DO NOTHING`,
+  );
+  inProcess = await Effect.runPromise(
+    Effect.gen(function* () {
+      const services = yield* Layer.buildWithScope(
+        Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson).pipe(
+          Layer.provide(
+            PgClient.layerConfig({ url: Config.succeed(Redacted.make(connectionString)) }),
+          ),
+        ),
+        scope,
+      );
+      const http = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
+        Effect.provideContext(services),
+        Scope.provide(scope),
+      );
+      return HttpEffect.toWebHandler(http);
+    }),
+  );
+});
+
+afterAll(async () => {
+  await Effect.runPromise(Scope.close(scope, Exit.void));
+  await pool.end();
+});
+
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const zz = () => {
+  let code = "ZZM";
+  while (code.length < 10) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return code;
+};
+
+/**
+ * A made-up member of staff holding `roles`, as the bearer-token check would give them, on a
+ * connection granted `scopes` (by default, allowed to make changes).
+ */
+export const staff = (
+  roles: ReadonlyArray<Role>,
+  scopes: ReadonlyArray<string> = ["offline_access", WRITE_SCOPE],
+): McpAuthentication => {
+  const user = staffUserWithRoles(
+    { id: "zz-mcp-user", email: "zz-mcp@rlpackaging.ca", name: "ZZ MCP" },
+    roles,
+  );
+  return {
+    ok: true,
+    user: { ...user, roles: [...user.roles], permissions: [...user.permissions] },
+    scopes,
+  };
+};
+
+export const refused = (): McpAuthentication => ({
+  ok: false,
+  response: new Response(null, {
+    status: 401,
+    headers: {
+      "www-authenticate":
+        'Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource"',
+    },
+  }),
+});
+
+export const handlerAs = (auth: () => McpAuthentication) =>
+  makeMcpHandler({ authenticate: async () => auth(), backend, version: "test" });
+
+let nextId = 1;
+export const post = (handler: (r: Request) => Promise<Response>, body: unknown, headers = {}) =>
+  handler(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+
+export const rpc = async (
+  handler: (r: Request) => Promise<Response>,
+  method: string,
+  params: object = {},
+) => {
+  const response = await post(handler, { jsonrpc: "2.0", id: nextId++, method, params });
+  expect(response.status).toBe(200);
+  return (await response.json()) as {
+    result?: Record<string, unknown>;
+    error?: { code: number; message: string };
+  };
+};
+
+export const callTool = async (
+  handler: (r: Request) => Promise<Response>,
+  name: string,
+  args: object,
+) => {
+  const { result } = await rpc(handler, "tools/call", { name, arguments: args });
+  const content = result?.content as Array<{ type: string; text: string }>;
+  return { isError: result?.isError === true, text: content[0]!.text };
+};
+
+/** A tool's result read as JSON, failing the test with its text if it was an error. */
+export const toolJson = async (
+  handler: (r: Request) => Promise<Response>,
+  name: string,
+  args: object = {},
+) => {
+  const answer = await callTool(handler, name, args);
+  expect(answer.isError, `${name}: ${answer.text}`).toBe(false);
+  // biome-ignore lint/suspicious/noExplicitAny: a tool's JSON, whose shape each test checks.
+  return JSON.parse(answer.text) as any;
+};
+
+/** Calls an RPC that no tool offers, to set a test up the way the screens would. */
+export const callRpc = async (
+  roles: ReadonlyArray<Role>,
+  name: string,
+  payload: object,
+  // biome-ignore lint/suspicious/noExplicitAny: as `toolJson`.
+): Promise<any> => {
+  const auth = staff(roles);
+  if (!auth.ok) throw new Error("unreachable");
+  const { id, email, name: userName, roles: held, permissions } = auth.user;
+  const header = JSON.stringify({ id, email, name: userName, roles: held, permissions });
+  const exit = await Effect.runPromise(callBackend(backend, header, name, payload));
+  if (Exit.isFailure(exit)) throw new Error(`${name} failed: ${JSON.stringify(exit.cause)}`);
+  return exit.value;
+};
