@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { type BackendFetch, callBackend } from "./backend.ts";
 import { MCP_INSTRUCTIONS } from "./instructions.ts";
-import { inputSchema, MCP_TOOLS, type McpTool, rpcFor } from "./tools.ts";
+import { inputSchema, MCP_TOOLS, type McpTool, rpcFor, WRITE_SCOPE } from "./tools.ts";
 
 /**
  * The MCP protocol revisions served, newest first. All are the session-era revisions:
@@ -17,7 +17,12 @@ export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "202
 
 /** Who a request is from: the `/rpc` proxy's user, or the response that refuses it (401). */
 export type McpAuthentication =
-  | { readonly ok: true; readonly user: typeof StaffUser.Encoded }
+  | {
+      readonly ok: true;
+      readonly user: typeof StaffUser.Encoded;
+      /** The OAuth scopes the person granted: `WRITE_SCOPE` lets write tools run. */
+      readonly scopes: ReadonlyArray<string>;
+    }
   | { readonly ok: false; readonly response: Response };
 
 export interface McpServerOptions {
@@ -111,22 +116,42 @@ const describeFailure = (error: unknown): string => {
   return "RL One could not answer this call.";
 };
 
-/** Runs the tool: checks its arguments against the RPC's payload, calls the backend. */
+/** What a write tool answers on a connection the person only let read. */
+export const READ_ONLY_CONNECTION =
+  "This RL One connection can only read: when it was connected, changes weren't allowed. " +
+  "To let Claude make changes, disconnect RL One in Claude (Settings → Connectors), connect " +
+  "it again and leave “Let it make changes as you” ticked on RL One's page.";
+
+/**
+ * Runs the tool: checks its arguments against the RPC's payload (and its typed fields), adds
+ * its fixed arguments, calls the backend as the person.
+ */
 const callTool = (
   options: McpServerOptions,
-  userHeader: string,
+  auth: { readonly userHeader: string; readonly scopes: ReadonlyArray<string> },
   tool: McpTool,
   args: Readonly<Record<string, unknown>>,
 ) =>
   Effect.gen(function* () {
+    if (tool.writes && !auth.scopes.includes(WRITE_SCOPE)) return text(READ_ONLY_CONNECTION, true);
     // The contract's schemas need no services to decode or encode.
-    const rpc = rpcFor(tool.name)!;
+    const rpc = rpcFor(tool.rpc)!;
     const payloadSchema = rpc.payloadSchema as Schema.Codec<unknown, unknown>;
     const successSchema = rpc.successSchema as Schema.Codec<unknown, unknown>;
-    const payload = yield* Schema.decodeUnknownEffect(payloadSchema)({
-      ...tool.defaults,
-      ...args,
-    }).pipe(Effect.option);
+    const typedFieldsOk = Object.entries(tool.fields).every(
+      ([key, schema]) =>
+        args[key] === undefined ||
+        Option.isSome(
+          Schema.decodeUnknownOption(schema as Schema.Codec<unknown, unknown>)(args[key]),
+        ),
+    );
+    const payload = typedFieldsOk
+      ? yield* Schema.decodeUnknownEffect(payloadSchema)({
+          ...tool.defaults,
+          ...args,
+          ...tool.fixed,
+        }).pipe(Effect.option)
+      : Option.none();
     if (Option.isNone(payload)) {
       // A tool error rather than a protocol one, so the model can fix its arguments.
       return text(
@@ -134,7 +159,7 @@ const callTool = (
         true,
       );
     }
-    const exit = yield* callBackend(options.backend, userHeader, tool.name, payload.value);
+    const exit = yield* callBackend(options.backend, auth.userHeader, tool.rpc, payload.value);
     if (Exit.isFailure(exit)) {
       const error = Cause.findErrorOption(exit.cause);
       if (Option.isNone(error)) yield* Effect.logError("MCP tool call died", exit.cause);
@@ -155,7 +180,7 @@ const callTool = (
 
 const handleMessage = (
   options: McpServerOptions,
-  userHeader: string,
+  auth: { readonly userHeader: string; readonly scopes: ReadonlyArray<string> },
   message: JsonRpcMessage,
 ): Effect.Effect<Reply | undefined> =>
   Effect.gen(function* () {
@@ -196,7 +221,7 @@ const handleMessage = (
         if (tool === undefined) {
           return failure(id, INVALID_PARAMS, `Unknown tool: ${call.value.name}`);
         }
-        return result(id, yield* callTool(options, userHeader, tool, call.value.arguments ?? {}));
+        return result(id, yield* callTool(options, auth, tool, call.value.arguments ?? {}));
       }
       default:
         return failure(id, METHOD_NOT_FOUND, `Method not found: ${message.method}`);
@@ -206,7 +231,8 @@ const handleMessage = (
 /**
  * The MCP endpoint: Streamable HTTP without sessions (docs/mcp.md). Every POST is checked
  * on its own: the bearer token gives the member of staff, and each tool call goes to the
- * backend as them, so permissions, redaction and the read-only guarantee all hold there.
+ * backend as them, so permissions and redaction hold there; a tool that changes records also
+ * needs the connection's `WRITE_SCOPE`.
  * Replies are plain JSON; there is no SSE stream (GET and DELETE answer 405).
  *
  * Hand-rolled rather than Effect's `McpServer`: its per-request transport for Workers
@@ -236,7 +262,10 @@ export const makeMcpHandler =
     const auth = await options.authenticate(request);
     if (!auth.ok) return auth.response;
     const { id, email, name, roles, permissions } = auth.user;
-    const userHeader = JSON.stringify({ id, email, name, roles, permissions });
+    const caller = {
+      userHeader: JSON.stringify({ id, email, name, roles, permissions }),
+      scopes: auth.scopes,
+    };
 
     const body = decodeBody(await request.json().catch(() => undefined));
     if (Option.isNone(body)) return json(failure(null, PARSE_ERROR, "Parse error"), 400);
@@ -248,7 +277,7 @@ export const makeMcpHandler =
         (raw) =>
           Option.match(decodeMessage(raw), {
             onNone: () => Effect.succeed(failure(null, INVALID_REQUEST, "Invalid request")),
-            onSome: (message) => handleMessage(options, userHeader, message),
+            onSome: (message) => handleMessage(options, caller, message),
           }),
         { concurrency: "unbounded" },
       ),

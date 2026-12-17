@@ -77,13 +77,14 @@ function ConnectClaudePage() {
           <Panel title="What Claude can and can't do">
             <ul className="grid list-disc gap-2 pl-5 text-sm">
               <li>
-                It only reads. It can look things up in RL One, but it can't create, change or
-                delete anything.
+                It can look things up in RL One and, if you let it when you connect, make some
+                changes: so far setup (tax codes and other codes, dies and plates, supplier board
+                prices). Claude asks you before each change, and History records it under your name.
               </li>
               <li>
-                It acts as you, with your permissions: it sees only what your roles let you see.
-                Prices, costs and contact details are hidden from it exactly where RL One hides them
-                from you on screen.
+                It acts as you, with your permissions: it sees and changes only what your roles let
+                you. Prices, costs and contact details are hidden from it exactly where RL One hides
+                them from you on screen.
               </li>
               <li>What it reads from RL One becomes part of your chat with Claude.</li>
             </ul>

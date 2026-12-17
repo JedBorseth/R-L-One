@@ -2,6 +2,7 @@ import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resourc
 import { isAPIError } from "better-auth/api";
 import type { BetterAuthOptions } from "better-auth/types";
 import type { Pool } from "pg";
+import { MCP_SCOPES } from "./auth-options.ts";
 import { lookUpStaffAccess, type SessionUser } from "./staff-access.ts";
 
 /*
@@ -27,7 +28,12 @@ export interface BearerConfig {
 }
 
 export type BearerAuth =
-  | { readonly ok: true; readonly user: SessionUser }
+  | {
+      readonly ok: true;
+      readonly user: SessionUser;
+      /** The scopes the person granted the connection (`WRITE_SCOPE` lets it change records). */
+      readonly scopes: ReadonlyArray<string>;
+    }
   | { readonly ok: false; readonly response: Response };
 
 /** Where a client finds `resource`'s protected-resource metadata (RFC 9728 §3.1). */
@@ -90,6 +96,7 @@ export const staffUserFromAccessToken = async (
     return { ok: false, response: bearerChallenge(config.resource) };
   }
   let subject: string | undefined;
+  let scopes: ReadonlyArray<string> = [];
   try {
     const payload = await oauthProviderResourceClient(auth)
       .getActions()
@@ -97,6 +104,7 @@ export const staffUserFromAccessToken = async (
         verifyOptions: { audience: config.resource, typ: "at+jwt" },
       });
     subject = payload.sub;
+    scopes = typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [];
   } catch (error) {
     if (isAPIError(error) && (error.statusCode === 401 || error.statusCode === 403)) {
       const body = error.body as { error_description?: unknown; message?: unknown } | undefined;
@@ -136,7 +144,11 @@ export const staffUserFromAccessToken = async (
       admins: config.admins,
     },
   );
-  return { ok: true, user: { id, email, name, ...access, production: config.production } };
+  return {
+    ok: true,
+    user: { id, email, name, ...access, production: config.production },
+    scopes,
+  };
 };
 
 /**
@@ -152,7 +164,7 @@ export const protectedResourceMetadata = async (
       .getActions()
       .getProtectedResourceMetadata({
         resource,
-        scopes_supported: ["offline_access"],
+        scopes_supported: [...MCP_SCOPES],
         bearer_methods_supported: ["header"],
         resource_name: "RL One",
       });

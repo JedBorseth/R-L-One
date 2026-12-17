@@ -24,7 +24,7 @@ Backend RpcWorker (apps/server)  src/worker.ts → handlers → CustomerRepo (Sq
 Hyperdrive ──► Postgres (Neon branch per stage; local Postgres under `alchemy dev`)
 ```
 
-Claude can call RL One too, read-only and as the person who connected it: the website's `/mcp`
+Claude can call RL One too, as the person who connected it: the website's `/mcp`
 endpoint turns MCP tool calls into the same RPCs ([docs/mcp.md](docs/mcp.md)). The RL One skill
 in [skills/](skills/README.md) is the user guide Claude answers "how do I…?" questions from.
 

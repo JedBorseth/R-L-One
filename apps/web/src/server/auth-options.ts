@@ -28,6 +28,15 @@ export interface AuthConfig {
  */
 export const mcpResourceUrl = (baseURL: string): string => `${new URL(baseURL).origin}/mcp`;
 
+/**
+ * The OAuth scope a Claude connection needs for MCP tools that change records. Staff choose
+ * on the consent page whether to grant it; without it a connection only reads.
+ */
+export const WRITE_SCOPE = "rlone:write";
+
+/** The scopes the MCP endpoint's OAuth server offers: a refresh token, and making changes. */
+export const MCP_SCOPES = ["offline_access", WRITE_SCOPE] as const;
+
 /** Where Claude sends staff back after they approve the connector on claude.ai. */
 const CLAUDE_CALLBACKS: ReadonlySet<string> = new Set([
   "https://claude.ai/api/mcp/auth_callback",
@@ -123,9 +132,10 @@ const mcpOAuthPlugins = (baseURL: string) => {
   const options: OAuthOptions<Scope[]> = {
     loginPage: "/oauth/sign-in",
     consentPage: "/oauth/consent",
-    // Plain OAuth: no OpenID Connect, no ID tokens. `offline_access` gets a refresh token.
-    scopes: ["offline_access"],
-    clientRegistrationDefaultScopes: ["offline_access"],
+    // Plain OAuth: no OpenID Connect, no ID tokens. `offline_access` gets a refresh token,
+    // `WRITE_SCOPE` lets the MCP tools that change records run.
+    scopes: [...MCP_SCOPES],
+    clientRegistrationDefaultScopes: [...MCP_SCOPES],
     grantTypes: ["authorization_code", "refresh_token"],
     allowDynamicClientRegistration: true,
     // Claude registers without credentials. What a client can do with its registration is

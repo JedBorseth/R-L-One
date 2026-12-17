@@ -113,18 +113,20 @@ export const authorize = (
     cookie,
     challenge,
     redirectUri = CLAUDE_CALLBACK,
+    scope = "offline_access",
   }: {
     readonly clientId: string;
     readonly cookie: string;
     readonly challenge: string;
     readonly redirectUri?: string;
+    readonly scope?: string;
   },
 ): Promise<Response> => {
   const query = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: "offline_access",
+    scope,
     state: "zz-state",
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -133,10 +135,17 @@ export const authorize = (
   return call(auth, `/api/auth/oauth2/authorize?${query}`, { headers: { cookie } });
 };
 
-/** Approves the request the consent page was sent with; answers with the redirect URL. */
+/**
+ * Approves the request the consent page was sent with; answers with the redirect URL.
+ * `scope` grants less than was asked for, as the page does when changes are declined.
+ */
 export const consent = async (
   auth: TestAuth,
-  { cookie, consentUrl }: { readonly cookie: string; readonly consentUrl: string },
+  {
+    cookie,
+    consentUrl,
+    scope,
+  }: { readonly cookie: string; readonly consentUrl: string; readonly scope?: string },
 ): Promise<string> => {
   const response = await call(auth, "/api/auth/oauth2/consent", {
     method: "POST",
@@ -144,6 +153,7 @@ export const consent = async (
     body: JSON.stringify({
       accept: true,
       oauth_query: new URL(consentUrl, TEST_BASE_URL).search.slice(1),
+      ...(scope === undefined ? {} : { scope }),
     }),
   });
   if (!response.ok) throw new Error(`consent: ${response.status} ${await response.text()}`);
@@ -172,26 +182,45 @@ export const tokenRequest = (auth: TestAuth, form: Record<string, string>): Prom
 /**
  * Runs Claude's whole connector sign-in for a made-up member of staff holding `roles`, and
  * answers with an access token for the MCP endpoint. The email must be `zz-…@rlpackaging.ca`.
+ * `scope` is what Claude asks for, `grant` what the person allows (all of it by default).
  */
 export const issueMcpAccessToken = async ({
   pool,
   email,
   roles,
+  scope,
+  grant,
 }: {
   readonly pool: pg.Pool;
   readonly email: string;
   readonly roles: ReadonlyArray<Role>;
-}): Promise<{ accessToken: string; refreshToken: string | undefined; userId: string }> => {
+  readonly scope?: string;
+  readonly grant?: string;
+}): Promise<{
+  accessToken: string;
+  refreshToken: string | undefined;
+  userId: string;
+  scope: string | undefined;
+}> => {
   const auth = makeTestAuth(pool);
   const registered = await registerClient(auth);
   if (!registered.ok) throw new Error(`register: ${registered.status} ${await registered.text()}`);
   const { client_id: clientId } = (await registered.json()) as { client_id: string };
   const { userId, cookie } = await signInStaff(auth, pool, email, roles);
   const { verifier, challenge } = await pkce();
-  const authorized = await authorize(auth, { clientId, cookie, challenge });
+  const authorized = await authorize(auth, {
+    clientId,
+    cookie,
+    challenge,
+    ...(scope === undefined ? {} : { scope }),
+  });
   const consentUrl = authorized.headers.get("location");
   if (!consentUrl) throw new Error(`authorize: ${authorized.status} ${await authorized.text()}`);
-  const redirect = await consent(auth, { cookie, consentUrl });
+  const redirect = await consent(auth, {
+    cookie,
+    consentUrl,
+    ...(grant === undefined ? {} : { scope: grant }),
+  });
   const code = new URL(redirect).searchParams.get("code");
   if (!code) throw new Error(`consent: no code in ${redirect}`);
   const tokens = await tokenRequest(auth, {
@@ -204,5 +233,10 @@ export const issueMcpAccessToken = async ({
   });
   if (!tokens.ok) throw new Error(`token: ${tokens.status} ${await tokens.text()}`);
   const body = (await tokens.json()) as TokenResponse;
-  return { accessToken: body.access_token, refreshToken: body.refresh_token, userId };
+  return {
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token,
+    userId,
+    scope: body.scope,
+  };
 };

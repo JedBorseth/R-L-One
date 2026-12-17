@@ -16,7 +16,7 @@ README: what the area is for, its screens and its words.
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
-- [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can look things up for you (read-only, as you), in Claude for Team, Pro or Max, or Claude Code.
+- [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can look things up for you, and make some setup changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, morning numbers, quote figures).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
