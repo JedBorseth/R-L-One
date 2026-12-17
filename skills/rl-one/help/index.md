@@ -118,7 +118,7 @@ README: what the area is for, its screens and its words.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: its details, the quote type's inputs, price columns, the live price table, board prices, notes, the customer's copy and every action.
-- [Quotes list](estimating/quotes-list.md): Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
+- [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
 - [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
 - [Request a sample and record the reply](estimating/request-a-sample.md): Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.

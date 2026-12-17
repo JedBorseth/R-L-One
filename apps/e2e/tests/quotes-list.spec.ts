@@ -1,0 +1,288 @@
+import { readFile } from "node:fs/promises";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { pageAs, STAFF_STATE } from "./auth.ts";
+import {
+  acquireQuotingSettingsLock,
+  newCustomer,
+  newQuote,
+  rpc,
+  testCode,
+} from "./quotes-helpers.ts";
+
+/**
+ * The quotes list: each quote shows the price at its smallest quantity, + opens the others under
+ * it, a low margin at any quantity is flagged, and search, sort and Export CSV run on the server
+ * over every quote. Made-up ZZ data only.
+ */
+test.use({ storageState: STAFF_STATE });
+// Each makes its own quotes first, and priced ones take three calls each.
+test.describe.configure({ timeout: 60_000 });
+
+interface SavedQuote {
+  readonly quoteNo: number;
+  readonly reference: string;
+  readonly inputs: Record<string, unknown>;
+  readonly breaks: ReadonlyArray<{ readonly quantity: number; readonly unitCost: number }>;
+}
+
+/** A quote priced at each quantity for the margin given (by hand, so the figures are known). */
+async function pricedQuote(
+  request: APIRequestContext,
+  input: { readonly customerCode: string; readonly title: string },
+  margins: Readonly<Record<string, number>>,
+) {
+  const { quoteNo } = await newQuote(request, { quoteType: "partition", ...input });
+  const draft = await rpc<SavedQuote>(request, "getQuote", { quoteNo });
+  const costed = await rpc<SavedQuote>(request, "saveQuote", {
+    quoteNo,
+    inputs: {
+      ...draft.inputs,
+      columns: { mode: "qty", values: Object.keys(margins).map(Number) },
+    },
+  });
+  return rpc<SavedQuote>(request, "saveQuote", {
+    quoteNo,
+    priceOverrides: Object.fromEntries(
+      costed.breaks.map((b) => [
+        String(b.quantity),
+        b.unitCost / (1 - (margins[String(b.quantity)] ?? 0) / 100),
+      ]),
+    ),
+  });
+}
+
+const rowOf = (page: Page, reference: string) =>
+  page.getByRole("row").filter({ has: page.getByRole("link", { name: reference }) });
+const subRows = (page: Page) => page.locator("tr[data-sub-row]");
+const count = (page: Page) => page.getByTestId("list-count");
+
+test("+ opens a quote's other prices under the same columns, without opening the quote", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const tag = `ZZ open ${testCode()}`;
+  const many = await pricedQuote(
+    request,
+    { customerCode: customer.code, title: `${tag} many` },
+    { 500: 40, 1500: 35, 4000: 30 },
+  );
+  const one = await pricedQuote(
+    request,
+    { customerCode: customer.code, title: `${tag} one` },
+    { 750: 40 },
+  );
+
+  await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
+  const row = rowOf(page, many.reference);
+  await expect(row).toContainText("3 prices", { timeout: 30_000 });
+  const cellUnder = async (heading: string, of: ReturnType<Page["locator"]>) => {
+    const headings = await page.getByRole("columnheader").allTextContents();
+    return of.getByRole("cell").nth(headings.indexOf(heading));
+  };
+  // Closed: the price at the smallest quantity, read across.
+  await expect(await cellUnder("Min qty", row)).toHaveText("500");
+  await expect(await cellUnder("Margin", row)).toHaveText(/^(39\.9|40\.0|40\.1)%$/);
+  // A quote with one price has nothing to open.
+  await expect(rowOf(page, one.reference).getByRole("button", { name: /^All prices/ })).toHaveCount(
+    0,
+  );
+  await expect(rowOf(page, one.reference)).not.toContainText("prices");
+
+  const plus = row.getByRole("button", { name: `All prices for ${many.reference}` });
+  await expect(plus).toHaveAttribute("aria-expanded", "false");
+  await plus.click();
+  await expect(plus).toHaveAttribute("aria-expanded", "true");
+  await expect(subRows(page)).toHaveCount(2);
+  await expect(await cellUnder("Min qty", subRows(page).nth(0))).toHaveText("1,500");
+  await expect(await cellUnder("Min qty", subRows(page).nth(1))).toHaveText("4,000");
+  await expect(await cellUnder("Margin", subRows(page).nth(1))).toHaveText(
+    /^(29\.9|30\.0|30\.1)%$/,
+  );
+  await expect(await cellUnder("Unit price", subRows(page).nth(1))).toHaveText(/^\$\d+\.\d+$/);
+  await expect(await cellUnder("Total", subRows(page).nth(1))).toHaveText(/^\$[\d,]+\.\d\d$/);
+  await expect(page).toHaveURL(/\/quotes\?/);
+
+  // From the keyboard too, and neither key opens the quote.
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  await expect(plus).toHaveAttribute("aria-expanded", "false");
+  await expect(subRows(page)).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await expect(subRows(page)).toHaveCount(2);
+  await expect(page).toHaveURL(/\/quotes\?/);
+
+  // Anywhere else on the row still opens it.
+  await row.getByText(customer.name).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${many.quoteNo}$`));
+});
+
+test("Show all prices opens every quote, and Back returns to them open", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const tag = `ZZ all ${testCode()}`;
+  const make = (name: string, margins: Record<string, number>) =>
+    pricedQuote(request, { customerCode: customer.code, title: `${tag} ${name}` }, margins);
+  const a = await make("a", { 500: 40, 1000: 35 });
+  await make("b", { 500: 40, 1000: 35, 2000: 30 });
+
+  await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
+  await expect(count(page)).toHaveText("2 quotes", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Show all prices" }).click();
+  await expect(subRows(page)).toHaveCount(3);
+  // One can be closed on its own while the rest stay open.
+  await page.getByRole("button", { name: `All prices for ${a.reference}` }).click();
+  await expect(subRows(page)).toHaveCount(2);
+
+  await page.reload();
+  await expect(subRows(page)).toHaveCount(3, { timeout: 30_000 });
+  await rowOf(page, a.reference).getByText(customer.name).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${a.quoteNo}$`));
+  await page.goBack();
+  await expect(subRows(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Hide all prices" }).click();
+  await expect(subRows(page)).toHaveCount(0);
+});
+
+test.describe("low margins", () => {
+  // The minimum margin is a shared setting: hold the settings lock and put it back afterwards.
+  let release: (() => void) | undefined;
+  let before: Record<string, unknown> | undefined;
+
+  test.afterEach(async ({ request }) => {
+    try {
+      if (before) await rpc(request, "updateQuotingSettings", { settings: { approval: before } });
+    } finally {
+      before = undefined;
+      release?.();
+      release = undefined;
+    }
+  });
+
+  test("a margin under the minimum at any quantity is flagged on the closed row", async ({
+    page,
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+    const setup = await rpc<{ settings: { approval: Record<string, unknown> } }>(
+      request,
+      "getQuotingSetup",
+      null,
+    );
+    before = setup.settings.approval;
+    await rpc(request, "updateQuotingSettings", {
+      settings: { approval: { ...before, minMarginPct: 25 } },
+    });
+    const customer = await newCustomer(request);
+    const tag = `ZZ weak ${testCode()}`;
+    const weak = await pricedQuote(
+      request,
+      { customerCode: customer.code, title: `${tag} weak` },
+      { 500: 40, 2000: 30, 10000: 20 },
+    );
+    const sound = await pricedQuote(
+      request,
+      { customerCode: customer.code, title: `${tag} sound` },
+      { 500: 40, 2000: 30 },
+    );
+
+    await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
+    const row = rowOf(page, weak.reference);
+    await expect(row).toContainText("Low margin at 10,000", { timeout: 30_000 });
+    await expect(rowOf(page, sound.reference)).not.toContainText("Low margin");
+    // Opened, the price itself is there to see.
+    await row.getByRole("button", { name: `All prices for ${weak.reference}` }).click();
+    await expect(row).not.toContainText("Low margin");
+    await expect(subRows(page).last()).toContainText("20.0%");
+
+    // Sales don't see margins: no column, no flag, but the prices all the same.
+    const sales = await pageAs(browser, ["sales"]);
+    try {
+      await sales.goto(`/quotes?q=${encodeURIComponent(tag)}&prices=all&sort=-margin`);
+      await expect(subRows(sales)).toHaveCount(3, { timeout: 30_000 });
+      await expect(sales.getByRole("columnheader", { name: "Unit price" })).toBeVisible();
+      await expect(sales.getByRole("columnheader", { name: "Margin" })).toHaveCount(0);
+      await expect(sales.getByText(/Low margin/)).toHaveCount(0);
+      await sales.getByRole("button", { name: "Hide all prices" }).click();
+      await expect(subRows(sales)).toHaveCount(0);
+      await expect(sales.getByText(/Low margin/)).toHaveCount(0);
+    } finally {
+      await sales.context().close();
+    }
+  });
+});
+
+test("the list has no cap: it loads as you scroll, and search, sort and export cover every quote", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const COUNT = 104;
+  const customer = await newCustomer(request);
+  const tag = `ZZ long ${testCode()}`;
+  // The first alone, so it is the oldest and off the first (newest-first) page.
+  const oldest = await pricedQuote(
+    request,
+    { customerCode: customer.code, title: `${tag} oldest needle` },
+    { 123: 40, 9000: 30 },
+  );
+  for (let from = 1; from < COUNT; from += 15) {
+    await Promise.all(
+      Array.from({ length: Math.min(15, COUNT - from) }, () =>
+        newQuote(request, {
+          quoteType: "partition",
+          customerCode: customer.code,
+          title: `${tag} other`,
+        }),
+      ),
+    );
+  }
+
+  await page.goto(`/quotes?q=${encodeURIComponent(tag)}`);
+  await expect(count(page)).toHaveText("First 100 quotes", { timeout: 30_000 });
+  await expect(page.getByText(/Only the newest/)).toHaveCount(0);
+  await expect(rowOf(page, oldest.reference)).toHaveCount(0);
+
+  // The file holds every quote, with each of its prices in columns of its own.
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await readFile((await (await saved).path()) ?? "", "utf8");
+  const lines = csv.replace(/^﻿/, "").trimEnd().split("\r\n");
+  expect(lines).toHaveLength(COUNT + 1);
+  const headings = lines[0]!.split(",");
+  const line = lines.find((l) => l.startsWith(`${oldest.reference},`))!.split(",");
+  expect(line[headings.indexOf("Qty 1")]).toBe("123");
+  expect(line[headings.indexOf("Qty 2")]).toBe("9000");
+  expect(Number(line[headings.indexOf("Unit price 2")])).toBeGreaterThan(0);
+
+  // Sorted by the smallest quantity on the server: the oldest comes to the top.
+  const minQty = page.getByRole("columnheader", { name: "Min qty" });
+  await expect(async () => {
+    await minQty.getByRole("button").click();
+    await expect(minQty).toHaveAttribute("aria-sort", "ascending", { timeout: 1_000 });
+  }).toPass();
+  await expect(page.locator("tbody tr").first()).toContainText(oldest.reference);
+
+  // Scrolling to the foot loads the rest.
+  await count(page).scrollIntoViewIfNeeded();
+  await expect(count(page)).toHaveText(`${COUNT} quotes`);
+
+  // A search finds a quote that was never loaded.
+  await page.goto("/quotes");
+  await page.getByLabel("Search", { exact: true }).fill(`${tag} oldest`);
+  await expect(count(page)).toHaveText("1 quote");
+  await expect(rowOf(page, oldest.reference)).toContainText("oldest needle");
+
+  // So does its customer's filter, which names every customer with a quote.
+  await page.goto("/quotes");
+  await page.getByRole("button", { name: "Filter by Customer" }).click();
+  await page.getByPlaceholder("Customer", { exact: true }).fill(customer.name);
+  await page.getByRole("option", { name: customer.name }).click();
+  await page.keyboard.press("Escape");
+  await expect(count(page)).toHaveText("First 100 quotes");
+  await expect(page).toHaveURL(new RegExp(`customer(:|%3A)${customer.code}`));
+});

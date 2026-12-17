@@ -1,7 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import { QUOTE_LIST_LIMIT, type QuoteFilter, type QuoteSummary } from "@rl-one/domain";
+import {
+  type QuoteApprovalState,
+  type QuoteFilter,
+  type QuoteSort,
+  type QuoteStatus,
+  type QuoteSummary,
+  type QuoteTypeId,
+  quoteSorts,
+} from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import type { Row } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalculatorIcon,
@@ -9,6 +16,8 @@ import {
   FilesIcon,
   GaugeIcon,
   HourglassIcon,
+  MinusIcon,
+  PlusIcon,
   PrinterIcon,
   SendIcon,
   TrophyIcon,
@@ -21,27 +30,23 @@ import {
   DataTableColumnHeader,
   DataTableSkeleton,
   DataTableToolbar,
+  type SubRow,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
-import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
+import { createDataTableColumns, type FacetOption } from "@/components/data-table/features";
 import { ListHead } from "@/components/data-table/frozen";
-import { DataTableScrollRows } from "@/components/data-table/infinite";
+import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { quoteCsvColumns } from "@/components/exports/list-columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import {
-  formatDate,
-  formatInteger,
-  formatMoney,
-  formatMoneyCompact,
-  formatPercent,
-} from "@/lib/format";
+import { formatDate, formatInteger, formatMoneyCompact, formatPercent } from "@/lib/format";
+import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
 import { cn } from "@/lib/utils";
-import { quoteSummaryQuery, quotesQuery } from "@/rpc/quotes";
+import { quoteFilterOptionsAtom, quoteListPaging, quoteSummaryQuery } from "@/rpc/quotes";
 import {
   ApprovalBadge,
   approvalKey,
@@ -52,9 +57,15 @@ import {
   quoteTypeOptions,
   quoteTypeTitle,
 } from "./editor/badges";
-import { formatUnitPrice } from "./price-table";
+import {
+  LowMarginFlag,
+  minBreak,
+  otherBreaks,
+  PriceCount,
+  priceCells,
+  useMinMarginPct,
+} from "./list-prices";
 import { type QuoteTab, quoteTabs } from "./quote-tabs";
-import { useQuotingSetup } from "./use-quoting";
 import { printBlockers, useCanPrintQuotes } from "./workflow/print-page";
 
 const tabLabel: Record<QuoteTab, string> = {
@@ -91,15 +102,12 @@ const tabEmpty: Record<QuoteTab, string> = {
 };
 
 const ALL: QuoteFilter = {};
-const AWAITING_ME: QuoteFilter = { awaitingMyApproval: true };
-const AI_UNCHECKED: QuoteFilter = { aiUnreviewed: true };
 
 /* ------------------------------------------------------------------------------------------ */
 /* Columns                                                                                    */
 /* ------------------------------------------------------------------------------------------ */
 
 const columnHelper = createDataTableColumns<QuoteSummary>();
-type QuoteRow = Row<DataTableFeatures, QuoteSummary>;
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
@@ -132,7 +140,81 @@ function PickBox({ quote }: { readonly quote: QuoteSummary }) {
   );
 }
 
+/** Which quotes are open to show all their prices, read by the + column and the title. */
+interface OpenPrices {
+  readonly isOpen: (quoteNo: number) => boolean;
+  readonly toggle: (quoteNo: number) => void;
+  /** Staff who can't see prices see the quantities alone. */
+  readonly noun: "prices" | "quantities";
+  readonly minMarginPct: number;
+}
+
+const OpenPricesContext = createContext<OpenPrices>({
+  isOpen: () => false,
+  toggle: () => {},
+  noun: "prices",
+  minMarginPct: 0,
+});
+
+/** The + or − at the start of a quote with more than one price. A button, so the row ignores it. */
+function OpenPricesButton({ quote }: { readonly quote: QuoteSummary }) {
+  const { isOpen, toggle, noun } = useContext(OpenPricesContext);
+  if (quote.breaks.length < 2) return null;
+  const open = isOpen(quote.quoteNo);
+  return (
+    <Button
+      variant="outline"
+      size="icon"
+      aria-expanded={open}
+      aria-label={`All ${noun} for ${quote.reference}`}
+      onClick={() => toggle(quote.quoteNo)}
+      className="relative size-5 rounded-[5px] shadow-none after:absolute after:-inset-2 [&_svg]:size-3"
+    >
+      {open ? <MinusIcon /> : <PlusIcon />}
+    </Button>
+  );
+}
+
+function TitleCell({ quote: q }: { readonly quote: QuoteSummary }) {
+  const { isOpen, noun, minMarginPct } = useContext(OpenPricesContext);
+  return (
+    <div className="max-w-[260px] min-w-[180px]">
+      <div className="flex items-baseline gap-1.5">
+        <span className="truncate font-medium">{q.title || "Untitled"}</span>
+        <PriceCount quote={q} noun={noun} />
+      </div>
+      {/* Compact rows keep to one line unless there is something to say under the title. */}
+      <div className="text-xs font-normal compact:flex compact:gap-2">
+        {q.yourRef !== "" && (
+          <div className="truncate">
+            <span className="text-muted-foreground">Customer ref</span> {q.yourRef}
+          </div>
+        )}
+        <div className="flex items-baseline gap-2">
+          {!isOpen(q.quoteNo) && <LowMarginFlag quote={q} minMarginPct={minMarginPct} />}
+          <span className="text-muted-foreground truncate compact:hidden">
+            {quoteTypeTitle(q.quoteType)}
+            {q.description ? ` · ${q.description}` : ""}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MinMarginCell({ quote }: { readonly quote: QuoteSummary }) {
+  return priceCells.margin(minBreak(quote), useContext(OpenPricesContext).minMarginPct);
+}
+
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "open",
+    header: () => <span className="sr-only">All prices</span>,
+    cell: (info) => <OpenPricesButton quote={info.row.original} />,
+    enableSorting: false,
+    enableHiding: false,
+    meta: { label: "All prices", cellClassName: "w-8 pr-0" },
+  }),
   columnHelper.display({
     id: "pick",
     header: () => <span className="sr-only">Pick to print together</span>,
@@ -158,8 +240,6 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    // In the order they were raised, whichever customer's letters they start with.
-    sortFn: (a: QuoteRow, b: QuoteRow) => a.original.quoteNo - b.original.quoteNo,
     meta: { label: "Quote" },
   }),
   columnHelper.accessor((q) => q.customerName ?? q.customerCode ?? "No customer", {
@@ -167,11 +247,11 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
     cell: (info) =>
       info.row.original.customerCode ? (
-        <div className="flex max-w-[200px] items-baseline gap-2">
-          <span className="truncate font-medium">{info.row.original.customerName}</span>
-          <span className="text-muted-foreground font-mono text-[11.5px]">
+        <div className="max-w-[170px]" title={info.row.original.customerCode}>
+          <div className="truncate font-medium">{info.row.original.customerName}</div>
+          <div className="text-muted-foreground font-mono text-[11.5px] font-normal compact:hidden">
             {info.row.original.customerCode}
-          </span>
+          </div>
         </div>
       ) : (
         <span className="text-muted-foreground">No customer</span>
@@ -184,23 +264,7 @@ const columns = columnHelper.columns([
     {
       id: "title",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
-      cell: (info) => {
-        const q = info.row.original;
-        return (
-          <div className="max-w-[320px] min-w-[180px]">
-            <div className="truncate font-medium">{q.title || "Untitled"}</div>
-            {q.yourRef !== "" && (
-              <div className="truncate text-xs">
-                <span className="text-muted-foreground">Customer ref</span> {q.yourRef}
-              </div>
-            )}
-            <div className="text-muted-foreground truncate text-xs">
-              {quoteTypeTitle(q.quoteType)}
-              {q.description ? ` · ${q.description}` : ""}
-            </div>
-          </div>
-        );
-      },
+      cell: (info) => <TitleCell quote={info.row.original} />,
       meta: { label: "Title" },
     },
   ),
@@ -214,24 +278,29 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Type", facet: { options: quoteTypeOptions } },
   }),
-  columnHelper.accessor((q) => topBreak(q)?.quantity ?? 0, {
-    id: "topQty",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Top qty" />,
-    cell: (info) => (info.getValue() > 0 ? formatInteger(info.getValue()) : muted),
-    meta: { label: "Top qty", align: "right" },
+  // The price at the smallest quantity: one price, read across. The others are under it.
+  columnHelper.accessor((q) => minBreak(q)?.quantity ?? 0, {
+    id: "minQty",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Min qty" />,
+    cell: (info) => priceCells.quantity(minBreak(info.row.original)),
+    meta: { label: "Min qty", align: "right" },
   }),
-  columnHelper.accessor((q) => topBreak(q)?.unitPrice ?? 0, {
+  columnHelper.accessor((q) => minBreak(q)?.unitPrice ?? 0, {
     id: "unitPrice",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
-    cell: (info) => (info.getValue() > 0 ? formatUnitPrice(info.getValue()) : muted),
+    cell: (info) => priceCells.unitPrice(minBreak(info.row.original)),
     meta: { label: "Unit price", align: "right" },
   }),
-  columnHelper.accessor("topTotal", {
+  columnHelper.accessor((q) => minBreak(q)?.marginPct ?? 0, {
+    id: "margin",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
+    cell: (info) => <MinMarginCell quote={info.row.original} />,
+    meta: { label: "Margin", align: "right" },
+  }),
+  columnHelper.accessor((q) => minBreak(q)?.total ?? 0, {
+    id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-    cell: (info) => {
-      const v = info.getValue();
-      return v !== null && v > 0 ? formatMoney(v) : muted;
-    },
+    cell: (info) => priceCells.total(minBreak(info.row.original)),
     meta: { label: "Total", align: "right" },
   }),
   columnHelper.accessor((q) => q.winRatingPct ?? -1, {
@@ -244,11 +313,6 @@ const columns = columnHelper.columns([
     },
     meta: { label: "Win chance", align: "right" },
   }),
-  columnHelper.accessor("minMarginPct", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
-    cell: (info) => <MarginCell value={info.getValue()} />,
-    meta: { label: "Margin", align: "right" },
-  }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => {
@@ -256,6 +320,12 @@ const columns = columnHelper.columns([
       return (
         <div className="grid justify-items-start gap-0.5">
           <QuoteStatusBadge status={info.getValue()} />
+          {/* Where it stands with the approvers, while that decides whether it can go out. */}
+          {(q.status === "draft" || q.status === "sent") &&
+            approvalKey(q) !== null &&
+            !info.table.getColumn("approval")?.getIsVisible() && (
+              <ApprovalBadge approvalStatus={q.approvalStatus} needsApproval={q.needsApproval} />
+            )}
           {q.aiUnreviewed && <AiUncheckedBadge />}
           {q.status === "lost" && q.lostReason && (
             <span className="text-muted-foreground text-[11px]">{q.lostReason}</span>
@@ -290,7 +360,9 @@ const columns = columnHelper.columns([
             <div
               className={cn(
                 "text-xs",
-                expired ? "text-warning-ink font-medium" : "text-muted-foreground/70",
+                expired
+                  ? "text-warning-ink font-medium"
+                  : "text-muted-foreground/70 compact:hidden",
               )}
             >
               {expired ? "expired" : "valid to"} {formatDate(q.validUntil)}
@@ -312,39 +384,39 @@ const columns = columnHelper.columns([
   }),
 ]);
 
-/** The break the list shows: the largest quantity. */
-const topBreak = (q: QuoteSummary) =>
-  q.breaks.reduce<QuoteSummary["breaks"][number] | undefined>(
-    (top, b) => (top === undefined || b.quantity > top.quantity ? b : top),
-    undefined,
-  );
+/** The columns with the names on the server as their filter choices. */
+const columnsWith = (facets: {
+  readonly customer: ReadonlyArray<FacetOption>;
+  readonly author: ReadonlyArray<FacetOption>;
+}) =>
+  columns.map((column) =>
+    column.id === "customer" || column.id === "author"
+      ? { ...column, meta: { ...column.meta, facet: { options: facets[column.id] } } }
+      : column,
+  ) as typeof columns;
 
-/** A break margin, red when under the approval minimum. */
-function MarginCell({ value }: { readonly value: number | null }) {
-  const setup = useQuotingSetup();
-  if (value === null) return muted;
-  const min = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
-  const low = value < 0 || (min > 0 && value < min);
-  return (
-    <span className={cn("tabular", low && "text-critical-ink font-medium")}>
-      {value.toFixed(1)}%
-    </span>
+/** Which of the list's sorts this user may ask for: a price or margin they see. */
+const sortsFor = (seePrices: boolean, seeMargins: boolean): ReadonlyArray<QuoteSort> =>
+  quoteSorts.filter((by) =>
+    by === "margin" ? seeMargins : by === "unitPrice" || by === "total" ? seePrices : true,
   );
-}
 
 /* ------------------------------------------------------------------------------------------ */
 /* List                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
 /**
- * The quotes table with its view tabs, search and filters. The top total needs
- * `prices.view` and the margin costs and prices; their columns start hidden without.
+ * The quotes table with its view tabs, search and filters, all run on the server, however many
+ * quotes there are. Unit price and total need `prices.view` and the margin costs and prices;
+ * their columns start hidden without.
  */
 export function QuoteList({
   tab,
   onTabChange,
   lostReason,
   onLostReasonChange,
+  showAllPrices = false,
+  onShowAllPricesChange,
   newQuoteAction,
 }: {
   readonly tab: QuoteTab;
@@ -352,24 +424,57 @@ export function QuoteList({
   /** On the Lost tab: only quotes lost for this reason code. */
   readonly lostReason?: string | undefined;
   readonly onLostReasonChange?: (code: string | undefined) => void;
+  /** Every quote is open to show all its prices. */
+  readonly showAllPrices?: boolean;
+  readonly onShowAllPricesChange?: (all: boolean) => void;
   /** Offered in the empty state. */
   readonly newQuoteAction?: ReactNode;
 }) {
-  const filter =
-    tab === "lost" && lostReason
-      ? { ...tabFilter.lost, lostReasonCode: lostReason }
-      : tabFilter[tab];
-  const result = useAtomValue(quotesQuery(filter));
-  const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
-  const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
-  // The AI tab shows while quotes converted by AI wait for a check (or while it is open).
-  const unchecked = useAtomValue(quotesQuery(AI_UNCHECKED));
-  const uncheckedCount = AsyncResult.isSuccess(unchecked) ? unchecked.value.length : 0;
-  const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount > 0 || tab === "ai");
-  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   const access = useAccess();
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("costs.view");
+  const sorts = useMemo(() => sortsFor(seePrices, seeMargins), [seePrices, seeMargins]);
+  const query = useServerListQuery();
+  const payload = useMemo((): PagedPayload<"pageQuotes"> => {
+    const { status, approval, quoteType, customer, author } = query.filters;
+    return {
+      ...tabFilter[tab],
+      ...(tab === "lost" && lostReason ? { lostReasonCode: lostReason } : {}),
+      ...(query.search ? { search: query.search } : {}),
+      ...(status ? { statuses: status as ReadonlyArray<QuoteStatus> } : {}),
+      ...(approval ? { approvals: approval as ReadonlyArray<QuoteApprovalState> } : {}),
+      ...(quoteType ? { quoteTypes: quoteType as ReadonlyArray<QuoteTypeId> } : {}),
+      ...(customer ? { customerCodes: customer } : {}),
+      ...(author ? { authors: author } : {}),
+      ...(query.sort && (sorts as ReadonlyArray<string>).includes(query.sort.by)
+        ? { sort: query.sort as { by: QuoteSort; desc: boolean } }
+        : {}),
+    };
+  }, [tab, lostReason, query, sorts]);
+  const list = useInfiniteList("pageQuotes", payload, quoteListPaging);
+  const { result, rows } = list;
+  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  // The counts on the tabs come from the totals over every quote, not from the rows loaded.
+  const totals = useAtomValue(quoteSummaryQuery(ALL));
+  const awaitingCount = AsyncResult.isSuccess(totals)
+    ? totals.value.awaitingMyApprovalCount
+    : undefined;
+  // The AI tab shows while quotes converted by AI wait for a check (or while it is open).
+  const uncheckedCount = AsyncResult.isSuccess(totals) ? totals.value.aiUnreviewedCount : 0;
+  const tabs = quoteTabs.filter((t) => t !== "ai" || uncheckedCount > 0 || tab === "ai");
+  const options = useAtomValue(quoteFilterOptionsAtom);
+  const facets = AsyncResult.isSuccess(options) ? options.value : undefined;
+  const columnsShown = useMemo(
+    () =>
+      columnsWith({
+        customer: [
+          ...(facets?.customers ?? []).map((c) => ({ value: c.code, label: c.name || c.code })),
+          { value: "", label: "No customer" },
+        ],
+        author: (facets?.authors ?? []).map((a) => ({ value: a.id, label: a.name })),
+      }),
+    [facets],
+  );
   const canPrint = useCanPrintQuotes();
   const [picked, setPicked] = useState<ReadonlyMap<number, QuoteSummary>>(() => new Map());
   const pick = useMemo<PrintPick | null>(
@@ -388,19 +493,50 @@ export function QuoteList({
         : null,
     [canPrint, picked],
   );
+  // Quotes opened, or closed while every price is shown.
+  const [switched, setSwitched] = useState<ReadonlySet<number>>(() => new Set());
+  const minMarginPct = useMinMarginPct();
+  const openPrices = useMemo<OpenPrices>(
+    () => ({
+      isOpen: (quoteNo) => showAllPrices !== switched.has(quoteNo),
+      toggle: (quoteNo) =>
+        setSwitched((now) => {
+          const next = new Set(now);
+          if (!next.delete(quoteNo)) next.add(quoteNo);
+          return next;
+        }),
+      noun: seePrices ? "prices" : "quantities",
+      minMarginPct,
+    }),
+    [showAllPrices, switched, seePrices, minMarginPct],
+  );
+  const otherPrices = (quote: QuoteSummary): ReadonlyArray<SubRow> =>
+    openPrices.isOpen(quote.quoteNo)
+      ? otherBreaks(quote).map((b) => ({
+          key: b.seq,
+          cells: {
+            minQty: priceCells.quantity(b),
+            unitPrice: priceCells.unitPrice(b),
+            margin: priceCells.margin(b, minMarginPct),
+            total: priceCells.total(b),
+          },
+        }))
+      : [];
   const table = useDataTable({
     urlState: true,
+    server: { sorts },
     data: rows,
-    columns,
+    columns: columnsShown,
     getRowId: (r) => String(r.quoteNo),
     initialState: {
       columnVisibility: {
         pick: canPrint,
         quoteType: false,
         author: false,
+        approval: false,
         unitPrice: seePrices,
-        topTotal: seePrices,
-        minMarginPct: seeMargins,
+        total: seePrices,
+        margin: seeMargins,
       },
     },
   });
@@ -408,39 +544,57 @@ export function QuoteList({
   return (
     <Panel contentClassName="space-y-4">
       <ListHead className="space-y-3">
-        <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
-          <div className="-mx-1 overflow-x-auto px-1">
-            <TabsList className="h-8">
-              {tabs.map((t) => (
-                <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
-                  {tabLabel[t]}
-                  {t === "ai" && uncheckedCount > 0 && (
-                    <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
-                      {uncheckedCount}
-                    </span>
-                  )}
-                  {t === "approval" && awaitingCount !== undefined && (
-                    <span
-                      className={cn(
-                        "ml-1 rounded-full px-1.5 text-[11px] tabular",
-                        awaitingCount > 0
-                          ? "bg-warning-soft text-warning-ink"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {awaitingCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        </Tabs>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Tabs className="min-w-0" value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
+            <div className="-mx-1 overflow-x-auto px-1">
+              <TabsList className="h-8">
+                {tabs.map((t) => (
+                  <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
+                    {tabLabel[t]}
+                    {t === "ai" && uncheckedCount > 0 && (
+                      <span className="bg-warning-soft text-warning-ink ml-1 rounded-full px-1.5 text-[11px] tabular">
+                        {uncheckedCount}
+                      </span>
+                    )}
+                    {t === "approval" && awaitingCount !== undefined && (
+                      <span
+                        className={cn(
+                          "ml-1 rounded-full px-1.5 text-[11px] tabular",
+                          awaitingCount > 0
+                            ? "bg-warning-soft text-warning-ink"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {awaitingCount}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8"
+            onClick={() => {
+              setSwitched(new Set());
+              onShowAllPricesChange?.(!showAllPrices);
+            }}
+          >
+            {showAllPrices ? "Hide" : "Show"} all {openPrices.noun}
+          </Button>
+        </div>
         {tab === "lost" && (
           <LostReasons selected={lostReason} onSelect={(code) => onLostReasonChange?.(code)} />
         )}
         <DataTableToolbar table={table} searchPlaceholder="Search quotes, customers, refs…">
-          <ExportCsvButton table={table} columns={quoteCsvColumns} filename="quotes" />
+          <ExportCsvButton
+            table={table}
+            columns={quoteCsvColumns}
+            filename="quotes"
+            fetchAll={list.fetchAll}
+          />
         </DataTableToolbar>
       </ListHead>
       {canPrint && (
@@ -457,24 +611,27 @@ export function QuoteList({
         ))
         .onSuccess(() => (
           <PrintPickContext.Provider value={pick}>
-            <DataTable
-              table={table}
-              getRowLink={(row) => ({
-                to: "/quotes/$quoteNo",
-                params: { quoteNo: String(row.quoteNo) },
-              })}
-              emptyState={
-                <EmptyMessage
-                  icon={CalculatorIcon}
-                  title={rows?.length ? "No quotes match" : "No quotes here"}
-                  description={
-                    rows?.length ? "Try another search or clear the filters." : tabEmpty[tab]
-                  }
-                  action={!rows?.length && tab === "all" ? newQuoteAction : undefined}
-                />
-              }
-            />
-            <DataTableScrollRows table={table} noun="quotes" limit={QUOTE_LIST_LIMIT} />
+            <OpenPricesContext.Provider value={openPrices}>
+              <DataTable
+                table={table}
+                subRows={otherPrices}
+                getRowLink={(row) => ({
+                  to: "/quotes/$quoteNo",
+                  params: { quoteNo: String(row.quoteNo) },
+                })}
+                emptyState={
+                  <EmptyMessage
+                    icon={CalculatorIcon}
+                    title={filtered ? "No quotes match" : "No quotes here"}
+                    description={
+                      filtered ? "Try another search or clear the filters." : tabEmpty[tab]
+                    }
+                    action={!filtered && tab === "all" ? newQuoteAction : undefined}
+                  />
+                }
+              />
+            </OpenPricesContext.Provider>
+            <DataTableLoadMore list={list} noun="quotes" />
           </PrintPickContext.Provider>
         ))
         .render()}
@@ -607,14 +764,11 @@ function LostReasons({
 
 /** Drafts, quotes waiting on customers, win rate and approvals waiting on me. */
 export function QuoteStats() {
-  const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const summaryResult = useAtomValue(quoteSummaryQuery(ALL));
   const summary = AsyncResult.isSuccess(summaryResult) ? summaryResult.value : undefined;
-  const awaitingRows = AsyncResult.isSuccess(awaiting) ? awaiting.value : undefined;
 
   // A failed query shows a dash rather than a skeleton that never resolves.
   const failed = AsyncResult.isFailure(summaryResult);
-  const awaitingFailed = AsyncResult.isFailure(awaiting);
   const pending = (isFailed: boolean) => (isFailed ? "—" : <ValueSkeleton />);
 
   const seePrices = useAccess().can("prices.view");
@@ -688,15 +842,15 @@ export function QuoteStats() {
         label="Needs my approval"
         icon={HourglassIcon}
         value={
-          awaitingRows ? (
-            <span className={cn(awaitingRows.length > 0 && "text-warning-ink")}>
-              {formatInteger(awaitingRows.length)}
+          summary ? (
+            <span className={cn(summary.awaitingMyApprovalCount > 0 && "text-warning-ink")}>
+              {formatInteger(summary.awaitingMyApprovalCount)}
             </span>
           ) : (
-            pending(awaitingFailed)
+            pending(failed)
           )
         }
-        footer={awaitingRows && <span>submitted and waiting for you</span>}
+        footer={summary && <span>submitted and waiting for you</span>}
       />
     </div>
   );

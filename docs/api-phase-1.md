@@ -588,13 +588,14 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `addBoard` | Put a board on the board list for everyone, all or nothing: its grade, the supplier's price and a price-book row (`setup.edit`). |
 | `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
 | `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
+| `pageQuotes`, `listQuoteFilterOptions` | The quotes list a page at a time with no cap: search, statuses, approvals, types, customers and authors on the server, sorted by any of its columns, the price ones at the quote's smallest quantity ([paging](#paged-lists)). A sort by a price or margin the caller may not see is dropped. `listQuoteFilterOptions` names the customers and authors quotes have, for the filters. |
 | `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
 | `sendQuote` | Record a send (recipients, note, the prices as sent) and mark a draft sent. |
 | `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
-| `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes and lost quotes by reason. |
+| `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes, lost quotes by reason, and how many wait for the caller's approval or for a check of an AI conversion. |
 | `listMyQuoteFollowUps` | The signed-in user's open quote follow-ups (first and second) that have fallen due, most recently sent first. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |

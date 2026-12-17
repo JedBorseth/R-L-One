@@ -187,6 +187,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   renders it and nothing jumps. Hidden figures aren't mounted: read a query only they need
   inside them, and list it under `figureQueries` in `lib/prefetch-routes.ts` if it is
   prefetched. A figure that filters the list needs another way to that filter.
+- **Rows with more lines under them** (an open quote's other prices) pass `subRows` to
+  `DataTable`: the cells of each line by column id, so they sit under the same headings. What
+  opens them is a button in a display column with `aria-expanded`; the row ignores it.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
   filters (`f`) and sort (`sort`) replace the history entry, so opening a record
   and pressing Back returns to the same view, as far down as it was scrolled. Keep it to one such table per page.
@@ -211,7 +214,9 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   `DataTableScrollRows`: it loads the next page as it scrolls into view, and says how many rows
   are loaded. Give `ExportCsvButton` the list's `fetchAll` so the export covers every matching
   row, not just the loaded ones. Each page is its own query, so live updates refresh every page
-  already loaded.
+  already loaded. A server-paged list's facet needs its `options` given (the rows loaded are not
+  all of them): when they are records, ask the server which there are, as Quotes does for
+  customers and authors (`listQuoteFilterOptions`).
 
   ```tsx
   const query = useServerListQuery();

@@ -1,6 +1,6 @@
 ---
 title: Quotes list
-summary: Every quote with its status, approval, price and win chance; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
+summary: Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
 screens: ["/quotes"]
 roles: [sales, estimating, manager, admin, readonly, accounts]
 ---
@@ -18,13 +18,14 @@ staff who can create quotes (`estimating.edit`: Sales / CSR, Quoting, Manager, A
 ## The figures across the top
 
 - **Drafts in progress**: quotes not sent yet.
-- **Waiting on customer**: sent quotes, with their value at the top quantity and how many have
-  expired.
-- **Weighted pipeline** (only with `prices.view`): open sent quotes' value × their win chance,
-  and how many are unrated.
+- **Waiting on customer**: sent quotes, with their value at the top quantity (each quote's
+  largest total, not the smallest one the list shows) and how many have expired.
+- **Weighted pipeline** (only with `prices.view`): open sent quotes' value at the top quantity ×
+  their win chance, and how many are unrated.
 - **Win rate**: won ÷ (won + lost).
 - **Needs my approval**: quotes submitted and waiting for you.
 
+They count every quote, whatever the list below is filtered to or has loaded.
 [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds them
 away.
 
@@ -45,21 +46,38 @@ On **Lost**, chips under the tabs count lost quotes by reason; click one to see 
 | Column | What it is |
 | --- | --- |
 | Quote | The quote number (`ZZ1001`, a requote `ZZ1001.1`), with "Version n of m" or "Replaced by …" when it has requotes. |
+| + | Opens the quote's other prices (see below). Only on a quote with more than one. |
 | Customer | Or "No customer" for a draft without one. |
-| Title | What the quote is for, with **Customer ref** under it: what the customer calls the item (BOX32), when the quote has one. |
-| Type | The quote type (Slotted boxes, Die cut…). |
-| Top qty, Unit price, Total | At the largest quantity. Prices need `prices.view`. |
+| Title | What the quote is for and how many prices it has ("3 prices"), with **Customer ref** under it: what the customer calls the item (BOX32), when the quote has one. |
+| Min qty, Unit price, Margin, Total | The price at the quote's smallest quantity, read across as one price. Unit price and Total need `prices.view`; Margin needs costs too, and is red under the minimum margin, amber within 5 points of it. |
 | Win | The win chance set on the quote. |
-| Margin | Needs costs and prices; shown red under the minimum margin. |
-| Status | Draft, Sent, Won, Lost. |
-| Approval | Where it stands with the approvers. |
+| Status | Draft, Sent, Won, Lost, and under a draft or sent one where it stands with the approvers (Needs approval, Awaiting approval, Approved…). |
 | Date | Quote date, and "valid to" or "expired" with the date. |
-| Author | Who started it. |
+
+**View** also has **Type**, **Approval** and **Author** (who started it) as columns of their own.
+
+## See all of a quote's prices
+
+- Click **+** at the start of a row, or Tab to it and press Enter. The quote's other quantities
+  open under it, each with its unit price, margin and total in the same columns. **−** closes
+  them. It does not open the quote.
+- **Show all prices**, at the top right of the list, opens every quote; **Hide all prices**
+  closes them. Going into a quote and Back keeps them open.
+- **Low margin at 10,000**, with a red flag under the title, says the price at that quantity is
+  under the minimum margin (Setup → Quoting rates), so a weak price does not hide while the
+  quote is closed. Only staff who see margins get it.
+
+## Find and sort
+
 
 Search with **Search quotes, customers, refs…**: it matches the quote number, customer,
 title and the customer's name for the item, so typing what the customer calls the item
-("box32") finds its quotes. The column filters narrow by customer, type,
-status, approval and author. Click a row to open the quote.
+("box32") finds its quotes. The filters narrow by customer, type, status, approval and author,
+and a column heading sorts. All of them cover every quote on file, however old: the list has no
+limit, and more rows load as you scroll. Click a row to open the quote.
+
+**Export CSV** saves every quote that matches, one a line, with each of its prices in columns of
+its own from the smallest quantity up: Qty 1, Unit price 1, Margin % 1, Total 1, Qty 2…
 
 ## Print several quotes together
 

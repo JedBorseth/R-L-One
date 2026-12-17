@@ -8,9 +8,14 @@ import {
   InvoiceRpcs,
   type IsoDate,
   innerSleeveOf,
+  type PageQuotesInput,
   ProductionRpcs,
   type Quote,
+  type QuoteFilter,
   QuoteRpcs,
+  type QuoteSort,
+  type QuoteSummary,
+  quoteSorts,
   type Role,
   SalesOrderRpcs,
   SpecRpcs,
@@ -813,6 +818,247 @@ layer(TestLayer)("quote RPCs", (it) => {
       const byRef = yield* rpc.listQuotes({ customerCode, search: "zzbox3" });
       expect(byRef.map((q) => [q.quoteNo, q.yourRef])).toEqual([[named.quoteNo, "ZZBOX32"]]);
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("pages the quotes list past any cap, searched, filtered and sorted on the server", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Paging B" });
+      const other = yield* fixtures.customer(undefined, { name: "ZZ Paging A" });
+      const tag = `ZZ page ${zz()}`;
+      const make = (
+        title: string,
+        values: ReadonlyArray<number>,
+        overrides: Record<string, number> = {},
+        code: string | null = customerCode,
+      ) =>
+        Effect.gen(function* () {
+          const q = yield* rpc.createQuote({
+            quoteType: "custom",
+            customerCode: code,
+            title: `${tag} ${title}`,
+            inputs: { columns: { mode: "qty", values }, unitCost: 1, gpPct: 50 },
+          });
+          return yield* rpc.saveQuote({ quoteNo: q.quoteNo, priceOverrides: overrides });
+        });
+      // Typed out of order: the list still shows the smallest quantity.
+      const a = yield* make("d", [5000, 250, 1000], { "250": 4, "5000": 1.1 });
+      const b = yield* make("a", [1000], { "1000": 1.25 });
+      const c = yield* make("c", [250, 2500], { "250": 1.6 }, other);
+      const d = yield* make("b", [500.5], {}).pipe(as(rep));
+      const unpriced = yield* make("e", [], {}, null);
+      yield* rpc.setQuoteStatus({ quoteNo: b.quoteNo, status: "sent" });
+      yield* rpc.rateQuote({ quoteNo: b.quoteNo, winRatingPct: 75 });
+      yield* rpc.rateQuote({ quoteNo: c.quoteNo, winRatingPct: 25 });
+      // Submitted while approval was required; it is off now.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE quotes SET approval_status = 'submitted' WHERE quote_no = ${c.quoteNo}`;
+
+      const pages = (input: PageQuotesInput, limit = 2) =>
+        Effect.gen(function* () {
+          const rows: Array<QuoteSummary> = [];
+          let after: string | undefined;
+          do {
+            const page: { rows: ReadonlyArray<QuoteSummary>; next: string | null } =
+              yield* rpc.pageQuotes({ search: tag, ...input, limit, ...(after ? { after } : {}) });
+            expect(page.rows.length).toBeLessThanOrEqual(limit);
+            rows.push(...page.rows);
+            after = page.next ?? undefined;
+          } while (after !== undefined);
+          return rows.map((q) => q.quoteNo);
+        });
+      const nos = (...quotes: ReadonlyArray<{ quoteNo: number }>) => quotes.map((q) => q.quoteNo);
+
+      // Newest first, every quote once, as `listQuotes` has them.
+      const newest = nos(unpriced, d, c, b, a);
+      expect(yield* pages({})).toEqual(newest);
+      expect((yield* rpc.listQuotes({ search: tag })).map((q) => q.quoteNo)).toEqual(newest);
+
+      // Each sort, up and down. The prices are the ones at the smallest quantity, where a has
+      // $4.00 at 250 (75%), b $1.25 at 1,000 (20%), c $1.60 at 250 (37.5%) and d $2.00 at
+      // 500.5 (50%); the quote with no price comes lowest.
+      const ascending: Record<QuoteSort, ReadonlyArray<number>> = {
+        reference: nos(a, b, c, d, unpriced),
+        customer: nos(c, a, b, d, unpriced),
+        title: nos(b, d, c, a, unpriced),
+        quoteType: nos(a, b, c, d, unpriced),
+        minQty: nos(unpriced, a, c, d, b),
+        unitPrice: nos(unpriced, b, c, d, a),
+        margin: nos(unpriced, b, c, d, a),
+        total: nos(unpriced, c, a, d, b),
+        winRating: nos(a, d, unpriced, c, b),
+        status: nos(a, c, d, unpriced, b),
+        approval: nos(a, b, d, unpriced, c),
+        quoteDate: nos(a, b, c, d, unpriced),
+        author: nos(d, a, b, c, unpriced),
+      };
+      for (const by of quoteSorts) {
+        const up = yield* pages({ sort: { by, desc: false } });
+        expect(up, by).toEqual(
+          by === "author" && testUser.name < rep.name ? nos(a, b, c, unpriced, d) : ascending[by],
+        );
+        expect(yield* pages({ sort: { by, desc: true } }), `${by} down`).toEqual(up.toReversed());
+      }
+
+      // Filters run on the server, together.
+      expect(yield* pages({ statuses: ["draft"] })).toEqual(nos(unpriced, d, c, a));
+      expect(yield* pages({ statuses: ["draft"], customerCodes: [customerCode] })).toEqual(
+        nos(d, a),
+      );
+      expect(yield* pages({ customerCodes: [other, ""] })).toEqual(nos(unpriced, c));
+      expect(yield* pages({ authors: [rep.id] })).toEqual(nos(d));
+      expect(yield* pages({ quoteTypes: ["partition"] })).toEqual([]);
+      expect(yield* pages({ approvals: ["submitted"] })).toEqual(nos(c));
+
+      // A quote number typed exactly comes first; a sort the user picked comes before that.
+      const byNumber = yield* rpc.pageQuotes({ search: a.reference, limit: 1 });
+      expect(byNumber.rows.map((q) => q.quoteNo)).toEqual(nos(a));
+
+      // A quote raised while somebody scrolls neither repeats a row nor pushes one past.
+      const first = yield* rpc.pageQuotes({ search: tag, limit: 2 });
+      yield* make("late", [100]);
+      const second = yield* rpc.pageQuotes({ search: tag, limit: 3, after: first.next! });
+      expect([...first.rows, ...second.rows].map((q) => q.quoteNo)).toEqual(newest);
+      expect(second.next).toBeNull();
+
+      // The filters name everyone with a quote, whichever page it is on.
+      const options = yield* rpc.listQuoteFilterOptions();
+      expect(options.customers).toContainEqual({ code: other, name: "ZZ Paging A" });
+      expect(options.authors).toContainEqual({ id: rep.id, name: rep.name });
+      const quoteless = yield* fixtures.customer();
+      expect(options.customers.map((o) => o.code)).not.toContain(quoteless);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("sorts quotes by a price or margin only for staff who may see it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const make = (price: number) =>
+        Effect.gen(function* () {
+          const { quoteNo } = yield* rpc.createQuote({
+            quoteType: "custom",
+            customerCode,
+            inputs: { columns: { mode: "qty", values: [1000, 500] } },
+          });
+          yield* rpc.saveQuote({ quoteNo, priceOverrides: { "500": price } });
+          return quoteNo;
+        });
+      const dear = yield* make(3);
+      const cheap = yield* make(1.2);
+      const middle = yield* make(2);
+      const newest = [middle, cheap, dear];
+      const sorted = (by: QuoteSort, roles: ReadonlyArray<Role>) =>
+        Effect.gen(function* () {
+          const page = yield* rpc
+            .pageQuotes({ customerCode, sort: { by, desc: false }, limit: 2 })
+            .pipe(as(withRoles(roles)));
+          const rest = yield* rpc
+            .pageQuotes({ customerCode, sort: { by, desc: false }, limit: 2, after: page.next! })
+            .pipe(as(withRoles(roles)));
+          return { page, order: [...page.rows, ...rest.rows].map((q) => q.quoteNo) };
+        });
+      for (const by of ["unitPrice", "margin", "total"] as const) {
+        expect((yield* sorted(by, ["estimating"])).order, by).toEqual([cheap, middle, dear]);
+      }
+
+      // Sales see prices, not margins: the sort is dropped, and nothing sent tells them.
+      expect((yield* sorted("unitPrice", ["sales"])).order).toEqual([cheap, middle, dear]);
+      const sales = yield* sorted("margin", ["sales"]);
+      expect(sales.order).toEqual(newest);
+      expect(sales.page.rows.every((q) => q.minMarginPct === null)).toBe(true);
+      expect(sales.page.rows.flatMap((q) => q.breaks).every((b) => b.marginPct === null)).toBe(
+        true,
+      );
+      expect(Buffer.from(sales.page.next!, "base64url").toString()).not.toContain("16.67");
+
+      // Read-only staff see neither.
+      for (const by of ["unitPrice", "margin", "total"] as const) {
+        const { page, order } = yield* sorted(by, ["readonly"]);
+        expect(order, by).toEqual(newest);
+        expect(page.rows[0]).toMatchObject({ topTotal: null, minMarginPct: null });
+        expect(page.rows[0]!.breaks.map((b) => [b.quantity, b.unitPrice, b.total])).toEqual([
+          [1000, null, null],
+          [500, null, null],
+        ]);
+      }
+      // Purchasing see costs but not prices, so no margins either.
+      expect((yield* sorted("margin", ["purchasing"])).order).toEqual(newest);
+      expect((yield* sorted("minQty", ["readonly"])).order).toEqual([dear, cheap, middle]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("pages and counts approvals under today's rules", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const make = (user: StaffUser, quantity: number) =>
+        rpc
+          .createQuote({
+            quoteType: "custom",
+            customerCode,
+            inputs: { columns: { mode: "qty", values: [quantity] } },
+          })
+          .pipe(as(user));
+      const waiting = yield* make(rep, 1000);
+      const needs = yield* make(rep, 1000);
+      // Under the auto-approve limit ($500), and by an approver: neither needs approval.
+      const small = yield* make(rep, 100);
+      const own = yield* make(approver, 1000);
+      yield* rpc.submitQuote({ quoteNo: waiting.quoteNo }).pipe(as(rep));
+      // Submitted before the limit was raised over it.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE quotes SET approval_status = 'submitted' WHERE quote_no = ${small.quoteNo}`;
+
+      const page = (input: PageQuotesInput, user: StaffUser = approver) =>
+        rpc.pageQuotes({ customerCode, ...input }).pipe(
+          as(user),
+          Effect.map((p) => p.rows.map((q) => q.quoteNo)),
+        );
+      const list = (input: QuoteFilter, user: StaffUser = approver) =>
+        rpc.listQuotes({ customerCode, ...input }).pipe(
+          as(user),
+          Effect.map((rows) => rows.map((q) => q.quoteNo)),
+        );
+      expect(yield* page({ awaitingMyApproval: true })).toEqual([waiting.quoteNo]);
+      expect(yield* page({ awaitingMyApproval: true }, rep)).toEqual([]);
+      expect(yield* page({ approvals: ["needs"] })).toEqual([needs.quoteNo]);
+      expect(yield* page({ approvals: ["none"] })).toEqual([own.quoteNo]);
+      expect(yield* page({ approvals: ["needs", "submitted"] })).toEqual([
+        small.quoteNo,
+        needs.quoteNo,
+        waiting.quoteNo,
+      ]);
+      expect(yield* page({ readyToSend: true })).toEqual([own.quoteNo]);
+      // none, then needs, then submitted.
+      expect(yield* page({ sort: { by: "approval", desc: false } })).toEqual([
+        needs.quoteNo,
+        own.quoteNo,
+        waiting.quoteNo,
+        small.quoteNo,
+      ]);
+      for (const filter of [{ awaitingMyApproval: true }, { readyToSend: true }]) {
+        expect(yield* page(filter)).toEqual(yield* list(filter));
+        const counted = yield* rpc.summarizeQuotes({ customerCode, ...filter }).pipe(as(approver));
+        expect(counted.draftCount).toBe(1);
+      }
+
+      // The counts on the view tabs, whatever part of the list is loaded.
+      const counts = (user: StaffUser) =>
+        rpc.summarizeQuotes({ customerCode }).pipe(
+          as(user),
+          Effect.map((s) => [s.draftCount, s.awaitingMyApprovalCount, s.aiUnreviewedCount]),
+        );
+      expect(yield* counts(approver)).toEqual([4, 1, 0]);
+      expect(yield* counts(rep)).toEqual([4, 0, 0]);
+      const ai = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        aiConversion: { sourceFile: "ZZ old quote.pdf", confidence: "low" },
+      });
+      expect(yield* counts(rep)).toEqual([5, 0, 1]);
+      expect(yield* page({ aiUnreviewed: true })).toEqual([ai.quoteNo]);
+    }).pipe(withSettings(approvalBy([approver.email], 500))),
   );
 
   it.effect("gives a quote the customer's next item number, counted from 1000", () =>

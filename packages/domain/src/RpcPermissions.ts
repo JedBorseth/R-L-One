@@ -614,6 +614,9 @@ export const RPC_PERMISSIONS = {
   listPriceBookHistory: "costs.view",
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
+  // Sorting by a price or the margin needs the permission to see it (its handler).
+  pageQuotes: "estimating.view",
+  listQuoteFilterOptions: "estimating.view",
   summarizeQuotes: "estimating.view",
   listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",

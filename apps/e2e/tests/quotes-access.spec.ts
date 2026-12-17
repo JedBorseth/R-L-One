@@ -26,8 +26,10 @@ test("read-only staff see a quote's overview, without prices or edit buttons", a
     await expect(page.getByRole("heading", { name: "Quotes", level: 1 })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(page.getByRole("link", { name: "New quote" })).toHaveCount(0);
-    await expect(page.getByRole("columnheader", { name: "Top total" })).toHaveCount(0);
-    await expect(page.getByRole("columnheader", { name: "Min margin" })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Min qty" })).toBeVisible();
+    for (const name of ["Unit price", "Total", "Margin"]) {
+      await expect(page.getByRole("columnheader", { name, exact: true })).toHaveCount(0);
+    }
 
     await openQuote(page, quote);
     await expect(page.getByText("Prices are not shown for your role")).toBeVisible();

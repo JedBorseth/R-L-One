@@ -474,6 +474,12 @@ chance and potential value").
   the reason. The quote shows its next open follow-up (`Quote.followUp`); the CRM screen links
   the tasks to it. `listMyQuoteFollowUps` lists the signed-in user's that have fallen due, for
   the dashboard's Quote follow-ups panel.
+- *The quotes list.* `pageQuotes` searches, filters, sorts and pages in SQL. A row reads as one
+  price, the one at the quote's smallest quantity (`breaksByQuantity`); the rest open under it,
+  and a margin under `minMarginPct` at any quantity is flagged on the closed row. The index
+  `quote_breaks_quantity_idx` keeps the sorts by that price fast over every quote. The tab counts
+  and figures come from `summarizeQuotes`, so they cover quotes not loaded yet; its values stay at
+  each quote's largest break total.
 - *Ready to send.* `listQuotes` with `readyToSend` returns the drafts that can go out now:
   priced, checked if converted by AI, and approved or not needing approval under today's rules
   (the dashboard's Ready to send panel).

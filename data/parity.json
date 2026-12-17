@@ -2255,6 +2255,8 @@
         "updateQuotingSettings",
         "setQuotingRates",
         "listQuotes",
+        "pageQuotes",
+        "listQuoteFilterOptions",
         "summarizeQuotes",
         "getQuote",
         "createQuote",
@@ -2285,6 +2287,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/quotes.spec.ts",
+        "apps/e2e/tests/quotes-list.spec.ts",
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/fx-rate.spec.ts",

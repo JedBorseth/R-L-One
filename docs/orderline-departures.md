@@ -2625,6 +2625,19 @@ many there are. A list whose query does stop at a number of rows says so under t
 Where: `apps/web/src/components/data-table/` (`infinite.tsx`, `frozen.tsx`); how to build one is
 in [ui.md](ui.md#tables-tanstack-table-v9).
 
+## The quotes list shows the smallest quantity
+
+**OrderlineBOX** has no list of quotes with prices: a spec's quantity breaks show only once the
+spec is opened.
+
+**RL One** lists each quote with the price at its smallest quantity (quantity, unit price, margin
+and total of that one break) and opens the others under it. A margin under the approval minimum at
+any of them is flagged on the closed row, so a weak price does not hide. The totals above the list
+still value each quote at its largest break.
+
+Why: office feedback asked for a condensed list that reads as one price a line, like an ERP.
+Where: `quote-list.tsx`, `pageQuotes`; docs/quoting.md, "CRM".
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

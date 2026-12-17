@@ -9,8 +9,11 @@ import {
   Code,
   InvalidState,
   IsoDate,
+  ListPage,
+  ListSort,
   NonNegative,
   NotFound,
+  PageRequest,
   Positive,
   PositiveInt,
   PrintedAddress,
@@ -739,6 +742,14 @@ const QuoteSummaryFields = {
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
 
+/**
+ * A quote's prices from its smallest quantity up, as the quotes list shows them: the first is
+ * the one a closed row shows.
+ */
+export const breaksByQuantity = <B extends Pick<QuoteBreak, "quantity" | "seq">>(
+  breaks: ReadonlyArray<B>,
+): ReadonlyArray<B> => [...breaks].sort((a, b) => a.quantity - b.quantity || a.seq - b.seq);
+
 export class Quote extends Schema.Class<Quote>("Quote")({
   ...QuoteSummaryFields,
   contactId: Schema.NullOr(RowId),
@@ -812,6 +823,65 @@ export const QuoteFilter = Schema.Struct({
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
+/**
+ * The columns the quotes list can be sorted by on the server. The prices and the margin are
+ * the ones at the quote's smallest quantity.
+ */
+export const quoteSorts = [
+  "reference",
+  "customer",
+  "title",
+  "quoteType",
+  "minQty",
+  "unitPrice",
+  "margin",
+  "total",
+  "winRating",
+  "status",
+  "approval",
+  "quoteDate",
+  "author",
+] as const;
+export type QuoteSort = (typeof quoteSorts)[number];
+
+/** Where a quote stands on approval in the list: `needs` is one not submitted that needs it. */
+export const QuoteApprovalState = Schema.Literals([
+  "none",
+  "needs",
+  "submitted",
+  "approved",
+  "changes",
+  "rejected",
+]);
+export type QuoteApprovalState = typeof QuoteApprovalState.Type;
+
+/**
+ * One page of the quotes list (`pageQuotes`), searched, filtered and sorted on the server.
+ * Newest first unless `sort` says otherwise; then a quote number typed exactly comes first. A
+ * sort by a price needs `prices.view` and one by the margin `costs.view` too: without, the list
+ * stays newest first.
+ */
+export const PageQuotesInput = Schema.Struct({
+  ...QuoteFilter.fields,
+  /** Any of these statuses. */
+  statuses: Schema.optionalKey(Schema.Array(QuoteStatus)),
+  approvals: Schema.optionalKey(Schema.Array(QuoteApprovalState)),
+  quoteTypes: Schema.optionalKey(Schema.Array(QuoteTypeId)),
+  /** Any of these customers; "" is a quote with none. */
+  customerCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Started by any of these staff (user ids); "" is a quote with no author on file. */
+  authors: Schema.optionalKey(Schema.Array(Schema.String)),
+  sort: Schema.optionalKey(ListSort(quoteSorts)),
+  ...PageRequest,
+});
+export type PageQuotesInput = typeof PageQuotesInput.Type;
+
+/** Who the quotes on file are for and who started them, by name: the list's filters. */
+export class QuoteFilterOptions extends Schema.Class<QuoteFilterOptions>("QuoteFilterOptions")({
+  customers: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+  authors: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+}) {}
+
 /** Which follow-up of a sent quote: the first (`followUpDays`) or the second. */
 export const QuoteFollowUpRound = Schema.Literals([1, 2]);
 export type QuoteFollowUpRound = typeof QuoteFollowUpRound.Type;
@@ -872,6 +942,10 @@ export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListS
   unratedCount: NonNegativeInt,
   lostCount: NonNegativeInt,
   lostByReason: Schema.Array(LostReasonCount),
+  /** Submitted quotes the signed-in user may approve: the "Needs my approval" tab. */
+  awaitingMyApprovalCount: NonNegativeInt,
+  /** Converted by AI and not checked yet. */
+  aiUnreviewedCount: NonNegativeInt,
 }) {}
 
 export const CreateQuoteInput = Schema.Struct({
@@ -1366,6 +1440,13 @@ export class QuoteRpcs extends RpcGroup.make(
   Rpc.make("listQuotes", {
     payload: QuoteFilter,
     success: Schema.Array(QuoteSummary),
+  }),
+  Rpc.make("pageQuotes", {
+    payload: PageQuotesInput,
+    success: ListPage(QuoteSummary),
+  }),
+  Rpc.make("listQuoteFilterOptions", {
+    success: QuoteFilterOptions,
   }),
   Rpc.make("summarizeQuotes", {
     payload: QuoteFilter,
