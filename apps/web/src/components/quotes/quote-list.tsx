@@ -303,16 +303,6 @@ const columns = columnHelper.columns([
     cell: (info) => priceCells.total(minBreak(info.row.original)),
     meta: { label: "Total", align: "right" },
   }),
-  columnHelper.accessor((q) => q.winRatingPct ?? -1, {
-    id: "winRating",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Win" />,
-    cell: (info) => {
-      const q = info.row.original;
-      if (q.status !== "draft" && q.status !== "sent") return muted;
-      return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
-    },
-    meta: { label: "Win chance", align: "right" },
-  }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => {
@@ -372,6 +362,16 @@ const columns = columnHelper.columns([
       );
     },
     meta: { label: "Date" },
+  }),
+  columnHelper.accessor((q) => q.winRatingPct ?? -1, {
+    id: "winRating",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Win" />,
+    cell: (info) => {
+      const q = info.row.original;
+      if (q.status !== "draft" && q.status !== "sent") return muted;
+      return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
+    },
+    meta: { label: "Win chance", align: "right" },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
     id: "author",
