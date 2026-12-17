@@ -12,6 +12,9 @@ import { staticResourceName } from "../../../infra/names.ts";
 import { attachmentRoutes, isAttachmentRoute } from "./attachments/routes.ts";
 import { FileStorage } from "./files/FileStorage.ts";
 import { RpcHandlers } from "./handlers.ts";
+import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksApp.ts";
+import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
+import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
 
 /**
@@ -22,12 +25,19 @@ import { FxRateRepo } from "./quoting/FxRateRepo.ts";
 const FX_REFRESH_CRON = "15 22 * * *";
 
 /**
+ * When the backend renews the QuickBooks Online connection (UTC), once a day, so it never
+ * reaches the 100 days unused after which Intuit drops it (docs/quickbooks.md).
+ */
+const QUICKBOOKS_KEEP_ALIVE_CRON = "40 10 * * *";
+
+/**
  * The backend: an Effect RPC server on a Cloudflare Worker, talking to
  * Postgres through Hyperdrive with `@effect/sql-pg` and keeping file content
  * in an R2 bucket. It has no public URL; the web app reaches it over a private
  * service binding. Besides RPC it streams file content (`/files/…`,
- * `attachments/routes.ts`), and a Cron Trigger fetches the Bank of Canada's
- * USD/CAD rate each day (`FX_REFRESH_CRON`).
+ * `attachments/routes.ts`) and answers Intuit's QuickBooks callback
+ * (`quickbooks/routes.ts`). Cron Triggers fetch the Bank of Canada's USD/CAD rate each day
+ * (`FX_REFRESH_CRON`) and renew the QuickBooks connection (`QUICKBOOKS_KEEP_ALIVE_CRON`).
  */
 export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
@@ -42,6 +52,8 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const hd = yield* Cloudflare.Hyperdrive.Connect(Hyperdrive);
     const SqlLive = SQL.PostgresLayer({ url: hd.connectionString });
     const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
+    // The Intuit app's keys: read here, in init, so a deploy binds them to the worker.
+    const quickBooksApp = yield* quickBooksAppFromConfig;
 
     // Build every handler group, service and the SqlClient once per isolate,
     // not on every request: the returned Effect runs for each request, and an
@@ -53,9 +65,13 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     // is never closed, like Alchemy's own isolate-lifetime scope: workerd has
     // no teardown hook, and these layers register no finalizers.
     const services = yield* Layer.buildWithScope(
-      Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson, FxRateRepo.layerLive).pipe(
-        Layer.provide(SqlLive),
-      ),
+      Layer.mergeAll(
+        RpcHandlers,
+        RpcSerialization.layerJson,
+        FxRateRepo.layerLive,
+        QuickBooksRepo.layerLive,
+        Layer.succeed(QuickBooksApp, quickBooksApp),
+      ).pipe(Layer.provide(SqlLive)),
       yield* Scope.make(),
     );
 
@@ -75,6 +91,18 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       ),
     );
 
+    // Renews the QuickBooks connection's tokens. Failures are kept on the connection (Setup >
+    // QuickBooks shows them) and logged; the next day tries again.
+    yield* Cloudflare.Workers.cron(QUICKBOOKS_KEEP_ALIVE_CRON, () =>
+      Effect.gen(function* () {
+        const quickBooks = yield* QuickBooksRepo;
+        yield* quickBooks.keepAlive;
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logError("QuickBooks keep-alive failed", cause)),
+        Effect.provideContext(services),
+      ),
+    );
+
     // The RPC server itself stays per request: it forks into the request's
     // Scope and must not outlive it. File storage is made per request too, as
     // the bucket binding is read from the running request's environment, and
@@ -88,7 +116,9 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       return Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const url = new URL(request.url, "http://backend");
-        return isAttachmentRoute(url) ? yield* attachmentRoutes(request, url) : yield* rpc;
+        if (isAttachmentRoute(url)) return yield* attachmentRoutes(request, url);
+        if (isQuickBooksRoute(url)) return yield* quickBooksRoutes(request, url);
+        return yield* rpc;
       }).pipe(Effect.provideService(FileStorage, files), Effect.provideContext(services));
     }).pipe(Effect.provideContext(services));
   }).pipe(

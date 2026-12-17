@@ -170,6 +170,8 @@ server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
+| `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_ENVIRONMENT` | variable (or environment variable per stage) | the Intuit app the backend connects to QuickBooks Online as, and `sandbox` or `production` ([quickbooks.md](quickbooks.md)) |
+| `QUICKBOOKS_CLIENT_SECRET` | secret (or environment secret per stage) | the Intuit app's client secret, which also encrypts the saved QuickBooks tokens; Setup > QuickBooks says "Not set up" until it is set |
 | `ADMIN_EMAILS` | variable (or environment variable per stage) | comma-separated staff emails that are always admins ([auth.md](auth.md)); without it nobody can give roles on a fresh deploy |
 | `TEST_SIGN_IN_SECRET` | environment secret (`staging` only) | lets the browser tests sign in on staging; ignored on `prod` |
 

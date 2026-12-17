@@ -42,6 +42,7 @@ export * from "./ProductionReport.ts";
 export * from "./PurchaseInvoice.ts";
 export * from "./Purchasing.ts";
 export * from "./Queues.ts";
+export * from "./QuickBooks.ts";
 export * from "./Quote.ts";
 export * from "./Reference.ts";
 export * from "./Roll.ts";

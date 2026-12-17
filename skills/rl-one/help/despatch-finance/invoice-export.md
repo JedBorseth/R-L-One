@@ -35,7 +35,7 @@ the invoice's goods, tax and total.
 - "No issued invoices or credit notes in those dates." means nothing to export.
 - Posting a batch can download the same file for just that batch
   ([issue and post](issue-and-post-invoices.md)).
-- It is a plain file, not a QuickBooks link.
+- It is a plain file. The link to QuickBooks itself is on [Setup → QuickBooks](quickbooks.md); it does not send invoices yet.
 
 ## Coming from OrderlineBOX
 
