@@ -698,6 +698,12 @@ commenting changes no record, so an area's `view` is enough.
 | `editComment` | Changes one's own comment; only staff it newly mentions are notified. |
 | `deleteComment` | Deletes one's own comment and the notifications it sent. |
 
+### Record tabs: `RecordTabsRpcs`
+
+| RPC | What |
+| --- | --- |
+| `countRecordTabs` | How many documents (files, and an item's linked documents) and comments one record has, for the tabs on its page. Each is null for staff who may not see it, and documents for a kind that keeps no files. |
+
 ### Notifications: `NotificationRpcs`
 
 The bell, and push notifications to the browsers where each user turned them on

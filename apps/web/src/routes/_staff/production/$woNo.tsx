@@ -36,9 +36,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
-import { HistoryButton } from "@/components/history/history-sheet";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { OrderRef } from "@/components/links";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
@@ -96,6 +94,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, price } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { kitProgressQuery } from "@/rpc/kits";
 import { outworkQuery } from "@/rpc/outwork";
 import {
@@ -107,6 +106,7 @@ import {
 } from "@/rpc/production";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
+  validateSearch: searchParams(recordTab),
   component: JobPage,
 });
 
@@ -277,7 +277,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     else toast.error("Couldn't mark the job sheet printed", { description: describeFailure(exit) });
   };
 
-  return (
+  const header = (
     <>
       <PageHeader
         eyebrow={
@@ -306,8 +306,6 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
         actions={
           <>
-            <HistoryButton kind="job" recordKey={job.woNo} title={`Job ${job.woNo}`} />
-            <CommentsButton kind="job" recordKey={job.woNo} title={`Job ${job.woNo}`} />
             {job.status !== "cancelled" && (
               <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
                 <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
@@ -374,8 +372,6 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </>
         }
       />
-
-      <JobFacts job={job} />
 
       <RunningTimers woNo={job.woNo} />
 
@@ -456,6 +452,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </div>
       )}
+    </>
+  );
+
+  const details = (
+    <>
+      <JobFacts job={job} />
+
       {canCall("listBoardDecisions") && <JobBoardDecisions woNo={job.woNo} />}
       {kit !== null && (
         <KitProgressPanel
@@ -506,13 +509,6 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               </div>
             ) : (
               <p className="text-muted-foreground text-sm">None.</p>
-            )}
-          </Panel>
-          <Panel title="Job notes">
-            {job.jobNotes.trim() ? (
-              <p className="text-sm whitespace-pre-wrap">{job.jobNotes}</p>
-            ) : (
-              <p className="text-muted-foreground text-sm">No notes on this job.</p>
             )}
           </Panel>
         </div>
@@ -624,8 +620,29 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <LeftoversTable rows={job.leftovers} showCosts={showCosts} />
         </Panel>
       )}
+    </>
+  );
 
-      <RecordFiles kind="job" recordKey={String(job.woNo)} />
+  return (
+    <>
+      {header}
+      <RecordTabs
+        kind="job"
+        recordKey={job.woNo}
+        tabs={[{ value: "details", label: "Details", content: details }]}
+        notes={{
+          count: job.jobNotes.trim() ? 1 : 0,
+          content: (
+            <Panel title="Job notes">
+              {job.jobNotes.trim() ? (
+                <p className="text-sm whitespace-pre-wrap">{job.jobNotes}</p>
+              ) : (
+                <p className="text-muted-foreground text-sm">No notes on this job.</p>
+              )}
+            </Panel>
+          ),
+        }}
+      />
 
       <BookProductionDialog
         job={job}

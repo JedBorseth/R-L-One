@@ -455,7 +455,7 @@ export function SpecHistory({ specNo }: { readonly specNo: string }) {
   const result = useAtomValue(specEventsQuery(specNo));
   const events = AsyncResult.isSuccess(result) ? result.value : undefined;
   return (
-    <Panel title="History" description="Copies, moves and archiving">
+    <Panel title="Copies, moves and archiving" className="w-full max-w-3xl">
       {AsyncResult.isFailure(result) ? (
         <p className="text-muted-foreground text-sm">Couldn't load the history.</p>
       ) : events === undefined ? (

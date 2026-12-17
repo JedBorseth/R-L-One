@@ -2,7 +2,7 @@
 
 Every business record keeps a history: who changed it, when, and what each field was before and
 after. Customers, suppliers, specs, quotes, sales orders, jobs, purchase orders, despatches and
-invoices show it under **History** at the top of their page, newest first, with their lines and
+invoices show it under **History** (a tab of the page; on a quote, a button at the top), newest first, with their lines and
 other child rows (a sales order's lines, a customer's contacts, a spec's versions, breaks and
 route) in the same list.
 
@@ -27,7 +27,8 @@ route) in the same list.
 4. **Reading it.** `listRecordHistory({ kind, key, before?, limit? })` returns a page of a
    record's history, newest first, keyed by the record as its page names it (customer code,
    spec item number, quote/order/job/PO/despatch/invoice number). `before` is the `nextBefore`
-   of the previous page. The History sheet is `apps/web/src/components/history/history-sheet.tsx`.
+   of the previous page. The list is `RecordHistory` in
+   `apps/web/src/components/history/history-sheet.tsx`.
 
 A write with nobody named (a customer's order-status link, SQL run by hand) shows as "System".
 
@@ -92,7 +93,7 @@ column that names a row in History. `record_history` adds the table to `change_h
 and (re)creates its trigger; `SELECT track_change_history();` recreates every one, after a table
 gains a column that should be left out or hashed. A test fails if a listed table has no trigger.
 A new kind of record page shows History by adding its kind to `HISTORY_KINDS`
-(`HISTORY_ROOT_TABLES`, `HISTORY_KIND_PERMISSIONS`) and a `<HistoryButton>` to the page.
+(`HISTORY_ROOT_TABLES`, `HISTORY_KIND_PERMISSIONS`) and `<RecordTabs>` to the page ([ui.md](ui.md#record-pages)).
 
 `change_history` is not in the live change feed (`live_changes_ignores`): each of its rows comes
 from a change to a table that is, in the same transaction.

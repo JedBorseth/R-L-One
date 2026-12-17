@@ -196,7 +196,8 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await job.getByRole("textbox", { name: "Job notes" }).fill("ZZ run 120 for the customer");
   await job.getByRole("button", { name: "Save" }).click();
   await expect(job).toBeHidden();
-  await expect(page.getByText("ZZ run 120 for the customer")).toBeVisible();
   // The step not yet complete now plans for 120.
   await expect(page.getByText("/ 120").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
+  await expect(page.getByText("ZZ run 120 for the customer")).toBeVisible();
 });

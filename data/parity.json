@@ -782,6 +782,7 @@
         "listAttachments",
         "updateAttachment",
         "deleteAttachment",
+        "countRecordTabs",
         "markSpecAiReviewed"
       ],
       "screens": [
@@ -808,6 +809,7 @@
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
         "apps/e2e/tests/record-files.spec.ts",
+        "apps/e2e/tests/record-tabs.spec.ts",
         "apps/e2e/tests/ai-conversions.spec.ts",
         "apps/e2e/tests/spec-price-history.spec.ts"
       ]

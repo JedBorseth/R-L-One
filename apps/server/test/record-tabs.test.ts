@@ -1,0 +1,75 @@
+import { expect, layer } from "@effect/vitest";
+import { CommentRpcs, type HistoryKind, RecordTabsRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { CommentHandlers } from "../src/comments/handlers.ts";
+import { RecordTabsHandlers } from "../src/record-tabs/handlers.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+/** The counts on a record page's tabs (docs/ui.md). */
+
+const TestLive = testLayer(Layer.merge(RecordTabsHandlers, CommentHandlers));
+
+layer(TestLive)("Record tabs", (it) => {
+  const addFile = (column: string, value: string | number) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO attachments ${sql.insert({
+          [column]: value,
+          file_name: "zz.pdf",
+          content_type: "application/pdf",
+          size_bytes: 4,
+          content: new Uint8Array([37, 80, 68, 70]),
+        })}`;
+    });
+
+  it.effect("counts a record's files and comments, and nobody else's", () =>
+    Effect.gen(function* () {
+      const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
+      const comments = yield* RpcTest.makeClient(CommentRpcs);
+      const code = yield* fixtures.customer(zz("TA"));
+      const other = yield* fixtures.customer(zz("TB"));
+      const count = (key: string) => tabs.countRecordTabs({ kind: "customer", key });
+      expect(yield* count(code)).toEqual({ documents: 0, comments: 0 });
+
+      yield* addFile("customer_code", code);
+      yield* addFile("customer_code", code);
+      yield* comments.addComment({ kind: "customer", key: code, body: "ZZ hello", mentions: [] });
+      expect(yield* count(code)).toEqual({ documents: 2, comments: 1 });
+      expect(yield* count(code.toLowerCase())).toEqual({ documents: 2, comments: 1 });
+      expect(yield* count(other)).toEqual({ documents: 0, comments: 0 });
+    }),
+  );
+
+  it.effect("counts an item's linked documents with its files", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
+      const { specId, specNo } = yield* fixtures.spec(yield* fixtures.customer(zz("TC")));
+      yield* addFile("spec_id", specId);
+      yield* sql`INSERT INTO spec_documents ${sql.insert({ spec_id: specId, reference: "ZZ art" })}`;
+      const counts = yield* tabs.countRecordTabs({ kind: "spec", key: specNo });
+      expect(counts).toEqual({ documents: 2, comments: 0 });
+    }),
+  );
+
+  it.effect("leaves out what the kind hasn't got or the user may not see", () =>
+    Effect.gen(function* () {
+      const tabs = yield* RpcTest.makeClient(RecordTabsRpcs);
+      const count = (kind: HistoryKind, key: string) => tabs.countRecordTabs({ kind, key });
+      // Invoices keep no files; a record that isn't there has nothing.
+      expect(yield* count("invoice", "999999999")).toEqual({ documents: null, comments: 0 });
+      expect(yield* count("salesOrder", "999999999")).toEqual({ documents: 0, comments: 0 });
+      expect(yield* count("salesOrder", "ZZ")).toEqual({ documents: 0, comments: 0 });
+      // The shop floor reads an item's artwork, but opens no customers or supplier.
+      const floor = asRoles(["shopfloor"]);
+      expect(yield* count("supplier", "ZZTEST").pipe(floor)).toEqual({
+        documents: null,
+        comments: null,
+      });
+    }),
+  );
+});

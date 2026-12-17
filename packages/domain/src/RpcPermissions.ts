@@ -58,6 +58,9 @@ export const RPC_PERMISSIONS = {
   // (HISTORY_KIND_PERMISSIONS) and withholds prices, costs and contact details.
   listRecordHistory: "signedIn",
 
+  // The counts on a record's tabs: the handler leaves out (null) what the user may not see.
+  countRecordTabs: "signedIn",
+
   // Comments on records: the handlers refuse kinds the user can't open
   // (COMMENT_KIND_PERMISSIONS). Commenting changes no record, so the area's view is enough.
   listComments: "signedIn",

@@ -5,8 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleSlashIcon, PrinterIcon, ReceiptIcon, TruckIcon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
@@ -15,7 +14,6 @@ import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { DespatchFreightDialog } from "@/components/freight/despatch-freight";
-import { HistoryButton } from "@/components/history/history-sheet";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -24,10 +22,12 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { orderNumber } from "@/lib/order-ref";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { despatchAtom } from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
+  validateSearch: searchParams(recordTab),
   component: DespatchNotePage,
 });
 
@@ -105,16 +105,6 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             }
             actions={
               <div className="flex flex-wrap gap-2">
-                <HistoryButton
-                  kind="despatch"
-                  recordKey={d.despatchNo}
-                  title={`BOL ${d.despatchNo}`}
-                />
-                <CommentsButton
-                  kind="despatch"
-                  recordKey={d.despatchNo}
-                  title={`BOL ${d.despatchNo}`}
-                />
                 {d.status === "confirmed" && (
                   <>
                     {mayReturn && (
@@ -180,80 +170,100 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
-            <Section title="BOL">
-              <DetailList
-                items={[
-                  [
-                    "Customer",
-                    <span key="c">
-                      <CustomerLink code={d.customerCode} /> {d.customerName}
-                    </span>,
-                  ],
-                  ["Despatch date", date(d.despatchDate)],
-                  ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
-                  ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
-                  ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
-                  ["Call ahead", d.callAhead ? d.callAheadNote || "Yes" : "No"],
-                  [
-                    "Deliver to",
-                    address
-                      ? [
-                          address.number ? `${address.number}. ${address.name}` : address.name,
-                          ...address.addressLines,
-                          address.postcode,
-                          address.phone,
-                        ]
-                          .filter(Boolean)
-                          .join("\n")
-                      : "Account address",
-                  ],
-                  [
-                    "Invoice",
-                    d.invoiceNo ? (
-                      <span key="i" className="flex items-center gap-1">
-                        <InvoiceLink invoiceNo={d.invoiceNo} />
-                        {d.invoiceStatus && <StatusBadge kind="invoice" status={d.invoiceStatus} />}
-                      </span>
-                    ) : (
-                      "—"
-                    ),
-                  ],
-                  ...(prices ? [["Invoice total", money(d.invoiceTotal)] as const] : []),
-                  [
-                    "Freight",
-                    d.freight
-                      ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${money(d.freight.amount)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
-                      : "None",
-                  ],
-                  ["Lines", d.lineCount],
-                  ["Total quantity", qty(d.totalQuantity)],
-                  ["Narrative", text(d.narrative)],
-                  ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
-                  ["Created", dateTime(d.createdAt)],
-                ]}
-              />
-            </Section>
-            <Section title="Proof of delivery">
-              <ProofOfDeliveryPanel despatch={d} />
-            </Section>
-            <Section title="Lines">
-              <DataTable
-                rows={d.lines}
-                columns={lineColumns}
-                rowKey={(l) => l.id}
-                empty="No lines."
-              />
-            </Section>
-            {seesReturns && returns.length > 0 && (
-              <Section title="Returns" description="Goods the customer sent back against this BOL.">
-                <CustomerReturnList
-                  returns={returns}
-                  showCosts={can("costs.view")}
-                  empty="Nothing has come back."
-                />
-              </Section>
-            )}
-            <RecordFiles kind="despatch" recordKey={String(d.despatchNo)} />
+            <RecordTabs
+              kind="despatch"
+              recordKey={d.despatchNo}
+              tabs={[
+                {
+                  value: "details",
+                  label: "Details",
+                  content: (
+                    <>
+                      <Section title="BOL">
+                        <DetailList
+                          items={[
+                            [
+                              "Customer",
+                              <span key="c">
+                                <CustomerLink code={d.customerCode} /> {d.customerName}
+                              </span>,
+                            ],
+                            ["Despatch date", date(d.despatchDate)],
+                            ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
+                            ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
+                            ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
+                            ["Call ahead", d.callAhead ? d.callAheadNote || "Yes" : "No"],
+                            [
+                              "Deliver to",
+                              address
+                                ? [
+                                    address.number
+                                      ? `${address.number}. ${address.name}`
+                                      : address.name,
+                                    ...address.addressLines,
+                                    address.postcode,
+                                    address.phone,
+                                  ]
+                                    .filter(Boolean)
+                                    .join("\n")
+                                : "Account address",
+                            ],
+                            [
+                              "Invoice",
+                              d.invoiceNo ? (
+                                <span key="i" className="flex items-center gap-1">
+                                  <InvoiceLink invoiceNo={d.invoiceNo} />
+                                  {d.invoiceStatus && (
+                                    <StatusBadge kind="invoice" status={d.invoiceStatus} />
+                                  )}
+                                </span>
+                              ) : (
+                                "—"
+                              ),
+                            ],
+                            ...(prices ? [["Invoice total", money(d.invoiceTotal)] as const] : []),
+                            [
+                              "Freight",
+                              d.freight
+                                ? `${d.freight.description}${d.freight.amount === null ? "" : ` · ${money(d.freight.amount)}`}${d.freight.method === "manual" ? " (typed)" : ""}`
+                                : "None",
+                            ],
+                            ["Lines", d.lineCount],
+                            ["Total quantity", qty(d.totalQuantity)],
+                            ["Narrative", text(d.narrative)],
+                            ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
+                            ["Created", dateTime(d.createdAt)],
+                          ]}
+                        />
+                      </Section>
+                      <Section title="Proof of delivery">
+                        <ProofOfDeliveryPanel despatch={d} />
+                      </Section>
+                      <Section title="Lines">
+                        <DataTable
+                          rows={d.lines}
+                          columns={lineColumns}
+                          rowKey={(l) => l.id}
+                          empty="No lines."
+                        />
+                      </Section>
+                      {seesReturns && returns.length > 0 && (
+                        <Section
+                          title="Returns"
+                          description="Goods the customer sent back against this BOL."
+                        >
+                          <CustomerReturnList
+                            returns={returns}
+                            showCosts={can("costs.view")}
+                            empty="Nothing has come back."
+                          />
+                        </Section>
+                      )}
+                    </>
+                  ),
+                },
+              ]}
+            />
           </Page>
         );
       }}

@@ -32,10 +32,8 @@ import {
   RecordNotFound,
   StatusBadge,
 } from "@/components/app/page";
-import { RecordFiles } from "@/components/app/record-files";
-import { CommentsButton } from "@/components/comments/comments-button";
+import { RecordTabs } from "@/components/app/record-tabs";
 import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
-import { HistoryButton } from "@/components/history/history-sheet";
 import { errorTag } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
 import { BoardPrices } from "@/components/suppliers/board-prices";
@@ -54,7 +52,6 @@ import { SupplierPartPrices } from "@/components/suppliers/supplier-part-prices"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import {
   formatDate,
@@ -65,11 +62,15 @@ import {
   formatPlace,
   initials,
 } from "@/lib/format";
+import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, supplierPurchaseOrdersAtom } from "@/rpc/purchasing";
 import { supplierAddressesAtom, supplierAtom, supplierContactsAtom } from "@/rpc/suppliers";
 
-export const Route = createFileRoute("/_staff/suppliers/$code")({ component: SupplierPage });
+export const Route = createFileRoute("/_staff/suppliers/$code")({
+  validateSearch: searchParams(recordTab),
+  component: SupplierPage,
+});
 
 const isSupplierCode = Schema.is(SupplierCode);
 
@@ -169,8 +170,6 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
         }
         actions={
           <>
-            <HistoryButton kind="supplier" recordKey={supplier.code} title={supplier.name} />
-            <CommentsButton kind="supplier" recordKey={supplier.code} title={supplier.name} />
             {supplier.email && (
               <Button asChild variant="outline">
                 <a href={`mailto:${supplier.email}`}>
@@ -197,41 +196,65 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
             currency={supplier.currencyCode}
             showCosts={can("costs.view")}
           />
-          <Tabs defaultValue="orders" className="gap-4">
-            <TabsList>
-              <TabsTrigger value="orders">Purchase orders</TabsTrigger>
-              <TabsTrigger value="contacts">
-                Contacts
-                {contactCount !== undefined && <Count n={contactCount} />}
-              </TabsTrigger>
-              <TabsTrigger value="addresses">
-                Addresses
-                {addressCount !== undefined && <Count n={addressCount} />}
-              </TabsTrigger>
-              {showPrices && <TabsTrigger value="prices">Board prices</TabsTrigger>}
-              {showPartPrices && <TabsTrigger value="part-prices">Product prices</TabsTrigger>}
-            </TabsList>
-            <TabsContent value="orders">
-              <OrdersPanel orders={orders} lines={lines} />
-            </TabsContent>
-            <TabsContent value="contacts">
-              <ContactsPanel supplier={supplier} result={contacts} />
-            </TabsContent>
-            <TabsContent value="addresses">
-              <AddressesPanel supplier={supplier} result={addresses} />
-            </TabsContent>
-            {showPrices && (
-              <TabsContent value="prices">
-                <BoardPrices code={supplier.code} />
-              </TabsContent>
-            )}
-            {showPartPrices && (
-              <TabsContent value="part-prices">
-                <SupplierPartPrices supplierCode={supplier.code} currency={supplier.currencyCode} />
-              </TabsContent>
-            )}
-          </Tabs>
-          <RecordFiles kind="supplier" recordKey={supplier.code} />
+          <RecordTabs
+            kind="supplier"
+            recordKey={supplier.code}
+            tabs={[
+              {
+                value: "orders",
+                label: "Purchase orders",
+                count: AsyncResult.isSuccess(orders) ? orders.value.length : undefined,
+                content: <OrdersPanel orders={orders} lines={lines} />,
+              },
+              {
+                value: "contacts",
+                label: "Contacts",
+                count: contactCount,
+                content: <ContactsPanel supplier={supplier} result={contacts} />,
+              },
+              {
+                value: "addresses",
+                label: "Addresses",
+                count: addressCount,
+                content: <AddressesPanel supplier={supplier} result={addresses} />,
+              },
+              ...(showPrices
+                ? [
+                    {
+                      value: "prices",
+                      label: "Board prices",
+                      content: <BoardPrices code={supplier.code} />,
+                    },
+                  ]
+                : []),
+              ...(showPartPrices
+                ? [
+                    {
+                      value: "part-prices",
+                      label: "Product prices",
+                      content: (
+                        <SupplierPartPrices
+                          supplierCode={supplier.code}
+                          currency={supplier.currencyCode}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+            notes={{
+              count: supplier.notes.trim() ? 1 : 0,
+              content: (
+                <Panel title="Notes">
+                  {supplier.notes.trim() ? (
+                    <p className="text-sm whitespace-pre-line">{supplier.notes}</p>
+                  ) : (
+                    <p className="text-muted-foreground text-sm">No notes on this supplier.</p>
+                  )}
+                </Panel>
+              ),
+            }}
+          />
         </div>
         <DetailsPanel supplier={supplier} />
       </div>
@@ -240,14 +263,6 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
         <EditSupplierSheet supplier={supplier} open={editing} onOpenChange={setEditing} />
       )}
     </Page>
-  );
-}
-
-function Count({ n }: { readonly n: number }) {
-  return (
-    <span className="bg-muted text-muted-foreground ml-1 rounded px-1.5 text-[11px] font-medium tabular">
-      {n}
-    </span>
   );
 }
 
@@ -652,12 +667,6 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
           <span className="text-muted-foreground text-sm">No address on file</span>
         )}
       </div>
-      {supplier.notes && (
-        <div className="mt-5">
-          <div className="text-muted-foreground mb-1.5 text-xs font-medium">Notes</div>
-          <p className="bg-muted/50 rounded-lg p-3 text-sm whitespace-pre-line">{supplier.notes}</p>
-        </div>
-      )}
     </Panel>
   );
 }

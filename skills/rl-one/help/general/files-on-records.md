@@ -12,8 +12,10 @@ customer POs, letters, photos and PDFs.
 
 ## Where
 
-The **Files** panel on a customer, quote, item, sales order, job, purchase order, supplier or BOL
-page: "Drawings, artwork, POs, photos and other files kept with this …".
+The **Documents** tab on a customer, item, sales order, job, purchase order, supplier or BOL, under
+the record's header. It is tinted and shows how many documents there are, so you know without
+opening it ([A record's tabs](record-tabs.md)). On a quote, the **Files** panel is at the bottom of
+the page.
 
 ## Steps
 
@@ -38,15 +40,15 @@ page: "Drawings, artwork, POs, photos and other files kept with this …".
   quotes and items, orders for orders, production for jobs, purchasing for POs and suppliers,
   despatch for BOLs).
 - The signed proof of delivery has its own panel on the BOL.
-- An item's link documents ("remind on job sheet") point at a copy kept elsewhere; a file here is
-  the copy itself.
+- An item's link documents ("remind on job sheet") are on the same tab, above its files, and count
+  on it too. They point at a copy kept elsewhere; a file here is the copy itself.
 
 ## Coming from OrderlineBOX
 
-OrderlineBOX attached documents to specs (`PCKt001g`). RL One has the Files panel on every main
-record, and keeps an item's documents as links as well.
+OrderlineBOX attached documents to specs (`PCKt001g`). RL One keeps files on every main record, and keeps an item's documents as links as well.
 
 ## Related
 
+- [A record's tabs](record-tabs.md)
 - [A record's History](record-history.md)
 - [Who sees prices, costs and contact details](prices-costs-and-contact-details.md)

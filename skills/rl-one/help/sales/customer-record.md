@@ -25,7 +25,6 @@ Buttons, each shown only to those who may use it:
 - **New order**: starts a sales order for this account (`orders.edit`).
   See [Enter a sales order](enter-a-sales-order.md).
 - **Add contact** (`sales.edit`): see [Add and edit contacts](customer-contacts.md).
-- **History**: who changed what on the account, newest first.
 - **Edit** (`sales.edit`): see [Edit a customer's details](edit-a-customer.md).
 - **Convert to customer**, on a prospect (`sales.edit`): see
   [Convert a prospect](convert-a-prospect.md).
@@ -63,6 +62,13 @@ Under the highlights:
 | Contact log | Calls, visits, emails and meetings, newest first. **Log activity** adds one. | everyone; logging needs `sales.edit` |
 | Delivery addresses | Other places the goods go. | everyone; changes need `sales.edit` |
 | CRM tasks | Follow-ups on the account, open and done. **New task** adds one. | everyone; changes need `sales.edit` |
+| Documents | Files for the account (credit application, drawings, emails): drop files on it or choose **Upload files**. See [Files on a record](../general/files-on-records.md). | needs `contacts.view` |
+| Comments | The [conversation about the account](../general/comments-and-notifications.md). | everyone |
+| History | Who changed what on the account, newest first. | everyone |
+| Notes | The account's notes. | everyone |
+
+A tab with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md). On a phone, swipe the row of tabs sideways.
 
 Money columns (order value, outstanding, invoice totals, quote totals) are hidden from staff
 without `prices.view`.
@@ -74,9 +80,6 @@ are not sending, then click **Print *n* quotes together**: they open as one
 [customer's copy](../estimating/quote-customers-copy.md), to print or save as one PDF. If a
 ticked quote needs approval or was converted by AI and not checked yet, the tab says why above
 the list and the button waits until you untick it. Up to 20 quotes go on one document.
-
-Below the tabs, **Files** holds documents for the account (credit application, drawings,
-emails): drop files on it or choose **Upload files**.
 
 ## Side panels
 
@@ -90,7 +93,6 @@ emails): drop files on it or choose **Upload files**.
   when one is set. These dates are worked out from the contact log, quotes and orders.
 - **Customer status link**: links that show this customer all their open orders. See
   [Send a customer an order-status link](order-status-links.md).
-- **Account notes**: the account's notes, when there are any.
 
 ## Good to know
 

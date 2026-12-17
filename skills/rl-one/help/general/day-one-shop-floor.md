@@ -37,7 +37,7 @@ The **Shop floor** dashboard: "The jobs behind, the board to issue and the work 
 5. **Book to stock** and print pallet labels ([Book to stock](../production/book-to-stock.md),
    [Pallet labels](../production/pallet-labels.md)).
 6. **Look up a job, item or die**: ⌘K, type `j 12345` or the item number. Artwork and drawings
-   on items and jobs are in their Files panel.
+   on items and jobs are on their Documents tab.
 
 ## Good to know
 

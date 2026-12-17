@@ -27,8 +27,7 @@ Purchasing → **Suppliers**. Needs `purchasing.view` (every role but Shop floor
 ## A supplier's page
 
 The header shows the name, code, whether it is a supplier or outwork contractor, and Active or
-Inactive. Buttons: **History** (every change to the record), **Email** (when it has an email
-address) and **Edit**.
+Inactive. Buttons: **Email** (when it has an email address) and **Edit**.
 
 Across the top: **Open POs**, **On order** (costs only), **Overdue lines** and **Last ordered**.
 
@@ -37,12 +36,16 @@ Tabs:
 - **Purchase orders**: every PO with the supplier, newest first. Click one to open it.
 - **Contacts** and **Addresses**: see [contacts and addresses](supplier-contacts-and-addresses.md).
 - **Board prices** and **Product prices** (costs only): see [supplier prices](supplier-prices.md).
+- **Documents** ([files](../general/files-on-records.md)), **Comments**, **History** (every change
+  to the record) and **Notes**.
+
+A tab with something in it is tinted and shows how many; see
+[A record's tabs](../general/record-tabs.md).
 
 The **Details** panel on the right lists phone, fax, email, **PO email**, currency, tax code,
 **Buyer**, **Home or import**, **Default nominal**, main contact, and **Board orders**: the
 board minimum in MSF, the small-order premium under it (when known), and the shipping tolerance
-(for example "5 MSF minimum, ships ±10%"). Files can be attached to the supplier below
-the tabs.
+(for example "5 MSF minimum, ships ±10%").
 
 ## Good to know
 

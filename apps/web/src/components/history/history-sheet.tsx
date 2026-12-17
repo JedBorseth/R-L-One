@@ -35,8 +35,9 @@ const when = new Intl.DateTimeFormat("en-CA", {
 });
 
 /**
- * "History" on a record's page: who changed it and its lines, when, and each field before
- * and after (docs/change-history.md). Hidden from staff who can't open the record.
+ * "History" on a quote's page: who changed it and its lines, when, and each field before
+ * and after (docs/change-history.md). Hidden from staff who can't open the record. Other
+ * records show the same list on their History tab (`components/app/record-tabs.tsx`).
  */
 export function HistoryButton({
   kind,
@@ -69,11 +70,22 @@ export function HistoryButton({
           <SheetDescription>{title}: who changed what, newest first.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          {open && <HistoryPage kind={kind} recordKey={String(recordKey)} before={undefined} />}
+          {open && <RecordHistory kind={kind} recordKey={String(recordKey)} />}
         </div>
       </SheetContent>
     </Sheet>
   );
+}
+
+/** A record's changes, newest first, a page at a time. */
+export function RecordHistory({
+  kind,
+  recordKey,
+}: {
+  readonly kind: HistoryKind;
+  readonly recordKey: string;
+}) {
+  return <HistoryPage kind={kind} recordKey={recordKey} before={undefined} />;
 }
 
 function HistoryPage({

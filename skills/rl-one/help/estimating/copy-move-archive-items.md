@@ -8,7 +8,7 @@ roles: [estimating, sales, manager, admin]
 # Copy, move, archive or delete items
 
 Housekeeping on items. Every copy, move, archive and restore is written to the item's
-**History** panel with who did it and why. All need `estimating.edit`.
+**History** tab with who did it and why. All need `estimating.edit`.
 
 ## Copy an item
 

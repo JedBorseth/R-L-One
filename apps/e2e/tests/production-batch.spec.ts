@@ -108,6 +108,7 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   const panel = page.locator("section, div").filter({
     has: page.getByRole("heading", { name: "Documents", exact: true }),
   });
+  await page.getByRole("tab", { name: "Documents" }).click();
   await page.getByRole("button", { name: "Add document" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Reference").fill("ZZ artwork v2");
@@ -122,6 +123,9 @@ test("lists a spec's documents and reminds the job sheet of them", async ({ page
   await expect(dialog).toBeHidden();
   await expect(panel.getByRole("link", { name: "ZZ artwork v2" }).first()).toBeVisible();
   await expect(panel.getByRole("cell", { name: "job sheet" }).first()).toBeVisible();
+
+  // A linked document counts on the tab, like a file.
+  await expect(page.getByRole("tab", { name: "Documents, 1" })).toBeVisible();
 
   await stubPrint(page);
   await page.goto(`/production/${woNo}/print`);

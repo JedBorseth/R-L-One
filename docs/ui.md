@@ -74,7 +74,8 @@ under `apps/web/src/routes/_staff/`.
   (`components/stock/part-no.tsx`): its size leads and the part number is muted. Board sizes
   are inches only; millimetres appear only beside a box's own sizes on dockets, for the Jumbo.
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
-  (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
+  (`text-brand`, `bg-brand`, `bg-brand-soft` with `text-brand-ink`), used sparingly: active nav
+  icon, the logo, focus, a record tab with something in it.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and
   `-ink`) are reserved for state and always come with a label (use `StatusBadge`). Chart series
   use `--chart-1..8` in fixed order; never reuse a status colour as a series colour.
@@ -246,6 +247,24 @@ failure. Give touch screens 44px targets (`size-11`).
   pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
   screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
   `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
+
+## Record pages
+
+A record's page (order, item, job, PO, BOL, invoice, customer, supplier) is its header, any warnings
+and status banners, then `RecordTabs` (`components/app/record-tabs.tsx`): the record's own tabs, the
+first being its main content ("Details"), then Documents, Comments, History and, where the record
+has notes of its own, Notes. Keep it to a handful: a new panel goes on Details, not on a tab of its
+own. The quote editor has its own layout.
+
+- A tab with something in it is tinted (`bg-brand-soft`, `text-brand-ink`) and shows how many; an
+  empty one is plain. The count is in its accessible name too ("Documents, 3"). Pass `count` for a
+  tab that is a list, and leave it out otherwise. History always has entries, so it has none.
+- The Documents and Comments counts come from one call, `countRecordTabs`. Only the open tab's
+  content is mounted, so each loads when it is opened. State a tab must not lose (a dialog a header
+  button opens) belongs to the page, outside the tabs.
+- The open tab is `?tab=` in the address, left out for the first: the route needs
+  `validateSearch: searchParams(recordTab)` (`lib/search-params.ts`). A `#comment-12` link opens
+  Comments whatever `?tab=` says. `useOpenRecordTab()` opens a tab from elsewhere on the page.
 
 ## The shop-floor screen
 

@@ -381,8 +381,10 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await page.getByLabel("Special instructions").fill("ZZ use dock 3");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("ZZ use dock 3")).toBeVisible();
   await expect(page.getByText(/ZZ south depot/)).toBeVisible();
+  await page.getByRole("tab", { name: "Notes, 1" }).click();
+  await expect(page.getByText("ZZ use dock 3")).toBeVisible();
+  await page.getByRole("tab", { name: "Details" }).click();
 
   await page.getByRole("button", { name: "Actions for line 2" }).click();
   await page.getByRole("menuitem", { name: /Edit PO, reference or description/ }).click();

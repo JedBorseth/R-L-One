@@ -49,7 +49,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 - [Lists and tables](lists-and-tables.md) and [Export a list to CSV](export-a-list-to-csv.md)
 - [Screens update themselves](live-updates.md)
-- [A record's History](record-history.md) and [Files on a record](files-on-records.md)
+- [A record's tabs](record-tabs.md), [A record's History](record-history.md) and [Files on a record](files-on-records.md)
 - [Printing](printing.md)
 - [Your preferences](your-preferences.md)
 - [No access, not found and error screens](error-screens.md)
