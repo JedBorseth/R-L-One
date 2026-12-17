@@ -25,7 +25,7 @@ Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Manag
    preferences; change it if someone else will handle the account.
 6. **Phone** and **Email**: optional.
 7. **Tax code**: required for a customer, optional for a prospect. Pick a zero-rated code for an
-   exempt customer.
+   exempt customer. Once picked, the hint under it names the code invoices are taxed at.
 8. **Currency**: starts as CAD.
 9. **Billing address (bill-to)**: street (one line per row, up to 4), City, Province (two
    letters) and **Billing postcode**. Invoices and quotes are addressed here. All optional.

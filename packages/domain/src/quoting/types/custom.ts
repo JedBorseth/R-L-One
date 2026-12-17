@@ -1063,6 +1063,7 @@ const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
       ...(material.length ? [`Material: ${material.join("; ")}`] : []),
     ].filter(Boolean),
     boardLabel: labels.length ? labels.join("; ") : null,
+    colours: 0,
   };
 };
 

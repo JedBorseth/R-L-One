@@ -30,7 +30,7 @@ import {
   customersListKey,
   recordOnboardingCheckMutation,
 } from "@/rpc/customers";
-import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
+import { taxCodeHint, useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf, onboardingCheckLabels } from "./customer-meta";
 
 /**
@@ -395,7 +395,7 @@ function ConvertFields({
               label="Tax code"
               placeholder="Choose…"
               options={taxCodes.options}
-              description="For its invoices; zero-rated if exempt."
+              description={taxCodeHint(taxCodes.options, f.state.value)}
             />
           )}
         </form.AppField>

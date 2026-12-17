@@ -555,6 +555,7 @@ const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription =>
       "Laminated together",
     ],
     boardLabel: `Outer ${outerLabel} / inner ${innerLabel}`,
+    colours: I.outer.machine === "jumboprint" ? colours : 0,
   };
 };
 

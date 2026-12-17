@@ -93,6 +93,7 @@ import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { PriceTable, withBreakGp } from "./price-table";
 import { QuoteAiConversion } from "./quote-ai-conversion";
+import { printedText } from "./quote-document";
 import { QuoteHeaderFields, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
 import { RequoteDialog } from "./requote-dialog";
@@ -602,6 +603,7 @@ export function QuoteEditor({
           hasFreight={run.result.columns.some(
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
+          printedDefault={printedText(run.description)}
           readOnly={readOnly}
         />
       </Panel>

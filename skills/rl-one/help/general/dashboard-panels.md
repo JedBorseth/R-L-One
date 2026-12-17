@@ -30,7 +30,7 @@ or remove panels with **Customize** ([Your dashboard](dashboard.md)).
 | Accounting period | The open period invoices go into, days to period end, still to issue | Accounts |
 | Quote figures | Drafts in progress, Waiting on customer, Weighted pipeline, Win rate, Needs my approval | Sales, Estimating |
 | Quote follow-ups | Your sent quotes due a chase today or earlier, in two groups: first follow-up and second follow-up (below) | Sales |
-| Ready to send | Draft quotes that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
+| Ready to send | Your draft quotes (or everyone's) that are priced and approved, or don't need approval, and not marked sent yet (below) | Sales |
 | Lead times | New orders' lead time, the lead time on quotes, and the jobs in the plant (below) | Sales |
 | Shortcuts | Big buttons: Machine tablet, Bookings, Planning board, Jobs | Shop floor |
 
@@ -56,10 +56,15 @@ Quotes you can send now: drafts that are priced, checked if Claude converted the
 **Approved** badge on the ones an approver approved, and the top value if you see prices.
 Click a row to open the quote and **Mark sent**. **View all** opens the Draft tab of Quotes.
 
+- **Mine** (the default) lists the quotes you started, like Quote follow-ups beside it;
+  **Everyone** lists everyone's. The heading counts what is listed. This browser remembers
+  your choice.
+
 ## Lead times
 
 - **New orders**: the sales lead time from [Lead times](lead-times.md), with the due date an
-  order taken today gets. "Not set" when it is 0.
+  order taken today gets. "Not set" when it is 0: due dates are then typed on each order. The
+  line under it says to set it on Setup → Document numbers, as a link for Admin and Manager.
 - **On quotes**: the lead time printed on the customer's quote (quoting settings).
 - **In the plant**: open and running jobs, and how many are past due, to judge how busy the
   plant is.

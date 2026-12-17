@@ -812,7 +812,7 @@ function LateFigures({
                 className={oldestRow}
               >
                 <Code>{job.woNo}</Code>
-                <span className="min-w-0 flex-1 truncate">{job.customerName ?? job.partNo}</span>
+                <span className="min-w-0 flex-1 break-words">{job.customerName ?? job.partNo}</span>
                 <span className="text-critical-ink text-xs tabular">
                   {formatDue(job.dueOn, today)}
                 </span>
@@ -847,7 +847,7 @@ function LateFigures({
                     orderNo={line.orderNo}
                     lineNo={line.lineNo}
                   />
-                  <span className="min-w-0 flex-1 truncate">{line.customerName}</span>
+                  <span className="min-w-0 flex-1 break-words">{line.customerName}</span>
                   <span className="text-critical-ink text-xs tabular">
                     {formatDue(line.dueOn, today)}
                   </span>

@@ -14,7 +14,8 @@ and accepts it (it becomes a quote or an order) or declines it.
 This is not the place for standing instructions. Something a customer wants on every order,
 like "no overhang on the pallet" or "dock open mornings only", goes on the customer's record
 under **Standing instructions** ([Edit a customer's details](edit-a-customer.md)); the screen
-says so at the top.
+says so at the top, with a link to Customers to open the customer from (or straight to the
+customer when the list is filtered to one).
 
 ## Where
 
