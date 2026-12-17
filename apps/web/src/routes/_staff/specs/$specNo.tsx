@@ -52,6 +52,7 @@ import {
   SpecRouteDialog,
 } from "@/components/specs/spec-panel-editors";
 import { SpecPotentialValue } from "@/components/specs/spec-potential";
+import { SpecPriceHistory } from "@/components/specs/spec-price-history";
 import {
   isSpecEditable,
   SpecReadinessPanel,
@@ -277,6 +278,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
             )}
           </Panel>
+          <SpecPriceHistory spec={spec} />
           <SpecKitPanel spec={spec} />
           {spec.altRef.startsWith("Quote ") && canCall("rollNeeds") && (
             <RollNeedsPanel source={{ specNo: spec.specNo }} />

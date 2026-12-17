@@ -51,6 +51,7 @@ export * from "./Search.ts";
 export * from "./Spec.ts";
 export * from "./SpecCosting.ts";
 export * from "./SpecialExports.ts";
+export * from "./SpecPriceHistory.ts";
 export * from "./StatusLink.ts";
 export * from "./Stock.ts";
 export * from "./StockBoard.ts";

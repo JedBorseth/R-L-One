@@ -9,10 +9,11 @@ import {
 import { redactLastOrder } from "../sales/lastOrder.ts";
 import { redactAiConversion } from "../shared/AiConversions.ts";
 import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { redactPriceHistory } from "./priceHistory.ts";
 
 /**
- * A spec as `user` may see it: break prices and charge prices blanked without
- * `prices.view`, break costs and markups without `costs.view`, the contact's name without
+ * A spec as `user` may see it: break prices, charge prices and quoted price history blanked
+ * without `prices.view`, break costs and markups without `costs.view`, the contact's name without
  * `contacts.view`.
  */
 export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
@@ -37,6 +38,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
     potentialValue: prices ? spec.potentialValue : null,
     aiConversion: redactAiConversion(spec.aiConversion, prices),
     lastOrder: prices ? spec.lastOrder : redactLastOrder(spec.lastOrder),
+    ...(prices ? {} : redactPriceHistory(spec.priceHistory, spec.lastPriced)),
     charges: prices
       ? spec.charges
       : spec.charges.map((c) => new SpecCharge({ ...c, price: null, amounts: [] })),
