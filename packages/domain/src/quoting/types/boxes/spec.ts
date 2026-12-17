@@ -70,12 +70,8 @@ export const describeBoxes = (
   } else if (inp.machines.jumboprint) {
     lines.push(st.print ? printedText : "Printed");
   }
-  const ol = inp.orderSheets[0];
-  if (!st.padSheet && ol && (ol.auto === false || num(ol.up) > 1)) {
-    lines.push(
-      `Ordered sheet ${ol.auto === false ? `${inchesText(ol.sheetW)} × ${inchesText(ol.sheetL)} in, ` : ""}${Math.max(1, Math.round(num(ol.up) || 1))} up`,
-    );
-  }
+  // The sheet we buy and how many come out of it are ours, not the customer's: the quote's
+  // Sheets to order shows them to staff, and the copy leaves them off.
   if (st.extras) {
     const ex = Object.keys(R.extras)
       .filter((k) => inp.extras[k])

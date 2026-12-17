@@ -450,13 +450,15 @@ paper quote form; its fields are set in `modules/quotes.js` "On the quote PDF").
 (`/quotes/<no>/print`, or several quotes at `/quotes/print`) is RL One's own layout on letter
 paper, carrying the same information as rl-erp's form:
 
+- **Letterhead**: the logo, with our name, address, phone and email from Setup > Company
+  (`getCompanySettings`) under it.
 - **Bill to** (the account address, with "Attn:"), **Ship to** (the delivery address picked on
   the quote, else the customer's default delivery address, else the account address) and an
   **account block**: date, quote number, account number (the customer code), phone, email,
   rep (the customer's rep code's name) and valid until.
 - **Per item**: Our ref (our item number) and Your ref (the customer's part number), or the
   quote number when neither is set; the product (title, `describe()` lines, the notes for the
-  customer; the first `describe()` line is the title in full, so it is the heading when no
+  customer; the lines never name the sheet we order or its number up, which are ours; the first `describe()` line is the title in full, so it is the heading when no
   title is typed and the short title is not printed again); Join; Printed (blank prints the
   description's `colours`: "1 colour", "2 colours: Black, PMS 186 red" once they are named, or
   PLAIN when 0); one row per break with quantity, unit price,

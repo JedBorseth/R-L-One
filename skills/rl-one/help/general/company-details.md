@@ -17,8 +17,8 @@ Setup → **Company**. Anyone who can view setup can look; **only an Admin can c
 ## What's on it
 
 - **Name and address** ("Printed under the logo"): Company name, Address lines, City, Province
-  or state, Postal code, Country, Phone, Email. Printed at the top of every invoice and credit
-  note, and as "Shipped from" on BOLs.
+  or state, Postal code, Country, Phone, Email. Printed at the top of every invoice, credit
+  note and customer's copy of a quote, and as "Shipped from" on BOLs.
 - **Tax registrations** ("Printed in the footer of invoices and credit notes"): a name (such as
   GST) and number for each; **Add registration** for another, up to six. A tax code's own
   registration number (on [Code tables](code-tables.md) → Tax codes) wins for that tax.
