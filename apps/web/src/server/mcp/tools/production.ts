@@ -29,7 +29,7 @@ export const PRODUCTION_TOOLS: ReadonlyArray<McpTool> = [
       "One job by its number (woNo): every step (operations: id, machine, planned day, whether " +
       "its date is locked, planned, booked, scrapped and remaining quantity, hours still to do, " +
       "and whether it is the current step), its bookings, board needed (boardRequiredQty " +
-      "sheets; boardTargetQty adds the stock board overage, boardTargetQty less issued is " +
+      "sheets; boardTargetQty adds the stock board overage (boardOveragePct), boardTargetQty less issued is " +
       "still to issue), held and issued, stock booked, notes, and costs. Answers where a job is " +
       "and what is left on it. The steps' ids are the operationId the planning tools take. For " +
       "its board's PO and due date, call productionPlan with the job's customerCode and its due " +

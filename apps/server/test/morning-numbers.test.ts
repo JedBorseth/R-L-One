@@ -354,6 +354,11 @@ layer(
             .stockBoardOveragePct,
         ).toBe(7.5);
         expect((yield* company.updateCompanySettings(rest)).stockBoardOveragePct).toBe(7.5);
+        // Not above the most that can be chosen for a job.
+        const over = yield* company
+          .updateCompanySettings({ ...rest, stockBoardOveragePct: 12 })
+          .pipe(Effect.exit);
+        expect(over._tag).toBe("Failure");
       }),
     ),
   );

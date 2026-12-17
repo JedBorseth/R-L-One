@@ -189,6 +189,10 @@ export const DECIDED_STOCK_PART = DECIDED_STOCK("stock_part_id");
  */
 export const JOB_BOARD_PART = `coalesce(v.stock_board_part_id, ${DECIDED_STOCK_PART})`;
 
+/** Sheets job `w` needs that are not cut from its main blank: second component, inner sleeve. */
+const OTHER_SHEETS = `(${SECOND_COMPONENT_SHEETS}
+    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END))`;
+
 /**
  * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
  * per box over the number up, rounded up, with no overs (RL orders no extra board), plus the
@@ -201,8 +205,7 @@ export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
     coalesce(${DECIDED_STOCK("sheets")}, ceil(w.quantity
          * ${PIECES_PER_BOX}
          / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)))
-    + ${SECOND_COMPONENT_SHEETS}
-    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
+    + ${OTHER_SHEETS}
   END)::int`;
 
 /**
@@ -215,16 +218,19 @@ export const STOCK_BOARD_JOB = `(v.stock_board_part_id IS NOT NULL OR coalesce((
     ORDER BY sbd.id DESC LIMIT 1), false))`;
 
 /**
- * The overage, percent, job `w`'s stock board is issued with (Setup > Company); null when its
+ * The standard overage, percent, for job `w`'s stock board (Setup > Company); null when its
  * board is not stock board or it needs none (docs/orderline-departures.md, "Stock board is
  * issued with an overage").
  */
 export const STOCK_BOARD_OVERAGE_PCT = `(CASE WHEN ${NEEDS_BOARD} AND ${STOCK_BOARD_JOB}
     THEN (SELECT cs.stock_board_overage_pct FROM company_settings cs WHERE cs.id) END)`;
 
-/** The overage percent that applies to job `w`'s board now: 0 when none does. */
-export const BOARD_OVERAGE_PCT = `(CASE WHEN w.board_no_overage THEN 0
-    ELSE coalesce(${STOCK_BOARD_OVERAGE_PCT}, 0) END)`;
+/**
+ * The overage percent that applies to job `w`'s board now: what whoever last issued it chose,
+ * else the standard; 0 for board that is not stock board.
+ */
+export const BOARD_OVERAGE_PCT = `(CASE WHEN ${STOCK_BOARD_OVERAGE_PCT} IS NULL THEN 0
+    ELSE coalesce(w.board_overage_pct, ${STOCK_BOARD_OVERAGE_PCT}) END)`;
 
 /**
  * Sheets to issue to job `w` in all: `BOARD_REQUIRED` plus the overage that applies, rounded
@@ -301,6 +307,24 @@ export const SHEET_COLUMNS = `
 
 const PREVIOUS_OPERATION_COLUMNS = `
   prev.machine_code AS "previousMachineCode", prev.planned_on::text AS "previousPlannedOn"`;
+
+/**
+ * Domain `JobBoardLayout` of job `w`: its main blank and what `BOARD_REQUIRED` counts. A job a
+ * board decision put on stock sheets is counted on the sheet decided.
+ */
+export const BOARD_LAYOUT_JSON = `(CASE WHEN ${NEEDS_BOARD} THEN json_build_object(
+    'blankWidth16ths', nullif(v.blank_width_16ths, 0),
+    'blankLength16ths', nullif(v.blank_length_16ths, 0),
+    'rotate', coalesce(v.die_cut, false),
+    'blanks', (w.quantity * ${PIECES_PER_BOX})::float8,
+    'sheetWidth16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${SHEET_WIDTH}
+                            ELSE ${DECIDED_STOCK("sheet_deckle_16ths")} END,
+    'sheetLength16ths', CASE WHEN ${DECIDED_STOCK_PART} IS NULL THEN ${SHEET_LENGTH}
+                             ELSE ${DECIDED_STOCK("sheet_chop_16ths")} END,
+    'numberUp', CASE WHEN ${DECIDED_STOCK_PART} IS NULL
+                     THEN greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1)
+                     ELSE ${DECIDED_STOCK("number_up")} END,
+    'otherSheets', ${OTHER_SHEETS}::int) END)`;
 
 /**
  * The job, order and part columns of the planning board, for an operation `o` of job `w`

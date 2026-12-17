@@ -223,18 +223,21 @@ function CheckboxField({
   label,
   description,
   className,
+  unset = false,
 }: {
   readonly label: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly className?: string | undefined;
+  /** How the box shows while its value is undefined: a default that follows other fields. */
+  readonly unset?: boolean;
 }) {
-  const field = useFieldContext<boolean>();
+  const field = useFieldContext<boolean | undefined>();
   return (
     <Field orientation="horizontal" className={className}>
       <Checkbox
         id={field.name}
         name={field.name}
-        checked={field.state.value ?? false}
+        checked={field.state.value ?? unset}
         onCheckedChange={(checked) => {
           field.handleChange(checked === true);
           field.handleBlur();

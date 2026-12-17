@@ -9,6 +9,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { JobLink } from "@/components/links";
+import {
+  type ChosenComplete,
+  completePayload,
+  isComplete,
+  shortOfPlan,
+} from "@/components/production/operation-complete";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -57,6 +63,10 @@ interface Line {
   readonly machineCode: string;
   readonly item: string;
   readonly remainingQty: number;
+  readonly plannedQty: number;
+  readonly bookedQty: number;
+  /** The job's last step: completing it completes the job. */
+  readonly last: boolean;
   readonly good: string;
   readonly scrap: string;
   readonly setup: string;
@@ -64,7 +74,8 @@ interface Line {
   readonly down: string;
   /** Empty: the batch's operator. */
   readonly operatorCode: string;
-  readonly complete: boolean;
+  /** Null until the box is set by hand: it follows the line's good quantity. */
+  readonly complete: ChosenComplete;
   /** Why the server refused it last time. */
   readonly error: string | null;
 }
@@ -76,7 +87,7 @@ const blankLine = {
   run: "",
   down: "",
   operatorCode: "",
-  complete: false,
+  complete: null,
   error: null,
 } as const;
 
@@ -139,6 +150,9 @@ function BatchBookingsPage() {
           machineCode: j.machineCode,
           item: [j.partNo, j.customerName].filter(Boolean).join(" · "),
           remainingQty: j.remainingQty,
+          plannedQty: j.plannedQty,
+          bookedQty: j.bookedQty,
+          last: j.step !== undefined && j.step.no === j.step.of,
         })),
     );
     toast.success(
@@ -160,6 +174,7 @@ function BatchBookingsPage() {
       return;
     }
     const job = exit.value;
+    const lastSeq = Math.max(...job.operations.map((o) => o.seq));
     const added = addLines(
       job.operations
         .filter((o) => o.completedAt === null && o.outsideProcessCode === null)
@@ -170,6 +185,9 @@ function BatchBookingsPage() {
           machineCode: o.machineCode,
           item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
           remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
+          plannedQty: o.plannedQty,
+          bookedQty: o.bookedQty,
+          last: o.seq === lastSeq,
         })),
     );
     if (added === 0) toast.info(`Job ${woNo} has no open steps to add`);
@@ -181,7 +199,9 @@ function BatchBookingsPage() {
       rows.map((l) => (l.operationId === operationId ? { ...l, ...patch, error: null } : l)),
     );
 
-  const filled = lines.filter(isFilled);
+  // Booked in step order: a job's last step completes the job, and its other lines would then be
+  // refused.
+  const filled = lines.filter(isFilled).sort((a, b) => a.seq - b.seq);
   const missingOperator = filled.some((l) => !l.operatorCode && !operator);
   const invalid = filled.some(badNumber);
 
@@ -194,7 +214,7 @@ function BatchBookingsPage() {
       ...(numberOf(l.setup) !== undefined ? { setupHours: numberOf(l.setup)! } : {}),
       ...(numberOf(l.run) !== undefined ? { runHours: numberOf(l.run)! } : {}),
       ...(numberOf(l.down) !== undefined ? { downHours: numberOf(l.down)! } : {}),
-      ...(l.complete ? { completeOperation: true } : {}),
+      ...completePayload(l.complete, numberOf(l.good) ?? 0, l),
     }));
     const [first, ...rest] = bookings;
     if (first === undefined) return;
@@ -306,7 +326,7 @@ function BatchBookingsPage() {
         description={
           lines.length === 0
             ? "Add a machine's jobs or a job by number."
-            : `${filled.length} of ${lines.length} line${lines.length === 1 ? "" : "s"} to book; lines left blank are skipped.`
+            : `${filled.length} of ${lines.length} line${lines.length === 1 ? "" : "s"} to book; lines left blank are skipped. Complete ticks itself when you enter a good quantity: untick it for a partial run.`
         }
         action={
           <Button
@@ -355,6 +375,10 @@ function BatchBookingsPage() {
             <TableBody>
               {lines.map((l) => {
                 const name = `job ${l.woNo} step ${l.seq}`;
+                const good = numberOf(l.good) ?? 0;
+                const complete = isComplete(l.complete, good);
+                const short =
+                  isFilled(l) && !badNumber(l) && complete ? shortOfPlan(l, good) : null;
                 const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
                   <TableCell>
                     <Input
@@ -379,6 +403,14 @@ function BatchBookingsPage() {
                       {l.error && (
                         <span role="alert" className="text-critical-ink block text-xs">
                           {l.error}
+                        </span>
+                      )}
+                      {short && (
+                        <span
+                          role="status"
+                          className="text-warning-ink block text-xs whitespace-normal"
+                        >
+                          {short}
                         </span>
                       )}
                     </TableCell>
@@ -407,7 +439,7 @@ function BatchBookingsPage() {
                     <TableCell>
                       <Checkbox
                         aria-label={`Complete, ${name}`}
-                        checked={l.complete}
+                        checked={complete}
                         onCheckedChange={(v) => change(l.operationId, { complete: v === true })}
                       />
                     </TableCell>

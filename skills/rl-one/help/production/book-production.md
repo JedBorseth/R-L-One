@@ -23,7 +23,8 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 4. **Waste reason** (optional): why it was scrapped.
 5. **Setup hours**, **Run hours**, **Down hours** (not asked for hand work).
 6. **Downtime reason** (optional).
-7. Tick **Operation complete** when all of the step is done.
+7. **Operation complete** is already ticked. Untick it for a partial run, when the rest is run
+   later.
 8. **Notes** (optional), then **Book**.
 
 ## Good to know
@@ -32,8 +33,15 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 - Every booking needs an operator. Operators come from Setup → Code tables → Operators.
 - The dialog warns "The job sheet has not been printed." or "Nothing has reached this step from
   the one before it yet." It still lets you book.
-- Ticking **Operation complete** on the last step completes the job. The last step also
-  completes by itself once its good reaches the planned quantity. Book to stock opens next.
+- If the good booked so far is short of the plan, the form says so, for example "400 short of
+  the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
+- With 0 good (time or scrap only) the box unticks itself, as nothing was finished. Once you set
+  the box yourself it stays as you set it.
+- Booking the last step with **Operation complete** ticked completes the job, and Book to stock
+  opens next. Unticked, the step stays open even at its planned quantity.
+- "A timer is running on … for this job": the step can't be completed while a tablet is still
+  timing it (any step of the job, when it is the last one). Untick the box to book part of the
+  run, or stop the timer.
 - Hand work (assembly, stripping, labour only) is booked by crew with no hours; its labour is
   worked out from the crew size and the step's speed.
 - A step a supplier does is not booked here: receiving its purchase order books it.
@@ -42,7 +50,7 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 ## Coming from OrderlineBOX
 
 Replaces Production Bookings (`PCKt003`). The operator is now required, and booking the last
-step no longer books to stock or closes the order line.
+step no longer books to stock or closes the order line. **Operation complete** starts ticked.
 
 ## Related
 

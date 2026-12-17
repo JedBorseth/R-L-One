@@ -1,5 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type StockPartKind, type WorksOrder, withOverage } from "@rl-one/domain";
+import {
+  type BoardUse,
+  boardUse,
+  jobSheetsOf,
+  MAX_BOARD_OVERAGE_PCT,
+  type StockPartKind,
+  sheetsOfBoard,
+  type WorksOrder,
+  withOverage,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -11,7 +20,6 @@ import { PartNo } from "@/components/stock/part-no";
 import { PartPicker } from "@/components/stock/part-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -54,12 +62,12 @@ interface IssueValues {
 /**
  * The board a job needs against what is issued: sheets needed (quantity over the number up,
  * no overs), the stock board overage on top when it applies, the sheets to issue in all,
- * issued, and still to issue. `overage` defaults to the job's own (`WorksOrder.boardOverage`);
- * the issue dialog passes its tick box. Null when the job needs no board.
+ * issued, and still to issue. `overagePct` defaults to the job's own
+ * (`WorksOrder.boardOveragePct`); the issue dialog passes the percent chosen in it. Null when
+ * the job needs no board.
  */
-export function boardRequirement(job: WorksOrder, overage: boolean = job.boardOverage) {
+export function boardRequirement(job: WorksOrder, overagePct: number = job.boardOveragePct) {
   if (job.boardRequiredQty === null) return null;
-  const overagePct = overage && job.stockBoardOveragePct !== null ? job.stockBoardOveragePct : 0;
   const required = withOverage(job.boardRequiredQty, overagePct);
   const left = required - job.boardIssuedQty;
   return {
@@ -83,18 +91,18 @@ export function boardRequirement(job: WorksOrder, overage: boolean = job.boardOv
  */
 export function BoardRequirement({
   job,
-  overage,
+  overagePct,
   className,
   inline = false,
 }: {
   readonly job: WorksOrder;
-  /** Whether the stock board overage applies; defaults to the job's. */
-  readonly overage?: boolean;
+  /** The overage, percent; defaults to the job's. */
+  readonly overagePct?: number;
   readonly className?: string;
   /** Inside a line of other text (a span, not a paragraph). */
   readonly inline?: boolean;
 }) {
-  const need = boardRequirement(job, overage);
+  const need = boardRequirement(job, overagePct);
   if (need === null) return null;
   const Tag = inline ? "span" : "p";
   return (
@@ -266,13 +274,65 @@ interface Line {
   readonly key: string;
   readonly partId: number | null;
   readonly quantity: number | undefined;
+  /** Someone typed the quantity: it is no longer worked out for them. */
+  readonly typed: boolean;
 }
 
 const newLine = (partId: number | null, quantity: number | undefined): Line => ({
   key: crypto.randomUUID(),
   partId,
   quantity,
+  typed: false,
 });
+
+/** The overage typed, percent to two places; null when it is not 0 to 10. */
+const parseOverage = (text: string): number | null => {
+  const trimmed = text.trim().replace(/%$/, "").trim();
+  const value = trimmed === "" ? Number.NaN : Number(trimmed);
+  return value >= 0 && value <= MAX_BOARD_OVERAGE_PCT ? Math.round(value * 100) / 100 : null;
+};
+
+/** What the job gets out of a sheet of the board; null when the job needs no board. */
+const useOfBoard = (job: WorksOrder, choice: BoardChoice | undefined, partId: number | null) => {
+  const layout = job.boardLayout;
+  if (layout === null || job.boardRequiredQty === null) return null;
+  if (choice) return boardUse(layout, job.boardRequiredQty, choice, choice.isJobBoard);
+  // Staff who can't read stock are offered the job's own board only.
+  if (partId === null || partId !== job.boardPartId) return null;
+  const own = { width16ths: layout.sheetWidth16ths, length16ths: layout.sheetLength16ths };
+  return boardUse(layout, job.boardRequiredQty, own, true);
+};
+
+const usedText = (pct: number) => `${pct.toFixed(1)}%`;
+
+/** "2 out · 81.4% of sheet used", or plainly what isn't known. */
+const boardUseText = (use: BoardUse): string => {
+  const out = use.up === null ? null : `${use.up} out`;
+  const unknown = (why: string) =>
+    out === null ? `Number out not known: ${why}` : `${out} · % used not known: ${why}`;
+  switch (use.problem) {
+    case "does_not_fit":
+      return "Blank doesn't fit this sheet";
+    case "sheet_unknown":
+      return unknown("no sheet size");
+    case "blank_unknown":
+      return unknown("no blank size on the item");
+    case "item_differs":
+      return `${out} on the item · % used not known: ${
+        use.fits ? `only ${use.fits} fit by size` : "by size the blank doesn't fit this sheet"
+      }`;
+    case null:
+      return `${out} · ${usedText(use.usedPct ?? 0)} of sheet used`;
+  }
+};
+
+/** The same in a few words, for a quick pick. */
+const boardUseShort = (use: BoardUse): string => {
+  if (use.problem === "does_not_fit") return "doesn't fit";
+  if (use.up === null) return "number out not known";
+  const used = use.usedPct === null ? "% used not known" : `${usedText(use.usedPct)} used`;
+  return `${use.up} out · ${used}`;
+};
 
 function IssueMaterialForm({
   job,
@@ -283,14 +343,30 @@ function IssueMaterialForm({
 }) {
   const issue = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
-  // Stock board goes out with the overage (Setup > Company) unless this is unticked.
-  const overageOffered = job.stockBoardOveragePct !== null && job.stockBoardOveragePct > 0;
-  const [overage, setOverage] = useState(job.boardOverage);
-  const need = boardRequirement(job, overage);
+  // Stock board goes out with the job's overage (Setup > Company's until someone chooses).
+  const standardPct = job.stockBoardOveragePct;
+  const [overageText, setOverageText] = useState(String(job.boardOveragePct));
+  // While what is typed is not a percent, the sheets stay as they were.
+  const [overagePct, setOveragePct] = useState(job.boardOveragePct);
+  const overageInvalid = standardPct !== null && parseOverage(overageText) === null;
+  const need = boardRequirement(job, overagePct);
   const toIssue = need?.toIssue ?? 0;
   const { choices, loaded } = useBoardChoices(job);
   const choiceOf = (partId: number | null) =>
     partId === null ? undefined : choices?.find((c) => c.id === partId);
+  const useOf = (partId: number | null) => useOfBoard(job, choiceOf(partId), partId);
+
+  /**
+   * Sheets of a board for `left` of the job's own sheets, up to what there is of it: fewer of a
+   * board with more out. None when the blank does not fit it.
+   */
+  const suggest = (partId: number | null, left: number, pct = overagePct) => {
+    const use = useOf(partId);
+    if (left <= 0 || use?.problem === "does_not_fit") return undefined;
+    const sheets = sheetsOfBoard(left, use, job.boardRequiredQty ?? 0, pct);
+    const choice = choiceOf(partId);
+    return (choice ? Math.min(sheets, Math.max(choice.available, 0)) : sheets) || undefined;
+  };
 
   const [lines, setLines] = useState<ReadonlyArray<Line>>(() => [
     newLine(job.boardPartId, toIssue > 0 ? toIssue : undefined),
@@ -316,7 +392,7 @@ function IssueMaterialForm({
               partId: first?.id ?? current[0].partId,
               quantity:
                 first && toIssue > 0 && first.available > 0
-                  ? Math.min(toIssue, first.available)
+                  ? suggest(first.id, toIssue)
                   : current[0].quantity,
             },
           ]
@@ -324,18 +400,18 @@ function IssueMaterialForm({
     );
   }, [choices, loaded, toIssue]);
 
-  // Once someone types a quantity, the tick box no longer changes it.
-  const quantityTyped = useRef(false);
-  const changeOverage = (on: boolean) => {
-    setOverage(on);
-    const left = boardRequirement(job, on)?.toIssue ?? 0;
-    if (quantityTyped.current || left <= 0) return;
+  // The first line follows the overage until someone types a quantity.
+  const changeOverage = (text: string) => {
+    setOverageText(text);
+    const pct = parseOverage(text);
+    if (pct === null) return;
+    setOveragePct(pct);
+    const left = boardRequirement(job, pct)?.toIssue ?? 0;
+    if (left <= 0) return;
     setLines((current) => {
       const [only] = current;
-      if (current.length !== 1 || !only || issued.has(only.key)) return current;
-      const choice = choiceOf(only.partId);
-      const quantity = choice ? Math.min(left, Math.max(choice.available, 0)) : left;
-      return [{ ...only, quantity: quantity > 0 ? quantity : only.quantity }];
+      if (current.length !== 1 || !only || only.typed || issued.has(only.key)) return current;
+      return [{ ...only, quantity: suggest(only.partId, left, pct) ?? only.quantity }];
     });
   };
 
@@ -351,12 +427,18 @@ function IssueMaterialForm({
         : current.map((l) => ({ ...l, partId: null })),
     );
   };
-  const stillToIssue = (exceptKey?: string) =>
-    Math.max(
-      0,
-      toIssue -
-        lines.filter((l) => l.key !== exceptKey).reduce((sum, l) => sum + (l.quantity ?? 0), 0),
-    );
+  /** In the job's own sheets: a line of a board with more out counts for more of them. */
+  const stillToIssue = (exceptKey?: string) => {
+    const covered = lines
+      .filter((l) => l.key !== exceptKey)
+      .reduce(
+        (sum, l) =>
+          sum +
+          jobSheetsOf(l.quantity ?? 0, useOf(l.partId), job.boardRequiredQty ?? 0, overagePct),
+        0,
+      );
+    return Math.max(0, Math.ceil(toIssue - covered - 1e-6));
+  };
 
   /** A quick pick: adds the board as a line, or takes it off again. */
   const toggle = (choice: BoardChoice) => {
@@ -367,11 +449,9 @@ function IssueMaterialForm({
       return;
     }
     const blank = lines.find((l) => l.partId === null && !issued.has(l.key));
-    const left = stillToIssue(blank?.key);
-    const quantity =
-      blank?.quantity ?? (left > 0 ? Math.min(left, Math.max(choice.available, 0)) : undefined);
-    if (blank) edit(blank.key, { partId: choice.id, quantity: quantity || undefined });
-    else setLines((current) => [...current, newLine(choice.id, quantity || undefined)]);
+    const quantity = blank?.typed ? blank.quantity : suggest(choice.id, stillToIssue(blank?.key));
+    if (blank) edit(blank.key, { partId: choice.id, quantity });
+    else setLines((current) => [...current, newLine(choice.id, quantity)]);
   };
 
   const [lineError, setLineError] = useState<string | null>(null);
@@ -389,6 +469,7 @@ function IssueMaterialForm({
     onSubmit: async ({ value }) => {
       setServerError(null);
       setLineError(null);
+      if (overageInvalid) return;
       if (lines.some((l) => l.partId === null && !issued.has(l.key))) {
         setLineError("Choose a board for every line, or take the empty line off.");
         return;
@@ -427,7 +508,7 @@ function IssueMaterialForm({
               ? { substitute: true }
               : {}),
             ...(backdated ? { issuedAt: new Date(`${value.issuedOn}T12:00:00`) } : {}),
-            ...(overageOffered ? { overage } : {}),
+            ...(standardPct !== null ? { overagePct } : {}),
           },
           reactivityKeys: [productionKey, stockKey],
         });
@@ -464,12 +545,20 @@ function IssueMaterialForm({
     .filter((c) => c.isJobBoard || c.held > 0 || sameSize(job, c))
     .filter((c) => c.available > 0 || lines.some((l) => l.partId === c.id))
     .slice(0, 8);
-  const pickable = (choices ?? []).map((c) => ({
-    id: c.id,
-    partNo: c.partNo,
-    description: c.description,
-    note: `${formatNumber(c.available)} available`,
-  }));
+  const pickable = (choices ?? []).map((c) => {
+    const use = useOf(c.id);
+    return {
+      id: c.id,
+      partNo: c.partNo,
+      description: c.description,
+      note: `${formatNumber(c.available)} available`,
+      ...(use ? { detail: boardUseText(use) } : {}),
+    };
+  });
+  const overageChoices =
+    standardPct === null
+      ? []
+      : [...new Set([0, standardPct, MAX_BOARD_OVERAGE_PCT])].sort((a, b) => a - b);
 
   return (
     <form
@@ -489,28 +578,63 @@ function IssueMaterialForm({
       <div className="grid gap-4">
         <BoardRequirement
           job={job}
-          overage={overage}
+          overagePct={overagePct}
           className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs"
         />
 
-        {overageOffered && need && (
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="issue-overage"
-              checked={overage}
-              onCheckedChange={(c) => changeOverage(c === true)}
-              className="mt-0.5"
-            />
-            <label htmlFor="issue-overage" className="grid gap-0.5 text-sm">
-              <span className="font-medium">
-                Add {formatNumber(job.stockBoardOveragePct ?? 0)}% overage
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {overage
-                  ? `Stock board: ${formatInteger(withOverage(need.needed, job.stockBoardOveragePct ?? 0) - need.needed)} extra sheets on the ${formatInteger(need.needed)} the job needs. Untick to issue exactly what it needs.`
-                  : `No overage: issue exactly the ${formatInteger(need.needed)} sheets the job needs.`}
-              </span>
-            </label>
+        {standardPct !== null && need && (
+          <div className="grid gap-1.5">
+            <span id="issue-overage-label" className="text-sm font-medium">
+              Extra sheets
+            </span>
+            {/* biome-ignore lint/a11y/useSemanticElements: a fieldset can't be laid out as a row */}
+            <div
+              role="group"
+              aria-labelledby="issue-overage-label"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {overageChoices.map((pct) => {
+                const on = !overageInvalid && pct === overagePct;
+                return (
+                  <Button
+                    key={pct}
+                    type="button"
+                    variant={on ? "secondary" : "outline"}
+                    size="sm"
+                    aria-pressed={on}
+                    onClick={() => changeOverage(String(pct))}
+                  >
+                    {on && <CheckIcon className="size-3.5" />}
+                    {pct === 0 ? "None" : `${formatNumber(pct)}%`}
+                  </Button>
+                );
+              })}
+              <Input
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label="Extra percent"
+                aria-invalid={overageInvalid}
+                aria-describedby="issue-overage-note"
+                className="h-8 w-16 tabular"
+                value={overageText}
+                onChange={(e) => changeOverage(e.target.value)}
+              />
+              <span className="text-muted-foreground text-sm">%</span>
+            </div>
+            <span
+              id="issue-overage-note"
+              role={overageInvalid ? "alert" : undefined}
+              className={cn(
+                "text-xs",
+                overageInvalid ? "text-critical-ink" : "text-muted-foreground",
+              )}
+            >
+              {overageInvalid
+                ? `Enter a percent from 0 to ${MAX_BOARD_OVERAGE_PCT}.`
+                : overagePct > 0
+                  ? `${formatInteger(need.required - need.needed)} extra sheets on the ${formatInteger(need.needed)} the job needs. The standard is ${formatNumber(standardPct)}%.`
+                  : `No extra: issue exactly the ${formatInteger(need.needed)} sheets the job needs.`}
+            </span>
           </div>
         )}
 
@@ -522,6 +646,7 @@ function IssueMaterialForm({
             <div className="flex flex-wrap gap-1.5">
               {quickPicks.map((c) => {
                 const picked = lines.some((l) => l.partId === c.id);
+                const use = useOf(c.id);
                 return (
                   <Button
                     key={c.id}
@@ -534,8 +659,11 @@ function IssueMaterialForm({
                   >
                     {picked && <CheckIcon className="size-3.5" />}
                     <BoardName choice={c} />
+                    {use && (
+                      <span className="text-muted-foreground tabular">{boardUseShort(use)}</span>
+                    )}
                     <span className="text-muted-foreground tabular">
-                      {formatNumber(c.available)}
+                      {formatNumber(c.available)} in stock
                     </span>
                   </Button>
                 );
@@ -556,13 +684,20 @@ function IssueMaterialForm({
               n={n + 1}
               line={line}
               choice={choiceOf(line.partId)}
+              use={useOf(line.partId)}
+              overagePct={overagePct}
               canChoose={canChoose}
               pickable={pickable}
               issuedAs={issued.get(line.key)}
               removable={lines.length > 1 || line.partId !== null}
               onChange={(patch) => {
-                if ("quantity" in patch) quantityTyped.current = true;
-                edit(line.key, patch);
+                if ("quantity" in patch) edit(line.key, { ...patch, typed: true });
+                else if (line.typed || patch.partId === undefined) edit(line.key, patch);
+                else {
+                  // Another board: the sheets of it that are still to issue.
+                  const left = stillToIssue(line.key);
+                  edit(line.key, { ...patch, quantity: suggest(patch.partId, left) });
+                }
               }}
               onRemove={() => remove(line.key)}
             />
@@ -586,8 +721,8 @@ function IssueMaterialForm({
           {shortOfStock > 0 && (
             <p className="text-warning-ink text-xs">
               {formatNumber(shortOfStock)} short of the {formatInteger(need?.required ?? 0)} to
-              issue{overage && overageOffered ? " with the overage" : ""}: there isn't enough of
-              this board. Add another board or issue the rest later.
+              issue{overagePct > 0 ? " with the overage" : ""}: there isn't enough of this board.
+              Add another board or issue the rest later.
             </p>
           )}
           {lineError && (
@@ -664,6 +799,8 @@ function LineRow({
   n,
   line,
   choice,
+  use,
+  overagePct,
   canChoose,
   pickable,
   issuedAs,
@@ -675,6 +812,9 @@ function LineRow({
   readonly n: number;
   readonly line: Line;
   readonly choice: BoardChoice | undefined;
+  /** What the job gets out of a sheet of it. */
+  readonly use: BoardUse | null;
+  readonly overagePct: number;
   readonly canChoose: boolean;
   readonly pickable: ReadonlyArray<{
     id: number;
@@ -692,6 +832,9 @@ function LineRow({
   const done = issuedAs !== undefined;
   const substitute = choice !== undefined && isSubstitute(job, choice);
   const short = choice !== undefined && (line.quantity ?? 0) > choice.available;
+  const jobSheets =
+    job.boardRequiredQty === null ? null : withOverage(job.boardRequiredQty, overagePct);
+  const sheets = use === null || use.needed === null ? null : withOverage(use.needed, overagePct);
   return (
     <div
       className={cn(
@@ -782,6 +925,23 @@ function LineRow({
               ? `Only ${formatNumber(choice.available)} available`
               : `${formatNumber(choice.available)} available`}
             {choice.held > 0 && ` · ${formatNumber(choice.held)} held for this job`}
+          </span>
+        )}
+        {use && (
+          <span className="basis-full tabular" data-testid={`board-use-${n}`}>
+            <span className={cn(use.problem === "does_not_fit" && "text-warning-ink font-medium")}>
+              {boardUseText(use)}
+            </span>
+            {sheets !== null && ` · ${formatInteger(sheets)} sheets for the whole job`}
+            {use.needed === null && use.up !== null && (
+              <> · sheets needed not worked out: the job is cut from more than one blank</>
+            )}
+          </span>
+        )}
+        {sheets !== null && jobSheets !== null && sheets !== jobSheets && (
+          <span className="basis-full">
+            The job counts {formatInteger(jobSheets)} of its own sheets, so once this board is
+            issued it {sheets < jobSheets ? "still shows sheets to issue" : "shows as over"}.
           </span>
         )}
         {substitute && (

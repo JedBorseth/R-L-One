@@ -1115,6 +1115,15 @@ a separate, unused screen.
 - Booking the job's last operation complete completes the job: ticked on the booking, or by
   itself once its good quantity reaches the planned quantity. It does not touch the order line
   or the stock, and finished stock can still be booked to stock on the complete job.
+- "Operation complete" starts ticked when the office books production, stops a run timer or
+  enters a good quantity on a batch line; staff untick it for a partial run. OrderlineBOX's
+  completion is a tick made by hand, whatever the quantity. Until somebody sets the box it
+  follows the good quantity, so a booking of time or scrap alone, or a setup or downtime timer,
+  completes nothing. When the step is short of its plan the form says by how much and does not
+  stop the booking. Unticked by hand, the step stays open even at its planned quantity. This is
+  a default on those screens (`operation-complete.ts`): a call that leaves out
+  `completeOperation` works as described above. The tablet asks "Finished here" or "More to
+  run", and picks the first once the run makes what is left.
 - Completing an order's job (or closing out a complete one) clears the stock its order does not
   need: what is on the job's pallets beyond what the line still has to despatch, call-offs not
   yet shipped included. It is written off to waste with its cost charged to the order (the
@@ -1122,7 +1131,7 @@ a separate, unused screen.
   pallets, splitting one if need be. A line with nothing left to despatch closes; a line still
   owed stock stays open and keeps it. The job screen offers the close-out only once the order
   needs nothing more. A stock job keeps its stock.
-- Stock board is issued with an overage (5% by default) unless the person issuing turns it off
+- Stock board is issued with an overage (5% by default, 0 to 10% as the person issuing chooses)
   (see "Stock board is issued with an overage").
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
   quantity issued) and can be a substitute board. Board other than the spec's is refused
@@ -1216,15 +1225,18 @@ sheets the job needs carry no overs, and nothing adds extra board for the job.
 
 - A job cut from stock sheets (the spec's stock sheet, or stock sheets chosen on a board
   decision) is to be issued the sheets it needs plus a percentage, rounded up: 400 needed with
-  5% is 420. The percentage is on Setup → Company (5 unless changed, 0 to 25).
+  5% is 420. The standard percentage is on Setup → Company (5 unless changed, 0 to 10).
 - Board bought for a job (the spec's mill grade, or a board decision to order) gets none: it is
   ordered at exactly the sheets needed, and the supplier may ship up to 10% either way.
 - The overage is on the job's target, not on each issue: issued in parts, it is 420 in all
   less what has gone out. Issuing up to 420 is not shown as over; beyond it is.
-- The issue dialog's **Add 5% overage** box is ticked for stock board, and the dialog shows
-  "400 needed + 5% = 420 sheets". Unticked, the issue goes out at exactly what is needed, and
-  the choice is kept on the job (`works_orders.board_no_overage`) until a later issue ticks it
-  again. Short of free stock for the extra, the line takes what there is and the dialog says how
+- Whoever issues stock board chooses the extra for the job: none, the standard, or any percent
+  up to 10 (`MAX_BOARD_OVERAGE_PCT`, which the server enforces). The dialog starts on the job's
+  percent and shows "400 needed + 5% = 420 sheets". The choice is kept on the job
+  (`works_orders.board_overage_pct`) until a later issue changes it; until anyone has chosen
+  (null), the job follows the company's standard. The limit is on the percent, not on the sheets
+  typed. The standard has the same limit, so it can always be chosen: the migration brought a
+  standard above 10 down to 10. Jobs issued before this with the overage off stay at 0. Short of free stock for the extra, the line takes what there is and the dialog says how
   many short it is.
 - A board decision keeps the exact sheets needed (board-to-order and decisions show and order
   those); the overage is added at issue only. The job sheet prints the exact sheets and, under
@@ -1233,10 +1245,19 @@ sheets the job needs carry no overs, and nothing adds extra board for the job.
   its finished stock goes in at does not change (see "Board issued costs the job": issuing more
   than the job needs does not move the cost a sheet).
 
+- The dialog shows, for every board that can be picked, how many blanks come out of a sheet and
+  the % of the sheet used (domain `boardUse`, laid out by `blanksOnSheet` as on Board decisions),
+  and fills in the sheets the job needs of that board. A board with a different number out than
+  the job's sheet takes fewer or more sheets, but the job still counts every sheet issued as one
+  of its own, so it then shows as short or over. The dialog says so.
+
 Why: Mike (board decisions), 2026-12-17: "When issuing stock board for product can we issue 5%
-more sheets than needed by default and have an option for no overages". A setting rather than
+more sheets than needed by default and have an option for no overages"; then staff: "we should be
+able to issue up to 10% more than needed. 5% is standard and sometimes only the amount needed",
+and "the % of board used need to show to help with decision. Also it should show how many out per
+sheet". A setting rather than
 a constant so the percentage can change without a release. Migration
-`20270111100000_stock_board_overage.sql`; `BOARD_TARGET` in `rows.ts`, `BookingService.issue`,
+`20270111100000_stock_board_overage.sql` and `20270115000000_board_overage_choice.sql`; `BOARD_TARGET` in `rows.ts`, `BookingService.issue`,
 `issue-material-dialog.tsx`.
 
 ## Completing and reopening jobs

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { CompanySettings } from "@rl-one/domain";
+import { type CompanySettings, MAX_BOARD_OVERAGE_PCT } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
@@ -99,8 +99,12 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
       }
       const overageText = value.overagePct.trim().replace(/%$/, "").trim();
       const overagePct = overageText === "" ? 0 : Number(overageText);
-      if (!(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= 25)) {
-        setError("The stock board overage is a percentage from 0 to 25, such as 5.");
+      if (
+        !(Number.isFinite(overagePct) && overagePct >= 0 && overagePct <= MAX_BOARD_OVERAGE_PCT)
+      ) {
+        setError(
+          `The stock board overage is a percentage from 0 to ${MAX_BOARD_OVERAGE_PCT}, such as 5.`,
+        );
         return;
       }
       const exit = await save({
@@ -239,7 +243,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
 
         <Section
           title="Issuing stock board"
-          description="A job cut from stock sheets is issued this many percent more sheets than it needs, rounded up, unless whoever issues it turns the overage off. Board bought for a job gets none. 0 issues exactly what jobs need."
+          description="A job cut from stock sheets is issued this many percent more sheets than it needs, rounded up, unless whoever issues it chooses another percent (0 to 10). Board bought for a job gets none. 0 issues exactly what jobs need."
         >
           <div className="max-w-xs">
             <form.AppField name="overagePct">
