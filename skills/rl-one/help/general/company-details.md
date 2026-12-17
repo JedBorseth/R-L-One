@@ -1,6 +1,6 @@
 ---
 title: Company details
-summary: RL Packaging's name, address, contact details, tax registrations, payment details and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 screens: ["/setup/company"]
 roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
 ---
@@ -24,6 +24,10 @@ Setup → **Company**. Anyone who can view setup can look; **only an Admin can c
   registration number (on [Code tables](code-tables.md) → Tax codes) wins for that tax.
 - **Payment details**: **How to pay**, printed on invoices under "Remit to", after the address,
   with the due date from the customer's terms.
+- **Issuing stock board**: **Stock board overage (%)**, 5 unless changed. A job cut from stock
+  sheets is issued this many percent more sheets than it needs, rounded up, unless whoever
+  issues it unticks the overage. Board bought for a job gets none. 0 issues exactly what jobs
+  need; up to 25. See [Issue board to a job](../production/issue-board.md).
 - **Morning numbers**: **Revenue per labour hour target ($)**, which the dashboard compares
   with invoiced goods per labour hour booked, month to date. Leave it empty for no target.
   Only shown to staff who can see selling prices.

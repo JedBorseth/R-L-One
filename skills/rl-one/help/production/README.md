@@ -90,7 +90,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - **Job sheet / docket**: the printed sheet the floor works from.
 - **Die**: a cutting die. **Plate**: a printing plate set. Both are kept in a register.
 - **Number up**: how many blanks come off one sheet. Sheets needed = quantity ÷ number up, with
-  no overs.
+  no overs. Stock board is issued with a 5% overage on top (Setup → Company).
 - **Outwork**: a step (or the whole item) a supplier does, on a purchase order.
 - **Planning buffer**: working days a suggested plan finishes before the due date.
 - **Catch-up day**: a day (Mondays) that can be planned by hand but suggested dates skip.

@@ -35,7 +35,8 @@ Planning, Manager, Admin) record the print.
   PRINTED across its flat blank.
 - The board: grade, sheet size (width × length), number up, sheets needed, their **MSF**
   (thousands of square feet), and a "Sheets received" box to write in. A board PO for the job
-  shows its sheets and MSF under it.
+  shows its sheets and MSF under it. On stock board, "To issue" adds the overage stores issue
+  with ("420 (+5% at issue)"); see [Issue board to a job](issue-board.md).
 - A box with a second component shows that component's sheets and MSF in its **Component 2**
   band, and the board's **MSF with comp. 2**. A laminated box's inner sleeve page shows the
   sleeve board's MSF.

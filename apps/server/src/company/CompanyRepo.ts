@@ -18,6 +18,7 @@ const SELECT = `
          tax_registrations AS "taxRegistrations",
          payment_instructions AS "paymentInstructions",
          revenue_per_labour_hour_target::float8 AS "revenuePerLabourHourTarget",
+         stock_board_overage_pct::float8 AS "stockBoardOveragePct",
          updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
@@ -64,14 +65,16 @@ export class CompanyRepo extends Context.Service<
         yield* sql`
           INSERT INTO company_settings (id, name, address_lines, city, region, postcode, country,
                                         phone, email, tax_registrations, payment_instructions,
-                                        revenue_per_labour_hour_target, updated_at, updated_by)
+                                        revenue_per_labour_hour_target, stock_board_overage_pct,
+                                        updated_at, updated_by)
           VALUES (true, ${name},
                   ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
                   ${input.city.trim()}, ${input.region.trim()}, ${input.postcode.trim()},
                   ${input.country.trim()}, ${input.phone.trim()}, ${input.email.trim()},
                   ${JSON.stringify(registrations)}::jsonb,
                   ${input.paymentInstructions?.trim() ?? ""},
-                  ${input.revenuePerLabourHourTarget ?? null}, now(), ${updatedBy})
+                  ${input.revenuePerLabourHourTarget ?? null},
+                  ${input.stockBoardOveragePct ?? 5}, now(), ${updatedBy})
           ON CONFLICT (id) DO UPDATE SET
             name = excluded.name, address_lines = excluded.address_lines, city = excluded.city,
             region = excluded.region, postcode = excluded.postcode, country = excluded.country,
@@ -84,6 +87,10 @@ export class CompanyRepo extends Context.Service<
               CASE WHEN ${input.revenuePerLabourHourTarget === undefined}
                    THEN company_settings.revenue_per_labour_hour_target
                    ELSE excluded.revenue_per_labour_hour_target END,
+            stock_board_overage_pct =
+              CASE WHEN ${input.stockBoardOveragePct === undefined}
+                   THEN company_settings.stock_board_overage_pct
+                   ELSE excluded.stock_board_overage_pct END,
             updated_at = excluded.updated_at,
             updated_by = excluded.updated_by
         `.pipe(Effect.orDie);

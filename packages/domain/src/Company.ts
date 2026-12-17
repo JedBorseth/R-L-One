@@ -35,11 +35,20 @@ const PaymentInstructions = Schema.String.check(Schema.isMaxLength(500));
 /** Invoiced goods per labour hour the plant aims for (the morning numbers), CAD. */
 const RevenueTarget = Schema.Number.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }));
 
+/** Extra stock sheets issued to a job beyond what it needs, percent (0 to 25). */
+const OveragePct = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 25 }));
+
 export const CompanySettings = Schema.Struct({
   ...companyFields,
   paymentInstructions: Schema.String,
   /** Null until set, and for staff without `prices.view`. */
   revenuePerLabourHourTarget: Schema.NullOr(Schema.Number),
+  /**
+   * Stock board is issued to a job with this many percent more sheets than it needs, rounded
+   * up, unless the person issuing turns it off (docs/orderline-departures.md, "Stock board is
+   * issued with an overage"). 5 unless changed.
+   */
+  stockBoardOveragePct: Schema.Number,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
@@ -50,6 +59,8 @@ export const UpdateCompanySettingsPayload = Schema.Struct({
   paymentInstructions: Schema.optionalKey(PaymentInstructions),
   /** Omitted keeps the target already saved; null clears it. */
   revenuePerLabourHourTarget: Schema.optionalKey(Schema.NullOr(RevenueTarget)),
+  /** Omitted keeps the percentage already saved. */
+  stockBoardOveragePct: Schema.optionalKey(OveragePct),
 });
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 

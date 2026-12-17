@@ -715,6 +715,14 @@ export class BookingService extends Context.Service<
             `.pipe(Effect.flatMap(decodeIds));
             ids.push(inserted[0]!.id);
           }
+          // Whether the person issuing kept the stock board overage on: the job's sheets to
+          // issue follow the last choice (WorksOrder.boardOverage).
+          if (input.overage !== undefined) {
+            yield* sql`
+              UPDATE works_orders SET board_no_overage = ${!input.overage}
+              WHERE wo_no = ${job.woNo} AND board_no_overage IS DISTINCT FROM ${!input.overage}
+            `;
+          }
           yield* markStarted(job.woNo);
           return ids;
         }).pipe(

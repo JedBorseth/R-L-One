@@ -1,4 +1,4 @@
-import { boardMsf, type DocketType, type JobSheet, sheetFt2Of } from "@rl-one/domain";
+import { boardMsf, type DocketType, type JobSheet, sheetFt2Of, withOverage } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -189,6 +189,7 @@ function DocketPage({
             <BoardBlock
               board={sheet.board}
               issuedQty={sheet.issuedQty}
+              overagePct={sheet.boardOveragePct}
               orders={sheet.boardOrders}
               second={sheet.secondComponent}
             />
@@ -663,11 +664,14 @@ function Missing({ children }: { readonly children: ReactNode }) {
 function BoardBlock({
   board,
   issuedQty = 0,
+  overagePct = 0,
   orders = [],
   second = null,
 }: {
   readonly board: JobSheet["board"];
   readonly issuedQty?: number;
+  /** Stock board's overage at issue, percent; 0 for none. */
+  readonly overagePct?: number;
   readonly orders?: JobSheet["boardOrders"];
   /** Component 2, cut from its own sheets of the same board: counted in the MSF total. */
   readonly second?: JobSheet["secondComponent"];
@@ -704,6 +708,15 @@ function BoardBlock({
         {second && (
           <Row label="MSF with comp. 2">
             <span data-testid="job-sheet-msf-total">{msfText(board.msf + second.msf)}</span>
+          </Row>
+        )}
+        {board.source === "stock" && overagePct > 0 && (
+          <Row label="To issue">
+            {/* Both components, as the issue dialog counts them. */}
+            {formatInteger(
+              withOverage(board.sheetsRequired + (second?.sheetsRequired ?? 0), overagePct),
+            )}
+            <span className="text-muted-foreground font-normal"> (+{overagePct}% at issue)</span>
           </Row>
         )}
         {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}
