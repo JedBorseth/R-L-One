@@ -235,7 +235,7 @@ export class CustomerRepo extends Context.Service<
 
       /** Account fields (and `name`, `accountType`) as columns. */
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
-        columnsOf(input, ["code"]);
+        columnsOf(input, ["code", "shipTo"]);
 
       const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
         const { limit, offset } = pageOf(input);

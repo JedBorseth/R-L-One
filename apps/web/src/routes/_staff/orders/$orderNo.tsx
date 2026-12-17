@@ -37,6 +37,7 @@ import {
 } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { CashAccountBadge } from "@/components/customers/customer-meta";
+import { CustomerStandingInstructions } from "@/components/customers/standing-instructions";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
@@ -416,14 +417,17 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               />
             </>
           )}
-          <Panel title="Special instructions">
-            {order.specialInstructions ? (
-              <p className="text-sm leading-relaxed whitespace-pre-line">
-                {order.specialInstructions}
-              </p>
-            ) : (
-              <p className="text-muted-foreground text-sm">None for this order.</p>
-            )}
+          <Panel title="Special instructions" description="For this order only">
+            <div className="grid gap-3">
+              {order.specialInstructions ? (
+                <p className="text-sm leading-relaxed whitespace-pre-line">
+                  {order.specialInstructions}
+                </p>
+              ) : (
+                <p className="text-muted-foreground text-sm">None for this order.</p>
+              )}
+              <CustomerStandingInstructions code={order.customerCode} />
+            </div>
           </Panel>
         </div>
       </div>

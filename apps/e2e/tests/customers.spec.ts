@@ -103,7 +103,7 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "ZZ Edited Ltd" })).toBeVisible();
   await expect(page.getByRole("complementary")).toContainText("Net 45");
-  await expect(page.getByRole("complementary")).toContainText("Zedton ON");
+  await expect(page.getByRole("region", { name: "Bill to" })).toContainText("Zedton ON");
 
   await page.getByRole("tab", { name: /Contacts/ }).click();
   await expect(page.getByRole("tabpanel").getByText("No contacts yet")).toBeVisible();

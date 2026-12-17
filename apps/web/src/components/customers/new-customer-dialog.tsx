@@ -17,12 +17,27 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { createCustomerMutation, customersListKey, repCodesAtom } from "@/rpc/customers";
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
+import {
+  createCustomerMutation,
+  customerKeys,
+  customersListKey,
+  repCodesAtom,
+} from "@/rpc/customers";
 import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
 const NO_COORDINATOR = "__none";
+
+const AddressText = Schema.String.check(
+  Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
+    message: "At most 4 lines",
+  }),
+);
+const RegionText = Schema.String.check(
+  Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" }),
+);
 
 /** What the dialog checks before it calls `createCustomer` (the server checks again). */
 const NewCustomerForm = Schema.Struct({
@@ -37,10 +52,62 @@ const NewCustomerForm = Schema.Struct({
   email: Schema.String.check(
     Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
   ),
+  address: AddressText,
+  city: Schema.String,
+  region: RegionText,
   postcode: Schema.String,
+  /** Goods go to the billing address; unticked, the ship-to fields make a delivery address. */
+  shipsToBilling: Schema.Boolean,
+  shipName: Schema.String,
+  shipAddress: AddressText,
+  shipCity: Schema.String,
+  shipRegion: RegionText,
+  shipPostcode: Schema.String,
   taxCode: Schema.String,
   currencyCode: Schema.String,
 });
+
+/** The form fields of one address: the account's own (billing) one or the ship-to. */
+interface AddressNames {
+  readonly address: "address" | "shipAddress";
+  readonly city: "city" | "shipCity";
+  readonly region: "region" | "shipRegion";
+  readonly postcode: "postcode" | "shipPostcode";
+}
+const BILLING: AddressNames = {
+  address: "address",
+  city: "city",
+  region: "region",
+  postcode: "postcode",
+};
+const SHIP_TO: AddressNames = {
+  address: "shipAddress",
+  city: "shipCity",
+  region: "shipRegion",
+  postcode: "shipPostcode",
+};
+
+const linesOf = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** Only the parts of an address that were filled in. */
+const addressPayload = (a: {
+  readonly address: string;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+}) => {
+  const lines = linesOf(a.address);
+  return {
+    ...(lines.length > 0 ? { addressLines: lines } : {}),
+    ...(a.city.trim() ? { city: a.city.trim() } : {}),
+    ...(a.region.trim() ? { region: a.region.trim().toUpperCase() } : {}),
+    ...(a.postcode.trim() ? { postcode: a.postcode.trim().toUpperCase() } : {}),
+  };
+};
 
 const decodeInput = Schema.decodeUnknownSync(CreateCustomerInput);
 
@@ -82,7 +149,7 @@ export function NewCustomerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>New customer</DialogTitle>
           <DialogDescription>
@@ -134,7 +201,16 @@ function NewCustomerFields({
       salesCoordinatorCode: NO_COORDINATOR,
       phone: "",
       email: "",
+      address: "",
+      city: "",
+      region: "",
       postcode: "",
+      shipsToBilling: true,
+      shipName: "",
+      shipAddress: "",
+      shipCity: "",
+      shipRegion: "",
+      shipPostcode: "",
       taxCode: "",
       currencyCode: "CAD",
     },
@@ -151,11 +227,27 @@ function NewCustomerFields({
           : {}),
         ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
         ...(value.email.trim() ? { email: value.email.trim() } : {}),
-        ...(value.postcode.trim() ? { postcode: value.postcode.trim().toUpperCase() } : {}),
+        ...addressPayload(value),
         ...(value.taxCode ? { taxCode: value.taxCode } : {}),
         currencyCode: value.currencyCode,
+        ...(value.shipsToBilling
+          ? {}
+          : {
+              shipTo: {
+                name: value.shipName.trim() || value.name.trim(),
+                ...addressPayload({
+                  address: value.shipAddress,
+                  city: value.shipCity,
+                  region: value.shipRegion,
+                  postcode: value.shipPostcode,
+                }),
+              },
+            }),
       });
-      const exit = await createCustomer({ payload, reactivityKeys: [customersListKey] });
+      const exit = await createCustomer({
+        payload,
+        reactivityKeys: [customersListKey, customerKeys(value.code).addresses],
+      });
       if (exit._tag === "Success") {
         toast.success(`${exit.value.name} added`, { description: `Account ${exit.value.code}` });
         onCreated(exit.value);
@@ -171,6 +263,57 @@ function NewCustomerFields({
       }
     },
   });
+
+  /** Street lines, city, province and postcode of the billing address or the ship-to. */
+  const addressInputs = (label: string, names: AddressNames) => (
+    <>
+      <form.AppField
+        name={names.address}
+        validators={{
+          // A separate ship-to needs at least a street or a postcode.
+          onSubmit: ({ value, fieldApi }) =>
+            names === SHIP_TO &&
+            !fieldApi.form.getFieldValue("shipsToBilling") &&
+            value.trim() === "" &&
+            fieldApi.form.getFieldValue("shipPostcode").trim() === ""
+              ? "Enter where the goods ship to"
+              : undefined,
+        }}
+      >
+        {(field) => (
+          <field.TextareaField
+            label={`${label} street address`}
+            description="One line per row, up to 4."
+            rows={2}
+          />
+        )}
+      </form.AppField>
+      <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+        <form.AppField name={names.city}>
+          {(field) => <field.TextField label="City" autoComplete="off" />}
+        </form.AppField>
+        <form.AppField name={names.region}>
+          {(field) => (
+            <field.TextField
+              label="Province"
+              autoComplete="off"
+              maxLength={2}
+              transform={(v) => v.toUpperCase()}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name={names.postcode}>
+          {(field) => (
+            <field.TextField
+              label={`${label} postcode`}
+              autoComplete="off"
+              transform={(v) => v.toUpperCase()}
+            />
+          )}
+        </form.AppField>
+      </div>
+    </>
+  );
 
   // A new account starts with the user's own sales coordinator (their preferences), once
   // those load, unless someone has picked one already.
@@ -261,24 +404,8 @@ function NewCustomerFields({
         <form.AppField name="phone">
           {(field) => <field.TextField label="Phone" type="tel" autoComplete="off" />}
         </form.AppField>
-        <form.AppField name="postcode">
-          {(field) => (
-            <field.TextField
-              label="Postcode"
-              autoComplete="off"
-              transform={(v) => v.toUpperCase()}
-            />
-          )}
-        </form.AppField>
         <form.AppField name="email">
-          {(field) => (
-            <field.TextField
-              label="Email"
-              type="email"
-              autoComplete="off"
-              className="sm:col-span-2"
-            />
-          )}
+          {(field) => <field.TextField label="Email" type="email" autoComplete="off" />}
         </form.AppField>
         <form.AppField
           name="taxCode"
@@ -307,6 +434,44 @@ function NewCustomerFields({
           {(field) => <field.SelectField label="Currency" options={currencies} />}
         </form.AppField>
       </div>
+      <FieldSet className="gap-4">
+        <FieldLegend className="mb-0">Billing address (bill-to)</FieldLegend>
+        <FieldDescription className="-mt-3">
+          Invoices and quotes are addressed here.
+        </FieldDescription>
+        {addressInputs("Billing", BILLING)}
+        <form.AppField name="shipsToBilling">
+          {(field) => (
+            <field.CheckboxField
+              label="Ships to the billing address"
+              description="Untick when the goods go somewhere else, such as a warehouse or plant."
+            />
+          )}
+        </form.AppField>
+      </FieldSet>
+      <form.Subscribe selector={(s) => s.values.shipsToBilling}>
+        {(shipsToBilling) =>
+          !shipsToBilling && (
+            <FieldSet className="gap-4">
+              <FieldLegend className="mb-0">Ship-to address</FieldLegend>
+              <FieldDescription>
+                Saved as the default delivery address: new orders and quotes ship here and freight
+                is priced to it. Add more on the record's Delivery addresses tab.
+              </FieldDescription>
+              <form.AppField name="shipName">
+                {(field) => (
+                  <field.TextField
+                    label="Site or consignee name"
+                    autoComplete="off"
+                    placeholder="The company's name"
+                  />
+                )}
+              </form.AppField>
+              {addressInputs("Ship-to", SHIP_TO)}
+            </FieldSet>
+          )
+        }
+      </form.Subscribe>
       {formError && (
         <p role="alert" className="text-destructive text-sm">
           {formError}

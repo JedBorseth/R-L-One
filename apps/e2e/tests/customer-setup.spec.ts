@@ -75,6 +75,10 @@ test("adds a customer with its tax code and currency, and makes its PO required"
   await expect(details).toContainText(tax.code);
   await expect(details).toContainText("USD");
   await expect(details).toContainText("Optional");
+  // No ship-to was given, so goods go to the billing address.
+  await expect(page.getByRole("region", { name: "Default ship to" })).toContainText(
+    "Same as billing address",
+  );
 
   await page.getByRole("button", { name: "Edit" }).click();
   const sheet = page.getByRole("dialog", { name: /Edit ZZ Taxed Co/ });
@@ -90,6 +94,92 @@ test("adds a customer with its tax code and currency, and makes its PO required"
     { code },
   );
   expect([saved.taxCode, saved.currencyCode, saved.poRequired]).toEqual([tax.code, "USD", true]);
+});
+
+test("opens a customer with a separate ship-to and keeps its standing instructions", async ({
+  page,
+  request,
+}) => {
+  const tax = await newTaxCode(request, 5);
+  const code = testCode();
+  const name = `ZZ Two Sites ${code}`;
+  await page.goto("/customers");
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await page.getByRole("button", { name: "New customer" }).click();
+  const dialog = page.getByRole("dialog", { name: "New customer" });
+  await dialog.getByLabel("Code", { exact: true }).fill(code);
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await choose(page, dialog, "Tax code", tax.label);
+
+  const billing = dialog.getByRole("group", { name: "Billing address (bill-to)" });
+  await billing.getByLabel("Billing street address").fill("1 ZZ Office Row");
+  await billing.getByLabel("City").fill("Billzed");
+  await billing.getByLabel("Province").fill("bc");
+  await billing.getByLabel("Billing postcode").fill("v0z 1a1");
+  await billing.getByLabel("Ships to the billing address").uncheck();
+
+  // A separate ship-to needs somewhere to ship to.
+  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await expect(dialog.getByText("Enter where the goods ship to")).toBeVisible();
+  const shipTo = dialog.getByRole("group", { name: "Ship-to address" });
+  await shipTo.getByLabel("Site or consignee name").fill("ZZ Warehouse");
+  await shipTo.getByLabel("Ship-to street address").fill("9 ZZ Dock Lane");
+  await shipTo.getByLabel("City").fill("Shipzed");
+  await shipTo.getByLabel("Province").fill("AB");
+  await shipTo.getByLabel("Ship-to postcode").fill("T0Z 2B2");
+  await dialog.getByRole("button", { name: "Add customer" }).click();
+  await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
+
+  // Bill-to and the default ship-to side by side.
+  const billTo = page.getByRole("region", { name: "Bill to" });
+  await expect(billTo).toContainText("1 ZZ Office Row");
+  await expect(billTo).toContainText("Billzed BC V0Z 1A1");
+  const defaultShipTo = page.getByRole("region", { name: "Default ship to" });
+  await expect(defaultShipTo).toContainText("ZZ Warehouse");
+  await expect(defaultShipTo).toContainText("Shipzed AB T0Z 2B2");
+  await page.getByRole("button", { name: "Delivery addresses" }).click();
+  await expect(page.getByRole("tab", { name: /Delivery addresses/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("region", { name: "Address 1" })).toContainText("Default");
+
+  // Standing instructions, edited in place on the record.
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Standing instructions" });
+  await edit.getByLabel("Standing instructions").fill("ZZ no overhang on the pallet");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(page.getByText("ZZ no overhang on the pallet")).toBeVisible();
+
+  const saved = await rpc<{ postcode: string; deliveryInstructions: string }>(
+    request,
+    "getCustomer",
+    { code },
+  );
+  expect(saved).toMatchObject({
+    postcode: "V0Z 1A1",
+    deliveryInstructions: "ZZ no overhang on the pallet",
+  });
+  const addresses = await rpc<ReadonlyArray<DeliveryAddressRow>>(request, "listDeliveryAddresses", {
+    customerCode: code,
+  });
+  expect(addresses.map((a) => [a.name, a.city, a.isDefault])).toEqual([
+    ["ZZ Warehouse", "Shipzed", true],
+  ]);
+
+  // Order entry ships to the default address and shows the standing instructions.
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(page.getByTestId("standing-instructions")).toContainText(
+    "ZZ no overhang on the pallet",
+  );
+  await expect(page.getByRole("combobox", { name: "Deliver to" })).toContainText("ZZ Warehouse");
+
+  // Customer requests says where standing instructions go instead.
+  await page.goto("/customer-requests");
+  await expect(page.getByRole("note")).toContainText("no overhang on the pallet");
+  await page.getByRole("note").getByRole("link", { name: "the customer's record" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
 });
 
 test("adds, edits, defaults and deactivates a delivery address on the customer", async ({

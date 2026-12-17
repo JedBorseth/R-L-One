@@ -49,6 +49,10 @@ import {
   describeCustomerError,
   failureOf,
 } from "./customer-meta";
+import {
+  STANDING_INSTRUCTIONS_HINT,
+  STANDING_INSTRUCTIONS_PLACEHOLDER,
+} from "./standing-instructions";
 
 const NO_REP = "__none";
 
@@ -129,12 +133,21 @@ export function EditCustomerSheet({ customer }: { readonly customer: Customer })
   );
 }
 
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+function Section({
+  title,
+  description,
+  children,
+}: {
+  readonly title: string;
+  readonly description?: string;
+  readonly children: ReactNode;
+}) {
   return (
     <fieldset className="grid gap-4">
       <legend className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
         {title}
       </legend>
+      {description && <p className="text-muted-foreground -mt-2 text-sm">{description}</p>}
       {children}
     </fieldset>
   );
@@ -300,10 +313,16 @@ function EditCustomerFields({
           <form.AppField name="email">
             {(f) => <f.TextField label="Email" type="email" />}
           </form.AppField>
+        </Section>
+
+        <Section
+          title="Billing address (bill-to)"
+          description="Invoices and quotes are addressed here. Goods ship here too, unless the customer has a default delivery address."
+        >
           <form.AppField name="address">
             {(f) => (
               <f.TextareaField
-                label="Address"
+                label="Street address"
                 description="Street lines, one per row, up to 4."
                 rows={3}
               />
@@ -436,14 +455,18 @@ function EditCustomerFields({
         <Section title="Delivery">
           <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
           <form.AppField name="location">
-            {() => <LocationField label="Account address on the map" />}
+            {() => <LocationField label="Billing address on the map" />}
           </form.AppField>
+        </Section>
+
+        <Section title="Standing instructions">
           <form.AppField name="deliveryInstructions">
             {(f) => (
               <f.TextareaField
-                label="Delivery instructions"
-                description="Printed on every BOL."
-                rows={2}
+                label="Standing instructions"
+                description={STANDING_INSTRUCTIONS_HINT}
+                placeholder={STANDING_INSTRUCTIONS_PLACEHOLDER}
+                rows={3}
               />
             )}
           </form.AppField>

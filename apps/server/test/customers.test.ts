@@ -487,6 +487,46 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("opens an account with a separate ship-to as its default delivery address", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      const created = yield* client.createCustomer({
+        code,
+        name: "Bill Co",
+        addressLines: ["1 Office Road"],
+        city: "Billtown",
+        region: "BC",
+        postcode: "V1V 1V1",
+        shipTo: {
+          name: "Bill Co warehouse",
+          addressLines: ["9 Dock Lane"],
+          city: "Shiptown",
+          region: "AB",
+          postcode: "T2T 2T2",
+        },
+      });
+      // The account keeps the billing address; the ship-to is delivery address #1, the default.
+      expect(created.postcode).toBe("V1V 1V1");
+      const addresses = yield* client.listDeliveryAddresses({ customerCode: code });
+      expect(addresses.map((a) => [a.number, a.name, a.postcode, a.region, a.isDefault])).toEqual([
+        [1, "Bill Co warehouse", "T2T 2T2", "AB", true],
+      ]);
+
+      // Without one, goods go to the billing address: no delivery address is made.
+      const plain = newCode();
+      yield* client.createCustomer({ code: plain, name: "Plain Co", postcode: "V2V 2V2" });
+      expect(yield* client.listDeliveryAddresses({ customerCode: plain })).toEqual([]);
+
+      // A taken code opens nothing, the ship-to included.
+      const error = yield* client
+        .createCustomer({ code, name: "Again", shipTo: { name: "Elsewhere" } })
+        .pipe(Effect.flip);
+      expect(error._tag).toBe("CustomerCodeTaken");
+      expect(yield* client.listDeliveryAddresses({ customerCode: code })).toHaveLength(1);
+    }),
+  );
+
   it.effect("raises, completes and follows up CRM tasks", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

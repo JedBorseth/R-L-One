@@ -21,6 +21,7 @@ import {
 } from "@/components/customers/customer-meta";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { StandingInstructionsNote } from "@/components/customers/standing-instructions";
 import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import {
   DeliveryAddressSelect,
@@ -204,6 +205,7 @@ function AccountFacts({
           customer's record.
         </p>
       )}
+      <StandingInstructionsNote text={customer.deliveryInstructions} />
       {prospect && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground">
