@@ -14,11 +14,12 @@ import { ArrowRightIcon, StarIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
-import { stageLabel } from "@/components/dashboard/order-stages";
+import { useMyRepCode } from "@/components/customers/rep-label";
+import { orderStageLabel } from "@/components/orders/order-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { MY_CUSTOMERS, useMyRepCode } from "@/components/watching/follow-filters";
+import { MY_CUSTOMERS } from "@/components/watching/follow-filters";
 import { StarButton, useSetStars, type Watched } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import { formatDayMonth, formatDue, formatInteger, formatNumber } from "@/lib/format";
@@ -55,7 +56,7 @@ const storeShow = (userId: string, show: Show) => {
 export function FollowedOrdersPanel({ today }: { readonly today: string }) {
   const { canCall } = useAccess();
   const { user } = useRouteContext({ from: "/_staff" });
-  const linked = useMyRepCode() !== null;
+  const linked = !!useMyRepCode();
   const [chosen, setChosen] = useState<Show>(() => readShow(user.id));
   // "My customers" means nothing to someone linked to no rep.
   const show = linked ? chosen : "starred";
@@ -97,7 +98,10 @@ export function FollowedOrdersPanel({ today }: { readonly today: string }) {
             </ToggleGroup>
           )}
           <Button variant="ghost" size="sm" className="text-muted-foreground h-7 px-2" asChild>
-            <Link to="/orders" search={mine ? { rep: MY_CUSTOMERS } : { starred: true }}>
+            <Link
+              to="/orders"
+              search={mine ? { rep: MY_CUSTOMERS } : { rep: "all", starred: true }}
+            >
               View all
               <ArrowRightIcon />
             </Link>
@@ -285,7 +289,7 @@ const stageWords = (line: FollowedLine): string => {
   if (line.stage === "part_shipped") {
     return `Part shipped: ${formatNumber(line.despatchedQty)} of ${formatNumber(line.quantity)}`;
   }
-  if (isOrderStage(line.stage)) return stageLabel(line.stage);
+  if (isOrderStage(line.stage)) return orderStageLabel[line.stage];
   if (line.deliveryProblem) {
     const on = line.deliveredOn ?? line.shippedOn;
     return `${PROBLEMS[line.deliveryProblem]}${line.deliveredOn && on ? `, ${formatDayMonth(on)}` : ""}`;

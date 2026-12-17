@@ -278,6 +278,28 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             })
             .pipe(as(admin));
           expect(kept.listPageSize).toBe(50);
+
+          // Which sales rep they are: kept when left out, cleared with null.
+          const rep = yield* fixtures.referenceCode("rep", zz("R"));
+          const base = {
+            userId: user.id,
+            defaultLocationCode: location,
+            printImmediately: false,
+            accessHours: { from: "22:00", until: "06:30" },
+          };
+          const asRep = yield* client
+            .setStaffPreferences({ ...base, repCode: rep })
+            .pipe(as(admin));
+          expect(asRep.repCode).toBe(rep);
+          expect((yield* client.getMyPreferences().pipe(as(user))).repCode).toBe(rep);
+          expect((yield* client.setStaffPreferences(base).pipe(as(admin))).repCode).toBe(rep);
+          const noRep = yield* client
+            .setStaffPreferences({ ...base, repCode: "ZZNOREP" })
+            .pipe(as(admin), Effect.flip);
+          expect(noRep).toMatchObject({ _tag: "UnknownReference", field: "repCode" });
+          expect(
+            (yield* client.setStaffPreferences({ ...base, repCode: null }).pipe(as(admin))).repCode,
+          ).toBeNull();
           const refused = yield* client
             .getStaffPreferences({ userId: admin.id })
             .pipe(as(user), Effect.flip);

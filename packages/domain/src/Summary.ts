@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, IsoDate, RowId } from "./Common.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
+import { orderStages } from "./literals.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { SupplierCode } from "./Supplier.ts";
 
@@ -389,13 +390,7 @@ export type SupplierOnTime = typeof SupplierOnTime.Type;
 // Open orders by stage
 
 /** How far an open order has got, first to last. */
-export const ORDER_STAGES = [
-  "waiting_materials",
-  "waiting_production",
-  "in_production",
-  "ready_to_ship",
-  "part_shipped",
-] as const;
+export const ORDER_STAGES = orderStages;
 export const OrderStage = Schema.Literals(ORDER_STAGES);
 export type OrderStage = typeof OrderStage.Type;
 

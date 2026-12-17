@@ -1,13 +1,8 @@
 -- Following orders from the customer's PO to delivery, and lists by rep
 -- (docs/notifications.md, "Watching"; docs/sales.md, "Following orders").
 
--- The rep a member of staff is: "My customers" are the customers with this rep code.
-ALTER TABLE staff_preferences
-  ADD COLUMN rep_code text,
-  ADD COLUMN rep_k text GENERATED ALWAYS AS ('rep') STORED,
-  ADD FOREIGN KEY (rep_k, rep_code) REFERENCES reference_codes (kind, code);
+-- Finds who a customer's rep is (`staff_preferences.rep_code`, migration 20270114700000).
 CREATE INDEX staff_preferences_rep_idx ON staff_preferences (rep_code) WHERE rep_code IS NOT NULL;
-CREATE INDEX customers_rep_idx ON customers (rep_code);
 
 -- Watches a new order for the reps whose customer it is, if they asked for that in their
 -- settings. Only orders a signed-in member of staff raises: the importer and the seed

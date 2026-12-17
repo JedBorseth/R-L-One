@@ -14,6 +14,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StarIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useMyRepCode } from "@/components/customers/rep-label";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useMyRepCode } from "@/components/watching/follow-filters";
 import { describeExit } from "@/lib/errors";
 import { formatInteger } from "@/lib/format";
 import {
@@ -105,7 +105,7 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
   // What was clicked shows at once, and goes back if it could not be saved.
   const [clicked, setClicked] = useState<NotificationSettingsPatch>({});
   const settings: NotificationSettings = { ...saved, ...clicked };
-  const linked = useMyRepCode() !== null;
+  const linked = !!useMyRepCode();
 
   const change = async (patch: NotificationSettingsPatch) => {
     const before = clicked;

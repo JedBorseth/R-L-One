@@ -53,8 +53,9 @@ red) and six steps, with the one it is on in words.
 
 ## Show one rep's customers
 
-**Rep** and **Starred only** are above Sales orders, Order lines, Production, the Production plan,
-Despatch (Ready to despatch), Delivery requirements and the Delivery schedule.
+**Rep** and **Starred only** are above Order lines, Production, the Production plan, Despatch (Ready
+to despatch), Delivery requirements and the Delivery schedule. Sales orders has **Starred only**
+beside its own picker, which opens on **My orders** for a rep ([Sales orders](sales-orders.md)).
 
 - **Rep**: **Everyone** (the default), **My customers** if you are linked to a rep, or any rep.
   An order's rep is its customer's.

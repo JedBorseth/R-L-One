@@ -52,6 +52,7 @@ import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
@@ -492,10 +493,12 @@ export class SalesOrderRepo extends Context.Service<
                  so.customer_po AS "customerPo", so.status,
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
-                 so.created_at AS "createdAt", so.acknowledgement
+                 so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
+                 CASE WHEN so.status = 'open' THEN ${sql.literal(ORDER_STAGE("so.order_no"))} END
+                   AS stage
           FROM (
             SELECT * FROM (
-              SELECT so.*, c.name AS customer_name,
+              SELECT so.*, c.name AS customer_name, c.rep_code,
                      CASE WHEN so.ack_sent_at IS NULL THEN 'not_sent'
                           WHEN ${sql.literal(ACK_CHANGED("so"))} THEN 'changed'
                           ELSE 'sent' END AS acknowledgement
@@ -544,6 +547,20 @@ export class SalesOrderRepo extends Context.Service<
         if (input.statuses?.length) where.push(sql`so.status IN ${sql.in(input.statuses)}`);
         if (input.acknowledgements?.length) {
           where.push(sql`so.acknowledgement IN ${sql.in(input.acknowledgements)}`);
+        }
+        if (input.repCodes?.length) {
+          where.push(sql`coalesce(so.rep_code, '') IN ${sql.in(input.repCodes)}`);
+        }
+        if (input.dueBy !== undefined) {
+          where.push(sql`so.status = 'open'`);
+          where.push(sql`EXISTS (
+            SELECT 1 FROM sales_order_lines l
+            WHERE l.order_no = so.order_no AND l.status = 'open'
+              AND ${sql.literal(NEXT_DUE)} <= ${input.dueBy}::date)`);
+        }
+        if (input.stages?.length) {
+          where.push(sql`so.status = 'open'`);
+          where.push(sql`${sql.literal(ORDER_STAGE("so.order_no"))} IN ${sql.in(input.stages)}`);
         }
         const sort = input.sort ?? { by: "orderDate", desc: true };
         const paging = keysetPage(sql, orderSortKeys[sort.by], {

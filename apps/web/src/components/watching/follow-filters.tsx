@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Code } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import { useMyRepCode } from "@/components/customers/rep-label";
 import { CheckboxFilter, SelectFilter } from "@/components/filters";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +13,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { myPreferencesAtom } from "@/rpc/access";
 import { repCodesAtom } from "@/rpc/customers";
 import { StarMark } from "./stars";
 
@@ -47,13 +47,9 @@ export const followPayload = ({ rep, starred }: FollowSearch) => ({
 export const isFollowing = ({ rep, starred }: FollowSearch) =>
   rep !== undefined || starred === true;
 
-/** The rep code the signed-in user is linked to (Setup › Users and roles); null for none. */
-export const useMyRepCode = (): string | null =>
-  AsyncResult.getOrElse(useAtomValue(myPreferencesAtom), () => undefined)?.repCode ?? null;
-
 /** The choices of the Rep filter, "Everyone" aside. */
 const useRepOptions = (value: string | undefined): ReadonlyArray<readonly [string, string]> => {
-  const linked = useMyRepCode() !== null;
+  const linked = !!useMyRepCode();
   const codes = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
   const reps = codes
     .filter((c) => c.active || c.code === value)
@@ -102,6 +98,29 @@ export function FollowFilterFields({ search, onChange }: FollowFilterProps) {
 
 const EVERYONE = "__everyone";
 
+/** "Starred only", on a toolbar. */
+export function StarredOnly({
+  starred,
+  onChange,
+}: {
+  readonly starred: boolean;
+  readonly onChange: (starred: true | undefined) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-pressed={starred}
+      className={cn("h-8", starred && "bg-brand-soft text-brand-ink hover:bg-brand-soft")}
+      onClick={() => onChange(starred ? undefined : true)}
+    >
+      <StarMark on={starred} />
+      Starred only
+    </Button>
+  );
+}
+
 /** The two filters beside a list's search box or tabs. */
 export function FollowFilterControls({ search, onChange }: FollowFilterProps) {
   const options = useRepOptions(search.rep);
@@ -129,17 +148,7 @@ export function FollowFilterControls({ search, onChange }: FollowFilterProps) {
           ))}
         </SelectContent>
       </Select>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-pressed={starred}
-        className={cn("h-8", starred && "bg-brand-soft text-brand-ink hover:bg-brand-soft")}
-        onClick={() => onChange({ starred: starred ? undefined : true })}
-      >
-        <StarMark on={starred} />
-        Starred only
-      </Button>
+      <StarredOnly starred={starred} onChange={(starred) => onChange({ starred })} />
     </div>
   );
 }

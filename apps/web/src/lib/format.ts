@@ -103,6 +103,12 @@ export const addDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
+/**
+ * The last day "due this week" covers from `iso`: a week ahead, so on a Friday it still shows
+ * next week's. Late ones count too.
+ */
+export const weekAhead = (iso: string) => addDays(iso, 7);
+
 /** "2026-12" for the month `offset` months from the month of `iso`. */
 export const monthKey = (iso: string, offset = 0) => {
   const date = parseIso(iso);

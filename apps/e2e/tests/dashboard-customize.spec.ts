@@ -29,8 +29,10 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
   const page = await salesRep(browser);
   try {
     await page.goto("/");
-    // The sales default puts the orders followed and the quotes to chase and send first.
+    // The sales default puts the rep's orders this week first, then the quotes to chase and to
+    // send, and the lead times. (This rep has no rep code: "Orders this week" is everyone's.)
     for (const panel of [
+      "Orders this week",
       "Orders I'm following",
       "Quote follow-ups",
       "Ready to send",
@@ -53,7 +55,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     await dialog.getByRole("checkbox", { name: /^Orders taken/ }).click();
     await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
     // Lead times to just under Waiting on you.
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await dialog.getByRole("button", { name: "Move Lead times up" }).click();
     }
     await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();
@@ -80,7 +82,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 2, name: "Orders taken" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Production load" })).toHaveCount(0);
-    await expect(panelHeadings(page).nth(1)).toHaveText("Orders I'm following");
+    await expect(panelHeadings(page).nth(1)).toHaveText("Orders this week");
   } finally {
     await page.context().close();
   }

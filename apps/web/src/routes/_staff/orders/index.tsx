@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type AcknowledgementState,
   type IsoDate,
+  type OrderStage,
   type SalesOrderStatus,
   type SalesOrderSummary,
   salesOrderSorts,
@@ -28,6 +29,7 @@ import {
 } from "@/components/app/page";
 import { PageFigures } from "@/components/app/page-figures";
 import { Sparkline } from "@/components/charts/sparkline";
+import { RepLabel, useMyRepCode, useRepNames } from "@/components/customers/rep-label";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -41,23 +43,20 @@ import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { salesOrderCsvColumns } from "@/components/exports/list-columns";
+import { OrderStageBadge, orderStageOptions } from "@/components/orders/order-stage";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  FollowFilterControls,
-  type FollowSearch,
-  followPayload,
-  isFollowing,
-} from "@/components/watching/follow-filters";
+import { StarredOnly } from "@/components/watching/follow-filters";
 import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import {
@@ -73,14 +72,17 @@ import {
   formatPercent,
   monthKey,
   todayIso,
+  weekAhead,
 } from "@/lib/format";
 import { type PagedPayload, useInfiniteList } from "@/lib/paged-list";
-import { followSearch, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { orderBookPaging, orderBookSummaryQuery } from "@/rpc/orders";
 
-/** `acknowledge`: open orders whose acknowledgement was never sent, or changed since. */
-const views = ["open", "acknowledge", "all"] as const;
+/**
+ * `week`: open orders with a line due in the next 7 days, late ones included. `acknowledge`: open
+ * orders whose acknowledgement was never sent, or changed since.
+ */
+const views = ["open", "week", "acknowledge", "all"] as const;
 type View = (typeof views)[number];
 // Not bare numbers: the router would parse `?range=90` into a number. Today, this week
 // and this month are what the dashboard's "Orders taken" figures link to.
@@ -130,23 +132,32 @@ const rangeDates = (
   }
 };
 
-interface OrdersSearch extends TableSearch, FollowSearch {
+/**
+ * Whose orders: `mine` (the signed-in user's rep, Setup › Users), `all`, `none` (customers
+ * with no rep) or a rep code. Left out: their own when they are a rep, else everyone's.
+ */
+type RepChoice = "mine" | "all" | "none" | (string & {});
+const REP_PARAM = /^(mine|all|none|[A-Z0-9][A-Z0-9_.-]{0,19})$/;
+
+interface OrdersSearch extends TableSearch {
+  /** Only the orders the signed-in user starred. */
+  readonly starred?: boolean;
   readonly view?: View;
   readonly range?: Range;
+  readonly rep?: RepChoice;
 }
-
-const followFilters = searchParams(followSearch);
 
 export const Route = createFileRoute("/_staff/orders/")({
   validateSearch: (search: Record<string, unknown>): OrdersSearch => ({
     ...tableSearch(search),
-    ...followFilters(search),
+    ...(search.starred === true ? { starred: true } : {}),
     ...(views.includes(search.view as View) && search.view !== "open"
       ? { view: search.view as View }
       : {}),
     ...(ranges.includes(search.range as Range) && search.range !== "all"
       ? { range: search.range as Range }
       : {}),
+    ...(typeof search.rep === "string" && REP_PARAM.test(search.rep) ? { rep: search.rep } : {}),
   }),
   component: OrdersPage,
 });
@@ -383,6 +394,13 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
+  columnHelper.accessor((row) => row.repCode ?? "", {
+    id: "rep",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
+    cell: (info) => <RepLabel code={info.row.original.repCode} />,
+    enableSorting: false,
+    meta: { label: "Rep" },
+  }),
   columnHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => (
@@ -402,6 +420,13 @@ const columns = columnHelper.columns([
     ),
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: orderStatusOptions } },
+  }),
+  columnHelper.accessor("stage", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Production" />,
+    cell: (info) => <OrderStageBadge stage={info.getValue()} />,
+    enableSorting: false,
+    filterFn: "oneOf",
+    meta: { label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -456,21 +481,55 @@ function DueCell({ due }: { readonly due: string | null }) {
 /** The order book's columns the server can sort by. */
 const serverSorts: ReadonlyArray<string> = salesOrderSorts;
 
+/** Waits for the user's own rep before the first page, so a rep's list opens on theirs. */
 function OrderBook() {
+  const myRep = useMyRepCode();
+  if (myRep === undefined) {
+    return (
+      <Panel>
+        <DataTableSkeleton columns={7} />
+      </Panel>
+    );
+  }
+  return <OrderBookOf myRep={myRep} />;
+}
+
+function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const view: View = search.view ?? "open";
   const range: Range = search.range ?? "all";
+  const repNames = useRepNames();
+  const defaultRep: RepChoice = myRep ? "mine" : "all";
+  // Someone not (or no longer) a rep sees everyone's for "mine".
+  const rep: RepChoice = search.rep === "mine" && !myRep ? "all" : (search.rep ?? defaultRep);
+  const repCodes = useMemo(
+    () =>
+      rep === "all" ? undefined : rep === "mine" ? [myRep ?? ""] : rep === "none" ? [""] : [rep],
+    [rep, myRep],
+  );
+  const repName = (code: string) => repNames.get(code) ?? code;
+  const whose =
+    rep === "all"
+      ? ""
+      : rep === "mine"
+        ? " of yours"
+        : rep === "none"
+          ? " for customers with no rep"
+          : ` for ${repName(rep)}`;
   const query = useServerListQuery();
 
   const payload = useMemo((): PagedPayload<"pageSalesOrders"> => {
     const today = todayIso();
-    const { status, acknowledgement } = query.filters;
+    const { status, acknowledgement, stage } = query.filters;
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
+      ...(view === "week" ? { status: "open" as const, dueBy: iso(weekAhead(today)) } : {}),
       ...(view === "acknowledge" ? { awaitingAcknowledgement: true } : {}),
+      ...(repCodes ? { repCodes } : {}),
+      ...(stage ? { stages: stage as ReadonlyArray<OrderStage> } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
-      ...followPayload({ rep: search.rep, starred: search.starred }),
+      ...(search.starred ? { starredOnly: true } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SalesOrderStatus> } : {}),
       ...(acknowledgement
@@ -480,7 +539,7 @@ function OrderBook() {
         ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [view, range, query, search.rep, search.starred]);
+  }, [view, range, query, repCodes, search.starred]);
 
   const prices = useAccess().can("prices.view");
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
@@ -495,12 +554,19 @@ function OrderBook() {
   });
   const starred = useStarred();
   const filtered =
-    query.search !== undefined || Object.keys(query.filters).length > 0 || isFollowing(search);
+    query.search !== undefined || Object.keys(query.filters).length > 0 || search.starred === true;
 
   const setView = (next: string) =>
     navigate({
       search: ({ view: _, ...s }) =>
-        next === "all" || next === "acknowledge" ? { ...s, view: next as View } : s,
+        next === "all" || next === "acknowledge" || next === "week"
+          ? { ...s, view: next as View }
+          : s,
+      replace: true,
+    });
+  const setRep = (next: string) =>
+    navigate({
+      search: ({ rep: _, ...s }) => (next === defaultRep ? s : { ...s, rep: next as RepChoice }),
       replace: true,
     });
   const setRange = (next: string) =>
@@ -518,6 +584,9 @@ function OrderBook() {
               <TabsTrigger value="open" className="px-3 text-[13px]">
                 Open
               </TabsTrigger>
+              <TabsTrigger value="week" className="px-3 text-[13px]">
+                Due this week
+              </TabsTrigger>
               <TabsTrigger value="acknowledge" className="px-3 text-[13px]">
                 To acknowledge
               </TabsTrigger>
@@ -527,10 +596,32 @@ function OrderBook() {
             </TabsList>
           </Tabs>
           <div className="flex flex-wrap items-center gap-2">
-            <FollowFilterControls
-              search={search}
-              onChange={(patch) =>
-                navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+            <Select value={rep} onValueChange={setRep}>
+              <SelectTrigger size="sm" className="h-8 w-[12rem]" aria-label="Whose orders">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {myRep && <SelectItem value="mine">My orders</SelectItem>}
+                <SelectItem value="all">All reps</SelectItem>
+                <SelectSeparator />
+                {[...repNames].map(([code, name]) => (
+                  <SelectItem key={code} value={code}>
+                    {name}
+                  </SelectItem>
+                ))}
+                {rep !== "all" && rep !== "mine" && rep !== "none" && !repNames.has(rep) && (
+                  <SelectItem value={rep}>{rep}</SelectItem>
+                )}
+                <SelectItem value="none">No rep</SelectItem>
+              </SelectContent>
+            </Select>
+            <StarredOnly
+              starred={search.starred === true}
+              onChange={(starred) =>
+                navigate({
+                  search: ({ starred: _, ...s }) => (starred ? { ...s, starred } : s),
+                  replace: true,
+                })
               }
             />
             <Select value={range} onValueChange={setRange}>
@@ -583,10 +674,12 @@ function OrderBook() {
                     filtered
                       ? "Try another search or clear the filters."
                       : view === "acknowledge"
-                        ? "Every open order's acknowledgement has been sent, and none has changed since."
-                        : view === "open"
-                          ? `No open orders${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
-                          : `No orders placed ${range === "all" ? "yet" : rangePhrase[range]}.`
+                        ? `Every open order's acknowledgement${whose} has been sent, and none has changed since.`
+                        : view === "week"
+                          ? `No open orders${whose} due by ${formatDate(weekAhead(todayIso()))}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
+                          : view === "open"
+                            ? `No open orders${whose}${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
+                            : `No orders${whose} placed ${range === "all" ? "yet" : rangePhrase[range]}.`
                   }
                 />
               }

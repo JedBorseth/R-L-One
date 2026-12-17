@@ -29,6 +29,7 @@ import {
 } from "@/components/dashboard/panels";
 import {
   LeadTimesPanel,
+  MyOrdersPanel,
   QuoteFollowUpsPanel,
   ReadyToSendPanel,
 } from "@/components/dashboard/sales-panels";
@@ -116,6 +117,13 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     size: "full",
     allowed: ({ canCall }) => canCall("morningNumbers"),
     render: ({ today }) => <MorningNumbersSection today={today} allowed />,
+  },
+  myOrders: {
+    label: "My orders this week",
+    description: "Your customers' orders due this week and where production has got to",
+    size: "full",
+    allowed: ({ canCall }) => canCall("pageSalesOrders"),
+    render: ({ today }) => <MyOrdersPanel today={today} />,
   },
   followedOrders: {
     label: "Orders I'm following",

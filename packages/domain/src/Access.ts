@@ -129,6 +129,11 @@ export type DashboardLayout = typeof DashboardLayout.Type;
 export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
   /** A `location` code; null for none. */
   defaultLocationCode: Schema.NullOr(Code),
+  /**
+   * The sales rep (`rep` code) this person is: their orders and customers are the ones whose
+   * customer has this rep ("My customers" on the lists). Null when they aren't one.
+   */
+  repCode: Schema.NullOr(Code),
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
   printImmediately: Schema.Boolean,
   /**
@@ -142,22 +147,17 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   dashboards: Schema.Array(DashboardLayout),
   /** Show the office screens tighter, with more rows on screen. Their own choice; off by default. */
   compactView: Schema.Boolean,
-  /**
-   * The rep they are (a `rep` code), set by an admin; null for anyone who isn't one. Their
-   * customers are "My customers" in lists and on the dashboard.
-   */
-  repCode: Schema.NullOr(Code),
 }) {}
 
 export const SetStaffPreferencesInput = Schema.Struct({
   userId: Schema.NonEmptyString,
   defaultLocationCode: Schema.NullOr(Code),
+  /** Omit to keep the user's current rep. */
+  repCode: Schema.optionalKey(Schema.NullOr(Code)),
   printImmediately: Schema.Boolean,
   /** Omit to keep the user's current page size. */
   listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),
   accessHours: Schema.NullOr(AccessHours),
-  /** Omit to keep the rep the user is linked to. */
-  repCode: Schema.optionalKey(Schema.NullOr(Code)),
 });
 export type SetStaffPreferencesInput = typeof SetStaffPreferencesInput.Type;
 

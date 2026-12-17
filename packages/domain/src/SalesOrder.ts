@@ -22,8 +22,11 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
-import { salesOrderStatuses } from "./literals.ts";
+import { orderStages, salesOrderStatuses } from "./literals.ts";
 import { PalletPrice } from "./PalletCharge.ts";
+
+/** `OrderStage` (Summary.ts, which can't be imported here without a cycle). */
+const OrderStage = Schema.Literals(orderStages);
 
 /**
  * Sales orders: a header per customer order with numbered lines (one part each) and extra
@@ -273,6 +276,13 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   nextDueOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
   acknowledgement: AcknowledgementState,
+  /** The customer's sales rep (a `rep` code); null when the customer has none. */
+  repCode: Schema.NullOr(Code),
+  /**
+   * How far an open order has got in production (`OrdersByStage` says which is which); null
+   * once it is complete or cancelled.
+   */
+  stage: Schema.NullOr(OrderStage),
 }) {}
 
 /**
@@ -547,6 +557,12 @@ export const PageSalesOrdersInput = Schema.Struct({
   /** Any of these acknowledgement states. */
   acknowledgements: Schema.optionalKey(Schema.Array(AcknowledgementState)),
   ...FollowFilters,
+  /** Customers with any of these sales reps; "" stands for customers with none. */
+  repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Open orders with an open line due on or before this day (overdue ones included). */
+  dueBy: Schema.optionalKey(IsoDate),
+  /** Open orders at any of these production stages. */
+  stages: Schema.optionalKey(Schema.Array(OrderStage)),
   sort: Schema.optionalKey(ListSort(salesOrderSorts)),
   ...PageRequest,
 });

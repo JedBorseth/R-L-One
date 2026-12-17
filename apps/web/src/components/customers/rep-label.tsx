@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
 import { initials } from "@/lib/format";
+import { myPreferencesAtom } from "@/rpc/access";
 import { repCodesAtom } from "@/rpc/customers";
 
 /** Rep code → name, from the `rep` reference table (empty map until it loads). */
@@ -32,4 +33,14 @@ export function RepLabel({ code }: { readonly code: string | null }) {
       <span className="text-foreground/90">{name}</span>
     </span>
   );
+}
+
+/**
+ * The sales rep the signed-in user is (Setup › Users): undefined until their preferences load,
+ * null when they aren't one.
+ */
+export function useMyRepCode(): string | null | undefined {
+  const result = useAtomValue(myPreferencesAtom);
+  if (AsyncResult.isSuccess(result)) return result.value.repCode;
+  return AsyncResult.isFailure(result) ? null : undefined;
 }

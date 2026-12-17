@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { LINE_STAGE_JOINS, UNSHIPPED_LINE_STAGE } from "./lineStageSql.ts";
+import { ORDER_STAGE } from "./orderStageSql.ts";
 
 const decodeRow = Schema.decodeUnknownEffect(OrdersByStage);
 
@@ -29,28 +29,9 @@ export class OrderStageRepo extends Context.Service<
             SELECT stage, place FROM unnest(${sql.literal(`ARRAY['${ORDER_STAGES.join("', '")}']`)})
               WITH ORDINALITY AS s (stage, place)
           ),
-          open_orders AS MATERIALIZED (
-            SELECT so.order_no,
-                   EXISTS (SELECT 1 FROM sales_order_lines l
-                           WHERE l.order_no = so.order_no AND l.despatched_qty > 0) AS shipped
+          placed AS MATERIALIZED (
+            SELECT ${sql.literal(ORDER_STAGE("so.order_no"))} AS stage
             FROM sales_orders so WHERE so.status = 'open' AND ${ofCustomer}
-          ),
-          line_stages AS (
-            SELECT l.order_no, ${sql.literal(UNSHIPPED_LINE_STAGE)} AS stage
-            FROM open_orders oo
-            JOIN sales_order_lines l ON l.order_no = oo.order_no AND l.status = 'open'
-            ${sql.literal(LINE_STAGE_JOINS)}
-            WHERE NOT oo.shipped
-          ),
-          placed AS (
-            -- An open order with no open line and nothing shipped has not started.
-            SELECT CASE WHEN oo.shipped THEN 'part_shipped'
-                        ELSE coalesce((SELECT ls.stage FROM line_stages ls
-                                       JOIN stages s ON s.stage = ls.stage
-                                       WHERE ls.order_no = oo.order_no
-                                       ORDER BY s.place LIMIT 1), 'waiting_production')
-                   END AS stage
-            FROM open_orders oo
           )
           SELECT (SELECT count(*)::int FROM placed) AS total,
                  (SELECT json_agg(json_build_object('stage', s.stage, 'orders',

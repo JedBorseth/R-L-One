@@ -42,7 +42,6 @@ const locationsAtom = RlOneClient.query(
   { kind: "location", limit: 500 },
   { reactivityKeys: [keys.referenceCodes] },
 );
-
 const repsAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "rep", limit: 500 },
@@ -51,8 +50,8 @@ const repsAtom = RlOneClient.query(
 
 /**
  * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
- * location screens start from, the rep they are, and whether a document opens the print dialog as soon as it is
- * ready.
+ * location screens start from, which sales rep they are (their orders are those of customers
+ * with that rep), and whether a document opens the print dialog as soon as it is ready.
  */
 export function StaffPreferencesDialog({
   member,
@@ -94,10 +93,11 @@ function CodeChoice({
 }: {
   readonly id: string;
   readonly label: string;
-  readonly hint?: string;
   readonly atom: typeof locationsAtom;
   readonly value: string;
   readonly onChange: (value: string) => void;
+  /** A line under the field on what it does. */
+  readonly hint?: string;
 }) {
   const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
   const known = codes.some((c) => c.code === value);
@@ -162,10 +162,10 @@ function PreferencesForm({
       payload: {
         userId: member.id,
         defaultLocationCode: location === "" ? null : location,
+        repCode: rep === "" ? null : rep,
         printImmediately,
         listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
-        repCode: rep === "" ? null : rep,
       },
       reactivityKeys: [staffKey],
     });
@@ -197,10 +197,10 @@ function PreferencesForm({
         <CodeChoice
           id="pref-rep"
           label="Sales rep"
-          hint="Who they are as a rep. Their customers are then “My customers” in lists and on their dashboard."
           atom={repsAtom}
           value={rep}
           onChange={setRep}
+          hint="Sales orders and the Sales dashboard open on the orders of customers with this rep, who are “My customers” on the other lists."
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>

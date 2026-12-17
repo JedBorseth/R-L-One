@@ -185,7 +185,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   highlights the starred ones with `starredRowProps` (`rowProps` on either `DataTable`), both from
   `components/watching/stars.tsx`. Its **Rep** and **Starred only** filters come from
   `follow-filters.tsx` (`FollowFilterControls` beside a toolbar, `FollowFilterFields` in a
-  `FilterBar`), with `...followSearch` in the route's search params and `...followPayload(search)` in
+  `FilterBar`; Sales orders has its own rep picker and `StarredOnly`), with `...followSearch` in the route's search params and `...followPayload(search)` in
   the RPC's payload ([sales.md](sales.md#following-orders)). The star is the one icon for watching,
   and the eye is for looking.
 - **Figures above a list can be hidden**: wrap the stat tiles and charts in
