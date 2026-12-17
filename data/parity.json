@@ -1868,7 +1868,8 @@
       "rpcs": [
         "createManualInvoice",
         "voidInvoice",
-        "manualInvoiceLineDefaults"
+        "manualInvoiceLineDefaults",
+        "invoiceableOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1878,9 +1879,10 @@
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/charge-items.spec.ts"
+        "apps/e2e/tests/charge-items.spec.ts",
+        "apps/e2e/tests/manual-invoice-from-order.spec.ts"
       ],
-      "notes": "Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which OrderlineBOX has no notion of (docs/orderline-departures.md, 'Income accounts on invoice lines, and charge items')."
+      "notes": "'Our order no.' picks one of the customer's open orders and fills the invoice from it (as Sage does); its lines are billed ahead of despatch and its one-off charges marked invoiced, so the despatch bills only the rest (docs/orderline-departures.md). Unticking 'Invoice only' issues each part line's quantity from the part's free pallets (oldest first, or named pallets), recorded on the line; no BOL is raised. Voiding the pending invoice puts the stock back. A stock item's part (the house account's) can be invoiced to any customer. A line can also be a charge item (Setup > Codes, charge_type), which fills its description, price, unit, tax code and income account; every line is charged to an income account, which OrderlineBOX has no notion of (docs/orderline-departures.md, 'Income accounts on invoice lines, and charge items')."
     },
     "SAGESOPs001": {
       "area": "finance",

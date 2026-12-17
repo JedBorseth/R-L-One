@@ -97,6 +97,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
     e.overUnderPct === 0
       ? `Line ${e.orderNo}/${e.lineNo} can ship at most ${formatNumber(e.allowed)} more: the customer takes exactly the quantity ordered. ${formatNumber(e.requested)} is too many.`
       : `Line ${e.orderNo}/${e.lineNo} can ship at most ${formatNumber(e.allowed)} more: the order quantity plus the ${formatNumber(e.overUnderPct)}% over/under allowance. ${formatNumber(e.requested)} is too many.`,
+  OverInvoiced: (e) =>
+    `Order line ${e.orderNo}/${e.lineNo} has ${formatNumber(e.left)} left to invoice (ordered, less shipped and already invoiced). ${formatNumber(e.requested)} is too many.`,
   OverReceiptRefused: (e) =>
     `Line ${e.lineNo} can take at most ${formatNumber(Math.max(0, e.maxQuantity - e.alreadyReceived))} more: the ${formatNumber(e.ordered)} ordered plus the supplier's ${formatNumber(e.tolerancePct)}% tolerance. Receive less, or change the order first.`,
   NotLatestSpecVersion: (e) =>

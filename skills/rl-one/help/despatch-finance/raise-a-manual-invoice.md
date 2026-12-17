@@ -18,8 +18,9 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
 ## Steps
 
 1. **Customer**: choose the account (ZZACME). Its tax code and currency apply.
-2. **Invoice date**, **Customer PO** (optional), **Our order no.** (optional; must be an order
-   of this customer), **Haulier** and **Delivery note no.** (optional).
+2. **Invoice date**, **Customer PO** (optional), **Our order no.** (optional; see
+   [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
+   no.** (optional).
 3. **Delivered to**: Account address or a delivery address. Tax follows the delivery address
    when it has its own tax code.
 4. **Invoice only** is ticked. Untick it only when the goods ship with this invoice: each
@@ -34,6 +35,39 @@ Despatch and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
    the line is charged to: the charge item's, else the default.
 6. **Notes**: printed on the invoice.
 7. Check Goods, Tax and Total and click **Create invoice**. It waits as **To issue**.
+
+## Invoice from an open order
+
+To bill an order before it ships (a deposit, tooling, goods invoiced ahead of delivery):
+
+1. After the customer, open **Our order no.**. It lists the customer's open orders with
+   something left to invoice: number, date, PO and, if you see prices, the value left. Type to
+   search by number or PO.
+2. Pick the order. The **Customer PO** and **Delivered to** fill from it, and a line is added
+   for each order line with something left to invoice (its part, price, per and cost; the
+   quantity is what is left) and for each one-off charge not invoiced yet. Each says where it
+   came from ("Order line 1234/1 · 400 left to invoice").
+3. Remove lines you don't want to bill, lower quantities, change prices, or add lines by hand.
+4. Keep **Invoice only** ticked: the goods ship later on a BOL.
+
+What this invoice bills **counts as invoiced on the order**:
+
+- The order page shows "*n* invoiced ahead" under the line's despatched quantity.
+- When the goods ship, the BOL's invoice bills only what was not invoiced ahead. If everything
+  on the BOL was invoiced ahead, the BOL has no invoice. Shipping more than was invoiced ahead
+  bills the extra.
+- A charge billed here is marked invoiced on the order, and no BOL bills it again.
+- You can't invoice more of an order line than it has left (ordered, less shipped, less
+  already invoiced ahead).
+- To undo it, [void](void-an-invoice.md) it while it is **To issue**: the quantity and charges
+  go back to the order. That is refused once a BOL has shipped some of what it billed (cancel
+  that BOL first, or issue the invoice and credit what didn't ship).
+- A [credit note](raise-a-credit-note.md) on it gives back what hasn't shipped yet, and the BOL
+  bills it when it ships. It doesn't take goods back into stock (none went with this invoice).
+  Once issued, its quantity can't be amended.
+
+Typing an order number that isn't listed (an old or closed order) keeps it as a reference only,
+with no lines filled.
 
 ## Good to know
 

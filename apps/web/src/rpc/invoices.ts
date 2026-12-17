@@ -63,7 +63,17 @@ export const updatePendingInvoiceMutation = RlOneClient.mutation("updatePendingI
 /** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */
 export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefaults");
 
-/** The customer's parts, to pick manual invoice lines from. */
+/**
+ * The customer's open orders with something left to invoice ("Our order no." on a manual
+ * invoice): lines billed ahead of despatch, one-off charges.
+ */
+export const invoiceableOrdersAtom = (customerCode: string) =>
+  RlOneClient.query(
+    "invoiceableOrders",
+    { customerCode: customerCode as CustomerCode },
+    { reactivityKeys: [invoicesKey, despatchKey] },
+  );
+
 /** The customer's parts and the stock items, which any customer buys. */
 export const customerPartsAtom = (customerCode: string) =>
   RlOneClient.query(

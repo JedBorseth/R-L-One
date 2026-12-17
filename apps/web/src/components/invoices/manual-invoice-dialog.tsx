@@ -1,23 +1,31 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerCode, IsoDate, ReferenceCode } from "@rl-one/domain";
+import type { CustomerCode, InvoiceableOrder, IsoDate, ReferenceCode } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { AlertCircleIcon, CheckIcon, ChevronsUpDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
 import { useAppForm, useFormDirty } from "@/components/form";
-import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import {
   defaultAccountOf,
   IncomeAccountSelect,
   useIncomeAccounts,
 } from "@/components/invoices/income-account";
 import { type LineItem, LineItemPicker } from "@/components/invoices/line-item-picker";
+import { taxCodeLabel, taxCodeRate } from "@/components/invoices/tax-codes";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -29,6 +37,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -37,12 +46,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatMoney, formatPlace, todayIso } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
   chargeItemsAtom,
   createManualInvoiceMutation,
   customerPartsAtom,
+  invoiceableOrdersAtom,
   invoiceCustomerAtom,
   invoicesKey,
   invoiceTaxCodesAtom,
@@ -77,7 +88,62 @@ interface LineValues {
   costPrice: number | undefined;
   /** The part has no cost of its own, so one must be typed ('ENTER COST PRICE'). */
   costRequired: boolean;
+  /**
+   * Picked from the order: the order line it bills ahead of despatch, or the order's charge.
+   * The part stays the order line's, and the quantity at most what it has left to invoice.
+   */
+  salesOrderLineId?: number;
+  salesOrderChargeId?: number;
+  /** Where it came from, shown under the description: "Order line 1234/1". */
+  fromOrder?: string;
+  /** An order line's part number, shown in place of the part picker. */
+  partNo?: string;
+  /** An order line's quantity left to invoice. */
+  maxQuantity?: number;
 }
+
+/** A line picked from the order: an order line or an order charge. */
+const fromOrder = (line: LineValues) =>
+  line.salesOrderLineId !== undefined || line.salesOrderChargeId !== undefined;
+
+/** An untouched line, replaced when an order fills the invoice. */
+const isBlank = (line: LineValues) =>
+  !fromOrder(line) &&
+  line.partId === 0 &&
+  line.description.trim() === "" &&
+  line.quantity === undefined &&
+  line.price === undefined;
+
+/** The order's lines left to invoice and its charges not invoiced, as invoice lines. */
+const linesFromOrder = (order: InvoiceableOrder): Array<LineValues> => [
+  ...order.lines.map(
+    (l): LineValues => ({
+      ...blankLine(),
+      partId: l.partId,
+      description: l.description,
+      quantity: l.leftToInvoice,
+      price: l.price ?? undefined,
+      priceSource: null,
+      priceUnitCode: l.priceUnitCode,
+      costPrice: l.costPrice ?? undefined,
+      salesOrderLineId: l.salesOrderLineId,
+      partNo: l.partNo,
+      fromOrder: `Order line ${order.orderNo}/${l.lineNo}`,
+      maxQuantity: l.leftToInvoice,
+    }),
+  ),
+  ...order.charges.map(
+    (c): LineValues => ({
+      ...blankLine(),
+      description: c.description,
+      quantity: 1,
+      price: c.value ?? undefined,
+      salesOrderChargeId: c.id,
+      fromOrder: `Charge on order ${order.orderNo}`,
+      maxQuantity: 1,
+    }),
+  ),
+];
 
 interface ManualInvoiceValues {
   customerCode: string;
@@ -143,7 +209,13 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
     if (line.description.trim() === "") return `Line ${i + 1} needs a description.`;
     if (line.quantity === undefined || Number.isNaN(line.quantity) || line.quantity <= 0)
       return `Line ${i + 1} needs a quantity above 0.`;
-    if (line.price === undefined || Number.isNaN(line.price) || line.price < 0)
+    if (line.maxQuantity !== undefined && line.quantity > line.maxQuantity)
+      return `Line ${i + 1}: ${line.fromOrder} has ${formatNumber(line.maxQuantity)} left to invoice.`;
+    if (line.salesOrderLineId !== undefined && !value.invoiceOnly)
+      return `Line ${i + 1} is billed ahead of its despatch: tick Invoice only, and ship the goods on a BOL.`;
+    // A line from the order without a price you can see takes the order's.
+    const orderPriced = fromOrder(line) && line.price === undefined;
+    if (!orderPriced && (line.price === undefined || Number.isNaN(line.price) || line.price < 0))
       return `Line ${i + 1} needs a price (0 or more).`;
     if (line.costPrice !== undefined && (Number.isNaN(line.costPrice) || line.costPrice < 0))
       return `Line ${i + 1}: the cost price must be 0 or more.`;
@@ -234,16 +306,30 @@ function ManualInvoiceBody({
         ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
         ...(value.noteNo.trim() ? { noteNo: value.noteNo.trim() } : {}),
         ...(value.invoiceOnly ? {} : { invoiceOnly: false }),
-        lines: value.lines.map((line) => ({
-          description: line.description.trim(),
-          quantity: line.quantity ?? 0,
-          price: line.price ?? 0,
-          priceUnitCode: line.priceUnitCode,
-          ...(line.partId > 0 ? { partId: line.partId } : {}),
-          ...(line.costPrice !== undefined ? { costPrice: line.costPrice } : {}),
-          ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
-          ...(line.incomeAccount !== "" ? { incomeAccount: line.incomeAccount } : {}),
-        })),
+        lines: value.lines.map((line) =>
+          line.salesOrderChargeId !== undefined
+            ? {
+                description: line.description.trim(),
+                quantity: 1,
+                salesOrderChargeId: line.salesOrderChargeId,
+                ...(line.price !== undefined ? { price: line.price } : {}),
+                ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
+                ...(line.incomeAccount !== "" ? { incomeAccount: line.incomeAccount } : {}),
+              }
+            : {
+                description: line.description.trim(),
+                quantity: line.quantity ?? 0,
+                priceUnitCode: line.priceUnitCode,
+                ...(line.price !== undefined || !fromOrder(line) ? { price: line.price ?? 0 } : {}),
+                ...(line.salesOrderLineId !== undefined
+                  ? { salesOrderLineId: line.salesOrderLineId }
+                  : {}),
+                ...(line.partId > 0 ? { partId: line.partId } : {}),
+                ...(line.costPrice !== undefined ? { costPrice: line.costPrice } : {}),
+                ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
+                ...(line.incomeAccount !== "" ? { incomeAccount: line.incomeAccount } : {}),
+              },
+        ),
       },
       reactivityKeys: value.invoiceOnly ? [invoicesKey] : [invoicesKey, stockKey],
     });
@@ -290,6 +376,10 @@ function ManualInvoiceBody({
                   onChange={(code) => {
                     field.handleChange(code ?? "");
                     form.setFieldValue("deliveryAddressId", ACCOUNT_ADDRESS);
+                    // Another customer's order and its lines don't belong on this invoice.
+                    form.setFieldValue("salesOrderNo", undefined);
+                    const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l));
+                    form.setFieldValue("lines", kept.length > 0 ? kept : [blankLine()]);
                     setError(null);
                   }}
                 />
@@ -305,24 +395,12 @@ function ManualInvoiceBody({
         </div>
 
         <div className="grid gap-5 sm:grid-cols-3">
-          <form.Field name="salesOrderNo">
-            {(field) => (
-              <Field>
-                <FieldLabel htmlFor="manual-invoice-order">Our order no.</FieldLabel>
-                <Input
-                  id="manual-invoice-order"
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="Optional"
-                  value={field.state.value ?? ""}
-                  onBlur={field.handleBlur}
-                  onChange={(e) =>
-                    field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
-                  }
-                />
-              </Field>
-            )}
-          </form.Field>
+          <Field>
+            <FieldLabel htmlFor="manual-invoice-order">Our order no.</FieldLabel>
+            <form.Subscribe selector={(s) => s.values.customerCode}>
+              {(code) => <OrderPicker key={code} code={code} form={form} />}
+            </form.Subscribe>
+          </Field>
           <form.AppField name="haulier">
             {(f) => <f.TextField label="Haulier" placeholder="Optional" autoComplete="off" />}
           </form.AppField>
@@ -396,6 +474,151 @@ function ManualInvoiceBody({
         </form.AppForm>
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * "Our order no.": one of the customer's open orders with something left to invoice, which
+ * fills the PO, the delivery address and a line per order line and charge left to bill. A
+ * number typed that is not listed is kept as the order reference alone.
+ */
+function OrderPicker({ code, form }: { readonly code: string; readonly form: ManualInvoiceForm }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const orders = AsyncResult.getOrElse(
+    useAtomValue(invoiceableOrdersAtom(code === "" ? "-" : code)),
+    () => [],
+  );
+  const addresses = AsyncResult.getOrElse(
+    useAtomValue(deliveryAddressesAtom((code === "" ? "-" : code) as CustomerCode)),
+    () => [],
+  );
+  const listed = code === "" ? [] : orders;
+  const typed = /^\d+$/.test(search.trim()) ? Number(search.trim()) : null;
+
+  const choose = (order: InvoiceableOrder) => {
+    form.setFieldValue("salesOrderNo", order.orderNo);
+    form.setFieldValue("customerPo", order.customerPo);
+    const address = addresses.find((a) => a.id === order.deliveryAddressId && a.active);
+    form.setFieldValue("deliveryAddressId", address ? String(address.id) : ACCOUNT_ADDRESS);
+    // Lines typed by hand stay; blank ones and another order's go.
+    const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l) && !isBlank(l));
+    form.setFieldValue("lines", [...linesFromOrder(order), ...kept]);
+    form.setFieldValue("invoiceOnly", true);
+    setOpen(false);
+    setSearch("");
+  };
+  const typeIn = (orderNo: number) => {
+    form.setFieldValue("salesOrderNo", orderNo);
+    const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l));
+    form.setFieldValue("lines", kept.length > 0 ? kept : [blankLine()]);
+    setOpen(false);
+    setSearch("");
+  };
+  const clear = () => {
+    form.setFieldValue("salesOrderNo", undefined);
+    const kept = form.getFieldValue("lines").filter((l) => !fromOrder(l));
+    form.setFieldValue("lines", kept.length > 0 ? kept : [blankLine()]);
+    setOpen(false);
+  };
+
+  return (
+    <form.Subscribe selector={(s) => s.values.salesOrderNo}>
+      {(value) => {
+        const selected = listed.find((o) => o.orderNo === value);
+        return (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                id="manual-invoice-order"
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={open}
+                disabled={code === ""}
+                className="h-9 w-full justify-between px-3 font-normal"
+              >
+                {value !== undefined ? (
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="tabular">{value}</span>
+                    {selected?.customerPo && (
+                      <span className="text-muted-foreground truncate text-sm">
+                        PO {selected.customerPo}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {code === "" ? "Choose a customer first" : "Optional: pick an open order"}
+                  </span>
+                )}
+                <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[26rem] p-0" align="start">
+              <Command>
+                <CommandInput
+                  placeholder="Order no. or customer PO…"
+                  value={search}
+                  onValueChange={setSearch}
+                />
+                <CommandList>
+                  <CommandEmpty>
+                    {typed === null ? "No open orders left to invoice." : "Not an open order."}
+                  </CommandEmpty>
+                  {typed !== null && !listed.some((o) => o.orderNo === typed) && (
+                    <CommandGroup>
+                      <CommandItem value={`use ${typed}`} onSelect={() => typeIn(typed)}>
+                        Use order {typed} without filling the lines
+                      </CommandItem>
+                    </CommandGroup>
+                  )}
+                  {listed.length > 0 && (
+                    <CommandGroup heading="Open orders left to invoice">
+                      {listed.map((o) => (
+                        <CommandItem
+                          key={o.orderNo}
+                          value={`${o.orderNo} ${o.customerPo}`}
+                          onSelect={() => choose(o)}
+                        >
+                          <CheckIcon
+                            className={cn(
+                              "size-4",
+                              o.orderNo === value ? "opacity-100" : "opacity-0",
+                            )}
+                          />
+                          <span className="tabular font-medium">{o.orderNo}</span>
+                          <span className="text-muted-foreground text-xs">
+                            {formatDate(o.orderDate)}
+                          </span>
+                          {o.customerPo && (
+                            <span className="text-muted-foreground truncate text-xs">
+                              PO {o.customerPo}
+                            </span>
+                          )}
+                          {o.outstandingValue !== null && (
+                            <span className="text-muted-foreground ml-auto text-xs tabular">
+                              {formatMoney(o.outstandingValue)}
+                            </span>
+                          )}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  )}
+                  {value !== undefined && (
+                    <CommandGroup>
+                      <CommandItem value="no order" onSelect={clear}>
+                        No order
+                      </CommandItem>
+                    </CommandGroup>
+                  )}
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+        );
+      }}
+    </form.Subscribe>
   );
 }
 
@@ -545,7 +768,8 @@ function Lines({
    */
   const applyDefaults = async (i: number) => {
     const line = form.getFieldValue(`lines[${i}]`);
-    if (!line || line.partId <= 0) return;
+    // A line from the order keeps the order's price.
+    if (!line || line.partId <= 0 || fromOrder(line)) return;
     const invoiceDate = form.getFieldValue("invoiceDate");
     const addressId = form.getFieldValue("deliveryAddressId");
     const exit = await loadDefaults({
@@ -660,39 +884,45 @@ function Lines({
                 </tr>
               </thead>
               <tbody>
-                {linesField.state.value.map((_, i) => {
+                {linesField.state.value.map((row, i) => {
                   const n = i + 1;
                   return (
                     <tr key={i} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
                       <td className="pl-3">
-                        <form.Subscribe
-                          selector={(s) => ({
-                            partId: s.values.lines[i]?.partId ?? 0,
-                            chargeType: s.values.lines[i]?.chargeType ?? "",
-                          })}
-                        >
-                          {({ partId, chargeType }) => (
-                            <>
-                              <label htmlFor={`manual-invoice-part-${i}`} className="sr-only">
-                                Part or charge, line {n}
-                              </label>
-                              <LineItemPicker
-                                id={`manual-invoice-part-${i}`}
-                                customerCode={code}
-                                parts={parts}
-                                charges={charges}
-                                value={
-                                  partId > 0
-                                    ? { kind: "part", id: partId }
-                                    : chargeType !== ""
-                                      ? { kind: "charge", code: chargeType }
-                                      : null
-                                }
-                                onChange={(item) => pickItem(i, item)}
-                              />
-                            </>
-                          )}
-                        </form.Subscribe>
+                        {fromOrder(row) ? (
+                          <div className="px-1 pt-2 text-xs font-medium">
+                            {row.partNo ?? "Order charge"}
+                          </div>
+                        ) : (
+                          <form.Subscribe
+                            selector={(s) => ({
+                              partId: s.values.lines[i]?.partId ?? 0,
+                              chargeType: s.values.lines[i]?.chargeType ?? "",
+                            })}
+                          >
+                            {({ partId, chargeType }) => (
+                              <>
+                                <label htmlFor={`manual-invoice-part-${i}`} className="sr-only">
+                                  Part or charge, line {n}
+                                </label>
+                                <LineItemPicker
+                                  id={`manual-invoice-part-${i}`}
+                                  customerCode={code}
+                                  parts={parts}
+                                  charges={charges}
+                                  value={
+                                    partId > 0
+                                      ? { kind: "part", id: partId }
+                                      : chargeType !== ""
+                                        ? { kind: "charge", code: chargeType }
+                                        : null
+                                  }
+                                  onChange={(item) => pickItem(i, item)}
+                                />
+                              </>
+                            )}
+                          </form.Subscribe>
+                        )}
                       </td>
                       <td>
                         <form.Field name={`lines[${i}].description`}>
@@ -725,6 +955,21 @@ function Lines({
                             )}
                           </form.Field>
                         )}
+                        <form.Subscribe selector={(s) => s.values.lines[i]}>
+                          {(line) =>
+                            line?.fromOrder ? (
+                              <div
+                                className="text-muted-foreground mt-0.5 text-[11px]"
+                                data-testid={`from-order-${i}`}
+                              >
+                                {line.fromOrder}
+                                {line.salesOrderLineId !== undefined &&
+                                  line.maxQuantity !== undefined &&
+                                  ` · ${formatNumber(line.maxQuantity)} left to invoice`}
+                              </div>
+                            ) : null
+                          }
+                        </form.Subscribe>
                       </td>
                       <td>
                         <NumberCell
