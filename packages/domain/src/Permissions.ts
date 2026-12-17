@@ -71,7 +71,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "invoicing.edit": "Create manual invoices and correct pending ones",
   "invoices.issue": "Issue invoices and mark them posted",
   "invoices.credit": "Credit notes and voids",
-  "invoices.amend": "Amend issued invoices (price, PO, tax, cost, date, notes), with a reason",
+  "invoices.amend":
+    "Amend issued invoices (quantity, price, PO, tax, cost, date, notes), with a reason",
   "periods.close": "Maintain the accounting calendar and close periods",
   "credit.override": "Let one order or despatch through for an account on stop",
   "setup.view": "View setup tables",
