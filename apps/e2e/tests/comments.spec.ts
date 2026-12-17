@@ -47,7 +47,7 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await expect(box).toHaveValue(`@${name} `);
   await box.pressSequentially("can we deliver today?");
   await expect(box).toHaveValue(`@${name} can we deliver today?`);
-  await sheet.getByRole("button", { name: "Comment" }).click();
+  await sheet.getByRole("button", { name: "Comment", exact: true }).click();
   const comments = sheet.getByRole("list", { name: "Comments" });
   await expect(comments.getByTestId("comment")).toHaveCount(1);
   await expect(comments.getByText(`@${name}`)).toBeVisible();
@@ -68,14 +68,16 @@ test("comments on a record, mentions someone, and they are notified and reply", 
   await expect(theirs).toHaveURL(new RegExp(`/customers/${code}#comment-\\d+$`));
   const theirSheet = theirs.getByRole("dialog", { name: "Comments" });
   await expect(theirSheet.getByText("can we deliver today?")).toBeVisible();
-  await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
 
   // Their reply reaches whoever started the conversation.
   await theirSheet
     .getByRole("combobox", { name: "Add a comment" })
     .fill("Monday / Tuesday is preferred by the customer");
-  await theirSheet.getByRole("button", { name: "Comment" }).click();
+  await theirSheet.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(theirSheet.getByTestId("comment")).toHaveCount(2);
+  // Opening the notification marked it read (the sheet hides the header until it closes).
+  await theirs.keyboard.press("Escape");
+  await expect(theirs.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   await austin.close();
 
   await page.reload();
@@ -96,7 +98,7 @@ test("a quote's comments sit beside it, next to its requirements", async ({ page
   await rail
     .getByRole("combobox", { name: "Add a comment" })
     .fill("Customer X wants 4% off to win");
-  await rail.getByRole("button", { name: "Comment" }).click();
+  await rail.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(rail.getByTestId("comment")).toContainText("Customer X wants 4% off to win");
   await expect(rail.getByRole("tab", { name: "Comments (1)" })).toBeVisible();
 
