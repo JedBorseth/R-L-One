@@ -902,8 +902,16 @@ export const importInvoices = Effect.fn("OrderlineImport.invoices")(function* (r
               "Invoice lines with an unusual price unit (priced each)",
               `${invoiceNo}/${lineNo}`,
             );
+          // The rate the line was charged at is the code's rate; a line that does not say
+          // leaves the code's rate unset, so issuing refuses it rather than charge 0%.
+          const chargedRate = num(extra?.tax_rate, Number.NaN);
           const taxCode = extra
-            ? yield* ensureCode(run, "tax_code", extra.tax_code, { ratePct: num(extra.tax_rate) })
+            ? yield* ensureCode(
+                run,
+                "tax_code",
+                extra.tax_code,
+                Number.isFinite(chargedRate) && chargedRate >= 0 ? { ratePct: chargedRate } : {},
+              )
             : null;
           const columns = {
             sales_order_line_id: salesLine ?? null,

@@ -1,9 +1,10 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { IsoDate, UnallocatedReceipt } from "@rl-one/domain";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -19,7 +20,11 @@ import { describeExit } from "@/lib/errors";
 import { date, money, qty, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
-import { allocatePurchaseInvoiceAtom, unallocatedReceiptsAtom } from "@/rpc/supplier-invoices";
+import {
+  allocatePurchaseInvoiceAtom,
+  purchaseInvoicesAtom,
+  unallocatedReceiptsAtom,
+} from "@/rpc/supplier-invoices";
 
 const newSearch = searchParams({ supplier: string });
 
@@ -43,10 +48,31 @@ interface Charge {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const what = (r: UnallocatedReceipt) => `GRN ${r.grnNo} line ${r.lineNo}`;
 
-/** The quantity a pick allocates: what was typed, else everything unmatched. */
+/** A typed number: null when blank, NaN when it is not a number ("1,000" included). */
+const typedNumber = (text: string) => (text.trim() === "" ? null : Number(text.trim()));
+
+/**
+ * The quantity a pick allocates: everything unmatched when left blank, else what was typed.
+ * Something typed that is not a quantity above 0 counts as 0 (submit refuses it), never as
+ * "all of it".
+ */
 const quantityOf = (r: UnallocatedReceipt, pick: Pick) => {
-  const typed = Number(pick.quantity);
-  return pick.quantity.trim() !== "" && typed > 0 ? typed : r.unallocatedQty;
+  const typed = typedNumber(pick.quantity);
+  if (typed === null) return r.unallocatedQty;
+  return Number.isFinite(typed) && typed > 0 ? typed : 0;
+};
+
+/** Why a pick cannot be allocated as typed, or null. */
+const pickProblem = (r: UnallocatedReceipt, pick: Pick) => {
+  const quantity = typedNumber(pick.quantity);
+  if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) {
+    return `Type a quantity above 0 for ${what(r)}, or leave it blank to allocate all of it.`;
+  }
+  const value = typedNumber(pick.value);
+  if (value !== null && !Number.isFinite(value)) {
+    return `Type the invoiced value for ${what(r)} as a number, or leave it blank for the PO value.`;
+  }
+  return null;
 };
 
 /** The quantity's value at the PO price. */
@@ -57,7 +83,7 @@ const poValueOf = (r: UnallocatedReceipt, quantity: number) =>
 const invoicedOf = (r: UnallocatedReceipt, pick: Pick) => {
   const poValue = poValueOf(r, quantityOf(r, pick));
   const typed = Number(pick.value);
-  return pick.value.trim() !== "" && Number.isFinite(typed) ? round2(typed) : poValue;
+  return pick.value.trim() === "" ? poValue : Number.isFinite(typed) ? round2(typed) : 0;
 };
 
 /**
@@ -75,6 +101,12 @@ function AllocateInvoicePage() {
 
   const allocate = useAtomSet(allocatePurchaseInvoiceAtom, { mode: "promiseExit" });
   const [invoiceNo, setInvoiceNo] = useState("");
+  /** The invoice number once typing pauses, looked up among invoices already entered. */
+  const [checkedNo, setCheckedNo] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setCheckedNo(invoiceNo.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [invoiceNo]);
   const [internalRef, setInternalRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(todayIso());
   const [dueDate, setDueDate] = useState("");
@@ -101,6 +133,10 @@ function AllocateInvoicePage() {
     const chargeLines = charges.filter((c) => c.description.trim() || c.value.trim());
     if (picked.length === 0 && chargeLines.length === 0) {
       return setError("Tick at least one receipt, or add a charge.");
+    }
+    for (const r of picked) {
+      const problem = pickProblem(r, picks.get(r.grnLineId)!);
+      if (problem) return setError(problem);
     }
     for (const c of chargeLines) {
       if (!c.description.trim() || !Number.isFinite(Number(c.value)) || c.value.trim() === "") {
@@ -188,10 +224,7 @@ function AllocateInvoicePage() {
           <Input
             aria-label={`Quantity to allocate, ${what(r)}`}
             className="h-8 w-24 text-right"
-            type="number"
             inputMode="decimal"
-            step="any"
-            min={0}
             disabled={!pick}
             placeholder={qty(r.unallocatedQty)}
             value={pick?.quantity ?? ""}
@@ -209,9 +242,7 @@ function AllocateInvoicePage() {
           <Input
             aria-label={`Invoiced value, ${what(r)}`}
             className="h-8 w-28 text-right"
-            type="number"
             inputMode="decimal"
-            step="0.01"
             disabled={!pick}
             placeholder={poValue.toFixed(2)}
             value={pick?.value ?? ""}
@@ -290,6 +321,9 @@ function AllocateInvoicePage() {
             />
           </Field>
         </div>
+        {supplierCode && checkedNo ? (
+          <ExistingInvoiceNote supplierCode={supplierCode} invoiceNo={checkedNo} />
+        ) : null}
       </Section>
       {supplierCode ? (
         <QueryView atom={unallocatedReceiptsAtom({ supplierCode })}>
@@ -423,5 +457,41 @@ function AllocateInvoicePage() {
         </Section>
       )}
     </Page>
+  );
+}
+
+/**
+ * Says so when the supplier invoice number is already in RL One (case and spaces ignored):
+ * allocating adds these lines to that invoice, and a charge it already has is refused.
+ */
+function ExistingInvoiceNote({
+  supplierCode,
+  invoiceNo,
+}: {
+  readonly supplierCode: string;
+  readonly invoiceNo: string;
+}) {
+  const result = useAtomValue(purchaseInvoicesAtom({ supplierCode, search: invoiceNo }));
+  if (!AsyncResult.isSuccess(result)) return null;
+  const wanted = invoiceNo.trim().toLowerCase();
+  const found = result.value.find((i) => i.invoiceNo.trim().toLowerCase() === wanted);
+  if (!found) return null;
+  return (
+    <p
+      role="status"
+      className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+    >
+      Invoice{" "}
+      <Link
+        to="/supplier-invoices/$id"
+        params={{ id: String(found.id) }}
+        className="font-medium underline"
+      >
+        {found.invoiceNo}
+      </Link>{" "}
+      from {supplierCode} is already entered ({money(found.total)}
+      {found.status === "posted" ? ", posted" : ""}). Allocating adds these lines to it: check it
+      has not been keyed in before.
+    </p>
   );
 }

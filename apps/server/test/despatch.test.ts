@@ -734,6 +734,51 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("bills a lot again once its whole value is credited for returned goods", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 250, priceUnitCode: "LOT" },
+        { partId, quantity: 100, price: 300, priceUnitCode: "LOT" },
+      ]);
+      const [returned, discounted] = order.lines.map((l) => l.lineId);
+      yield* pallet(partId, 400);
+      const first = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: returned!, quantity: 40 },
+          { salesOrderLineId: discounted!, quantity: 40 },
+        ],
+      });
+      yield* invoices.issueInvoices({ invoiceNos: [first.invoiceNo!] });
+      const billed = yield* invoices.getInvoice({ invoiceNo: first.invoiceNo! });
+      expect(billed.lines.map((l) => l.goodsValue)).toEqual([250, 300]);
+      // The first line's 40 all come back and are credited in full; the second has its lot
+      // price credited (a price credit), with the goods kept.
+      yield* invoices.createCreditNote({
+        invoiceNo: first.invoiceNo!,
+        narrative: "ZZ returned",
+        lines: [
+          { invoiceLineId: billed.lines[0]!.id, quantity: 40 },
+          { invoiceLineId: billed.lines[1]!.id, quantity: 1, price: 300 },
+        ],
+      });
+
+      const next = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: returned!, quantity: 60 },
+          { salesOrderLineId: discounted!, quantity: 60 },
+        ],
+      });
+      const rebilled = yield* invoices.getInvoice({ invoiceNo: next.invoiceNo! });
+      // The returned lot goes out for its price again; the price credit stays given.
+      expect(rebilled.lines.map((l) => l.goodsValue)).toEqual([250, 0]);
+    }),
+  );
+
   it.effect("keeps a lot price billed when its first despatch is cancelled", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

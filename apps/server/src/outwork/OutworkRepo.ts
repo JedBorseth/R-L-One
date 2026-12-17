@@ -225,6 +225,13 @@ export class OutworkRepo extends Context.Service<
 
       const raiseStep = Effect.fn("OutworkRepo.raiseStep")(
         function* (input: RaiseOutworkOrderInput) {
+          // Locked first, then read: read in the locking statement, a PO raised for the step
+          // while this waited would be missed and two requests could both raise one.
+          yield* sql`
+            SELECT o.id FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+            WHERE o.id = ${input.operationId}
+            FOR UPDATE OF o, w
+          `.pipe(Effect.orDie);
           const [step] = yield* sql`
             SELECT o.id, o.wo_no AS "woNo", w.status AS "jobStatus",
                    o.completed_at IS NOT NULL AS complete, o.outside_process_code AS "processCode",
@@ -337,6 +344,11 @@ export class OutworkRepo extends Context.Service<
           yield* sql`
             SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${input.salesOrderLineId}
             FOR UPDATE
+          `.pipe(Effect.orDie);
+          // The line too, before it is read: a line with no job has no job row to lock, and a
+          // PO raised for it while this waited would be missed by the read below.
+          yield* sql`
+            SELECT id FROM sales_order_lines WHERE id = ${input.salesOrderLineId} FOR UPDATE
           `.pipe(Effect.orDie);
           const [line] = yield* sql`
             SELECT l.id, l.status, w.wo_no AS "woNo", w.status AS "jobStatus",

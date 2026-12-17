@@ -59,8 +59,10 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 - **Price columns**: the quantities the customer asked for (or square-foot brackets on some
   types). When a quantity sits just under a cheaper board tier, it suggests adding a column.
 - **Price by volume**: the price table, CAD per box or piece. Type in **Your price / pc** to
-  override a column; clear it to go back to the calculated price. Margins under the minimum
-  are flagged. On box quotes (with costs access) each break's **Gross profit** in the table is
+  override a column; clear it to go back to the calculated price. A typed price must be more
+  than $0. Margins under the minimum are flagged. A column headed **No board price** has a
+  board no price book prices: its cost leaves the board out, so the quote can't be sent, marked
+  won or converted until you type a $/MSF in the Board card (or pick a board a book sells). On box quotes (with costs access) each break's **Gross profit** in the table is
   a list: pick a different gross profit for that quantity and its price follows. Warnings and **Alternatives** (cheaper ways to make it, with **Use**) show here.
 - **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each column lands in, breaks worth
@@ -91,6 +93,10 @@ Mark sent, Convert to order and Print are greyed with a tooltip while the quote 
 ## Good to know
 
 - Prices need `prices.view`; costs, margins and Board prices also need `costs.view`.
+- A price book's $0 is read as no price: Auto never picks a $0 grade, white top or upgrade, and
+  an upgrade listed only at $0 (or with no price) can't be priced. An upgrade a book sells both
+  per MSF and per 1000 lineal feet is costed per MSF.
+- A custom quote's margin can't go below 0% or above 95%.
 - Leaving with unsaved changes asks whether to save first.
 - Files on the quote (drawings, the customer's email) go in the Files panel at the bottom.
 

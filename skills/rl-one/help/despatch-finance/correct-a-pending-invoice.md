@@ -29,6 +29,8 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 - Quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and
   despatch again.
 - The invoice date is set when it is issued.
+- A new price works the line's goods and tax out again, and a new tax code its tax; a PO or
+  gap alone leaves the values as they were.
 - A new invoice with goods and charges (die charge, delivery and so on) already has a gap above
   its first charge, so the charges print apart from the goods. Untick it to close the gap.
 - Gaps are layout only: they change no price or total, the accounting export or credit notes.

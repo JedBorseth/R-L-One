@@ -21,6 +21,7 @@ import {
   runSpecCosting,
   type SpecCostingFacts,
   seedSpecCosting,
+  unpricedBoardMessage,
 } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -273,6 +274,9 @@ export class SpecCostingRepo extends Context.Service<
         if (costing.breaks.length > 10) {
           return yield* new ValidationFailed({ message: "An item has at most 10 quantity breaks" });
         }
+        // A price that leaves the board out never goes on an item.
+        const unpriced = unpricedBoardMessage(costing.result);
+        if (unpriced !== null) return yield* new ValidationFailed({ message: unpriced });
         const inputs: BaseInputs = registry[ref.quoteType].normalize(ref.inputs, ctx);
         const by = yield* actorId;
         return yield* sql

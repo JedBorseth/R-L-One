@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   applyMinimumPerBreak,
+  breakForQuantity,
   type CalcColumn,
   type CalcResult,
   emptyResult,
   priceBreaks,
+  unpricedBoardMessage,
 } from "../../src/quoting/index.ts";
 
 const col = (over: Partial<CalcColumn>): CalcColumn => ({
@@ -134,6 +136,45 @@ describe("priceBreaks", () => {
       priceOverride: false,
       total: 1000,
     });
+    // A typed $0 is never a price: the calculated one stands.
+    expect(priceBreaks(res, { "500": 0 })[0]).toMatchObject({
+      unitPrice: 2,
+      priceOverride: false,
+      total: 1000,
+    });
+  });
+});
+
+describe("breakForQuantity", () => {
+  const breaks = [{ quantity: 1000 }, { quantity: 5000 }, { quantity: 2500 }];
+  it("takes the largest break at or below the quantity", () => {
+    expect(breakForQuantity(breaks, 1000)?.quantity).toBe(1000);
+    expect(breakForQuantity(breaks, 4999)?.quantity).toBe(2500);
+    expect(breakForQuantity(breaks, 5000)?.quantity).toBe(5000);
+    expect(breakForQuantity(breaks, 80000)?.quantity).toBe(5000);
+  });
+  it("has no price for an order smaller than every break", () => {
+    expect(breakForQuantity(breaks, 500)).toBeUndefined();
+    expect(breakForQuantity([], 500)).toBeUndefined();
+  });
+});
+
+describe("unpricedBoardMessage", () => {
+  it("names the unpriced breaks, and only those asked about", () => {
+    const res = resultOf(
+      col({ key: "q500", qty: 500, unpriced: "No ZZ book sells it" }),
+      col({ key: "q1000", qty: 1000 }),
+    );
+    expect(unpricedBoardMessage(res)).toBe(
+      "The board has no price at 500 (No ZZ book sells it): the cost leaves the board out. Type a $/MSF for the board, or pick one a price book sells.",
+    );
+    expect(unpricedBoardMessage(res, [1000])).toBeNull();
+    expect(unpricedBoardMessage(resultOf(col({})))).toBeNull();
+  });
+  it("reads stored results tolerantly", () => {
+    expect(unpricedBoardMessage(null)).toBeNull();
+    expect(unpricedBoardMessage({ columns: "junk" })).toBeNull();
+    expect(unpricedBoardMessage({ columns: [{ qty: 10, unpriced: "x" }] })).toContain("at 10 (x)");
   });
 });
 

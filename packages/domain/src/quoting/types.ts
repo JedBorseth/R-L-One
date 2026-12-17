@@ -97,6 +97,13 @@ export interface CalcColumn {
   /** Row key → value for the bottom table. */
   readonly values: Readonly<Record<string, number | string | null>>;
   readonly orderSheets: ReadonlyArray<OrderSheet>;
+  /**
+   * Why the column's board has no price: no price book prices it and no $/MSF (or $/sheet)
+   * is typed. Its cost then leaves the board out, so its price must not go to a customer:
+   * the server refuses to send, win or convert a quote, or cost an item, at an unpriced
+   * break. Absent when the board is priced.
+   */
+  readonly unpriced?: string;
 }
 
 /** "Add 1,150: the board drops to the next tier and the price to $0.912". */

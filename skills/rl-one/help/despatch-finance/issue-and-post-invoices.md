@@ -44,6 +44,9 @@ or a [credit note](raise-a-credit-note.md).
   count each button will act on.
 - Posting cannot be undone here. A posted invoice is corrected only by a credit note.
 - If the batch fails, nothing in it changes.
+- An invoice whose tax code has no rate is refused ("uses tax codes with no rate"), so nothing
+  goes out at 0% by mistake. Set the code's rate on Setup → Codes (0 for a zero-rated code)
+  and issue again: lines raised at 0% on it are then charged its rate.
 - Without an accounting calendar, posting with the period tick fails: untick it.
 
 ## Coming from OrderlineBOX

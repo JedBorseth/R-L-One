@@ -147,6 +147,14 @@ export class SupplierReturns extends Context.Service<
           yield* sql`SELECT po_no FROM purchase_orders WHERE po_no = ${owner.id} FOR UPDATE`.pipe(
             Effect.orDie,
           );
+          // Locked, then read in a later statement: summed in the locking statement, an invoice
+          // matched while this waited would be missed and invoiced goods could go back.
+          yield* sql`
+            SELECT gl.id FROM goods_receipt_lines gl
+            JOIN purchase_order_lines l ON l.id = gl.po_line_id
+            WHERE gl.id = ${input.grnLineId}
+            FOR UPDATE OF gl, l
+          `.pipe(Effect.orDie);
           const [line] = yield* sql`
             SELECT gl.grn_no AS "grnNo", l.po_no AS "poNo", gl.quantity::float8 AS quantity,
                    g.cancelled_at IS NOT NULL AS cancelled, l.id AS "poLineId",
@@ -165,7 +173,6 @@ export class SupplierReturns extends Context.Service<
             JOIN purchase_order_lines l ON l.id = gl.po_line_id
             JOIN purchase_orders po ON po.po_no = l.po_no
             WHERE gl.id = ${input.grnLineId}
-            FOR UPDATE OF gl, l
           `.pipe(Effect.flatMap(decodeReceiptLines), Effect.orDie);
           if (!line) return yield* new NotFound({ entity: "GoodsReceiptLine", key });
           const grn = `GRN ${line.grnNo}`;

@@ -26,7 +26,9 @@ The invoice → **Amend**. Shown on an **Issued** invoice or manual invoice. Nee
 
 ## Good to know
 
-- Goods, tax and totals are worked out again.
+- A new price or per works the line's goods and tax out again, and a new tax code its tax;
+  a PO or cost alone leaves the billed values as they were. Totals follow.
+- A tax code with no rate is refused: set its rate on Setup → Codes first.
 - Each changed value is listed under **Amendments** on the invoice: when, who, what, old and
   new, and why.
 - Changing the date can move the invoice to another accounting period.

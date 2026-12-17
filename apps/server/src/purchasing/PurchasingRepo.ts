@@ -373,6 +373,10 @@ const decodeGrnLines = rowsOf(GrnLineRow);
 const decodeGrnPallets = rowsOf(GrnPalletRow);
 const decodePoLineStates = rowsOf(PoLineStateRow);
 const decodeLinePos = rowsOf(LinePoRow);
+const decodePoRates = rowsOf(
+  Schema.Struct({ currencyCode: Schema.String, exchangeRate: Schema.NullOr(Schema.Number) }),
+);
+const decodeRates = rowsOf(Schema.Struct({ rate: Schema.Number }));
 const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
 const decodeLines = rowsOf(PurchaseOrderLine);
 const decodeBookLines = rowsOf(PurchaseOrderBookLine);
@@ -1755,12 +1759,48 @@ export class PurchasingRepo extends Context.Service<
         return yield* getGoodsReceipt(existing.grnNo).pipe(Effect.orDie);
       });
 
+      /**
+       * A foreign-currency PO's stock is costed at its exchange rate, so one is never received
+       * without a rate: costed one-for-one, US$10,000 of board would go into stock as $10,000
+       * CAD. A US-dollar PO with no rate takes the latest Bank of Canada rate, at most a week
+       * old, and keeps it; anything else is refused until the buyer enters the rate.
+       */
+      const settleExchangeRate = Effect.fn("PurchasingRepo.settleExchangeRate")(function* (
+        poNo: number,
+      ) {
+        const [po] = yield* sql`
+          SELECT currency_code AS "currencyCode", exchange_rate::float8 AS "exchangeRate"
+          FROM purchase_orders WHERE po_no = ${poNo}
+        `.pipe(Effect.flatMap(decodePoRates), Effect.orDie);
+        if (!po || po.currencyCode === HOME_CURRENCY || po.exchangeRate !== null) return;
+        const [daily] =
+          po.currencyCode === "USD"
+            ? yield* sql`
+                SELECT rate::float8 AS rate FROM fx_rates
+                WHERE rate_date >= current_date - 7
+                ORDER BY rate_date DESC LIMIT 1
+              `.pipe(Effect.flatMap(decodeRates), Effect.orDie)
+            : [];
+        if (!daily) {
+          return yield* new InvalidState({
+            entity: "PurchaseOrder",
+            key: String(poNo),
+            message: `PO ${poNo} is in ${po.currencyCode} and has no exchange rate: enter the rate on the PO before booking goods in, or the stock would be costed as if ${po.currencyCode} were ${HOME_CURRENCY}`,
+          });
+        }
+        yield* sql`
+          UPDATE purchase_orders SET exchange_rate = ${daily.rate}, updated_at = now()
+          WHERE po_no = ${poNo}
+        `.pipe(Effect.orDie);
+      });
+
       const receiveInTransaction = Effect.fn("PurchasingRepo.receiveInTransaction")(function* (
         input: ReceiveGoodsInput,
       ) {
         const earlier = yield* replay(input.idempotencyKey, input.poNo);
         if (earlier) return earlier;
         yield* lockHeader(input.poNo);
+        yield* settleExchangeRate(input.poNo);
 
         const ids = input.lines.map((l) => l.poLineId);
         if (new Set(ids).size !== ids.length) {

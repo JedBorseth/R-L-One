@@ -51,6 +51,8 @@ opens its items with the prices before and after.
 
 - Changing a stock sheet price or a machine's rates on Setup › Machines costs no item by itself:
   items cost from the price books and the quoting rates' machine rows.
+- An item whose board no price book prices any more is skipped, with the reason: its cost would
+  leave the board out.
 
 ## Coming from OrderlineBOX
 

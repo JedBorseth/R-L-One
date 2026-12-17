@@ -147,6 +147,14 @@ export function PriceTable({
                     {intText(c.qty)} {unit}
                   </span>
                 )}
+                {c.unpriced !== undefined && (
+                  <span
+                    className="text-destructive block text-[11px] font-medium"
+                    title={c.unpriced}
+                  >
+                    No board price
+                  </span>
+                )}
               </th>
             ))}
           </tr>

@@ -518,7 +518,10 @@ export class FreightService extends Context.Service<
         if (stored.invoiceId === null) {
           return yield* refuse("The despatch raised no invoice, so it has no freight to bill");
         }
-        if (stored.invoiceStatus !== "pending") {
+        // Lock the invoice and read its status again: an issue committing meanwhile must not
+        // have freight added to (or taken off) an invoice already sent.
+        const invoice = yield* invoices.lock(stored.invoiceNo!).pipe(Effect.orDie);
+        if (invoice.status !== "pending") {
           return yield* refuse(
             `Invoice ${stored.invoiceNo} is already issued: bill freight on a manual invoice or credit it`,
           );

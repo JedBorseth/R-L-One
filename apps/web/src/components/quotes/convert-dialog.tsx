@@ -12,6 +12,7 @@ import type {
   QuoteConversionPreview,
   Style,
 } from "@rl-one/domain";
+import { breakForQuantity } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -323,6 +324,8 @@ function ConvertForm({
   const orderBreak = breaks.find((b) => b.seq === orderSeq);
   const qty = Number(orderQty);
   const qtyOk = Number.isInteger(qty) && qty > 0;
+  // The order pays the price of the break its quantity falls in (the server prices it so).
+  const priceBreak = qtyOk ? breakForQuantity(breaks, qty) : undefined;
 
   const go = async () => {
     if (chosen.size === 0) {
@@ -331,6 +334,10 @@ function ConvertForm({
     }
     if (withOrder && (!orderBreak || !qtyOk)) {
       toast.error("Pick the break and a whole quantity for the order");
+      return;
+    }
+    if (withOrder && !priceBreak) {
+      toast.error("The quote has no price for that quantity: order at least its smallest break");
       return;
     }
     if (boardMissing || pieceMissing) {
@@ -855,10 +862,20 @@ function ConvertForm({
                 <Label htmlFor={ids.po}>Customer PO / reference</Label>
                 <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
               </div>
-              {orderBreak && orderBreak.unitPrice !== null && qtyOk && (
+              {qtyOk && !priceBreak && breaks.length > 0 && (
+                <p className="text-destructive text-xs sm:col-span-2">
+                  The quote has no price for {formatInteger(qty)}: its smallest break is{" "}
+                  {formatInteger(Math.min(...breaks.map((b) => b.quantity)))}. Order at least that,
+                  or requote for this quantity.
+                </p>
+              )}
+              {priceBreak && priceBreak.unitPrice !== null && (
                 <p className="text-muted-foreground text-xs sm:col-span-2">
-                  Order value about {formatMoney(qty * orderBreak.unitPrice)} at{" "}
-                  {unitPrice(orderBreak.unitPrice)} each.
+                  Order value about {formatMoney(qty * priceBreak.unitPrice)} at{" "}
+                  {unitPrice(priceBreak.unitPrice)} each
+                  {priceBreak.seq !== orderBreak?.seq &&
+                    ` (the ${formatInteger(priceBreak.quantity)} break's price)`}
+                  .
                 </p>
               )}
             </div>

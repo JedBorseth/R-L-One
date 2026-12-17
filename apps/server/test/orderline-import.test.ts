@@ -691,6 +691,19 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       expect(
         invoice.lines.map((l) => [l.taxCode, l.taxRatePct, l.despatchLineId !== null]),
       ).toEqual([[ids.tax, 5, true]]);
+      // The customer's code, made with no rate, takes the rate its invoices charged, so new
+      // invoices on it are taxed (issuing refuses a code with no rate).
+      const [taxCode] = yield* sql`
+        SELECT (attributes ->> 'ratePct')::float8 AS rate FROM reference_codes
+        WHERE kind = 'tax_code' AND code = ${ids.tax}`.pipe(
+        Effect.flatMap(
+          Schema.decodeUnknownEffect(
+            Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
+          ),
+        ),
+        Effect.orDie,
+      );
+      expect(taxCode?.rate).toBe(5);
       const manual = yield* invoicing.getInvoice({ invoiceNo: ids.manualInvoiceNo as never });
       expect([manual.type, manual.status]).toEqual(["manual_invoice", "pending"]);
 

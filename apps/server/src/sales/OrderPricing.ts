@@ -126,7 +126,8 @@ export class OrderPricing extends Context.Service<
      * The price: the spec's break quoted for exactly the quantity, else the customer's band,
      * from the deliver-to list of the delivery address if it has one that applies, else from
      * the default list (go-live questionnaire Q2 and S6, 2026-12-14). Null when neither
-     * prices the quantity. Per the query's price unit; the row keeps the price per piece.
+     * prices the quantity; a $0 break or band counts as no price, so a price nobody filled in
+     * is never proposed. Per the query's price unit; the row keeps the price per piece.
      */
     readonly price: (query: PriceQuery) => Effect.Effect<PriceOnFile | null>;
     /**
@@ -209,6 +210,7 @@ export class OrderPricing extends Context.Service<
           CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
                                       coalesce(${asOf}::date, current_date)) p
           WHERE b.spec_version_id = ${specVersionId} AND b.price_each IS NOT NULL
+            AND p.price > 0
             AND ${exact ? sql`b.quantity = ${quantity}` : sql`b.quantity <= ${quantity}`}
           ORDER BY b.quantity DESC, b.seq LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
@@ -229,7 +231,7 @@ export class OrderPricing extends Context.Service<
             AND cp.live
             AND (cp.delivery_address_id IS NULL
                  OR cp.delivery_address_id = ${query.deliveryAddressId}::int)
-            AND b.from_qty <= ${query.quantity}
+            AND b.from_qty <= ${query.quantity} AND p.price > 0
           ORDER BY cp.delivery_address_id IS NULL, b.from_qty DESC, cp.id LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
 

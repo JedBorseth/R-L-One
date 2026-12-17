@@ -122,6 +122,9 @@ const LINE_FROM = `
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(SalesOrderLine));
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SalesOrderSummary));
 const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
+const decodeOpenFlag = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ open: Schema.Boolean })),
+);
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
 const decodeJsonLines = decodeJsonRows(SalesOrderLine);
 const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
@@ -950,7 +953,10 @@ export class SalesOrderRepo extends Context.Service<
           const listPrice = pending
             ? fromBreak.current
             : yield* pricing.piecePrice(priced, priceUnitCode, input.quantity);
-          const priceId = yield* sql`
+          // A $0 price (a free sample, a price nobody filled in) never starts the list:
+          // every later order at any quantity would be proposed at $0.
+          if (listPrice > 0) {
+            const priceId = yield* sql`
               INSERT INTO customer_prices ${sql.insert({
                 customer_code: customer.code,
                 part_id: partId,
@@ -961,21 +967,21 @@ export class SalesOrderRepo extends Context.Service<
               })}
               RETURNING id
             `.pipe(
-            Effect.flatMap(decodeIds),
-            Effect.map((rows) => rows[0]!.id),
-            Effect.orDie,
-          );
-          yield* sql`
+              Effect.flatMap(decodeIds),
+              Effect.map((rows) => rows[0]!.id),
+              Effect.orDie,
+            );
+            yield* sql`
               INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
               VALUES (${priceId}, 0, ${listPrice})
             `.pipe(Effect.orDie);
-          yield* sql`
+            yield* sql`
               INSERT INTO customer_price_history (customer_price_id, from_qty, old_price,
                                                   new_price, reason, created_by)
               VALUES (${priceId}, 0, NULL, ${listPrice}, 'first order', ${yield* actorId})
             `.pipe(Effect.orDie);
-          if (pending) {
-            yield* sql`
+            if (pending) {
+              yield* sql`
                 INSERT INTO price_increase_changes (increase_id, target, customer_code,
                                                     customer_price_id, from_qty, old_price,
                                                     new_price)
@@ -988,6 +994,7 @@ export class SalesOrderRepo extends Context.Service<
                   AND pi.effective_date > ${asOf}::date
                 ORDER BY pi.effective_date, ch.id
               `.pipe(Effect.orDie);
+            }
           }
         }
 
@@ -1336,6 +1343,49 @@ export class SalesOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const order = yield* lockOrder(input.orderNo);
           if (order.status === "cancelled") yield* requireOpenOrder(order);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "SalesOrder", key: String(order.orderNo), message });
+          // The charges a despatch has not billed yet; the order lock keeps despatches out.
+          const unbilled = yield* sql`
+            SELECT id, description, value::float8 AS value, recurring, invoiced
+            FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced
+            ORDER BY id FOR UPDATE
+          `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+          if (input.basedOn !== undefined) {
+            const seen = new Set(input.basedOn);
+            if (seen.size !== unbilled.length || unbilled.some((c) => !seen.has(c.id))) {
+              return yield* refuse(
+                "the order's charges changed since you opened them (one may have been invoiced); reopen them and check",
+              );
+            }
+          }
+          // Charges bill with the order's despatches, and only a line that is still open and
+          // not make-only gets despatched and invoiced. Without one a new or changed charge
+          // would never be billed: it goes on a manual invoice instead.
+          const [billable] = yield* sql`
+            SELECT EXISTS (SELECT 1 FROM sales_order_lines
+                           WHERE order_no = ${order.orderNo} AND status = 'open'
+                             AND order_type <> 'works_only') AS open
+          `.pipe(Effect.flatMap(decodeOpenFlag), Effect.orDie);
+          if (!billable?.open) {
+            const cents = (v: number) => Math.round(v * 100);
+            const left = [...unbilled];
+            for (const charge of input.charges) {
+              const i = left.findIndex(
+                (c) =>
+                  c.description === charge.description &&
+                  c.value !== null &&
+                  cents(c.value) === cents(charge.value) &&
+                  c.recurring === (charge.recurring ?? false),
+              );
+              if (i < 0) {
+                return yield* refuse(
+                  `order ${order.orderNo} has no open line left to despatch, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
+                );
+              }
+              left.splice(i, 1);
+            }
+          }
           yield* sql`DELETE FROM sales_order_charges WHERE order_no = ${order.orderNo} AND NOT invoiced`;
           for (const charge of input.charges) {
             yield* sql`

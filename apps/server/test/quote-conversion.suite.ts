@@ -430,6 +430,9 @@ export const quoteConversionSuite = () =>
                   ...d,
                   board: (lines.length > 0 ? lines.slice(0, 1) : [{}]).map((l) => ({
                     ...l,
+                    // A sheet size, so the book prices the line by area.
+                    sheetW: 22,
+                    sheetL: 32,
                     board: b,
                   })),
                   blank: { w: 20, l: 30 },
@@ -807,6 +810,89 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a quote whose board has no price cannot be sent, won or converted",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          // No price book sells this grade, so the engine leaves the board out of cost.
+          const board = { ...quoteBoard(freshGrade(), "auto") };
+          const { quote } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            board,
+            columns: { mode: "qty", values: [1000, 2500] },
+          }));
+          const results = quote.results as { columns: Array<{ unpriced?: string }> };
+          expect(results.columns.every((c) => typeof c.unpriced === "string")).toBe(true);
+
+          for (const refused of [
+            yield* quotes.sendQuote({ quoteNo: quote.quoteNo, recipients: [] }).pipe(Effect.flip),
+            yield* quotes
+              .setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" })
+              .pipe(Effect.flip),
+            yield* quotes.convertQuote({ quoteNo: quote.quoteNo }).pipe(Effect.flip),
+          ]) {
+            expect(refused._tag).toBe("InvalidState");
+            expect(String((refused as { message?: string }).message)).toContain(
+              "The board has no price at 1,000, 2,500",
+            );
+          }
+
+          // A typed $0 price is refused; a typed $/MSF prices the board and the quote can go.
+          const zero = yield* quotes
+            .saveQuote({ quoteNo: quote.quoteNo, priceOverrides: { "1000": 0 } })
+            .pipe(Effect.flip);
+          expect(zero._tag).toBe("ValidationFailed");
+          const priced = yield* quotes.saveQuote({
+            quoteNo: quote.quoteNo,
+            inputs: { ...(quote.inputs as object), msfOverride: 450 },
+          });
+          const pricedCols = (priced.results as { columns: Array<{ unpriced?: string }> }).columns;
+          expect(pricedCols.every((c) => c.unpriced === undefined)).toBe(true);
+          const sent = yield* quotes.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+          expect(sent.status).toBe("sent");
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "an order raised at conversion pays the price of the break its quantity falls in",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const { quote } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            board: quoteBoard(grade, book),
+            columns: { mode: "qty", values: [1000, 5000] },
+          }));
+          const [small, large] = quote.breaks;
+          expect(small!.unitPrice!).toBeGreaterThan(large!.unitPrice!);
+
+          // Fewer than the smallest break: the quote has no price for it.
+          const tooFew = yield* quotes
+            .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 2, quantity: 500 } })
+            .pipe(Effect.flip);
+          expect(tooFew._tag).toBe("ValidationFailed");
+          expect(String((tooFew as { message?: string }).message)).toContain(
+            "its smallest break is 1000",
+          );
+
+          // 2,000 picked off the 5,000 break pays the 1,000 break's price.
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            order: { breakSeq: 2, quantity: 2000 },
+          });
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order.lines.map((l) => [l.quantity, l.price])).toEqual([[2000, small!.unitPrice]]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "a custom quote with two board lines becomes a kit of an item per line",
       () =>
         Effect.gen(function* () {
@@ -846,6 +932,8 @@ export const quoteConversionSuite = () =>
                 outs: 4,
                 piecesPerUnit: 2,
                 board: { ...b, grade: freshGrade() },
+                // No book sells it: priced by hand, else the quote cannot be converted.
+                msfOverride: 300,
               },
             ],
           }));

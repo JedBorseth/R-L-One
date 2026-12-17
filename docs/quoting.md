@@ -161,6 +161,16 @@ between scores, in inches, edited on the book's **Sheet limits** tab. The pricer
 quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
 refuses. The score limits are kept for reference: the board spec carries no scores to check.
 
+**Unpriced board (departs from rl-erp).** rl-erp costed a board no book could price at $0 with a
+warning, so the quote went out with the board left out of its cost and a normal-looking
+margin. In RL One a price of $0 is no price: the pricer never takes a $0 grade cell, white top
+or upgrade (an upgrade listed only at $0 is price on request, and a $/MSF option beats a
+per-1000-lineal-ft one, which is quoted separately), and the importer reads a $0 grade cell as
+blank. A column whose board still has no price (no book, no typed $/MSF or $/sheet, a custom
+line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No board price**,
+and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
+to it (`unpricedBoardMessage`). A typed price must be more than $0.
+
 ### Board prices by supplier
 
 Owner (December 2026, as relayed): he wants every big board supplier's price breakdown on
@@ -411,7 +421,10 @@ spec's quantity breaks (cost per 1000 and price each, price pinned), one-time ch
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
 order, layout and scores as job notes. Optionally it raises a sales order for one break with
 the existing order service, with the customer's PO from the dialog (editable later on the
-order). The quote keeps the spec and order numbers.
+order). The order is priced from the break its quantity falls in (`breakForQuantity`: the
+largest quoted quantity at or below it), not the break picked in the dialog, so a smaller
+quantity never takes a larger break's price; a quantity under the smallest break is refused.
+The quote keeps the spec and order numbers.
 
 So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.6,
 2.5), the convert dialog first reads `previewQuoteConversion` and the spec also gets:

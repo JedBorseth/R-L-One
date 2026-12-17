@@ -411,7 +411,11 @@ describe("board", () => {
     const res = slottedEngine.calc(inp, failing);
     expect(res.warnings.some((w) => w.includes("No ZZ book sells it"))).toBe(true);
     expect(res.columns[0]?.values.perMSF).toBe(0);
+    // The board is left out of cost, so every break is marked unpriced (the server refuses it).
+    expect(res.columns.length).toBeGreaterThan(0);
+    expect(res.columns.every((c) => c.unpriced?.includes("No ZZ book sells it"))).toBe(true);
     const manual = slottedEngine.calc({ ...inp, msfOverride: 450 }, failing);
+    expect(manual.columns.every((c) => c.unpriced === undefined)).toBe(true);
     expect(manual.columns[3]?.values.perMSF).toBe(450);
     expect(manual.warnings.some((w) => w.startsWith("No board price"))).toBe(false);
   });

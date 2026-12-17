@@ -29,7 +29,8 @@ Manager, Admin).
    currency, like 1.36); lines then also show their value in CAD. For a US$ supplier it starts
    filled in with the Bank of Canada's latest daily rate, with "Bank of Canada, *date*" under
    it; change it or clear it if you bought at another rate. Other currencies start blank (the
-   bank rate RL One fetches is US dollars only).
+   bank rate RL One fetches is US dollars only). Goods are never received on a foreign PO
+   with no rate: see [Receive goods](receive-goods.md).
 5. **Notes**, then **Raise PO**. The PO's page opens: add its lines next.
 6. Click **Add line** and fill in the form:
    - **Sundry**: **Description**, quantity, **Unit**, price, **Discount %**, **Due**, and

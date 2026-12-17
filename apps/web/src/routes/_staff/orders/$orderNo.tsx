@@ -47,7 +47,7 @@ import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-d
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
-import { EditChargesDialog } from "@/components/orders/edit-charges-dialog";
+import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
@@ -902,7 +902,12 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
 function ChargesPanel({ order }: { readonly order: SalesOrder }) {
   const { can, canCall } = useAccess();
   // Charge values are selling prices: editing them needs `prices.view` as well.
-  const mayEdit = canCall("setOrderCharges") && can("prices.view") && order.status !== "cancelled";
+  // Charges bill with despatches: with no line left to despatch only waiting ones can go.
+  const mayEdit =
+    canCall("setOrderCharges") &&
+    can("prices.view") &&
+    order.status !== "cancelled" &&
+    (chargesBillable(order) || order.charges.some((c) => !c.invoiced));
   const [editing, setEditing] = useState(false);
   return (
     <Panel

@@ -48,6 +48,8 @@ on the quote engine" or "Costed … by …".
 - After a price book, rate or exchange-rate change, cost many items at once with
   [Recost items](recost-items.md).
 - Costs and margins show only with `costs.view`.
+- An item whose board no price book prices can't be costed: type a $/MSF for the board, or the
+  cost would leave the board out.
 
 ## Coming from OrderlineBOX
 

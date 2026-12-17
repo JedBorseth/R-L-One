@@ -226,6 +226,123 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
+  it.effect("won't issue at 0% on a tax code with no rate, and charges it once there is one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      // A code with no rate, as the OrderlineBOX import can leave a customer's code.
+      const unrated = yield* fixtures.referenceCode("tax_code", zz("TX"), {});
+      const customerCode = yield* fixtures.customer(zz("C"), { taxCode: unrated });
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const raised = yield* client.getInvoice({ invoiceNo });
+      expect(raised.lines.map((l) => [l.taxCode, l.taxValue])).toEqual([[unrated, 0]]);
+
+      const refused = yield* client.issueInvoices({ invoiceNos: [invoiceNo] }).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", key: String(invoiceNo) });
+      expect(refused.message).toContain(`${unrated} (line 1)`);
+      expect((yield* client.getInvoice({ invoiceNo })).status).toBe("pending");
+
+      // Once the code has its rate, issuing charges it on the line raised at 0%.
+      yield* sql`
+        UPDATE reference_codes SET attributes = '{"ratePct": 13}'
+        WHERE kind = 'tax_code' AND code = ${unrated}
+      `;
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      const issued = yield* client.getInvoice({ invoiceNo });
+      expect(issued.lines.map((l) => [l.taxRatePct, l.taxValue])).toEqual([[13, 130]]);
+      expect([issued.goodsTotal, issued.taxTotal, issued.total]).toEqual([1000, 130, 1130]);
+    }),
+  );
+
+  it.effect("keeps a pending line's goods when only its PO or gap changes", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const line = (yield* client.getInvoice({ invoiceNo })).lines[0]!;
+      // Goods that don't come from price x unit, as an imported line's can be.
+      yield* sql`UPDATE invoice_lines SET goods_value = 600, tax_value = 78 WHERE id = ${line.id}`;
+      yield* sql`
+        UPDATE invoices SET goods_total = 600, tax_total = 78, total = 678
+        WHERE invoice_no = ${invoiceNo}
+      `;
+      const edited = yield* client.updatePendingInvoice({
+        invoiceNo,
+        lines: [{ invoiceLineId: line.id, customerPo: "ZZ-PO-8", spaceBefore: true, price: 2.5 }],
+      });
+      expect(edited.lines[0]).toMatchObject({ customerPo: "ZZ-PO-8", goodsValue: 600 });
+      expect(edited).toMatchObject({ goodsTotal: 600, taxTotal: 78, total: 678 });
+      // A new price works the goods out again.
+      const repriced = yield* client.updatePendingInvoice({
+        invoiceNo,
+        lines: [{ invoiceLineId: line.id, price: 2 }],
+      });
+      expect(repriced).toMatchObject({ goodsTotal: 800, taxTotal: 104, total: 904 });
+    }),
+  );
+
+  it.effect("bills goods at the price as stored, to 4 decimals", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const invoice = yield* client.createManualInvoice({
+        customerCode,
+        lines: [{ description: "Boxes", quantity: 10000, price: 0.12345 }],
+      });
+      // 0.1235 (as printed) x 10,000 = 1,235.00, not 1,234.50.
+      expect(invoice.lines[0]).toMatchObject({ price: 0.1235, goodsValue: 1235 });
+    }),
+  );
+
+  it.effect("won't ship stock on a manual invoice to an account on stop without an override", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      yield* (yield* StockLedger)
+        .receive({
+          type: "production_receipt",
+          partId,
+          quantity: 100,
+          unitCost: 1,
+          reference: "ZZ",
+        })
+        .pipe(Effect.orDie);
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+      const line = { description: "", partId, quantity: 10, price: 1, costPrice: 1 };
+
+      const refused = yield* client
+        .createManualInvoice({ customerCode, invoiceOnly: false, lines: [line] })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", key: customerCode });
+      // Billing alone takes no stock, so it needs no override.
+      const billOnly = yield* client.createManualInvoice({ customerCode, lines: [line] });
+      expect(billOnly.invoiceOnly).toBe(true);
+
+      // A despatch override lets one through, and is used up by it.
+      yield* sql`
+        INSERT INTO credit_overrides (customer_code, kind, reason)
+        VALUES (${customerCode}, 'despatch', 'ZZ approved')
+      `;
+      const shipped = yield* client.createManualInvoice({
+        customerCode,
+        invoiceOnly: false,
+        lines: [line],
+      });
+      const [used] = yield* sql<{ usedRef: number | null }>`
+        SELECT used_ref AS "usedRef" FROM credit_overrides WHERE customer_code = ${customerCode}
+      `;
+      expect(used?.usedRef).toBe(shipped.invoiceNo);
+      const again = yield* client
+        .createManualInvoice({ customerCode, invoiceOnly: false, lines: [line] })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+    }),
+  );
+
   it.effect("issues an exempt customer's invoice at 0% on its zero-rated code", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);

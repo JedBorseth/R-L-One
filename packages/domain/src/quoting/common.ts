@@ -357,7 +357,8 @@ export const priceBreaks = (
 ): ReadonlyArray<PricedBreak> =>
   result.columns.map((col, i) => {
     const o = overrides[overrideKey(col)];
-    const hasOverride = o !== undefined && Number.isFinite(o) && o >= 0;
+    // A typed $0 is never a price (the server refuses one): the calculated price stands.
+    const hasOverride = o !== undefined && Number.isFinite(o) && o > 0;
     const minApplied = !hasOverride && col.values.minApplied === 1;
     const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
     const unitPrice = hasOverride ? roundUnitPrice(o) : calcUnitPrice;
@@ -381,6 +382,49 @@ export const priceBreaks = (
           : null,
     };
   });
+
+/**
+ * Why some of the result's breaks cannot be quoted: their board has no price, so their cost
+ * leaves the board out (`CalcColumn.unpriced`). Null when every break is priced. `quantities`
+ * limits the check to those breaks. Reads stored results tolerantly (`unknown` JSON).
+ */
+export const unpricedBoardMessage = (
+  result: unknown,
+  quantities?: ReadonlyArray<number>,
+): string | null => {
+  if (typeof result !== "object" || result === null) return null;
+  const columns = (result as { readonly columns?: unknown }).columns;
+  if (!Array.isArray(columns)) return null;
+  const wanted = quantities?.map((q) => round(q, 2));
+  const hit: Array<{ qty: number; why: string }> = [];
+  for (const c of columns as ReadonlyArray<unknown>) {
+    if (typeof c !== "object" || c === null) continue;
+    const { qty, unpriced } = c as { readonly qty?: unknown; readonly unpriced?: unknown };
+    if (typeof unpriced !== "string" || typeof qty !== "number") continue;
+    if (wanted !== undefined && !wanted.includes(round(qty, 2))) continue;
+    hit.push({ qty, why: unpriced });
+  }
+  if (hit.length === 0) return null;
+  const why = [...new Set(hit.map((h) => h.why))].join("; ");
+  return `The board has no price at ${hit.map((h) => intText(h.qty)).join(", ")} (${why}): the cost leaves the board out. Type a $/MSF for the board, or pick one a price book sells.`;
+};
+
+/**
+ * The break whose price an order of `quantity` takes: the largest quoted quantity at or below
+ * it (an order between two breaks pays the smaller break's price, never the larger's). Undefined
+ * when the order is smaller than every break: the quote has no price for it.
+ */
+export const breakForQuantity = <B extends { readonly quantity: number }>(
+  breaks: ReadonlyArray<B>,
+  quantity: number,
+): B | undefined => {
+  let best: B | undefined;
+  for (const b of breaks) {
+    if (!(b.quantity > 0) || b.quantity > quantity + 1e-9) continue;
+    if (best === undefined || b.quantity > best.quantity) best = b;
+  }
+  return best;
+};
 
 /** An empty result (an engine that cannot price yet, or a failed calculation). */
 /**

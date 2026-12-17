@@ -973,12 +973,23 @@ export class DespatchService extends Context.Service<
               }
               // Lines whose lot price (one sum for the line) an invoice not void has billed.
               // Read once the lines are locked, so two first despatches can't both bill it.
+              // A lot whose whole value came back on credit notes for returned goods (not
+              // price credits) is billed again: the goods that ship next replace the ones
+              // returned, and would otherwise go out for nothing.
               const billed = yield* sql`
-                SELECT DISTINCT il.sales_order_line_id AS id
+                SELECT il.sales_order_line_id AS id
                 FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
                 WHERE il.sales_order_line_id IN ${sql.in(ids)} AND i.type = 'invoice'
                   AND i.status <> 'void' AND il.goods_value > 0
                   AND ${sql.literal(IS_LOT_UNIT("il.price_unit_code"))}
+                GROUP BY il.sales_order_line_id
+                HAVING sum(il.goods_value
+                           - coalesce((SELECT sum(cl.goods_value)
+                                       FROM invoice_lines cl
+                                       JOIN invoices cn ON cn.id = cl.invoice_id
+                                       WHERE cl.credited_line_id = il.id
+                                         AND cn.status <> 'void' AND NOT cl.price_credit), 0))
+                       > 0
               `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
               const lotBilled = new Set(billed.map((line) => line.id));
 
@@ -1224,6 +1235,19 @@ export class DespatchService extends Context.Service<
       const moveLotPrices = Effect.fn("DespatchService.moveLotPrices")(function* (
         voidedId: number,
       ) {
+        // Lock the pending invoices first (in number order, as issuing does), so the update
+        // below, a fresh statement, sees one an issue committed meanwhile as issued and
+        // leaves it alone.
+        yield* sql`
+          SELECT i.id FROM invoices i
+          WHERE i.status = 'pending'
+            AND i.id IN (SELECT n.invoice_id FROM invoice_lines v
+                         JOIN invoice_lines n ON n.sales_order_line_id = v.sales_order_line_id
+                                             AND n.despatch_line_id IS NOT NULL
+                         WHERE v.invoice_id = ${voidedId} AND v.despatch_line_id IS NOT NULL)
+          ORDER BY i.invoice_no
+          FOR UPDATE OF i
+        `.pipe(Effect.orDie);
         const moved = yield* sql`
           UPDATE invoice_lines t
           SET price = m.price, goods_value = m.goods_value,

@@ -406,7 +406,13 @@ export class InvoiceRpcs extends RpcGroup.make(
   Rpc.make("createManualInvoice", {
     payload: CreateManualInvoicePayload,
     success: InvoiceDetail,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed, InsufficientStock]),
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      UnknownReference,
+      ValidationFailed,
+      InsufficientStock,
+    ]),
   }),
   Rpc.make("createCreditNote", {
     payload: CreateCreditNotePayload,

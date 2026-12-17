@@ -289,6 +289,55 @@ describe("resolve", () => {
     expect(makeBoardPricer([], settings).resolve(spec(), 10).reason).toBe("No board price books.");
   });
 
+  it("never takes a $0 price from a book as the board's price", () => {
+    const zero = book("ZZZ", "ZZ Zero", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      grades: ZZA.body.grades.map((g) =>
+        g.id === "a32"
+          ? { ...g, prices: [0, 90, 0] }
+          : g.id === "a44"
+            ? { ...g, prices: [0, 0, 0] }
+            : g,
+      ),
+      adders: [
+        { id: "w0", label: "ZZ white (no price)", on: "white", perMSF: 0 },
+        { id: "w40", label: "ZZ white", on: "white", perMSF: 40 },
+        { id: "wra0", label: "ZZ WRA (no price)", on: "wra", perMSF: 0 },
+        {
+          id: "nslf",
+          label: "ZZ non-skid lf",
+          on: "nonskid",
+          perMSF: 0,
+          unit: "1000lf",
+          per1000lf: 9,
+        },
+        { id: "ns8", label: "ZZ non-skid", on: "nonskid", perMSF: 8 },
+      ],
+      surcharges: [],
+      sizeAdders: [],
+    });
+    const p = makeBoardPricer([zero], settings, "2026-12-12");
+    // A $0 tier is a blank cell: the 0–10 MSF order takes the next listed tier ($90), not $0.
+    const r = p.resolve(spec({ supplier: "ZZZ" }), 5);
+    expect(r).toMatchObject({ ok: true, perMSF: 90 });
+    // A grade listed only at $0 is price on request.
+    expect(p.resolve(spec({ supplier: "ZZZ", grade: "ECT44" }), 5)).toMatchObject({ ok: false });
+    // White top: the $40 option, never the $0 one.
+    const white = p.resolve(spec({ supplier: "ZZZ", liner: "white" }), 20);
+    expect(white.adders.map((a) => [a.label, a.perMSF])).toEqual([["ZZ white", 40]]);
+    expect(white.perMSF).toBe(130);
+    // An upgrade listed only at $0 cannot be priced.
+    const wra = p.resolve(spec({ supplier: "ZZZ", upgrades: { wra: true } }), 20);
+    expect(wra.ok).toBe(false);
+    expect(wra.reason).toBe(
+      "Price on request — ZZ Zero lists water-resistant adhesive (WRA) for ZZ 32 without a price.",
+    );
+    // A $/MSF non-skid is costed; the per-1000-lineal-ft row (quoted separately) does not win.
+    const ns = p.resolve(spec({ supplier: "ZZZ", upgrades: { nonskid: true } }), 20);
+    expect(ns.adders.map((a) => [a.label, a.perMSF])).toEqual([["ZZ non-skid", 8]]);
+    expect(ns.perMSF).toBe(98);
+  });
+
   it("leaves inactive books out of auto but prices them when chosen", () => {
     expect(pricer.compare(spec(), 30).map((r) => r.bookCode)).not.toContain("ZZOLD");
     const r = pricer.resolve(spec({ supplier: "ZZOLD" }), 30);

@@ -23,6 +23,7 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
+  breakForQuantity,
   type CalcColumn,
   type CalcResult,
   intText,
@@ -36,6 +37,7 @@ import {
   sheetText,
   stockBoardMatches,
   stockBoardQuery,
+  unpricedBoardMessage,
 } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -661,6 +663,25 @@ export class ConvertQuote extends Context.Service<
               message: `Break ${orderBreak!.seq} (${orderBreak!.quantity}) has no order quantity`,
             });
           }
+          // The order pays the price of the break its quantity falls in, not the break picked:
+          // 500 off a quote whose 5,000 break was picked is not sold at the 5,000 price.
+          const priceBreak =
+            orderQty === undefined ? undefined : breakForQuantity(locked.breaks, orderQty);
+          if (orderQty !== undefined && priceBreak === undefined) {
+            const smallest = Math.min(
+              ...locked.breaks.filter((b) => b.quantity > 0).map((b) => b.quantity),
+            );
+            return yield* new ValidationFailed({
+              message: `The quote has no price for ${orderQty}: its smallest break is ${smallest}. Order at least ${smallest}, or requote for this quantity`,
+            });
+          }
+          const unpriced = unpricedBoardMessage(row.results, [
+            ...chosen.map((b) => b.quantity),
+            ...(priceBreak === undefined ? [] : [priceBreak.quantity]),
+          ]);
+          if (unpriced !== null) {
+            return yield* refuse(`${unpriced} The quote cannot be converted until then.`);
+          }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
           const ctx = yield* quotes.context();
@@ -1019,7 +1040,7 @@ export class ConvertQuote extends Context.Service<
               .createFromSpec({
                 ...specRef,
                 quantity: orderQty,
-                price: r4(Math.max(0, orderBreak.unitPrice)),
+                price: r4(Math.max(0, (priceBreak ?? orderBreak).unitPrice)),
                 dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
                 ...(input.order.customerOrderRef === undefined
                   ? {}

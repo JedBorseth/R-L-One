@@ -644,7 +644,10 @@ export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; flows to an unstarted works order. */
   quantity: Schema.optionalKey(Positive),
-  /** A price keyed by hand; never changes the customer's price bands or the spec's breaks. */
+  /**
+   * A price keyed by hand (needs `prices.edit`); never changes the customer's price bands or
+   * the spec's breaks.
+   */
   price: Schema.optionalKey(NonNegative),
   /** Flows to an unstarted works order. */
   dueOn: Schema.optionalKey(IsoDate),
@@ -723,8 +726,19 @@ export type SalesOrderChargeInput = typeof SalesOrderChargeInput.Type;
 
 export const SetOrderChargesInput = Schema.Struct({
   orderNo: PositiveInt,
-  /** Replaces the charges not yet invoiced; invoiced charges are kept. */
+  /**
+   * Replaces the charges not yet invoiced; invoiced charges are kept. Charges bill with the
+   * order's despatches, so an order with no open line left to despatch (other than make-only
+   * lines) only keeps or drops the ones it has: a new or changed charge there is refused
+   * (`InvalidState`) and goes on a manual invoice instead.
+   */
   charges: Schema.Array(SalesOrderChargeInput),
+  /**
+   * The ids of the charges not yet invoiced that the edit started from. When given, the save
+   * is refused (`InvalidState`) if those changed in the meantime (a despatch invoiced one, or
+   * someone else edited them), so a charge is never billed twice or lost.
+   */
+  basedOn: Schema.optionalKey(Schema.Array(RowId)),
 });
 export type SetOrderChargesInput = typeof SetOrderChargesInput.Type;
 
@@ -798,7 +812,14 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("updateOrderLine", {
     payload: UpdateOrderLineInput,
     success: SalesOrderLine,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, BelowMinimumOrderValue]),
+    /** `Forbidden` when a price is given without `prices.edit`. */
+    error: Schema.Union([
+      Forbidden,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      BelowMinimumOrderValue,
+    ]),
   }),
   Rpc.make("previewOrderLineAmendment", {
     payload: PreviewOrderLineAmendmentInput,

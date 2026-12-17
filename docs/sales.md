@@ -82,6 +82,10 @@ One rule (`OrderPricing.price`) prices a line everywhere: order entry and its pr
    has a band at or below the quantity, else the default list's band.
 3. Else nothing: the line needs a typed price.
 
+A break or band at $0 counts as no price at every step, so a price nobody filled in (a kit
+piece's break, an imported $0) is never proposed as free; a $0 line has to be typed, and a first
+order at $0 starts no price list.
+
 Breaks and bands are read as they stood on the order date (`price_on`), so a price increase
 applies from its effective date. The line keeps where its price came from (`price_source`:
 break, band or manual) and the increase it carries. Changing a line's price never changes the
@@ -153,5 +157,9 @@ editor.
   amount for the break the line's quantity falls in (below the first break, its price), and
   follows the quantity until staff type over it; one that charges nothing at that quantity is
   left off the order.
+  On a saved order, charges bill with its despatch invoices, so `setOrderCharges` refuses a new
+  or changed charge once no line is left to despatch (open and not make-only): it goes on a
+  manual invoice. The edit sends the ids it started from (`basedOn`) and is refused if they
+  changed meanwhile, so a charge a despatch has just invoiced is never put back to bill again.
 - **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
   `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.

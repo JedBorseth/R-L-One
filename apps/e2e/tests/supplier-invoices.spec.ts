@@ -171,4 +171,19 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await postDialog.getByRole("button", { name: "Mark posted" }).click();
   await expect(page.getByText(/reference ZZQBO-7/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
+
+  // Keyed in again, in another case: the page says the invoice is already entered.
+  await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
+  await expect(
+    page.getByRole("heading", { name: "Allocate supplier invoice", level: 1 }),
+  ).toBeVisible({ timeout: 30_000 });
+  // The receipts load in the browser: once they show, the page reacts to typing.
+  await expect(page.getByRole("heading", { name: "Receipts not yet invoiced" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByLabel("Supplier invoice no.").fill(` ${invoiceNo.toLowerCase()} `);
+  await expect(page.getByRole("status").filter({ hasText: "already entered" })).toContainText(
+    invoiceNo,
+    { timeout: 30_000 },
+  );
 });
