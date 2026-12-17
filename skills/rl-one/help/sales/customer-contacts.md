@@ -7,8 +7,9 @@ roles: [sales, manager, admin]
 
 # Add and edit contacts
 
-The people you deal with at a customer: buyers, accounts payable, goods in. They are picked when
-you log a call and when an item names its contact.
+The people you deal with at a customer: buyers, accounts payable, goods in. They are picked on a
+quote, when you log a call and when an item names its contact. The buyer entered when the
+customer was [added](add-a-customer.md) is the first one.
 
 ## Where
 
@@ -33,6 +34,8 @@ and on the tab. Needs `sales.edit` (Sales / CSR, Manager, Admin) to add, edit or
 
 - A contact named on an item can't be deleted. Change the item's contact first, or leave the
   contact in place.
+- Who to ask for at one warehouse goes on that
+  [delivery address](delivery-addresses.md), not here: it prints on the BOL.
 - **No mailshots** shows as a tag on the row, and the contacts export (Reports → Exports)
   carries the flag so a mailing list can leave them out.
 - Staff without `contacts.view` (Shop floor) never see contact people, phone numbers or emails.

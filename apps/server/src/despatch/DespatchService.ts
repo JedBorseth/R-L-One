@@ -533,7 +533,8 @@ export class DespatchService extends Context.Service<
                       ELSE json_build_object('id', da.id, 'number', da.number, 'name', da.name,
                                              'addressLines', da.address_lines, 'city', da.city,
                                              'region', da.region, 'postcode', da.postcode,
-                                             'country', da.country, 'phone', da.phone)
+                                             'country', da.country, 'phone', da.phone,
+                                             'contactName', da.contact_name)
                  END AS "deliveryAddress",
                  json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
                                    'region', c.region, 'postcode', c.postcode,

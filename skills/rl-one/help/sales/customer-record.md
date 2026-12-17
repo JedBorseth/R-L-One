@@ -60,7 +60,7 @@ Under the highlights:
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
 | Contacts | The people you deal with. | everyone who can open the record |
 | Contact log | Calls, visits, emails and meetings, newest first. **Log activity** adds one. | everyone; logging needs `sales.edit` |
-| Delivery addresses | Other places the goods go. | everyone; changes need `sales.edit` |
+| Delivery addresses | Other places the goods go, each with who to ask for there. | everyone; changes need `sales.edit` |
 | CRM tasks | Follow-ups on the account, open and done. **New task** adds one. | everyone; changes need `sales.edit` |
 | Documents | Files for the account (credit application, drawings, emails): drop files on it or choose **Upload files**. See [Files on a record](../general/files-on-records.md). | needs `contacts.view` |
 | Comments | The [conversation about the account](../general/comments-and-notifications.md). | everyone |
@@ -85,7 +85,7 @@ the list and the button waits until you untick it. Up to 20 quotes go on one doc
 
 - **Account opening** (prospects, and customers converted in RL One): the new customer form and
   credit application, received or not. See [Convert a prospect](convert-a-prospect.md).
-- **Details**: phone, email, rep, coordinator, home or export, cash account, delivery
+- **Details**: phone, email, rep, home or export, cash account, delivery
   terms, call ahead, delivery charge, payment terms, credit limit, tax code ("Not set: invoices
   can't be issued" when missing), currency, whether a PO number is required on every order,
   tax number, invoices by email, item letters, and its area, classification, sector and market.

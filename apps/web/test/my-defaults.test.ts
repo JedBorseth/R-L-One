@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { despatchPalletCount, palletWeightHint } from "../src/components/despatch/pallet-weight.ts";
-import { defaultCoordinatorFor, defaultLocationFor } from "../src/lib/my-defaults.ts";
+import { defaultLocationFor } from "../src/lib/my-defaults.ts";
 
 const code = (c: string, attributes: Record<string, unknown> = {}, active = true) => ({
   code: c,
@@ -26,15 +26,6 @@ describe("default stock location", () => {
     expect(defaultLocationFor(null, [code("ZZA", { locationCode: "ZZBAY" })], locations)).toBe(
       undefined,
     );
-  });
-});
-
-describe("default sales coordinator", () => {
-  it("is the user's own while it is active", () => {
-    const coordinators = [code("ZZ1"), code("ZZ2", {}, false)];
-    expect(defaultCoordinatorFor("ZZ1", coordinators)).toBe("ZZ1");
-    expect(defaultCoordinatorFor("ZZ2", coordinators)).toBe(undefined);
-    expect(defaultCoordinatorFor(null, coordinators)).toBe(undefined);
   });
 });
 

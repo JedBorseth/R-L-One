@@ -138,7 +138,6 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   fax: Schema.String,
   email: Schema.String,
   repCode: Schema.NullOr(Code),
-  salesCoordinatorCode: Schema.NullOr(Code),
   areaCode: Schema.NullOr(Code),
   classificationCode: Schema.NullOr(Code),
   marketCode: Schema.NullOr(Code),
@@ -219,7 +218,6 @@ const CustomerFields = {
   fax: Schema.optionalKey(Schema.String),
   email: Schema.optionalKey(Schema.String),
   repCode: Schema.optionalKey(Schema.NullOr(Code)),
-  salesCoordinatorCode: Schema.optionalKey(Schema.NullOr(Code)),
   areaCode: Schema.optionalKey(Schema.NullOr(Code)),
   classificationCode: Schema.optionalKey(Schema.NullOr(Code)),
   marketCode: Schema.optionalKey(Schema.NullOr(Code)),
@@ -266,8 +264,21 @@ export const NewShipToAddress = Schema.Struct({
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
+  contactName: Schema.optionalKey(Schema.String),
+  contactEmail: Schema.optionalKey(Schema.String),
 });
 export type NewShipToAddress = typeof NewShipToAddress.Type;
+
+/**
+ * Who buys for a new account. They become its first contact, job title "Buyer"; the last word
+ * of the name is the surname.
+ */
+export const NewBuyer = Schema.Struct({
+  name: Schema.String.check(Schema.isPattern(/\S/, { message: "Enter the buyer's name" })),
+  email: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+});
+export type NewBuyer = typeof NewBuyer.Type;
 
 export const CreateCustomerInput = Schema.Struct({
   code: CustomerCode,
@@ -280,6 +291,8 @@ export const CreateCustomerInput = Schema.Struct({
    * as its default delivery address. Omit when goods go to the billing address.
    */
   shipTo: Schema.optionalKey(NewShipToAddress),
+  /** The account's buyer, saved as its first contact in the same step. */
+  buyer: Schema.optionalKey(NewBuyer),
 });
 export type CreateCustomerInput = typeof CreateCustomerInput.Type;
 
@@ -445,6 +458,9 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
+  /** Who to ask for at this address; "" for nobody in particular. */
+  contactName: Schema.String,
+  contactEmail: Schema.String,
   isDefault: Schema.Boolean,
   tradeDelivery: Schema.Boolean,
   deliveryRestrictions: DeliveryRestrictions,
@@ -464,6 +480,8 @@ const DeliveryAddressFields = {
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
+  contactName: Schema.optionalKey(Schema.String),
+  contactEmail: Schema.optionalKey(Schema.String),
   /** Setting one address as default clears the flag on the customer's others. */
   isDefault: Schema.optionalKey(Schema.Boolean),
   tradeDelivery: Schema.optionalKey(Schema.Boolean),

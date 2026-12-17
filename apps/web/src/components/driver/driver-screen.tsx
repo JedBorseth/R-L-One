@@ -373,6 +373,9 @@ function TripStops({
                   {address.length > 0 && (
                     <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
                   )}
+                  {stop.deliverTo.contactName && (
+                    <p className="text-sm">Ask for {stop.deliverTo.contactName}</p>
+                  )}
                   <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
                     {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
                     <span>BOL {stop.despatchNo}</span>

@@ -25,7 +25,8 @@ Tick **Blind BOL (no RL Packaging name, logo or address)** in the Create BOL dia
 
 Our logo and name, the customer's own name and account address, our invoice, account, order,
 job and part numbers, pallet ids and the barcode. It keeps the note number and date, the ship-to
-address, the customer's PO and references, quantities, carrier and the signature boxes.
+address (with its own contact name and phone, if it has them), the customer's PO and references,
+quantities, carrier and the signature boxes.
 
 ## Good to know
 

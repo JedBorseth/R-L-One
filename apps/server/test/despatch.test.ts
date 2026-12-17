@@ -1176,7 +1176,11 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         WHERE code = ${customerCode}
       `;
       const site = yield* deliveryAddress(customerCode, 1, "ZZ Site");
-      yield* sql`UPDATE delivery_addresses SET phone = '604-555-0111' WHERE id = ${site}`;
+      yield* sql`
+        UPDATE delivery_addresses
+        SET phone = '604-555-0111', contact_name = 'Zed Dock', contact_email = 'dock@zz.example'
+        WHERE id = ${site}
+      `;
       const order = yield* salesOrder(customerCode, [{ partId, quantity: 50, price: 1 }], [], site);
       yield* pallet(partId, 50);
 
@@ -1219,6 +1223,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         region: "",
         postcode: "",
         phone: "",
+        contactName: "",
       });
       expect(floor.invoiceAddress).toMatchObject({
         name: "Test Customer",
@@ -1243,7 +1248,10 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
           addressLines: ["1 ZZ Road"],
           city: "Testville",
           phone: "604-555-0111",
+          contactName: "Zed Dock",
         });
+        // A despatch never carries the contact's email: it isn't printed.
+        expect(JSON.stringify(office)).not.toContain("dock@zz.example");
         expect(office.invoiceAddress).toMatchObject({ city: "Zedton", phone: "604-555-0100" });
         expect(office.deliveryInstructions).toContain("604-555-0199");
         const file = yield* client.getProofOfDelivery({ despatchNo }).pipe(asRoles([role]));

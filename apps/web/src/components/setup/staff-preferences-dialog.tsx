@@ -42,16 +42,11 @@ const locationsAtom = RlOneClient.query(
   { kind: "location", limit: 500 },
   { reactivityKeys: [keys.referenceCodes] },
 );
-const coordinatorsAtom = RlOneClient.query(
-  "listReferenceCodes",
-  { kind: "sales_coordinator", limit: 500 },
-  { reactivityKeys: [keys.referenceCodes] },
-);
 
 /**
  * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
- * location and sales coordinator screens start from, and whether a document opens the print
- * dialog as soon as it is ready.
+ * location screens start from, and whether a document opens the print dialog as soon as it is
+ * ready.
  */
 export function StaffPreferencesDialog({
   member,
@@ -135,7 +130,6 @@ function PreferencesForm({
 }) {
   const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
   const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
-  const [coordinator, setCoordinator] = useState(preferences.salesCoordinatorCode ?? "");
   const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
   const [pageSize, setPageSize] = useState<ListPageSize | null>(preferences.listPageSize);
   const [restricted, setRestricted] = useState(preferences.accessHours !== null);
@@ -156,7 +150,6 @@ function PreferencesForm({
       payload: {
         userId: member.id,
         defaultLocationCode: location === "" ? null : location,
-        salesCoordinatorCode: coordinator === "" ? null : coordinator,
         printImmediately,
         listPageSize: pageSize,
         accessHours: restricted ? { from, until } : null,
@@ -187,13 +180,6 @@ function PreferencesForm({
           atom={locationsAtom}
           value={location}
           onChange={setLocation}
-        />
-        <CodeChoice
-          id="pref-coordinator"
-          label="Sales coordinator"
-          atom={coordinatorsAtom}
-          value={coordinator}
-          onChange={setCoordinator}
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>

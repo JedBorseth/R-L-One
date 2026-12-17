@@ -527,6 +527,93 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("saves a new account's buyer as its first contact, or neither of them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      const created = yield* client.createCustomer({
+        code,
+        name: "Buying Co",
+        phone: "555-0100",
+        email: "office@zz.example",
+        buyer: { name: " Zoe Anne  Zedson ", email: "zoe@zz.example", phone: "555-0123" },
+      });
+      // The account's own phone and email stay the company's.
+      expect([created.phone, created.email]).toEqual(["555-0100", "office@zz.example"]);
+      const contacts = yield* client.listContacts({ customerCode: code });
+      expect(contacts).toHaveLength(1);
+      expect(contacts[0]).toMatchObject({
+        forename: "Zoe Anne",
+        surname: "Zedson",
+        jobTitle: "Buyer",
+        email: "zoe@zz.example",
+        phone: "555-0123",
+      });
+
+      // One word is a surname; without a buyer there is no contact.
+      const single = newCode();
+      yield* client.createCustomer({ code: single, name: "Short Co", buyer: { name: "Zed" } });
+      expect(yield* client.listContacts({ customerCode: single })).toMatchObject([
+        { forename: "", surname: "Zed", jobTitle: "Buyer", email: "", phone: "" },
+      ]);
+      const none = newCode();
+      yield* client.createCustomer({ code: none, name: "Quiet Co" });
+      expect(yield* client.listContacts({ customerCode: none })).toEqual([]);
+
+      // A taken code adds no second contact.
+      const taken = yield* client
+        .createCustomer({ code, name: "Again", buyer: { name: "Someone Else" } })
+        .pipe(Effect.flip);
+      expect(taken._tag).toBe("CustomerCodeTaken");
+      expect(yield* client.listContacts({ customerCode: code })).toHaveLength(1);
+
+      // A buyer the database refuses (Postgres text can't hold a NUL) leaves no account either.
+      const failed = newCode();
+      const exit = yield* client
+        .createCustomer({
+          code: failed,
+          name: "Failed Co",
+          shipTo: { name: "Failed Co warehouse" },
+          buyer: { name: "Zed", email: "zed\u0000@zz.example" },
+        })
+        .pipe(Effect.exit);
+      expect(exit._tag).toBe("Failure");
+      const missing = yield* client.getCustomer({ code: failed }).pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("gives each delivery address its own contact", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      yield* client.createCustomer({
+        code,
+        name: "Two Docks Co",
+        shipTo: { name: "North dock", contactName: "Zed North", contactEmail: "north@zz.example" },
+      });
+      const south = yield* client.createDeliveryAddress({
+        customerCode: code,
+        name: "South dock",
+        phone: "555-0102",
+        contactName: "Zed South",
+        contactEmail: "south@zz.example",
+      });
+      expect(south).toMatchObject({ contactName: "Zed South", contactEmail: "south@zz.example" });
+      const plain = yield* client.createDeliveryAddress({ customerCode: code, name: "Yard" });
+      expect([plain.contactName, plain.contactEmail]).toEqual(["", ""]);
+
+      // Changing one leaves the others, and the fields not given, alone.
+      yield* client.updateDeliveryAddress({ id: south.id, contactName: "Zed West" });
+      const listed = yield* client.listDeliveryAddresses({ customerCode: code });
+      expect(listed.map((a) => [a.name, a.contactName, a.contactEmail, a.phone])).toEqual([
+        ["North dock", "Zed North", "north@zz.example", ""],
+        ["South dock", "Zed West", "south@zz.example", "555-0102"],
+        ["Yard", "", "", ""],
+      ]);
+    }),
+  );
+
   it.effect("raises, completes and follows up CRM tasks", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

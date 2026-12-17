@@ -438,7 +438,6 @@ export const loadSeed = Effect.gen(function* () {
       phone: customer.phone,
       email: `purchasing@${domain}`,
       repCode: customer.rep,
-      salesCoordinatorCode: random.pick(["SC1", "SC2"]),
       areaCode: customer.area,
       classificationCode: customer.classification,
       marketCode: customer.market,

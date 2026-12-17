@@ -74,7 +74,6 @@ Tasks:
 - **Account opening**: the new customer form and credit application, recorded on a prospect
   before its first order.
 - **Rep**: the salesperson who looks after the account (a code from the rep table).
-  **Sales coordinator**: the inside-sales person for it.
 - **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or On stop. Only **On
   stop** blocks anything: no orders and no despatches for that account.
 - **On stop**: credit control has stopped the account. A **credit override** lets one order or one

@@ -56,7 +56,12 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     { lat: 49.1, lng: -122.3 },
     { callAheadNote: "Ring the ZZ dock 30 min out", phone: "604-555-0142" },
   );
-  const second = await delivery(request, date, { lat: 49.2, lng: -122.4 });
+  const second = await delivery(
+    request,
+    date,
+    { lat: 49.2, lng: -122.4 },
+    { site: { name: "ZZ Dock", phone: "604-555-0143", contactName: "ZZ Dana Dock" } },
+  );
   const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
     tripDate: today(),
     truckCode,
@@ -83,6 +88,14 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
       /google\.com\/maps\/dir/,
     );
     await expect(stop1).toContainText("Ring the ZZ dock 30 min out");
+    await expect(stop1).not.toContainText("Ask for");
+    // A site with its own contact says who to ask for, and Call rings the site.
+    const stop2 = tripSection.getByRole("listitem", { name: `Stop 2: ${second.name}` });
+    await expect(stop2).toContainText("Ask for ZZ Dana Dock");
+    await expect(stop2.getByRole("link", { name: "Call" })).toHaveAttribute(
+      "href",
+      "tel:6045550143",
+    );
     await stop1.getByRole("checkbox", { name: `Called ${first.name}` }).check();
     await expect(stop1.getByRole("checkbox", { name: `Called ${first.name}` })).toBeChecked();
     expect(

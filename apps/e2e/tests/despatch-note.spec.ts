@@ -22,6 +22,9 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
     city: "Othertown",
     region: "AB",
     postcode: "T0T 0T0",
+    phone: "555-0142",
+    contactName: "ZZ Dana Dock",
+    contactEmail: "dana@zz-test.example",
   });
   await rpc(request, "bookToStock", {
     woNo,
@@ -55,6 +58,10 @@ test("prints a BOL with both addresses, the pallets and signatures", async ({ pa
   await expect(note).toContainText("Testville BC");
   await expect(note).toContainText("9 ZZ Yard");
   await expect(note).toContainText("Othertown AB");
+  // Who to ask for at the site, and its phone; never their email.
+  await expect(note).toContainText("Contact: ZZ Dana Dock");
+  await expect(note).toContainText("Tel. 555-0142");
+  await expect(note).not.toContainText("dana@zz-test.example");
   await expect(note).toContainText("ZZ dock 4, mornings only");
   await expect(note).toContainText("ZZ gate 2");
   await expect(note).toContainText("ZZ Haulage");
@@ -116,6 +123,15 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
     city: "Othertown",
     region: "AB",
     postcode: "T0T 0T0",
+    contactName: "ZZ Dana Dock",
+    contactEmail: "dana@zz-test.example",
+  });
+  // The customer's own people stay off it.
+  await rpc(request, "createContact", {
+    customerCode: code,
+    forename: "ZZ Bea",
+    surname: "Buyerson",
+    jobTitle: "Buyer",
   });
   await rpc(request, "bookToStock", { woNo, quantity: 300 });
   const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number; orderNo: number }>>(
@@ -148,6 +164,9 @@ test("prints a blind BOL without RL Packaging's details, and keeps it blind", as
   await expect(note.getByRole("columnheader", { name: "Job #" })).toHaveCount(0);
   // The goods, the customer's PO, where they go and the signatures stay.
   await expect(note).toContainText("9 ZZ Yard");
+  await expect(note).toContainText("Contact: ZZ Dana Dock");
+  await expect(note).not.toContainText("Buyerson");
+  await expect(note).not.toContainText("dana@zz-test.example");
   await expect(note).toContainText(`PO-${code}`);
   await expect(note.getByRole("row").filter({ hasText: `PO-${code}` })).toContainText("300");
   await expect(note.getByText("Received by")).toBeVisible();

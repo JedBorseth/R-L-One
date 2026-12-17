@@ -18,6 +18,8 @@ export async function delivery(
     readonly deliveryWindow?: string;
     readonly callAheadNote?: string;
     readonly phone?: string;
+    /** A delivery address the goods go to in place of the account's own. */
+    readonly site?: { readonly name: string; readonly [field: string]: unknown };
   } = {},
 ) {
   const { code, woNo } = await newJob(request);
@@ -36,8 +38,16 @@ export async function delivery(
     { customerCode: code },
   );
   if (!line) throw new Error("the job's order line is not ready to ship");
+  const site = options.site
+    ? await rpc<{ id: number }>(request, "createDeliveryAddress", {
+        customerCode: code,
+        location,
+        ...options.site,
+      })
+    : null;
   const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
     customerCode: code,
+    ...(site ? { deliveryAddressId: site.id } : {}),
     despatchDate: date,
     deliveryMethod: "own_truck",
     deliveryWindow: options.deliveryWindow ?? "any",

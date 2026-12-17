@@ -535,11 +535,6 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
         </Fact>
         {c.fax && <Fact label="Fax">{c.fax}</Fact>}
         <Fact label="Rep">{c.repCode ? <RepLabel code={c.repCode} /> : null}</Fact>
-        {c.salesCoordinatorCode && (
-          <Fact label="Coordinator" mono>
-            {c.salesCoordinatorCode}
-          </Fact>
-        )}
         <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
         <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
         <Fact label="Delivery">{deliveryTermsText(c)}</Fact>
