@@ -77,6 +77,7 @@ const amendmentFields: Record<InvoiceAmendment["field"], string> = {
   customerPo: "Customer PO",
   narrative: "Notes",
   invoiceDate: "Invoice date",
+  quantity: "Quantity",
   price: "Price",
   priceUnit: "Per",
   taxCode: "Tax code",

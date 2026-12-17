@@ -26,20 +26,21 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
 import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
 
 /**
  * An issued invoice that accounting has not posted yet can be amended in place (PCKs025):
- * customer PO, notes, date, and each line's price, per, tax code, cost and PO. Each change is
- * kept with the reason. Credit notes are raised again instead, and a posted invoice is
+ * customer PO, notes, date, and each line's quantity, price, per, tax code, cost and PO.
+ * Each change is kept with the reason. Credit notes are raised again instead, and a posted invoice is
  * corrected by a credit note.
  */
 export const canAmendInvoice = (invoice: InvoiceDetail) =>
   invoice.type !== "credit_note" && invoice.status === "issued";
 
 interface LineDraft {
+  quantity: string;
   price: string;
   priceUnitCode: string;
   taxCode: string;
@@ -66,8 +67,8 @@ export function AmendInvoiceDialog({
           <DialogTitle>Amend invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
             Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
-            total are worked out again. The customer already has the issued copy, so send them the
-            amended one.
+            total are worked out again. A new quantity changes what is billed, not the BOL or stock.
+            The customer already has the issued copy, so send them the amended one.
           </DialogDescription>
         </DialogHeader>
         {open && <AmendForm invoice={invoice} onDone={() => onOpenChange(false)} />}
@@ -95,6 +96,7 @@ function AmendForm({
       invoice.lines.map((l) => [
         l.id,
         {
+          quantity: numberText(l.quantity),
           price: numberText(l.price),
           priceUnitCode: l.priceUnitCode,
           taxCode: l.taxCode ?? NO_TAX,
@@ -122,8 +124,13 @@ function AmendForm({
     const changes = [];
     for (const line of invoice.lines) {
       const draft = lines[line.id]!;
+      const quantity = Number(draft.quantity);
       const price = Number(draft.price);
       const cost = Number(draft.costPrice);
+      if (draft.quantity.trim() === "" || !Number.isFinite(quantity) || quantity < 0) {
+        setError(`Line ${line.lineNo} needs a quantity of 0 or more.`);
+        return;
+      }
       if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
         setError(`Line ${line.lineNo} needs a price of 0 or more.`);
         return;
@@ -134,6 +141,7 @@ function AmendForm({
       }
       const change = {
         invoiceLineId: line.id,
+        ...(quantity !== line.quantity ? { quantity } : {}),
         ...(price !== line.price ? { price } : {}),
         ...(draft.priceUnitCode !== line.priceUnitCode
           ? { priceUnitCode: draft.priceUnitCode }
@@ -219,7 +227,7 @@ function AmendForm({
           <thead className="bg-muted/40 text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
               <th className="text-left">Line</th>
-              <th className="text-right">Quantity</th>
+              <th className="w-28 text-right">Quantity</th>
               <th className="w-24 text-right">Price</th>
               <th className="w-24 text-left">Per</th>
               <th className="w-32 text-left">Tax code</th>
@@ -240,8 +248,17 @@ function AmendForm({
                         .join(" · ")}
                     </div>
                   </td>
-                  <td className="text-muted-foreground text-right tabular">
-                    {formatNumber(line.quantity)}
+                  <td>
+                    <Input
+                      aria-label={`Quantity, line ${line.lineNo}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      className="h-8 text-right tabular"
+                      value={draft.quantity}
+                      onChange={(e) => setLine(line.id, { quantity: e.target.value })}
+                    />
                   </td>
                   <td>
                     <Input

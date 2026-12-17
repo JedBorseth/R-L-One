@@ -450,6 +450,14 @@ layer(
         })
         .pipe(Effect.flip);
       expect(credited._tag).toBe("InvalidState");
+      const creditedQuantity = yield* finance
+        .amendIssuedInvoice({
+          invoiceNo: invoice.invoiceNo,
+          reason: "ZZ",
+          lines: [{ invoiceLineId: boxes!.id, quantity: 90 }],
+        })
+        .pipe(Effect.flip);
+      expect(creditedQuantity._tag).toBe("InvalidState");
       yield* invoices.markInvoicesPosted({ invoiceNos: [invoice.invoiceNo], postingRef: "ZZ" });
       const posted = yield* finance
         .amendIssuedInvoice({ invoiceNo: invoice.invoiceNo, reason: "ZZ", narrative: "late" })
@@ -466,6 +474,52 @@ layer(
         .amendIssuedInvoice({ invoiceNo: pending.invoiceNo, reason: "ZZ", narrative: "x" })
         .pipe(Effect.flip);
       expect(notIssued._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("amends the quantity billed and works goods, tax and totals out again", () =>
+    Effect.gen(function* () {
+      const finance = yield* RpcTest.makeClient(FinanceRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const invoice = yield* issuedInvoice(yield* customer());
+      const [boxes, plates] = invoice.lines;
+      const amended = yield* finance.amendIssuedInvoice({
+        invoiceNo: invoice.invoiceNo,
+        reason: "ZZ short count",
+        lines: [
+          { invoiceLineId: boxes!.id, quantity: 80 },
+          { invoiceLineId: plates!.id, quantity: 0 },
+        ],
+      });
+      expect(amended.lines[0]).toMatchObject({
+        quantity: 80,
+        price: 2,
+        goodsValue: 160,
+        taxValue: 8,
+      });
+      expect(amended.lines[1]).toMatchObject({ quantity: 0, goodsValue: 0, taxValue: 0 });
+      expect(amended).toMatchObject({ goodsTotal: 160, taxTotal: 8, total: 168 });
+      const history = yield* finance.listInvoiceAmendments({ invoiceNo: invoice.invoiceNo });
+      expect(history.map((h) => [h.field, h.lineNo, h.oldValue, h.newValue]).sort()).toEqual([
+        ["quantity", 1, "100", "80"],
+        ["quantity", 2, "1", "0"],
+      ]);
+
+      // What is left to credit follows the amended quantity.
+      const over = yield* invoices
+        .createCreditNote({
+          invoiceNo: invoice.invoiceNo,
+          narrative: "ZZ",
+          lines: [{ invoiceLineId: boxes!.id, quantity: 81 }],
+        })
+        .pipe(Effect.flip);
+      expect(over._tag).toBe("ValidationFailed");
+      const credit = yield* invoices.createCreditNote({
+        invoiceNo: invoice.invoiceNo,
+        narrative: "ZZ",
+        lines: [{ invoiceLineId: boxes!.id, quantity: 80 }],
+      });
+      expect(credit).toMatchObject({ goodsTotal: 160, taxTotal: 8 });
     }),
   );
 

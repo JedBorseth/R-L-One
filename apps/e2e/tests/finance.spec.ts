@@ -42,6 +42,7 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   await page.goto(`/invoices/${invoiceNo}`);
   await page.getByRole("button", { name: "Amend", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Amend invoice ${invoiceNo}` });
+  await dialog.getByLabel("Quantity, line 1").fill("80");
   await dialog.getByLabel("Price, line 1").fill("2.5");
   await dialog.getByLabel("Customer PO").fill("ZZ-PO-NEW");
   // No reason, no amendment.
@@ -55,9 +56,12 @@ test("amends an issued invoice with a reason and shows who changed what", async 
   const priceRow = page.getByRole("row").filter({ hasText: "Price, line 1" });
   await expect(priceRow).toContainText("2.5");
   await expect(priceRow).toContainText("ZZ price agreed after issue");
+  const quantityRow = page.getByRole("row").filter({ hasText: "Quantity, line 1" });
+  await expect(quantityRow).toContainText("100");
+  await expect(quantityRow).toContainText("80");
   await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-NEW" }).first()).toBeVisible();
   const after = await rpc<Invoice>(request, "getInvoice", { invoiceNo });
-  expect(after.total).toBe(250);
+  expect(after.total).toBe(200);
 
   // Posted, it is corrected by a credit note: Amend goes.
   await rpc(request, "markInvoicesPosted", { invoiceNos: [invoiceNo], postingRef: "ZZ-E2E" });

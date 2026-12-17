@@ -70,13 +70,15 @@ It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks
 A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
 is posted, **Amend** on the invoice changes, as OrderlineBOX's Maintain Printed/Updated
 Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
-cost and PO. A reason is required. Goods, tax and totals are worked out again, and every value
-that changed is kept with the old and new value, the reason, who and when; the invoice page
-lists them under **Amendments**. It needs the `invoices.amend` permission (Accounts, Manager,
-Admin).
+cost and PO, and also its quantity, which OrderlineBOX only shows. A reason is required.
+Goods, tax and totals are worked out again, and every value that changed is kept with the old
+and new value, the reason, who and when; the invoice page lists them under **Amendments**. It
+needs the `invoices.amend` permission (Accounts, Manager, Admin).
 
 - A posted invoice is corrected by a credit note, and a credit note is voided and raised again.
-- A line a credit note has credited keeps its price, per and tax code.
+- A new quantity changes what is billed only: the BOL, the order, stock and the pallets a manual
+  invoice issued stay as they are. Goods that came back are recorded as a return.
+- A line a credit note has credited keeps its quantity, price, per and tax code.
 - The customer already has the issued copy: amend, then send them the new one.
 
 This also lets accounting correct an issued invoice's customer PO (SOPe002 `CustOrder`), which

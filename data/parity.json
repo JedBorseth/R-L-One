@@ -3623,7 +3623,7 @@
       "e2e": [
         "apps/e2e/tests/finance.spec.ts"
       ],
-      "notes": "Issued, not posted invoices only, with a reason; each changed value is kept (docs/orderline-departures.md). Posted invoices are corrected by credit note."
+      "notes": "Issued, not posted invoices only, with a reason; each changed value is kept. Also amends a line's quantity, which OrderlineBOX only shows (docs/orderline-departures.md). Posted invoices are corrected by credit note."
     },
     "PCKs026": {
       "area": "admin",
