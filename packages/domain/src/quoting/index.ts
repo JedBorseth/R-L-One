@@ -1,5 +1,6 @@
 import type { QuoteTypeId } from "../Quote.ts";
 import { applyMinimumPerBreak, emptyResult } from "./common.ts";
+import { withOneTimeCharges } from "./one-time.ts";
 import {
   diecutEngine,
   padEngine,
@@ -25,6 +26,7 @@ export * from "./board.ts";
 export * from "./board-breaks.ts";
 export * from "./board-list.ts";
 export * from "./common.ts";
+export * from "./one-time.ts";
 export * from "./pallet.ts";
 export * from "./spec-costing.ts";
 export * from "./stock-sheets.ts";
@@ -42,17 +44,17 @@ export type * from "./types.ts";
  */
 // biome-ignore lint/suspicious/noExplicitAny: each engine has its own inputs type.
 export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
-  slotted: slottedEngine,
-  pad: padEngine,
-  tray: trayEngine,
-  wrap: wrapEngine,
-  specialty: specialtyEngine,
-  diecut: diecutEngine,
-  partition: partitionEngine,
-  sheeter: sheeterEngine,
-  lamination: laminationEngine,
-  kitting: kittingEngine,
-  custom: customEngine,
+  slotted: withOneTimeCharges(slottedEngine),
+  pad: withOneTimeCharges(padEngine),
+  tray: withOneTimeCharges(trayEngine),
+  wrap: withOneTimeCharges(wrapEngine),
+  specialty: withOneTimeCharges(specialtyEngine),
+  diecut: withOneTimeCharges(diecutEngine),
+  partition: withOneTimeCharges(partitionEngine),
+  sheeter: withOneTimeCharges(sheeterEngine),
+  lamination: withOneTimeCharges(laminationEngine),
+  kitting: withOneTimeCharges(kittingEngine),
+  custom: withOneTimeCharges(customEngine),
 };
 
 export const quoteEngine = (id: QuoteTypeId): QuoteEngine<BaseInputs> => QUOTE_ENGINES[id];

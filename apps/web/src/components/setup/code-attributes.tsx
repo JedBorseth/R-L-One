@@ -23,7 +23,7 @@ import { RlOneClient } from "@/rpc-client";
  * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
  * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
- * expense codes, the CRM task type raised to follow up a quote), as the add/change form edits them. Other kinds keep whatever they hold:
+ * expense codes, the CRM task type raised to follow up a quote, a rep's email and phone), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
 export type AttributeKind =
@@ -37,7 +37,8 @@ export type AttributeKind =
   | "cost_centre"
   | "operation_code"
   | "outside_process"
-  | "crm_task_type";
+  | "crm_task_type"
+  | "rep";
 
 export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
   switch (kind) {
@@ -51,6 +52,7 @@ export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null =
     case "operation_code":
     case "outside_process":
     case "crm_task_type":
+    case "rep":
       return kind;
     case "delivery_code":
     case "zone":
@@ -92,6 +94,10 @@ export interface AttributeDraft {
   outsideProcess: boolean;
   expenseCodes: [string, string, string];
   defaultTask: boolean;
+  email: string;
+  phone: string;
+  /** A rep's other attributes, which the form neither shows nor changes. */
+  kept: Readonly<Record<string, unknown>>;
 }
 
 export const emptyAttributes: AttributeDraft = {
@@ -119,6 +125,9 @@ export const emptyAttributes: AttributeDraft = {
   outsideProcess: false,
   expenseCodes: ["", "", ""],
   defaultTask: false,
+  email: "",
+  phone: "",
+  kept: {},
 };
 
 const NO_UNIT = "__none";
@@ -185,6 +194,11 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
       Array.isArray(attributes.expenseCodes) ? str(attributes.expenseCodes[i]) : "",
     ) as [string, string, string],
     defaultTask: attributes.defaultTask === true,
+    email: str(attributes.email),
+    phone: str(attributes.phone),
+    kept: Object.fromEntries(
+      Object.entries(attributes).filter(([k]) => k !== "email" && k !== "phone"),
+    ),
   };
 }
 
@@ -297,6 +311,15 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
     case "crm_task_type":
       attributes = draft.defaultTask ? { defaultTask: true } : {};
       break;
+    case "rep": {
+      const email = draft.email.trim();
+      const phone = draft.phone.trim();
+      if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) {
+        return { error: "Enter the rep's email as name@example.com, or leave it blank." };
+      }
+      attributes = { ...draft.kept, ...(email ? { email } : {}), ...(phone ? { phone } : {}) };
+      break;
+    }
     case "outside_process": {
       const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
       attributes = codes.length > 0 ? { expenseCodes: codes } : {};
@@ -378,6 +401,8 @@ export function describeAttributes(
       const flags = operationFlags.filter((f) => a[f.key] === true).map((f) => f.label);
       return flags.length === 0 ? "—" : flags.join(" · ");
     }
+    case "rep":
+      return [a.email, a.phone].filter((v) => typeof v === "string").join(" · ") || "—";
     case "crm_task_type":
       return a.defaultTask === true ? "Initial default task" : "—";
     case "outside_process":
@@ -470,6 +495,36 @@ export function AttributeFields({
             />
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>
+        </div>
+      );
+    case "rep":
+      return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="grid gap-2 sm:w-64">
+            <Label htmlFor="code-email">Email</Label>
+            <Input
+              id="code-email"
+              type="email"
+              autoComplete="off"
+              maxLength={120}
+              value={value.email}
+              onChange={(e) => set({ email: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2 sm:w-44">
+            <Label htmlFor="code-phone">Phone</Label>
+            <Input
+              id="code-phone"
+              type="tel"
+              autoComplete="off"
+              maxLength={40}
+              value={value.phone}
+              onChange={(e) => set({ phone: e.target.value })}
+            />
+          </div>
+          <p className="text-muted-foreground text-sm sm:pb-2">
+            Printed with their name on a quote, so the customer knows who to ask. Optional.
+          </p>
         </div>
       );
     case "crm_task_type":

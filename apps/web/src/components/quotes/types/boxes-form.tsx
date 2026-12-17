@@ -18,6 +18,7 @@ import {
   span,
   TextInput,
 } from "../fields.tsx";
+import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
 import { PrintFields } from "./boxes/print-fields.tsx";
 import { BoxesRates } from "./boxes/rates-editor.tsx";
 import {
@@ -473,14 +474,23 @@ export function DiecutForm(props: BoxFormProps) {
             onChange={(existingId) => set({ die: { ...inputs.die, existingId } })}
           />
           {!inputs.die.existingId.trim() && (
-            <NumberInput
-              label="New die (one-time)"
-              className={span(3)}
-              prefix="$"
-              min={0}
-              value={inputs.die.cost}
-              onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
-            />
+            <>
+              <NumberInput
+                label="New die (one-time)"
+                className={span(3)}
+                prefix="$"
+                min={0}
+                disabled={inputs.die.toConfirm === true}
+                value={inputs.die.cost}
+                onChange={(v) => set({ die: { ...inputs.die, cost: v ?? 0 } })}
+              />
+              <ToConfirm
+                what="New die"
+                className={`self-end pb-2 ${span(3)}`}
+                checked={inputs.die.toConfirm === true}
+                onChange={(on) => set({ die: withToConfirm(inputs.die, on) })}
+              />
+            </>
           )}
         </FieldRow>
       </QuoteSection>

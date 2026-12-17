@@ -55,6 +55,7 @@ import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { palletChargeSuite } from "./pallet-charge.suite.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
 import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
@@ -2445,6 +2446,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         attention: "ZZ Buyer",
         specialInstructions: "ZZ bundles of 25",
         approvedBy: "ZZ Estimator",
+        palletPrice: null,
       });
       expect(saved.breaks.map((b) => [b.quantity, b.unitPrice, b.deliveredUnitPrice])).toEqual([
         [500, 2.74, 2.786],
@@ -3178,3 +3180,4 @@ layer(TestLayer)("quote RPCs", (it) => {
 // Converting each quote type with the real engines: run here, after the tests above, because
 // both change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
 quoteConversionSuite();
+palletChargeSuite();

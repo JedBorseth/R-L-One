@@ -81,6 +81,9 @@ export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");
 /** The minimum order value of each quantity break, in place at any status. */
 export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrderValues");
 
+/** What each pallet costs the customer, in place at any status. */
+export const setSpecPalletPriceMutation = RlOneClient.mutation("setSpecPalletPrice");
+
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
 
 /** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */

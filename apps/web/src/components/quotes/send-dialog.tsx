@@ -60,6 +60,14 @@ export function SendQuoteDialog({
   );
 }
 
+/** What pallets cost, as a line of the quote text. */
+const palletText = ({ copy }: Quote): ReadonlyArray<string> =>
+  copy.palletPrice === null
+    ? []
+    : copy.palletPrice === 0
+      ? ["Pallets included.", ""]
+      : [`Pallets are extra: ${formatMoney(copy.palletPrice)} per pallet.`, ""];
+
 /** The quote as plain text, to paste into an email: the quantities ticked to send. */
 export function quoteText(quote: Quote): string {
   const unit = quoteEngine(quote.quoteType).unit === "boxes" ? "boxes" : "pcs";
@@ -73,6 +81,7 @@ export function quoteText(quote: Quote): string {
         `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatQuotedUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
     ),
     "",
+    ...palletText(quote),
     `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,
     ...(quote.customerNotes.trim() ? ["", quote.customerNotes.trim()] : []),
   ];

@@ -34,6 +34,9 @@ requote. Greyed while the quote still needs approval or AI checking.
    - A quote made of pieces (partition long and short pieces, a custom quote with several board
      lines) becomes a kit with one item per piece; pick each piece's board.
    - **Kit components** (kitted quotes): list the items and bought-in parts in one kit.
+   - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
+     the customer, or leave it blank: it isn't charged until someone adds it to the order's
+     charges, and the item's job notes say so.
    - Route steps whose quoting rate names no RL One machine are listed, with a link to Setup ›
      Quoting rates. They still reach the job notes.
 4. **Customer** shows the credit status; pick the **Delivery address**.
@@ -51,7 +54,7 @@ The quote shows "Converted to item … with order …" with links to both.
 Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
 sizes, scores, glue flap, number up and the ordered sheet, die
 and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
-item. The job notes say which are custom inks), packing,
+item. The job notes say which are custom inks), packing, the price per pallet,
 the route, the chosen price breaks, one-time charges as item charges, the requirements page as
 special requirements, and the internal notes, sheets to order and layout in the job notes.
 

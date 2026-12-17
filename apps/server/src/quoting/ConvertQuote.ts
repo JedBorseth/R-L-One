@@ -559,6 +559,9 @@ export class ConvertQuote extends Context.Service<
           style: a.draft?.style ?? "",
           suggestedStyleId: style?.id ?? null,
           palletQty: Math.max(0, Math.round(a.draft?.palletQty ?? 0)),
+          unconfirmedCharges: storedResult(quote.results)
+            .oneTime.filter((c) => c.toConfirm)
+            .map(({ key, label }) => ({ key, label })),
           dieRef: a.draft?.dieRef ?? "",
           dieCut: a.draft?.dieCut ?? false,
           colours: a.draft?.printed ? Math.max(0, Math.round(a.draft.colours)) : 0,
@@ -883,6 +886,17 @@ export class ConvertQuote extends Context.Service<
               );
             }
           }
+          // A charge quoted "to be confirmed" that nobody has priced yet: it is billed only once
+          // someone adds it, so the item says so.
+          const confirmed = input.confirmedCharges ?? {};
+          const unconfirmed = results.oneTime.filter(
+            (c) => c.toConfirm && !((confirmed[c.key] ?? 0) > 0),
+          );
+          if (unconfirmed.length > 0) {
+            notes.push(
+              `Quoted to be confirmed, not charged yet: ${unconfirmed.map((c) => c.label).join(", ")}`,
+            );
+          }
           if (row.internalNotes.trim() !== "") {
             notes.push("Quote notes:", row.internalNotes.trim());
           }
@@ -958,6 +972,7 @@ export class ConvertQuote extends Context.Service<
             // The quote's ink names; one it leaves unnamed is `Colour n`, to name on the item.
             colours: itemColours(colourCount, draft?.inks),
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
+            palletPrice: row.palletPrice,
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,
             ...(draft?.innerSleeve && !kitPieces
@@ -975,8 +990,11 @@ export class ConvertQuote extends Context.Service<
           const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
           const charges: Array<SpecChargeInput> = results.oneTime
-            .filter((c) => Number.isFinite(c.amount) && c.amount > 0)
-            .map((c) => ({ description: c.label.trim() || c.kind, price: r2(c.amount) }));
+            .map((c) => ({
+              description: c.label.trim() || c.kind,
+              price: r2(c.toConfirm ? (confirmed[c.key] ?? 0) : c.amount),
+            }))
+            .filter((c) => Number.isFinite(c.price) && c.price > 0);
           if (charges.length > 0) yield* specs.setCharges(specRef, charges);
 
           // Each piece is an item for the same customer: its blank, sheet, board and the steps

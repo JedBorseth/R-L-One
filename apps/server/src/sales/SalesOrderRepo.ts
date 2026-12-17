@@ -96,6 +96,7 @@ const LINE_COLUMNS = `
   l.v_on_flats AS "vOnFlats",
   (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
     AS "belowMinAcceptedBy",
+  l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
   l.created_at AS "createdAt"`;
 
 /**
@@ -715,6 +716,10 @@ export class SalesOrderRepo extends Context.Service<
             message: `an order holds at most ${MAX_LINES} lines`,
           });
         }
+        const [item] = yield* sql<{ palletPrice: number | null }>`
+          SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
+          WHERE id = ${input.specVersionId}
+        `.pipe(Effect.orDie);
         const inserted = yield* sql`
           INSERT INTO sales_order_lines ${sql.insert({
             order_no: input.orderNo,
@@ -738,6 +743,8 @@ export class SalesOrderRepo extends Context.Service<
             exact_qty: input.flags.exactQty,
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
+            // The item's price per pallet as it is now: later changes to the item leave it be.
+            pallet_price: item?.palletPrice ?? null,
             created_by: yield* actorId,
           })}
           RETURNING id
@@ -1229,6 +1236,7 @@ export class SalesOrderRepo extends Context.Service<
             patch.disposable_pallets = input.disposablePallets;
           }
           if (input.vOnFlats !== undefined) patch.v_on_flats = input.vOnFlats;
+          if (input.palletPrice !== undefined) patch.pallet_price = input.palletPrice;
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${current.id}`;
           }

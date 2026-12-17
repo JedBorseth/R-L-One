@@ -58,6 +58,20 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps a rep's email and phone, and whatever else the code held", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const code = zz("R");
+      const attributes = { email: "zz.rep@example.com", phone: "555-0142", initials: "ZZ" };
+      const rep = yield* client.upsertReferenceCode({ kind: "rep", code, attributes });
+      expect(rep.attributes).toEqual(attributes);
+      const refused = yield* client
+        .upsertReferenceCode({ kind: "rep", code, attributes: { email: " " } })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+    }),
+  );
+
   it.effect("checks attributes against the kind", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(ReferenceRpcs);

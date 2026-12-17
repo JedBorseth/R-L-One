@@ -349,6 +349,8 @@ export class SpecRepo extends Context.Service<
         readonly quoted?: QuotedItem;
         /** The item was read from an old file by AI. */
         readonly aiConversion?: AiConversionInput;
+        /** Price per pallet; null for no pallet charge, or the last version's when there is one. */
+        readonly palletPrice?: number | null;
       },
     ) => Effect.Effect<
       SpecDetail,
@@ -373,6 +375,11 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef,
       minimums: ReadonlyArray<{ readonly quantity: number; readonly minOrderValue: number | null }>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
+    /** Sets or clears a version's price per pallet, at any status. */
+    readonly setPalletPrice: (
+      ref: SpecRef,
+      palletPrice: number | null,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
     readonly setRoute: (
       ref: SpecRef,
       route: ReadonlyArray<SpecRouteOpInput>,
@@ -452,7 +459,10 @@ export class SpecRepo extends Context.Service<
       const decodeSpecNos = decodeRows(Schema.Struct({ id: Schema.Int, specNo: ItemNo }));
 
       const designSelect = sql.literal(selectList("v", designColumns));
-      const designColumnList = sql.literal(Object.values(designColumns).join(", "));
+      // What a new version or a copy takes from the one before: the design and the pallet price.
+      const designColumnList = sql.literal(
+        [...Object.values(designColumns), "pallet_price"].join(", "),
+      );
 
       // -- Reading ----------------------------------------------------------------------
 
@@ -531,7 +541,7 @@ export class SpecRepo extends Context.Service<
                    v.lost_reason_code AS "lostReasonCode",
                    s.potential_value::float8 AS "potentialValue",
                    s.spec_no AS "orderlineSpecNo", ${sql.literal(aiSelect("s"))},
-                   ${designSelect},
+                   ${designSelect}, v.pallet_price::float8 AS "palletPrice",
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
                    da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
@@ -1007,6 +1017,7 @@ export class SpecRepo extends Context.Service<
           readonly route?: ReadonlyArray<SpecRouteOpInput>;
           readonly quoted?: QuotedItem;
           readonly aiConversion?: AiConversionInput;
+          readonly palletPrice?: number | null;
         },
       ) {
         const versionId = yield* transaction(
@@ -1021,6 +1032,11 @@ export class SpecRepo extends Context.Service<
                 WHERE id = ${specId}
               `.pipe(Effect.orDie);
             }
+            // A requote that says nothing about pallets leaves the item's price as it is.
+            const [before] = yield* sql<{ price: number | null }>`
+              SELECT pallet_price::float8 AS price FROM spec_versions
+              WHERE spec_id = ${specId} ORDER BY version_no DESC LIMIT 1
+            `.pipe(Effect.orDie);
             const [version] = yield* decodeIds(sql`
               INSERT INTO spec_versions ${sql.insert({
                 spec_id: specId,
@@ -1029,6 +1045,7 @@ export class SpecRepo extends Context.Service<
                 version_reason:
                   input.quoted && versionNo > 1 ? `Quote ${input.quoted.reference}` : "",
                 created_by: createdBy,
+                pallet_price: input.palletPrice ?? before?.price ?? null,
                 ...designRow(input),
               })}
               RETURNING id
@@ -1259,6 +1276,32 @@ export class SpecRepo extends Context.Service<
                 WHERE spec_version_id = ${found.versionId} AND quantity = ${m.quantity}
               `.pipe(Effect.orDie);
             }
+            yield* touch(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      /** The price per pallet in place, at any status, as the minimum order values are. */
+      const setPalletPrice = Effect.fn("SpecRepo.setPalletPrice")(function* (
+        ref: SpecRef,
+        palletPrice: number | null,
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion(ref, true);
+            if (found.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: itemNumber(found.specNo, found.versionNo),
+                message: "The item is archived",
+              });
+            }
+            yield* sql`
+              UPDATE spec_versions SET pallet_price = ${palletPrice}::numeric
+              WHERE id = ${found.versionId}
+            `.pipe(Effect.orDie);
             yield* touch(found.versionId);
             return found.versionId;
           }),
@@ -1830,6 +1873,7 @@ export class SpecRepo extends Context.Service<
         clone,
         setQtyBreaks,
         setMinOrderValues,
+        setPalletPrice,
         setRoute,
         setCharges,
         setStatus,

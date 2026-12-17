@@ -69,7 +69,7 @@ README: what the area is for, its screens and its words.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
-- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, pallets, freight), once or with every despatch.
+- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every despatch, and see what its pallets will cost.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
@@ -119,7 +119,7 @@ README: what the area is for, its screens and its words.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
 - [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
-- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
+- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, pallet prices, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
 - [Request a sample and record the reply](estimating/request-a-sample.md): Log a sample request against an item, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.

@@ -25,6 +25,7 @@ import {
 import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
+import { PalletPrice, PalletPriceOption } from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
@@ -384,6 +385,24 @@ export const QuotingSettingsValue = Schema.Struct({
   secondFollowUpDays: NonNegativeInt,
   /** The CRM task type of the follow-ups (OrderlineBOX's default is T1). */
   followUpTaskType: Code,
+  /**
+   * The pallet prices a quote picks from, with the one a new quote starts at marked. The prices
+   * are null for staff without `prices.view`.
+   */
+  palletPrices: Schema.Array(PalletPriceOption).check(
+    Schema.isMaxLength(12),
+    Schema.makeFilter((list) =>
+      list.filter((o) => o.isDefault).length > 1
+        ? "only one pallet price can be the default"
+        : new Set(list.map((o) => o.name.toLowerCase())).size < list.length
+          ? "two pallet prices have the same name"
+          : undefined,
+    ),
+  ),
+  /** Print an "Approved by" line on the customer's copy (off: customers send a PO instead). */
+  printApprovalLine: Schema.Boolean,
+  /** Print "Prices are valid until ..." after the terms. */
+  printValidUntil: Schema.Boolean,
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
 
@@ -615,15 +634,8 @@ export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
 export const QuotePriceUnit = Schema.Literals(["each", "per_m"]);
 export type QuotePriceUnit = typeof QuotePriceUnit.Type;
 
-/** The joins rl-erp's quote form offers; the field takes any text. */
-export const QUOTE_JOINS = [
-  "Glue",
-  "Stitch",
-  "Tape",
-  "Glue & stitch",
-  "None",
-  "Lock / no join",
-] as const;
+/** The joins a quote offers; the field takes any text, and a quote keeps the one it has. */
+export const QUOTE_JOINS = ["Glued", "Stitched", "Unglued"] as const;
 
 /**
  * What the customer's copy carries besides the prices (rl-erp's quote PDF, a copy of the
@@ -661,8 +673,16 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
   /** Attention; blank = the quote's contact. Empty for staff without `contacts.view`. */
   attention: Schema.String,
   specialInstructions: Schema.String,
-  /** The name on the "Approved by" line; blank leaves the line to sign. */
+  /**
+   * The name on the "Approved by" line; blank leaves the line to sign. The line prints only
+   * when the quoting settings' `printApprovalLine` is on.
+   */
   approvedBy: Schema.String,
+  /**
+   * What each pallet costs the customer, CAD, billed on its own and never in the unit price: 0
+   * for free, null for no pallet charge. Null for staff without `prices.view`.
+   */
+  palletPrice: PalletPrice,
 }) {}
 
 /** A change to the customer's copy fields: only the fields given change. */
@@ -679,6 +699,7 @@ export const QuoteCopyPatch = Schema.Struct({
   attention: Schema.optionalKey(Schema.String),
   specialInstructions: Schema.optionalKey(Schema.String),
   approvedBy: Schema.optionalKey(Schema.String),
+  palletPrice: Schema.optionalKey(PalletPrice),
 });
 export type QuoteCopyPatch = typeof QuoteCopyPatch.Type;
 
@@ -764,7 +785,8 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   inputs: Json,
   /**
    * The engine's CalcResult (`quoting/types.ts`). Without `costs.view` only its one-time
-   * charges (`{ oneTime }`) remain, and those need `prices.view`; otherwise it is null.
+   * charges and pallet (`{ oneTime, pallet? }`) remain, and those need `prices.view`; otherwise
+   * it is null.
    */
   results: Json,
   /** Manual unit prices keyed by quantity ("1000"). Empty for staff without `prices.view`. */
@@ -1030,6 +1052,11 @@ export const ConvertQuoteInput = Schema.Struct({
   pieceBoards: Schema.optionalKey(Schema.Array(Schema.NullOr(ConversionBoardChoice))),
   /** A laminated box's inner sleeve board; omit for the suggested one. */
   innerBoard: Schema.optionalKey(ConversionBoardChoice),
+  /**
+   * Amounts for the quote's one-time charges still to be confirmed, by the charge's key. One
+   * left out is not charged: the item and the order get none until someone adds it.
+   */
+  confirmedCharges: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
   /** Also raise a sales order for one break. */
   order: Schema.optionalKey(
     Schema.Struct({
@@ -1140,6 +1167,8 @@ export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>
   style: Schema.String,
   suggestedStyleId: Schema.NullOr(RowId),
   palletQty: NonNegativeInt,
+  /** One-time charges quoted "to be confirmed": the dialog asks for their amounts. */
+  unconfirmedCharges: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
   dieRef: Schema.String,
   dieCut: Schema.Boolean,
   /** Print colours the quote priced; 0 when plain. */

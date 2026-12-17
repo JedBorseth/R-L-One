@@ -1,12 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  CompanySettings,
-  Contact,
-  Customer,
-  CustomerCode,
-  DeliveryAddress,
-  Quote,
-  QuoteBreak,
+import {
+  type CompanySettings,
+  type Contact,
+  type Customer,
+  type CustomerCode,
+  type DeliveryAddress,
+  palletsFor,
+  palletTotal,
+  type Quote,
+  type QuoteBreak,
 } from "@rl-one/domain";
 import {
   coloursText,
@@ -27,17 +29,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, formatInteger } from "@/lib/format";
+import { countPallets } from "@/lib/pallet-charge";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 import { companySettingsAtom } from "@/rpc/invoices";
-import { PrintedText, QUOTE_TERMS_ANCHOR } from "./quote-terms";
+import { PrintedTerms, PrintedText, QUOTE_TERMS_ANCHOR } from "./quote-terms";
 
 /**
  * The customer's copy of one or more quotes (printable on letter paper). It carries what
  * rl-erp's quote PDF carries, which copies the plant's paper quote form: bill to and ship to,
- * our own name, address, phone and email (Setup > Company) under the logo, an account block,
- * per item our ref / your ref, the product, join, printed, each break's
- * price each or per M (and the delivered price when chosen), the note, special instructions
- * and an "Approved by" line (docs/quoting.md, "The customer's copy"). Never shows costs or
+ * our own name, address, phone and email (Setup > Company) under the logo, an account block, the
+ * rep to ask, per item our ref / your ref, the product, join, printed, each break's price each or
+ * per M (and the delivered price when chosen), what pallets cost, the one-time charges, the note,
+ * special instructions and, when the settings print one, an "Approved by" line
+ * (docs/quoting.md, "The customer's copy"). Never shows costs or
  * margins; prices come from the server and are null for staff without prices.view.
  * OWNER: quote workflow web agent.
  */
@@ -78,25 +82,44 @@ const storedOneTime = (results: unknown): ReadonlyArray<OneTimeCharge> | null =>
   );
 };
 
+/** Pieces per pallet as the stored result has it; null when the quote type works none out. */
+const storedPerPallet = (results: unknown): number | null => {
+  const pallet = isRecord(results) && isRecord(results.pallet) ? results.pallet.perPallet : null;
+  return typeof pallet === "number" && pallet > 0 ? pallet : null;
+};
+
 interface DocItem {
   readonly quote: Quote;
   readonly description: QuoteDescription | null;
   readonly oneTime: ReadonlyArray<OneTimeCharge>;
+  /** Pieces per pallet; null when not known. */
+  readonly perPallet: number | null;
 }
 
 const describe = (quote: Quote, ctx: QuotingContext): DocItem => {
   const savedOneTime = storedOneTime(quote.results);
+  const perPallet = storedPerPallet(quote.results);
   try {
     if (savedOneTime !== null) {
       // Stored results already hold one-time charges; skip re-running full costing on print.
       const engine = quoteEngine(quote.quoteType);
       const inputs = engine.normalize(quote.inputs, ctx);
-      return { quote, description: engine.describe(inputs, ctx), oneTime: savedOneTime };
+      return {
+        quote,
+        description: engine.describe(inputs, ctx),
+        oneTime: savedOneTime,
+        perPallet,
+      };
     }
     const run = runQuote(quote.quoteType, quote.inputs, ctx);
-    return { quote, description: run.description, oneTime: run.result.oneTime };
+    return {
+      quote,
+      description: run.description,
+      oneTime: run.result.oneTime,
+      perPallet: storedPerPallet(run.result),
+    };
   } catch {
-    return { quote, description: null, oneTime: savedOneTime ?? [] };
+    return { quote, description: null, oneTime: savedOneTime ?? [], perPallet };
   }
 };
 
@@ -201,6 +224,7 @@ function DocumentBody({
   const note = pick((q) => q.copy.note);
   const special = pick((q) => q.copy.specialInstructions);
   const approvedBy = pick((q) => q.copy.approvedBy);
+  const approvalLine = ctx.settings.printApprovalLine;
   const attention = pick((q) => q.copy.attention);
   const contactId = quotes.find((q) => q.contactId !== null)?.contactId ?? null;
   const shipToId = quotes.find((q) => q.copy.shipToAddressId !== null)?.copy.shipToAddressId;
@@ -288,30 +312,30 @@ function DocumentBody({
               />
             )}
           </PartyBlock>
-          <dl
-            aria-label="Account"
-            className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-0.5 text-sm sm:min-w-52"
-          >
-            <AccountRow label="Date">{date(quoteDate)}</AccountRow>
-            <AccountRow label={numbers.length > 1 ? "Quotes" : "Quote #"}>
-              <span className="font-mono font-medium">{numbers.join(", ")}</span>
-            </AccountRow>
-            <AccountRow label="Account number">
-              <span className="font-mono">{customerCode ?? ""}</span>
-            </AccountRow>
-            {seesContacts && (
-              <>
-                <AccountRow label="Phone">{customer?.phone ?? ""}</AccountRow>
-                <AccountRow label="Email">
-                  <span className="break-all">{customer?.email ?? ""}</span>
-                </AccountRow>
-              </>
-            )}
-            <AccountRow label="Rep">
-              <RepName code={customer?.repCode ?? null} />
-            </AccountRow>
-            <AccountRow label="Valid until">{date(validUntil)}</AccountRow>
-          </dl>
+          <div className="space-y-3 sm:min-w-52">
+            <dl
+              aria-label="Account"
+              className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-0.5 text-sm"
+            >
+              <AccountRow label="Date">{date(quoteDate)}</AccountRow>
+              <AccountRow label={numbers.length > 1 ? "Quotes" : "Quote #"}>
+                <span className="font-mono font-medium">{numbers.join(", ")}</span>
+              </AccountRow>
+              <AccountRow label="Account number">
+                <span className="font-mono">{customerCode ?? ""}</span>
+              </AccountRow>
+              {seesContacts && (
+                <>
+                  <AccountRow label="Phone">{customer?.phone ?? ""}</AccountRow>
+                  <AccountRow label="Email">
+                    <span className="break-all">{customer?.email ?? ""}</span>
+                  </AccountRow>
+                </>
+              )}
+              <AccountRow label="Valid until">{date(validUntil)}</AccountRow>
+            </dl>
+            <RepContact code={customer?.repCode ?? null} />
+          </div>
         </section>
 
         {note !== "" && <p className="mb-4 whitespace-pre-wrap break-words">{note}</p>}
@@ -353,35 +377,38 @@ function DocumentBody({
 
         {/* Approved by and special instructions stay together; the closing and terms may run
             onto the next page a line at a time. */}
-        <section className="mt-6 break-inside-avoid">
-          <div className="flex items-end justify-end gap-3 border-t pt-4">
-            <span className="text-sm font-semibold">Approved by:</span>
-            <span className="border-foreground min-w-48 border-b px-1 pb-0.5 text-sm">
-              {approvedBy}
-            </span>
-          </div>
-          {special !== "" && (
-            <div className="mt-4">
-              <h2 className="text-muted-foreground mb-1 text-xs font-semibold tracking-[0.06em] uppercase">
-                Special instructions
-              </h2>
-              <p className="whitespace-pre-wrap break-words">{special}</p>
-            </div>
-          )}
-        </section>
+        {(approvalLine || special !== "") && (
+          <section className="mt-6 space-y-4 break-inside-avoid">
+            {approvalLine && (
+              <div className="flex items-end justify-end gap-3 border-t pt-4">
+                <span className="text-sm font-semibold">Approved by:</span>
+                <span className="border-foreground min-w-48 border-b px-1 pb-0.5 text-sm">
+                  {approvedBy}
+                </span>
+              </div>
+            )}
+            {special !== "" && (
+              <div>
+                <h2 className="text-muted-foreground mb-1 text-xs font-semibold tracking-[0.06em] uppercase">
+                  Special instructions
+                </h2>
+                <p className="whitespace-pre-wrap break-words">{special}</p>
+              </div>
+            )}
+          </section>
+        )}
         {ctx.settings.closing.trim() !== "" && (
           <section aria-label="Closing" className="mt-5">
             <PrintedText text={ctx.settings.closing} className="text-sm print:text-[9pt]" />
           </section>
         )}
         <section aria-label="Terms" className="mt-5">
-          <h2 className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase break-after-avoid">
-            Terms
-          </h2>
-          <PrintedText
+          <PrintedTerms
             text={ctx.settings.terms}
             extra={[
-              `Prices are valid until ${date(validUntil)}.`,
+              ...(ctx.settings.printValidUntil
+                ? [`Prices are valid until ${date(validUntil)}.`]
+                : []),
               ...(showUsd
                 ? [
                     `US$ prices are for reference: the Canadian dollar price ÷ ${usdSell}. Invoices follow your account's currency.`,
@@ -500,11 +527,30 @@ function Attn({ name }: { readonly name: string }) {
   );
 }
 
-function RepName({ code }: { readonly code: string | null }) {
+/**
+ * Who at RL Packaging to ask: the rep's name, phone and email (Setup › Codes), apart from the
+ * customer's own phone and email above. What isn't filled in prints nothing.
+ */
+function RepContact({ code }: { readonly code: string | null }) {
   const result = useAtomValue(repCodesAtom);
   if (code === null) return null;
   const rep = AsyncResult.isSuccess(result) ? result.value.find((r) => r.code === code) : null;
-  return <>{rep?.description || code}</>;
+  const lines = [rep?.attributes.phone, rep?.attributes.email].filter(
+    (v): v is string => typeof v === "string" && v.trim() !== "",
+  );
+  return (
+    <section aria-label="Your contact" className="text-sm">
+      <h2 className="text-muted-foreground mb-0.5 text-xs font-semibold tracking-[0.06em] uppercase">
+        Your contact at RL Packaging
+      </h2>
+      <div className="font-medium">{rep?.description || code}</div>
+      {lines.map((l) => (
+        <div key={l} className="break-all">
+          {l}
+        </div>
+      ))}
+    </section>
+  );
 }
 
 function QuoteItemRows({
@@ -520,7 +566,7 @@ function QuoteItemRows({
   readonly showUsd: boolean;
   readonly usdSell: number;
 }) {
-  const { quote: q, description: d, oneTime } = item;
+  const { quote: q, description: d, oneTime, perPallet } = item;
   // Every type's first line is its title written out in full ("SW RSC · 12 × 9 × 13 in ID
   // (outside …)" for "SW RSC 12 × 9 × 13 ID"), so the size prints once: as the heading when
   // nobody typed a title, else as the first line under the typed one.
@@ -541,7 +587,16 @@ function QuoteItemRows({
   const factor = perM ? 1000 : 1;
   const unitWord = perM ? "per M" : "each";
   const delivered = showDelivered && q.copy.showDelivered;
-  const rowCount = Math.max(1, breaks.length + oneTime.length);
+  // What a pallet costs is a price: null for staff without prices.view, who don't print copies.
+  const palletPrice = breaks.length === 0 ? null : q.copy.palletPrice;
+  // One column past Quantity for each price shown, the unit and the total.
+  const priceColumns = 3 + (showDelivered ? 1 : 0) + (showUsd ? 1 : 0);
+  const pallets = breaks.flatMap((b) => {
+    const count = palletsFor(b.quantity, perPallet);
+    return count === null ? [] : [{ seq: b.seq, quantity: b.quantity, count }];
+  });
+  const palletRows = palletPrice === null ? 0 : palletPrice > 0 && pallets.length > 0 ? 2 : 1;
+  const rowCount = Math.max(1, breaks.length + oneTime.length + palletRows);
   const empty = breaks.length === 0 && oneTime.length === 0;
 
   const lead = (
@@ -614,17 +669,61 @@ function QuoteItemRows({
           <td className="py-1.5 text-right">{cadTotal(b.total)}</td>
         </tr>
       ))}
+      {palletPrice === 0 && (
+        <tr>
+          <td colSpan={1 + priceColumns} className="py-1.5">
+            Pallets included
+          </td>
+        </tr>
+      )}
+      {palletPrice !== null && palletPrice > 0 && (
+        <tr>
+          <td className="py-1.5 pr-2 text-right">
+            Pallets <span className="text-muted-foreground">(extra)</span>
+          </td>
+          <td className="py-1.5 pr-2 text-right">{cadTotal(palletPrice)}</td>
+          {showDelivered && <td />}
+          {showUsd && <td className="py-1.5 pr-2 text-right">{usdTotal(palletPrice / usdSell)}</td>}
+          <td colSpan={2} className="py-1.5">
+            per pallet
+          </td>
+        </tr>
+      )}
+      {palletPrice !== null && palletPrice > 0 && pallets.length > 0 && (
+        <tr>
+          <td colSpan={1 + priceColumns} className="text-muted-foreground pb-1.5">
+            <span className="flex flex-wrap justify-end gap-x-3">
+              {pallets.map((p) => (
+                <span key={p.seq} className="whitespace-nowrap">
+                  {formatInteger(p.quantity)}: {countPallets(p.count)},{" "}
+                  {cadTotal(palletTotal(p.count, palletPrice))}
+                </span>
+              ))}
+            </span>
+          </td>
+        </tr>
+      )}
       {oneTime.map((c, i) => (
         <tr key={c.key}>
           {breaks.length === 0 && i === 0 && lead}
           <td className="py-1.5 pr-2 text-right">
-            {c.label} <span className="text-muted-foreground">(one-time)</span>
+            {c.label} <span className="text-muted-foreground whitespace-nowrap">(one-time)</span>
           </td>
-          <td className="py-1.5 pr-2 text-right">{cadTotal(c.amount)}</td>
-          {showDelivered && <td />}
-          {showUsd && <td className="py-1.5 pr-2 text-right">{usdTotal(c.amount / usdSell)}</td>}
-          <td className="py-1.5 pr-2">lot</td>
-          <td className="py-1.5 text-right">{cadTotal(c.amount)}</td>
+          {c.toConfirm ? (
+            <td colSpan={priceColumns} className="py-1.5 text-right">
+              To be confirmed
+            </td>
+          ) : (
+            <>
+              <td className="py-1.5 pr-2 text-right">{cadTotal(c.amount)}</td>
+              {showDelivered && <td />}
+              {showUsd && (
+                <td className="py-1.5 pr-2 text-right">{usdTotal(c.amount / usdSell)}</td>
+              )}
+              <td className="py-1.5 pr-2">lot</td>
+              <td className="py-1.5 text-right">{cadTotal(c.amount)}</td>
+            </>
+          )}
         </tr>
       ))}
     </tbody>

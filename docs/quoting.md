@@ -455,7 +455,9 @@ paper, carrying the same information as rl-erp's form:
 - **Bill to** (the account address, with "Attn:"), **Ship to** (the delivery address picked on
   the quote, else the customer's default delivery address, else the account address) and an
   **account block**: date, quote number, account number (the customer code), phone, email,
-  rep (the customer's rep code's name) and valid until.
+  and valid until. Under it, **Your contact at RL Packaging**: the customer's rep by name, with the
+  phone and email on their code (`RepAttributes`, Setup › Codes), apart from the customer's own.
+  What is blank prints nothing.
 - **Per item**: Our ref (our item number) and Your ref (the customer's part number), or the
   quote number when neither is set; the product (title, `describe()` lines, the notes for the
   customer; the lines never name the sheet we order or its number up, which are ours; the first `describe()` line is the title in full, so it is the heading when no
@@ -466,11 +468,16 @@ paper, carrying the same information as rl-erp's form:
   total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
 - **Choices made for the copy**: which quantities go to the customer (the Send ticks beside the
   prices; "The quote page" below), "Show delivered price" (offered when the quote prices freight), a note to the
-  customer (top of the copy), attention (blank prints the quote's contact), special
-  instructions, and the name on the **Approved by** line (blank leaves a line to sign).
-- **Closing and terms**, after the Approved by line: the quoting settings' `closing` (a line
-  inviting questions and the sign-off; blank prints none) and `terms`, then "Prices are valid
-  until …". Both print as typed (`components/quotes/quote-terms.tsx`): each line its own line,
+  customer (top of the copy), attention (blank prints the quote's contact) and special
+  instructions. Customers send a PO rather than sign, so the **Approved by** line prints only when
+  the settings' `printApprovalLine` is on (off by default); the quote then has a field for the name
+  on it (blank leaves a line to sign). Join is Glued, Stitched or Unglued; a quote holding another
+  value keeps it.
+- **Closing and terms**, last: the quoting settings' `closing` (a line
+  inviting questions and the sign-off; blank prints none) and `terms`, with "Prices are valid
+  until …" after them (`printValidUntil`, on by default: turn it off when the terms say it). A
+  closing line of thanks in a paragraph of its own stays last, the added line is a bullet when the
+  terms are, and terms that start with a heading of their own print under that one. Both print as typed (`components/quotes/quote-terms.tsx`): each line its own line,
   in one column, never split across a page; a blank line starts a paragraph; a line starting
   with its own number or dash keeps it with the text hung after it. They are edited under Setup
   › Quoting rates › Quote terms, which the copy links to (`#quote-terms`) for staff with
@@ -787,7 +794,8 @@ quote types work out the quantity per pallet and per truck
   gets its pallets (⌈quantity ÷ per pallet⌉) and truck loads (a fraction under one) in the
   cost breakdown's Shipping rows, with "Per pallet" and "Truck" summary lines, the quantity per
   pallet beside the prices, and the pallet card under the pallet fields (a top view of one layer). None of it is a price, so it shows with no
-  truck rate, and none of it reaches the customer's copy.
+  truck rate. The customer's copy prints only how many pallets each quantity takes, beside what
+  they cost ("The pallet charge" below).
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
 - **Convert.** The spec's pallet quantity and the job notes' pallet and freight lines take the
@@ -799,6 +807,68 @@ jumbo.xlsm D7), which reads the blank as if it were the pallet, so a narrow blan
 pallets than a trailer holds. RL One lays real pallets on the trailer floor. A quote with a
 typed quantity per pallet keeps its prices, but its freight per piece (and delivered price) can
 change on the next save.
+
+### The pallet charge
+
+Sales feedback (December 2026): each pallet is normally charged to the customer on its own, and
+the price belongs to the item (a large item always goes on a dearer pallet than the same
+customer's small ones). The order confirmation shows an estimate; the invoice bills the final
+count. `packages/domain/src/PalletCharge.ts` has the arithmetic.
+
+A price per pallet is CAD, **null for no pallet charge** and 0 for free. Every quote, item and
+order line from before it is null, so it says and bills nothing. It is a selling price: seeing it
+needs `prices.view`.
+
+- **The list.** `settings.palletPrices` names the prices RL uses (Standard and Oversize to start)
+  with one marked as the default. It ships with no amounts; until the default has one, new quotes
+  have no pallet charge. No price is kept on the customer.
+- **The quote.** `copy.palletPrice` (`quotes.pallet_price`), picked beside the margin under the
+  prices: one of the list, Free, another price, or no pallet charge. A new quote starts at the
+  default, a copy at the quote's own, and a requote at its item's price now when it became one
+  (else its own). One read from an old file by AI starts with none, as the file never offered it.
+  It sits on the quote, not in the engine's inputs: it is never in the unit price, cost, margin or
+  total, and changing it sends no approved quote back for approval. **Pallet charge** in the facts
+  is whole pallets × price for each quantity, where the type works out pieces per pallet (box
+  types); other types show the price alone.
+- **The customer's copy** prints "Pallets (extra)", the price per pallet, and the pallets and
+  amount for each quantity sent when pieces per pallet is known. Free prints "Pallets included".
+  No pallet charge prints nothing.
+- **The item.** Convert saves it on the version (`spec_versions.pallet_price`) beside the packing.
+  `setSpecPalletPrice` (`prices.edit`) changes it in place at any status, as the minimum order
+  values are; new versions and copies take it. A requote that says nothing about pallets leaves
+  the item's price as it is. A kit has one for the kit; its pieces have none.
+- **The order.** `SalesOrderRepo.insertLine`, which every way of entering a line goes through,
+  copies the item's price onto the line (`sales_order_lines.pallet_price`), so a later change to
+  the item leaves it alone. Staff with `prices.edit` change it on the line. The order's Charges
+  panel and the acknowledgement show `palletEstimate`: whole pallets of the line's quantity × the
+  price, labelled an estimate and left out of the total. It is worked out when shown, so it follows
+  an amended quantity. With no quantity per pallet it is the price alone.
+- **The invoice** (`DespatchService.palletCharges`). A despatch's invoice gets a "Pallets" charge
+  line per order and price, with the pallets as its quantity. A line's pallets are its typed count,
+  else the stock pallets it came from, as on the BOL; the consignment's own count has the last word,
+  so a pallet two lines share is billed once, at the dearer price (`palletsToBill`). Each part
+  shipment or call-off bills its own. Make-only lines and free pallets bill none, and so does a
+  drop-ship with no count typed: add it by hand. The line is a charge like any other (tax, the
+  charges total, credit notes, the accounting export). Its count can be corrected while the
+  invoice is pending (`PendingInvoiceLineChange.quantity`, charges only). Cancelling the despatch
+  voids it with the invoice and leaves nothing to undo on the order.
+
+It is never also an order charge: that would bill it twice. An order's own recurring "Pallets"
+charge, typed by hand, still bills as typed, so take it off a line that now has a price per pallet.
+Customer price increases do not move it.
+
+### Plates, dies and tooling
+
+A one-time charge (`CalcResult.oneTime`) is billed once, as its own line, and never in the unit
+price. Where a type needs one it has a field: plates where it prints, the die on die cut and die-cut
+partitions, the tooling list on a custom quote. Any other job can need one too, so every type takes
+a list of more (`BaseInputs.oneTimeCharges`, More › **Dies, plates and tooling**): `QUOTE_ENGINES`
+wraps each engine in `withOneTimeCharges` (`quoting/one-time.ts`), which reads the list and adds it
+to the engine's own. Left out when empty, so an older quote reads back as it was saved.
+
+Each can be **to be confirmed** (`toConfirm`) when its cost isn't known: the copy prints that in
+place of an amount. Converting asks for the amounts (`confirmedCharges`, by the charge's key). One
+left blank is not charged, and the item's job notes say it is still to come.
 
 ### Chipboard rolls
 
@@ -865,7 +935,7 @@ increase, and an item's last order (docs/sales.md, "The last order and the incre
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,quote-layout,item-numbers,quote-stock-sheets,quote-board-prices,quote-custom-board,quote-ink-colours,quotes-list,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,quote-layout,item-numbers,quote-stock-sheets,quote-board-prices,quote-custom-board,quote-ink-colours,quotes-list,quote-pallets,quote-pallet-charge,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

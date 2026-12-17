@@ -156,6 +156,19 @@ export const DeliveryPriceAttributes = Schema.Struct({
   priceUnit: Schema.optionalKey(Code),
 });
 
+/**
+ * A rep: the email and phone printed with their name on the customer's copy of a quote, so the
+ * customer knows who to ask. Both optional.
+ */
+export const RepAttributes = Schema.StructWithRest(
+  Schema.Struct({
+    email: Schema.optionalKey(TrimmedText.check(Schema.isMaxLength(120))),
+    phone: Schema.optionalKey(TrimmedText.check(Schema.isMaxLength(40))),
+  }),
+  // Rep codes took any attributes before these two: theirs stay.
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+
 /** Attributes of kinds that carry none in particular: any JSON object. */
 export const LooseAttributes = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -185,6 +198,8 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return OutsideProcessAttributes;
     case "crm_task_type":
       return CrmTaskTypeAttributes;
+    case "rep":
+      return RepAttributes;
     default:
       return LooseAttributes;
   }

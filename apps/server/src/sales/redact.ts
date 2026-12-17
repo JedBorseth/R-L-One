@@ -28,6 +28,7 @@ export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrd
     preIncreasePrice: prices ? line.preIncreasePrice : null,
     rolledBackFrom: prices ? line.rolledBackFrom : null,
     belowMinOrderValue: prices ? line.belowMinOrderValue : null,
+    palletPrice: prices ? line.palletPrice : null,
     costPrice: costs ? line.costPrice : null,
   });
 };
@@ -148,7 +149,8 @@ export const redactAcknowledgement = (
       ? {}
       : {
           lines: ack.lines.map(
-            (l) => new AcknowledgementLine({ ...l, price: null, lineValue: null }),
+            (l) =>
+              new AcknowledgementLine({ ...l, price: null, lineValue: null, palletPrice: null }),
           ),
           charges: ack.charges.map((c) => redactCharge(user, c)),
           total: null,

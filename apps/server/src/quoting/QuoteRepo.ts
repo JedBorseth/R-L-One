@@ -5,6 +5,7 @@ import {
   businessDate,
   type CreateQuoteInput,
   CurrentUser,
+  defaultPalletPrice,
   InvalidState,
   ItemNo,
   NO_CUSTOMER_PREFIX,
@@ -37,6 +38,7 @@ import {
   type PricedBreak,
   priceBreaks,
   type QuotingContext,
+  r2,
   roundUnitPrice,
   unpricedBoardMessage,
 } from "@rl-one/domain/quoting";
@@ -226,6 +228,7 @@ const QuoteRowSchema = Schema.Struct({
   attention: Schema.String,
   specialInstructions: Schema.String,
   approvedBy: Schema.String,
+  palletPrice: Schema.NullOr(Schema.Number),
   ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
@@ -351,7 +354,7 @@ const QUOTE_SELECT = `
   q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
   q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
   q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
-  q.copy_approved_by AS "approvedBy", ${aiSelect("q")}`;
+  q.copy_approved_by AS "approvedBy", q.pallet_price::float8 AS "palletPrice", ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
   quotes q
@@ -487,6 +490,7 @@ const copyOf = (row: QuoteRow) => ({
   attention: row.attention,
   specialInstructions: row.specialInstructions,
   approvedBy: row.approvedBy,
+  palletPrice: row.palletPrice,
 });
 
 /** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
@@ -514,6 +518,9 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   text("copy_attention", patch.attention);
   text("copy_special_instructions", patch.specialInstructions);
   text("copy_approved_by", patch.approvedBy);
+  if (patch.palletPrice !== undefined) {
+    out.pallet_price = patch.palletPrice === null ? null : r2(patch.palletPrice);
+  }
   if (patch.priceUnit !== undefined) out.price_unit = patch.priceUnit;
   if (patch.shipToAddressId !== undefined) out.ship_to_address_id = patch.shipToAddressId;
   if (patch.showDelivered !== undefined) out.copy_show_delivered = patch.showDelivered;
@@ -1566,7 +1573,14 @@ export class QuoteRepo extends Context.Service<
               contactId,
               title: input.title ?? "",
               validDays: ctx.settings.defaultValidDays,
-              ...(input.yourRef === undefined ? {} : { copy: { yourRef: input.yourRef } }),
+              copy: {
+                ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
+                // A quote read from an old file keeps what was offered: no charge it never named.
+                palletPrice:
+                  input.aiConversion === undefined
+                    ? defaultPalletPrice(ctx.settings.palletPrices)
+                    : null,
+              },
               ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
             });
             const raw =
@@ -1832,6 +1846,19 @@ export class QuoteRepo extends Context.Service<
         return yield* get(input.quoteNo);
       });
 
+      /** What the item a quote became charges for a pallet now; null with no item or charge. */
+      const itemPalletPrice = Effect.fn("QuoteRepo.itemPalletPrice")(function* (
+        specId: number | null,
+      ) {
+        if (specId === null) return null;
+        const [row] = yield* sql<{ price: number | null }>`
+          SELECT v.pallet_price::float8 AS price
+          FROM specs s JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          WHERE s.id = ${specId}
+        `.pipe(Effect.orDie);
+        return row?.price ?? null;
+      });
+
       const requote = Effect.fn("QuoteRepo.requote")(function* (input: {
         readonly quoteNo: number;
         readonly reason: RequoteReason;
@@ -1864,7 +1891,13 @@ export class QuoteRepo extends Context.Service<
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
-              copy: copyOf(source),
+              copy: {
+                ...copyOf(source),
+                palletPrice:
+                  source.palletPrice === null
+                    ? null
+                    : ((yield* itemPalletPrice(source.specId)) ?? source.palletPrice),
+              },
               copyOf: source,
             });
             // "As sent": the sent prices become manual prices, so today's calculated price

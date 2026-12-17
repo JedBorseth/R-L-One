@@ -19,6 +19,8 @@ import {
   type PageDespatchesPayload,
   PrintedAddress,
   ProofContentType,
+  palletsToBill,
+  palletTotal,
   type SetDespatchDeliveryPayload,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -188,6 +190,8 @@ const OrderLineRow = Schema.Struct({
   price: Schema.Number,
   priceUnitCode: Schema.String,
   costPrice: Schema.Number,
+  /** What each pallet costs the customer; null for no pallet charge. */
+  palletPrice: Schema.NullOr(Schema.Number),
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
@@ -212,6 +216,8 @@ interface ShippedLine {
   readonly line: OrderLineRow;
   readonly quantity: number;
   readonly callOff: typeof OpenCallOff.Type | null;
+  /** Pallets typed for the line; null when nobody typed any. */
+  readonly palletCount: number | null;
 }
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
@@ -692,8 +698,44 @@ export class DespatchService extends Context.Service<
       );
 
       /**
+       * What a despatch's pallets cost the customer (docs/quoting.md, "The pallet charge"): the
+       * pallets each line really went on (`palletsToBill`) at its order line's price, one row per
+       * order and price. Free lines, lines with no pallet charge and "make only" lines, which
+       * are not invoiced, bill none.
+       */
+      const palletCharges = Effect.fn("DespatchService.palletCharges")(function* (input: {
+        readonly shipped: ReadonlyArray<ShippedLine>;
+        readonly palletCount: number | null;
+      }) {
+        if (!input.shipped.some((s) => (s.line.palletPrice ?? 0) > 0)) return [];
+        const stock = yield* sql<{ lineId: number; palletId: number }>`
+          SELECT despatch_line_id AS "lineId", pallet_id AS "palletId" FROM despatch_pallets
+          WHERE despatch_line_id IN ${sql.in(input.shipped.map((s) => s.despatchLineId))}
+        `.pipe(Effect.orDie);
+        const counts = palletsToBill(
+          input.shipped.map((s) => ({
+            palletCount: s.palletCount,
+            stockPallets: stock.filter((p) => p.lineId === s.despatchLineId).map((p) => p.palletId),
+            price: s.line.orderType === "works_only" ? null : s.line.palletPrice,
+          })),
+          input.palletCount,
+        );
+        const rows = new Map<string, { orderNo: number; price: number; count: number }>();
+        for (const [i, { line }] of input.shipped.entries()) {
+          const count = counts[i]!;
+          if (count <= 0 || line.palletPrice === null) continue;
+          const key = `${line.orderNo}/${line.palletPrice}`;
+          const row = rows.get(key);
+          if (row) row.count += count;
+          else rows.set(key, { orderNo: line.orderNo, price: line.palletPrice, count });
+        }
+        return [...rows.values()].sort((a, b) => a.orderNo - b.orderNo || a.price - b.price);
+      });
+
+      /**
        * The despatch's invoice, with the same number: one line per despatch line, each with
-       * its order and PO, then the charges of the orders billed. "Make only" lines
+       * its order and PO, then the pallets each order's lines went on (`palletCharges`), then the
+       * charges of the orders billed. "Make only" lines
        * (`works_only`) are made without invoicing: they ship with no invoice line, and a
        * despatch with nothing to bill raises no invoice.
        */
@@ -706,6 +748,8 @@ export class DespatchService extends Context.Service<
         readonly invoiceDate: string;
         readonly narrative: string;
         readonly shipped: ReadonlyArray<ShippedLine>;
+        /** The consignment's pallets, as the BOL totals them; null when not recorded. */
+        readonly palletCount: number | null;
         readonly lotBilled: ReadonlySet<number>;
       }) {
         const billed = input.shipped.filter((s) => s.line.orderType !== "works_only");
@@ -767,6 +811,23 @@ export class DespatchService extends Context.Service<
             taxRatePct,
             costPrice: line.costPrice,
             isCharge: false,
+          });
+        }
+        for (const pallets of yield* palletCharges(input)) {
+          yield* invoices.insertLine({
+            invoiceId,
+            lineNo: ++lineNo,
+            salesOrderNo: pallets.orderNo,
+            customerPo: orderPo.get(pallets.orderNo) ?? "",
+            description: "Pallets",
+            quantity: pallets.count,
+            price: pallets.price,
+            priceUnitCode: "EAC",
+            goodsValue: palletTotal(pallets.count, pallets.price),
+            taxCode: input.taxCode,
+            taxRatePct,
+            costPrice: 0,
+            isCharge: true,
           });
         }
         for (const charge of charges) {
@@ -903,7 +964,8 @@ export class DespatchService extends Context.Service<
                        sol.quantity::float8 AS quantity,
                        sol.despatched_qty::float8 AS "despatchedQty",
                        sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
-                       sol.cost_price::float8 AS "costPrice", sol.status,
+                       sol.cost_price::float8 AS "costPrice",
+                       sol.pallet_price::float8 AS "palletPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
                        so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty"
                 FROM sales_order_lines sol
@@ -1191,6 +1253,7 @@ export class DespatchService extends Context.Service<
                   line,
                   quantity: request.quantity,
                   callOff,
+                  palletCount: request.palletCount ?? null,
                 });
               }
 
@@ -1217,6 +1280,7 @@ export class DespatchService extends Context.Service<
                 invoiceDate: head!.despatchDate,
                 narrative: input.narrative ?? "",
                 shipped,
+                palletCount,
                 lotBilled,
               });
               // Freight as given, or what the freight settings give (docs/transport.md).

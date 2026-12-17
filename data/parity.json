@@ -772,6 +772,7 @@
         "getPart",
         "transferStock",
         "setSpecMinOrderValues",
+        "setSpecPalletPrice",
         "getSpecKit",
         "setSpecComponents",
         "globalSearch",
@@ -2300,6 +2301,7 @@
         "apps/e2e/tests/quote-board-prices.spec.ts",
         "apps/e2e/tests/quote-custom-board.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
+        "apps/e2e/tests/quote-pallet-charge.spec.ts",
         "apps/e2e/tests/quote-customer-ref.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
@@ -2312,7 +2314,7 @@
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too. Stocked specs (extract type 'Customer and Stocked Specs', the STOCK customer): RL One's house account (customers.house_account, one at most, set on the customer's Edit sheet by setup.edit; the import marks STOCK) owns RL's generic items, and order entry lists them to every customer as Stock items after the customer's own (docs/orderline-departures.md, \"Stock items belong to a house account any customer orders from\"). A quote names its ink colours, stock or custom, and they go on the customer's copy and the item (docs/orderline-departures.md, \"Quotes name their ink colours, and an item holds six\")."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too. Stocked specs (extract type 'Customer and Stocked Specs', the STOCK customer): RL One's house account (customers.house_account, one at most, set on the customer's Edit sheet by setup.edit; the import marks STOCK) owns RL's generic items, and order entry lists them to every customer as Stock items after the customer's own (docs/orderline-departures.md, \"Stock items belong to a house account any customer orders from\"). A quote names its ink colours, stock or custom, and they go on the customer's copy and the item (docs/orderline-departures.md, \"Quotes name their ink colours, and an item holds six\"). A quote sets what each pallet costs the customer; the item, the order (as an estimate) and each despatch's invoice take it (docs/orderline-departures.md, \"Pallets are charged from the item, by the pallets shipped\")."
     },
     "PCKp031": {
       "area": "estimating",

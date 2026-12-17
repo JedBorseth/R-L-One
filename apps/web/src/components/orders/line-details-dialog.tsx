@@ -16,13 +16,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
+import { readPalletPrice } from "@/lib/pallet-charge";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 
 /**
- * Change what an open line says on documents (its PO, delivery reference and description) and
- * its flags: exact quantity, disposable pallets, V on flats.
+ * Change what an open line says on documents (its PO, delivery reference and description), its
+ * price per pallet and its flags: exact quantity, disposable pallets, V on flats.
  */
 export function LineDetailsDialog({
   line,
@@ -63,6 +65,12 @@ function DetailsForm({
   const [exactQty, setExactQty] = useState(line.exactQty);
   const [disposablePallets, setDisposablePallets] = useState(line.disposablePallets);
   const [vOnFlats, setVOnFlats] = useState(line.vOnFlats);
+  const { can } = useAccess();
+  const canPrice = can("prices.view") && can("prices.edit");
+  const [palletText, setPalletText] = useState(
+    line.palletPrice === null ? "" : String(line.palletPrice),
+  );
+  const palletPrice = readPalletPrice(palletText);
   const [pending, setPending] = useState(false);
 
   const save = async () => {
@@ -76,6 +84,9 @@ function DetailsForm({
         exactQty,
         disposablePallets,
         vOnFlats,
+        ...(canPrice && palletPrice !== undefined && palletPrice !== line.palletPrice
+          ? { palletPrice }
+          : {}),
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
     });
@@ -126,6 +137,23 @@ function DetailsForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </div>
+      {canPrice && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-pallet`}>Price per pallet ($)</Label>
+          <Input
+            id={`${id}-pallet`}
+            value={palletText}
+            inputMode="decimal"
+            autoComplete="off"
+            className="w-36 text-right"
+            aria-invalid={palletPrice === undefined || undefined}
+            onChange={(e) => setPalletText(e.target.value)}
+          />
+          <p className="text-muted-foreground text-xs">
+            Billed for the pallets each despatch uses. 0 for free, blank for no pallet charge.
+          </p>
+        </div>
+      )}
       <fieldset className="grid gap-2.5">
         <legend className="mb-2 text-sm font-medium">Flags</legend>
         <FlagField
@@ -152,7 +180,7 @@ function DetailsForm({
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || (canPrice && palletPrice === undefined)}>
           {pending ? "Saving…" : "Save"}
         </Button>
       </DialogFooter>

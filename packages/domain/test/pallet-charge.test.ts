@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultPalletPrice,
+  palletEstimate,
+  palletsFor,
+  palletsToBill,
+} from "../src/PalletCharge.ts";
+
+describe("pallets for a quantity", () => {
+  it("rounds up to whole pallets, and says nothing without a quantity per pallet", () => {
+    expect(palletsFor(1000, 360)).toBe(3);
+    expect(palletsFor(720, 360)).toBe(2);
+    expect(palletsFor(1, 360)).toBe(1);
+    expect(palletsFor(1000, null)).toBeNull();
+    expect(palletsFor(1000, 0)).toBeNull();
+  });
+});
+
+describe("the estimate on an order line", () => {
+  const line = { quantity: 1000, palletPrice: 10, palletQty: 360 };
+  it("is whole pallets times the price", () => {
+    expect(palletEstimate(line)).toEqual({ price: 10, pallets: 3, total: 30 });
+    expect(palletEstimate({ ...line, quantity: 1081 })?.total).toBe(40);
+  });
+  it("is only the price with no quantity per pallet", () => {
+    expect(palletEstimate({ ...line, palletQty: null })).toEqual({
+      price: 10,
+      pallets: null,
+      total: null,
+    });
+  });
+  it("is nothing with no charge, free pallets or a line that is not invoiced", () => {
+    expect(palletEstimate({ ...line, palletPrice: null })).toBeNull();
+    expect(palletEstimate({ ...line, palletPrice: 0 })).toBeNull();
+    expect(palletEstimate({ ...line, orderType: "works_only" })).toBeNull();
+  });
+});
+
+describe("the pallets a despatch bills", () => {
+  const line = (
+    palletCount: number | null,
+    stockPallets: ReadonlyArray<number>,
+    price: number | null = 10,
+  ) => ({ palletCount, stockPallets, price });
+
+  it("takes the typed count, else the stock pallets", () => {
+    expect(palletsToBill([line(3, [1]), line(null, [2, 3])], null)).toEqual([3, 2]);
+  });
+  it("bills a stock pallet two lines share once", () => {
+    expect(palletsToBill([line(null, [1, 2]), line(null, [2])], null)).toEqual([2, 0]);
+  });
+  it("never bills more than the consignment went on, dearest first", () => {
+    expect(palletsToBill([line(2, [], 10), line(2, [], 20)], 3)).toEqual([1, 2]);
+    expect(palletsToBill([line(1, [], 10), line(1, [], 10), line(1, [], 10)], 1)).toEqual([
+      1, 0, 0,
+    ]);
+  });
+  it("lets a free line carry the shared pallet, so a charged one still bills", () => {
+    expect(palletsToBill([line(1, [], 0), line(1, [], 10)], 1)).toEqual([0, 1]);
+    expect(palletsToBill([line(1, [], null), line(2, [], 10)], 3)).toEqual([0, 2]);
+  });
+  it("gives a lone line with no count the consignment's, less what the others say", () => {
+    expect(palletsToBill([line(null, [1])], 3)).toEqual([3]);
+    expect(palletsToBill([line(2, [1]), line(null, [2])], 5)).toEqual([2, 3]);
+  });
+});
+
+describe("the price a new quote starts at", () => {
+  it("is the default's, once it has one", () => {
+    const standard = { name: "Standard", price: 10, isDefault: true };
+    expect(defaultPalletPrice([{ name: "Oversize", price: 20, isDefault: false }, standard])).toBe(
+      10,
+    );
+    expect(defaultPalletPrice([{ ...standard, price: null }])).toBeNull();
+    expect(defaultPalletPrice([])).toBeNull();
+  });
+});

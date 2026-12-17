@@ -186,6 +186,7 @@ export const RPC_PERMISSIONS = {
   cloneSpec: "estimating.edit",
   setSpecQtyBreaks: "estimating.edit",
   setSpecMinOrderValues: "prices.edit",
+  setSpecPalletPrice: "prices.edit",
   setSpecRoute: "estimating.edit",
   // A spec's kit components; the kit's costing needs `costs.view` (blanked in the handler).
   getSpecKit: "estimating.view",

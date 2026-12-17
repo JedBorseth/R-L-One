@@ -23,7 +23,8 @@ const NO_JOIN = "none-set";
  * The terms and the customer's copy fields (rl-erp's "On the quote PDF" fields and its PDF
  * builder's choices; docs/quoting.md, "The customer's copy"): the quote's date and how long it
  * stands, the price unit and delivered price, our ref, join and print, and the note,
- * attention, special instructions and "Approved by" line. Saved with the quote and kept as
+ * attention, special instructions and, when the quoting settings print one, the "Approved by"
+ * line. Saved with the quote and kept as
  * sent. The customer's name for the item ("Your ref") and where it ships are in the Job
  * section, and which quantities go to the customer are the Send ticks beside the prices.
  */
@@ -34,6 +35,7 @@ export function CustomerCopyFields({
   onChange,
   hasFreight,
   printedDefault,
+  approvalLine,
   readOnly,
 }: {
   readonly header: QuoteHeaderValue;
@@ -44,6 +46,8 @@ export function CustomerCopyFields({
   readonly hasFreight: boolean;
   /** What Printed prints when left blank: the colours the quote prints with, or PLAIN. */
   readonly printedDefault: string;
+  /** The copy prints an "Approved by" line (`printApprovalLine`), so it can be named. */
+  readonly approvalLine: boolean;
   readonly readOnly: boolean;
 }) {
   const id = useId();
@@ -148,9 +152,11 @@ export function CustomerCopyFields({
               <Input {...text("attention")} placeholder="Blank prints the quote's contact" />
             </QField>
           )}
-          <QField label="Approved by" htmlFor={f("approvedBy")} className={span(6)}>
-            <Input {...text("approvedBy")} placeholder="Blank leaves a line to sign" />
-          </QField>
+          {approvalLine && (
+            <QField label="Approved by" htmlFor={f("approvedBy")} className={span(6)}>
+              <Input {...text("approvedBy")} placeholder="Blank leaves a line to sign" />
+            </QField>
+          )}
           <QField
             label="Note to the customer (top of the copy)"
             htmlFor={f("note")}

@@ -17,6 +17,7 @@ import {
   r4,
   roundUnitPrice,
 } from "../common.ts";
+import { oneTimeCharge, oneTimeKind, toConfirmIf } from "../one-time.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -114,6 +115,8 @@ export interface CustomTooling {
   readonly desc: string;
   readonly cost: number;
   readonly billing: CustomToolingBilling;
+  /** Billed separately, at a cost still to be confirmed. */
+  readonly toConfirm?: true;
 }
 
 export interface CustomInputs extends BaseInputs {
@@ -489,6 +492,7 @@ const normalizeTooling = (v: unknown): CustomTooling => {
     desc: str(o.desc),
     cost: num(o.cost),
     billing: o.billing === "amortize" || o.billing === "absorb" ? o.billing : "separate",
+    ...toConfirmIf(o.toConfirm),
   };
 };
 
@@ -720,7 +724,7 @@ export const customBreak = (
   for (const t of I.tooling) {
     if (t.billing === "amortize") toolAmort += t.cost;
     else if (t.billing === "absorb") toolAbsorb += t.cost;
-    else toolingSeparate += t.cost;
+    else if (!t.toConfirm) toolingSeparate += t.cost;
   }
   const toolingCost = toolAmort + toolAbsorb;
 
@@ -816,9 +820,6 @@ const ROWS: ReadonlyArray<CalcRow> = [
   { key: "price", label: "Total price", fmt: "money", strong: true },
   { key: "separate", label: "Billed separately", fmt: "money" },
 ];
-
-const toolingKind = (desc: string): OneTimeCharge["kind"] =>
-  /plate/i.test(desc) ? "plates" : /\bdie\b/i.test(desc) ? "die" : "tooling";
 
 const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
 
@@ -996,14 +997,14 @@ const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
   // One-time charges
   const oneTime: Array<OneTimeCharge> = [];
   I.tooling.forEach((t, i) => {
-    if (t.billing === "separate" && t.cost > 0) {
-      oneTime.push({
-        key: `tooling${i}`,
-        label: t.desc || "Tooling",
-        amount: r2(t.cost),
-        kind: toolingKind(t.desc),
-      });
-    }
+    if (t.billing !== "separate") return;
+    oneTime.push(
+      ...oneTimeCharge(
+        { key: `tooling${i}`, label: t.desc || "Tooling", kind: oneTimeKind(t.desc) },
+        r2(t.cost),
+        t.toConfirm,
+      ),
+    );
   });
   if (I.freight.billing === "separate" && I.freight.cost > 0) {
     oneTime.push({

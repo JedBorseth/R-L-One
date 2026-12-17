@@ -9,6 +9,7 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { amount, date, formatNumber, price, qty } from "@/lib/format";
+import { palletLines } from "@/lib/pallet-charge";
 
 /**
  * The order acknowledgement as the customer gets it (rl-erp round 22): bill-to and ship-to, their PO (or a request for it), our quote, the ship
@@ -21,6 +22,31 @@ export const NO_PO_TEXT = "Please send your PO number";
 
 const chargeNote = (c: SalesOrderCharge) =>
   c.recurring ? "Billed with each despatch" : "One-time, billed on the first invoice";
+
+/**
+ * The pallets of each line that charges for them: an estimate, since the final count is what
+ * ships. With no quantity per pallet on the item only the price is known.
+ */
+const palletRows = (ack: OrderAcknowledgement) =>
+  palletLines(ack.lines).map(({ line, estimate }) => ({
+    lineNo: line.lineNo,
+    title: `Pallets for line ${line.lineNo}${estimate.total === null ? "" : " (estimate)"}`,
+    note:
+      estimate.total === null
+        ? "Charged per pallet. The final pallet count is billed on the invoice."
+        : "Estimate: the final pallet count is billed on the invoice.",
+    ...estimate,
+  }));
+
+/** What the total leaves out; null when nothing. */
+const notInTotal = (recurring: boolean, pallets: boolean): string | null =>
+  recurring && pallets
+    ? "Charges billed with each despatch, and pallets, are not in the total."
+    : recurring
+      ? "Charges billed with each despatch are not in the total."
+      : pallets
+        ? "Pallets are not in the total."
+        : null;
 
 const overUnderText = (ack: OrderAcknowledgement) =>
   `Quantities may run ${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped.`;
@@ -44,6 +70,11 @@ const lineDetails = (ack: OrderAcknowledgement, line: OrderAcknowledgement["line
 
 export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledgement }) {
   const shipTo: AddressLike = ack.deliveryAddress ?? ack.invoiceAddress;
+  const pallets = palletRows(ack);
+  const leftOut = notInTotal(
+    ack.charges.some((c) => c.recurring),
+    pallets.length > 0,
+  );
   return (
     <PrintSheet label={`Order acknowledgement ${ack.orderNo}`} className="space-y-5 text-[12px]">
       <Letterhead title="Order acknowledgement">
@@ -149,6 +180,27 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
               </td>
             </tr>
           ))}
+          {pallets.map((p) => (
+            <tr
+              key={`pallets-${p.lineNo}`}
+              className="border-foreground/20 border-b align-top break-inside-avoid"
+            >
+              <td className="py-1.5 pr-2">
+                <div className="font-medium">{p.title}</div>
+                <div className="text-muted-foreground text-[11px]">{p.note}</div>
+              </td>
+              <td className="py-1.5 pr-2 text-right tabular">
+                {p.pallets === null ? "—" : qty(p.pallets)}
+              </td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                {price(p.price)}
+                <span className="text-muted-foreground ml-1 text-[10px]">a pallet</span>
+              </td>
+              <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
+                {p.total === null ? "—" : amount(p.total)}
+              </td>
+            </tr>
+          ))}
           {ack.lines.length === 0 && (
             <tr>
               <td colSpan={4} className="text-muted-foreground py-3">
@@ -186,11 +238,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
             />
           </div>
           <TotalRow label="Taxes" value="extra as applicable" />
-          {ack.charges.some((c) => c.recurring) && (
-            <p className="text-muted-foreground text-[10px]">
-              Charges billed with each despatch are not in the total.
-            </p>
-          )}
+          {leftOut && <p className="text-muted-foreground text-[10px]">{leftOut}</p>}
         </dl>
       </div>
 
@@ -222,6 +270,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
   const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
   const place = [shipTo.city, shipTo.region].filter(Boolean).join(" ");
   const rule = "-".repeat(74);
+  const pallets = palletRows(ack);
   const rows = [
     ...ack.lines.map(
       (l) =>
@@ -236,6 +285,13 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
         pad("1", 10, true) +
         pad(price(c.value), 14, true) +
         pad(amount(c.value), 12, true),
+    ),
+    ...pallets.map(
+      (p) =>
+        pad(p.title, 38) +
+        pad(p.pallets === null ? "" : qty(p.pallets), 10, true) +
+        pad(`${price(p.price)} a pallet`, 14, true) +
+        pad(p.total === null ? "" : amount(p.total), 12, true),
     ),
   ];
   return [
@@ -259,6 +315,9 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     ...rows,
     rule,
     pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(amount(ack.total), 12, true),
+    ...(pallets.length > 0
+      ? ["Pallets are not in the total: the final pallet count is billed on the invoice."]
+      : []),
     ...(ack.documents.length > 0
       ? ["", `Enclosed: ${ack.documents.map(enclosedText).join("; ")}`]
       : []),

@@ -41,6 +41,8 @@ its own price list.
    - **Line PO**: the line's own PO, when the customer sent a separate one for it;
    - **Delivery reference**;
    - **Description on documents**;
+   - **Price per pallet** (needs `prices.edit`: Manager, Admin): billed for the pallets each
+     despatch uses; 0 for free, blank for no pallet charge;
    - **Flags**: **Exact quantity** (ship no more than ordered: no over/under allowance),
      **Disposable pallets**, **V on flats**.
 3. Press **Save**.

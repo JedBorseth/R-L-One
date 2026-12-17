@@ -125,6 +125,11 @@ export interface OneTimeCharge {
   /** CAD. */
   readonly amount: number;
   readonly kind: "plates" | "die" | "tooling" | "setup" | "freight" | "other";
+  /**
+   * The amount is still to be confirmed: the copy prints that in place of a price, `amount` is
+   * 0, and converting makes no charge of it unless someone enters the amount.
+   */
+  readonly toConfirm?: true;
 }
 
 /** A cheaper or different way to make it, priced per column (pads: stock vs custom sheet). */
@@ -331,6 +336,20 @@ export interface BaseInputs {
    * not listed takes the quote's own gross profit (`CalcColumn.gpPct` is the one used).
    */
   readonly gpByCol?: Readonly<Record<string, number>>;
+  /**
+   * Plates, dies and tooling the type has no field of its own for (`one-time.ts`), billed
+   * once. Left out when there are none, so an older quote reads back as it was saved.
+   */
+  readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
+}
+
+/** A plate, die or tooling charge typed on a quote. */
+export interface OneTimeInput {
+  /** What it is: "Cutting die", "Printing plates". */
+  readonly label: string;
+  /** CAD. */
+  readonly amount: number;
+  readonly toConfirm?: true;
 }
 
 export interface QuoteEngine<I extends BaseInputs = BaseInputs> {

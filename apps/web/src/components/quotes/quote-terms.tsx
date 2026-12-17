@@ -18,7 +18,8 @@ export interface TextLine {
   readonly indent: number;
 }
 
-const MARKER = /^(\(?\d{1,3}(?:\.\d{1,3})*[.)]|\(?[A-Za-z][.)]|[-*•–])\s+(\S.*)$/;
+const MARKER =
+  /^(\(?\d{1,3}(?:\.\d{1,3})*[.)]|\(?[A-Za-z][.)]|[-*•–●▪◦‣·])\s*(?<=\s|[•●▪◦‣·])(\S.*)$/;
 
 const parseLine = (raw: string): TextLine => {
   const lead = /^[ \t]*/.exec(raw)?.[0] ?? "";
@@ -28,7 +29,7 @@ const parseLine = (raw: string): TextLine => {
   const m = MARKER.exec(body);
   if (!m) return { marker: null, text: body, indent };
   const mark = m[1] ?? "";
-  return { marker: /^[-*•–]$/.test(mark) ? "•" : mark, text: m[2] ?? "", indent };
+  return { marker: /^[-*•–●▪◦‣·]$/.test(mark) ? "•" : mark, text: m[2] ?? "", indent };
 };
 
 /** The text's paragraphs (split at blank lines), each a list of its lines. */
@@ -44,7 +45,33 @@ export const textParagraphs = (text: string): ReadonlyArray<ReadonlyArray<TextLi
     )
     .filter((p) => p.length > 0);
 
-/** Prints `text` line for line (see the file comment). `extra` lines join the last paragraph. */
+/**
+ * `paragraphs` with the document's own lines added: to the end of the last paragraph, or the one
+ * before it when the last is a closing line ("Thank you for your business"), which stays last.
+ * Among bullets they are bullets too.
+ */
+const withExtra = (
+  paragraphs: ReadonlyArray<ReadonlyArray<TextLine>>,
+  extra: ReadonlyArray<string>,
+): ReadonlyArray<ReadonlyArray<TextLine>> => {
+  if (extra.length === 0) return paragraphs;
+  const last = paragraphs.at(-1);
+  const closing = paragraphs.length > 1 && last?.length === 1 && last[0]?.marker === null;
+  const at = Math.max(0, paragraphs.length - (closing ? 2 : 1));
+  const into = paragraphs[at] ?? [];
+  const before = into.at(-1);
+  const bullet = before?.marker === "•";
+  const added = extra.map(
+    (text): TextLine => ({
+      marker: bullet ? "•" : null,
+      text,
+      indent: bullet ? before.indent : 0,
+    }),
+  );
+  return [...paragraphs.slice(0, at), [...into, ...added], ...paragraphs.slice(at + 1)];
+};
+
+/** Prints `text` line for line (see the file comment), with the document's `extra` lines. */
 export function PrintedText({
   text,
   extra = [],
@@ -53,16 +80,9 @@ export function PrintedText({
   readonly text: string;
   /** Lines the document adds after the text (validity, the US$ note), each its own line. */
   readonly extra?: ReadonlyArray<string>;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
-  const paragraphs = textParagraphs(text);
-  const added = extra.map((t): TextLine => ({ marker: null, text: t, indent: 0 }));
-  const all =
-    added.length === 0
-      ? paragraphs
-      : paragraphs.length === 0
-        ? [added]
-        : [...paragraphs.slice(0, -1), [...(paragraphs.at(-1) ?? []), ...added]];
+  const all = withExtra(textParagraphs(text), extra);
   if (all.length === 0) return null;
   return (
     <div className={cn("space-y-2", className)}>
@@ -88,5 +108,40 @@ export function PrintedText({
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * The terms under their heading. Terms that start with a heading of their own ("Terms and
+ * conditions", then a blank line) print under that one, not under a second.
+ */
+export function PrintedTerms({
+  text,
+  extra,
+  className,
+}: {
+  readonly text: string;
+  readonly extra: ReadonlyArray<string>;
+  readonly className?: string | undefined;
+}) {
+  const [first, ...rest] = text
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split(/\n[ \t]*\n/);
+  const own =
+    first !== undefined &&
+    rest.length > 0 &&
+    first.length <= 60 &&
+    !first.includes("\n") &&
+    /\bterms\b/i.test(first) &&
+    !/[.;]$/.test(first);
+  if (text.trim() === "" && extra.length === 0) return null;
+  return (
+    <>
+      <h2 className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase break-after-avoid">
+        {own ? first : "Terms"}
+      </h2>
+      <PrintedText text={own ? rest.join("\n\n") : text} extra={extra} className={className} />
+    </>
   );
 }

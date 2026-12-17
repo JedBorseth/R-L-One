@@ -20,6 +20,7 @@ import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { stockInksAtom } from "@/rpc/quote-workflow";
 import { NumberInput } from "../../fields.tsx";
+import { ToConfirm, withToConfirm } from "../../to-confirm.tsx";
 import { inkSwatch } from "./ink-swatch.ts";
 
 /**
@@ -196,7 +197,7 @@ export function InkFields({
             <PlusIcon />
             Add a colour
           </Button>
-          <div className="flex gap-3 [&>div]:w-32">
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-1 [&>div]:w-32">
             <NumberInput
               label="Ink coverage"
               suffix="%"
@@ -208,8 +209,15 @@ export function InkFields({
               label="Plates (one-time)"
               prefix="$"
               min={0}
+              disabled={print.toConfirm === true}
               value={print.plateCost}
               onChange={(v) => onChange({ ...print, plateCost: v ?? 0 })}
+            />
+            <ToConfirm
+              what="Plates"
+              className="pb-1.5"
+              checked={print.toConfirm === true}
+              onChange={(on) => onChange(withToConfirm(print, on))}
             />
           </div>
         </div>

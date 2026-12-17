@@ -18,7 +18,7 @@ The invoice (page or side sheet) → **Edit**. Shown on an invoice or manual inv
 
 1. Open the invoice and click **Edit**.
 2. Change the **Customer PO** and **Notes**, and on each line the **Price**, **Tax code** and
-   PO.
+   PO. A charge's **Quantity** can change too: correct the number of **Pallets** here.
 3. To add or remove extra space between lines on the printed invoice, tick or untick **Gap
    above line …** under a line (every line but the first has one).
 4. Check Goods, Tax and Total at the bottom.
@@ -34,7 +34,10 @@ used](../sales/delivery-addresses.md#which-tax-code-is-used).
 
 ## Good to know
 
-- Quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and
+- The **Pallets** line bills the pallets on the BOL's lines (else the stock pallets they came from)
+  at the order line's price per pallet. A pallet two lines share is billed once. A drop-ship BOL
+  with no pallet count has no Pallets line.
+- Goods quantities come from the BOL: to change what shipped, [cancel the BOL](cancel-a-bol.md) and
   despatch again.
 - The invoice date is set when it is issued.
 - A new price works the line's goods and tax out again, and a new tax code its tax; a PO or

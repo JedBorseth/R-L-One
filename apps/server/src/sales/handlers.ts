@@ -105,11 +105,14 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
       createOrderFromSpec: (input) => orders.createFromSpec(input).pipe(visible(redactLineCreated)),
       addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),
       updateSalesOrder: (input) => orders.updateOrder(input).pipe(visible(redactOrder)),
-      /** Typing a price changes a selling price, so it also needs `prices.edit`. */
+      /** Typing a price, or a price per pallet, changes a selling price: `prices.edit` too. */
       updateOrderLine: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          if (input.price !== undefined && !user.can("prices.edit")) {
+          if (
+            (input.price !== undefined || input.palletPrice !== undefined) &&
+            !user.can("prices.edit")
+          ) {
             return yield* new Forbidden({ permission: "prices.edit" });
           }
           return yield* orders.updateLine(input);

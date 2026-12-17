@@ -12,6 +12,7 @@ import {
   type SheetLine,
   sheetOrder,
 } from "../../common.ts";
+import { oneTimeCharge } from "../../one-time.ts";
 import type {
   Alternative,
   CalcColumn,
@@ -766,14 +767,18 @@ export const calcBoxes = (
     }
   }
   const oneTime: Array<OneTimeCharge> = [];
-  const plates = pr && print ? num(pr.plateCost) : 0;
-  if (plates > 0) {
+  const plates = oneTimeCharge(
+    { key: "plates", label: "Printing plates", kind: "plates" },
+    pr && print ? num(pr.plateCost) : 0,
+    pr && print ? pr.toConfirm : false,
+  );
+  for (const p of plates) {
     summary.push({
       label: "Printing plates",
-      value: `${money(plates)} one-time, billed separately`,
+      value: `${p.toConfirm ? "to be confirmed" : `${money(p.amount)} one-time`}, billed separately`,
     });
-    oneTime.push({ key: "plates", label: "Printing plates", amount: plates, kind: "plates" });
   }
+  oneTime.push(...plates);
   if (dc) {
     const dieId = inp.die.existingId;
     const dieCost = dieId ? 0 : num(inp.die.cost);
@@ -781,12 +786,19 @@ export const calcBoxes = (
       label: "Cutting die",
       value: dieId
         ? `existing die ${dieId}: no charge`
-        : dieCost > 0
-          ? `${money(dieCost)} one-time, billed separately`
-          : "enter the die cost",
+        : inp.die.toConfirm
+          ? "to be confirmed, billed separately"
+          : dieCost > 0
+            ? `${money(dieCost)} one-time, billed separately`
+            : "enter the die cost",
     });
-    if (dieCost > 0)
-      oneTime.push({ key: "die", label: "Cutting die", amount: dieCost, kind: "die" });
+    oneTime.push(
+      ...oneTimeCharge(
+        { key: "die", label: "Cutting die", kind: "die" },
+        dieCost,
+        dieId ? false : inp.die.toConfirm,
+      ),
+    );
   }
 
   const columns = cols.map((c) => c.col);

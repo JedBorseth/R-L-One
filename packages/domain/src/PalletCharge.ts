@@ -1,0 +1,111 @@
+import * as Schema from "effect/Schema";
+import { NonNegative } from "./Common.ts";
+
+/**
+ * What a customer pays for pallets (docs/quoting.md, "The pallet charge"). Each pallet is
+ * charged on its own, never inside the unit price. The price belongs to the item: a quote
+ * starts it, Convert saves it on the item, an order line keeps a copy from when it was entered
+ * and shows an estimate, and the invoice of each despatch bills the pallets it really used.
+ *
+ * A price per pallet is null for no pallet charge (nothing is said or billed) and 0 for free.
+ */
+export const PalletPrice = Schema.NullOr(NonNegative);
+
+/** One of the pallet prices staff keep (quoting settings): "Standard", "Oversize". */
+export const PalletPriceOption = Schema.Struct({
+  name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40)),
+  /** CAD a pallet; null until someone types it. Only prices typed are offered on a quote. */
+  price: PalletPrice,
+  /** A new quote starts at this one. At most one is marked. */
+  isDefault: Schema.Boolean,
+});
+export type PalletPriceOption = typeof PalletPriceOption.Type;
+
+/** The price a new quote starts at: the default's; null while it has none. */
+export const defaultPalletPrice = (options: ReadonlyArray<PalletPriceOption>): number | null =>
+  options.find((o) => o.isDefault)?.price ?? null;
+
+/** Whole pallets for a quantity; null when the quantity per pallet is not known. */
+export const palletsFor = (quantity: number, perPallet: number | null): number | null =>
+  perPallet !== null && perPallet > 0 && quantity > 0
+    ? Math.ceil(quantity / perPallet - 1e-9)
+    : null;
+
+/** Pallets × price, to the cent. */
+export const palletTotal = (pallets: number, price: number): number =>
+  Math.round(pallets * price * 100) / 100;
+
+/** An order line's pallets before it ships: how many, and what they come to. */
+export interface PalletEstimate {
+  readonly price: number;
+  /** Null when the item has no quantity per pallet: only the price is known. */
+  readonly pallets: number | null;
+  readonly total: number | null;
+}
+
+/**
+ * What a line's pallets are expected to cost, for the order and its acknowledgement: whole
+ * pallets for the quantity ordered. Null with no pallet charge, for free pallets, and for a
+ * line made without invoicing (`works_only`), which bills nothing.
+ */
+export const palletEstimate = (line: {
+  readonly quantity: number;
+  readonly palletPrice: number | null;
+  readonly palletQty: number | null;
+  readonly orderType?: string;
+}): PalletEstimate | null => {
+  if (line.palletPrice === null || line.palletPrice <= 0 || line.orderType === "works_only") {
+    return null;
+  }
+  const pallets = palletsFor(line.quantity, line.palletQty);
+  return {
+    price: line.palletPrice,
+    pallets,
+    total: pallets === null ? null : palletTotal(pallets, line.palletPrice),
+  };
+};
+
+/** A line of a despatch, as the pallet count reads it. */
+export interface PalletCountLine {
+  /** Pallets typed for the line; null when nobody typed any. */
+  readonly palletCount: number | null;
+  /** The stock pallets it was taken from. */
+  readonly stockPallets: ReadonlyArray<number>;
+  /** CAD a pallet; null or 0 bills none (no charge, free, or a line that is not invoiced). */
+  readonly price: number | null;
+}
+
+/**
+ * The pallets each line of a despatch is billed for, in the lines' order.
+ *
+ * A line's pallets are its typed count, else the stock pallets it came from, as the BOL prints
+ * them. The consignment's own count (`consignment`, what the BOL totals) has the last word: a
+ * lone line with no count of its own takes what the typed lines leave of it, and when the lines
+ * add up to more, some share a pallet, which is billed once, at the dearer line's price. With no
+ * consignment count, a stock pallet two lines were taken from counts once.
+ */
+export const palletsToBill = (
+  lines: ReadonlyArray<PalletCountLine>,
+  consignment: number | null,
+): ReadonlyArray<number> => {
+  const typed = lines.reduce((sum, l) => sum + (l.palletCount ?? 0), 0);
+  const untyped = lines.filter((l) => l.palletCount === null);
+  const counts = lines.map((l) => {
+    if (l.palletCount !== null) return l.palletCount;
+    if (consignment !== null && untyped.length === 1) return Math.max(0, consignment - typed);
+    return new Set(l.stockPallets).size;
+  });
+  const limit = consignment ?? typed + new Set(untyped.flatMap((l) => [...l.stockPallets])).size;
+  let over = counts.reduce((sum, n) => sum + n, 0) - limit;
+  // Cheapest first, so a shared pallet is billed at the dearer price.
+  const cheapest = lines
+    .map((l, i) => ({ i, price: l.price ?? 0 }))
+    .sort((a, b) => a.price - b.price || b.i - a.i);
+  for (const { i } of cheapest) {
+    if (over <= 0) break;
+    const off = Math.min(over, counts[i]!);
+    counts[i] = counts[i]! - off;
+    over -= off;
+  }
+  return lines.map((l, i) => ((l.price ?? 0) > 0 ? counts[i]! : 0));
+};

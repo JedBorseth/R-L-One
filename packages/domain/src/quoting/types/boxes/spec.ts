@@ -247,7 +247,7 @@ export const boxesToSpec = (
     notes.push(
       inp.die.existingId
         ? `Die: ${inp.die.existingId}`
-        : `Die: new die needed${num(inp.die.cost) > 0 ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
+        : `Die: new die needed${num(inp.die.cost) > 0 && !inp.die.toConfirm ? ` (quoted ${money(num(inp.die.cost))})` : ""}`,
     );
   }
   if (inp.style === "pad" && inp.band) notes.push("Count and band");

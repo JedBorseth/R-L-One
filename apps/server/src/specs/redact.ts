@@ -12,7 +12,7 @@ import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { redactPriceHistory } from "./priceHistory.ts";
 
 /**
- * A spec as `user` may see it: break prices, charge prices and quoted price history blanked
+ * A spec as `user` may see it: break prices, the price per pallet, charge prices and quoted price history blanked
  * without `prices.view`, break costs and markups without `costs.view`, the contact's name without
  * `contacts.view`.
  */
@@ -36,6 +36,7 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
     ),
     // The estimated value of the spec's business a year is a selling value.
     potentialValue: prices ? spec.potentialValue : null,
+    palletPrice: prices ? spec.palletPrice : null,
     aiConversion: redactAiConversion(spec.aiConversion, prices),
     lastOrder: prices ? spec.lastOrder : redactLastOrder(spec.lastOrder),
     ...(prices ? {} : redactPriceHistory(spec.priceHistory, spec.lastPriced)),

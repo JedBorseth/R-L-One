@@ -83,6 +83,7 @@ import {
   price as formatPriceText,
   todayIso,
 } from "@/lib/format";
+import { palletLines, palletPriceText, palletSumText } from "@/lib/pallet-charge";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -941,11 +942,12 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
     can("prices.view") &&
     order.status !== "cancelled" &&
     (chargesBillable(order) || order.charges.some((c) => !c.invoiced));
+  const pallets = palletLines(order.lines.filter((l) => l.status !== "cancelled"));
   const [editing, setEditing] = useState(false);
   return (
     <Panel
       title="Charges"
-      description="Tooling, pallets and other extras billed with the order"
+      description="Tooling, pallets and other extras billed beside the goods"
       action={
         mayEdit && (
           <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
@@ -956,10 +958,34 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
       }
     >
       {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
-      {order.charges.length === 0 ? (
+      {order.charges.length === 0 && pallets.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
       ) : (
         <ul className="divide-border/70 -my-2 divide-y">
+          {pallets.map(({ line, estimate }) => (
+            <li
+              key={`pallets-${line.id}`}
+              className="flex items-center gap-3 py-2.5 text-sm compact:py-1"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="truncate">
+                  Pallets, line {line.lineNo}
+                  {estimate.total !== null && " (estimate)"}
+                </div>
+                <div className="text-muted-foreground mt-0.5 text-xs">
+                  {estimate.pallets === null
+                    ? "No quantity per pallet on the item. "
+                    : `${palletSumText(estimate.pallets, estimate.price)}. `}
+                  Each invoice bills the pallets shipped.
+                </div>
+              </div>
+              <span className="font-medium tabular">
+                {estimate.total === null
+                  ? palletPriceText(estimate.price)
+                  : formatMoney(estimate.total)}
+              </span>
+            </li>
+          ))}
           {order.charges.map((charge) => (
             <li key={charge.id} className="flex items-center gap-3 py-2.5 text-sm compact:py-1">
               <div className="min-w-0 flex-1">
