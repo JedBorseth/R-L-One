@@ -362,7 +362,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/stock",
         requires: "stock.view",
         icon: WarehouseIcon,
-        keywords: ["inventory", "parts", "finished goods", "adjust stock", "stock adjustment"],
+        keywords: ["inventory", "parts", "finished goods"],
       },
       {
         title: "Board stock",
