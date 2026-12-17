@@ -410,6 +410,11 @@ export const RPC_PERMISSIONS = {
   getBoardDecisionOptions: "purchasing.decide",
   decideBoardSourcing: "purchasing.decide",
   returnBoardDecision: "purchasing.decide",
+  // Every stock board sheet with free stock, for the stock board picker. Costs are blanked
+  // without `costs.view`.
+  listStockBoardSheets: "purchasing.view",
+  // Board to order's "Use stock board" is a stock decision taken there: the decider's.
+  useStockBoardForJob: "purchasing.decide",
   processBoardDecision: "purchasing.edit",
   cancelBoardDecision: "purchasing.view",
 

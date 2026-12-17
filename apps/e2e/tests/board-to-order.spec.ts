@@ -202,3 +202,70 @@ test("keeps a supplier's board minimum and shipping tolerance", async ({ page, r
     timeout: 30_000,
   });
 });
+
+test("puts a job on stock board of another grade instead of ordering it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { woNo } = await jobNeedingBoard(request);
+  // A stock sheet of another ZZ grade and flute, 50" x 100" with 300 free: the 18 5/16" x 46"
+  // blank goes 4 up, using 67.4% of the sheet, so the 700 blanks take 175 sheets.
+  const flute = testCode(6);
+  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  const other = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode(8)}`,
+    fluteCode: flute,
+    description: "ZZ e2e other stock board",
+  });
+  const stockPartNo = `ZZE2E-${testCode(8)}`;
+  const stock = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    partNo: stockPartNo,
+    description: "ZZ e2e other stock sheet",
+    materialId: other.id,
+    deckle16ths: 50 * 16,
+    chop16ths: 100 * 16,
+    isStockBoard: true,
+  });
+  await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
+    partId: stock.id,
+    quantityDelta: 300,
+    reasonText: "ZZ e2e stock board",
+  });
+
+  await page.goto("/board-to-order");
+  const line = card(page, woNo);
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await line.getByRole("button", { name: `Use stock board for job ${woNo}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Use stock board for job ${woNo}` });
+
+  // Every stock board is offered; the flute filter narrows it, and the sheet says it is not
+  // the item's board.
+  await dialog.getByRole("combobox", { name: "Flute" }).click();
+  await page.getByRole("option", { name: `${flute} flute` }).click();
+  const row = dialog.getByTestId(`stock-sheet-${stockPartNo}`);
+  await expect(row).toContainText("4 up");
+  await expect(row).toContainText("67.4%");
+  await expect(row).toContainText("175");
+  await expect(row).toContainText("Not the item's board");
+  await dialog.getByRole("radio", { name: `Stock sheet ${stockPartNo}` }).check();
+  await expect(dialog.getByTestId("chosen-stock-sheet")).toContainText(
+    `${stockPartNo}: 4 up, 67.4% of the sheet used, 175 sheets`,
+  );
+  await expect(dialog.getByLabel("Sheets to use")).toHaveValue("175");
+  await dialog.getByLabel("Note for the office (optional)").fill("Use up the other flute");
+  await dialog.getByRole("button", { name: "Use stock sheets" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  // The job leaves Board to order at once, decided on the stock sheet for the office.
+  await expect(card(page, woNo)).toHaveCount(0, { timeout: 30_000 });
+  await page.goto("/board-decisions?view=process");
+  const decided = page.getByRole("article", { name: `Board decision for job ${woNo}` });
+  await expect(decided.getByTestId(`decision-${woNo}`)).toContainText(
+    `Stock sheets: 175 of 50 × 100 in, 4 up (${stockPartNo})`,
+    { timeout: 30_000 },
+  );
+  await expect(decided).toContainText("Use up the other flute");
+});

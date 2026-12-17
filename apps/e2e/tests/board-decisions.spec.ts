@@ -112,8 +112,16 @@ test("sends jobs for a board decision, decides stock and order, and processes bo
   await first.getByRole("button", { name: "Decide" }).click();
   let decide = page.getByRole("dialog", { name: `Board for job ${stockJob}` });
   await decide.getByRole("radio", { name: "Use stock sheets" }).click();
+  // The picker starts on the best sheet of the item's own board, with the % of it used.
   await expect(decide.getByRole("radio", { name: `Stock sheet ${stockPartNo}` })).toBeChecked();
-  await expect(decide).toContainText("4 up: 175 sheets");
+  const row = decide.getByTestId(`stock-sheet-${stockPartNo}`);
+  await expect(row).toContainText("4 up");
+  await expect(row).toContainText("73.1%");
+  await expect(row).not.toContainText("Not the item's board");
+  await expect(decide).toContainText("% used is the area of the blanks cut from one sheet");
+  await expect(decide.getByTestId("chosen-stock-sheet")).toHaveText(
+    `${stockPartNo}: 4 up, 73.1% of the sheet used, 175 sheets`,
+  );
   await expect(decide.getByLabel("Sheets to use")).toHaveValue("175");
   await decide.getByRole("button", { name: "Use stock sheets" }).click();
   await expect(decide).toBeHidden();

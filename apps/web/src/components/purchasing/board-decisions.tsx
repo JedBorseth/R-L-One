@@ -29,12 +29,17 @@ import {
   UndoIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
-import { PartNo } from "@/components/stock/part-no";
+import {
+  ChosenStockSheet,
+  type StockBoardJob,
+  StockBoardPicker,
+  type StockSheetUse,
+} from "@/components/purchasing/stock-board-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -573,7 +578,7 @@ function DecideDialog({
   const result = useAtomValue(boardDecisionOptionsAtom(decisionId));
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[720px]">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[860px]">
         <DialogHeader>
           <DialogTitle>Board for job {woNo}</DialogTitle>
           <DialogDescription>
@@ -614,18 +619,30 @@ function DecideForm({
   const id = useId();
   const seeCosts = useAccess().can("costs.view");
   const decide = useAtomSet(decideBoardSourcingAtom, { mode: "promiseExit" });
-  const sheetsOf = p ? p.stockSheets.map((s) => stockFit(p, blanks, s)) : [];
-  const fitting = sheetsOf.filter((s) => s.up > 0);
-  const firstStock = fitting[0];
+  const firstStock = p
+    ? p.stockSheets.map((s) => stockFit(p, blanks, s)).find((s) => s.up > 0)
+    : undefined;
   const [choice, setChoice] = useState<"stock" | "order">(
     d.choice ??
       (p && (p.problem !== null || p.suppliers.length === 0) && firstStock ? "stock" : "order"),
   );
-  const [stockPartId, setStockPartId] = useState<number | null>(
-    d.stockPartId ?? firstStock?.partId ?? null,
-  );
+  const [stockPartId, setStockPartId] = useState<number | null>(d.stockPartId ?? null);
   const [stockSheets, setStockSheets] = useState<number | undefined>(
-    d.choice === "stock" ? (d.sheets ?? undefined) : (firstStock?.needed ?? undefined),
+    d.choice === "stock" ? (d.sheets ?? undefined) : undefined,
+  );
+  const [stockUse, setStockUse] = useState<StockSheetUse | undefined>(undefined);
+  const pickerJob = useMemo<StockBoardJob | null>(
+    () =>
+      p
+        ? {
+            blankW: p.blankW,
+            blankL: p.blankL,
+            rotate: p.rotate,
+            blanks,
+            board: { grade: p.grade, fluteCode: p.fluteCode },
+          }
+        : null,
+    [p, blanks],
   );
   const [supplierCode, setSupplierCode] = useState(d.supplierCode ?? p?.supplierCode ?? "");
   const [orderSheets, setOrderSheets] = useState<number | undefined>(
@@ -765,67 +782,36 @@ function DecideForm({
       </RadioGroup>
 
       {choice === "stock" ? (
-        sheetsOf.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No free stock sheets of {p.grade} are on hand.
-          </p>
-        ) : (
-          <div className="grid gap-3">
-            <ul className="grid gap-1.5" aria-label="Stock sheets on hand">
-              {sheetsOf.map((s) => (
-                <li key={s.partId}>
-                  <label
-                    className={cn(
-                      "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm",
-                      stockPartId === s.partId && "border-primary bg-primary/5",
-                      s.up <= 0 && "cursor-not-allowed opacity-60",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={`${id}-sheet`}
-                      className="accent-primary"
-                      disabled={s.up <= 0}
-                      checked={stockPartId === s.partId}
-                      aria-label={`Stock sheet ${s.partNo}`}
-                      onChange={() => {
-                        setStockPartId(s.partId);
-                        setStockSheets(s.needed ?? undefined);
-                      }}
-                    />
-                    <span className="tabular">
-                      <PartNo
-                        partNo={s.partNo}
-                        width16ths={Math.round(s.sheetW * 16)}
-                        length16ths={Math.round(s.sheetL * 16)}
-                        inline
-                      />
-                    </span>
-                    <span className="text-muted-foreground tabular">{qty(s.onHand)} free</span>
-                    <span className="ml-auto tabular">
-                      {s.up > 0 ? `${s.up} up: ${qty(s.needed)} sheets` : "The blank doesn't fit"}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <Field className="max-w-40 gap-1.5">
-              <FieldLabel htmlFor={`${id}-stock-sheets`}>Sheets to use</FieldLabel>
-              <Input
-                id={`${id}-stock-sheets`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step={1}
-                className="tabular"
-                value={stockSheets ?? ""}
-                onChange={(e) =>
-                  setStockSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
-                }
-              />
-            </Field>
-          </div>
-        )
+        <div className="grid gap-3">
+          {pickerJob && (
+            <StockBoardPicker
+              job={pickerJob}
+              value={stockPartId}
+              label="Stock sheets on hand"
+              onChange={(use) => {
+                setStockPartId(use.sheet.partId);
+                setStockUse(use);
+                setStockSheets(use.needed ?? undefined);
+              }}
+            />
+          )}
+          <ChosenStockSheet use={stockUse} />
+          <Field className="max-w-40 gap-1.5">
+            <FieldLabel htmlFor={`${id}-stock-sheets`}>Sheets to use</FieldLabel>
+            <Input
+              id={`${id}-stock-sheets`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              className="tabular"
+              value={stockSheets ?? ""}
+              onChange={(e) =>
+                setStockSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+              }
+            />
+          </Field>
+        </div>
       ) : p.problem !== null ? (
         <ErrorLine message={p.problem} />
       ) : (

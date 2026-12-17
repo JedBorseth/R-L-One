@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
+  BoxesIcon,
   CircleAlertIcon,
   InfoIcon,
   LayersIcon,
@@ -34,9 +35,23 @@ import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/
 import { BoardDecisionStatusBadge, decisionText } from "@/components/purchasing/board-decisions";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
+import {
+  ChosenStockSheet,
+  type StockBoardJob,
+  StockBoardPicker,
+  type StockSheetUse,
+} from "@/components/purchasing/stock-board-picker";
 import { PartNo } from "@/components/stock/part-no";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -47,12 +62,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney, formatNumber, qty } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { sheetSizeText } from "@/lib/units";
 import { cn } from "@/lib/utils";
-import { openBoardDecisionsAtom } from "@/rpc/board-decisions";
+import {
+  boardDecisionKeys,
+  openBoardDecisionsAtom,
+  stockBoardForJobAtom,
+} from "@/rpc/board-decisions";
 import {
   jobBoardProposalsInRangeAtom,
   jobsWithoutBoardInRangeAtom,
@@ -610,6 +630,8 @@ function ProposalCard({
   const name = nameOf(p);
   const tag = p.component === 1 ? `${job}` : `${job}-${p.component}`;
   const id = useId();
+  const canUseStock = useAccess().canCall("useStockBoardForJob");
+  const [usingStock, setUsingStock] = useState(false);
   return (
     <li>
       <Panel className={cn(d.ticked && "ring-primary/40 ring-2")} contentClassName="grid gap-4">
@@ -673,6 +695,23 @@ function ProposalCard({
           </div>
         </div>
 
+        {canUseStock && p.component === 1 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Use stock board for ${name}`}
+              onClick={() => setUsingStock(true)}
+            >
+              <BoxesIcon />
+              Use stock board
+            </Button>
+            <span className="text-muted-foreground">
+              Cut the job from stock sheets of any grade instead of ordering it.
+            </span>
+          </div>
+        )}
+        {usingStock && <UseStockBoardDialog proposal={p} onClose={() => setUsingStock(false)} />}
         {decision && (
           <div className="bg-info-soft text-info-ink flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
             <BoardDecisionStatusBadge status={decision.status} />
@@ -830,5 +869,148 @@ function ProposalCard({
         )}
       </Panel>
     </li>
+  );
+}
+
+/**
+ * "Use stock board" on a Board to order line: the stock board picker for the job, and the
+ * sheets it takes. Saving decides stock sheets for the job (a board decision, as on Board
+ * decisions), so it leaves Board to order and its job sheet prints the stock sheet.
+ */
+function UseStockBoardDialog({
+  proposal: p,
+  onClose,
+}: {
+  readonly proposal: BoardProposal;
+  readonly onClose: () => void;
+}) {
+  const id = useId();
+  const putOnStock = useAtomSet(stockBoardForJobAtom, { mode: "promiseExit" });
+  const [use, setUse] = useState<StockSheetUse | undefined>(undefined);
+  const [sheets, setSheets] = useState<number | undefined>(undefined);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The blanks still short, as the item's sheet lays them out.
+  const job = useMemo<StockBoardJob>(
+    () => ({
+      blankW: p.blankW,
+      blankL: p.blankL,
+      rotate: p.rotate,
+      blanks: p.sheets * p.numberUp,
+      board: { grade: p.grade, fluteCode: p.fluteCode },
+    }),
+    [p],
+  );
+
+  const submit = async () => {
+    setError(null);
+    if (!use) return setError("Choose the stock sheet.");
+    if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
+      return setError("Enter a whole number of sheets.");
+    }
+    setBusy(true);
+    const exit = await putOnStock({
+      payload: {
+        woNo: p.worksOrderNo,
+        stockPartId: use.sheet.partId,
+        sheets,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      },
+      reactivityKeys: [...boardDecisionKeys, stockKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Job ${p.worksOrderNo} goes on stock board`, {
+        description: decisionText(exit.value),
+      });
+      onClose();
+    } else {
+      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+        | { readonly message?: string }
+        | undefined;
+      setError(e?.message ?? "Couldn't put the job on stock board. Try again.");
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[860px]">
+        <DialogHeader>
+          <DialogTitle>Use stock board for job {p.worksOrderNo}</DialogTitle>
+          <DialogDescription>
+            Cut the job from stock sheets instead of ordering board. Any stock board can be chosen;
+            one that is not the item's board is marked. The office then processes it on Board
+            decisions and the job sheet prints the stock sheet.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
+            <span>{qty(p.jobQuantity)} off</span>
+            <span>
+              Item's board <Code>{p.grade}</Code>
+            </span>
+            <span>
+              Blank {formatNumber(p.blankW)} × {formatNumber(p.blankL)} in
+            </span>
+            <span>
+              Short {qty(p.sheets)} sheets of {sheetSizeText(p.sheetDeckle16ths, p.sheetChop16ths)}{" "}
+              ({p.numberUp} up)
+            </span>
+          </div>
+          <StockBoardPicker
+            job={job}
+            value={use?.sheet.partId ?? null}
+            onChange={(u) => {
+              setUse(u);
+              setSheets(u.needed ?? undefined);
+            }}
+          />
+          <ChosenStockSheet use={use} />
+          <Field className="max-w-40 gap-1.5">
+            <FieldLabel htmlFor={`${id}-sheets`}>Sheets to use</FieldLabel>
+            <Input
+              id={`${id}-sheets`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              className="tabular"
+              value={sheets ?? ""}
+              onChange={(e) =>
+                setSheets(e.target.value === "" ? undefined : e.target.valueAsNumber)
+              }
+            />
+          </Field>
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={`${id}-note`}>Note for the office (optional)</FieldLabel>
+            <Textarea
+              id={`${id}-note`}
+              value={note}
+              maxLength={1000}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+          {error && (
+            <div
+              role="alert"
+              className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+            >
+              <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose} disabled={busy}>
+              Back
+            </Button>
+            <Button onClick={submit} disabled={busy || !use}>
+              {busy && <Loader2Icon className="animate-spin" />}
+              Use stock sheets
+            </Button>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

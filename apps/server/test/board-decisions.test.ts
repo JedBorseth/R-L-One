@@ -336,4 +336,90 @@ layer(TestLive)("board sourcing decisions", (it) => {
       expect(purchaseOrder?.lines[0]).toMatchObject({ quantity: 350, price: 95 });
     }),
   );
+  it.effect("puts a job on stock board of another grade from Board to order, and issues it", () =>
+    Effect.gen(function* () {
+      const c = yield* clients;
+      const s = yield* setup;
+      const sql = yield* SqlClient.SqlClient;
+      // Another grade's stock sheet, 50" x 100": the 18 5/16" x 46" blank goes 2 across and
+      // 2 down, 4 up, using 67.4% of the sheet.
+      const otherMaterialId = yield* firstId(sql`
+        INSERT INTO materials (grade, flute_code, description)
+        VALUES (${`${zz("G")} ECT 44 B`}, NULL, 'Test board') RETURNING id
+      `);
+      const otherPartNo = zz("SB");
+      const otherPartId = yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                           sheet_cost)
+        VALUES (${otherPartNo}, 'board', ${otherMaterialId}, 800, 1600, true, 0)
+        RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${otherPartId}, 300, 0.75)
+      `.pipe(Effect.orDie);
+
+      // Every stock board with free stock, whatever its grade.
+      const sheets = yield* c.decisions.listStockBoardSheets({});
+      const other = sheets.find((x) => x.partId === otherPartId);
+      expect(other).toMatchObject({ partNo: otherPartNo, sheetW: 50, sheetL: 100, free: 300 });
+      expect(other?.unitCost).toBe(0.75);
+      expect(sheets.map((x) => x.partId)).toContain(s.stockPartId);
+      // Costs are hidden without `costs.view`.
+      const seenBySales = yield* c.decisions.listStockBoardSheets({}).pipe(asRoles(["sales"]));
+      expect(seenBySales.find((x) => x.partId === otherPartId)?.unitCost).toBe(0);
+
+      // Choosing stock is the decider's, wherever it is done.
+      const salesUses = yield* c.decisions
+        .useStockBoardForJob({ woNo: s.woNo, stockPartId: otherPartId, sheets: 175 })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(salesUses).toMatchObject({ _tag: "Forbidden", permission: "purchasing.decide" });
+      const tooMany = yield* c.decisions
+        .useStockBoardForJob({ woNo: s.woNo, stockPartId: otherPartId, sheets: 301 })
+        .pipe(Effect.flip);
+      expect(tooMany).toMatchObject({ _tag: "ValidationFailed" });
+      // Refused with nothing left behind: the job is still on Board to order, undecided.
+      expect(yield* c.decisions.listBoardDecisions({ woNo: s.woNo })).toEqual([]);
+
+      const decided = yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: otherPartId,
+        sheets: 175,
+        note: "Use up the 44",
+      });
+      expect(decided).toMatchObject({
+        status: "decided",
+        choice: "stock",
+        stockPartNo: otherPartNo,
+        sheets: 175,
+        numberUp: 4,
+        decisionNote: "Use up the 44",
+      });
+      expect(decided.events.map((e) => e.action)).toEqual(["sent", "decided"]);
+
+      // Off Board to order at once, before any board is issued.
+      const proposals = yield* c.purchasing.listJobBoardProposals({});
+      expect(proposals.map((p) => p.worksOrderNo)).not.toContain(s.woNo);
+
+      // Choosing again changes the open decision rather than adding one.
+      const again = yield* c.decisions.useStockBoardForJob({
+        woNo: s.woNo,
+        stockPartId: otherPartId,
+        sheets: 180,
+      });
+      expect(again.id).toBe(decided.id);
+      expect(again.sheets).toBe(180);
+
+      // The decided sheet is the job's own board: issued without being a substitute, and the
+      // sheets it needs are those decided.
+      const job = yield* c.production.getWorksOrder({ woNo: s.woNo });
+      expect(job.boardPartId).toBe(otherPartId);
+      expect(job.boardRequiredQty).toBe(180);
+      const [issued] = yield* c.production.issueMaterial({
+        woNo: s.woNo,
+        partId: otherPartId,
+        quantity: 180,
+      });
+      expect(issued?.substitute).toBe(false);
+    }),
+  );
 });
