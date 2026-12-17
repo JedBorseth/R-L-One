@@ -107,9 +107,21 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
   await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0.5");
+  // A partial run: the box starts ticked, says how short it is, and is unticked by hand.
+  const complete = dialog.getByRole("checkbox", { name: "Operation complete" });
+  await expect(complete).toBeChecked();
+  const short = dialog.getByText("750 short of the 1,000 planned.");
+  await expect(short).toBeVisible();
+  await complete.click();
+  await expect(short).toBeHidden();
+  // Set by hand, it no longer follows the quantity.
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
+  await expect(complete).not.toBeChecked();
   await dialog.getByRole("button", { name: "Book" }).click();
 
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("In progress");
   const bookings = page.getByRole("table").first();
   await expect(bookings.getByRole("row").filter({ hasText: machineCode })).toContainText("250");
   await expect(page.getByText("No pallets yet")).toBeVisible();
@@ -130,6 +142,49 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByText("25%")).toBeVisible();
   await expect(page.getByText("No pallets yet")).toHaveCount(0);
   await expect(page.getByText("Nothing in stock yet")).toHaveCount(0);
+});
+
+test("a booking completes the operation by default, but not one for time only", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const { code, woNo } = await newJob(request);
+  await page.goto(`/production/${woNo}`);
+  // A cold dev server can take a while to load the job.
+  await expect(page.getByText("Nothing booked yet")).toBeVisible({ timeout: 30_000 });
+  const heading = page.getByRole("heading", { name: `Job ${woNo}` });
+  const dialog = page.getByRole("dialog", { name: "Book production" });
+  const complete = dialog.getByRole("checkbox", { name: "Operation complete" });
+  const open = async () => {
+    await page.getByRole("button", { name: "Book production" }).first().click();
+    await expect(complete).toBeChecked();
+    await dialog.getByRole("combobox", { name: "Operator" }).click();
+    await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  };
+
+  // Setup time with nothing made leaves the step open.
+  await open();
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
+  await dialog.getByRole("spinbutton", { name: "Setup hours" }).fill("0.5");
+  await expect(complete).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Book" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(heading).toContainText("In progress");
+
+  // A short run books as complete unless somebody says otherwise: the note does not block it.
+  await open();
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("600");
+  await expect(complete).toBeChecked();
+  await expect(
+    dialog.getByText("400 short of the 1,000 planned. Untick if you are running the rest later."),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Book" }).click();
+  // The last operation is done, so the job is, and its stock is asked for.
+  const stock = page.getByRole("dialog", { name: "Book to stock" });
+  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("600");
+  await stock.getByRole("button", { name: "Cancel" }).click();
+  await expect(heading).toContainText("Complete");
 });
 
 test("routes a job to another machine: add, change and remove a step", async ({

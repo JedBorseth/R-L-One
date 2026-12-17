@@ -1099,6 +1099,15 @@ a separate, unused screen.
 - Booking the job's last operation complete completes the job: ticked on the booking, or by
   itself once its good quantity reaches the planned quantity. It does not touch the order line
   or the stock, and finished stock can still be booked to stock on the complete job.
+- "Operation complete" starts ticked when the office books production, stops a run timer or
+  enters a good quantity on a batch line; staff untick it for a partial run. OrderlineBOX's
+  completion is a tick made by hand, whatever the quantity. Until somebody sets the box it
+  follows the good quantity, so a booking of time or scrap alone, or a setup or downtime timer,
+  completes nothing. When the step is short of its plan the form says by how much and does not
+  stop the booking. Unticked by hand, the step stays open even at its planned quantity. This is
+  a default on those screens (`operation-complete.ts`): a call that leaves out
+  `completeOperation` works as described above. The tablet asks "Finished here" or "More to
+  run", and picks the first once the run makes what is left.
 - Completing an order's job (or closing out a complete one) clears the stock its order does not
   need: what is on the job's pallets beyond what the line still has to despatch, call-offs not
   yet shipped included. It is written off to waste with its cost charged to the order (the

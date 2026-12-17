@@ -30,6 +30,13 @@ const firstOperation = async (request: APIRequestContext, woNo: number) => {
   return job.operations[0]!.id;
 };
 
+const jobOf = (request: APIRequestContext, woNo: number) =>
+  rpc<{ status: string; operations: ReadonlyArray<{ bookedQty: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+
 test("books several jobs in one batch and keeps the line it refused", async ({ page, request }) => {
   const first = await newJob(request);
   const second = await newJob(request);
@@ -50,8 +57,17 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
       });
     }).toPass({ timeout: 30_000 });
   }
-  await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("400");
+  // A line ticks itself complete once it has a good quantity, not for hours alone.
+  const complete = page.getByRole("checkbox", { name: `Complete, job ${first.woNo} step 10` });
   await page.getByRole("textbox", { name: `Run hours, job ${first.woNo} step 10` }).fill("1.5");
+  await expect(complete).not.toBeChecked();
+  await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("400");
+  await expect(complete).toBeChecked();
+  const short = page.getByText("600 short of the 1,000 planned.");
+  await expect(short).toBeVisible();
+  // A partial run is unticked.
+  await complete.click();
+  await expect(short).toBeHidden();
   await page.getByRole("textbox", { name: `Good, job ${second.woNo} step 10` }).fill("200");
   // Every booking names its operator: the batch's, unless a line picks another.
   await expect(page.getByRole("button", { name: "Book 2 lines" })).toBeDisabled();
@@ -70,12 +86,20 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   await expect(refused.getByRole("alert")).toBeVisible();
   await expect(refused.getByRole("textbox", { name: /^Good/ })).toHaveValue("200");
 
-  const booked = await rpc<{ operations: ReadonlyArray<{ bookedQty: number }> }>(
-    request,
-    "getWorksOrder",
-    { woNo: first.woNo },
-  );
+  const booked = await jobOf(request, first.woNo);
   expect(booked.operations[0]!.bookedQty).toBe(400);
+  expect(booked.status).toBe("in_progress");
+
+  // The rest of it, left ticked, completes the step and its job.
+  await page.getByRole("button", { name: `Remove job ${second.woNo} step 10` }).click();
+  await page.getByLabel("Job no.").fill(String(first.woNo));
+  await page.getByRole("button", { name: "Add job" }).click();
+  await page.getByRole("textbox", { name: `Good, job ${first.woNo} step 10` }).fill("550");
+  await expect(complete).toBeChecked();
+  await expect(page.getByText("50 short of the 1,000 planned.")).toBeVisible();
+  await page.getByRole("button", { name: "Book 1 line" }).click();
+  await expect(page.getByText("Booked 1 line")).toBeVisible();
+  expect((await jobOf(request, first.woNo)).status).toBe("complete");
 });
 
 test("amends a stock receipt, and its pallet with it", async ({ page, request }) => {
