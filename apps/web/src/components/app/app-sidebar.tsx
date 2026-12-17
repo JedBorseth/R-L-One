@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -43,6 +44,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { setPreviewRole } from "@/lib/access";
+import { useCompactView } from "@/lib/compact-view";
 import { initials } from "@/lib/format";
 import { prefetchOn } from "@/lib/prefetch-routes";
 import { type ThemePreference, useTheme } from "@/lib/theme";
@@ -73,6 +75,7 @@ export function AppSidebar({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = navItemFor(pathname);
   const { preference, setPreference } = useTheme();
+  const { compact, setCompact } = useCompactView();
   const displayName = name || email.split("@")[0] || email;
   const isAdmin = user.roles.includes("admin");
   // On a phone the sidebar is a sheet over the page: close it once a screen is picked.
@@ -186,6 +189,10 @@ export function AppSidebar({
                     <MonitorIcon /> System
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem checked={compact} onCheckedChange={setCompact}>
+                  Compact view
+                </DropdownMenuCheckboxItem>
                 {isAdmin && (
                   <>
                     <DropdownMenuSeparator />
@@ -245,7 +252,7 @@ function NavGroup({
     rememberNavFold(section.label, !open);
   };
   return (
-    <SidebarGroup className="py-1.5">
+    <SidebarGroup className="compact:py-0.5 py-1.5">
       {foldable && (
         <SidebarGroupLabel
           asChild
@@ -271,7 +278,7 @@ function NavGroup({
                   asChild
                   isActive={isActive}
                   tooltip={item.title}
-                  className="data-[active=true]:bg-background data-[active=true]:shadow-card h-8 font-[450] data-[active=true]:font-medium"
+                  className="data-[active=true]:bg-background data-[active=true]:shadow-card compact:h-7 h-8 font-[450] data-[active=true]:font-medium"
                 >
                   <Link to={item.to} {...prefetchOn(item.to)}>
                     <item.icon className={isActive ? "text-brand" : "text-muted-foreground"} />
@@ -286,7 +293,7 @@ function NavGroup({
                     aria-label={isPinned ? "Unpin" : "Pin"}
                     title={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to the top`}
                     onClick={() => onTogglePin(item.to)}
-                    className="text-muted-foreground"
+                    className="text-muted-foreground compact:top-1"
                   >
                     {isPinned ? <PinOffIcon /> : <PinIcon />}
                   </SidebarMenuAction>

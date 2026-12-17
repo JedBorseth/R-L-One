@@ -349,7 +349,7 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div className={cn("relative w-full overflow-x-auto", className)}>
-      <table className="w-full caption-bottom border-separate border-spacing-0 text-sm">
+      <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
@@ -363,7 +363,7 @@ export function DataTable<TData extends RowData>({
                       : undefined
                   }
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-9 border-y px-3 text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-4 last:rounded-r-md last:border-r last:pr-4",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     alignClass(header.column.columnDef.meta?.align),
                   )}
                 >
@@ -406,8 +406,8 @@ export function DataTable<TData extends RowData>({
                     <td
                       key={cell.id}
                       className={cn(
-                        "border-b border-border/70 px-3 whitespace-nowrap first:pl-4 last:pr-4",
-                        dense ? "h-9" : "h-11",
+                        "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
+                        dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
                         cell.column.columnDef.meta?.cellClassName,
@@ -460,7 +460,7 @@ export function DataTableColumnHeader<TData extends RowData, TValue>({
       type="button"
       onClick={column.getToggleSortingHandler()}
       className={cn(
-        "hover:text-foreground -mx-1.5 inline-flex h-7 items-center gap-1 rounded px-1.5 transition-colors",
+        "hover:text-foreground -mx-1.5 inline-flex h-7 compact:h-6 items-center gap-1 rounded px-1.5 transition-colors",
         sorted && "text-foreground",
         right && "flex-row-reverse",
         className,

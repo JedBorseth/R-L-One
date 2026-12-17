@@ -142,6 +142,8 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   accessHours: Schema.NullOr(AccessHours),
   /** The dashboards they arranged themselves ("Customize"); the rest show the role's default. */
   dashboards: Schema.Array(DashboardLayout),
+  /** Show the office screens tighter, with more rows on screen. Their own choice; off by default. */
+  compactView: Schema.Boolean,
 }) {}
 
 export const SetStaffPreferencesInput = Schema.Struct({
@@ -223,6 +225,11 @@ export class AccessRpcs extends RpcGroup.make(
         Schema.Array(DashboardPanelId).check(Schema.isMaxLength(MAX_DASHBOARD_PANELS)),
       ),
     },
+    success: StaffPreferences,
+  }),
+  /** Turn compact view on or off for the signed-in user. */
+  Rpc.make("setCompactView", {
+    payload: { compact: Schema.Boolean },
     success: StaffPreferences,
   }),
   /** Newest first. */

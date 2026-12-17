@@ -16,7 +16,14 @@ import { label as labelOf } from "@/lib/format";
 
 /** The row of filter controls above a list. */
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-end gap-3">{children}</div>;
+  return (
+    <div
+      data-slot="filter-bar"
+      className="flex flex-wrap items-end gap-3 compact:items-center compact:gap-x-4 compact:gap-y-1.5"
+    >
+      {children}
+    </div>
+  );
 }
 
 /** A text filter that reports its value after typing pauses, so each keystroke isn't a query. */
@@ -145,7 +152,7 @@ export function CheckboxFilter({
 }) {
   const id = useId();
   return (
-    <div className="flex h-9 items-center gap-2">
+    <div className="flex h-(--control-h) items-center gap-2">
       <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
       <Label htmlFor={id} className="font-normal">
         {label}

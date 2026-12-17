@@ -10,6 +10,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppRegistryProvider } from "@/lib/atom-registry";
+import { CompactView } from "@/lib/compact-view";
 import { useLiveUpdates } from "@/lib/live-updates";
 import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
@@ -92,6 +93,7 @@ function StaffShell() {
 
   return (
     <SidebarProvider>
+      <CompactView />
       <AppSidebar user={user} onSearch={() => setSearchOpen(true)} onSignOut={signOut} />
       <SidebarInset className="min-w-0">
         {user.previewRole && <PreviewBanner role={user.previewRole} />}

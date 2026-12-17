@@ -32,6 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
+import { useCompactView } from "@/lib/compact-view";
 import {
   formatInteger,
   formatMoney,
@@ -317,6 +318,7 @@ function MonthlyChart({
   readonly stats: InvoiceStats;
   readonly className: string;
 }) {
+  const { compact } = useCompactView();
   const data = useMemo(
     () =>
       stats.months.flatMap((m) => [
@@ -336,7 +338,7 @@ function MonthlyChart({
         data={data}
         series={chartSeries}
         format={formatMoneyCompact}
-        height={248}
+        height={compact ? 150 : 248}
         ariaLabel="Goods invoiced and credited by month over the last 12 months"
       />
     </Panel>
@@ -430,7 +432,7 @@ function MonthBreakdown({
                 {formatMoney(item.goods)}
               </span>
             </div>
-            <div className="bg-muted mt-1.5 h-1.5 overflow-hidden rounded-full">
+            <div className="bg-muted mt-1.5 h-1.5 overflow-hidden rounded-full compact:mt-0.5">
               <div
                 className="h-full rounded-full"
                 style={{ width: `${(item.goods / max) * 100}%`, background: item.color }}
@@ -438,7 +440,7 @@ function MonthBreakdown({
             </div>
           </div>
         ))}
-        <dl className="space-y-1.5 border-t pt-3 text-sm">
+        <dl className="space-y-1.5 border-t pt-3 text-sm compact:space-y-0 compact:pt-1.5">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Net goods</dt>
             <dd className="font-medium tabular">{formatMoney(net)}</dd>
@@ -523,9 +525,9 @@ function RegisterTable({
   return (
     <Panel contentClassName="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
+        <div className="min-w-0 compact:flex compact:flex-wrap compact:items-baseline compact:gap-x-2">
           <h2 className="text-sm font-semibold tracking-[-0.01em]">Register</h2>
-          <p className="text-muted-foreground mt-0.5 text-xs">
+          <p className="text-muted-foreground mt-0.5 text-xs compact:mt-0">
             Last 12 months, plus anything older still waiting on accounting
           </p>
         </div>

@@ -23,6 +23,8 @@ export const AccessHandlers = AccessRpcs.toLayer(
       getMyPreferences: () => CurrentUser.use((user) => preferences.mine(user.id)),
       setMyDashboard: ({ dashboard, panels }) =>
         CurrentUser.use((user) => preferences.setDashboard(user.id, dashboard, panels)),
+      setCompactView: ({ compact }) =>
+        CurrentUser.use((user) => preferences.setCompactView(user.id, compact)),
       listAccessAudit: ({ userId, limit }) =>
         repo.audit({
           ...(userId === undefined ? {} : { userId }),

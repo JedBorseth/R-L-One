@@ -34,7 +34,7 @@ under `apps/web/src/routes/_staff/`.
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.
   - Records come from the `globalSearch` RPC in the server's order, then the app's own actions
-    (`app-actions.ts`: copy link, sidebar, theme, preview as a role, confetti and box rain, sign out). One of those
+    (`app-actions.ts`: copy link, sidebar, compact view, theme, preview as a role, confetti and box rain, sign out). One of those
     typed in full ("logout") goes above the records instead; a partial match never does, or
     "sign" and Enter would sign out someone looking for Signature Foods.
     Typing highlights the first row, and results arriving later never move the highlight.
@@ -81,6 +81,26 @@ under `apps/web/src/routes/_staff/`.
 - **Surfaces**: use `Panel` (white card with a hairline ring, `shadow-card`), not raw `Card`
   with borders. Spacing between blocks is `gap-6`; inside panels `p-5`.
 - Dark mode is first-class: never hard-code colours, use the tokens in `src/styles.css`.
+
+## Compact view
+
+Each person can turn on **Compact view** (top bar, user menu or ⌘K) to fit more on the screen.
+`lib/compact-view.tsx` keeps it in `staff_preferences.compact_view`, mirrors it in a cookie so the
+page renders that way from the start, and puts `data-density="compact"` on `<html>` while an
+office screen shows. The shop-floor and driver screens never get it, and printed documents
+(`.print-document`, `.quote-document`, and anything on paper) ignore it.
+
+A page built from the shared pieces needs nothing. For the rest, `styles.css` has two tools:
+
+- **Tokens** for sizes a caller may override: `--control-h`, `--control-h-sm`, `--row-h`,
+  `--row-head-h`, `--panel-p`, `--dialog-p`, `--app-header-h` and so on, used as
+  `h-(--control-h)`. Stick something under the top bar with `top-(--app-header-h)`.
+- **`compact:`**, a variant, for everything else (`compact:gap-1`). It beats `md:` and a plain
+  utility passed in `className`.
+
+Aim for one line a row (28px), and keep text at 12px or more. The gaps between a page's blocks
+(`gap-4`, `gap-6`, `space-y-4`, `space-y-6`) and buttons and fields given `h-8` or `h-9` tighten
+by themselves.
 
 ## Building blocks
 

@@ -10,6 +10,7 @@ import {
   PackageIcon,
   PanelLeftIcon,
   PartyPopperIcon,
+  Rows4Icon,
   SunIcon,
 } from "lucide-react";
 import type { Celebration } from "@/lib/confetti";
@@ -20,6 +21,7 @@ import type { MenuEntry } from "./command-search";
 type AppActionRun =
   | { readonly do: "theme"; readonly preference: ThemePreference }
   | { readonly do: "toggle-sidebar" }
+  | { readonly do: "toggle-compact" }
   | { readonly do: "copy-link" }
   | { readonly do: "celebrate"; readonly celebration: Celebration }
   /** `undefined` goes back to the admin's own access. */
@@ -63,6 +65,13 @@ export const appActionsFor = (
     run: { do: "toggle-sidebar" },
     keywords: ["hide", "show", "menu"],
     shortcut: "⌘B",
+  },
+  {
+    title: "Compact view on or off",
+    icon: Rows4Icon,
+    run: { do: "toggle-compact" },
+    keywords: ["dense", "density", "small", "rows", "roomy"],
+    aliases: ["compact view", "compact"],
   },
   {
     title: "Light theme",
