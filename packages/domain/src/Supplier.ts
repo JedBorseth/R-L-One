@@ -10,8 +10,10 @@ import {
   AlreadyExists,
   Code,
   InvalidState,
+  ListPage,
   NonNegative,
   NotFound,
+  PageRequest,
   Paging,
   RowId,
   UnknownReference,
@@ -108,15 +110,15 @@ export const RenameSupplierInput = Schema.Struct({
 });
 export type RenameSupplierInput = typeof RenameSupplierInput.Type;
 
-export const ListSuppliersInput = Schema.Struct({
+const supplierFilters = {
   /** Matches code, name or postcode (case-insensitive, contains). */
   search: Schema.optionalKey(Schema.String),
   isOutworker: Schema.optionalKey(Schema.Boolean),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
   buyerCode: Schema.optionalKey(Code),
-  ...Paging,
-});
+};
+export const ListSuppliersInput = Schema.Struct({ ...supplierFilters, ...Paging });
 export type ListSuppliersInput = typeof ListSuppliersInput.Type;
 
 // Contacts ------------------------------------------------------------------------------
@@ -213,6 +215,11 @@ export class SupplierRpcs extends RpcGroup.make(
   Rpc.make("listSuppliers", {
     payload: ListSuppliersInput,
     success: Schema.Array(Supplier),
+  }),
+  /** `listSuppliers` a page at a time, with no cap. */
+  Rpc.make("pageSuppliers", {
+    payload: { ...supplierFilters, ...PageRequest },
+    success: ListPage(Supplier),
   }),
   Rpc.make("getSupplier", {
     payload: { code: SupplierCode },

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
 import type { InfiniteList } from "@/lib/paged-list";
-import type { DataTableInstance } from "./data-table";
+import { type DataTableInstance, useRowsAtATime } from "./data-table";
 import type { DataTableFeatures } from "./features";
 import {
   decodeFilters,
@@ -97,11 +97,82 @@ export function DataTableLoadMore({
   /** What the rows are, plural ending in "s" ("orders"); one row drops the "s". */
   readonly noun: string;
 }) {
-  const { hasMore, loadingMore, failedMore, loadMore } = list;
+  const loaded = list.rows?.length ?? 0;
+  const text = counted(loaded, noun);
+  return <ListFoot {...list} count={list.hasMore ? `First ${text}` : text} />;
+}
+
+/** "1 order", "1,204 orders". */
+const counted = (count: number, noun: string) =>
+  `${formatInteger(count)} ${count === 1 ? noun.replace(/s$/, "") : noun}`;
+
+/**
+ * The foot of a list held in the browser: the table shows its first rows, and more as the
+ * user scrolls (the table's page size is how many), until it shows every one that matches.
+ * How many at a time is the user's "Rows to load at a time" (Setup › Users and roles) unless
+ * the list has a `step`.
+ */
+export function DataTableScrollRows<TData extends RowData>({
+  table,
+  noun,
+  step: ownStep,
+  auto = true,
+  limit,
+}: {
+  readonly table: DataTableInstance<TData>;
+  /** What the rows are, plural ending in "s" ("quotes"); one row drops the "s". */
+  readonly noun: string;
+  readonly step?: number;
+  /** False where the page goes on under the table: more rows only with Load more. */
+  readonly auto?: boolean;
+  /** The most rows the server sends, when it stops somewhere: a full list says so. */
+  readonly limit?: number;
+}) {
+  const preferred = useRowsAtATime();
+  const step = ownStep ?? preferred;
+  const shown = table.state.pagination.pageSize;
+  const total = table.getFilteredRowModel().rows.length;
+  const loadMore = useCallback(() => table.setPageSize(shown + step), [table, shown, step]);
+  const held = table.getCoreRowModel().rows.length;
+  return (
+    <>
+      <ListFoot
+        count={
+          shown < total
+            ? `First ${formatInteger(shown)} of ${counted(total, noun)}`
+            : counted(total, noun)
+        }
+        hasMore={shown < total}
+        loadingMore={false}
+        failedMore={false}
+        loadMore={loadMore}
+        auto={auto}
+      />
+      {limit !== undefined && held >= limit && (
+        <p className="text-muted-foreground text-xs">
+          Only the newest {counted(limit, noun)} are listed here, and only they are searched.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What the foot of a list shows, however its rows come. */
+function ListFoot({
+  count,
+  hasMore,
+  loadingMore,
+  failedMore,
+  loadMore,
+  auto = true,
+}: Pick<InfiniteList<unknown, unknown>, "hasMore" | "loadingMore" | "failedMore" | "loadMore"> & {
+  readonly count: string;
+  readonly auto?: boolean;
+}) {
   const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = foot.current;
-    if (!element || !hasMore || loadingMore || failedMore) return;
+    if (!auto || !element || !hasMore || loadingMore || failedMore) return;
     if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -111,17 +182,14 @@ export function DataTableLoadMore({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, failedMore, loadMore]);
-  const loaded = list.rows?.length ?? 0;
-  const count = formatInteger(loaded);
-  const what = loaded === 1 ? noun.replace(/s$/, "") : noun;
+  }, [auto, hasMore, loadingMore, failedMore, loadMore]);
   return (
     <div
       ref={foot}
       className="text-muted-foreground flex min-h-8 flex-wrap items-center justify-between gap-3 text-sm"
     >
       <span className="tabular" data-testid="list-count">
-        {hasMore ? `First ${count} ${what}` : `${count} ${what}`}
+        {count}
       </span>
       {failedMore ? (
         <Button variant="outline" size="sm" className="h-8" onClick={loadMore}>

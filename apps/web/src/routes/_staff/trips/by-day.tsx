@@ -1,6 +1,7 @@
 import type { ScheduleDay, ScheduleRow } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
@@ -56,7 +57,7 @@ function ByDayPage() {
           ["Printed", formatDate(todayIso())],
         ]}
       />
-      <div className="print:hidden">
+      <ListHead className="print:hidden">
         <FilterBar>
           <DateFilter
             label="From"
@@ -64,7 +65,7 @@ function ByDayPage() {
             onChange={(v) => navigate({ search: (prev) => ({ ...prev, from: v }), replace: true })}
           />
         </FilterBar>
-      </div>
+      </ListHead>
       <QueryView atom={deliveryScheduleByDayAtom(from)}>{(days) => <Days days={days} />}</QueryView>
     </Page>
   );

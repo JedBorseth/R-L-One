@@ -17,13 +17,13 @@ import { PageFigures } from "@/components/app/page-figures";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { tableSearch } from "@/components/data-table/url-state";
 import { supplierCsvColumns } from "@/components/exports/list-columns";
 import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
@@ -329,7 +329,7 @@ function SuppliersLoaded({
             )
           }
         />
-        <DataTablePagination table={table} />
+        <DataTableScrollRows table={table} noun="suppliers" />
       </Panel>
     </>
   );

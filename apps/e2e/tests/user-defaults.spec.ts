@@ -49,10 +49,21 @@ test("starts the stock location and sales coordinator from the user's preference
     accessHours: null,
   });
 
-  // Paged lists start at their rows per page (OrderlineBOX "Max Search Results"). The big
-  // lists (customers, orders) load more as you scroll instead.
-  await user.goto("/suppliers");
-  await expect(user.getByRole("combobox", { name: "Rows per page" })).toHaveText("10", {
+  // Lists load their number of rows at a time (OrderlineBOX "Max Search Results"): here as many
+  // tens as fill the window, not the standard 50, which would be every one of these.
+  const tag = testCode("R");
+  for (let from = 0; from < 45; from += 15) {
+    await Promise.all(
+      Array.from({ length: 15 }, (_, k) =>
+        rpc(page.request, "createSupplier", {
+          code: testCode(),
+          name: `ZZ Rows ${tag} ${from + k}`,
+        }),
+      ),
+    );
+  }
+  await user.goto(`/suppliers?q=${tag}`);
+  await expect(user.getByTestId("list-count")).toHaveText(/^First [1-4]0 of 45 suppliers$/, {
     timeout: 30_000,
   });
 

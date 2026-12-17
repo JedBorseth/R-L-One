@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { ListHead, TableFrame } from "@/components/data-table/frozen";
 import { deliverToLabel } from "@/components/despatch/model";
 import { DateFilter, FilterBar } from "@/components/filters";
 import {
@@ -103,7 +104,7 @@ function BalanceListScreen() {
 
   return (
     <BalanceShell>
-      <div className="grid gap-4 print:hidden">
+      <ListHead className="print:hidden">
         <FilterBar>
           <div className="grid w-full gap-1.5 sm:w-64">
             <Label htmlFor={customerId}>Customer</Label>
@@ -144,7 +145,7 @@ function BalanceListScreen() {
             onChange={(next) => setSearch({ dueBy: next })}
           />
         </FilterBar>
-      </div>
+      </ListHead>
       {customer ? (
         <BalanceLines
           key={`${customer}-${search.address ?? ""}-${dueBy}`}
@@ -208,9 +209,9 @@ function BalanceLines({
   const toDespatch = (l: DespatchableLine) => picked.get(rowKey(l)) ?? l.outstanding;
   return (
     <>
-      <div className="bg-card overflow-x-auto rounded-xl border print:hidden">
+      <TableFrame className="bg-card rounded-xl border print:hidden">
         <table className="w-full text-sm">
-          <thead className="bg-muted/40 text-muted-foreground text-xs">
+          <thead data-slot="table-header" className="text-muted-foreground text-xs">
             <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
               <th className="w-8">
                 <Checkbox
@@ -297,7 +298,7 @@ function BalanceLines({
             })}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
       <div className="flex items-center justify-between gap-3 print:hidden">
         <p className="text-muted-foreground text-sm">
           {selected.length === 0

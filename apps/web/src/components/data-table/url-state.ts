@@ -1,13 +1,12 @@
 import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
 
 /**
- * A list's search box, faceted filters, sort and page as route search params, so they
+ * A list's search box, faceted filters and sort as route search params, so they
  * survive opening a record and pressing Back, a reload, or a pasted link:
  *
  * - `q`: the search box text.
  * - `f`: faceted filters, `column:value,value;column:value` (`f=credit:on_stop`).
  * - `sort`: column ids, `-` for descending (`sort=-createdAt`).
- * - `page`: the page, counted from 1.
  *
  * A key the list's defaults already give is left out of the URL; an empty `f` or `sort`
  * means the user cleared a filter or sort the list starts with.
@@ -16,7 +15,6 @@ export interface TableSearch {
   readonly q?: string;
   readonly f?: string;
   readonly sort?: string;
-  readonly page?: number;
 }
 
 /**
@@ -30,16 +28,14 @@ export const tableSearch = (search: Record<string, unknown>): TableSearch => {
   const q = text(search.q);
   const f = text(search.f);
   const sort = text(search.sort);
-  const page = Number(search.page);
   return {
     ...(q ? { q } : {}),
     ...(f !== undefined ? { f } : {}),
     ...(sort !== undefined ? { sort } : {}),
-    ...(Number.isInteger(page) && page > 1 ? { page } : {}),
   };
 };
 
-/** The table keys to keep when a list switches tab or range: all but the page. */
+/** The table keys to keep when a list switches tab or range. */
 export const keepTableFilters = ({ q, f, sort }: TableSearch): TableSearch => ({
   ...(q ? { q } : {}),
   ...(f !== undefined ? { f } : {}),

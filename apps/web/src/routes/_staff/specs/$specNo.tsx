@@ -20,11 +20,11 @@ import { CommentsButton } from "@/components/comments/comments-button";
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderRef } from "@/components/links";
@@ -467,6 +467,9 @@ const lineCost = (l: SalesOrderLine) =>
   l.costPrice === null ? null : Math.round(l.costPrice * l.quantity * 100) / 100;
 
 /** Needs `orders.view`; values show with `prices.view`, costs with `costs.view`. */
+/** Order lines shown at a time: the rest of the page is under them. */
+const HISTORY_ROWS = 10;
+
 function OrderHistory({ specNo }: { readonly specNo: string }) {
   const navigate = useNavigate();
   const access = useAccess();
@@ -481,7 +484,7 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
   const table = useDataTable({
     data: rows,
     columns: historyColumns,
-    pageSize: 10,
+    pageSize: HISTORY_ROWS,
     getRowId: (l) => String(l.id),
     initialState: { columnVisibility: { lineValue: showMoney, lineCost: showCost } },
   });
@@ -523,7 +526,14 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
                 />
               }
             />
-            {(rows?.length ?? 0) > 10 && <DataTablePagination table={table} />}
+            {(rows?.length ?? 0) > HISTORY_ROWS && (
+              <DataTableScrollRows
+                table={table}
+                noun="order lines"
+                step={HISTORY_ROWS}
+                auto={false}
+              />
+            )}
           </>
         ))
         .render()}

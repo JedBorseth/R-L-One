@@ -40,11 +40,11 @@ import {
   DataTable,
   DataTableColumnHeader,
   type DataTableInstance,
-  DataTablePagination,
   DataTableSkeleton,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import { useAccess } from "@/lib/access";
 import {
@@ -96,12 +96,18 @@ function TabResult<A>({
   );
 }
 
-/** A record-page table: no toolbar, pagination only when there is more than a page. */
+/** Rows a record-page table shows at a time. */
+const RECORD_ROWS = 10;
+
+/** A record-page table: no toolbar, and a foot only when there are more than the first rows. */
 function RecordTable<T extends RowData>({
   table,
+  noun,
   onRowClick,
 }: {
   readonly table: DataTableInstance<T>;
+  /** What the rows are, plural ("orders"). */
+  readonly noun: string;
   readonly onRowClick?: (row: T) => void;
 }) {
   return (
@@ -111,7 +117,9 @@ function RecordTable<T extends RowData>({
         dense
         {...(onRowClick ? { onRowClick: (row) => onRowClick(row.original) } : {})}
       />
-      {table.getPageCount() > 1 && <DataTablePagination table={table} />}
+      {table.getFilteredRowModel().rows.length > RECORD_ROWS && (
+        <DataTableScrollRows table={table} noun={noun} step={RECORD_ROWS} />
+      )}
     </div>
   );
 }
@@ -260,6 +268,7 @@ function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSu
       <Panel title="Orders" description={`${orders.length} on file, newest first`}>
         <RecordTable
           table={table}
+          noun="orders"
           onRowClick={(o) =>
             navigate({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })
           }
@@ -383,7 +392,7 @@ function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<Invoic
       title="Invoices and credit notes"
       description={`${invoices.length} on file · credit notes shown negative`}
     >
-      <RecordTable table={table} />
+      <RecordTable table={table} noun="invoices" />
     </Panel>
   );
 }
@@ -526,7 +535,7 @@ function ContactsContent({
       description={`${contacts.length} ${contacts.length === 1 ? "person" : "people"}`}
       action={addContact}
     >
-      <RecordTable table={table} />
+      <RecordTable table={table} noun="contacts" />
     </Panel>
   );
 }
@@ -614,7 +623,7 @@ function ContactLogContent({
       description={`${activities.length} ${activities.length === 1 ? "contact" : "contacts"}, newest first`}
       action={logActivity}
     >
-      <RecordTable table={table} />
+      <RecordTable table={table} noun="log entries" />
     </Panel>
   );
 }
@@ -922,7 +931,7 @@ function TasksContent({
       description={`${open} open · ${tasks.length - open} done`}
       action={newTask}
     >
-      <RecordTable table={table} />
+      <RecordTable table={table} noun="tasks" />
     </Panel>
   );
 }

@@ -459,6 +459,83 @@
 }
 
 /*
+ * Frozen list headers (components/data-table/frozen.tsx): a list's view tabs, search box and
+ * filters, and its column headings, stay under the top bar (`--app-header-h`) while the rows scroll. Only
+ * inside the page's `<main>`, so nothing in a dialog or side sheet sticks, and never in print.
+ */
+@media not print {
+  [data-slot="sidebar-inset"] [data-list-head]:not([data-tall]) {
+    position: sticky;
+    top: calc(var(--app-header-h, 3.5rem) + 12px);
+    z-index: 12;
+
+    /* Covers the rows passing behind, in the gaps above and below too. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -12px -4px;
+      z-index: -1;
+      background: var(--background);
+    }
+    :is([data-slot="panel"], [data-slot="card"]) &::before {
+      background: var(--card);
+    }
+  }
+
+  [data-slot="sidebar-inset"] [data-list-head] ~ [data-table-frame],
+  [data-slot="sidebar-inset"] [data-list-head] ~ * [data-table-frame] {
+    thead {
+      background: var(--card);
+    }
+    /* A report's rule under its headings is its row's, which stays behind. */
+    thead[data-slot="table-header"] th {
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
+    /* Tabbing back up the rows stops below the headings, not behind them. */
+    tbody :is(a, button, input, [tabindex]) {
+      scroll-margin-top: calc(var(--app-header-h, 3.5rem) + var(--list-head, 0px) + 4rem);
+    }
+    /* `clip`, not `auto`: a scroll box here is what the headings would stick to. */
+    > [data-fits] {
+      overflow-x: clip;
+    }
+    > [data-fits] thead,
+    > [data-pinned-head] {
+      position: sticky;
+      top: calc(var(--app-header-h, 3.5rem) + var(--list-head, 0px));
+      z-index: 10;
+    }
+    > [data-pinned-head] {
+      height: 0;
+    }
+  }
+
+  /* On a phone the filters are one row that scrolls sideways, so they don't fill the screen. */
+  @media (width < 40rem) {
+    [data-slot="sidebar-inset"] [data-list-head] [data-filter-row] {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for a focus ring, which the scroll box would cut off. */
+      margin: -4px;
+      padding: 4px;
+
+      > * {
+        flex-shrink: 0;
+      }
+      > :not(:only-child) {
+        max-width: 80%;
+      }
+    }
+  }
+}
+@media print {
+  [data-pinned-head] {
+    display: none;
+  }
+}
+
+/*
  * Printed documents set in the static fonts imported above, so a print or PDF embeds real
  * TrueType outlines. Unlayered, so these win over the font utilities.
  */

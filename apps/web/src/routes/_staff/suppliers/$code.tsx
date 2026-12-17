@@ -34,7 +34,8 @@ import {
 } from "@/components/app/page";
 import { RecordFiles } from "@/components/app/record-files";
 import { CommentsButton } from "@/components/comments/comments-button";
-import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
+import { DataTable, useDataTable } from "@/components/data-table/data-table";
+import { DataTableScrollRows } from "@/components/data-table/infinite";
 import { HistoryButton } from "@/components/history/history-sheet";
 import { errorTag } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
@@ -352,6 +353,9 @@ function OrdersPanel({
     .render();
 }
 
+/** Purchase orders shown at a time. */
+const ORDER_ROWS = 10;
+
 function OrdersTable({
   orders,
   lines,
@@ -365,7 +369,7 @@ function OrdersTable({
   const table = useDataTable({
     data: rows,
     columns: poColumns(showCosts),
-    pageSize: 10,
+    pageSize: ORDER_ROWS,
     getRowId: (r) => String(r.poNo),
     initialState: {
       sorting: [{ id: "poNo", desc: true }],
@@ -388,7 +392,9 @@ function OrdersTable({
           />
         }
       />
-      {rows.length > 10 && <DataTablePagination table={table} />}
+      {rows.length > ORDER_ROWS && (
+        <DataTableScrollRows table={table} noun="purchase orders" step={ORDER_ROWS} />
+      )}
     </Panel>
   );
 }

@@ -1,6 +1,7 @@
 import { StaffEmail } from "@rl-one/domain";
 import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { ListHead } from "@/components/data-table/frozen";
 import { StaffInput } from "@/components/staff-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -14,16 +15,21 @@ import {
 } from "@/components/ui/select";
 import { label as labelOf } from "@/lib/format";
 
-/** The row of filter controls above a list. */
-export function FilterBar({ children }: { children: ReactNode }) {
-  return (
+/**
+ * The row of filter controls above a list. It stays in view as the list scrolls
+ * (`data-table/frozen.tsx`) unless `frozen` is false: for controls that are not a list's.
+ */
+export function FilterBar({ children, frozen = true }: { children: ReactNode; frozen?: boolean }) {
+  const row = (
     <div
       data-slot="filter-bar"
+      data-filter-row=""
       className="flex flex-wrap items-end gap-3 compact:items-center compact:gap-x-4 compact:gap-y-1.5"
     >
       {children}
     </div>
   );
+  return frozen ? <ListHead>{row}</ListHead> : row;
 }
 
 /** A text filter that reports its value after typing pauses, so each keystroke isn't a query. */

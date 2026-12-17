@@ -15,6 +15,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { ListHead } from "@/components/data-table/frozen";
 import { DataTableLoadMore, useServerListQuery } from "@/components/data-table/infinite";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { CheckboxFilter } from "@/components/filters";
@@ -291,53 +292,54 @@ function SpecCatalogue() {
   return (
     <>
       <Panel contentClassName="space-y-4">
-        <div className="flex flex-wrap items-center gap-4">
-          <Tabs
-            value={archived ? "archived" : "current"}
-            onValueChange={(v) =>
-              navigate({
-                search: ({ archived: _, page: _page, ...s }) =>
-                  v === "archived" ? { ...s, archived: true as const } : s,
-                replace: true,
-              })
-            }
-          >
-            <TabsList className="h-8">
-              <TabsTrigger value="current" className="px-3 text-[13px]">
-                Current
-              </TabsTrigger>
-              <TabsTrigger value="archived" className="px-3 text-[13px]">
-                Archived
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <CheckboxFilter
-            label="With stock only"
-            checked={stocked}
-            onChange={(checked) =>
-              navigate({
-                search: ({ stocked: _, page: _page, ...s }) =>
-                  checked ? { ...s, stocked: true as const } : s,
-                replace: true,
-              })
-            }
+        <ListHead className="space-y-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <Tabs
+              value={archived ? "archived" : "current"}
+              onValueChange={(v) =>
+                navigate({
+                  search: ({ archived: _, ...s }) =>
+                    v === "archived" ? { ...s, archived: true as const } : s,
+                  replace: true,
+                })
+              }
+            >
+              <TabsList className="h-8">
+                <TabsTrigger value="current" className="px-3 text-[13px]">
+                  Current
+                </TabsTrigger>
+                <TabsTrigger value="archived" className="px-3 text-[13px]">
+                  Archived
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <CheckboxFilter
+              label="With stock only"
+              checked={stocked}
+              onChange={(checked) =>
+                navigate({
+                  search: ({ stocked: _, ...s }) =>
+                    checked ? { ...s, stocked: true as const } : s,
+                  replace: true,
+                })
+              }
+            />
+            <CheckboxFilter
+              label="AI, not checked"
+              checked={aiOnly}
+              onChange={(checked) =>
+                navigate({
+                  search: ({ ai: _, ...s }) => (checked ? { ...s, ai: true as const } : s),
+                  replace: true,
+                })
+              }
+            />
+          </div>
+          <DataTableToolbar
+            table={table}
+            searchPlaceholder="Search items, customers, customer refs…"
           />
-          <CheckboxFilter
-            label="AI, not checked"
-            checked={aiOnly}
-            onChange={(checked) =>
-              navigate({
-                search: ({ ai: _, page: _page, ...s }) =>
-                  checked ? { ...s, ai: true as const } : s,
-                replace: true,
-              })
-            }
-          />
-        </div>
-        <DataTableToolbar
-          table={table}
-          searchPlaceholder="Search items, customers, customer refs…"
-        />
+        </ListHead>
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)
           .onFailure(() => (

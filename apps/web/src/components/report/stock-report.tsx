@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ListHead } from "@/components/data-table/frozen";
 import { Page } from "@/components/page";
 import { Card, CardContent } from "@/components/ui/card";
 import type { CsvValue } from "@/lib/csv";
@@ -66,7 +67,7 @@ export function StockReportPage({
 }) {
   return (
     <Page title={title} description={description}>
-      <div className="print:hidden">{filters}</div>
+      <ListHead className="print:hidden">{filters}</ListHead>
       {children}
     </Page>
   );

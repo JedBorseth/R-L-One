@@ -1,4 +1,4 @@
-import type { IsoDate, ListWorksOrdersInput, PlanMove } from "@rl-one/domain";
+import type { IsoDate, ListWorksOrdersInput, PlanMove, WorksOrderSummary } from "@rl-one/domain";
 import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { stockKey } from "@/rpc/stock";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -10,7 +10,14 @@ import { keys, RlOneClient } from "@/rpc-client";
  */
 export const productionKey = "production";
 
-/** One page of the Production list, searched, filtered and paged by the server. */
+/** How the Production list pages (`useInfiniteList("pageWorksOrders", …)`). */
+export const jobListPaging = {
+  pageSize: 50,
+  reactivityKeys: [productionKey],
+  rowKey: (job: WorksOrderSummary) => job.woNo,
+};
+
+/** Jobs matching a filter, up to its `limit`. */
 export const worksOrdersQuery = (payload: ListWorksOrdersInput) =>
   RlOneClient.query("listWorksOrders", payload, { reactivityKeys: [productionKey] });
 

@@ -56,7 +56,7 @@ The newest accounts come first until you sort.
 
 - **New customer** (top right): opens a new account or prospect. Needs `sales.edit` (Sales / CSR,
   Manager, Admin). See [Add a customer or prospect](add-a-customer.md).
-- **Export CSV**: the list as filtered, every page of it, as a spreadsheet. It also has the credit
+- **Export CSV**: the list as filtered, every row of it, as a spreadsheet. It also has the credit
   status, the date added, and the street, city, province, postcode and country in columns of their
   own.
 

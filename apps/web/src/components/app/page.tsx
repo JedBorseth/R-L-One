@@ -88,6 +88,7 @@ export function Panel({
 }) {
   return (
     <section
+      data-slot="panel"
       className={cn("bg-card text-card-foreground shadow-card min-w-0 rounded-xl", className)}
     >
       {(title || action) && (

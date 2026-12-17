@@ -10,7 +10,11 @@ import {
 import { CornerDownLeftIcon, MailIcon } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Code } from "@/components/app/page";
-import { DataTableColumnHeader, type DataTableInstance } from "@/components/data-table/data-table";
+import {
+  DataTableColumnHeader,
+  type DataTableInstance,
+  useRowsAtATime,
+} from "@/components/data-table/data-table";
 import { dataTableFeatures } from "@/components/data-table/features";
 import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
@@ -48,11 +52,12 @@ const columns = helper.columns([
   helper.display({
     id: "select",
     header: ({ table }) => {
-      const actionable = table.getRowModel().rows.filter((r) => r.getCanSelect());
+      // Every invoice that matches, not only the ones scrolled to: the batch bar counts them.
+      const actionable = table.getFilteredRowModel().rows.filter((r) => r.getCanSelect());
       const selected = actionable.filter((r) => r.getIsSelected()).length;
       return (
         <Checkbox
-          aria-label="Select all on this page"
+          aria-label="Select all invoices listed"
           disabled={actionable.length === 0}
           checked={
             selected > 0 && selected === actionable.length
@@ -276,9 +281,10 @@ export function useInvoiceTable(
   },
 ): InvoiceTable {
   const { prices, selectable } = options;
+  const atATime = useRowsAtATime();
   const initialState = useMemo(
     () => ({
-      pagination: { pageIndex: 0, pageSize: 25 },
+      pagination: { pageIndex: 0, pageSize: atATime },
       // Goods and tax stay one click away under View; the total is what accounting checks.
       columnVisibility: {
         search: false,

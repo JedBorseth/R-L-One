@@ -10,6 +10,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { ColumnChart } from "@/components/charts/charts";
+import { ListHead } from "@/components/data-table/frozen";
 import { FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
@@ -108,7 +109,7 @@ function OrdersDuePage() {
       />
       <div className="space-y-4">
         <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
-          <div className="print:hidden">
+          <ListHead className="print:hidden">
             <FilterBar>
               <Choice
                 label="Analyse by"
@@ -144,7 +145,7 @@ function OrdersDuePage() {
                 onChange={(customer) => setSearch({ customer, key: undefined })}
               />
             </FilterBar>
-          </div>
+          </ListHead>
           <QueryView atom={atom}>
             {(analysis) => (
               <Analysis

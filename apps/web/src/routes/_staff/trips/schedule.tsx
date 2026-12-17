@@ -11,6 +11,7 @@ import {
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCommentCounts } from "@/components/comments/comments-button";
+import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -110,7 +111,7 @@ function SchedulePage() {
         ]}
       />
       <Section title="Orders due for delivery" className="print:shadow-none">
-        <div className="print:hidden">
+        <ListHead className="print:hidden">
           <FilterBar>
             <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
             <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
@@ -146,7 +147,7 @@ function SchedulePage() {
               onChange={(sort) => setSearch({ sort })}
             />
           </FilterBar>
-        </div>
+        </ListHead>
         <QueryView atom={atom}>
           {(rows) => (
             <>

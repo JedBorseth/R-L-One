@@ -128,7 +128,7 @@ by themselves.
 ### Tables (TanStack Table v9)
 
 Every list uses one feature set (`dataTableFeatures`: sorting, global search, faceted filters,
-column visibility, pagination). A short list processes them in the browser over the rows the
+column visibility, and how many rows are showing). A short list processes them in the browser over the rows the
 RPC returned; a big one hands them to the server (see "Server-paged lists" below).
 
 ```tsx
@@ -166,7 +166,7 @@ function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
         table={table}
         getRowLink={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
       />
-      <DataTablePagination table={table} />
+      <DataTableScrollRows table={table} noun="orders" />
     </Panel>
   );
 }
@@ -186,8 +186,19 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   inside them, and list it under `figureQueries` in `lib/prefetch-routes.ts` if it is
   prefetched. A figure that filters the list needs another way to that filter.
 - **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
-  filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
-  and pressing Back returns to the same view. Keep it to one such table per page.
+  filters (`f`) and sort (`sort`) replace the history entry, so opening a record
+  and pressing Back returns to the same view, as far down as it was scrolled. Keep it to one such table per page.
+- **No pages.** A list is continuous. One held in the browser ends with `DataTableScrollRows`
+  (`infinite.tsx`): it shows the first rows and more as the user scrolls, as many at a time as
+  their "Rows to load at a time" preference, and says how many there are. Pass `auto={false}`
+  where more of the page follows the table, and `limit` when the RPC stops at a number of rows.
+- **The head stays in view.** A list's search box, filters and column headings stay under the
+  top bar as its rows scroll (`data-table/frozen.tsx`). `DataTableToolbar` and `FilterBar` do it
+  by themselves when they come before the table in the same parent (or before whatever holds the
+  table). With view tabs too, put both in one `<ListHead className="space-y-3">`. Wrap a table
+  that is neither `DataTable` in `TableFrame` instead of an `overflow-x-auto` div. A
+  `FilterBar` that is not a list's takes `frozen={false}`. Tables on record pages and in dialogs
+  have no list head before them, so they stay as they are.
 - **Server-paged lists.** A list that can grow past a few hundred rows calls a `page*` RPC
   ([api-phase-1.md](api-phase-1.md#paged-lists)) and loads more as the user scrolls, with no
   cap. `useServerListQuery()` reads the table's search, filters and sort from the URL (or
@@ -195,7 +206,7 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
   RPC's payload, pass it to `useInfiniteList(tag, payload, paging)` (`lib/paged-list.ts`), and
   give the table `server: { sorts }` so it stops filtering and sorting in the browser and only
   offers the sorts the server has. `DataTableLoadMore` goes under the table in place of
-  `DataTablePagination`: it loads the next page as it scrolls into view, and says how many rows
+  `DataTableScrollRows`: it loads the next page as it scrolls into view, and says how many rows
   are loaded. Give `ExportCsvButton` the list's `fetchAll` so the export covers every matching
   row, not just the loaded ones. Each page is its own query, so live updates refresh every page
   already loaded.

@@ -2584,6 +2584,17 @@ freely; an issued invoice is amended only with a reason, which spacing does not 
 Migration `20270106100000_invoice_line_spacing.sql`; `InvoiceStore.insertLine`;
 `InvoiceService.updatePending`; `invoice-document.tsx`.
 
+## Lists have no pages
+
+**OrderlineBOX** shows an enquiry a page at a time, stopping at each user's Max Search Results.
+
+**RL One** keeps adding rows as the list is scrolled, with the search box, filters and column
+headings held in view (office feedback: scrolling a list is quicker than clicking through it).
+The user's setting became **Rows to load at a time**: how many rows appear at once, never how
+many there are. A list whose query does stop at a number of rows says so under the table.
+Where: `apps/web/src/components/data-table/` (`infinite.tsx`, `frozen.tsx`); how to build one is
+in [ui.md](ui.md#tables-tanstack-table-v9).
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

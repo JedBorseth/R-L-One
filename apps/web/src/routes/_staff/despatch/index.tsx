@@ -31,13 +31,17 @@ import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/cust
 import {
   DataTable,
   DataTableColumnHeader,
-  DataTablePagination,
   DataTableSkeleton,
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
-import { DataTableLoadMore, useTableStateQuery } from "@/components/data-table/infinite";
+import { ListHead } from "@/components/data-table/frozen";
+import {
+  DataTableLoadMore,
+  DataTableScrollRows,
+  useTableStateQuery,
+} from "@/components/data-table/infinite";
 import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
 import { DespatchSheet } from "@/components/despatch/despatch-sheet";
 import {
@@ -630,33 +634,43 @@ function DespatchScreen() {
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
-        <TabsList>
-          <TabsTrigger value="ready">
-            Ready to despatch
-            {readyRows && <TabCount>{readyRows.length}</TabCount>}
-          </TabsTrigger>
-          <TabsTrigger value="drafts">
-            Draft notes
-            {drafts && <TabCount>{drafts.length}</TabCount>}
-          </TabsTrigger>
-          <TabsTrigger value="history">
-            History
-            {historyList.rows && (
-              <TabCount>
-                {historyList.hasMore ? `${historyList.rows.length}+` : historyList.rows.length}
-              </TabCount>
+        <Panel contentClassName="space-y-4">
+          <ListHead className="space-y-3">
+            <TabsList>
+              <TabsTrigger value="ready">
+                Ready to despatch
+                {readyRows && <TabCount>{readyRows.length}</TabCount>}
+              </TabsTrigger>
+              <TabsTrigger value="drafts">
+                Draft notes
+                {drafts && <TabCount>{drafts.length}</TabCount>}
+              </TabsTrigger>
+              <TabsTrigger value="history">
+                History
+                {historyList.rows && (
+                  <TabCount>
+                    {historyList.hasMore ? `${historyList.rows.length}+` : historyList.rows.length}
+                  </TabCount>
+                )}
+              </TabsTrigger>
+            </TabsList>
+            {tab === "ready" && readyRows && (
+              <DataTableToolbar table={readyTable} searchPlaceholder="Search lines…" />
             )}
-          </TabsTrigger>
-        </TabsList>
+            {tab === "drafts" && drafts && (
+              <DataTableToolbar table={draftTable} searchPlaceholder="Search drafts…" />
+            )}
+            {tab === "history" && historyList.rows && (
+              <DataTableToolbar table={historyTable} searchPlaceholder="Search despatches…" />
+            )}
+          </ListHead>
 
-        <TabsContent value="ready">
-          <Panel contentClassName="space-y-4">
+          <TabsContent value="ready" className="space-y-4">
             {AsyncResult.builder(linesResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
               .onFailure(() => <FailedMessage what="the lines ready to despatch" />)
               .onSuccess(() => (
                 <SelectionContext.Provider value={selection}>
-                  <DataTableToolbar table={readyTable} searchPlaceholder="Search lines…" />
                   <DataTable
                     table={readyTable}
                     onRowClick={(row) => {
@@ -672,21 +686,18 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTablePagination table={readyTable} />
+                  <DataTableScrollRows table={readyTable} noun="lines" />
                 </SelectionContext.Provider>
               ))
               .render()}
-          </Panel>
-        </TabsContent>
+          </TabsContent>
 
-        <TabsContent value="drafts">
-          <Panel contentClassName="space-y-4">
+          <TabsContent value="drafts" className="space-y-4">
             {AsyncResult.builder(draftsResult)
               .onInitial(() => <DataTableSkeleton columns={6} />)
               .onFailure(() => <FailedMessage what="the draft notes" />)
               .onSuccess(() => (
                 <>
-                  <DataTableToolbar table={draftTable} searchPlaceholder="Search drafts…" />
                   <DataTable
                     table={draftTable}
                     onRowClick={(row) =>
@@ -703,21 +714,18 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTablePagination table={draftTable} />
+                  <DataTableScrollRows table={draftTable} noun="draft notes" limit={500} />
                 </>
               ))
               .render()}
-          </Panel>
-        </TabsContent>
+          </TabsContent>
 
-        <TabsContent value="history">
-          <Panel contentClassName="space-y-4">
+          <TabsContent value="history" className="space-y-4">
             {AsyncResult.builder(historyResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
               .onFailure(() => <FailedMessage what="despatch history" />)
               .onSuccess(() => (
                 <>
-                  <DataTableToolbar table={historyTable} searchPlaceholder="Search despatches…" />
                   <DataTable
                     table={historyTable}
                     onRowClick={(row) => setOpenDespatch(row.original.despatchNo)}
@@ -733,8 +741,8 @@ function DespatchScreen() {
                 </>
               ))
               .render()}
-          </Panel>
-        </TabsContent>
+          </TabsContent>
+        </Panel>
       </Tabs>
 
       {showBar && (
