@@ -269,6 +269,7 @@
   --panel-head-pt: 1rem;
   --panel-head-gap: 0.75rem;
   --dialog-p: 1.5rem;
+  --list-gap: 12px;
 }
 
 @media screen {
@@ -287,6 +288,7 @@
     --panel-head-pt: 0.5rem;
     --panel-head-gap: 0.5rem;
     --dialog-p: 1rem;
+    --list-gap: 8px;
   }
   /* Buttons and fields inside a table row fit the row. */
   html[data-density="compact"] tbody {
@@ -469,14 +471,15 @@
 @media not print {
   [data-slot="sidebar-inset"] [data-list-head]:not([data-tall]) {
     position: sticky;
-    top: calc(var(--app-header-h, 3.5rem) + 12px);
+    top: calc(var(--app-header-h, 3.5rem) + var(--list-gap));
     z-index: 12;
 
     /* Covers the rows passing behind, in the gaps above and below too. */
     &::before {
       content: "";
       position: absolute;
-      inset: -12px -4px;
+      /* 4px further up, behind the top bar: on a scaled display the two can round apart. */
+      inset: calc(-1 * var(--list-gap) - 4px) -4px calc(-1 * var(--list-gap));
       z-index: -1;
       background: var(--background);
     }

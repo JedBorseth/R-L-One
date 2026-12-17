@@ -840,16 +840,19 @@ function LateFigures({
                 <Link
                   to="/orders/$orderNo"
                   params={{ orderNo: String(line.orderNo) }}
-                  className={oldestRow}
+                  className={cn(oldestRow, "flex-wrap justify-between gap-y-0")}
                 >
                   <OrderRef
                     customerPo={line.customerPo}
                     orderNo={line.orderNo}
                     lineNo={line.lineNo}
                   />
-                  <span className="min-w-0 flex-1 break-words">{line.customerName}</span>
                   <span className="text-critical-ink text-xs tabular">
                     {formatDue(line.dueOn, today)}
+                  </span>
+                  {/* On a line of its own: the PO and order number leave a long name no room. */}
+                  <span className="text-muted-foreground w-full break-words">
+                    {line.customerName}
                   </span>
                 </Link>
               </li>

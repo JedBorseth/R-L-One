@@ -25,8 +25,9 @@ import { cn } from "@/lib/utils";
  * sideways with the rows.
  */
 
-/** The space kept above and below a frozen head, matching `styles.css`. */
-const HEAD_GAP = 12;
+/** The space kept above and below a frozen head: `--list-gap` in `styles.css`, less in compact view. */
+const headGap = (head: Element) =>
+  Number.parseFloat(getComputedStyle(head).getPropertyValue("--list-gap")) || 0;
 
 const LIST_TABLE =
   '[data-slot="sidebar-inset"] [data-list-head] ~ [data-table-frame], [data-slot="sidebar-inset"] [data-list-head] ~ * [data-table-frame]';
@@ -74,7 +75,7 @@ function FrozenHead({
       const { height } = head.getBoundingClientRect();
       const tall = height > window.innerHeight / 2;
       head.toggleAttribute("data-tall", tall);
-      parent.style.setProperty("--list-head", tall ? "0px" : `${height + 2 * HEAD_GAP}px`);
+      parent.style.setProperty("--list-head", tall ? "0px" : `${height + 2 * headGap(head)}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -130,7 +131,8 @@ function FrozenHead({
 const scrollToStart = (head: Element) => {
   const list = head.nextElementSibling;
   if (!list) return;
-  const past = list.getBoundingClientRect().top - head.getBoundingClientRect().bottom - HEAD_GAP;
+  const past =
+    list.getBoundingClientRect().top - head.getBoundingClientRect().bottom - headGap(head);
   if (past < 0) window.scrollBy({ top: past, behavior: "instant" });
 };
 

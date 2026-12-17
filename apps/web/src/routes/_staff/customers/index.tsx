@@ -259,7 +259,8 @@ const makeColumns = (reps: ReadonlyArray<FacetOption>) =>
         // It takes the width that is left; a long street is cut off before the city is.
         return (
           <span className="text-muted-foreground flex whitespace-pre" title={address}>
-            <span className="truncate">{street}</span>
+            {/* Not `truncate`: it would drop the space after the comma. */}
+            <span className="overflow-hidden text-ellipsis whitespace-pre">{street}</span>
             <span className="shrink-0">{place}</span>
             {address === "" && "—"}
           </span>
