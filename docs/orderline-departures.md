@@ -1903,8 +1903,8 @@ RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) descr
 (`ValidateBuyer`), shows the default nominal code (`defnom`) read-only, and never deletes a
 supplier's numbered order address. The PO order book shows a buyer per line.
 
-**RL One** keeps buyers as a reference code list (`buyer`, on Setup › Codes), like reps and
-sales coordinators, and checks a supplier's buyer against the active codes; a buyer is not
+**RL One** keeps buyers as a reference code list (`buyer`, on Setup › Codes), like reps, and
+checks a supplier's buyer against the active codes; a buyer is not
 tied to a staff login. The buyer belongs to the supplier, not to each purchase order, so the
 PO order book shows and filters by the supplier's buyer. The default nominal code is free
 text that staff can edit, since the ledger lives in QuickBooks. An order address can be
@@ -2624,6 +2624,39 @@ the spec's labels per pallet by default.
 Why: OrderlineBOX's stack-factor formula is not known (docs/functional/01-sales-estimating.md
 section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
 the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
+
+## No sales coordinators
+
+**OrderlineBOX** gives a customer or prospect a sales coordinator beside its rep, from a code
+table of their own (`SLPm001?progtype=C`), and a user a default one (`UTLm001`). RL Packaging
+has no coordinators on file.
+
+**RL One** has reps only. The new customer dialog, the customer's record, user preferences,
+Setup › Codes and the RPCs have no sales coordinator. The columns stay
+(`customers.sales_coordinator_code`, `staff_preferences.sales_coordinator_code`), as does the
+`sales_coordinator` code kind in the database, and the OrderlineBOX import still carries the
+codes and a prospect's coordinator, so nothing on file is lost and the field can come back.
+
+Why: sales feedback. It duplicated the rep, nobody used it, and it was one more choice in a
+dialog that is meant to be short.
+
+## Buyers and delivery contacts are typed where the customer is set up
+
+**OrderlineBOX** adds an account first and its contacts afterwards on a screen of their own
+(`SLPm011`). A delivery address (`PCKm015`) has a phone but nobody to ask for.
+
+**RL One** takes the buyer's name, email and phone in the new customer dialog and saves them as
+the account's first contact (job title "Buyer") in the same transaction, so the contact is there
+to pick on the first quote. Each delivery address has its own contact name and email beside its
+phone. The name and phone print on the BOL, the draft BOL and the trip's drop list, and the
+driver sees who to ask for; the email prints nowhere. A blind BOL prints them too, as it already
+printed the address's phone: they belong to the consignee, and it still shows none of the
+customer's own contacts or details. BOLs read the address as it is now, so a reprint shows its
+current contact, as it does its phone.
+
+Why: sales feedback. The person who orders is known when the account is opened, and a customer
+with several warehouses has a different person at each. Migration
+`20270113200000_delivery_address_contacts.sql`.
 
 ## Customer locations are RL's stock at the customer
 

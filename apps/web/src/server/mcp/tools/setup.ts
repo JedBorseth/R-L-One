@@ -7,7 +7,7 @@ export const SETUP_TOOLS: ReadonlyArray<McpTool> = [
     title: "List a code table",
     description:
       "The codes of one code table (kind), in sort order: code, description, kind-specific " +
-      "attributes, active. Kinds include tax_code, rep, sales_coordinator, unit, currency, " +
+      "attributes, active. Kinds include tax_code, rep, unit, currency, " +
       "delivery_code, zone, pallet_type, warehouse, location, reason, waste_reason, " +
       "downtime_reason, lost_reason, charge_type, crm_task_type and outcome (what came of a customer contact). Retired codes are left out unless " +
       "includeInactive is true.",

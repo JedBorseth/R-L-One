@@ -89,8 +89,8 @@ export const withinAccessHours = (hours: AccessHours | null, now: Date): boolean
 
 /**
  * A user's preferences and limits (OrderlineBOX `UTLm001`), set by an admin on Setup › Users
- * and roles: the stock location and sales coordinator screens start from, whether a document
- * opens the print dialog as soon as it is ready, and the hours they may sign in.
+ * and roles: the stock location screens start from, whether a document opens the print dialog
+ * as soon as it is ready, and the hours they may sign in.
  */
 /** How many rows a user's lists can load at a time. */
 export const LIST_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -129,8 +129,6 @@ export type DashboardLayout = typeof DashboardLayout.Type;
 export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
   /** A `location` code; null for none. */
   defaultLocationCode: Schema.NullOr(Code),
-  /** A `sales_coordinator` code; null for none. */
-  salesCoordinatorCode: Schema.NullOr(Code),
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
   printImmediately: Schema.Boolean,
   /**
@@ -149,7 +147,6 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
 export const SetStaffPreferencesInput = Schema.Struct({
   userId: Schema.NonEmptyString,
   defaultLocationCode: Schema.NullOr(Code),
-  salesCoordinatorCode: Schema.NullOr(Code),
   printImmediately: Schema.Boolean,
   /** Omit to keep the user's current page size. */
   listPageSize: Schema.optionalKey(Schema.NullOr(ListPageSize)),

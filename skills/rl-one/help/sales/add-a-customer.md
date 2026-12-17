@@ -1,6 +1,6 @@
 ---
 title: Add a customer or prospect
-summary: Open a new trading account or prospect with its code, name, rep, tax code, currency, billing address and where its goods ship.
+summary: Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
 screens: ["/customers"]
 roles: [sales, manager, admin]
 ---
@@ -21,12 +21,14 @@ Sales → Customers → **New customer**. Needs `sales.edit` (Sales / CSR, Manag
 2. **Name**: the company's name.
 3. **Type**: Customer or Prospect.
 4. **Rep**: the salesperson who looks after it, or "No rep".
-5. **Sales coordinator** (when any are set up): starts as your own coordinator from your
-   preferences; change it if someone else will handle the account.
-6. **Phone** and **Email**: optional.
-7. **Tax code**: required for a customer, optional for a prospect. Pick a zero-rated code for an
+5. **Company phone** and **Company email**: the company's own, such as its switchboard and
+   office address. Optional.
+6. **Tax code**: required for a customer, optional for a prospect. Pick a zero-rated code for an
    exempt customer. Once picked, the hint under it names the code invoices are taxed at.
-8. **Currency**: starts as CAD.
+7. **Currency**: starts as CAD.
+8. **Buyer**: who orders from us, with **Buyer's name**, **Buyer's email** and **Buyer's
+   phone**. Optional, but an email or phone needs a name with it. They are saved as the
+   account's first [contact](customer-contacts.md), job title Buyer.
 9. **Billing address (bill-to)**: street (one line per row, up to 4), City, Province (two
    letters) and **Billing postcode**. Invoices and quotes are addressed here. All optional.
 10. **Ships to the billing address** is ticked: the goods go to the billing address. If they go
@@ -41,11 +43,15 @@ Add anything the customer wants on every order under **Standing instructions** o
 
 ## Good to know
 
+- **The buyer is ready to pick.** As a contact they are offered on the account's quotes (and then
+  named on the customer's copy), on its items and in the contact log. The last word of the name
+  is saved as the last name; correct it on the **Contacts** tab if that is wrong.
 - **Which address is used for shipping.** A ship-to entered here is saved as the customer's
   delivery address #1 and made the **default**: new orders and quotes ship there and freight is
   priced to its postcode. With no default delivery address, everything ships to the billing
   address. The record shows **Bill to** and **Default ship to** side by side. See
-  [Manage delivery addresses](delivery-addresses.md) to add more sites or change the default.
+  [Manage delivery addresses](delivery-addresses.md) to add more sites, change the default or
+  say who to ask for at each one.
 
 - "That account code is already taken" means another account (customer or prospect) has the
   code. Pick another.
@@ -58,7 +64,8 @@ Add anything the customer wants on every order under **Standing instructions** o
 
 ## Coming from OrderlineBOX
 
-Replaces adding an account in Customer Details (`SLPm010`) and Prospect Details (`PCKm006`).
+Replaces adding an account in Customer Details (`SLPm010`) and Prospect Details (`PCKm006`). There
+is no sales coordinator: the account's rep is the person who looks after it.
 
 ## Related
 

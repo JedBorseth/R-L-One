@@ -79,6 +79,10 @@ const AddressForm = Schema.Struct({
   ),
   postcode: Schema.String,
   phone: Schema.String,
+  contactName: Schema.String,
+  contactEmail: Schema.String.check(
+    Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
+  ),
   taxCode: Schema.String,
   location: LocationText,
   isDefault: Schema.Boolean,
@@ -102,6 +106,8 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   region: a?.region ?? "",
   postcode: a?.postcode ?? "",
   phone: a?.phone ?? "",
+  contactName: a?.contactName ?? "",
+  contactEmail: a?.contactEmail ?? "",
   taxCode: a?.taxCode ?? CUSTOMERS_CODE,
   location: locationText(a?.location ?? null),
   isDefault: a?.isDefault ?? false,
@@ -125,6 +131,8 @@ const fieldsOf = (value: AddressForm) => ({
   region: value.region.trim().toUpperCase(),
   postcode: value.postcode.trim().toUpperCase(),
   phone: value.phone.trim(),
+  contactName: value.contactName.trim(),
+  contactEmail: value.contactEmail.trim(),
   taxCode: value.taxCode === CUSTOMERS_CODE ? null : value.taxCode,
   location: locationOf(value.location),
   isDefault: value.isDefault,
@@ -257,7 +265,7 @@ function AddressFields({
             autoFocus
             autoComplete="off"
             placeholder="ZZ Warehouse"
-            description="The site or consignee. A blind BOL shows only this name and address."
+            description="The site or consignee. A blind BOL shows this name, never the customer's."
           />
         )}
       </form.AppField>
@@ -301,6 +309,18 @@ function AddressFields({
         </form.AppField>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
+        <form.AppField name="contactName">
+          {(f) => (
+            <f.TextField
+              label="Contact name"
+              autoComplete="off"
+              description="Who to ask for here. Prints on the BOL, a blind one too."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="contactEmail">
+          {(f) => <f.TextField label="Contact email" type="email" autoComplete="off" />}
+        </form.AppField>
         <form.AppField name="phone">
           {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
         </form.AppField>

@@ -332,6 +332,8 @@ export interface AddressLike {
   readonly postcode: string;
   readonly country?: string;
   readonly phone?: string;
+  /** Who to ask for there. */
+  readonly contactName?: string;
 }
 
 /** An address as printed: name, lines, "City BC  V2T 1A1", country when not Canada. */
@@ -353,6 +355,9 @@ export function AddressBlock({
       ))}
       {last && <div>{last}</div>}
       {address.country && address.country !== "CA" && <div>{address.country}</div>}
+      {address.contactName && (
+        <div className="text-muted-foreground">Contact: {address.contactName}</div>
+      )}
       {address.phone && <div className="text-muted-foreground">Tel. {address.phone}</div>}
     </address>
   );

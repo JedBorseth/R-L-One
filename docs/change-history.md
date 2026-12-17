@@ -59,8 +59,8 @@ row deleted along with its record keeps the record it was filed under.
 
 Reading a kind's history needs the permission that opens the record
 (`HISTORY_KIND_PERMISSIONS` in `packages/domain/src/ChangeHistory.ts`). Within it, values of
-price fields need `prices.view`, cost fields `costs.view`, and phone numbers and email
-addresses `contacts.view`; without them History shows that the field changed but not its
+price fields need `prices.view`, cost fields `costs.view`, and phone numbers, email
+addresses and a delivery address's contact `contacts.view`; without them History shows that the field changed but not its
 values.
 
 ## Which tables

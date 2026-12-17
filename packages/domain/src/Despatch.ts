@@ -385,6 +385,8 @@ export const DespatchAddress = Schema.Struct({
   postcode: Schema.String,
   country: Schema.String,
   phone: Schema.String,
+  /** Who to ask for there ("" for nobody, and for staff without `contacts.view`). */
+  contactName: Schema.String,
 });
 
 /**

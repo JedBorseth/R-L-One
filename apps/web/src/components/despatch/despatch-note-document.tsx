@@ -41,6 +41,7 @@ export const shipTo = (d: DespatchDetail): AddressLike => {
     postcode: a.postcode,
     country: a.country,
     phone: a.phone,
+    contactName: a.contactName,
   };
 };
 
@@ -60,6 +61,7 @@ export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
     postcode: a.postcode,
     country: a.country,
     phone: a.phone,
+    contactName: a.contactName,
   };
 };
 

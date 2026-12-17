@@ -155,7 +155,7 @@ People who used OrderlineBOX may use its words. RL One says:
 - **Quote / quote type / quote status**: a priced worksheet; which engine prices it; Draft,
   Sent, Won, Lost. **Requote**: a new draft version of a sent quote.
 - **Readiness**: the "Before approval" checklist on an item.
-- **Rep / sales coordinator**: the salesperson and the inside-sales person for an account.
+- **Rep**: the salesperson who looks after an account. OrderlineBOX's sales coordinator isn't used.
 - **Return (supplier)**: goods sent back to a supplier from a receipt.
 - **Role / permission**: a job title that bundles permissions, the single things you may do.
 - **Roll**: chipboard on a roll, bought by the ton.

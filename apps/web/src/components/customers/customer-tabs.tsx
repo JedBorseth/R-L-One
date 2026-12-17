@@ -24,6 +24,7 @@ import {
   ShoppingCartIcon,
   SmartphoneIcon,
   StarIcon,
+  UserIcon,
   UsersIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
@@ -704,7 +705,7 @@ function AddressCard({
     <section
       aria-label={`Address ${a.number}`}
       className={cn(
-        "bg-card shadow-card flex flex-col gap-3 rounded-xl p-4",
+        "bg-card shadow-card flex min-w-0 flex-col gap-3 rounded-xl p-4",
         !a.active && "opacity-60",
       )}
     >
@@ -744,6 +745,25 @@ function AddressCard({
           address={a}
           className="px-2.5 py-2 text-[13px]"
         />
+      )}
+      {(a.contactName || a.contactEmail) && (
+        <div className="text-muted-foreground flex flex-col items-start gap-1 text-[13px]">
+          {a.contactName && (
+            <span className="flex items-center gap-1.5">
+              <UserIcon className="size-3.5 shrink-0" aria-label="Contact" />
+              {a.contactName}
+            </span>
+          )}
+          {a.contactEmail && (
+            <a
+              href={`mailto:${a.contactEmail}`}
+              className="flex max-w-full items-center gap-1.5 hover:underline"
+            >
+              <MailIcon className="size-3.5 shrink-0" />
+              <span className="truncate">{a.contactEmail}</span>
+            </a>
+          )}
+        </div>
       )}
       {(a.phone ||
         a.deliveryRestrictions.length > 0 ||

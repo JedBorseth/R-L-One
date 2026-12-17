@@ -86,7 +86,6 @@ export const sixteenths = (inches: number) => Math.round(inches * 16);
 export interface SeedReferenceCode {
   readonly kind:
     | "rep"
-    | "sales_coordinator"
     | "area"
     | "classification"
     | "market"
@@ -143,10 +142,6 @@ export const OPERATORS = ["OP01", "OP02", "OP03", "OP04", "OP05", "OP06", "OP07"
 
 export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
   ...codes("rep", [...REPS, ["HOUSE", "House account"]]),
-  ...codes("sales_coordinator", [
-    ["SC1", "Jordan Lee"],
-    ["SC2", "Morgan Tremblay"],
-  ]),
   ...codes("area", [
     ["GTA", "Greater Toronto"],
     ["SWO", "Southwestern Ontario"],

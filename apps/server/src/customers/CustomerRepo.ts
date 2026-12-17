@@ -160,7 +160,7 @@ export class CustomerRepo extends Context.Service<
       const select = sql`
         SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
                city, region, country, postcode, phone, fax, email, rep_code AS "repCode",
-               sales_coordinator_code AS "salesCoordinatorCode", area_code AS "areaCode",
+               area_code AS "areaCode",
                classification_code AS "classificationCode", market_code AS "marketCode",
                sector_code AS "sectorCode", enquiry_source_code AS "enquirySourceCode",
                delivery_code AS "deliveryCode", zone_code AS "zoneCode", tax_code AS "taxCode",
@@ -223,7 +223,6 @@ export class CustomerRepo extends Context.Service<
       const checkCodes = Effect.fn("CustomerRepo.checkCodes")(function* (fields: AccountFields) {
         yield* references.checkAll([
           ["repCode", "rep", fields.repCode],
-          ["salesCoordinatorCode", "sales_coordinator", fields.salesCoordinatorCode],
           ["areaCode", "area", fields.areaCode],
           ["classificationCode", "classification", fields.classificationCode],
           ["marketCode", "market", fields.marketCode],
@@ -239,7 +238,7 @@ export class CustomerRepo extends Context.Service<
 
       /** Account fields (and `name`, `accountType`) as columns. */
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
-        columnsOf(input, ["code", "shipTo"]);
+        columnsOf(input, ["code", "shipTo", "buyer"]);
 
       const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
         const { limit, offset } = pageOf(input);

@@ -381,7 +381,6 @@ layer(testLayer(RpcHandlers), { timeout: 30_000 })("watching records", (it) => {
       yield* client.setStaffPreferences({
         userId: watcher.id,
         defaultLocationCode: null,
-        salesCoordinatorCode: null,
         printImmediately: true,
         accessHours: null,
       });

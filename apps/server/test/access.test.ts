@@ -241,12 +241,10 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           const admin = yield* makeUser(["admin"]);
           const user = yield* makeUser(["sales"]);
           const location = yield* fixtures.referenceCode("location", zz("L"));
-          const coordinator = yield* fixtures.referenceCode("sales_coordinator", zz("SC"));
 
           const defaults = yield* client.getStaffPreferences({ userId: user.id }).pipe(as(admin));
           expect(defaults).toMatchObject({
             defaultLocationCode: null,
-            salesCoordinatorCode: null,
             printImmediately: false,
             listPageSize: null,
             accessHours: null,
@@ -256,7 +254,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .setStaffPreferences({
               userId: user.id,
               defaultLocationCode: location,
-              salesCoordinatorCode: coordinator,
               printImmediately: true,
               listPageSize: 50,
               accessHours: { from: "22:00", until: "06:30" },
@@ -264,7 +261,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .pipe(as(admin));
           expect(saved).toMatchObject({
             defaultLocationCode: location,
-            salesCoordinatorCode: coordinator,
             printImmediately: true,
             listPageSize: 50,
             accessHours: { from: "22:00", until: "06:30" },
@@ -277,7 +273,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .setStaffPreferences({
               userId: user.id,
               defaultLocationCode: location,
-              salesCoordinatorCode: coordinator,
               printImmediately: false,
               accessHours: { from: "22:00", until: "06:30" },
             })
@@ -293,7 +288,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
               client.setStaffPreferences({
                 userId: user.id,
                 defaultLocationCode: "ZZNOWHERE",
-                salesCoordinatorCode: null,
                 printImmediately: false,
                 accessHours: null,
               }),
@@ -301,14 +295,12 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
               client.setStaffPreferences({
                 userId: admin.id,
                 defaultLocationCode: null,
-                salesCoordinatorCode: null,
                 printImmediately: false,
                 accessHours: { from: "08:00", until: "16:00" },
               }),
               client.setStaffPreferences({
                 userId: "zz-no-such-user",
                 defaultLocationCode: null,
-                salesCoordinatorCode: null,
                 printImmediately: false,
                 accessHours: null,
               }),
@@ -325,7 +317,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .setStaffPreferences({
               userId: admin.id,
               defaultLocationCode: null,
-              salesCoordinatorCode: null,
               printImmediately: true,
               accessHours: null,
             })
@@ -358,7 +349,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .setStaffPreferences({
               userId: user.id,
               defaultLocationCode: null,
-              salesCoordinatorCode: null,
               printImmediately: true,
               accessHours: null,
             })
@@ -399,7 +389,6 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
             .setStaffPreferences({
               userId: user.id,
               defaultLocationCode: null,
-              salesCoordinatorCode: null,
               printImmediately: true,
               accessHours: null,
             })

@@ -22,7 +22,8 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 ## What it prints
 
 - Header: BOL number, Date, Invoice no., Account.
-- **Shipped from** (RL Packaging, from Setup → Company), **Sold to** and **Ship to**.
+- **Shipped from** (RL Packaging, from Setup → Company), **Sold to** and **Ship to** (with the
+  delivery address's contact name and phone, when it has them).
 - Lines: Customer PO, Our order, Job # (the job the line was made on, or "—" for bought-in
   and stock lines), Item (with the customer's ref. and the call-off), Ordered, Shipped (marked
   Part or Complete) and Pallets.

@@ -41,8 +41,8 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listDeliveryAddresses", {
     title: "List a customer's delivery addresses",
     description:
-      "One customer's delivery addresses by number: name, address, phone, delivery " +
-      "restrictions, delivery and zone codes, and which is the default. Addresses no longer " +
+      "One customer's delivery addresses by number: name, address, phone, contact name and " +
+      "email, delivery restrictions, delivery and zone codes, and which is the default. Addresses no longer " +
       "used are left out unless includeInactive is true. The account's own address is in " +
       "getCustomer.",
     defaults: { limit: PAGE },
