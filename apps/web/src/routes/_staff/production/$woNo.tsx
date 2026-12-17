@@ -51,6 +51,7 @@ import {
   shippedInFull,
 } from "@/components/production/complete-job-dialog";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
+import { JobBoardPanel } from "@/components/production/job-board-panel";
 import {
   BookingsTable,
   formatDateTime,
@@ -494,6 +495,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           />
         </Panel>
         <div className="flex flex-col gap-6">
+          <JobBoardPanel woNo={job.woNo} />
           {job.costs !== null && <CostsPanel costs={job.costs} quantity={job.quantity} />}
           <Panel title="Special requirements">
             {job.specialRequirements.trim() ? (

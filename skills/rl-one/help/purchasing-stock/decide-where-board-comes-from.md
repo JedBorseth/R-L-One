@@ -62,6 +62,8 @@ On **Sent back**, read the question and click **Send again** with an **Answer or
 - Cancelling or completing the job cancels its open decision.
 - The decision does not reserve or issue the stock sheets to the job; production issues them.
 - The order uses the item's grade and sheet size: to change either, change the item.
+- The job's page (**Board needed**) and its job sheet show the board's MSF, before and after
+  the decision.
 
 ## Coming from OrderlineBOX
 

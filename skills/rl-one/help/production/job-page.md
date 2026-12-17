@@ -26,6 +26,11 @@ Production → **Production**, then press a job. Or type the job number in the s
   shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
   how much is booked. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
   Current step** marks the one to run now and "3/3 After step 2, ZZM1" the ones that wait.
+- **Board needed**: each board the job runs on (the box, a second component, a laminated box's
+  inner sleeve) with its sheet size, the sheets the quantity needs (no overs) and their MSF,
+  and a total when they are all one grade. These are the job sheet's figures: before the board
+  is decided, the sheet ordered for the job, the same MSF Board to order proposes; once it is
+  decided onto stock sheets, the stock sheets chosen.
 - **Cost so far** (only if you can see costs): material, labour, outwork, and board planned
   against issued.
 - **Special requirements** and **Job notes**.
