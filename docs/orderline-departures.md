@@ -2718,6 +2718,29 @@ have taken effect since the last price they were given. The quote-letter importe
 table; there is no screen or RPC to edit it. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
 
+## Supplier on-time is a dashboard panel
+
+**OrderlineBOX** prints P/O Supplier Performance (`PCKp018`): a supplier's deliveries on time and
+late for a range of due dates, with a number of days' tolerance.
+
+**RL One** shows it on the dashboard (**Supplier on-time**) and on each supplier's page, always
+over last month and this month so far: the share of purchase order lines on time, the average
+days late, and the average days from ordering to the last delivery, worst supplier first. There
+is no tolerance: a day after the due date is late. Each line counts once:
+
+- A line is received once it is complete (all in, or closed short), on the day of its last
+  delivery. A part delivery alone isn't "received". Cancelled receipts, cancelled lines and lines
+  closed with nothing received are left out.
+- A line past its due date and not all in counts as late now, in this month's figure, however
+  long ago it was due.
+- A line with no due date counts only towards the days to deliver.
+- Outwork counts the same way: received is when the work came back.
+
+Why: office feedback. Staff want to see who has been late lately without asking for a report;
+the report itself was not used (go-live questionnaire R1). On-time shipping, our own figure,
+counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`,
+`SupplierOnTimeRepo`, `components/dashboard/supplier-on-time.tsx`.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is

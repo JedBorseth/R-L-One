@@ -949,7 +949,8 @@
         "workQueues",
         "operationsBrief",
         "globalSearch",
-        "morningNumbers"
+        "morningNumbers",
+        "ordersByStage"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -2550,8 +2551,19 @@
     },
     "PCKp018": {
       "area": "reports",
-      "plan": "wont-build",
-      "why": "Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14)."
+      "plan": "phase-1",
+      "rpcs": [
+        "supplierOnTime"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/index.tsx",
+        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/dashboard-delivery-panels.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on office feedback (2026-12): staff want to see which suppliers have been late lately and how long each takes. Not the printed report, which nobody used (go-live questionnaire R1), but a dashboard panel (Supplier on-time) and the same figures on each supplier's page, over last month and this month so far, with no tolerance days (docs/orderline-departures.md, \"Supplier on-time is a dashboard panel\")."
     },
     "PCKp058": {
       "area": "reports",

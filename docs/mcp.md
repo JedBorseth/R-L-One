@@ -149,6 +149,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `operationsBrief` | signed in; each section its own `view` | what needs attention today ([below](#the-operations-brief)) |
 | `workQueues` | signed in | how many things wait at each hand-off, for this person |
 | `dashboardSummary` / `orderBookSummary` | `orders.view` | the dashboard's figures; order intake by month and the open book |
+| `ordersByStage` | `orders.view` | open orders waiting for materials or production, running, ready to ship, part shipped |
 | `morningNumbers` | `production.view` | on-time shipping, downtime, quotes won, efficiency, revenue per labour hour |
 | `globalSearch` | signed in | any record by number, code or name |
 | `listStaffDirectory` | signed in | colleagues' names and work emails |
@@ -187,6 +188,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | `listTooling` / `getTooling` | `production.view` | dies and plates |
 | **Purchasing** (`purchasing.ts`) | | |
 | `listSuppliers` / `listSupplierContacts` | `purchasing.view` | suppliers; a supplier's people |
+| `supplierOnTime` | `purchasing.view` | suppliers' deliveries against their due dates, this month and last |
 | `listSupplierMaterials` | `setup.view` | suppliers' prices for each grade |
 | `previewSupplierPriceChange`, `listSupplierPriceChanges`, `listSupplierPriceHistory` | `costs.view` | what a price change would set; changes applied; old and new bands |
 | `pagePurchaseOrders` / `getPurchaseOrder` | `purchasing.view` | POs by number, supplier or status; one PO |

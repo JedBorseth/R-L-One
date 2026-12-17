@@ -17,8 +17,8 @@ week."
 
 - **Waiting on you**: Plan arrears, Jobs with no route, Board in not issued, Jobs to book to
   stock.
-- Morning numbers (downtime, efficiency, on-time shipping), Late, Production load, Below minimum
-  stock, Needs attention.
+- Morning numbers (downtime, efficiency, on-time shipping), Orders by stage, Late,
+  Production load, Below minimum stock, Needs attention.
 - Buttons for **Jobs** and **Planning board**.
 
 ## What you'll do most

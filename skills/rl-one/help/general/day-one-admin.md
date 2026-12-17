@@ -16,8 +16,9 @@ The **Overview** dashboard: "Here's how the plant and the order book look today.
 
 - **Waiting on you** (Admin and Manager): every hand-off from quote to invoice, from customer
   requests to proofs of delivery missing ([Waiting on you](waiting-on-you.md)).
-- Morning numbers, Late, Orders taken, Sales this month, Jobs in production, To issue, Net
-  sales, Top customers, Order intake, Production load, Needs attention, Recent orders.
+- Morning numbers, Orders by stage, Supplier on-time, Late, Orders taken, Sales this month, Jobs
+  in production, To issue, Net sales, Top customers, Order intake, Production load, Needs
+  attention, Recent orders.
 - Admins and managers also get a tab for every role's dashboard.
 
 ## What admins do

@@ -119,6 +119,8 @@ export const RPC_PERMISSIONS = {
   // Suppliers
   listSuppliers: "purchasing.view",
   getSupplier: "purchasing.view",
+  // Supplier deliveries against their due dates: counts and days, no prices.
+  supplierOnTime: "purchasing.view",
   createSupplier: "purchasing.edit",
   updateSupplier: "purchasing.edit",
   renameSupplier: "purchasing.edit",
@@ -217,6 +219,8 @@ export const RPC_PERMISSIONS = {
   // On-time shipping is null without `despatch.view`, quotes won and revenue without
   // `prices.view`.
   morningNumbers: "production.view",
+  // Counts of orders by stage, no prices.
+  ordersByStage: "orders.view",
   listOrderLines: "orders.view",
   pageOrderLines: "orders.view",
   getSalesOrder: "orders.view",

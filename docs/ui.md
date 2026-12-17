@@ -196,9 +196,10 @@ filters. Every screen in `nav.ts` must also be listed in
 
 `TrendChart` (line + area wash, one measure over ordered categories), `ColumnChart`,
 `StackedColumnChart` (series coloured by their order in `series`), `RankChart` (horizontal
-ranking) and `Sparkline`. They take plain rows (`{ label, value }`). Follow the dataviz rules:
-one axis, no dual scales, a legend for two or more series, labels in text colours, never a
-pie for more than a couple of parts. Build new chart types in `charts.tsx` on
+ranking), `DonutChart` (parts of a whole) and `Sparkline`. They take plain rows (`{ label, value }`). Follow the dataviz rules:
+one axis, no dual scales, a legend for two or more series, labels in text colours. A share
+of a whole with more than five parts is a `RankChart`; with five or fewer it can be a
+`DonutChart`, whose names, counts and shares are always written beside it. Build new chart types in `charts.tsx` on
 `@tanstack/charts` (docs in `node_modules/@tanstack/charts/docs`) rather than in a page.
 
 ### Forms (TanStack Form)

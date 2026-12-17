@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 154 | 97% |
-| Has a screen | 154 | 97% |
-| Browser-tested | 154 | 97% |
-| Done | 117 | 74% |
+| In scope (not `wont-build`) | 159 of 192 | |
+| Has an API | 155 | 97% |
+| Has a screen | 155 | 97% |
+| Browser-tested | 155 | 97% |
+| Done | 118 | 74% |
 
-Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
+Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
 ## sales
 
@@ -35,7 +35,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `done` | 3 |  |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 13 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 14 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 2 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 6 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 18 |  |
@@ -217,7 +217,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 | `PCKp026` | Outstanding Supp Quotes | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp040` | P/Orders By Supplier | `phase-1` | `done` | 5 |  |
 | `PCKp025` | Outstanding P/Orders | `phase-1` | `done` | 3 |  |
-| `PCKp018` | P/O Supplier Performance | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
+| `PCKp018` | P/O Supplier Performance | `phase-1` | `done` | 1 |  |
 | `PCKp058` | Board Order Receipts By Grade | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp014` | Finished Parts Stock List | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp042` | Minimum Stock List | `phase-1` | `done` | 1 |  |

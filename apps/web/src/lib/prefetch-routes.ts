@@ -29,6 +29,7 @@ import {
 import {
   outstandingLinesAtom,
   outstandingPurchaseOrdersAtom,
+  supplierOnTimeQuery,
   supplierPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
 import { quoteQuery, quotesQuery } from "@/rpc/quotes";
@@ -86,6 +87,7 @@ const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Que
       supplierAtom(c),
       supplierPurchaseOrdersAtom(c),
       outstandingLinesAtom,
+      supplierOnTimeQuery(todayIso(), c),
       supplierContactsAtom(c),
       supplierAddressesAtom(c),
     ];

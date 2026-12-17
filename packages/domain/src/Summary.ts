@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import { AccountCode, IsoDate } from "./Common.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
 import { WorksOrderStatus } from "./Production.ts";
+import { SupplierCode } from "./Supplier.ts";
 
 /**
  * Figures the overview screens (the dashboard, the order book and the invoice register)
@@ -321,6 +322,107 @@ export const MorningNumbers = Schema.Struct({
 });
 export type MorningNumbers = typeof MorningNumbers.Type;
 
+// ---------------------------------------------------------------------------
+// Supplier on-time
+
+/**
+ * How suppliers delivered against their due dates. It counts purchase order lines, each once:
+ *
+ * - A line is received when it is complete: all in, or closed short by staff. It counts on the
+ *   day of its last delivery, so a part delivery alone is not "received". Cancelled receipts
+ *   don't count, nor does a line closed with nothing received.
+ * - It is on time when that day is on or before its due date.
+ * - A line past its due date and not all in yet is late, however old; it counts now (in the
+ *   month of `asOf`) and is in `overdue`.
+ * - A line with no due date can't be on time or late: it is in `received` and in
+ *   `avgDaysToDeliver`, and left out of everything else.
+ * - Cancelled lines are left out. Outwork lines count like any other: received is when the
+ *   work came back.
+ */
+const supplierDeliveryFields = {
+  /** Lines received in the period, those with no due date included. */
+  received: Schema.Int,
+  /** Lines with a due date: received in the period, or overdue now. What `rate` is out of. */
+  judged: Schema.Int,
+  onTime: Schema.Int,
+  /** Lines past their due date and not all in yet; late, so part of `judged`. */
+  overdue: Schema.Int,
+  /** On time / judged; null when there is nothing to judge. */
+  rate: Schema.NullOr(Schema.Number),
+  /** Calendar days late, averaged over the late lines (overdue ones so far); null with none. */
+  avgDaysLate: Schema.NullOr(Schema.Number),
+  /** Calendar days from the order date to the last delivery; null with nothing received. */
+  avgDaysToDeliver: Schema.NullOr(Schema.Number),
+} as const;
+
+export const SupplierDeliveries = Schema.Struct(supplierDeliveryFields);
+export type SupplierDeliveries = typeof SupplierDeliveries.Type;
+
+export const SupplierDeliveryRecord = Schema.Struct({
+  supplierCode: SupplierCode,
+  supplierName: Schema.String,
+  isOutworker: Schema.Boolean,
+  ...supplierDeliveryFields,
+});
+export type SupplierDeliveryRecord = typeof SupplierDeliveryRecord.Type;
+
+export const SupplierOnTimeInput = Schema.Struct({
+  /** "Today" for the figures (the caller's business date). */
+  asOf: IsoDate,
+  /** Only this supplier's lines. */
+  supplierCode: Schema.optionalKey(SupplierCode),
+});
+export type SupplierOnTimeInput = typeof SupplierOnTimeInput.Type;
+
+export const SupplierOnTime = Schema.Struct({
+  /** First day of last month, where the figures start; they run to `asOf`. */
+  from: IsoDate,
+  /** From the first of `asOf`'s month, with every line overdue now. */
+  thisMonth: SupplierDeliveries,
+  lastMonth: SupplierDeliveries,
+  /** Both months together, by supplier: lowest share on time first, nothing to judge last. */
+  suppliers: Schema.Array(SupplierDeliveryRecord),
+});
+export type SupplierOnTime = typeof SupplierOnTime.Type;
+
+// ---------------------------------------------------------------------------
+// Open orders by stage
+
+/** How far an open order has got, first to last. */
+export const ORDER_STAGES = [
+  "waiting_materials",
+  "waiting_production",
+  "in_production",
+  "ready_to_ship",
+  "part_shipped",
+] as const;
+export const OrderStage = Schema.Literals(ORDER_STAGES);
+export type OrderStage = typeof OrderStage.Type;
+
+export const OrdersByStageInput = Schema.Struct({
+  /** Only this customer's orders. */
+  customerCode: Schema.optionalKey(AccountCode),
+});
+export type OrdersByStageInput = typeof OrdersByStageInput.Type;
+
+/**
+ * Open sales orders by stage, each order once. One that has shipped anything is
+ * `part_shipped`. Otherwise it is where its furthest-behind open line is:
+ *
+ * - `waiting_materials`: the job's board, or goods bought in or sold from stock, aren't here.
+ * - `waiting_production`: the board is here (or the job needs none) and nothing has started.
+ * - `in_production`: the job has started, and its stock doesn't cover the line yet.
+ * - `ready_to_ship`: stock held for the line, or free, covers what it has left to ship (or its
+ *   job is finished and some is in stock).
+ */
+export const OrdersByStage = Schema.Struct({
+  /** Open orders in all: the stages add up to it. */
+  total: Schema.Int,
+  /** Every stage, in order, those with no orders included. */
+  stages: Schema.Array(Schema.Struct({ stage: OrderStage, orders: Schema.Int })),
+});
+export type OrdersByStage = typeof OrdersByStage.Type;
+
 export class SummaryRpcs extends RpcGroup.make(
   /** The dashboard's daily figures in one call. */
   Rpc.make("dashboardSummary", {
@@ -331,6 +433,16 @@ export class SummaryRpcs extends RpcGroup.make(
   Rpc.make("morningNumbers", {
     payload: DashboardSummaryInput,
     success: MorningNumbers,
+  }),
+  /** How suppliers delivered against their due dates, this month and last. */
+  Rpc.make("supplierOnTime", {
+    payload: SupplierOnTimeInput,
+    success: SupplierOnTime,
+  }),
+  /** Open sales orders by how far they have got. */
+  Rpc.make("ordersByStage", {
+    payload: OrdersByStageInput,
+    success: OrdersByStage,
   }),
   /** Order intake by month and the state of the open order book. */
   Rpc.make("orderBookSummary", {

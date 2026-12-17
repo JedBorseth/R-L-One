@@ -57,6 +57,14 @@ export const OVERVIEW_TOOLS: ReadonlyArray<McpTool> = [
       "person's role can't see.",
     defaults: ({ today }) => ({ asOf: today }),
   }),
+  readTool("ordersByStage", {
+    title: "Count open orders by stage",
+    description:
+      "How many open sales orders are waiting for materials (board, bought-in goods or stock), " +
+      "waiting for production, in production, ready to ship, or part shipped: all of them, or " +
+      "one customer's. Each order counts once, at the stage of its furthest-behind line; the " +
+      "stages add up to total.",
+  }),
   readTool("orderBookSummary", {
     title: "Get order intake by month",
     description:

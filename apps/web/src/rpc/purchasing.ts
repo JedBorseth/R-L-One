@@ -39,6 +39,14 @@ export const supplierPurchaseOrdersAtom = (supplierCode: string) =>
     { reactivityKeys: [purchasingKey] },
   );
 
+/** Deliveries against their due dates this month and last: every supplier's, or one's. */
+export const supplierOnTimeQuery = (today: string, supplierCode?: string) =>
+  RlOneClient.query(
+    "supplierOnTime",
+    { asOf: today as IsoDate, ...(supplierCode === undefined ? {} : { supplierCode }) },
+    { reactivityKeys: [purchasingKey] },
+  );
+
 export const purchaseOrderAtom = (poNo: number) =>
   RlOneClient.query("getPurchaseOrder", { poNo }, { reactivityKeys: [purchasingKey] });
 

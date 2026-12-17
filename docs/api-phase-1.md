@@ -658,6 +658,8 @@ the counts stay.
 | --- | --- |
 | `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
 | `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
+| `supplierOnTime` | Purchase order lines received on or before their due date, this month and last, for every supplier (worst first) or one: lines received, share on time, overdue, average days late and average days from ordering to the last delivery. What counts is on `SupplierDeliveries` in `packages/domain/src/Summary.ts`. |
+| `ordersByStage` | Open sales orders waiting for materials, waiting for production, in production, ready to ship and part shipped, each order once, for everyone or one customer. The rules are on `OrdersByStage`. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |

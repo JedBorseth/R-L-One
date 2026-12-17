@@ -1,6 +1,7 @@
 import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
 import type * as Library from "./chart-library";
+import type * as Donut from "./donut-chart";
 
 /** Plain SVG, without the chart library; re-exported for the pages that import it from here. */
 export { Sparkline } from "./sparkline";
@@ -22,6 +23,9 @@ export interface SeriesPoint {
   readonly series: string;
   readonly value: number;
 }
+
+/** The colour of the series or part at `index`: the chart tokens, in their fixed order. */
+export const chartColor = (index: number) => `var(--chart-${(index % 8) + 1})`;
 
 /** A rank chart's height: one row per bar plus the axis. */
 export const rankChartHeight = (rows: number, rowHeight: number) =>
@@ -81,4 +85,10 @@ export const StackedColumnChart = lazyChart<Props<"StackedColumnChart">>(
 export const RankChart = lazyChart<Props<"RankChart">>(
   () => library().then((m) => m.RankChart),
   (p) => rankChartHeight(p.data.length, p.rowHeight ?? 30),
+);
+
+/** Parts of a whole (five or fewer), with each part's name, count and share written beside it. */
+export const DonutChart = lazyChart<ComponentProps<(typeof Donut)["DonutChart"]>>(
+  () => import("./donut-chart").then((m) => m.DonutChart),
+  (p) => p.height ?? 176,
 );
