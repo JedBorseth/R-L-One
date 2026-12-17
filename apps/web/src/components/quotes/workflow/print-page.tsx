@@ -103,6 +103,28 @@ export function MarkSentButton({ quotes }: { readonly quotes: ReadonlyArray<Quot
   );
 }
 
+/**
+ * What Save as PDF names a customer copy: the quote number and the customer's ref ("CPP1001
+ * BOX32"), or the quote number alone when it has no ref. A copy of several quotes is
+ * named after the customer and every quote on it ("CPP CPP1001 CPP1002").
+ */
+export function quoteFileName(
+  quotes: ReadonlyArray<Pick<Quote, "reference" | "yourRef" | "customerCode">>,
+): string | undefined {
+  const parts =
+    quotes.length === 1
+      ? [quotes[0]?.reference, quotes[0]?.yourRef]
+      : [
+          quotes.find((q) => q.customerCode !== null)?.customerCode,
+          ...quotes.map((q) => q.reference),
+        ];
+  const name = parts
+    .map((part) => part?.replace(/\s+/g, " ").trim() ?? "")
+    .filter((part) => part !== "")
+    .join(" ");
+  return name === "" ? undefined : name;
+}
+
 /** At most this many quotes on one customer's copy. */
 export const MAX_PRINT_QUOTES = 20;
 

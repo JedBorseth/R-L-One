@@ -17,7 +17,9 @@ letters) prints from your browser. There is no print server.
    **Acknowledgement** and so on). A print page opens: the document as it will look, with a
    toolbar above it.
 2. Click **Print** in the toolbar (or press ⌘P / Ctrl+P). Your browser's print dialog opens.
-3. Pick the printer, or choose **Save as PDF** to email it yourself.
+3. Pick the printer, or choose **Save as PDF** to email it yourself. The browser names the PDF
+   after the tab; a quote's customer copy names it for you (see
+   [Customer's copy](../estimating/quote-customers-copy.md)).
 
 To print a batch (several job sheets, the day's invoices, POs), use the area's print screen
 (for example Purchasing → Print board orders), tick what you want and print once.
