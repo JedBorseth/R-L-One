@@ -63,6 +63,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "setQuotingRates"
     | "listQuotes"
     | "summarizeQuotes"
+    | "listMyQuoteFollowUps"
     | "getQuote"
     | "rateQuote"
     | "createQuote"
@@ -112,6 +113,7 @@ export const quotesHandlers = Effect.gen(function* () {
         const summary = yield* quotes.summarize(filter);
         return redactQuoteListSummary(yield* CurrentUser, summary);
       }),
+    listMyQuoteFollowUps: () => quotes.followUps(),
     getQuote: ({ quoteNo }) => visible(quotes.get(quoteNo)),
     rateQuote: ({ quoteNo, winRatingPct }) => visible(quotes.rate(quoteNo, winRatingPct)),
     createQuote: (input) => visible(quotes.create(input)),

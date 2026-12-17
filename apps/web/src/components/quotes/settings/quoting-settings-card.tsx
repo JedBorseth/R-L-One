@@ -306,15 +306,28 @@ export function QuotingSettingsCard({
               suffix="days"
               min={0}
             />
+            <NumberInput
+              label="Second follow-up after"
+              hint={
+                draft.secondFollowUpDays > 0
+                  ? "Working days after sending, if the quote is still out"
+                  : "0 = no second follow-up"
+              }
+              value={draft.secondFollowUpDays}
+              onChange={(v) => set("secondFollowUpDays", Math.max(0, Math.round(v ?? 0)))}
+              suffix="days"
+              min={0}
+            />
             <FollowUpTaskType
               value={draft.followUpTaskType}
               onChange={(v) => set("followUpTaskType", v)}
             />
           </FieldGrid>
           <QuoteHint>
-            Sending a quote raises a CRM task for its author to chase it. A resend or a requote
-            keeps the one task; winning or losing the quote completes it. A task type marked Initial
-            default task in Setup › Codes is used instead of the one chosen here.
+            Sending a quote raises a CRM task for its author to chase it, and a second one later on.
+            A resend or a requote keeps the same tasks; winning or losing the quote completes them.
+            A task type marked Initial default task in Setup › Codes is used instead of the one
+            chosen here.
           </QuoteHint>
         </QuoteSection>
 

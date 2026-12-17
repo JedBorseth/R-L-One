@@ -2359,7 +2359,14 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(all.find((t) => t.quoteNo === other.quoteNo)?.completionNote).toBe(
         `Quote ${otherV2.reference} won`,
       );
-    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, followUpTaskType: "T1" })),
+    }).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 0,
+        followUpTaskType: "T1",
+      }),
+    ),
   );
 
   it.effect("follows a quote up with the task type marked Initial default task (PCKm022)", () =>
@@ -2396,7 +2403,14 @@ layer(TestLayer)("quote RPCs", (it) => {
         });
         expect(tasks.find((t) => t.quoteNo === other.quoteNo)?.taskTypeCode).toBe("T1");
       }),
-    ).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, followUpTaskType: "T1" })),
+    ).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 0,
+        followUpTaskType: "T1",
+      }),
+    ),
   );
 
   it.effect("raises no follow-up when the setting is 0", () =>
@@ -2406,7 +2420,140 @@ layer(TestLayer)("quote RPCs", (it) => {
       const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
       const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
       expect(sent.followUp).toBeNull();
-    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0 })),
+    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0, secondFollowUpDays: 0 })),
+  );
+
+  it.effect("raises a second follow-up later, lists those due, and closes both", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const today = (yield* sql<{ today: string }>`SELECT current_date::text AS today`)[0]!.today;
+      const tasksFor = () =>
+        customers
+          .listCrmTasks({ customerCode: customerCode as never, status: "all" })
+          .pipe(Effect.map((tasks) => [...tasks].sort((a, b) => a.id - b.id)));
+
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.saveQuote({ quoteNo: quote.quoteNo, title: "ZZ trays" });
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      // The quote shows the next one due.
+      expect(sent.followUp?.dueOn).toBe(addWeekdays(today, 3));
+      const [first, second] = yield* tasksFor();
+      expect(first).toMatchObject({
+        dueOn: addWeekdays(today, 3),
+        notes: `Follow up quote ${sent.reference}: ZZ trays`,
+        assignedTo: testUser.email,
+      });
+      expect(second).toMatchObject({
+        dueOn: addWeekdays(today, 6),
+        notes: `Second follow-up on quote ${sent.reference}: ZZ trays`,
+        assignedTo: testUser.email,
+      });
+
+      // A resend, or a requote sent, keeps the same two.
+      yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      const v2 = yield* rpc.requoteQuote({
+        quoteNo: quote.quoteNo,
+        reason: "pricing",
+        prices: "as_sent",
+      });
+      yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: [] });
+      expect(yield* tasksFor()).toMatchObject([
+        { id: first!.id, quoteNo: v2.quoteNo },
+        { id: second!.id, quoteNo: v2.quoteNo },
+      ]);
+
+      // Not due yet: not listed. Once due, each is listed with its round.
+      const mine = () =>
+        rpc
+          .listMyQuoteFollowUps()
+          .pipe(Effect.map((r) => ({ ...r, due: r.due.filter((d) => d.quoteNo === v2.quoteNo) })));
+      expect(yield* mine()).toMatchObject({ firstDays: 3, secondDays: 6, due: [] });
+      yield* sql`UPDATE crm_tasks SET due_on = current_date - 1 WHERE id = ${first!.id}`;
+      expect((yield* mine()).due).toMatchObject([
+        { taskId: first!.id, round: 1, reference: v2.reference, title: "ZZ trays" },
+      ]);
+      yield* sql`UPDATE crm_tasks SET due_on = current_date WHERE id = ${second!.id}`;
+      expect((yield* mine()).due.map((d) => d.round).sort()).toEqual([1, 2]);
+
+      // Lost closes both, saying why.
+      yield* rpc.setQuoteStatus({ quoteNo: v2.quoteNo, status: "lost", lostReasonCode: "PRICE" });
+      const closed = yield* tasksFor();
+      expect(closed.every((t) => t.completedAt !== null)).toBe(true);
+      expect(closed.map((t) => t.completionNote)).toEqual([
+        `Quote ${v2.reference} lost: Price`,
+        `Quote ${v2.reference} lost: Price`,
+      ]);
+      expect((yield* mine()).due).toEqual([]);
+
+      // Won before the second falls due closes it too.
+      const other = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.sendQuote({ quoteNo: other.quoteNo, recipients: [] });
+      yield* rpc.setQuoteStatus({ quoteNo: other.quoteNo, status: "won" });
+      const won = (yield* tasksFor()).filter((t) => t.quoteNo === other.quoteNo);
+      expect(won).toHaveLength(2);
+      expect(won.every((t) => t.completedAt !== null)).toBe(true);
+    }).pipe(
+      withSettings({
+        ...APPROVAL_OFF,
+        followUpDays: 3,
+        secondFollowUpDays: 6,
+        followUpTaskType: "T1",
+      }),
+    ),
+  );
+
+  it.effect("keeps the second follow-up after the first in the settings", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const refused = yield* rpc
+        .updateQuotingSettings({ settings: { followUpDays: 5, secondFollowUpDays: 5 } })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "ValidationFailed" });
+      const off = yield* rpc.updateQuotingSettings({
+        settings: { followUpDays: 5, secondFollowUpDays: 0 },
+      });
+      expect(off.settings).toMatchObject({ followUpDays: 5, secondFollowUpDays: 0 });
+    }).pipe(withSettings({})),
+  );
+
+  it.effect("lists the drafts ready to send: priced, and approved or not needing it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const ready = () =>
+        rpc
+          .listQuotes({ readyToSend: true, customerCode: customerCode as never })
+          .pipe(Effect.map((qs) => qs.map((q) => q.quoteNo)));
+      const priced = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const { quoteNo } = priced;
+      expect(priced.topTotal).toBeGreaterThan(0);
+      expect(yield* ready()).toEqual([quoteNo]);
+      // Once sent it is no longer waiting to go.
+      yield* rpc.sendQuote({ quoteNo, recipients: [] });
+      expect(yield* ready()).toEqual([]);
+    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0, secondFollowUpDays: 0 })),
+  );
+
+  it.effect("lists a quote needing approval as ready to send once it is approved", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const ready = () =>
+        rpc.listQuotes({ readyToSend: true, customerCode: customerCode as never }).pipe(
+          as(rep),
+          Effect.map((qs) => qs.map((q) => q.quoteNo)),
+        );
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
+      expect(quote.needsApproval).toBe(true);
+      expect(yield* ready()).toEqual([]);
+      yield* rpc.submitQuote({ quoteNo: quote.quoteNo }).pipe(as(rep));
+      expect(yield* ready()).toEqual([]);
+      yield* rpc.decideQuote({ quoteNo: quote.quoteNo, decision: "approved" }).pipe(as(approver));
+      expect(yield* ready()).toEqual([quote.quoteNo]);
+    }).pipe(withSettings(approvalBy([approver.email]))),
   );
 
   it.effect("totals the weighted pipeline and lost quotes by reason", () =>

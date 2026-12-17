@@ -593,6 +593,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes and lost quotes by reason. |
+| `listMyQuoteFollowUps` | The signed-in user's open quote follow-ups (first and second) that have fallen due, most recently sent first. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
 | `markQuoteAiReviewed` | Mark a quote converted by AI as checked against its file; until then it is not submitted, approved, sent, won or converted. |
 | `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
@@ -777,6 +778,7 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
 | `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |
 | `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
+| `setMyDashboard` | The signed-in user chooses the panels, in order, on one of their own dashboards; null resets it to the role's default. |
 
 ### QuickBooks Online: `QuickBooksRpcs`
 

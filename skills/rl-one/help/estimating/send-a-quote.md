@@ -1,6 +1,6 @@
 ---
 title: Send a quote
-summary: Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the follow-up task, resends).
+summary: Email the quote from your own mailbox, record who it went to, and what happens next (the lock, the two follow-up tasks, resends).
 screens: ["/quotes/$quoteNo", "/quotes/$quoteNo/print"]
 roles: [sales, estimating, manager, admin]
 ---
@@ -18,7 +18,8 @@ On the quote, **Mark sent**. Needs `estimating.edit` (Sales / CSR, Estimating, M
 ## Steps
 
 1. Make sure the quote is approved if it needs approval ([Approve a quote](approve-a-quote.md));
-   Mark sent and Print stay greyed until it is.
+   Mark sent and Print stay greyed until it is. The dashboard's **Ready to send** panel lists
+   the quotes that can go out.
 2. Get the quote into your email, either way:
    - **Print** → "Save as PDF", and attach it ([Customer's copy](quote-customers-copy.md)), or
    - click **Mark sent**, then **Copy quote text** in the dialog and paste it into the email.
@@ -36,11 +37,14 @@ the prices as they went.
 - **The quote is locked.** A sent quote stays as the customer got it: customer, contact, title,
   dates, customer notes, inputs and prices no longer change. Internal notes and the customer
   requirements page still can. To change the offer, [Requote](requote.md).
-- **A follow-up task** is raised in CRM for the quote's author, due a few working days later
-  (5 unless the quoting settings say otherwise). The quote's banner shows "Follow-up due …".
+- **Two follow-up tasks** are raised in CRM for the quote's author: the first due 5 working
+  days later, the second 10 working days later (the quoting settings can change either, or set
+  0 for none). The quote's banner shows the next one: "Follow-up due …". When each falls due it
+  shows on the dashboard's **Quote follow-ups** panel ([Dashboard panels](../general/dashboard-panels.md)).
+  Won, converted or lost, the quote's open follow-ups complete themselves.
 - **Win chance**: set it in the header so the weighted pipeline on the Quotes list counts it.
 - **Resending**: ⋯ → **Log another send** records a resend (button **Record send**); the
-  follow-up moves with it.
+  follow-ups move with it (no new ones).
 - A quote with a **No board price** column on the customer's copy can't be sent or marked won:
   type a $/MSF for the board first ([Quote editor](quote-editor.md)).
 - When the validity runs out the quote shows "Expired" and counts as expired on the list.

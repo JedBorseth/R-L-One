@@ -1,6 +1,6 @@
 ---
 title: Your preferences
-summary: Theme you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
+summary: Theme and dashboard panels you set yourself; default stock location, sales coordinator, rows per page and print immediately, which an admin sets for you.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -15,6 +15,9 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 - **Sidebar**: which sections are folded, and whether the sidebar is shown (⌘B). Remembered in
   your browser.
 - **A list's Rows**: change it on any list ([Lists and tables](lists-and-tables.md)).
+- **Your dashboard's panels**: **Customize** on the dashboard picks which panels show and in
+  what order ([Your dashboard](dashboard.md)). Kept with your account, so it follows you to
+  any computer.
 
 ## What an admin sets for you
 

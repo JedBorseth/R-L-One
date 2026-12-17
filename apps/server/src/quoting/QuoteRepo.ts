@@ -11,6 +11,8 @@ import {
   Quote,
   type QuoteCopyPatch,
   type QuoteFilter,
+  QuoteFollowUpDue,
+  QuoteFollowUps,
   QuoteListSummary,
   type QuoteNoteBlock,
   type QuoteStatus,
@@ -283,6 +285,7 @@ const decodeFollowUps = Schema.decodeUnknownEffect(
     }),
   ),
 );
+const decodeFollowUpsDue = Schema.decodeUnknownEffect(Schema.Array(QuoteFollowUpDue));
 const SummaryRow = Schema.Struct({
   kind: Schema.Literals(["open", "lost", "status"]),
   code: Schema.NullOr(Schema.String),
@@ -494,6 +497,8 @@ export class QuoteRepo extends Context.Service<
     readonly summarize: (
       filter: QuoteFilter,
     ) => Effect.Effect<QuoteListSummary, never, CurrentUser>;
+    /** The signed-in user's open quote follow-ups due today or earlier. */
+    readonly followUps: () => Effect.Effect<QuoteFollowUps, never, CurrentUser>;
     readonly get: (quoteNo: number) => Effect.Effect<Quote, NotFound, CurrentUser>;
     /** Sets or clears the win rating of a draft or sent quote (and its open follow-up). */
     readonly rate: (
@@ -710,6 +715,7 @@ export class QuoteRepo extends Context.Service<
           SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
                  t.due_on::text AS "dueOn"
           FROM crm_tasks t WHERE t.quote_id = ${row!.id} AND t.completed_at IS NULL
+          ORDER BY t.due_on, t.id LIMIT 1
         `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
         const summary = summaryFields(row!, breaks, rules);
         const priceIncreaseSince =
@@ -781,6 +787,11 @@ export class QuoteRepo extends Context.Service<
             ? sql`true`
             : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
           filter.aiUnreviewed ? sql.literal(aiUnreviewedSql("q")) : sql`true`,
+          // Approval under today's rules and the price are checked on each row (`list`).
+          filter.readyToSend
+            ? sql`q.status = 'draft' AND q.approval_status IN ('none', 'approved')
+                  AND NOT ${sql.literal(aiUnreviewedSql("q"))}`
+            : sql`true`,
           !search
             ? sql`true`
             : sql`(${exact}
@@ -816,6 +827,8 @@ export class QuoteRepo extends Context.Service<
           const fields = summaryFields(row, row.breaks, rules);
           // Still waiting on an approver: approval must apply under today's rules.
           if (filter.awaitingMyApproval && !fields.needsApproval) continue;
+          // Ready to send: priced, and approved or not needing approval.
+          if (filter.readyToSend && (fields.needsApproval || fields.topTotal <= 0)) continue;
           out.push(yield* decodeSummary(fields).pipe(Effect.orDie));
         }
         return out;
@@ -901,27 +914,33 @@ export class QuoteRepo extends Context.Service<
       // -- Follow-ups (go-live questionnaire S4; docs/quoting.md, "CRM") -------------------
 
       /**
-       * Raises the follow-up CRM task for a quote just sent, assigned to its author (else the
-       * sender) and due `followUpDays` working days on. An open follow-up on any version of
-       * the quote moves to this one instead, so a resend or a requote never adds a second.
+       * Raises the follow-up CRM tasks for a quote just sent, assigned to its author (else the
+       * sender): the first due `followUpDays` working days on, the second `secondFollowUpDays`
+       * (either 0 raises none). Open follow-ups on any version of the quote move to this one
+       * instead, so a resend or a requote never adds more.
        */
       const raiseFollowUp = Effect.fn("QuoteRepo.raiseFollowUp")(function* (row: QuoteRow) {
         const settings = yield* setup.settings();
-        if (settings.followUpDays <= 0 || row.customerCode === null) return;
-        const [open] = yield* sql`
+        const rounds = (
+          [
+            [1, settings.followUpDays],
+            [2, settings.secondFollowUpDays],
+          ] as const
+        ).filter(([, days]) => days > 0);
+        if (rounds.length === 0 || row.customerCode === null) return;
+        const open = yield* sql`
           SELECT t.id AS "taskId", t.quote_id AS "quoteId", t.assigned_to AS "assignedTo",
                  t.due_on::text AS "dueOn"
           FROM crm_tasks t JOIN quotes f ON f.id = t.quote_id
           WHERE t.completed_at IS NULL
             AND coalesce(f.family_id, f.id) = ${row.familyId ?? row.id}
-          ORDER BY (t.quote_id = ${row.id}) DESC, t.id DESC
-          LIMIT 1
         `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
-        if (open) {
-          if (open.quoteId !== row.id) {
-            yield* sql`UPDATE crm_tasks SET quote_id = ${row.id} WHERE id = ${open.taskId}`.pipe(
-              Effect.orDie,
-            );
+        if (open.length > 0) {
+          const moving = open.filter((t) => t.quoteId !== row.id).map((t) => t.taskId);
+          if (moving.length > 0) {
+            yield* sql`
+              UPDATE crm_tasks SET quote_id = ${row.id} WHERE ${sql.in("id", moving)}
+            `.pipe(Effect.orDie);
           }
           return;
         }
@@ -945,20 +964,51 @@ export class QuoteRepo extends Context.Service<
         const author = row.createdByEmail?.trim().toLowerCase() ?? "";
         const sender = user.email.trim().toLowerCase();
         const assignedTo = isStaffEmail(author) ? author : isStaffEmail(sender) ? sender : null;
-        const notes = `Follow up quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
-        yield* sql`
-          INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
-                                 rating_pct, created_by, quote_id)
-          VALUES (
-            ${row.customerCode}, ${taskType}, ${assignedTo},
-            (SELECT d::date
-             FROM generate_series(current_date + 1, current_date + ${settings.followUpDays * 2 + 7},
-                                  interval '1 day') AS d
-             WHERE extract(isodow FROM d) < 6
-             ORDER BY d OFFSET ${settings.followUpDays - 1} LIMIT 1),
-            ${notes}, ${row.winRatingPct}, ${user.id}, ${row.id}
-          )
-        `.pipe(Effect.orDie);
+        const about = `quote ${row.reference}${row.title ? `: ${row.title}` : ""}`;
+        for (const [round, days] of rounds) {
+          const notes = round === 1 ? `Follow up ${about}` : `Second follow-up on ${about}`;
+          yield* sql`
+            INSERT INTO crm_tasks (customer_code, task_type_code, assigned_to, due_on, notes,
+                                   rating_pct, created_by, quote_id, quote_follow_up)
+            VALUES (
+              ${row.customerCode}, ${taskType}, ${assignedTo},
+              (SELECT d::date
+               FROM generate_series(current_date + 1, current_date + ${days * 2 + 7},
+                                    interval '1 day') AS d
+               WHERE extract(isodow FROM d) < 6
+               ORDER BY d OFFSET ${days - 1} LIMIT 1),
+              ${notes}, ${row.winRatingPct}, ${user.id}, ${row.id}, ${round}
+            )
+          `.pipe(Effect.orDie);
+        }
+      });
+
+      /**
+       * The user's open quote follow-ups due by today, most recently sent first. A task whose
+       * quote is no longer out (won, lost) closed with it, so every one here is still sent.
+       */
+      const followUps = Effect.fn("QuoteRepo.followUps")(function* () {
+        const user = yield* CurrentUser;
+        const settings = yield* setup.settings();
+        const due = yield* sql`
+          SELECT t.id AS "taskId", coalesce(t.quote_follow_up, 1) AS round,
+                 t.due_on::text AS "dueOn", q.quote_no AS "quoteNo", q.reference, q.title,
+                 q.customer_code AS "customerCode", c.name AS "customerName",
+                 q.sent_at AS "sentAt", q.win_rating_pct AS "winRatingPct"
+          FROM crm_tasks t
+          JOIN quotes q ON q.id = t.quote_id
+          LEFT JOIN customers c ON c.code = q.customer_code
+          WHERE t.completed_at IS NULL
+            AND lower(t.assigned_to) = ${user.email.trim().toLowerCase()}
+            AND t.due_on <= ${businessDate()}::date
+          ORDER BY q.sent_at DESC NULLS LAST, t.id DESC
+          LIMIT 200
+        `.pipe(Effect.flatMap(decodeFollowUpsDue), Effect.orDie);
+        return new QuoteFollowUps({
+          firstDays: settings.followUpDays,
+          secondDays: settings.secondFollowUpDays,
+          due,
+        });
       });
 
       /** Completes the open follow-ups of the given quotes, with a note saying why. */
@@ -1887,6 +1937,7 @@ export class QuoteRepo extends Context.Service<
       return QuoteRepo.of({
         list,
         summarize,
+        followUps,
         get,
         rate,
         create,

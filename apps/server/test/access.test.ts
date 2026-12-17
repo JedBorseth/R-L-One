@@ -334,6 +334,47 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
         }),
       );
 
+      it.effect("keeps each person's own dashboard layouts, and puts the default back", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["readonly"]);
+          expect((yield* client.getMyPreferences().pipe(as(user))).dashboards).toEqual([]);
+
+          // Any signed-in role arranges their own; repeats are dropped.
+          yield* client
+            .setMyDashboard({ dashboard: "sales", panels: ["readyToSend", "queues", "queues"] })
+            .pipe(as(user));
+          const both = yield* client
+            .setMyDashboard({ dashboard: "overview", panels: [] })
+            .pipe(as(user));
+          expect(both.dashboards).toEqual([
+            { dashboard: "sales", panels: ["readyToSend", "queues"] },
+            { dashboard: "overview", panels: [] },
+          ]);
+
+          // An admin's later change to the rest keeps them; reset forgets one dashboard.
+          yield* client
+            .setStaffPreferences({
+              userId: user.id,
+              defaultLocationCode: null,
+              salesCoordinatorCode: null,
+              printImmediately: true,
+              accessHours: null,
+            })
+            .pipe(as(admin));
+          const reset = yield* client
+            .setMyDashboard({ dashboard: "sales", panels: null })
+            .pipe(as(user));
+          expect(reset).toMatchObject({
+            printImmediately: true,
+            dashboards: [{ dashboard: "overview", panels: [] }],
+          });
+          // Nobody else's changes.
+          expect((yield* client.getMyPreferences().pipe(as(admin))).dashboards).toEqual([]);
+        }),
+      );
+
       it("refuses a user outside their access hours", () => {
         // 15:00 and 23:00 in Vancouver (PST, UTC-8) on a winter day.
         const afternoon = new Date("2026-12-15T23:00:00Z");

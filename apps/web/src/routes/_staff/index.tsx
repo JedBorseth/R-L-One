@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { Permission } from "@rl-one/domain";
 import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
 import {
@@ -7,6 +8,7 @@ import {
   type LinkProps,
   redirect,
 } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CalendarRangeIcon,
   ClipboardListIcon,
@@ -14,30 +16,14 @@ import {
   FactoryIcon,
   FileTextIcon,
   type LucideIcon,
-  MonitorSmartphoneIcon,
   PackageCheckIcon,
   ReceiptTextIcon,
   ShoppingBagIcon,
   ShoppingCartIcon,
-  TimerIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { Page, PageHeader, Panel } from "@/components/app/page";
-import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
-import {
-  AccountingPeriodPanel,
-  AttentionPanel,
-  HeadlineStats,
-  LatePanel,
-  LowStockPanel,
-  NetSalesPanel,
-  OnStopPanel,
-  OrderIntakePanel,
-  OrdersTakenPanel,
-  ProductionLoadPanel,
-  RecentOrdersPanel,
-  TopCustomersPanel,
-} from "@/components/dashboard/panels";
+import { Page, PageHeader } from "@/components/app/page";
+import { CustomizeDashboardButton } from "@/components/dashboard/customize-dashboard";
+import { DashboardGrid, panelsToShow, savedLayout } from "@/components/dashboard/layout";
 import {
   DASHBOARD_IDS,
   DASHBOARDS,
@@ -45,15 +31,13 @@ import {
   dashboardsFor,
   pickDashboard,
 } from "@/components/dashboard/views";
-import { WorkQueuesPanel } from "@/components/dashboard/work-queues";
-import { QuoteStats } from "@/components/quotes/quote-list";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
 import { todayIso } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
-import { cn } from "@/lib/utils";
+import { myPreferencesAtom } from "@/rpc/access";
 
 const dashboardSearch = searchParams({
   /** Which of the user's dashboards to show; omitted, their first (`dashboardsFor`). */
@@ -131,6 +115,24 @@ function DashboardPage() {
 /* The dashboards                                                                             */
 /* ------------------------------------------------------------------------------------------ */
 
+/**
+ * The panels the user chose for this dashboard (Customize), else its role's default. While
+ * an admin previews a role they see that role's default, as its staff would.
+ */
+function useLayout(dashboard: DashboardId) {
+  const access = useAccess();
+  const result = useAtomValue(myPreferencesAtom);
+  const preferences = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const loading = AsyncResult.isInitial(result);
+  const saved = access.previewRole ? undefined : savedLayout(preferences, dashboard);
+  return {
+    loading,
+    saved,
+    panels: panelsToShow(access, dashboard, saved),
+    canCustomize: !access.previewRole && !AsyncResult.isFailure(result),
+  };
+}
+
 function DashboardBody({
   dashboard,
   email,
@@ -139,179 +141,22 @@ function DashboardBody({
   readonly email: string;
 }) {
   const today = todayIso();
-  const { canCall } = useAccess();
-  const queues = (
-    <WorkQueuesPanel
-      today={today}
-      email={email}
-      keys={DASHBOARDS[dashboard].queues}
-      {...(dashboard === "overview" ? {} : { description: "What's waiting for you to act on" })}
-    />
+  const { loading, panels } = useLayout(dashboard);
+  if (loading) return <DashboardSkeleton />;
+  return <DashboardGrid panels={panels} today={today} email={email} dashboard={dashboard} />;
+}
+
+/** "Customize" for the dashboard on screen, once the user's own layout has loaded. */
+function Customize({ dashboard }: { readonly dashboard: DashboardId }) {
+  const { loading, saved, panels, canCustomize } = useLayout(dashboard);
+  if (loading || !canCustomize) return null;
+  return (
+    <CustomizeDashboardButton dashboard={dashboard} shown={panels} custom={saved !== undefined} />
   );
-  const morning = <MorningNumbersSection today={today} allowed={canCall("morningNumbers")} />;
-
-  switch (dashboard) {
-    case "overview":
-      return (
-        <Stack>
-          {queues}
-          {morning}
-          <Row className="lg:grid-cols-2">
-            <LatePanel today={today} />
-            <OrdersTakenPanel today={today} />
-          </Row>
-          <HeadlineStats today={today} stats={["sales", "production", "toIssue"]} />
-          <Row className="xl:grid-cols-3">
-            <NetSalesPanel today={today} className="xl:col-span-2" />
-            <TopCustomersPanel today={today} />
-          </Row>
-          <Row className="lg:grid-cols-2 xl:grid-cols-3">
-            <OrderIntakePanel today={today} />
-            <ProductionLoadPanel today={today} />
-            <AttentionPanel
-              today={today}
-              include={["lateOrders", "lateJobs", "lowStock", "onStop", "posting"]}
-              className="lg:col-span-2 xl:col-span-1"
-            />
-          </Row>
-          <RecentOrdersPanel today={today} />
-        </Stack>
-      );
-    case "sales":
-      return (
-        <Stack>
-          {queues}
-          <Row className="lg:grid-cols-2">
-            <OrdersTakenPanel today={today} />
-            <LatePanel today={today} />
-          </Row>
-          {canCall("summarizeQuotes") && <QuoteStats />}
-          <Row className="lg:grid-cols-2">
-            <OrderIntakePanel today={today} />
-            <AttentionPanel today={today} include={["lateOrders", "onStop"]} />
-          </Row>
-          <RecentOrdersPanel today={today} />
-        </Stack>
-      );
-    case "estimating":
-      return (
-        <Stack>
-          {queues}
-          {canCall("summarizeQuotes") && <QuoteStats />}
-          <Row className="lg:grid-cols-2">
-            <OrdersTakenPanel today={today} />
-            <OrderIntakePanel today={today} />
-          </Row>
-          <RecentOrdersPanel today={today} />
-        </Stack>
-      );
-    case "production":
-      return (
-        <Stack>
-          {queues}
-          {morning}
-          <Row className="lg:grid-cols-2">
-            <LatePanel today={today} />
-            <ProductionLoadPanel today={today} />
-          </Row>
-          <Row className="lg:grid-cols-2">
-            <LowStockPanel />
-            <AttentionPanel today={today} include={["lateOrders", "lateJobs", "lowStock"]} />
-          </Row>
-        </Stack>
-      );
-    case "shopfloor":
-      return (
-        <Stack>
-          <Shortcuts
-            items={[
-              {
-                to: "/floor",
-                label: "Machine tablet",
-                detail: "Start and stop jobs",
-                icon: MonitorSmartphoneIcon,
-                requires: "production.view",
-              },
-              {
-                to: "/bookings",
-                label: "Bookings",
-                detail: "What's been booked",
-                icon: TimerIcon,
-                requires: "production.view",
-              },
-              {
-                to: "/planning",
-                label: "Planning board",
-                detail: "What runs on each machine",
-                icon: CalendarRangeIcon,
-                requires: "production.view",
-              },
-              {
-                to: "/production",
-                label: "Jobs",
-                detail: "Every works order",
-                icon: FactoryIcon,
-                requires: "production.view",
-              },
-            ]}
-          />
-          {queues}
-          <Row className="lg:grid-cols-2">
-            <LatePanel today={today} jobsOnly />
-            <ProductionLoadPanel today={today} />
-          </Row>
-          {morning}
-        </Stack>
-      );
-    case "purchasing":
-      return (
-        <Stack>
-          {queues}
-          <Row className="lg:grid-cols-2">
-            <LowStockPanel />
-            <ProductionLoadPanel today={today} />
-          </Row>
-          <Row className="lg:grid-cols-2">
-            <LatePanel today={today} />
-            <AttentionPanel today={today} include={["lateOrders", "onStop"]} />
-          </Row>
-        </Stack>
-      );
-    case "accounts":
-      return (
-        <Stack>
-          {queues}
-          <HeadlineStats today={today} stats={["sales", "toIssue"]} />
-          <Row className="lg:grid-cols-2">
-            <AccountingPeriodPanel today={today} />
-            <OnStopPanel />
-          </Row>
-          <Row className="xl:grid-cols-3">
-            <NetSalesPanel today={today} className="xl:col-span-2" />
-            <TopCustomersPanel today={today} />
-          </Row>
-        </Stack>
-      );
-  }
-}
-
-function Stack({ children }: { readonly children: ReactNode }) {
-  return <div className="flex flex-col gap-6">{children}</div>;
-}
-
-/** A grid row of panels; hidden when the user may see none of them. */
-function Row({
-  className,
-  children,
-}: {
-  readonly className: string;
-  readonly children: ReactNode;
-}) {
-  return <div className={cn("grid gap-6 empty:hidden", className)}>{children}</div>;
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Header actions and shortcuts                                                               */
+/* Header actions                                                                            */
 /* ------------------------------------------------------------------------------------------ */
 
 interface Action {
@@ -368,9 +213,11 @@ const ACTIONS: Record<DashboardId, ReadonlyArray<Action>> = {
 function HeaderActions({ dashboard }: { readonly dashboard: DashboardId }) {
   const { can } = useAccess();
   const actions = ACTIONS[dashboard].filter((a) => can(a.requires));
-  if (actions.length === 0) return null;
   return (
     <>
+      <ClientOnly>
+        <Customize dashboard={dashboard} />
+      </ClientOnly>
       {actions.map((a, i) => (
         <Button
           key={a.to}
@@ -385,39 +232,6 @@ function HeaderActions({ dashboard }: { readonly dashboard: DashboardId }) {
         </Button>
       ))}
     </>
-  );
-}
-
-/** Big buttons to the screens the shop floor works in. */
-function Shortcuts({
-  items,
-}: {
-  readonly items: ReadonlyArray<Action & { readonly detail: string }>;
-}) {
-  const { can } = useAccess();
-  const mine = items.filter((i) => can(i.requires));
-  if (mine.length === 0) return null;
-  return (
-    <Panel>
-      <ul aria-label="Shortcuts" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {mine.map((item) => (
-          <li key={item.to}>
-            <Link
-              to={item.to}
-              className="hover:bg-muted/60 flex h-full items-center gap-3 rounded-lg border p-4 transition-colors"
-            >
-              <span className="bg-brand-soft text-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
-                <item.icon className="size-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">{item.label}</span>
-                <span className="text-muted-foreground block truncate text-xs">{item.detail}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Panel>
   );
 }
 

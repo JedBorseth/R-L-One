@@ -28,6 +28,18 @@ export const quotesQuery = (filter: QuoteFilter) =>
 export const quoteSummaryQuery = (filter: QuoteFilter) =>
   RlOneClient.query("summarizeQuotes", filter, { reactivityKeys: [quotesKey] });
 
+/** The signed-in user's quote follow-ups due by today (CRM tasks a send raised). */
+export const myQuoteFollowUpsAtom = RlOneClient.query("listMyQuoteFollowUps", undefined, {
+  reactivityKeys: [quotesKey, crmTasksKey],
+});
+
+/** Drafts that can go to the customer now: priced, and approved or not needing it. */
+export const readyToSendAtom = RlOneClient.query(
+  "listQuotes",
+  { readyToSend: true },
+  { reactivityKeys: [quotesKey] },
+);
+
 export const quoteQuery = (quoteNo: number) =>
   RlOneClient.query("getQuote", { quoteNo }, { reactivityKeys: [quoteKey(quoteNo)] });
 

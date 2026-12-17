@@ -49,9 +49,11 @@ Clicking an item opens it.
 ## Good to know
 
 - Tasks raised on a customer's record, as a follow-up when logging a contact, or when a quote is
-  sent all land here.
+  sent all land here. Sending a quote raises two: "Follow up quote …" and, later, "Second
+  follow-up on quote …".
 - A completed task can't be changed.
-- The Sales Dashboard's **My follow-ups due** opens your open tasks that are due.
+- The Sales Dashboard's **My follow-ups due** opens your open tasks that are due; its **Quote
+  follow-ups** panel lists the quote ones, each opening its quote.
 
 ## Coming from OrderlineBOX
 

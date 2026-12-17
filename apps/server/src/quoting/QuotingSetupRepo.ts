@@ -199,6 +199,19 @@ export class QuotingSetupRepo extends Context.Service<
               merged[key] = clean;
               stored[key] = clean;
             }
+            // The second follow-up chases after the first, never before or with it.
+            const first = merged.followUpDays as number;
+            const second = merged.secondFollowUpDays as number;
+            if (
+              ("followUpDays" in patch || "secondFollowUpDays" in patch) &&
+              first > 0 &&
+              second > 0 &&
+              second <= first
+            ) {
+              return yield* new ValidationFailed({
+                message: `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
+              });
+            }
             // While the buying FX follows the Bank of Canada, it is the latest saved rate
             // whatever the patch says (the settings form sends its whole draft), and turning
             // `fxAuto` on applies that rate at once. Before the first fetch it stays as it was.

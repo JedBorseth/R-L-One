@@ -589,6 +589,7 @@ export const RPC_PERMISSIONS = {
   restorePriceBook: "setup.edit",
   listQuotes: "estimating.view",
   summarizeQuotes: "estimating.view",
+  listMyQuoteFollowUps: "estimating.view",
   getQuote: "estimating.view",
   createQuote: "estimating.edit",
   saveQuote: "estimating.edit",
@@ -653,6 +654,8 @@ export const RPC_PERMISSIONS = {
   getStaffPreferences: "users.manage",
   setStaffPreferences: "users.manage",
   getMyPreferences: "signedIn",
+  // Each person arranges their own dashboards; the panels still check their own permissions.
+  setMyDashboard: "signedIn",
   listAccessAudit: "users.manage",
 } as const satisfies { readonly [Name in RpcName]: RpcPermission };
 

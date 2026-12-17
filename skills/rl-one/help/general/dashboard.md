@@ -1,6 +1,6 @@
 ---
 title: Your dashboard
-summary: The home page each role opens on, the tabs for people with several roles, and the buttons at the top.
+summary: The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
 screens: ["/"]
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly]
 ---
@@ -36,7 +36,8 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
 1. **Waiting on you**: counts of the work that is your turn, each opening the list behind it
    ([Waiting on you](waiting-on-you.md)).
 2. Panels and figures for your role: late work, orders taken, sales, production load, stock
-   below minimum, accounts on stop, the morning numbers ([Dashboard panels](dashboard-panels.md)).
+   below minimum, accounts on stop, the morning numbers; on Sales also the quote follow-ups due,
+   the quotes ready to send and the lead times ([Dashboard panels](dashboard-panels.md)).
 3. Buttons at the top right for the screens your role opens most: **CRM** and **Order book**
    for Sales; **Items** and **Quotes** for Estimating; **Jobs** and **Planning board** for
    Production; **Goods in** and **Purchase orders** for Purchasing; **Accounting calendar** and
@@ -44,16 +45,35 @@ Overview → **Dashboard**, or click **RL One** at the top of the sidebar.
    dashboard has big shortcuts instead: **Machine tablet**, **Bookings**, **Planning board** and
    **Jobs**.
 
+## Choose your own panels
+
+1. Click **Customize** at the top right.
+2. In **Customize your … dashboard**, tick the panels you want and untick the ones you don't.
+   Use the up and down arrows to move a panel.
+3. Click **Save**.
+
+- It is saved for you, on that dashboard, so it follows you to any computer. Nobody else's
+  dashboard changes. With several dashboards (tabs), each is arranged on its own.
+- Only panels you're allowed to see are offered: money panels need the right to see selling
+  prices; Ready to send and Quote follow-ups are for people who send quotes.
+- **Reset to the … default** puts back your role's panels (greyed while you haven't changed it).
+- Panels sit two to a row on a wide screen; a wide panel (Waiting on you, Quote figures,
+  Recent orders, Morning numbers) takes the whole row.
+- An admin previewing a role sees that role's default and has no Customize.
+
 ## Good to know
 
 - The dashboard [updates itself](live-updates.md); leave it open all day.
 - A dashboard only chooses what to put first. Your permissions still decide what each panel
   shows: money needs the right to see selling prices.
+- The panels listed in [Dashboard panels](dashboard-panels.md) under "On" are each role's
+  default.
 - The tab you pick is in the address (`?dashboard=production`), so you can bookmark it.
 
 ## Coming from OrderlineBOX
 
-OrderlineBOX opened on its menu; it had no home screen of figures or work queues.
+OrderlineBOX opened on its menu; it had no home screen of figures or work queues, so nothing
+to customize.
 
 ## Related
 

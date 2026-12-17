@@ -1,4 +1,6 @@
 import {
+  type DashboardId,
+  DashboardLayout,
   ListPageSize,
   NotFound,
   type SetStaffPreferencesInput,
@@ -19,7 +21,11 @@ const PreferenceRow = Schema.Struct({
   listPageSize: Schema.NullOr(ListPageSize),
   accessFrom: Schema.NullOr(Schema.String),
   accessUntil: Schema.NullOr(Schema.String),
+  dashboards: Schema.Unknown,
 });
+/** Stored layouts, skipping any that no longer decode (a dashboard since renamed). */
+const layoutsOf = (value: unknown): ReadonlyArray<DashboardLayout> =>
+  Array.isArray(value) ? value.filter(Schema.is(DashboardLayout)) : [];
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(PreferenceRow));
 
 const DEFAULTS = new StaffPreferences({
@@ -28,6 +34,7 @@ const DEFAULTS = new StaffPreferences({
   printImmediately: false,
   listPageSize: null,
   accessHours: null,
+  dashboards: [],
 });
 
 /**
@@ -45,6 +52,15 @@ export class PreferencesRepo extends Context.Service<
       actorId: string,
       input: SetStaffPreferencesInput,
     ) => Effect.Effect<StaffPreferences, NotFound | UnknownReference | ValidationFailed>;
+    /**
+     * Sets the panels of one of the user's own dashboards, in order (duplicates dropped);
+     * null forgets it, so it shows the role's default.
+     */
+    readonly setDashboard: (
+      userId: string,
+      dashboard: DashboardId,
+      panels: ReadonlyArray<string> | null,
+    ) => Effect.Effect<StaffPreferences>;
   }
 >()("rl-one/PreferencesRepo") {
   static readonly layer = Layer.effect(
@@ -59,7 +75,8 @@ export class PreferencesRepo extends Context.Service<
                  print_immediately AS "printImmediately",
                  list_page_size AS "listPageSize",
                  to_char(access_from, 'HH24:MI') AS "accessFrom",
-                 to_char(access_until, 'HH24:MI') AS "accessUntil"
+                 to_char(access_until, 'HH24:MI') AS "accessUntil",
+                 dashboards
           FROM staff_preferences WHERE user_id = ${userId}
         `.pipe(
           Effect.flatMap(decodeRows),
@@ -75,6 +92,7 @@ export class PreferencesRepo extends Context.Service<
                     row.accessFrom === null || row.accessUntil === null
                       ? null
                       : { from: row.accessFrom, until: row.accessUntil },
+                  dashboards: layoutsOf(row.dashboards),
                 }),
           ),
           Effect.orDie,
@@ -149,7 +167,25 @@ export class PreferencesRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return PreferencesRepo.of({ get, mine: read, set });
+      const setDashboard = Effect.fn("PreferencesRepo.setDashboard")(
+        function* (userId: string, dashboard: DashboardId, panels: ReadonlyArray<string> | null) {
+          const before = yield* read(userId);
+          // Only the dashboards change: `updated_by` stays the admin who set the rest.
+          const others = before.dashboards.filter((d) => d.dashboard !== dashboard);
+          const next =
+            panels === null ? others : [...others, { dashboard, panels: [...new Set(panels)] }];
+          yield* sql`
+            INSERT INTO staff_preferences (user_id, dashboards, updated_by)
+            VALUES (${userId}, ${JSON.stringify(next)}::jsonb, ${userId})
+            ON CONFLICT (user_id) DO UPDATE SET dashboards = EXCLUDED.dashboards
+          `.pipe(Effect.orDie);
+          return yield* read(userId);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return PreferencesRepo.of({ get, mine: read, set, setDashboard });
     }),
   );
 }
