@@ -84,6 +84,29 @@ export function useCrumbLabel(label: string | undefined) {
   }, [pathname, label]);
 }
 
+// The whole tab title, for a page whose title is a file name: browsers name a printed PDF
+// after the tab ("Save as PDF"), so a document's print page sets it to the file's name.
+let pageTitle: { readonly pathname: string; readonly title: string } | null = null;
+
+/**
+ * Makes the tab title exactly `title` on the current page, with no breadcrumbs and no app
+ * name, so Print › Save as PDF suggests `<title>.pdf`.
+ */
+export function useTabTitle(title: string | undefined) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    if (!title) return;
+    pageTitle = { pathname, title };
+    for (const listener of listeners) listener();
+    return () => {
+      if (pageTitle?.pathname === pathname && pageTitle.title === title) {
+        pageTitle = null;
+        for (const listener of listeners) listener();
+      }
+    };
+  }, [pathname, title]);
+}
+
 /** `useCrumbLabel` for a page that finds its name inside a render prop. */
 export function CrumbLabel({ label }: { readonly label: string }) {
   useCrumbLabel(label);
@@ -117,6 +140,11 @@ export function useBreadcrumbs(): {
   const label = useSyncExternalStore(
     subscribe,
     () => pageLabel,
+    () => null,
+  );
+  const tabTitle = useSyncExternalStore(
+    subscribe,
+    () => pageTitle,
     () => null,
   );
 
@@ -158,7 +186,10 @@ export function useBreadcrumbs(): {
   if (lastCrumb) crumbs[crumbs.length - 1] = { label: lastCrumb.label };
 
   const named = sectionCrumb && crumbs.length > 1 ? crumbs.slice(1) : crumbs;
-  const title = [...named.map((crumb) => crumb.label).reverse(), appName].join(" · ");
+  const title =
+    tabTitle?.pathname === pathname
+      ? tabTitle.title
+      : [...named.map((crumb) => crumb.label).reverse(), appName].join(" · ");
   return { crumbs, title };
 }
 
