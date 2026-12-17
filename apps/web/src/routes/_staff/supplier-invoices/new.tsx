@@ -4,7 +4,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { GoodsReceiptLink, PartLink, PurchaseOrderLink } from "@/components/links";
@@ -101,8 +101,12 @@ function AllocateInvoicePage() {
 
   const allocate = useAtomSet(allocatePurchaseInvoiceAtom, { mode: "promiseExit" });
   const [invoiceNo, setInvoiceNo] = useState("");
-  /** The invoice number as last left (on blur), looked up among invoices already entered. */
+  /** The invoice number once typing pauses, looked up among invoices already entered. */
   const [checkedNo, setCheckedNo] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setCheckedNo(invoiceNo.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [invoiceNo]);
   const [internalRef, setInternalRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(todayIso());
   const [dueDate, setDueDate] = useState("");
@@ -287,7 +291,6 @@ function AllocateInvoicePage() {
               autoComplete="off"
               value={invoiceNo}
               onChange={(e) => setInvoiceNo(e.target.value)}
-              onBlur={(e) => setCheckedNo(e.target.value.trim())}
             />
           </Field>
           <Field>

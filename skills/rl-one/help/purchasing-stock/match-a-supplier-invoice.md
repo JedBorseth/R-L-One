@@ -50,8 +50,8 @@ to**. Columns: **Invoice no.**, **Supplier**, **Date**, **Due**, **Internal ref*
 ## Good to know
 
 - Allocating more lines to an entered invoice with the same number adds them to it. Case and
-  spaces in the number don't matter ("inv-77" is INV-77). When you leave the **Supplier invoice
-  no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.
+  spaces in the number don't matter ("inv-77" is INV-77). Once you stop typing in the **Supplier
+  invoice no.** box, the page says if that invoice is already entered, so a re-keyed invoice is caught.
 - A charge the invoice already has (same description and value) is refused: it was entered
   before.
 - A **Quantity** left blank bills all of the receipt; one that is 0, negative or not a number is

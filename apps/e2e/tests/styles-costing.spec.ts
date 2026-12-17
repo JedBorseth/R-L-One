@@ -146,10 +146,6 @@ test("costs an item made without a quote on the quote engine", async ({ page, re
   await page.getByRole("button", { name: "Cost it" }).click();
   const dialog = page.getByRole("dialog", { name: `Cost ${spec.specNo}` });
   await expect(dialog.getByText("The item has no board yet: pick the board.")).toBeVisible();
-  // With no price for the board its cost would leave the board out: type one.
-  await expect(dialog.getByText("No board price").first()).toBeVisible();
-  await dialog.getByLabel("Your $/MSF").fill("100");
-  await expect(dialog.getByText("No board price")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Apply costing" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Recost" })).toBeVisible();

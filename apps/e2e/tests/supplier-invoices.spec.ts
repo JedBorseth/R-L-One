@@ -177,8 +177,11 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(
     page.getByRole("heading", { name: "Allocate supplier invoice", level: 1 }),
   ).toBeVisible({ timeout: 30_000 });
+  // The receipts load in the browser: once they show, the page reacts to typing.
+  await expect(page.getByRole("heading", { name: "Receipts not yet invoiced" })).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByLabel("Supplier invoice no.").fill(` ${invoiceNo.toLowerCase()} `);
-  await page.getByLabel("Internal ref").focus();
   await expect(page.getByRole("status").filter({ hasText: "already entered" })).toContainText(
     invoiceNo,
     { timeout: 30_000 },
