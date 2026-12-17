@@ -43,9 +43,9 @@ warnings.filterwarnings("ignore", module="openpyxl")
 
 EXTRACTOR_VERSION = 1
 
-# The customer folder: "Advance Wire Products Ltd - AWPL - 2026" or "AEO Screen - 2026".
+# The customer folder: "ZZ Widgets Ltd - ZZW - 2026" or "ZZ Screens - 2026".
 CUSTOMER_FOLDER = re.compile(r"^(?P<name>.+?)(?: - (?P<code>[A-Z0-9]{2,8}))? - (?P<year>20\d\d)$")
-# An item number at the start of a name: AWPL157, CPP255K, HMLKSTOCKE4, 1543.
+# An item number at the start of a name: ZZW157, ZZW255K, ZZWSTOCKE4, 1234.
 ITEM_NO = re.compile(r"^(?P<item>[A-Z][A-Z0-9]*?\d+[A-Z]?|\d{3,5})(?=$|[\s\-_.,(])")
 YEAR_TAG = re.compile(r"\s-\s*(?P<year>20\d\d)\s*$")
 # "31 x 24 x 6", "48.5 x 7 x 31.75", "26.5 x 24": the size in a product line.
@@ -57,7 +57,7 @@ BOARD = re.compile(
     r"\bECT?\s*(?P<ect>\d{2})\s*(?P<flute>BC|EB|DW|SW|[ABCEF])?\b\s*(?P<colour>kraft|white|mottled)?",
     re.IGNORECASE,
 )
-# An item number inside a letter's item column ("CL27B", "RL# - NUB1A"); not a board grade.
+# An item number inside a letter's item column ("ZZW27B", "RL# - ZZW1A"); not a board grade.
 LETTER_ITEM_NO = re.compile(r"\b(?!ECT?\d)[A-Z]{2,}\d+[A-Z]?\b")
 ERROR_VALUES = {"#N/A", "#VALUE!", "#REF!", "#DIV/0!", "#NAME?", "#NUM!", "#NULL!"}
 SKIP_DIRS = re.compile(r"^(\d+\s*)?(old|obsolete)\b", re.IGNORECASE)
@@ -260,6 +260,24 @@ def size_note(product: list[float], cells: list[float]) -> str | None:
     return f"product says {product}, size cells say {cells}"
 
 
+# Words that are column headings, never a board's value.
+HEADINGS = {"ect", "flute", "type", "color", "colour", "material", "partition type", "die cut"}
+
+
+def board_field(grid: Grid, labels: tuple[str, ...], max_col: int = 20) -> str | None:
+    """A board field beside its label, or under it where the docket lays ECT / Flute / Type
+    out as headings over a row of values."""
+    at = grid.find(*labels, max_col=max_col)
+    if at is None:
+        return None
+    row, col = at
+    for value in (grid.get(row, col + 1), grid.get(row + 1, col)):
+        text = as_text(value)
+        if text and text.lower() not in HEADINGS:
+            return text
+    return None
+
+
 def read_docket(grid: Grid, file: str) -> Docket:
     template = "partition" if grid.find("Partition Dockets") else "form"
     d = Docket(file=file, template=template)
@@ -274,9 +292,9 @@ def read_docket(grid: Grid, file: str) -> Docket:
         at = grid.find("Style #")
         style = grid.get(at[0] + 1, at[1]) if at else None
     d.style_no = style if isinstance(style, int) else None
-    d.ect = as_text(grid.right_of("ect", span=1)) or None
-    d.flute = as_text(grid.right_of("flute", span=1)) or None
-    d.colour = as_text(grid.right_of("Color", "Colour", span=1, max_col=8)) or None
+    d.ect = board_field(grid, ("ect",))
+    d.flute = board_field(grid, ("flute",))
+    d.colour = board_field(grid, ("Color", "Colour"), max_col=8)
     if template == "partition":
         # "Material" row under an ECT / Flute / Type header row.
         at = grid.find("Material")

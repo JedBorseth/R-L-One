@@ -11,6 +11,7 @@
     "seed": "node --env-file-if-exists=../../.env src/seed.ts",
     "import-orderline": "node --env-file-if-exists=../../.env src/import-orderline.ts",
     "import-rl-erp": "node --env-file-if-exists=../../.env src/import-rl-erp.ts",
+    "import-quotes": "node --env-file-if-exists=../../.env src/import-quotes.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },

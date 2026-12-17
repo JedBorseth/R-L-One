@@ -10,7 +10,7 @@ person to look through), without touching a database:
     uv run tools/quote-import/prepare.py --extracted ~/rl-quote-import/extracted \\
         --out ~/rl-quote-import/prepared
 
-A folder can hold several items (a top and a tray, AWPL138A and AWPL138B): each docket is
+A folder can hold several items (a top and a tray, ZZW138A and ZZW138B): each docket is
 its own item, and the quote letter's prices go to the item a letter line names. A folder
 without a docket is one item, from its letter. Scope: every high-confidence folder, and
 medium or low ones only when the folder's name ends in the ``--year`` given (2026).
@@ -120,8 +120,15 @@ def size_of(text: str) -> list[float]:
     return [] if not m else [float(g) for g in m.groups() if g is not None]
 
 
+# "32C Kraft", "23B": a grade with its flute written straight after it.
+BOARD_SHORT = re.compile(
+    r"(?<![\d.x])(?P<ect>\d{2})(?P<flute>BC|DW|EB|CC|[BCE])\b\s*(?P<colour>kraft|white)?",
+    re.IGNORECASE,
+)
+
+
 def board_of(text: str) -> dict[str, str]:
-    m = BOARD.search(text or "")
+    m = BOARD.search(text or "") or BOARD_SHORT.search(text or "")
     if not m:
         return {}
     flute = (m["flute"] or "").upper()
@@ -146,7 +153,7 @@ def words_of(line: dict[str, Any]) -> set[str]:
 
 
 def named_items(line: dict[str, Any], letters: str) -> set[str]:
-    """Item numbers with the folder's letters that a letter line names (CL27A, CL27B)."""
+    """Item numbers with the folder's letters that a letter line names (ZZW27A, ZZW27B)."""
     if not letters:
         return set()
     return {w for w in words_of(line) if ITEM_NO.fullmatch(w) and re.match(rf"{letters}\d", w)}
@@ -276,6 +283,9 @@ def records_for(item: dict[str, Any]) -> list[Record]:
         description = product or letter_text[:120]
         board = board_of(product) or board_of(letter_text)
         size = d.get("product_size") or size_of(product) or size_of(letter_text)
+        # The docket's grade only when it reads as one (32, 24pt); else the product line's.
+        docket_ect = str(d.get("ect") or "")
+        docket_ect = docket_ect if re.fullmatch(r"\d{2}(pt)?", docket_ect, re.I) else ""
         pn = PART_NO.search(product) or PART_NO.search(letter_text)
         usd = any(b.currency == "USD" for b in breaks)
         if usd:
@@ -302,9 +312,9 @@ def records_for(item: dict[str, Any]) -> list[Record]:
                 docket_type=d.get("docket_type"),
                 box_type=d.get("box_type"),
                 style_no=d.get("style_no"),
-                ect=str(d.get("ect") or board.get("ect") or "") or None,
-                flute=(d.get("flute") or board.get("flute") or None),
-                colour=(d.get("colour") or board.get("colour") or None),
+                ect=docket_ect or board.get("ect") or None,
+                flute=(d.get("flute") if docket_ect else board.get("flute")) or None,
+                colour=(d.get("colour") if docket_ect else board.get("colour")) or None,
                 size=[float(x) for x in size],
                 die_ref=d.get("die_ref"),
                 plate_ref=d.get("plate_ref"),
