@@ -304,6 +304,7 @@ export const RPC_PERMISSIONS = {
   addJobOperation: "production.edit",
   updateJobOperation: "production.edit",
   deleteJobOperation: "production.edit",
+  reorderJobOperations: "production.edit",
   planOperation: "production.edit",
   replanWorksOrder: "production.edit",
   machineSchedule: "production.view",

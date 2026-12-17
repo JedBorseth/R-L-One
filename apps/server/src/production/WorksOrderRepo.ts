@@ -3,6 +3,7 @@ import {
   AlreadyExists,
   type ApplyPlanMovesInput,
   type BoardOnOrder,
+  businessDate,
   type CancelLineBoardPo,
   type CompleteOperationInput,
   type CompleteWorksOrderInput,
@@ -14,6 +15,7 @@ import {
   JobLeftover,
   JobOperation,
   JobReceipt,
+  JobRouteChanged,
   type ListWorksOrdersInput,
   MachineJob,
   type MachineJobsInput,
@@ -28,10 +30,12 @@ import {
   PlanWhatIf,
   type PlanWhatIfInput,
   ProductionBooking,
+  type ReorderJobOperationsInput,
   type ReplanWorksOrderInput,
   type RescheduleArrearsInput,
   ScheduledOperation,
   type SheetSize,
+  SpecRoutePiece,
   standardCrew,
   type UnknownReference,
   UnplannedOperation,
@@ -56,7 +60,7 @@ import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { daysBetween, ProductionCalendar } from "./Calendar.ts";
+import { addDays, daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { settleJobBoard } from "./jobBoard.ts";
 import { JOB_BOARD_COSTING_JSON } from "./jobBoardCosting.ts";
@@ -64,8 +68,9 @@ import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
-import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
+import { dueBack, IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
+import { type ReorderStep, reorderedPlan, reorderedSeqs } from "./reorder.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -300,6 +305,29 @@ const FIT_COLUMNS = `
   greatest(coalesce(v.number_out_deckle, 1), 1) AS "numberOutDeckle",
   greatest(coalesce(cardinality(v.cross_scores_16ths), 0) - 1, 0) AS "crossScoreLines"`;
 
+const ReorderRow = Schema.Struct({
+  id: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  resourceCode: Schema.String,
+  piece: SpecRoutePiece,
+  complete: Schema.Boolean,
+  outside: Schema.Boolean,
+  dueBackOn: Schema.NullOr(Schema.String),
+  plannedOn: Schema.NullOr(Schema.String),
+  sequenceOnDay: Schema.NullOr(Schema.Int),
+  dateLocked: Schema.Boolean,
+  /** Production is booked on it, or work came back from its supplier. */
+  booked: Schema.Boolean,
+  /** A shop-floor timer is running on it, or stopped for now and not yet booked. */
+  timed: Schema.Boolean,
+  /** Work has gone out to its supplier. */
+  sent: Schema.Boolean,
+  /** On a purchase order that is open or has had work received. */
+  ordered: Schema.Boolean,
+});
+const decodeReorderRows = Schema.decodeUnknownEffect(Schema.Array(ReorderRow));
+
 const RunOrderRow = Schema.Struct({ id: Schema.Int, sequenceOnDay: Schema.NullOr(Schema.Int) });
 const decodeRunOrder = Schema.decodeUnknownEffect(Schema.Array(RunOrderRow));
 
@@ -415,6 +443,13 @@ export class WorksOrderRepo extends Context.Service<
       input: UpdateJobOperationInput,
     ) => Effect.Effect<JobOperation, NotFound | InvalidState | ValidationFailed | UnknownReference>;
     readonly deleteOperation: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
+    /** Puts the job's steps in another order (`reorderJobOperations`). */
+    readonly reorder: (
+      input: ReorderJobOperationsInput,
+    ) => Effect.Effect<
+      ReadonlyArray<JobOperation>,
+      NotFound | InvalidState | ValidationFailed | JobRouteChanged
+    >;
     readonly plan: (
       input: PlanOperationInput,
     ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
@@ -946,6 +981,134 @@ export class WorksOrderRepo extends Context.Service<
           yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
           yield* sql`DELETE FROM job_operations WHERE id = ${id}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      });
+
+      /**
+       * Puts the job's steps in the order `to`, if they are still in the order `from`. The plan
+       * follows (`reorderedPlan`); everything else that depends on the order (the current step,
+       * the last step, what is loaded) is worked out from the step numbers as it is read.
+       */
+      const reorder = Effect.fn("WorksOrderRepo.reorder")(function* (
+        input: ReorderJobOperationsInput,
+      ) {
+        yield* Effect.gen(function* () {
+          const job = yield* lockJob(input.woNo);
+          yield* requireOpen(job);
+          const before = yield* sql`
+            SELECT o.id, o.seq, o.machine_code AS "machineCode", o.piece,
+                   coalesce(m.planning_resource_code, m.code) AS "resourceCode",
+                   o.completed_at IS NOT NULL AS complete,
+                   o.outside_process_code IS NOT NULL AS outside,
+                   ${sql.literal(dueBack("o"))}::text AS "dueBackOn",
+                   o.planned_on::text AS "plannedOn", o.sequence_on_day AS "sequenceOnDay",
+                   o.date_locked AS "dateLocked",
+                   (o.booked_qty > 0 OR o.scrapped_qty > 0 OR EXISTS (
+                      SELECT 1 FROM production_bookings b WHERE b.job_operation_id = o.id))
+                     AS booked,
+                   EXISTS (SELECT 1 FROM production_timers t WHERE t.job_operation_id = o.id
+                           AND (t.stopped_at IS NULL OR (t.held AND t.booking_id IS NULL)))
+                     AS timed,
+                   coalesce((SELECT sum(s.quantity) FROM outwork_sends s
+                             JOIN purchase_order_lines sl ON sl.id = s.po_line_id
+                             WHERE sl.job_operation_id = o.id AND sl.status <> 'cancelled'), 0) > 0
+                     AS sent,
+                   EXISTS (SELECT 1 FROM purchase_order_lines pl
+                           WHERE pl.job_operation_id = o.id AND pl.status <> 'cancelled'
+                             AND (pl.status <> 'complete' OR pl.received_qty > 0)) AS ordered
+            FROM job_operations o JOIN machines m ON m.code = o.machine_code
+            WHERE o.wo_no = ${job.woNo}
+            ORDER BY o.seq
+            FOR UPDATE OF o
+          `.pipe(Effect.flatMap(decodeReorderRows));
+          const same = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) =>
+            a.length === b.length && a.every((id, i) => id === b[i]);
+          const ids = before.map((s) => s.id);
+          if (!same(input.from, ids)) return yield* new JobRouteChanged({ woNo: job.woNo });
+          const byId = new Map(before.map((s) => [s.id, s]));
+          const after = input.to.flatMap((id) => byId.get(id) ?? []);
+          if (input.to.length !== ids.length || new Set(after).size !== ids.length) {
+            return yield* new ValidationFailed({
+              message: "the new order needs each of the job's steps once",
+            });
+          }
+          if (same(input.to, ids)) return;
+
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "WorksOrder", key: String(job.woNo), message });
+          const name = (s: { readonly seq: number; readonly machineCode: string }) =>
+            `step ${s.seq} (${s.machineCode})`;
+          // Work has begun up to here: these stay, and nothing goes ahead of them.
+          const begun = before.findLastIndex((s) => s.complete || s.booked || s.timed || s.sent);
+          const step = before[begun];
+          if (step && !same(input.to.slice(0, begun + 1), ids.slice(0, begun + 1))) {
+            const why = step.complete
+              ? "is complete"
+              : step.booked
+                ? "has bookings"
+                : step.timed
+                  ? "has a timer on it"
+                  : "is with its supplier";
+            return yield* refuse(
+              `${name(step)} ${why}, so it and the steps before it stay where they are`,
+            );
+          }
+          // Each was ordered to leave and come back in turn.
+          const ordered = (steps: typeof before) => steps.filter((s) => s.ordered);
+          const crossed = ordered(after).find((s, i) => s !== ordered(before)[i]);
+          if (crossed) {
+            return yield* refuse(
+              `${name(crossed)} and another step are both on purchase orders, so they stay in that order`,
+            );
+          }
+          // A laminated box's sleeve is needed by an outer step after it (`stepSql.ts`).
+          const joins = (steps: typeof before) => {
+            const sleeve = steps.findLastIndex((s) => s.piece === "inner");
+            return sleeve < 0 || steps.slice(sleeve + 1).some((s) => s.piece === "outer");
+          };
+          if (joins(before) && !joins(after)) {
+            return yield* refuse(
+              "the inner sleeve is made before the box it goes in is finished: keep a step of the outer after it",
+            );
+          }
+
+          const today = businessDate();
+          const days = [
+            today,
+            ...before.flatMap((s) => [s.plannedOn, s.dueBackOn].filter((d) => d !== null)),
+          ].sort();
+          const view = yield* calendar.view(
+            [...new Set(before.map((s) => s.machineCode))],
+            addDays(days[0]!, -370),
+            addDays(days[days.length - 1]!, 370),
+          );
+          const plan = reorderedPlan(before, after, view, today);
+          if (plan._tag === "LockedDay") {
+            return yield* refuse(
+              `${name(plan.locked)} is locked on ${plan.locked.plannedOn} and ${name(plan.step)} can't be done before then; unlock its day first`,
+            );
+          }
+          const seqs = reorderedSeqs(after);
+          const changes = (s: ReorderStep) => {
+            const patch: Record<string, unknown> = {};
+            if (seqs.get(s.id) !== s.seq) patch.seq = seqs.get(s.id);
+            const slot = plan.slots.get(s.id);
+            if (slot && slot.plannedOn !== s.plannedOn) patch.planned_on = slot.plannedOn;
+            if (slot && slot.sequenceOnDay !== s.sequenceOnDay) {
+              patch.sequence_on_day = slot.sequenceOnDay;
+            }
+            return patch;
+          };
+          for (const s of after) {
+            const patch = changes(s);
+            if (Object.keys(patch).length === 0) continue;
+            yield* sql`UPDATE job_operations SET ${sql.update(patch)} WHERE id = ${s.id}`;
+          }
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* operationsOf(input.woNo);
       });
 
       /**
@@ -1708,6 +1871,7 @@ export class WorksOrderRepo extends Context.Service<
         addOperation,
         updateOperation,
         deleteOperation,
+        reorder,
         plan,
         move,
         unplan,

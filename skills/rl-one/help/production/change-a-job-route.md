@@ -1,6 +1,6 @@
 ---
 title: Change a job's route
-summary: Add a step, move a step to another machine, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
+summary: Add a step, change the order of the steps, move a step to another machine, remove a step, tick a step complete, or plan steps on their suggested days, from the job's page.
 screens: ["/production/$woNo"]
 roles: [production, manager, admin]
 ---
@@ -22,6 +22,25 @@ needs `production.edit`; ticking a step complete needs `production.book`.
 3. **Machine**: where it runs (for a supplier's step: where it would run in-house).
 4. **Position**: First step, Before …, or After … another step.
 5. Press **Add to route**.
+
+In the wrong place? Change the order (below); there is no need to remove it and add it again.
+
+## Change the order of the steps
+
+- **Drag** a step by the grip (⠿) under its number, onto the step whose place it should take. A
+  line shows where it will land.
+- Or step menu → **Move up** or **Move down**, one place at a time. This works with the keyboard
+  and on a tablet.
+
+It saves straight away. What goes with it:
+
+- **Planned days**: the steps that changed places share out the days they already had, so the job
+  stays in the same days on the plan. Where that leaves a step too early for the one before it, it
+  and the steps after it move later. A **locked** day never moves: a step put ahead of it is
+  brought forward, and if it can't be, RL One says which day to unlock.
+- **Current step**, and which step is last (the one that completes the job), follow the new order.
+- **Step numbers**: the step you moved gets a new number; the others usually keep theirs.
+- If the **job sheet** is already printed, it still has the old order. Reprint it.
 
 ## Move a step to another machine
 
@@ -46,7 +65,14 @@ date.
 
 - Only a step with nothing booked and not ticked complete can change machine or be removed. A
   new step can't go before a step that has bookings.
-- A step with a running timer can't be moved, removed or completed.
+- A step that is booked, complete, has a timer on it or is out with a supplier stays where it is,
+  and nothing can be moved ahead of it.
+- A step on a purchase order has no grip, but other steps can be moved past it until the work is
+  sent. Two steps on purchase orders stay in the same order.
+- On a laminated box, a step of the outer always stays after the inner sleeve's.
+- "Someone else changed the steps" means the route was changed while you were looking at it. Check
+  it as it is now, then move the step again.
+- A step with a running timer can't change machine, be removed or be completed.
 - If the job's sheet is too big or small for the machine, RL One says how ("The 29.25" × 46"
   sheet is wider than 28" for ZZM1") and names the machines it fits ("Use another machine?"). You
   can still go ahead.
@@ -56,7 +82,8 @@ date.
 
 ## Coming from OrderlineBOX
 
-Replaces move, add and delete operations on Job Status (`PCKt024`).
+Replaces move, add and delete operations on Job Status (`PCKt024`). There, a step in the wrong
+place was deleted and added again; here you move it.
 
 ## Related
 

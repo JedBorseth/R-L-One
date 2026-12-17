@@ -675,6 +675,33 @@ Why: RL One's board has a card for every step, because each is planned on its ow
 looked alike, so the planner and the floor could not tell the work that was ready from work still
 to come (production team, 2026-12-17).
 
+## A job's steps can be reordered
+
+**OrderlineBOX** has no move on a job's routing: a step in the wrong place is deleted and added
+again with another sequence number (Job Status `PCKt024`, routing maintenance `PCKt001ejx`).
+
+**RL One** moves it, by drag and drop or **Move up** / **Move down** on the job's Route panel
+(`reorderJobOperations`, `reorder.ts`). The whole order is sent with the order the person was
+looking at, and is refused if the steps have changed since.
+
+- A step ticked complete, booked, timed (a timer stopped for now counts), or sent to or back from
+  its supplier stays where it is with the steps before it, and nothing goes ahead of it.
+- Steps on purchase orders keep their order among themselves. Others can pass one until its work
+  is sent, as deleting and adding them there would.
+- A laminated box keeps an outer step after its sleeve's last one, so something waits for the
+  sleeve ("Current and later steps").
+- The steps that changed place share out the planned days they had, earliest first. A step left
+  before the one ahead of it, or before the day a supplier's work is due back, moves later, as when
+  a step is planned by hand. A locked day stays: a step put ahead of it is brought forward, and the
+  order is refused when it can't be. A step that changed day joins the end of that day's run order.
+- Only the moved step takes a new number, so the rest match the printed job sheet; when there is
+  no number free between its neighbours the steps from there on are numbered afresh.
+- The current step, the last step (which completes the job) and what is loaded on each step are
+  worked out from the order as they are read, so they follow by themselves. Board is issued to
+  the job, not to a step, and is not touched.
+
+Why: staff asked, after having to delete and add steps put in the wrong place (2026-12-17).
+
 ## Pallet labels fold into the pallet and carry no barcode
 
 **OrderlineBOX** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,

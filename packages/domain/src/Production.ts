@@ -1007,6 +1007,20 @@ export const UpdateJobOperationInput = Schema.Struct({
 });
 export type UpdateJobOperationInput = typeof UpdateJobOperationInput.Type;
 
+export const ReorderJobOperationsInput = Schema.Struct({
+  woNo: PositiveInt,
+  /** Every step of the job in the order the caller saw them; `JobRouteChanged` if not so now. */
+  from: Schema.NonEmptyArray(RowId),
+  /** The same steps in the order they should run. */
+  to: Schema.NonEmptyArray(RowId),
+});
+export type ReorderJobOperationsInput = typeof ReorderJobOperationsInput.Type;
+
+/** The job's steps were added to, removed or reordered since the caller read them. */
+export class JobRouteChanged extends Schema.TaggedError<JobRouteChanged>()("JobRouteChanged", {
+  woNo: Schema.Int,
+}) {}
+
 export const PlanOperationInput = Schema.Struct({
   operationId: RowId,
   /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
@@ -1401,6 +1415,17 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("deleteJobOperation", {
     payload: { operationId: RowId },
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Puts the job's steps in another order, all at once. Steps with work booked, timed, sent or
+   * received, or ticked complete, stay where they are and nothing goes ahead of them; steps on a
+   * purchase order keep their order among themselves. Planned days follow the new order.
+   */
+  Rpc.make("reorderJobOperations", {
+    payload: ReorderJobOperationsInput,
+    /** The job's operations after the change. */
+    success: Schema.Array(JobOperation),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, JobRouteChanged]),
   }),
   Rpc.make("planOperation", {
     payload: PlanOperationInput,

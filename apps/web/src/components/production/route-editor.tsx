@@ -1,5 +1,5 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobOperation, Machine, WorksOrder } from "@rl-one/domain";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { JobOperation, Machine, OutworkItem, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -22,20 +22,96 @@ import {
   deleteJobOperationAtom,
   machinesAtom,
   productionKey,
+  reorderJobOperationsAtom,
   updateJobOperationAtom,
+  worksOrderQuery,
 } from "@/rpc/production";
 import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { describeFailure } from "./status";
 
 /**
- * Changing a job's route: add an operation (ours or a supplier's), move one to another machine, or remove
- * one. The server holds the rules (open job, no bookings on the step, nothing booked after
+ * Changing a job's route: add an operation (ours or a supplier's), move one to another machine or
+ * another place in the order, or remove one. The server holds the rules (open job, no bookings on the step, nothing booked after
  * an insert); the screen only offers what those rules allow.
  */
 
 /** The route can change while the job is open or running. */
 export const isRouteEditable = (job: WorksOrder) =>
   job.status === "open" || job.status === "in_progress";
+
+/**
+ * Where a job's steps can be reordered from: after the last one whose work has begun (ticked
+ * complete, booked, or sent to or back from its supplier), as the server has it. It also
+ * refuses a step with a timer on it, which the job does not say.
+ */
+export const firstMovable = (
+  ops: ReadonlyArray<JobOperation>,
+  outwork: ReadonlyArray<OutworkItem>,
+): number =>
+  ops.findLastIndex(
+    (op) =>
+      !isOperationEditable(op) ||
+      op.bookedQty > 0 ||
+      op.scrappedQty > 0 ||
+      outwork.some((item) => item.operationId === op.id && item.sentQty > 0),
+  ) + 1;
+
+/** `ids` with the one at `at` taken out and put back so it ends up at `to`. */
+export const movedTo = (ids: ReadonlyArray<number>, at: number, to: number) => {
+  const rest = ids.toSpliced(at, 1);
+  return rest.toSpliced(to, 0, ids[at]!);
+};
+
+/**
+ * A job's steps in route order, and changing that order. The new order shows straight away and
+ * goes back if the server refuses it.
+ */
+export function useStepOrder(job: WorksOrder) {
+  const reorder = useAtomSet(reorderJobOperationsAtom, { mode: "promiseExit" });
+  const refresh = useAtomRefresh(worksOrderQuery(job.woNo));
+  const inOrder = useMemo(() => sorted(job.operations), [job.operations]);
+  const [asked, setAsked] = useState<{ from: string; to: ReadonlyArray<number> } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const ids = inOrder.map((op) => op.id);
+  // What was asked for, until the job comes back changed.
+  const shown = asked?.from === ids.join() ? asked.to : ids;
+  const ops = shown.flatMap((id) => inOrder.find((op) => op.id === id) ?? []);
+
+  const move = async (at: number, to: number) => {
+    const op = ops[at];
+    const next = movedTo(shown, at, to);
+    const [from, first] = [ids[0], next[0]];
+    if (saving || !op || from === undefined || first === undefined || at === to) return;
+    setAsked({ from: ids.join(), to: next });
+    setSaving(true);
+    const exit = await reorder({
+      payload: { woNo: job.woNo, from: [from, ...ids.slice(1)], to: [first, ...next.slice(1)] },
+      reactivityKeys: [productionKey],
+    });
+    setSaving(false);
+    const place = op.outsideProcessCode ?? op.machineCode;
+    if (Exit.isSuccess(exit)) {
+      const planned = new Map(inOrder.map((o) => [o.id, o.plannedOn]));
+      const notes = [
+        exit.value.some((o) => o.plannedOn !== planned.get(o.id))
+          ? "Planned days follow the new order."
+          : "",
+        job.jobSheetPrintedAt === null
+          ? ""
+          : "The printed job sheet has the old order: reprint it.",
+      ].filter(Boolean);
+      toast.success(`${place} is now step ${to + 1} of ${ops.length}`, {
+        description: notes.join(" ") || `Job ${job.woNo}`,
+      });
+    } else {
+      setAsked(null);
+      // Someone else may have changed the route: show it as it is.
+      refresh();
+      toast.error(`Couldn't move ${place}`, { description: describeFailure(exit) });
+    }
+  };
+  return { ops, move, saving };
+}
 
 /** A step with nothing booked and not ticked complete can change machine or be removed. */
 export const isOperationEditable = (op: JobOperation) =>

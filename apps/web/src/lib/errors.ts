@@ -89,6 +89,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   BelowMinimumOrderValue: () =>
     "The line is below the minimum order value. Accept that to enter it anyway.",
   BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
+  JobRouteChanged: (e) =>
+    `Someone else changed the steps of job ${e.woNo}. Check the route as it is now, then move the step again.`,
   InsufficientStock: (e) =>
     `Not enough stock of ${e.partNo}: ${formatNumber(e.requested)} asked for, ${formatNumber(e.available)} available.`,
   OverShipment: (e) =>
