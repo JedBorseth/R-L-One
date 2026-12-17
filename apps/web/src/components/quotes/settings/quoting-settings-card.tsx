@@ -11,7 +11,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, RefreshCwIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/app/page";
 import {
@@ -23,6 +23,7 @@ import {
   Segmented,
 } from "@/components/quotes/fields";
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
+import { PrintedText, QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,7 +56,8 @@ const toPct = (fraction: number) => round(fraction * 100, 4);
 
 /**
  * What every quote type shares (docs/quoting.md, "Rates and settings"): benefits on wages,
- * exchange rate, margins and allowances, validity and terms, and who approves quotes.
+ * exchange rate, margins and allowances, validity, the closing and terms on the customer's
+ * copy, and who approves quotes.
  * `value` is the saved settings merged over the defaults; the card keeps its own draft.
  * `readOnly` shows them without the save buttons, every field disabled. `fx` is the latest
  * Bank of Canada rate saved, which the buying FX follows while `fxAuto` is on.
@@ -277,18 +279,18 @@ export function QuotingSettingsCard({
               min={0}
             />
           </FieldGrid>
-          <LabelledField label="Terms printed on the quote">
-            {(id) => (
-              <Textarea
-                id={id}
-                value={draft.terms}
-                onChange={(e) => set("terms", e.target.value)}
-                rows={4}
-                className="text-sm"
-              />
-            )}
-          </LabelledField>
+          <QuoteHint>
+            The closing and terms printed on the quote are below, under Quote terms.
+          </QuoteHint>
         </QuoteSection>
+
+        <QuoteTermsSection
+          closing={draft.closing}
+          terms={draft.terms}
+          validDays={draft.defaultValidDays}
+          onClosing={(v) => set("closing", v)}
+          onTerms={(v) => set("terms", v)}
+        />
 
         <QuoteSection title="Follow-up">
           <FieldGrid cols={2}>
@@ -361,6 +363,101 @@ export function QuotingSettingsCard({
     </Panel>
   );
 }
+
+/**
+ * The closing and terms on the customer's copy, edited as plain text and shown as they print.
+ * Opened at `#quote-terms` (the customer's copy links here), it scrolls into view and puts
+ * the cursor in the terms.
+ */
+function QuoteTermsSection({
+  closing,
+  terms,
+  validDays,
+  onClosing,
+  onTerms,
+}: {
+  readonly closing: string;
+  readonly terms: string;
+  readonly validDays: number;
+  readonly onClosing: (v: string) => void;
+  readonly onTerms: (v: string) => void;
+}) {
+  const termsRef = useRef<HTMLTextAreaElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== `#${QUOTE_TERMS_ANCHOR}`) return;
+    sectionRef.current?.scrollIntoView({ block: "start" });
+    termsRef.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div ref={sectionRef} id={QUOTE_TERMS_ANCHOR} className="scroll-mt-20 lg:col-span-2">
+      <QuoteSection
+        title="Quote terms"
+        hint="Printed at the end of every customer's copy of a quote"
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid content-start gap-3">
+            <LabelledField label="Closing (printed above the terms)">
+              {(id) => (
+                <Textarea
+                  id={id}
+                  value={closing}
+                  onChange={(e) => onClosing(e.target.value)}
+                  rows={5}
+                  placeholder={
+                    "A line inviting questions, then the sign-off:\nSincerely,\nName\nTitle"
+                  }
+                  className="text-sm"
+                />
+              )}
+            </LabelledField>
+            <LabelledField label="Terms">
+              {(id) => (
+                <Textarea
+                  ref={termsRef}
+                  id={id}
+                  value={terms}
+                  onChange={(e) => onTerms(e.target.value)}
+                  rows={14}
+                  className="min-h-64 text-sm"
+                />
+              )}
+            </LabelledField>
+            <QuoteHint>
+              Each line prints on a line of its own and a blank line starts a new paragraph, so
+              paste the terms as they should read. A line starting with its own number or dash (1.
+              or -) keeps it, with the text lined up after it. The quote adds “Prices are valid
+              until …” after the terms by itself. Long terms run onto a second page.
+            </QuoteHint>
+          </div>
+          <div className="grid content-start gap-1.5">
+            <span className="text-muted-foreground text-xs font-medium">How it prints</span>
+            <div className="bg-background ring-border/60 rounded-lg p-4 ring-1">
+              {closing.trim() !== "" && <PrintedText text={closing} className="mb-4 text-sm" />}
+              <div className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase">
+                Terms
+              </div>
+              <PrintedText
+                text={terms}
+                extra={[`Prices are valid until ${validUntilExample(validDays)}.`]}
+                className="text-muted-foreground text-xs"
+              />
+            </div>
+          </div>
+        </div>
+      </QuoteSection>
+    </div>
+  );
+}
+
+/** Today plus the default validity, as the copy prints it. */
+const validUntilExample = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return date(
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+  );
+};
 
 /** The CRM task type of the follow-up raised when a quote is sent. */
 function FollowUpTaskType({

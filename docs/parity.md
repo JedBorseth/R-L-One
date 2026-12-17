@@ -12,9 +12,9 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 153 | 97% |
-| Has a screen | 153 | 97% |
-| Browser-tested | 153 | 97% |
+| Has an API | 154 | 97% |
+| Has a screen | 154 | 97% |
+| Browser-tested | 154 | 97% |
 | Done | 117 | 74% |
 
 Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
@@ -177,7 +177,7 @@ Plans: `phase-1` 151, `later` 7, `open` 0, `wont-build` 34.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm008` | Sage Customer Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
+| `PCKm008` | Sage Customer Details | `later` | `e2e` | 4 | Customers are not matched to QuickBooks customers or sent to QuickBooks (OrderlineBOX's 'Upload Customer To XERO'). |
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 7 |  |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 6 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |

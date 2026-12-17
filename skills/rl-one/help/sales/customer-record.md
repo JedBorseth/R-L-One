@@ -1,6 +1,6 @@
 ---
 title: A customer's record
-summary: One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
+summary: One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, quotes (print several together), items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
 screens: ["/customers/$code"]
 roles: [sales, estimating, production, purchasing, accounts, manager, admin, readonly]
 ---
@@ -56,6 +56,7 @@ Under the highlights:
 | --- | --- | --- |
 | Orders | A chart of order value by month and every order, newest first: customer PO, order, date, status, lines, next due, outstanding, value. Click one to open it. | `orders.view` |
 | Invoices | Invoices and credit notes (credit notes shown negative). | `invoicing.view` |
+| Quotes | The account's quotes, newest first: quote number, title, status, approval, date and the top total. **Print quotes together** puts the ticked ones on one customer's copy (see below). **New quote** starts one for the account. | `estimating.view`; printing needs `prices.view` and the quote workings |
 | Items | Every item on file for the account: customer ref, description, style, size (L × W × D), grade, status. | `estimating.view` |
 | Prices | The account's price lists and its recent price changes. See [Change a customer's prices](change-customer-prices.md). | `prices.view` |
 | Contacts | The people you deal with. | everyone who can open the record |
@@ -63,8 +64,16 @@ Under the highlights:
 | Delivery addresses | Other places the goods go. | everyone; changes need `sales.edit` |
 | CRM tasks | Follow-ups on the account, open and done. **New task** adds one. | everyone; changes need `sales.edit` |
 
-Money columns (order value, outstanding, invoice totals) are hidden from staff without
-`prices.view`.
+Money columns (order value, outstanding, invoice totals, quote totals) are hidden from staff
+without `prices.view`.
+
+### Print several quotes together
+
+On the **Quotes** tab the open quotes that can go to the customer start ticked. Untick any you
+are not sending, then click **Print *n* quotes together**: they open as one
+[customer's copy](../estimating/quote-customers-copy.md), to print or save as one PDF. If a
+ticked quote needs approval or was converted by AI and not checked yet, the tab says why above
+the list and the button waits until you untick it. Up to 20 quotes go on one document.
 
 Below the tabs, **Files** holds documents for the account (credit application, drawings,
 emails): drop files on it or choose **Upload files**.

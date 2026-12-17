@@ -201,7 +201,22 @@
     "PCKm008": {
       "area": "finance",
       "plan": "later",
-      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off."
+      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). The connection to QuickBooks Online is built (Setup > QuickBooks, 2026-12-17, once the owner had QuickBooks access); what RL One sends over it and reads back is still open (A3, A4, A19), so sending customers and invoices waits for that answer.",
+      "rpcs": [
+        "getQuickBooksStatus",
+        "startQuickBooksConnection",
+        "checkQuickBooksConnection",
+        "disconnectQuickBooks"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/quickbooks.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/quickbooks.spec.ts"
+      ],
+      "gaps": [
+        "Customers are not matched to QuickBooks customers or sent to QuickBooks (OrderlineBOX's 'Upload Customer To XERO')."
+      ]
     },
     "SLPm001": {
       "area": "sales",
@@ -2255,7 +2270,8 @@
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/ai-conversions.spec.ts"
+        "apps/e2e/tests/ai-conversions.spec.ts",
+        "apps/e2e/tests/quote-print-together.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."
@@ -2271,14 +2287,17 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
-        "apps/web/src/routes/_staff/quotes/print.tsx"
+        "apps/web/src/routes/_staff/quotes/print.tsx",
+        "apps/web/src/routes/_staff/quotes/$quoteNo_.print.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
         "Batch-printed quotations cannot be emailed from RL One."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md).",
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Several of a customer's quotes reach one copy from the quotes list (tick them, Print together), the customer record's Quotes tab, or a quote's copy (Add more quotes from this customer); the seed gives two ZZ customers several open quotes to try it on.",
       "e2e": [
-        "apps/e2e/tests/quotes-batch-print.spec.ts"
+        "apps/e2e/tests/quotes-batch-print.spec.ts",
+        "apps/e2e/tests/quote-print-together.spec.ts"
       ]
     },
     "PCKp033": {

@@ -61,8 +61,9 @@ invoice's goods, tax and total. Credit notes count negative (quantity and money)
 adds up. Prices and money are blank for staff without `prices.view`, costs without
 `costs.view`.
 
-It is a plain file, not a QuickBooks link: what RL One should send to QuickBooks Online is still
-open (go-live questionnaire A3, A4).
+It is a plain file. RL One now connects to QuickBooks Online (Setup > QuickBooks,
+[quickbooks.md](quickbooks.md)), but what it should send over that link is still open
+(go-live questionnaire A3, A4).
 
 ## Amending issued invoices (PCKs025, SOPe002)
 

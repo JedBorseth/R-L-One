@@ -28,6 +28,7 @@ import { ProductionReportRpcs } from "./ProductionReport.ts";
 import { PurchaseInvoiceRpcs } from "./PurchaseInvoice.ts";
 import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
+import { QuickBooksRpcs } from "./QuickBooks.ts";
 import { QuoteRpcs } from "./Quote.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
@@ -109,4 +110,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SupplierRequestRpcs,
   AttachmentRpcs,
   BoardDecisionRpcs,
+  QuickBooksRpcs,
 );

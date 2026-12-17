@@ -776,6 +776,20 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |
 | `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
 
+### QuickBooks Online: `QuickBooksRpcs`
+
+The connection to the company's QuickBooks Online books ([quickbooks.md](quickbooks.md)),
+on Setup > QuickBooks. Anyone with `setup.view` sees and checks it; only admins
+(`users.manage`) connect and disconnect. Intuit's answer comes back over plain HTTP at
+`/quickbooks/callback`, not RPC. Nothing is sent to QuickBooks over it yet.
+
+| RPC | Purpose |
+| --- | --- |
+| `getQuickBooksStatus` | Whether the Intuit app's keys are set, and the connected company, when and by whom, when it was last reached, when it must be renewed by and the last error. |
+| `startQuickBooksConnection` | Intuit's approval address for the signed-in admin, for the browser to go to. |
+| `checkQuickBooksConnection` | Read the company, its customer count and its sales tax codes from QuickBooks now. |
+| `disconnectQuickBooks` | Revoke the connection at Intuit and forget it. |
+
 ## Left for later
 
 What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of
@@ -862,7 +876,9 @@ the functional specs, or depends on something Phase 1 lays down.
   runs on QuickBooks Online and invoices are keyed into it by hand today (go-live questionnaire
   A1, A2); what RL One sends to QuickBooks and reads back is still open (A3, A4).
   `markInvoicesPosted` records the hand-off, and `exportInvoiceLines` (PCKs013) gives a plain
-  CSV of the invoice lines, not a QuickBooks link.
+  CSV of the invoice lines. The connection to QuickBooks Online itself is built
+  (`QuickBooksRpcs`, Setup > QuickBooks, [quickbooks.md](quickbooks.md)); nothing is sent over
+  it yet.
   Customer balances from accounting, automatic credit control.
   The accounting calendar and period end (`UTLm009`, `UTLm009a`, `SOPs010`), the credit-check
   override (`PCKs017`) and amending issued invoices (`PCKs025`) are built (`FinanceRpcs`
