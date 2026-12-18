@@ -19,8 +19,8 @@ import { PurchaseOrderSendMethod } from "./Purchasing.ts";
 
 /**
  * Supplier quote requests (OrderlineBOX `PCKt001dq` on a spec's pricing, printed by Supplier
- * Requests `PCKp023`): a buyer asks a supplier to price an item, or anything described, at one
- * or more quantities. RL One sends no email: staff print the request or copy its text, and
+ * Requests `PCKp023`): a buyer asks a supplier to price a kit list of one or more items
+ * (`PCKt001dk`), each an item number or anything described, each at one or more quantities. RL One sends no email: staff print the request or copy its text, and
  * record how it went, as they do for quotes and purchase orders. The supplier's price for each
  * quantity is entered when the reply comes back.
  *
@@ -32,15 +32,28 @@ import { PurchaseOrderSendMethod } from "./Purchasing.ts";
 export const SupplierRequestStatus = Schema.Literals(["draft", "sent", "replied", "cancelled"]);
 export type SupplierRequestStatus = typeof SupplierRequestStatus.Type;
 
-/** One quantity the supplier is asked to price, with its price once the reply is in. */
+/**
+ * One quantity the supplier is asked to price, with its price once the reply is in. `seq` is
+ * numbered across the whole request, so prices are entered by it; `itemSeq` is the item.
+ */
 export class SupplierRequestBreak extends Schema.Class<SupplierRequestBreak>(
   "SupplierRequestBreak",
 )({
   seq: PositiveInt,
+  itemSeq: PositiveInt,
   quantity: Schema.Number,
   unitCode: Schema.String,
   /** The supplier's price per `unitCode`; `null` until replied, or without `costs.view`. */
   price: Schema.NullOr(Schema.Number),
+}) {}
+
+/** One line of a request's kit list: what the supplier is to price. */
+export class SupplierRequestItem extends Schema.Class<SupplierRequestItem>("SupplierRequestItem")({
+  seq: PositiveInt,
+  /** The item; `null` for one described in words only. */
+  specNo: Schema.NullOr(ItemNo),
+  customerCode: Schema.NullOr(Schema.String),
+  description: Schema.String,
 }) {}
 
 export class SupplierRequest extends Schema.Class<SupplierRequest>("SupplierRequest")({
@@ -50,12 +63,16 @@ export class SupplierRequest extends Schema.Class<SupplierRequest>("SupplierRequ
   supplierName: Schema.String,
   /** The supplier's purchase-order email, for copying the request into an email. */
   supplierEmail: Schema.String,
-  /** The item the request is for; `null` for one described in words only. */
+  /** The first item's number; `null` for one described in words only. */
   specNo: Schema.NullOr(ItemNo),
   customerCode: Schema.NullOr(Schema.String),
+  /** The first item's description. */
   description: Schema.String,
   notes: Schema.String,
   replyBy: Schema.NullOr(IsoDate),
+  /** The kit list, in order: one item for most requests. */
+  items: Schema.Array(SupplierRequestItem),
+  /** Every item's quantities, item by item. */
   breaks: Schema.Array(SupplierRequestBreak),
   createdAt: Schema.Date,
   createdByName: Schema.NullOr(Schema.String),
@@ -80,6 +97,23 @@ const Breaks = Schema.Array(SupplierRequestBreakInput).pipe(
   Schema.check(Schema.isMaxLength(8)),
 );
 
+/** One item to price: an item number, a description, or both, and up to eight quantities. */
+export const SupplierRequestItemInput = Schema.Struct({
+  /** The item to price; its description is the default description. */
+  specNo: Schema.optionalKey(ItemNo),
+  description: Schema.optionalKey(Schema.String),
+  breaks: Breaks,
+});
+export type SupplierRequestItemInput = typeof SupplierRequestItemInput.Type;
+
+/** The most items one request asks for. */
+export const MAX_SUPPLIER_REQUEST_ITEMS = 20;
+
+const Items = Schema.Array(SupplierRequestItemInput).pipe(
+  Schema.check(Schema.isMinLength(1)),
+  Schema.check(Schema.isMaxLength(MAX_SUPPLIER_REQUEST_ITEMS)),
+);
+
 export class SupplierRequestRpcs extends RpcGroup.make(
   /** Newest first; open (draft and sent) only unless `includeClosed`. */
   Rpc.make("listSupplierRequests", {
@@ -96,6 +130,10 @@ export class SupplierRequestRpcs extends RpcGroup.make(
     success: SupplierRequest,
     error: NotFound,
   }),
+  /**
+   * Asks for one item (`specNo`, `description` and `breaks`) or a kit list of several
+   * (`items`); give one or the other.
+   */
   Rpc.make("createSupplierRequest", {
     payload: {
       supplierCode: AccountCode,
@@ -104,12 +142,16 @@ export class SupplierRequestRpcs extends RpcGroup.make(
       description: Schema.optionalKey(Schema.String),
       notes: Schema.optionalKey(Schema.String),
       replyBy: Schema.optionalKey(IsoDate),
-      breaks: Breaks,
+      breaks: Schema.optionalKey(Breaks),
+      items: Schema.optionalKey(Items),
     },
     success: SupplierRequest,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
   }),
-  /** Changes a request still in draft. */
+  /**
+   * Changes a request still in draft. `items` replaces the kit list; `description` and
+   * `breaks` change a one-item request's item and are refused on a longer list.
+   */
   Rpc.make("updateSupplierRequest", {
     payload: {
       requestNo: PositiveInt,
@@ -117,6 +159,7 @@ export class SupplierRequestRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
       replyBy: Schema.optionalKey(Schema.NullOr(IsoDate)),
       breaks: Schema.optionalKey(Breaks),
+      items: Schema.optionalKey(Items),
     },
     success: SupplierRequest,
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),

@@ -225,7 +225,7 @@ README: what the area is for, its screens and its words.
 - [Supplier contacts and addresses](purchasing-stock/supplier-contacts-and-addresses.md): Add the people you deal with at a supplier, and its order or collection addresses.
 - [Supplier follow-ups](purchasing-stock/supplier-follow-ups.md): Flags raised at goods in to ask a supplier for credit or to send the rest, and how to clear them.
 - [Supplier prices](purchasing-stock/supplier-prices.md): A supplier's board prices by grade and area band, and its prices for bought-in products.
-- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item at the quantities you need, record how it went, and enter their prices.
+- [Supplier quote requests](purchasing-stock/supplier-quote-requests.md): Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 - [Suppliers](purchasing-stock/suppliers.md): The supplier list and a supplier's page: open POs, on-time deliveries, contacts, addresses, board and product prices.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, by part, and the parts below their minimum.

@@ -218,7 +218,8 @@ export const PURCHASING_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listSupplierRequests", {
     title: "List supplier quote requests",
     description:
-      "Requests for a supplier to price an item or a description, newest first: the quantities " +
+      "Requests for a supplier to price one or more items (each an item number or a description), " +
+      "newest first: items lists them, and breaks gives each item's quantities (itemSeq) " +
       "asked for, when it was sent, the reply-by date, and the prices once they replied. Open " +
       "ones (draft and sent) only, unless you pass a status (draft, sent, replied, cancelled) or " +
       "includeClosed. Narrow by supplierCode or specNo. A reply is late when status is sent and " +
