@@ -2238,17 +2238,15 @@ layer(TestLayer)("quote RPCs", (it) => {
         lines: [{ salesOrderLineId: line.id, quantity: 300 }],
       });
       const charged = (invoiceNo: number) =>
-        invoices
-          .getInvoice({ invoiceNo })
-          .pipe(
-            Effect.map((i) =>
-              // The standard pallet is billed on every invoice for the pallets shipped; this
-              // test is about the one-time charges.
-              i.lines
-                .filter((l) => l.isCharge && l.description !== "Pallets")
-                .map((l) => [l.description, l.goodsValue]),
-            ),
-          );
+        invoices.getInvoice({ invoiceNo }).pipe(
+          Effect.map((i) =>
+            // The standard pallet is billed on every invoice for the pallets shipped; this
+            // test is about the one-time charges.
+            i.lines
+              .filter((l) => l.isCharge && l.description !== "Pallets")
+              .map((l) => [l.description, l.goodsValue]),
+          ),
+        );
       expect(yield* charged(first.invoiceNo!)).toEqual([["ZZ cutting die", 150]]);
       expect(yield* charged(second.invoiceNo!)).toEqual([]);
       expect((yield* orders.getSalesOrder({ orderNo })).charges[0]!.invoiced).toBe(true);
