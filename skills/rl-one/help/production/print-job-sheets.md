@@ -14,6 +14,10 @@ job to the floor.
 
 - One job: open the job → **Print job sheet** (or **Reprint job sheet**).
 - Many jobs: Production → Show **Job sheets to print** → tick jobs → **Print picked** (up to 50).
+- From a sales order: click the line → **Print job sheet** (Production / Planning, Manager and
+  Admin only). It opens the same print page. Anyone who can see the order can **View job sheet**
+  there instead, which opens the docket beside the order and records nothing; see
+  [A sales order](../sales/sales-order-record.md#a-lines-job).
 
 Anyone who can see production can print. Only staff with `production.edit` (Production /
 Planning, Manager, Admin) record the print.

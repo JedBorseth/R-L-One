@@ -310,6 +310,8 @@ export const RPC_PERMISSIONS = {
   updateWorksOrder: "production.edit",
   getJobSheet: "production.view",
   markJobSheetPrinted: "production.edit",
+  listOrderLineJobs: "orders.view",
+  getOrderJobSheet: "orders.view",
   addJobOperation: "production.edit",
   updateJobOperation: "production.edit",
   deleteJobOperation: "production.edit",
