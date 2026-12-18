@@ -287,14 +287,14 @@ export interface BuildBoardInput {
   readonly weeks?: number;
 }
 
-export function buildBoard(input: BuildBoardInput): Board {
-  const { weekOf, today, machines, schedule, pending } = input;
-  const byCode = new Map(machines.map((m) => [m.code, m]));
-  const allDays = weekDays(weekOf, input.weeks ?? 1);
-  const lastDay = allDays[allDays.length - 1] ?? weekOf;
-  const showBehind = weekOf <= today;
-
-  // Every operation once, with pending moves applied.
+/** Every operation not done, once, with pending moves applied and its fit on its machine. */
+function collectItems(input: {
+  readonly machines: ReadonlyArray<Machine>;
+  readonly schedule: MachineSchedule;
+  readonly unplanned: ReadonlyArray<UnplannedOperation>;
+  readonly pending: ReadonlyMap<number, PendingMove>;
+}): Map<number, PlanItem> {
+  const { machines, schedule, pending } = input;
   const items = new Map<number, PlanItem>();
   for (const op of schedule.operations) {
     if (op.completedAt === null) items.set(op.operationId, fromScheduled(op));
@@ -313,14 +313,69 @@ export function buildBoard(input: BuildBoardInput): Board {
   }
 
   for (const [id, item] of items) items.set(id, withFit(item, machines));
+  return items;
+}
 
-  // Capacity per resource and day (the resource machine's calendar).
+/** Capacity per resource and day (the resource machine's calendar), keyed `code|day`. */
+function capacityOf(schedule: MachineSchedule) {
   const capacity = new Map<string, number>();
   const catchUp = new Set<string>();
   for (const load of schedule.days) {
     capacity.set(`${load.machineCode}|${load.day}`, load.capacityHours);
     if (load.catchUp) catchUp.add(`${load.machineCode}|${load.day}`);
   }
+  return { capacity, catchUp };
+}
+
+/** A day's items: the server's run order, with pending moves put where they were dropped. */
+function withPendingOrder(
+  list: ReadonlyArray<PlanItem>,
+  pending: ReadonlyMap<number, PendingMove>,
+): Array<PlanItem> {
+  const settled = list.filter((i) => !pending.has(i.operationId)).sort(runOrder);
+  const moved = list
+    .filter((i) => pending.has(i.operationId))
+    .map((i) => ({ item: i, position: pending.get(i.operationId)?.position }));
+  for (const { item, position } of moved) {
+    settled.splice(Math.min(position ?? settled.length, settled.length), 0, item);
+  }
+  return settled;
+}
+
+/** The rows or lanes to show: planning resources, machines with work, or every machine. */
+function resourcesShown(
+  machines: ReadonlyArray<Machine>,
+  busy: ReadonlySet<string>,
+  showAllMachines: boolean,
+): ReadonlyArray<string> {
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const codes = new Set<string>();
+  for (const m of machines) {
+    if (!m.active || m.planningResourceCode !== null) continue;
+    if (showAllMachines || m.isPlanningResource || busy.has(m.code)) codes.add(m.code);
+  }
+  for (const code of busy) codes.add(code);
+  const order = (code: string) => byCode.get(code)?.planningSeq ?? Number.MAX_SAFE_INTEGER;
+  return [...codes].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
+}
+
+/** The machines a row or lane plans on: the resource first, then those it carries. */
+function machinesOf(code: string, machines: ReadonlyArray<Machine>): ReadonlyArray<Machine> {
+  const self = machines.find((m) => m.code === code);
+  const carried = machines
+    .filter((m) => m.planningResourceCode === code)
+    .sort((a, b) => a.code.localeCompare(b.code));
+  return self ? [self, ...carried] : carried;
+}
+
+export function buildBoard(input: BuildBoardInput): Board {
+  const { weekOf, today, machines, schedule, pending } = input;
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const allDays = weekDays(weekOf, input.weeks ?? 1);
+  const lastDay = allDays[allDays.length - 1] ?? weekOf;
+  const showBehind = weekOf <= today;
+  const items = collectItems(input);
+  const { capacity, catchUp } = capacityOf(schedule);
 
   const cellItems = new Map<string, Array<PlanItem>>();
   const behind = new Map<string, Array<PlanItem>>();
@@ -352,16 +407,7 @@ export function buildBoard(input: BuildBoardInput): Board {
   }
 
   // Pending moves land where they were dropped; the rest keep the server's run order.
-  for (const [key, list] of cellItems) {
-    const settled = list.filter((i) => !pending.has(i.operationId)).sort(runOrder);
-    const moved = list
-      .filter((i) => pending.has(i.operationId))
-      .map((i) => ({ item: i, position: pending.get(i.operationId)?.position }));
-    for (const { item, position } of moved) {
-      settled.splice(Math.min(position ?? settled.length, settled.length), 0, item);
-    }
-    cellItems.set(key, settled);
-  }
+  for (const [key, list] of cellItems) cellItems.set(key, withPendingOrder(list, pending));
 
   // Weekends show only when some machine works or has work on them.
   const days = allDays.filter((day) => {
@@ -371,48 +417,175 @@ export function buildBoard(input: BuildBoardInput): Board {
     return false;
   });
 
-  const resourceCodes = new Set<string>();
-  for (const m of machines) {
-    if (!m.active || m.planningResourceCode !== null) continue;
-    if (input.showAllMachines || m.isPlanningResource || busy.has(m.code))
-      resourceCodes.add(m.code);
-  }
-  for (const code of busy) resourceCodes.add(code);
-
-  const order = (code: string) => byCode.get(code)?.planningSeq ?? Number.MAX_SAFE_INTEGER;
-  const rows = [...resourceCodes]
-    .sort((a, b) => order(a) - order(b) || a.localeCompare(b))
-    .map((code): BoardRow => {
-      const self = byCode.get(code);
-      const carried = machines
-        .filter((m) => m.planningResourceCode === code)
-        .sort((a, b) => a.code.localeCompare(b.code));
-      const cells = days.map((day): BoardCell => {
-        const list = cellItems.get(`${code}|${day}`) ?? [];
-        return {
-          day,
-          items: list,
-          plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
-          capacityHours: capacity.get(`${code}|${day}`) ?? 0,
-          catchUp: catchUp.has(`${code}|${day}`),
-        };
-      });
+  const rows = resourcesShown(machines, busy, input.showAllMachines).map((code): BoardRow => {
+    const self = byCode.get(code);
+    const cells = days.map((day): BoardCell => {
+      const list = cellItems.get(`${code}|${day}`) ?? [];
       return {
-        code,
-        description: self?.description ?? "",
-        machines: self ? [self, ...carried] : carried,
-        crewNeeded: self?.operators ?? 0,
-        behind: (behind.get(code) ?? []).sort(
-          (a, b) => (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b),
-        ),
-        cells,
-        plannedHours: cells.reduce((s, c) => s + c.plannedHours, 0),
-        capacityHours: cells.reduce((s, c) => s + (c.catchUp ? 0 : c.capacityHours), 0),
-        unplannedCount: unplannedByResource.get(code) ?? 0,
+        day,
+        items: list,
+        plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
+        capacityHours: capacity.get(`${code}|${day}`) ?? 0,
+        catchUp: catchUp.has(`${code}|${day}`),
       };
     });
+    return {
+      code,
+      description: self?.description ?? "",
+      machines: machinesOf(code, machines),
+      crewNeeded: self?.operators ?? 0,
+      behind: (behind.get(code) ?? []).sort(
+        (a, b) => (a.plannedOn ?? "").localeCompare(b.plannedOn ?? "") || runOrder(a, b),
+      ),
+      cells,
+      plannedHours: cells.reduce((s, c) => s + c.plannedHours, 0),
+      capacityHours: cells.reduce((s, c) => s + (c.catchUp ? 0 : c.capacityHours), 0),
+      unplannedCount: unplannedByResource.get(code) ?? 0,
+    };
+  });
 
   return { weekOf, days, rows, showBehind, unplanned: unplanned.sort(dueOrder) };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Lanes                                                                                       */
+
+/** A day's load on a lane: hours planned against the resource's hours. */
+export interface LaneDay {
+  readonly plannedHours: number;
+  /** 0 = closed; undefined when the day is outside the hours fetched. */
+  readonly capacityHours: number | undefined;
+  readonly catchUp: boolean;
+}
+
+/**
+ * One planning resource as a lane on the lanes board (a Trello-style column): every step
+ * planned on it, earliest day first and in each day's run order, with no calendar grid.
+ */
+export interface Lane {
+  readonly code: string;
+  readonly description: string;
+  /** Machines planned in this lane: the resource first, then those it carries (JSP: JMP, JLP). */
+  readonly machines: ReadonlyArray<Machine>;
+  readonly crewNeeded: number;
+  /** Planned steps by day, then run order; days before today first (behind). */
+  readonly items: ReadonlyArray<PlanItem>;
+  readonly plannedHours: number;
+  /** Load per day, for the days with work or fetched hours. */
+  readonly days: ReadonlyMap<string, LaneDay>;
+  /** Operations of this resource waiting in the drawer. */
+  readonly unplannedCount: number;
+}
+
+export interface Lanes {
+  readonly lanes: ReadonlyArray<Lane>;
+  /** The drawer: operations with no planned day, earliest due first. */
+  readonly unplanned: ReadonlyArray<PlanItem>;
+}
+
+export interface BuildLanesInput {
+  readonly machines: ReadonlyArray<Machine>;
+  readonly schedule: MachineSchedule;
+  readonly unplanned: ReadonlyArray<UnplannedOperation>;
+  readonly pending: ReadonlyMap<number, PendingMove>;
+  readonly showAllMachines: boolean;
+}
+
+export function buildLanes(input: BuildLanesInput): Lanes {
+  const { machines, schedule, pending } = input;
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const items = collectItems(input);
+  const { capacity, catchUp } = capacityOf(schedule);
+
+  const byDay = new Map<string, Map<string, Array<PlanItem>>>();
+  const unplanned: Array<PlanItem> = [];
+  const unplannedByResource = new Map<string, number>();
+  const busy = new Set<string>();
+  for (const item of items.values()) {
+    const resource = resourceOf(item.machineCode, byCode);
+    busy.add(resource);
+    if (item.plannedOn === null) {
+      unplanned.push(item);
+      unplannedByResource.set(resource, (unplannedByResource.get(resource) ?? 0) + 1);
+      continue;
+    }
+    const days = byDay.get(resource) ?? new Map<string, Array<PlanItem>>();
+    const list = days.get(item.plannedOn) ?? [];
+    list.push(item);
+    days.set(item.plannedOn, list);
+    byDay.set(resource, days);
+  }
+
+  const lanes = resourcesShown(machines, busy, input.showAllMachines).map((code): Lane => {
+    const self = byCode.get(code);
+    const days = byDay.get(code) ?? new Map<string, Array<PlanItem>>();
+    const laneItems: Array<PlanItem> = [];
+    const loads = new Map<string, LaneDay>();
+    for (const day of [...days.keys()].sort()) {
+      const list = withPendingOrder(days.get(day) ?? [], pending);
+      laneItems.push(...list);
+      loads.set(day, {
+        plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
+        capacityHours: capacity.get(`${code}|${day}`),
+        catchUp: catchUp.has(`${code}|${day}`),
+      });
+    }
+    for (const [key, hours] of capacity) {
+      const [resource, day] = key.split("|");
+      if (resource !== code || day === undefined || loads.has(day)) continue;
+      loads.set(day, { plannedHours: 0, capacityHours: hours, catchUp: catchUp.has(key) });
+    }
+    return {
+      code,
+      description: self?.description ?? "",
+      machines: machinesOf(code, machines),
+      crewNeeded: self?.operators ?? 0,
+      items: laneItems,
+      plannedHours: laneItems.reduce((s, i) => s + i.estimatedHours, 0),
+      days: loads,
+      unplannedCount: unplannedByResource.get(code) ?? 0,
+    };
+  });
+
+  return { lanes, unplanned: unplanned.sort(dueOrder) };
+}
+
+/**
+ * Where a card dropped into a lane goes in its day's run order, once a day is chosen: in front
+ * of the card it was dropped on when that card is on the day, after the card above it when
+ * that one is, else last. `before` is the card it was dropped on; null = the lane's end.
+ */
+export function lanePosition(
+  lane: Pick<Lane, "items">,
+  operationId: number,
+  before: number | null,
+  day: string,
+): number | undefined {
+  const others = lane.items.filter((i) => i.operationId !== operationId);
+  const sameDay = others.filter((i) => i.plannedOn === day);
+  const at = before === null ? others.length : others.findIndex((i) => i.operationId === before);
+  const next = at >= 0 ? others[at] : undefined;
+  if (next?.plannedOn === day) return sameDay.indexOf(next);
+  const previous = others[(at >= 0 ? at : others.length) - 1];
+  if (previous?.plannedOn === day) return sameDay.indexOf(previous) + 1;
+  return undefined;
+}
+
+/**
+ * The day a card dropped into a lane most likely belongs on: the day of the card it was
+ * dropped on, else of the card above it, never before today; today in an empty lane.
+ */
+export function laneDropDay(
+  lane: Pick<Lane, "items">,
+  operationId: number,
+  before: number | null,
+  today: string,
+): string {
+  const others = lane.items.filter((i) => i.operationId !== operationId);
+  const at = before === null ? others.length : others.findIndex((i) => i.operationId === before);
+  const near = (at >= 0 ? others[at] : undefined) ?? others[(at >= 0 ? at : others.length) - 1];
+  const day = near?.plannedOn ?? today;
+  return day < today ? today : day;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -429,7 +602,7 @@ export type DropCheck =
  */
 export function checkDrop(
   item: PlanItem,
-  row: BoardRow,
+  row: Pick<BoardRow, "code" | "machines">,
   byCode: ReadonlyMap<string, Machine>,
 ): DropCheck {
   if (resourceOf(item.machineCode, byCode) === row.code) {

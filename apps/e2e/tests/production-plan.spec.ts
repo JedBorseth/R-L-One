@@ -90,7 +90,7 @@ test("the planning board flags short board, shows ten days, prints the work-to l
     new Date(new Date(`${monday}T00:00:00Z`).getTime() + 8 * 86_400_000).toISOString().slice(0, 10),
   );
 
-  await page.goto(`/planning?week=${monday}`);
+  await page.goto(`/planning?layout=calendar&week=${monday}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
   const card = page.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode} ${later}` });
   await expect(card).toHaveCount(0);

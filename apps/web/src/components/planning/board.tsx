@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
   CalendarClockIcon,
+  CalendarDaysIcon,
   ExternalLinkIcon,
   InboxIcon,
   LockIcon,
@@ -44,6 +45,8 @@ export interface BoardContextValue {
   readonly onUnplan: ((item: PlanItem) => void) | null;
   /** Null when the user can't lock a planned date (`planOperation`). */
   readonly onToggleLock: ((item: PlanItem) => void) | null;
+  /** Asks for a day to plan the operation on; null when the user can't move it. */
+  readonly onPickDate: ((item: PlanItem) => void) | null;
   /** The user can drag operations to plan them (`moveOperation`). */
   readonly canMove: boolean;
   /** This week's crew. */
@@ -63,22 +66,22 @@ export interface BoardContextValue {
 
 export const BoardContext = createContext<BoardContextValue | null>(null);
 
-const useBoard = () => {
+export const useBoard = () => {
   const value = useContext(BoardContext);
   if (!value) throw new Error("BoardContext is missing");
   return value;
 };
 
 /** The operation being dragged, if any. */
-const useDraggedItem = (): PlanItem | null => {
+export const useDraggedItem = (): PlanItem | null => {
   const { active } = useDndContext();
   const data = active?.data.current as DragData | undefined;
   return data?.kind === "op" ? data.item : null;
 };
 
 const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" });
-const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:00Z`));
-const hours = (value: number) => formatNumber(Math.round(value * 10) / 10);
+export const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:00Z`));
+export const hours = (value: number) => formatNumber(Math.round(value * 10) / 10);
 
 export function PlanningBoard({ board }: { readonly board: Board }) {
   const { today } = useBoard();
@@ -463,8 +466,8 @@ function DraggableCard({
   );
 }
 
-function CardMenu({ item }: { readonly item: PlanItem }) {
-  const { onToggleLock, onUnplan } = useBoard();
+export function CardMenu({ item }: { readonly item: PlanItem }) {
+  const { onToggleLock, onUnplan, onPickDate } = useBoard();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -483,7 +486,13 @@ function CardMenu({ item }: { readonly item: PlanItem }) {
             Open job {item.woNo}
           </Link>
         </DropdownMenuItem>
-        {onToggleLock && (
+        {onPickDate && (
+          <DropdownMenuItem onSelect={() => onPickDate(item)}>
+            <CalendarDaysIcon />
+            {item.plannedOn === null ? "Plan on a day…" : "Change day…"}
+          </DropdownMenuItem>
+        )}
+        {onToggleLock && item.plannedOn !== null && (
           <DropdownMenuItem onSelect={() => onToggleLock(item)}>
             {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
             {item.dateLocked ? "Unlock date" : "Lock date"}
@@ -528,7 +537,13 @@ function CellLoad({ planned, capacity }: { readonly planned: number; readonly ca
   );
 }
 
-function LoadBar({ ratio, className }: { readonly ratio: number; readonly className?: string }) {
+export function LoadBar({
+  ratio,
+  className,
+}: {
+  readonly ratio: number;
+  readonly className?: string;
+}) {
   const pct = Math.min(1, ratio) * 100;
   return (
     <div className={cn("bg-muted h-1 rounded-full", className)} aria-hidden>

@@ -106,7 +106,7 @@ test("lists stock on order until it has all come in", async ({ page, request }) 
   test.setTimeout(120_000);
   const job = await jobAheadOfItsBoard(request);
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   await onOrderTab(page).click();
   await expect(page).toHaveURL(/view=on-order/);
   await expect(onOrderTab(page)).toContainText(/\d/);
@@ -152,7 +152,7 @@ test("hides jobs waiting for stock from the board, and brings them back once it 
   test.setTimeout(120_000);
   const job = await jobAheadOfItsBoard(request);
 
-  await page.goto(`/planning?week=${job.week}`);
+  await page.goto(`/planning?layout=calendar&week=${job.week}`);
   const row = page.locator(`tr[data-machine="${job.machineCode}"]`);
   const card = row.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode}` });
   const hide = page.getByRole("checkbox", { name: "Hide jobs waiting for stock" });

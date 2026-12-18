@@ -316,7 +316,7 @@ export function OperationRoute({
                       {op.plannedOn ? (
                         <Link
                           to="/planning"
-                          search={{ week: mondayOf(op.plannedOn) }}
+                          search={{ week: mondayOf(op.plannedOn), layout: "calendar" }}
                           className="hover:text-foreground underline-offset-4 hover:underline"
                           aria-label={`Step ${op.seq} on the planning board`}
                         >

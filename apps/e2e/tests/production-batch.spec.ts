@@ -214,7 +214,7 @@ async function drag(page: Page, source: Locator, target: Locator) {
 
 test("tries a move as a what-if, discards it, then saves it", async ({ page, request }) => {
   const { woNo, machineCode } = await newJob(request);
-  await page.goto(`/planning?week=${nextMonday()}`);
+  await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible({
     timeout: 30_000,
   });
@@ -276,7 +276,7 @@ test("moves a job's late step out of arrears", async ({ page, request }) => {
     if (plannedOn && plannedOn < today) break;
   }
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   await page.getByRole("button", { name: /^Arrears/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Reschedule arrears" })).toBeVisible();

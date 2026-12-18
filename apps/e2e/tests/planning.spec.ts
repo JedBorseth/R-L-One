@@ -114,7 +114,7 @@ test("plans jobs from the drawer by drag and drop, orders the day and unschedule
   const first = await newJob(request, machineCode);
   const second = await newJob(request, machineCode);
 
-  await page.goto(`/planning?week=${nextMonday()}`);
+  await page.goto(`/planning?layout=calendar&week=${nextMonday()}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   const search = drawer.getByRole("textbox", { name: "Search unscheduled" });
@@ -174,7 +174,7 @@ test("crews a machine for the week and copies it to the next", async ({ page, re
   });
 
   const week = nextMonday();
-  await page.goto(`/planning?week=${week}`);
+  await page.goto(`/planning?layout=calendar&week=${week}`);
   const row = machineRow(page, machineCode);
   await row.getByRole("button", { name: `Crew for ${machineCode}` }).click();
   await page.getByRole("option", { name: new RegExp(`${operator} Tester`) }).click();
