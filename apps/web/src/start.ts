@@ -1,5 +1,5 @@
-import { createMiddleware, createStart } from "@tanstack/react-start";
 import { env } from "cloudflare:workers";
+import { createMiddleware, createStart } from "@tanstack/react-start";
 import { canonicalRedirect } from "./server/canonical-host.ts";
 
 /** Moves requests from the `workers.dev` address to the site's own domain (`canonical-host.ts`). */
