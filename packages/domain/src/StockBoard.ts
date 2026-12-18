@@ -14,6 +14,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { BoardSupplierOption, PurchaseOrder } from "./Purchasing.ts";
+import { StockBoardOrderReview } from "./StockBoardCover.ts";
 
 /**
  * Board stock (OrderlineBOX `PCKm007` Maintain Stock Board, with `PCKp042`'s minimum stock
@@ -56,6 +57,23 @@ export const stockBoardLevel = (line: {
     : line.reorderLevel > 0 && line.available <= line.reorderLevel
       ? "reorder"
       : "ok";
+
+/**
+ * How fast a size is used: sheets issued to jobs (less any returned) a week over the last 4, 13
+ * and 52 weeks, each over the history RL One has when that is shorter than the window.
+ */
+export const StockBoardUsage = Schema.Struct({
+  sheetsPerWeek4: Schema.Number,
+  sheetsPerWeek13: Schema.Number,
+  sheetsPerWeek52: Schema.Number,
+  /** Weeks of issue history there is (since the first board was issued in RL One), up to 52. */
+  historyWeeks: Schema.Number,
+  /** The usage cover and suggestions go by: the 13-week figure. */
+  weeklySheets: Schema.Number,
+  /** Weeks `available` lasts at `weeklySheets`; null when nothing is used. */
+  weeksOfCover: Schema.NullOr(Schema.Number),
+});
+export type StockBoardUsage = typeof StockBoardUsage.Type;
 
 /** A board part (a grade at one sheet size) with its stock and what re-ordering it would take. */
 export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine")({
@@ -104,7 +122,40 @@ export class StockBoardLine extends Schema.Class<StockBoardLine>("StockBoardLine
   supplierCode: Schema.NullOr(Schema.String),
   /** When the size was last ordered, if ever. */
   lastOrderedOn: Schema.NullOr(IsoDate),
+  /** Price per MSF on the last board PO line for the size; null if none, or without `costs.view`. */
+  lastPricePerMsf: Schema.NullOr(Schema.Number),
+  usage: StockBoardUsage,
+  /** The size's own target and maximum weeks of cover; null = its supplier's, else 4 and 8. */
+  ownCoverWeeks: Schema.NullOr(Schema.Number),
+  ownMaxCoverWeeks: Schema.NullOr(Schema.Number),
+  /** Sheets in a bundle or pallet, which suggestions round up to; null = whole sheets. */
+  orderMultiple: Schema.NullOr(Schema.Int),
+  /** With the proposed supplier: its lead time (days) and the weeks of cover in force. */
+  leadDays: Schema.Int,
+  coverWeeks: Schema.Number,
+  maxCoverWeeks: Schema.Number,
+  /**
+   * Sheets to order to cover the lead time plus the target weeks at the size's usage, rounded
+   * up to a bundle; null with no usage.
+   */
+  suggestedSheets: Schema.NullOr(Schema.Int),
+  /** A minimum and re-order level worked out from usage; null with no usage. */
+  suggestedMinStock: Schema.NullOr(Schema.Int),
+  suggestedReorderLevel: Schema.NullOr(Schema.Int),
 }) {}
+
+/** A size on an order being reviewed. */
+export const StockBoardReviewLine = Schema.Struct({
+  partId: RowId,
+  supplierCode: AccountCode,
+  /** Sheets; 0 while the buyer has not entered any. */
+  quantity: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** Typed over the supplier's price per MSF. */
+  pricePerMsf: Schema.optionalKey(NonNegative),
+});
+export type StockBoardReviewLine = typeof StockBoardReviewLine.Type;
+
+const CoverWeeks = Schema.NullOr(NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(104))));
 
 /** A size a buyer ticked to re-order, as reviewed. */
 export const StockBoardReorderLine = Schema.Struct({
@@ -143,5 +194,37 @@ export class StockBoardRpcs extends RpcGroup.make(
     },
     success: Schema.Array(PurchaseOrder),
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Reviews board sheets being ordered, without ordering anything: each size's MSF, the price
+   * break it lands in and the next one, weeks of cover now and after, a suggestion from usage
+   * beside the next break and the re-order level proposal; each supplier's PO total against its
+   * minimum. With `poNo`, the PO's other board lines count to its total and every line must be
+   * to its supplier. Money is blank without `costs.view`.
+   */
+  Rpc.make("reviewStockBoardOrder", {
+    payload: {
+      lines: Schema.Array(StockBoardReviewLine),
+      poNo: Schema.optionalKey(PositiveInt),
+    },
+    success: StockBoardOrderReview,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /**
+   * A stock sheet size's re-order settings: its minimum and re-order level, target and maximum
+   * weeks of cover (null = the supplier's), and sheets per bundle or pallet (null = none). A
+   * field left out stays as it is.
+   */
+  Rpc.make("setStockBoardSettings", {
+    payload: {
+      partId: RowId,
+      minStock: Schema.optionalKey(NonNegative),
+      reorderLevel: Schema.optionalKey(NonNegative),
+      coverWeeks: Schema.optionalKey(CoverWeeks),
+      maxCoverWeeks: Schema.optionalKey(CoverWeeks),
+      orderMultiple: Schema.optionalKey(Schema.NullOr(PositiveInt)),
+    },
+    success: StockBoardLine,
+    error: Schema.Union([NotFound, ValidationFailed]),
   }),
 ).middleware(Authentication) {}

@@ -23,9 +23,10 @@ import {
   PencilIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { boardSize, PartNo } from "@/components/stock/part-no";
+import { StockSheetLineReview } from "@/components/stock/stock-board-review";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -319,6 +320,9 @@ function LineForm({
   const [draft, setDraft] = useState<Draft>(() => draftOf(line));
   const [part, setPart] = useState<PurchasablePart | null>(null);
   const [board, setBoard] = useState<StockPart | null>(null);
+  /** The price a stock sheet line takes when the supplier's breaks count the whole order. */
+  const [orderPrice, setOrderPrice] = useState<number | null>(null);
+  const onOrderPrice = useCallback((price: number | null) => setOrderPrice(price), []);
   const [acceptOlder, setAcceptOlder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -360,7 +364,11 @@ function LineForm({
       // A complete line keeps its quantity unless it changes (which needs a reopen).
       ...(!line || quantity !== line.quantity ? { quantity } : {}),
       ...(fixedUnit ? {} : { unitCode: draft.unitCode }),
-      ...(showCosts && draft.price.trim() !== "" ? { price: Number(draft.price) } : {}),
+      ...(showCosts && draft.price.trim() !== ""
+        ? { price: Number(draft.price) }
+        : showCosts && !line && orderPrice !== null
+          ? { price: orderPrice }
+          : {}),
       ...(draft.dueOn ? { dueOn: toIsoDate(draft.dueOn) } : {}),
     };
     const coding = sundry
@@ -527,6 +535,7 @@ function LineForm({
               id={ids.price}
               inputMode="decimal"
               autoComplete="off"
+              placeholder={orderPrice === null ? undefined : String(orderPrice)}
               value={draft.price}
               onChange={(e) => set({ price: e.target.value })}
             />
@@ -609,6 +618,20 @@ function LineForm({
           </>
         )}
       </div>
+      {!line && kind === "board" && board?.isStockBoard && (
+        <StockSheetLineReview
+          partId={board.id}
+          supplierCode={order.supplierCode}
+          poNo={order.poNo}
+          sheets={
+            NUMBER.test(draft.quantity) && Number.isInteger(Number(draft.quantity))
+              ? Number(draft.quantity)
+              : 0
+          }
+          onSheets={(sheets) => set({ quantity: String(sheets) })}
+          onOrderPrice={onOrderPrice}
+        />
+      )}
       {error && (
         <div
           role="alert"

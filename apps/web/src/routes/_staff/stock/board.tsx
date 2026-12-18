@@ -8,6 +8,7 @@ import {
   type PurchaseOrder,
   type StockBoardLevel,
   type StockBoardLine,
+  type StockBoardOrderReviewLine,
   sizeSpellings,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
@@ -21,6 +22,7 @@ import {
   Loader2Icon,
   PackageCheckIcon,
   PlusIcon,
+  SlidersHorizontalIcon,
   TruckIcon,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -40,6 +42,13 @@ import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { PartLink, PurchaseOrderLink } from "@/components/links";
 import { AdjustStockAction } from "@/components/stock/adjust-stock-action";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
+import {
+  StockBoardLineReview,
+  StockBoardPoReview,
+  StockBoardSettingsDialog,
+  StockBoardSizeSummary,
+  useStockBoardReview,
+} from "@/components/stock/stock-board-review";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -109,7 +118,13 @@ interface Draft {
 
 const draftOf = (l: StockBoardLine): Draft => ({
   supplierCode: l.supplierCode ?? "",
-  sheets: l.reorderSheets > 0 ? l.reorderSheets : undefined,
+  // Back to the minimum or re-order level when due, else what usage suggests.
+  sheets:
+    l.reorderSheets > 0
+      ? l.reorderSheets
+      : l.suggestedSheets !== null && l.suggestedSheets > 0
+        ? l.suggestedSheets
+        : undefined,
   price: undefined,
   dueOn: "",
 });
@@ -240,6 +255,8 @@ function BoardStockLoaded({
 }) {
   const { can, canCall } = useAccess();
   const canRaise = canCall("raiseStockBoardPurchaseOrders") && can("costs.view");
+  const canSet = canCall("setStockBoardSettings");
+  const [settingsFor, setSettingsFor] = useState<StockBoardLine | null>(null);
   const raise = useAtomSet(raiseStockBoardPurchaseOrdersAtom, { mode: "promiseExit" });
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
   const [busy, setBusy] = useState(false);
@@ -317,6 +334,30 @@ function BoardStockLoaded({
     }
     return [...bySupplier.entries()];
   }, [ticked]);
+
+  // The server's review of what is ticked: tiers, next breaks, cover and minimums.
+  const { review, stale } = useStockBoardReview({
+    lines: ticked.flatMap((t) =>
+      t.option
+        ? [
+            {
+              partId: t.line.partId,
+              supplierCode: t.option.supplierCode,
+              quantity:
+                t.draft.sheets !== undefined &&
+                Number.isInteger(t.draft.sheets) &&
+                t.draft.sheets > 0
+                  ? t.draft.sheets
+                  : 0,
+              ...(t.draft.price === undefined || !(t.draft.price >= 0)
+                ? {}
+                : { pricePerMsf: t.draft.price }),
+            },
+          ]
+        : [],
+    ),
+  });
+  const reviewOf = (partId: number) => review?.lines.find((r) => r.partId === partId);
 
   const submit = async () => {
     setError(null);
@@ -451,6 +492,8 @@ function BoardStockLoaded({
                   <th className="px-3 py-2 text-right font-medium">Available</th>
                   <th className="px-3 py-2 text-right font-medium">Min</th>
                   <th className="px-3 py-2 text-right font-medium">Re-order</th>
+                  <th className="px-3 py-2 text-right font-medium">Use / week</th>
+                  <th className="px-3 py-2 text-right font-medium">Weeks cover</th>
                   <th className="px-5 py-2 font-medium">Status</th>
                 </tr>
               </thead>
@@ -517,6 +560,19 @@ function BoardStockLoaded({
                       <td className="text-muted-foreground px-3 py-2 text-right tabular">
                         {l.reorderLevel > 0 ? formatNumber(l.reorderLevel) : "—"}
                       </td>
+                      <td className="text-muted-foreground px-3 py-2 text-right tabular">
+                        {l.usage.weeklySheets > 0 ? formatNumber(l.usage.weeklySheets) : "—"}
+                      </td>
+                      <td
+                        className={cn(
+                          "px-3 py-2 text-right tabular",
+                          l.usage.weeksOfCover !== null &&
+                            l.usage.weeksOfCover > l.maxCoverWeeks &&
+                            "text-warning-ink",
+                        )}
+                      >
+                        {l.usage.weeksOfCover === null ? "—" : formatNumber(l.usage.weeksOfCover)}
+                      </td>
                       <td className="px-5 py-2 whitespace-nowrap">
                         <StatusBadge tone={levelTone[l.level]}>{levelLabel[l.level]}</StatusBadge>
                       </td>
@@ -532,7 +588,7 @@ function BoardStockLoaded({
       {canRaise && ticked.length > 0 && (
         <Panel
           title="Re-order"
-          description="One board PO per supplier, to general stock. The sheets proposed bring each size back up to its re-order level or minimum, whichever is higher; the supplier is the one it was last ordered from, else the cheapest."
+          description="One board PO per supplier, to general stock. The sheets proposed bring each size back up to its re-order level or minimum, whichever is higher (else what its usage suggests); the supplier is the one it was last ordered from, else the cheapest. Each size shows its usage and cover, the quantity its usage suggests and the next price break."
           contentClassName="grid gap-3"
         >
           <ul className="grid gap-3" aria-label="Sizes to order">
@@ -544,8 +600,10 @@ function BoardStockLoaded({
                 price={t.price}
                 value={t.value}
                 msf={t.msf}
+                review={reviewOf(t.line.partId)}
                 onChange={(patch) => setDraft(t.line.partId, patch)}
                 onRemove={() => toggle(t.line, false)}
+                onSettings={canSet ? () => setSettingsFor(t.line) : undefined}
               />
             ))}
           </ul>
@@ -559,15 +617,19 @@ function BoardStockLoaded({
             </div>
           )}
           <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <ul className="grid gap-0.5 text-sm tabular">
-              {pos.map(([code, po]) => (
-                <li key={code}>
-                  <span className="font-medium">{po.name}</span>: {po.lines}{" "}
-                  {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
-                  {formatMoney(po.value)}
-                </li>
-              ))}
-            </ul>
+            {review && review.orders.length > 0 && !stale ? (
+              <StockBoardPoReview orders={review.orders} />
+            ) : (
+              <ul className="grid gap-0.5 text-sm tabular" aria-label="Board POs">
+                {pos.map(([code, po]) => (
+                  <li key={code}>
+                    <span className="font-medium">{po.name}</span>: {po.lines}{" "}
+                    {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF in all,{" "}
+                    {formatMoney(po.value)}
+                  </li>
+                ))}
+              </ul>
+            )}
             <Button onClick={submit} disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
               {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
@@ -575,6 +637,10 @@ function BoardStockLoaded({
           </div>
         </Panel>
       )}
+      <StockBoardSettingsDialog
+        line={settingsFor ? (byId.get(settingsFor.partId) ?? settingsFor) : null}
+        onOpenChange={(open) => !open && setSettingsFor(null)}
+      />
     </>
   );
 }
@@ -585,110 +651,139 @@ function ReorderRow({
   price,
   value,
   msf,
+  review,
   onChange,
   onRemove,
+  onSettings,
 }: {
   readonly line: StockBoardLine;
   readonly draft: Draft;
   readonly price: number | null;
   readonly value: number | null;
   readonly msf: number;
+  readonly review: StockBoardOrderReviewLine | undefined;
   readonly onChange: (patch: Partial<Draft>) => void;
   readonly onRemove: () => void;
+  readonly onSettings: (() => void) | undefined;
 }) {
   const id = useId();
   const label = `${l.grade} ${sizeText(l)}`;
   return (
-    <li className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_6.5rem_7.5rem_9.5rem_minmax(0,1fr)] sm:items-end">
-      <div className="grid gap-0.5 text-sm">
-        <span className="font-medium">{l.grade}</span>
-        <span className="text-muted-foreground tabular">
-          {sizeText(l)} · {formatNumber(l.available)} available
-          {l.minStock > 0 && ` of ${formatNumber(l.minStock)} min`}
-        </span>
-      </div>
-      <label className="grid gap-1.5" htmlFor={`${id}-supplier`}>
-        <span className="text-muted-foreground text-xs">Supplier</span>
-        {l.suppliers.length === 0 ? (
-          <span className="text-critical-ink text-sm">
-            No supplier sells {l.grade}: add a price on Setup › Board grades.
+    <li className="grid gap-3 rounded-lg border p-3" data-testid={`reorder-${l.partId}`}>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_6.5rem_7.5rem_9.5rem_minmax(0,1fr)] sm:items-end">
+        <div className="grid gap-0.5 text-sm">
+          <span className="font-medium">{l.grade}</span>
+          <span className="text-muted-foreground tabular">
+            {sizeText(l)} · {formatNumber(l.available)} available
+            {l.minStock > 0 && ` of ${formatNumber(l.minStock)} min`}
           </span>
-        ) : (
-          <Select
-            value={d.supplierCode}
-            onValueChange={(supplierCode) => onChange({ supplierCode, price: undefined })}
-          >
-            <SelectTrigger
-              id={`${id}-supplier`}
-              aria-label={`Supplier for ${label}`}
-              className="w-full"
-            >
-              <SelectValue placeholder="Choose a supplier" />
-            </SelectTrigger>
-            <SelectContent>
-              {l.suppliers.map((s) => (
-                <SelectItem key={s.supplierCode} value={s.supplierCode}>
-                  {s.supplierName}
-                  {s.preferred ? " (last ordered)" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </label>
-      <label className="grid gap-1.5" htmlFor={`${id}-sheets`}>
-        <span className="text-muted-foreground text-xs">Sheets</span>
-        <Input
-          id={`${id}-sheets`}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step={1}
-          className="tabular"
-          aria-label={`Sheets of ${label}`}
-          value={d.sheets ?? ""}
-          onChange={(e) =>
-            onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
-          }
-        />
-      </label>
-      <label className="grid gap-1.5" htmlFor={`${id}-price`}>
-        <span className="text-muted-foreground text-xs">$ / MSF</span>
-        <Input
-          id={`${id}-price`}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step="any"
-          className="tabular"
-          aria-label={`Price per MSF for ${label}`}
-          placeholder={price === null ? "No price" : String(price)}
-          value={d.price ?? ""}
-          onChange={(e) =>
-            onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
-          }
-        />
-      </label>
-      <label className="grid gap-1.5" htmlFor={`${id}-due`}>
-        <span className="text-muted-foreground text-xs">Due</span>
-        <Input
-          id={`${id}-due`}
-          type="date"
-          aria-label={`Due date for ${label}`}
-          value={d.dueOn}
-          onChange={(e) => onChange({ dueOn: e.target.value })}
-        />
-      </label>
-      <div className="flex items-end justify-between gap-2 sm:justify-end">
-        <div className="grid gap-0.5 text-sm tabular sm:text-right">
-          <span className="text-muted-foreground text-xs">
-            {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
-          </span>
-          <span className="font-semibold">{value === null ? "No price" : formatMoney(value)}</span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${label}`}>
-          Remove
-        </Button>
+        <label className="grid gap-1.5" htmlFor={`${id}-supplier`}>
+          <span className="text-muted-foreground text-xs">Supplier</span>
+          {l.suppliers.length === 0 ? (
+            <span className="text-critical-ink text-sm">
+              No supplier sells {l.grade}: add a price on Setup › Board grades.
+            </span>
+          ) : (
+            <Select
+              value={d.supplierCode}
+              onValueChange={(supplierCode) => onChange({ supplierCode, price: undefined })}
+            >
+              <SelectTrigger
+                id={`${id}-supplier`}
+                aria-label={`Supplier for ${label}`}
+                className="w-full"
+              >
+                <SelectValue placeholder="Choose a supplier" />
+              </SelectTrigger>
+              <SelectContent>
+                {l.suppliers.map((s) => (
+                  <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                    {s.supplierName}
+                    {s.preferred ? " (last ordered)" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </label>
+        <label className="grid gap-1.5" htmlFor={`${id}-sheets`}>
+          <span className="text-muted-foreground text-xs">Sheets</span>
+          <Input
+            id={`${id}-sheets`}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            className="tabular"
+            aria-label={`Sheets of ${label}`}
+            value={d.sheets ?? ""}
+            onChange={(e) =>
+              onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
+            }
+          />
+        </label>
+        <label className="grid gap-1.5" htmlFor={`${id}-price`}>
+          <span className="text-muted-foreground text-xs">$ / MSF</span>
+          <Input
+            id={`${id}-price`}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            className="tabular"
+            aria-label={`Price per MSF for ${label}`}
+            placeholder={price === null ? "No price" : String(price)}
+            value={d.price ?? ""}
+            onChange={(e) =>
+              onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
+            }
+          />
+        </label>
+        <label className="grid gap-1.5" htmlFor={`${id}-due`}>
+          <span className="text-muted-foreground text-xs">Due</span>
+          <Input
+            id={`${id}-due`}
+            type="date"
+            aria-label={`Due date for ${label}`}
+            value={d.dueOn}
+            onChange={(e) => onChange({ dueOn: e.target.value })}
+          />
+        </label>
+        <div className="flex items-end justify-between gap-2 sm:justify-end">
+          <div className="grid gap-0.5 text-sm tabular sm:text-right">
+            <span className="text-muted-foreground text-xs">
+              {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
+            </span>
+            <span className="font-semibold">
+              {value === null ? "No price" : formatMoney(value)}
+            </span>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove ${label}`}>
+            Remove
+          </Button>
+        </div>
+      </div>
+      <StockBoardSizeSummary line={l} review={review} showMoney />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <StockBoardLineReview
+          review={review}
+          label={label}
+          sheets={d.sheets}
+          onSheets={(sheets) => onChange({ sheets })}
+        />
+        {onSettings && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7"
+            onClick={onSettings}
+            aria-label={`Re-order settings for ${label}`}
+          >
+            <SlidersHorizontalIcon />
+            Settings
+          </Button>
+        )}
       </div>
     </li>
   );

@@ -67,6 +67,31 @@ export const STOCK_TOOLS: ReadonlyArray<McpTool> = [
       "or grade, use pageParts. It orders nothing: POs are raised on the Board stock screen.",
     defaults: { toReorderOnly: true },
   }),
+  readTool("reviewStockBoardOrder", {
+    title: "Review a stock sheet order",
+    description:
+      "Works out an order of stock sheets without placing it, as the Board stock re-order panel " +
+      "shows it. Send lines of partId (from listStockBoard), supplierCode and quantity in " +
+      "sheets (and pricePerMsf to override the supplier's price); poNo counts that board PO's " +
+      "other lines to its total. Each line gets its MSF, the price tier it lands in, the next " +
+      "cheaper break (sheets to reach it, saving per MSF and on the order), weeks of cover now " +
+      "and after at its usage, whether it goes past the size's maximum weeks of cover, and " +
+      "options side by side: suggested from usage (lead time plus target weeks), the next " +
+      "break and the re-order level. Each supplier's PO gets its total MSF against the " +
+      "supplier's minimum. Money is null for someone who may not see costs. Orders nothing.",
+  }),
+  writeTool("setStockBoardSettings", {
+    title: "Set a stock sheet size's re-order settings",
+    description:
+      "Sets a stock sheet size's minimum and re-order level (sheets), target weeks of cover to " +
+      "order (coverWeeks) and maximum weeks of cover (maxCoverWeeks), null for the supplier's, " +
+      "and sheets per bundle or pallet (orderMultiple), null for none. A field left out stays " +
+      "as it is. listStockBoard's suggestedMinStock and suggestedReorderLevel are levels " +
+      "worked out from usage. Orders nothing." +
+      CONFIRM,
+    destructive: true,
+    idempotent: true,
+  }),
   readTool("customerStockStatus", {
     title: "Customer stock against orders",
     description:
