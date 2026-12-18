@@ -132,6 +132,16 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   lastOperation: Schema.Boolean,
   /** The job's board has not been issued, so nothing can be timed or booked yet. */
   boardMissing: Schema.Boolean,
+  /**
+   * The job sheet has been printed. Until it is, the tablet warns before a timer is started or
+   * stopped, and books anyway (the old system refuses; see docs/departures.md).
+   */
+  jobSheetPrinted: Schema.Boolean,
+  /**
+   * What has reached the step to run (the old system's loaded quantity). At 0 the tablet warns
+   * before a timer is started or stopped, and books anyway.
+   */
+  loadedQty: Schema.Number,
   /** A kit's assembly: booked as a crew from the job, never timed. */
   kitJob: Schema.Boolean,
   /** The work centre does only hand work: booked by crew from the job, never timed. */

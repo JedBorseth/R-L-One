@@ -26,6 +26,7 @@ import {
   stopTimerAtom,
   timerKeys,
 } from "@/rpc/floor";
+import { BookingWarningNote } from "./job-flags";
 import { kindLabel, kindSolid, pauseLabel, timerLabel } from "./kinds";
 import { formatClock, serverNow, useTimerClock } from "./live";
 import { minutesText, runPace, setupPace } from "./pace";
@@ -248,6 +249,7 @@ export function RunningRail({
       />
       <div className="flex shrink-0 flex-col justify-end gap-3 short:wide:gap-1 sm:upright:w-[54%]">
         {error && ask === null && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
+        <BookingWarningNote job={job} what="book" className="py-2 text-base" />
         <Mistake
           timer={timer}
           fetchedAt={fetchedAt}

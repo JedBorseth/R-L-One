@@ -30,6 +30,11 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
 - Each line is booked on its own, with the same rules as one booking. A refused line stays on
   the screen with the reason; the rest are booked.
 - Board must be issued to each job first.
+- **Add its jobs** adds every outstanding job on the machine, including jobs whose job sheet has
+  not been printed and steps nothing has reached yet. Those lines say so in amber ("Job sheet not
+  printed: book anyway?", "Nothing has reached this step from the one before it yet: book
+  anyway?"), and a note above the lines says some are warned. They are booked with the rest when
+  you press **Book**.
 - A line with hours or scrap but no good is not ticked **Complete**. Once you set the box yourself
   it stays as you set it.
 - If a ticked line is short of the plan, it says by how much. You can still book it.

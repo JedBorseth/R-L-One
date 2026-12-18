@@ -9,6 +9,7 @@ import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { downtimeReasonsAtom, jobSheetQuery, wasteReasonsAtom } from "@/rpc/production";
 import { countDoubt } from "./count-check";
+import { BookingWarningNote } from "./job-flags";
 import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
 import { Alert, bigButton, ChoiceButtons, digits, FloorDialog, Keypad, NumberField } from "./touch";
@@ -222,6 +223,7 @@ export function StopRunDialog({
               detail="Stays on the list"
             />
           </RadioGroup>
+          <BookingWarningNote job={job} what="book" />
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">

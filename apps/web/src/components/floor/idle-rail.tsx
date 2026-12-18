@@ -5,7 +5,7 @@ import { stepSentence, stepWaits } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { cn } from "@/lib/utils";
-import { blockedBy } from "./job-flags";
+import { BookingWarningNote, blockedBy } from "./job-flags";
 import { kindSolid } from "./kinds";
 import { minutesText } from "./pace";
 import { BookedHours, Rail, RailButtons } from "./rail";
@@ -98,6 +98,7 @@ export function IdleRail({
         </div>
         <BookedHours job={job} />
       </section>
+      {!blocked && <BookingWarningNote job={job} what="start" />}
       {blocked ? (
         <p
           role="status"
