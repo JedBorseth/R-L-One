@@ -250,6 +250,16 @@ line with no sheet size) carries `CalcColumn.unpriced`; the editor heads it **No
 and the server refuses to send it, mark it won, convert it, cost an item at it, or recost an item
 to it (`unpricedBoardMessage`). A typed price must be more than $0.
 
+**Common upgrades** (Trello card 43: "the most common upgrades are WRA, 33# medium, 35# white
+and 56# white"). The picker's "Add an upgrade" list starts with them, in bold, under **Common
+upgrades**, each only when a book offers it for the board; the other groups no longer list them.
+The list is `COMMON_BOARD_UPGRADES` in `quoting/board.ts`: upgrade keys, and white tops by weight.
+A white top of a weight sets the liner to white and `BoardSpec.whiteTo` to `"35W"`; the pricer
+then takes the book's white adder for that weight, one whose `to` reads it or whose label gives
+it ("#35", "56#"), and falls back to any white adder for the grade as before. A chip shows the
+weight, with a warning when the shown book has none for the grade. The list is a shadcn Select
+rather than a native one, because a native option can't be bold in every browser.
+
 ### A board that isn't listed
 
 Office feedback: an unusual board (say 93 ECT) meant leaving the quote in the old system to

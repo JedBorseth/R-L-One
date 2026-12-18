@@ -100,6 +100,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
   yourself when no book can.
+  - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
+    most-used ones come first, in bold, under **Common upgrades**: WRA, 33# medium, 35# white top
+    and 56# white top, each only when a book offers it for this grade. The rest follow as before
+    (by supplier, then each supplier's own options) and don't repeat them. Pick one to add it; it
+    shows as a chip with its price, and **×** on the chip takes it off.
+  - A **35# or 56# white top** turns the Liner to White and prices that weight's white top. A white
+    top adder counts as a weight when its name says it ("#35" or "35#", set on the book's Adders
+    tab). Changing the Liner afterwards drops the weight.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     bundle quantity, this job's pallet and stack height, and a picture of one layer.
