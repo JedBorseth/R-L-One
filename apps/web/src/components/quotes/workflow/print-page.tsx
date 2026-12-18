@@ -104,25 +104,30 @@ export function MarkSentButton({ quotes }: { readonly quotes: ReadonlyArray<Quot
   );
 }
 
+/** Longest name a copy of several quotes gets before it falls back to the quote numbers. */
+const MAX_FILE_NAME = 150;
+
 /**
- * What Save as PDF names a customer copy: the quote number and the customer's ref ("CPP1001
- * BOX32"), or the quote number alone when it has no ref. A copy of several quotes is
- * named after the customer and every quote on it ("CPP CPP1001 CPP1002").
+ * What Save as PDF names a customer copy: the quote number and its title ("CPP1001 - Duck
+ * Box"), or the quote number alone when it has no title. A copy of several quotes names each
+ * of them the same way ("CPP1001 - Duck Box, CPP1002 - Goose Box"), or only their numbers
+ * when that would make too long a file name. Never the customer's name or their ref.
  */
 export function quoteFileName(
-  quotes: ReadonlyArray<Pick<Quote, "reference" | "yourRef" | "customerCode">>,
+  quotes: ReadonlyArray<Pick<Quote, "reference" | "title">>,
 ): string | undefined {
-  const parts =
-    quotes.length === 1
-      ? [quotes[0]?.reference, quotes[0]?.yourRef]
-      : [
-          quotes.find((q) => q.customerCode !== null)?.customerCode,
-          ...quotes.map((q) => q.reference),
-        ];
-  const name = parts
-    .map((part) => part?.replace(/\s+/g, " ").trim() ?? "")
-    .filter((part) => part !== "")
-    .join(" ");
+  const clean = (text: string | undefined) => text?.replace(/\s+/g, " ").trim() ?? "";
+  const named = quotes
+    .map((q) => [clean(q.reference), clean(q.title)].filter((part) => part !== "").join(" - "))
+    .filter((name) => name !== "");
+  const full = named.join(", ");
+  const name =
+    full.length <= MAX_FILE_NAME
+      ? full
+      : quotes
+          .map((q) => clean(q.reference))
+          .filter((ref) => ref !== "")
+          .join(", ");
   return name === "" ? undefined : name;
 }
 

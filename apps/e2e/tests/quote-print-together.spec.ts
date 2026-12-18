@@ -64,8 +64,8 @@ test("ticks quotes on the quotes list and prints one customer's together", async
   await expect(doc(page)).toContainText(a1.reference);
   await expect(doc(page)).toContainText(a2.reference);
   await expect(doc(page)).not.toContainText(b1.reference);
-  // Save as PDF names the file after the tab: the customer and every quote on it.
-  await expect(page).toHaveTitle(`${a.code} ${a1.reference} ${a2.reference}`);
+  // Save as PDF names the file after the tab: every quote on it, numbers and titles.
+  await expect(page).toHaveTitle(`${a1.reference} - ${tag} first, ${a2.reference} - ${tag} second`);
 });
 
 test("prints a customer's open quotes together from the customer record", async ({
