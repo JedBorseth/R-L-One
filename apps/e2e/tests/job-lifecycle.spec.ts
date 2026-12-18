@@ -198,7 +198,12 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await job.getByRole("button", { name: "Save" }).click();
   await expect(job).toBeHidden();
   // The step not yet complete now plans for 120.
-  await expect(page.getByText("/ 120").first()).toBeVisible();
+  const step = page
+    .getByRole("table", { name: "Job status" })
+    .locator('tr[data-row="step"]')
+    .filter({ hasText: machineCode });
+  // Planned qty is the step row's fifth cell.
+  await expect(step.getByRole("cell").nth(4)).toHaveText("120");
   await page.getByRole("tab", { name: "Notes, 1" }).click();
   await expect(page.getByText("ZZ run 120 for the customer")).toBeVisible();
 });
