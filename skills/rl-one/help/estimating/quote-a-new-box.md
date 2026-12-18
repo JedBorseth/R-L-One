@@ -29,8 +29,10 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 3. Under **Box**, pick the **Style** and type the inside **Length**, **Width** and **Depth** in
    inches (`12.375` or `12 3/8`), and the **Glue tab** (standard 1.625"). The outside size shows
    in light italic under each one. To type outside sizes instead, set **Sizes are** to **Outside
-   (OD)**: the box keeps its size, and the inside sizes show under them. Beside **Extra scores**
-   are the **Sheet** to order (the blank) and its **Mill scores**.
+   (OD)**: the box keeps its size, and the inside sizes show under them. Beside **Score notes**
+   are the **Sheet** to order (the blank) and its **Mill scores**. To change the scores (add one,
+   reorder them, tick reverse scores), click **Edit scores…**
+   ([Quote editor](quote-editor.md)).
 4. Choose the **Board**: **Wall**, **Flute** (C for single wall and BC for double wall unless you
    pick another), **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:

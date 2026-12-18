@@ -157,11 +157,11 @@ export function SlottedForm(props: BoxFormProps) {
           <ScoreNote
             inputs={inputs}
             set={set}
-            label="Extra scores"
+            label="Score notes"
             placeholder="e.g. depth scores at 10 and 12"
             className={span(4)}
           />
-          <SheetAndScores inputs={inputs} ctx={ctx} className={span(5)} />
+          <SheetAndScores inputs={inputs} ctx={ctx} className={span(5)} onChange={onChange} />
         </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />
@@ -202,11 +202,11 @@ function FlatForm({ title, ...props }: BoxFormProps & { readonly title: string }
           <ScoreNote
             inputs={inputs}
             set={set}
-            label="Extra scores"
+            label="Score notes"
             placeholder="e.g. score at 5.5 in"
             className={span(6)}
           />
-          <SheetAndScores inputs={inputs} ctx={ctx} className={span(6)} />
+          <SheetAndScores inputs={inputs} ctx={ctx} className={span(6)} onChange={onChange} />
         </FieldRow>
       </QuoteSection>
       <BoardSection {...props} set={set} />

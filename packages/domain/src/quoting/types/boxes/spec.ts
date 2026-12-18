@@ -222,7 +222,11 @@ export const boxesToSpec = (
   if (sl) {
     notes.push(
       `Blank to order ${inchesText(sl.width)} × ${inchesText(sl.length)} in · corrugator scores ${scoreText(sl)}`,
-      `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
+      sl.manual
+        ? `Cross scores (set on the quote): ${sl.panels.map(inchesText).join(" | ")} in${
+            sl.reverse.length > 0 ? ` · reverse score lines ${sl.reverse.join(", ")}` : ""
+          }`
+        : `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
     );
   }
   notes.push(
@@ -313,7 +317,15 @@ export const boxesToSpec = (
     route,
     sheets: [os],
     jobNotes: notes,
-    ...(sl ? { scores: { mill: sl.corrugator, cross: sl.panels.filter((p) => p > 0) } } : {}),
+    ...(sl
+      ? {
+          scores: {
+            mill: sl.corrugator,
+            cross: sl.panels.filter((p) => p > 0),
+            ...(sl.manual ? { manual: true, reverse: sl.reverse } : {}),
+          },
+        }
+      : {}),
     ...boxPacking(inp, perPallet, pallet.bundleQty),
     ...(printed ? { printMethod: "flexo" as const } : {}),
     ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout

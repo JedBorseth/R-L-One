@@ -4,7 +4,7 @@ import { newQuote, openQuote } from "./quotes-helpers.ts";
 
 /**
  * The quote editor's Box section for a slotted box: each size shows the other way round (ID or
- * OD) under its input, and the sheet to order with its mill scores sits beside Extra scores.
+ * OD) under its input, and the sheet to order with its mill scores sits beside Score notes.
  * Made-up ZZ data only.
  */
 
@@ -48,7 +48,10 @@ test("a box shows its sizes the other way round, and the sheet with its mill sco
   const sheet = page.getByText(/^Sheet [\d.]+ × [\d.]+ in/);
   await expect(sheet).toBeVisible();
   const text = (await sheet.textContent()) ?? "";
-  const m = text.match(/^Sheet ([\d.]+) × ([\d.]+) in\s*Mill scores ([\d.]+(?: – [\d.]+)+) in$/);
+  // The score editor's links ("· Edit scores…") follow the mill scores on the same line.
+  const m = text.match(
+    /^Sheet ([\d.]+) × ([\d.]+) in\s*Mill scores ([\d.]+(?: – [\d.]+)+) in(?: · .*)?$/,
+  );
   expect(m, text).not.toBeNull();
   const scores = (m?.[3] ?? "").split(" – ").map(Number);
   expect(scores).toHaveLength(3);

@@ -2360,6 +2360,7 @@
         "apps/e2e/tests/quote-ink-colours.spec.ts",
         "apps/e2e/tests/quote-exchange-rates.spec.ts",
         "apps/e2e/tests/quote-box-sizes.spec.ts",
+        "apps/e2e/tests/quote-score-editor.spec.ts",
         "apps/e2e/tests/quote-laminated.spec.ts"
       ],
       "gaps": [

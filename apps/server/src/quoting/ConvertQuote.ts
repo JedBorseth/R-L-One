@@ -301,6 +301,13 @@ const layOut = (b: {
     blankWidth16ths: mill.length ? sum(mill) : sixteenths(turned ? b.blankL : b.blankW),
     blankLength16ths: cross.length ? sum(cross) : sixteenths(turned ? b.blankW : b.blankL),
     ...(b.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
+    // Scores set by hand on the quote stay as typed on the item, with their reverse lines.
+    ...(b.scores?.manual
+      ? {
+          scoresManual: true,
+          crossReverseScores: (b.scores.reverse ?? []).filter((l) => l >= 1 && l < cross.length),
+        }
+      : {}),
     numberOutDeckle: placed.across,
     numberOutChop: placed.along,
     ...(sheetDeckle16ths > 0 && sheetChop16ths > 0

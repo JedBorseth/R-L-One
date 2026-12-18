@@ -447,6 +447,10 @@ export interface ScoreLayout {
   /** The blank to order, rounded to 1/16". */
   readonly width: number;
   readonly length: number;
+  /** Cross score lines scored from the other side, each counted from 1 (set by hand only). */
+  readonly reverse: ReadonlyArray<number>;
+  /** Set by hand on the quote (`BoxesInputs.scoreOverride`), not worked out from the sizes. */
+  readonly manual: boolean;
 }
 
 /**
@@ -470,13 +474,13 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
   const P = blank.panels;
   const width = round16(blank.w);
   const length = round16(blank.l);
+  const worked = { width, length, reverse: [], manual: false } as const;
   if (blank.kind === "tray") {
     return {
       corrugator: parts([P.D, P.W, P.D]),
       panels: parts([P.D, P.L, P.D]),
       panelsAre: "side | L | side",
-      width,
-      length,
+      ...worked,
     };
   }
   if (blank.kind === "wrap") {
@@ -484,8 +488,7 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
       corrugator: parts([P.flap, P.D, P.flap]),
       panels: parts([P.W, P.L, P.W, P.L, P.W]),
       panelsAre: "W | L | W | L | W",
-      width,
-      length,
+      ...worked,
     };
   }
   const fl = flapSpecOf(inp) ?? FLAP_STYLES.RSC;
@@ -495,8 +498,7 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
     // The glue tab joins the narrower width panel; the closing length panel is short.
     panels: parts([num(inp.glueTab), P.W, P.L, P.W, P.L - P.closeShort]),
     panelsAre: "glue tab | W | L | W | L",
-    width,
-    length,
+    ...worked,
   };
 };
 

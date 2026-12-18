@@ -48,16 +48,18 @@ Scores are the fold lines pressed into the blank.
 
 - **Mill scores** run across the blank width: on an RSC, flap, depth, flap
   (`2.125, 14.0625, 2.125`). They add up to the blank width. The quote form shows the sheet
-  and its mill scores beside **Extra scores**.
+  and its mill scores beside **Score notes**.
 - **Cross scores** run along the blank length, glue flap first: the glue tab, then each panel.
   They add up to the blank length.
 - **Reverse scores** are cross score lines scored from the other side of the board. You tick
-  them on the item; each needs a reverse scoring tool.
+  them on the item, or in the quote's **Edit scores…**; each needs a reverse scoring tool.
 
 RL One works both out from the style, size and flute. A style with **Calculated blank, manual
 scores** or **Manual blank and scores** leaves them for you to key on the item. On **Edit**, they
 follow the box as you change it unless you type over them
-([Item page](item-page.md#the-blank-scores-and-sheet-follow-the-box)).
+([Item page](item-page.md#the-blank-scores-and-sheet-follow-the-box)). On a box quote,
+**Edit scores…** changes them before the item exists; the item keeps them as set
+([Quote editor](quote-editor.md)).
 
 ## Sheets and number up
 

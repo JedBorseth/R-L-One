@@ -62,6 +62,11 @@ export {
   type MachineCost as BoxMachineCost,
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
+export {
+  BoxScoreOverride,
+  MAX_SCORE_PARTS as BOX_MAX_SCORE_PARTS,
+  scoreOverrideMismatch,
+} from "./boxes/score-override.ts";
 export type { ShippedPiece } from "./boxes/shipping.ts";
 export { boxPallet, bundleQtyOf, bundlesText, shippedPiece } from "./boxes/shipping.ts";
 

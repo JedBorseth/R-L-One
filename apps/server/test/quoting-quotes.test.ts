@@ -2112,6 +2112,38 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("converts a box quote with scores set by hand: the item keeps them as typed", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const customerCode = yield* fixtures.customer();
+      const board = yield* fixtures.boardPart(zz("QSO"), 800, 1600);
+      const quote = yield* rpc.createQuote({
+        quoteType: "slotted",
+        customerCode,
+        inputs: {
+          msfOverride: 500,
+          columns: { mode: "qty", values: [1000] },
+          scoreOverride: {
+            mill: [4.625, 6.6875, 6.6875, 4.5625],
+            cross: [1.625, 9.1875, 12.1875, 9.1875, 12.0625],
+            reverse: [2, 4],
+          },
+        },
+      });
+      const { specNo } = yield* rpc.convertQuote({
+        quoteNo: quote.quoteNo,
+        stockBoardPartId: board.partId,
+      });
+      const spec = yield* specs.getSpec({ specNo });
+      expect(spec.millScores16ths).toEqual([74, 107, 107, 73]);
+      expect(spec.crossScores16ths).toEqual([26, 147, 195, 147, 193]);
+      expect(spec.crossReverseScores).toEqual([2, 4]);
+      expect(spec.scoresManual).toBe(true);
+      expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([361, 708]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
   it.effect("bills the quote's one-time charges once, on the order's first invoice", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
