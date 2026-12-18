@@ -39,7 +39,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
-import { StockSheetsCard } from "../stock-sheets-card.tsx";
+import { StockSheetDialog, StockSheetsCard } from "../stock-sheets-card.tsx";
 import { ToConfirm } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
@@ -77,13 +77,22 @@ export function PartitionForm({
   const on = h.machinesOn;
   const chip = I.material !== "board";
   const firstCol = result.columns[0];
+  const [choosing, setChoosing] = useState(false);
 
   const setMaterial = (m: "chip" | "board") => {
     // Round 18: chipboard comes off the roll (sheeter) and is die cut; corrugated is usually slotted.
+    // Chipboard's "stock" is the roll; corrugated starts on a custom sheet, not a stock one.
     const toChip = m !== "board";
+    const mode = toChip
+      ? I.sheet.mode === "custom"
+        ? "stock"
+        : I.sheet.mode
+      : I.material !== "board" && I.sheet.mode === "stock"
+        ? "custom"
+        : I.sheet.mode;
     set({
       material: m,
-      sheet: toChip && I.sheet.mode === "custom" ? { ...I.sheet, mode: "stock" } : I.sheet,
+      sheet: { ...I.sheet, mode },
       sheeter: toChip,
       slotter: toChip ? false : I.diecut ? I.slotter : true,
     });
@@ -324,7 +333,22 @@ export function PartitionForm({
               { value: "stock", label: "Stock sheet" },
               { value: "manual", label: "Type in sheets to order" },
             ]}
-            onChange={(mode) => set({ sheet: { ...I.sheet, mode } })}
+            onChange={(mode) => {
+              set({ sheet: { ...I.sheet, mode } });
+              if (mode === "stock") setChoosing(true);
+            }}
+          />
+        )}
+        {!chip && (
+          <StockSheetDialog
+            open={choosing}
+            onOpenChange={setChoosing}
+            board={I.board}
+            pieces={partitionStockPieces(I, R)}
+            rotate
+            readOnly={readOnly}
+            what="Piece"
+            onUse={(sheet) => onChange(stockSheetOnPartition(I, sheet))}
           />
         )}
         <FieldGrid cols={3}>
@@ -340,6 +364,18 @@ export function PartitionForm({
                 value={I.sheet.stockL}
                 onChange={(stockL) => set({ sheet: { ...I.sheet, stockL } })}
               />
+              {!chip && sheetMode === "stock" && !readOnly && (
+                <div className="flex items-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setChoosing(true)}
+                  >
+                    Choose from stock…
+                  </Button>
+                </div>
+              )}
             </>
           )}
           {layoutMode === "roll" && (

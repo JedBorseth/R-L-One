@@ -68,8 +68,12 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
-  the sheet and number up; partitions say **Type in sheets to order**). When the other sheet is
-  cheaper it shows under **Another way to make it**.
+  the sheet and number up; partitions say **Type in sheets to order**). New pads and die cut
+  start on **Custom sheet**. Clicking **Stock sheet** opens **Choose a stock sheet**: the stock
+  sheets on hand of the quote's board, least trim first, each with its number up, trim and **%
+  board used**. **Use** cuts the job from that sheet; **Type a size instead** closes it and keeps
+  the stock size typed beside **Cut from**. **Choose from stock…** opens it again. When the other
+  sheet is cheaper it shows under **Another way to make it**.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
@@ -174,7 +178,7 @@ kept their rates follows the quoting settings until you type one.
 - **Cost breakdown**: every cost behind each price. Look here; set prices on the Quote tab.
 - **Sheets to order**: what the board order would be. Never on the customer's copy.
 - **Stock sheets** (box types, corrugated partitions): full stock sheets of matching board with free
-  stock; **Use** cuts the job from one.
+  stock, each with its number up, trim and **% board used**; **Use** cuts the job from one.
 - **Board prices** (box types and corrugated partitions; needs `prices.view` and `costs.view`):
   every supplier's price for this board by tier, which tier each quantity lands in, breaks worth
   ordering a few more sheets for, and an upgrades table by supplier. **Use** switches supplier;

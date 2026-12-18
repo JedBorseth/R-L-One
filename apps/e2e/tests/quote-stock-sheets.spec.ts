@@ -116,6 +116,58 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
   await expect(page.getByText("Unsaved changes")).toBeVisible();
 });
 
+test("pads: picking Stock sheet opens the stock sheets with the board used, to choose one there", async ({
+  page,
+  request,
+}) => {
+  const grade = "ECT 86 C";
+  const big = await stockSheet(request, grade, 48, 96, 300);
+  const exact = await stockSheet(request, grade, 40, 60, 120);
+  const quote = await newQuote(request, {
+    quoteType: "pad",
+    title: `ZZ stock pick pads ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(86), W: 10, L: 30 },
+  });
+  await openQuote(page, quote);
+
+  // New pads start on a custom sheet.
+  const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
+  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog).toContainText("86 ECT C flute kraft");
+  const pick = (partNo: string) => dialog.getByRole("listitem").filter({ hasText: partNo });
+  // 10 × 30 pads: 8 up on 40 × 60 uses all of it; 12 up on 48 × 96 uses 78.1%.
+  await expect(pick(exact)).toContainText("8 up");
+  await expect(pick(exact)).toContainText("100.0% board used");
+  await expect(pick(big)).toContainText("12 up");
+  await expect(pick(big)).toContainText("78.1% board used");
+  await expect(dialog.getByRole("listitem").first()).toContainText(exact);
+
+  await pick(exact).getByRole("button", { name: "Use 40 × 60" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cutFrom.getByRole("button", { name: "Stock sheet" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
+  await expect(page.getByLabel("Stock sheet L")).toHaveValue("60");
+
+  // Choose from stock opens it again; closing it keeps the sheet.
+  await page.getByRole("button", { name: "Choose from stock…" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Type a size instead" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
+});
+
 test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a note", async ({
   page,
   request,
@@ -169,6 +221,18 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
   await openQuoteTab(page, "Quote");
   await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
   await expect(page.getByLabel("Stock sheet length")).toHaveValue("60");
+
+  // Picking Stock sheet on the quote opens the same sheets in a popup.
+  const cutFrom = page.getByRole("group", { name: "Cut from" });
+  await cutFrom.getByRole("button", { name: "Custom sheet" }).click();
+  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await expect(dialog.getByRole("listitem").filter({ hasText: sheet })).toContainText(
+    /Long \d+ up · Short \d+ up · trim [\d.]+% · [\d.]+% board used/,
+  );
+  await dialog.getByRole("button", { name: "Use 40 × 60" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
 
   // Chipboard comes off the roll: no card.
   await page

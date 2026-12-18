@@ -243,7 +243,14 @@ describe("corrugator scores and slotter panels (order only)", () => {
 
 describe("number up on a sheet", () => {
   it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the custom sheet is 44 × 77", () => {
-    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+    const inp = padEngine.normalize(
+      {
+        ...padEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     const g = geometry(inp);
     expect(g.layout).toMatchObject({
       up: 28,
@@ -280,7 +287,14 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     return engine.toSpec(inp, col, ctx);
   };
   it("pads: columns × rows on the stock sheet, or the custom sheet", () => {
-    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+    const inp = padEngine.normalize(
+      {
+        ...padEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     expect(specOf(padEngine, inp)).toMatchObject({
       numberUp: 28,
       layout: { across: 4, along: 7, turned: false },
@@ -303,7 +317,14 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     expect(specOf(padEngine, inp).glueFlapIn).toBeUndefined();
   });
   it("die cut: the common-line layout", () => {
-    const inp = diecutEngine.normalize({ ...diecutEngine.defaults(ctx), board: C_SW }, ctx);
+    const inp = diecutEngine.normalize(
+      {
+        ...diecutEngine.defaults(ctx),
+        board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+      },
+      ctx,
+    );
     expect(specOf(diecutEngine, inp)).toMatchObject({
       numberUp: 16,
       layout: { across: 4, along: 4, turned: false },
@@ -675,6 +696,7 @@ describe("pads and die cut", () => {
       {
         ...padEngine.defaults(ctx),
         board: C_SW,
+        padSheet: { mode: "stock", stockW: 48, stockL: 80 },
         L: 10,
         W: 10,
         columns: { mode: "qty", values: [1000, 50000] },
@@ -685,6 +707,10 @@ describe("pads and die cut", () => {
     const alt = res.alternatives[0];
     expect(alt?.patch).toEqual({ padSheet: { mode: "custom", stockW: 48, stockL: 80 } });
     expect(alt?.pricePerPc.q50000).toBeLessThan(res.columns[1]?.pricePerPc ?? 0);
+  });
+  it("starts on a custom sheet", () => {
+    expect(padEngine.defaults(ctx).padSheet.mode).toBe("custom");
+    expect(diecutEngine.defaults(ctx).padSheet.mode).toBe("custom");
   });
   it("count & band adds a flat amount to the price", () => {
     const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);

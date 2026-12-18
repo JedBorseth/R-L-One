@@ -147,7 +147,8 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
     extras: {},
     scoreNote: "",
     band: false,
-    padSheet: { mode: "stock", stockW: 48, stockL: 80 },
+    // Staff start pads and die cut on a custom sheet; picking Stock sheet chooses one from stock.
+    padSheet: { mode: "custom", stockW: 48, stockL: 80 },
     dcMachine: "rotary",
     dcShape: "flat",
     dcPrinted: false,

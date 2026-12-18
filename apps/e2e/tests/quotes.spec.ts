@@ -171,7 +171,10 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 
-test("a pad quote switches to its custom sheet alternative", async ({ page, request }) => {
+test("a pad quote starts on a custom sheet, and switches to its custom sheet alternative", async ({
+  page,
+  request,
+}) => {
   const book = await newPriceBook(request);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
@@ -179,9 +182,17 @@ test("a pad quote switches to its custom sheet alternative", async ({ page, requ
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
+  // New pads start on a custom sheet; picking Stock sheet offers the stock sheets on hand.
   const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
-  // Custom sheet comes first, but a new pad quote still starts on a stock sheet.
   await expect(cutFrom.getByRole("button")).toHaveText(["Custom sheet", "Stock sheet", "By hand"]);
+  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await cutFrom.getByRole("button", { name: "Stock sheet" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a stock sheet" });
+  await dialog.getByRole("button", { name: "Type a size instead" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(cutFrom.getByRole("button", { name: "Stock sheet" })).toHaveAttribute(
     "aria-pressed",
     "true",
