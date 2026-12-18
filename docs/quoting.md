@@ -682,8 +682,8 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   first) or a bought-in part; a part's supplier and buying terms are set on the item afterwards.
   Components are refused on other quote types and on a bought-in conversion.
 - **Pieces.** A product of pieces that each need their own blank and sheet becomes a kit of an
-  item per piece (`toSpec().kit`): a partition's long and short pieces (a divider pad is one
-  piece and stays one item), and a custom quote with two or more board lines (one item per line
+  item per piece (`toSpec().kit`): a partition's long and short pieces when each is on its own
+  sheet (whole partitions on one sheet, and a divider pad, stay one item), and a custom quote with two or more board lines (one item per line
   with a sheet). Each piece item is for the same customer and carries its blank, number out,
   ordered sheet, board, die cut and the steps that cut it, with no depth, so its job prints a
   flat docket and Board to order proposes its board. Its quantity breaks are the kit's times the
@@ -789,6 +789,44 @@ The old system costs every spec from its style formula, board price bands and ro
   route rows whose conditions its design meets: join, print colours, component, stock board, die
   cut and hand holes (any kind). Specs record nothing a case-maker condition can test, so a row
   that needs a case maker is left out.
+
+### Partition sheet layout
+
+Staff (Trello card 54, December 2026): "The program is choosing to make each piece its own sheet
+size. I want everything for the sheet size to work with the correct multiple on each 1 sheet
+size for the order. IE - 12 x 10 x 10 - 12 cell partition. 4 rows of 2 large pieces 3 small
+pieces = 48 x 54 sheet size for a complete 4 up sheet." A partition quote's **Lay out** is
+**Whole partitions on one sheet** (new quotes) or **Each piece on its own sheet** (rl-erp's
+layout, which quotes saved before card 54 keep, and their prices, until someone switches them).
+Pads are one piece and lay out as before. `types/partition/sets.ts`:
+
+- **Strips.** Every piece is as high as the partition, so the sheet is cut in strips H wide, and
+  each strip carries long pieces (L) and short pieces (W) end to end on common cut lines. Strips
+  run along the sheet's Length (⌊Width ÷ H⌋ of them) or across its Width; both are tried. A sheet
+  carries n partitions when its strips hold n × the long pieces and n × the short pieces a
+  partition has. The fewest strips for n come from a small dynamic program over the strip
+  patterns; a layout that uses one pattern on every strip (staff's "4 rows of 2 large and 3
+  small") wins over a mixed one that needs no fewer strips.
+- **Which sheet.** A stock sheet is fixed: the most partitions on it. A custom sheet is cut down
+  from the stock sheet size (the largest allowed) to the strips used and the longest strip.
+  Chipboard comes off the roll: a roll width wide, up to the longest sheet long, cut down along
+  its length. A sheet that is cut down picks the least trim; layouts within 1 percentage point of
+  the least trim count as equal, and the one with the most partitions wins, then the least trim,
+  then the fewest kinds of strip. The card's example (12 × 10 × 10, 2 long + 3 short pieces 10
+  high) is 4 rows of 2 long + 3 short on a 40 × 54 custom sheet, 4 up, no trim; with pieces 12
+  high it is the card's 48 × 54.
+- **By hand.** **Partitions a sheet** fixes the number up; the layout is then the least trim
+  for that many, and a warning says when they don't fit. **Use the worked-out number** clears it. **Type in
+  sheets to order** keeps one sheet line for the whole partitions, with its size and partitions
+  a sheet typed.
+- **What follows.** One sheet line, "Whole partitions": sheets = ⌈partitions ÷ partitions a
+  sheet⌉, with no overs by default. Sq ft per partition = the sheet's area ÷ partitions a sheet ×
+  (1 + waste). Machines counted by the sheet run 1 ÷ partitions a sheet per partition; the
+  stock-or-custom suggestion prices the other sheet the same way. The form draws the sheet.
+- **Convert.** A partition laid out this way becomes one item cut from that sheet (number out =
+  partitions a sheet), not a kit of pieces (docs/departures.md, "Partition sheet layout"): a
+  step counted in pieces runs at pieces an hour ÷ the pieces it makes a partition. The stock
+  sheets card still ranks sheets by each piece's number up.
 
 ### Stock sheets
 
@@ -903,6 +941,35 @@ jumbo.xlsm D7), which reads the blank as if it were the pallet, so a narrow blan
 pallets than a trailer holds. RL One lays real pallets on the trailer floor. A quote with a
 typed quantity per pallet keeps its prices, but its freight per piece (and delivered price) can
 change on the next save.
+
+### Partitions on a pallet
+
+Staff (Trello card 56): "just like the boxes, however much more complicated. We will almost
+always ship as an assembled partition … they will always be bundled in 5, 10, 15, 20, 25 etc., so
+that will also determine the collapsed thickness of an assembled partition."
+`types/partition/pallet.ts`; the form's **Pallets and freight** has the partition pallet.
+
+- **Collapsed.** An assembled partition folds flat: the short pieces turn on their slots until
+  they lie along the long pieces, which slide past each other. It is H wide and max(L + nL·W ÷
+  (nL + 1), W + nS·L ÷ (nS + 1)) − min(W ÷ (nL + 1), L ÷ (nS + 1)) long, with nL long and nS
+  short pieces: 10 × 16 for the 12 × 10 × 10, 12 cell. It is (nL + nS) × boards per piece ×
+  caliper thick (the cell-size caliper: 1/16" chipboard, the flute's for corrugated); boards per
+  piece is 1 on Quoting rates, a setting because nobody has measured one. A pad ships flat, W ×
+  L, one board thick. Shipped knocked down, a partition gets no worked-out pallet; a typed
+  quantity per pallet still counts.
+- **Bundles.** Bundle qty is a multiple of 5 (quick picks 5, 10, 15, 20, 25; a typed number
+  rounds to the nearest 5); blank takes Quoting rates' **Partitions in a bundle** (25, a
+  placeholder). A bundle is bundle qty × the collapsed thickness high.
+- **The pallet.** Bundles a layer = the box quotes' layer pattern of the bundle's footprint,
+  either way round, with the boxes' overhang; layers = ⌊max stack ÷ bundle height⌋, at least one;
+  per pallet = bundles a layer × layers × bundle qty. The pallet, overhang, stack height and truck
+  are the box quotes' rates; a quote can set its own pallet and max stack. A typed quantity per
+  pallet wins.
+- **Where it shows.** Briefly: "40 × 48 pallet · 13 bundles of 25 a layer · 6 layers · 1,950
+  per pallet", with the top view of a layer, the collapsed size, and the pallets each quantity
+  takes. The cost breakdown has a Pallets row, the result carries the pallet facts, so the
+  pallet charge and the quote's facts work as on a box quote, and Convert gives the item its
+  pallet and bundle quantities.
 
 ### The pallet charge
 

@@ -2121,6 +2121,24 @@ order, the job sheet and the stock screen count only a spec's first blank, and a
 lines can be on different boards; as items, each piece's board is proposed, cut and booked like
 any job's, through the kit machinery that already exists. `ConvertQuote`, `SpecDraft.kit`.
 
+Partition sheet layout: **the old system**'s partition calculator (`PCKt001y`) works out the A
+and B pieces per sheet one piece at a time, and rl-erp lays each piece on a sheet of its own.
+**RL One** lays whole partitions on one sheet (Trello card 54, December 2026, staff: "everything
+for the sheet size to work with the correct multiple on each 1 sheet size for the order", e.g. 4
+rows of 2 long and 3 short pieces, 4 up). The sheet is cut in strips the partition's height wide,
+each carrying pieces end to end; sets a sheet is the number up and sheets = partitions ÷ sets a
+sheet. A partition laid out this way converts to one item cut from that sheet, as the old system
+kept it, not a kit of pieces. A quote saved before this keeps each piece on its own sheet, and
+so its prices, until someone switches it; that choice stays on the form. Why: one sheet size
+per order is what staff order and cut. `partition/sets.ts`, `PartitionInputs.sheet.layout`.
+
+Partition pallets: **the old system** has no pallet pattern for partitions (`PCKt001p` is metric
+and never shown at RL). **RL One** works out assembled partitions on a pallet (Trello card 56):
+collapsed flat, in bundles of a multiple of 5, bundles a layer either way round and layers up
+to the box quotes' stack height. How thick a collapsed partition is is not written anywhere:
+RL One takes one board a piece, (long + short pieces) × caliper, with a factor on Quoting rates
+("Collapsed: boards per piece", 1) for RL to correct. `partition/pallet.ts`.
+
 ## Outwork
 
 **The old system** routes a supplier's step through a work centre made for it (RL's `OP1`, outside

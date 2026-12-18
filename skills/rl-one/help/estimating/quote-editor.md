@@ -88,6 +88,21 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   it (the item's blank opens as **Manual**). A size the same as the worked-out one follows the
   sizes again. **Reset to calculated** (in the editor or beside the line) goes back to the
   worked-out size. The quote's **History** records who changed the size and when.
+- **Partition** (partitions): **Cells**, **Length**, **Width** (the box's inside length and
+  width), **Height** (the partition's) and **Metric (mm)**, on one line; it wraps on a narrow
+  screen. Under it: sq ft per partition, the cells and their size, and the rule inches.
+- **Lay out** (partitions): **Whole partitions on one sheet** (new quotes) cuts every piece of a
+  partition from the same sheet, so the sheet carries whole partitions and the order is
+  partitions ÷ partitions a sheet. The sheet is cut in strips as wide as the partition is high,
+  each with pieces end to end: a 12 × 10 × 10, 12 cell partition is 4 rows of 2 long + 3 short
+  pieces on a 40 × 54 custom sheet, 4 up. The form draws the sheet and says how many sheets the
+  first quantity takes. A custom sheet takes the least trim (then the most partitions); a stock
+  sheet the most partitions on it; chipboard the least trim off the rolls. Type **Partitions a
+  sheet** to set the number up yourself (blank is worked out; **Use the worked-out number** goes
+  back); a warning says when that
+  many don't fit. **Each piece on its own sheet** is the older layout: quotes saved before
+  keep it, and their prices, until you switch. A partition on one sheet becomes one item when
+  converted; each piece on its own sheet becomes a kit of the pieces.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
@@ -132,6 +147,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     top adder counts as a weight when its name says it ("#35" or "35#", set on the book's Adders
     tab). Changing the Liner afterwards drops the weight.
 - **More**: parts most quotes leave alone. Click one to open it.
+  - **Pallets and freight** on a partition: assembled partitions fold flat and go on the pallet
+    in bundles. **Bundle qty** is a multiple of 5 (click **5**, **10**, **15**, **20** or **25**;
+    blank takes Quoting rates'). The card says it briefly ("40 × 48 pallet · 13 bundles of 25 a
+    layer · 6 layers · 1,950 per pallet"), with a top view of a layer, how big a collapsed
+    partition and a bundle are, and the pallets each quantity takes. **Qty per pallet**, **Max
+    stack**, **Pallet W** and **Pallet L** work as on a box quote. Shipped knocked down (Assembly
+    unticked), nothing is worked out: type the quantity per pallet. The pallet charge and the
+    converted item use the quantity per pallet.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     bundle quantity, this job's pallet and stack height, and a picture of one layer.
     - **Bundle qty**: how many go in a bundle. Click **15** or **25**, type another number, or

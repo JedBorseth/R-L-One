@@ -821,9 +821,15 @@ export const quoteConversionSuite = () =>
           const book = yield* priceBook(grade, mill);
           const board = yield* material(`${grade} C`, [mill]);
           const millGrade = board.supplierMaterialIds[0]!;
+          // Each piece on its own sheet (a quote saved before whole partitions on one sheet).
           const { quote } = yield* quoteFor("partition", (d) =>
             withBoard(
-              { ...(d as object), material: "board", cellType: "12 cell - 3 x 4" },
+              {
+                ...(d as object),
+                material: "board",
+                cellType: "12 cell - 3 x 4",
+                sheet: { ...(d as { sheet: object }).sheet, layout: "pieces" },
+              },
               quoteBoard(grade, book),
             ),
           );
@@ -879,6 +885,57 @@ export const quoteConversionSuite = () =>
             const sheet = yield* production.getJobSheet({ woNo });
             expect(sheet.board?.grade).toBe(`${grade} C`);
           }
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "whole partitions on one sheet convert to one item cut from that sheet, with its pallet",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          // Trello card 54: 12 × 10 × 12, 12 cell, custom sheet: 4 rows of 2 long + 3 short on
+          // 48 × 54, 4 up. Card 56: bundles of 10 on the pallet.
+          const { quote } = yield* quoteFor("partition", (d) =>
+            withBoard(
+              {
+                ...(d as object),
+                material: "board",
+                cellType: "12 cell - 3 x 4",
+                L: 12,
+                W: 10,
+                H: 12,
+                sheet: { ...(d as { sheet: object }).sheet, mode: "custom", layout: "sets" },
+                pallet: { perPallet: 0, bundleQty: 10 },
+              },
+              quoteBoard(grade, book),
+            ),
+          );
+          const results = quote.results as {
+            columns: Array<{ orderSheets: Array<{ sheetW: number; sheetL: number; up: number }> }>;
+            pallet?: { perPallet: number; bundleQty: number };
+          };
+          expect(results.columns[0]?.orderSheets).toEqual([
+            expect.objectContaining({ sheetW: 48, sheetL: 54, up: 4 }),
+          ]);
+          expect(results.pallet?.bundleQty).toBe(10);
+          const perPallet = results.pallet?.perPallet ?? 0;
+          expect(perPallet % 10).toBe(0);
+          expect(perPallet).toBeGreaterThan(0);
+
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: quote.quoteNo });
+          expect(preview.pieces).toEqual([]);
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          expect(result.pieceSpecNos).toEqual([]);
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.numberOutDeckle * spec.numberOutChop).toBe(4);
+          expect([spec.sheetDeckle16ths, spec.sheetChop16ths]).toEqual([48 * 16, 54 * 16]);
+          expect(spec.palletQty).toBe(perPallet);
         }).pipe(withQuoting({})),
       60_000,
     );

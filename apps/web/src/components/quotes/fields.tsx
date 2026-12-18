@@ -156,6 +156,7 @@ export function NumberInput({
   allowBlank = false,
   disabled,
   className,
+  inputClassName,
   placeholder,
   "aria-label": ariaLabel,
 }: {
@@ -169,6 +170,8 @@ export function NumberInput({
   readonly allowBlank?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
+  /** Classes for the box itself, e.g. less padding where the field is narrow. */
+  readonly inputClassName?: string | undefined;
   /** Shown while blank, e.g. the value a blank stands for. */
   readonly placeholder?: string | undefined;
   readonly "aria-label"?: string | undefined;
@@ -188,7 +191,12 @@ export function NumberInput({
         autoComplete="off"
         disabled={disabled}
         aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}
-        className={cn("h-9 text-right tabular-nums", prefix && "pl-6", suffix && "pr-10")}
+        className={cn(
+          "h-9 text-right tabular-nums",
+          prefix && "pl-6",
+          suffix && "pr-10",
+          inputClassName,
+        )}
         placeholder={placeholder}
         value={text}
         onChange={(e) => {
@@ -233,6 +241,7 @@ export function InchInput({
   hint,
   disabled,
   className,
+  inputClassName,
 }: {
   readonly label: ReactNode;
   readonly value: number;
@@ -240,6 +249,8 @@ export function InchInput({
   readonly hint?: ReactNode | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
+  /** Classes for the box itself, e.g. less padding where the field is narrow. */
+  readonly inputClassName?: string | undefined;
 }) {
   const id = useId();
   const [text, setText, setLast] = useDraft(value, inchesText);
@@ -251,7 +262,7 @@ export function InchInput({
           inputMode="decimal"
           autoComplete="off"
           disabled={disabled}
-          className="h-9 pr-6 text-right tabular-nums"
+          className={cn("h-9 pr-6 text-right tabular-nums", inputClassName)}
           value={text}
           onChange={(e) => {
             setText(e.target.value);

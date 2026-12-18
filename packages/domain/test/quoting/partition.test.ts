@@ -102,7 +102,10 @@ const ctxWith = (rates: unknown = RATES, boxes?: unknown): QuotingContext => ({
   today: "2026-12-12",
 });
 const ctx = ctxWith();
-const base = partitionEngine.defaults(ctx);
+// These tests are rl-erp's layouts, each piece on its own sheet: what a quote saved before
+// whole partitions on one sheet keeps (partition-sets.test.ts has the new layout).
+const defaults = partitionEngine.defaults(ctx);
+const base: PartitionInputs = { ...defaults, sheet: { ...defaults.sheet, layout: "pieces" } };
 const inputs = (patch: Partial<PartitionInputs> = {}): PartitionInputs =>
   partitionEngine.normalize({ ...base, ...patch }, ctx);
 const corrugated = (patch: Partial<PartitionInputs> = {}) =>
@@ -448,7 +451,7 @@ describe("partition engine", () => {
   });
 
   it("reads anything as inputs", () => {
-    expect(partitionEngine.normalize(null, ctx)).toEqual(base);
+    expect(partitionEngine.normalize(null, ctx)).toEqual(defaults);
     const odd = partitionEngine.normalize({ L: "14", material: "wood", orderSheets: [{}] }, ctx);
     expect(odd.L).toBe(14);
     expect(odd.material).toBe("chip");

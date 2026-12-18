@@ -2357,6 +2357,7 @@
         "apps/e2e/tests/quote-custom-board.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
         "apps/e2e/tests/quote-pallet-charge.spec.ts",
+        "apps/e2e/tests/quote-partitions.spec.ts",
         "apps/e2e/tests/quote-customer-ref.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
