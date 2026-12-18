@@ -10,7 +10,7 @@ roles: []
 The words RL One's screens use. Each area's README explains its own words more fully:
 [general](general/README.md), [sales](sales/README.md), [estimating](estimating/README.md),
 [production](production/README.md), [purchasing and stock](purchasing-stock/README.md),
-[despatch and finance](despatch-finance/README.md).
+[delivery and finance](despatch-finance/README.md).
 
 ## Words from the old system
 
@@ -21,6 +21,7 @@ People who used the old system may use its words. RL One says:
 | Specification, spec | **Item** (the spec number is the item number) |
 | Works order | **Job** |
 | Despatch note, packing slip | **BOL** |
+| Despatch, despatched | **Ship**, **shipment**, **shipped**; the screen is **Shipping** |
 | Deckle | Board **width** |
 | Chop | Board **length** |
 | Millimetres | Decimal inches (12.375") |
@@ -42,7 +43,7 @@ People who used the old system may use its words. RL One says:
 - **Arrears**: production steps planned before today and still not done.
 - **Available**: on hand less allocated, plus on order (Board stock); stock + on order −
   required (Material stock list).
-- **Balance / balance list**: what an order line still owes after a despatch, and its printout.
+- **Balance / balance list**: what an order line still owes after a shipment, and its printout.
 - **Band**: one price from a starting quantity, in a customer price list or supplier price.
 - **Blank**: the flat piece cut for one box, **blank width × blank length**.
 - **Blind BOL**: a packing slip without RL Packaging's name, logo or address.
@@ -56,7 +57,7 @@ People who used the old system may use its words. RL One says:
 - **Carrier / haulier**: the freight company, when a carrier delivers.
 - **Catch-up day**: a day that can be planned by hand but that suggested plans skip.
 - **Charges**: amounts billed beside the goods (plates, dies, freight): **Once** or **Every
-  despatch**.
+  shipment**.
 - **Chase**: calling a supplier about a late or due PO line.
 - **Close out**: clearing leftover stock off a finished job's pallets.
 - **Code**: the short key of a customer, supplier or setup record. Setup codes are **retired**,
@@ -69,9 +70,9 @@ People who used the old system may use its words. RL One says:
 - **Costing / recost**: pricing an item on the quote engine; doing it again after prices change.
 - **Credit note**: a negative invoice against an issued or posted one. **Price credit**: a
   credit line for an overcharge.
-- **Credit override**: lets one order or one despatch through for an account on stop.
+- **Credit override**: lets one order or one shipment through for an account on stop.
 - **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or **On stop**; only On
-  stop blocks orders and despatches.
+  stop blocks orders and shipments.
 - **Crew**: the operators on a machine for the week, or on a hand-work job.
 - **CRM task**: a follow-up for someone to do by a date.
 - **Custom sheets** (job board, mill board): board bought for one job at the item's sheet size.
@@ -87,7 +88,6 @@ People who used the old system may use its words. RL One says:
 - **Dashboard**: your home page. **Waiting on you**: its counts of work that is your turn.
 - **Delivery terms**: method, window, freight terms and call-ahead, copied onto each BOL.
 - **Deliver-to price**: a price list for one of a customer's delivery addresses.
-- **Despatch**: shipping order lines on a BOL.
 - **Die / plate**: a cutting die and a printing plate set, each kept in a register.
 - **Downtime**: time a machine was down while on a job, with a reason.
 - **Draft note** (D1, D2…): a BOL prepared for picking; nothing moves until it's confirmed.
@@ -122,7 +122,7 @@ People who used the old system may use its words. RL One says:
 - **Location / warehouse**: where a pallet sits, and the group of locations.
 - **Locked (PO)**: a printed or sent PO; unlock it to change it.
 - **Machine / planning resource**: a work centre, and the planning-board line it sits on.
-- **Manual invoice**: an invoice not raised by a despatch.
+- **Manual invoice**: an invoice not raised by a shipment.
 - **Minimum / re-order level**: stock a part shouldn't drop below, and when to re-order.
 - **Minimum order value**: the least an order line may be worth.
 - **MSF**: 1,000 square feet of board.
@@ -132,7 +132,7 @@ People who used the old system may use its words. RL One says:
   a job; still to come on POs; needed by open work.
 - **Order line**: one item on a sales order, with its own quantity, due date and job.
 - **Outcome**: All good, Short, Damaged or Refused, recorded at delivery.
-- **Outstanding**: ordered but not yet despatched.
+- **Outstanding**: ordered but not yet shipped.
 - **Outwork**: a step a supplier does for us, on a purchase order.
 - **Over/under**: how far over the ordered quantity a line may ship.
 - **Overrun**: finished goods a job made beyond its order, sent to stock when the job is closed
@@ -164,6 +164,9 @@ People who used the old system may use its words. RL One says:
   length.
 - **Series**: a run of document numbers (jobs, invoices, BOLs).
 - **Setup / run**: getting a machine ready for a job, and making it.
+- **Shipment / ship**: order lines shipped together on one BOL, which raises their invoice;
+  Confirmed or Cancelled. **Shipping** (Delivery and invoicing) is the screen they are picked on.
+  The old system called this despatch.
 - **Shipping tolerance**: how far over or under a supplier delivery may be.
 - **Status link**: a page a customer opens without signing in to follow their orders.
 - **Stock audit**: every stock movement, with its reason.

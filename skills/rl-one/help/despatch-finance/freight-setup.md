@@ -1,13 +1,13 @@
 ---
 title: Freight setup (delivery charges and post codes)
-summary: Choose how freight is added to despatch invoices, keep the default pallet delivery costs, and map post codes to zones.
+summary: Choose how freight is added to shipment invoices, keep the default pallet delivery costs, and map post codes to zones.
 screens: ["/setup/freight"]
 roles: [admin, manager, readonly]
 ---
 
 # Freight setup (delivery charges and post codes)
 
-Whether, and how, a delivery charge goes on a despatch's invoice; plus which zone each post
+Whether, and how, a delivery charge goes on a shipment's invoice; plus which zone each post
 code is in, which the delivery schedules use.
 
 ## Where
@@ -15,13 +15,13 @@ code is in, which the delivery schedules use.
 Setup → **Freight**. Needs `setup.view`; `setup.edit` (Manager, Admin) to change. Costs are
 blank without `prices.view`.
 
-## Freight on despatches
+## Freight on shipments
 
 **How freight is worked out**:
 
 | Method | The freight line |
 | --- | --- |
-| **No automatic freight** (default) | None. Staff can still type a freight line on a despatch. |
+| **No automatic freight** (default) | None. Staff can still type a freight line on a shipment. |
 | **Delivery code price** | The price of the delivery code on the delivery address, else the account. |
 | **Zone of the delivery post code** | The price of the zone the post code is in, else the address's own zone; a post code with its own price uses that. |
 | **Default delivery cost per pallet** | The BOL's pallets × the pallet cost below: double wall when any item is double or triple wall. |
@@ -47,7 +47,7 @@ Columns: Post code, Covers, Zone, Own price, Colour. **New post code**:
 
 - An exact post code wins over a prefix, and a longer prefix over a shorter one.
 - When something the method needs is missing (no pallets, no delivery code, a zone with no
-  price), there is no freight and the despatch dialog says why.
+  price), there is no freight and the shipment dialog says why.
 - Delivery code and zone prices are on Setup → Codes.
 - How RL Packaging charges freight is still the owner's decision; until then leave it at No
   automatic freight.

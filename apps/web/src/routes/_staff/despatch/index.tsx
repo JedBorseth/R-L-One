@@ -114,7 +114,7 @@ function DespatchPage() {
 function Header() {
   return (
     <PageHeader
-      title="Despatch"
+      title="Shipping"
       description="Ship finished stock against open order lines. Each BOL raises its invoice."
     />
   );
@@ -152,7 +152,7 @@ interface Selection {
 /** Why `row` cannot join the selection anchored on `anchor`, if it cannot. */
 const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null => {
   // The server refuses to despatch to an account on stop; say so before anyone tries.
-  if (row.line.creditStatus === "on_stop") return "The customer is on stop: despatch is refused";
+  if (row.line.creditStatus === "on_stop") return "The customer is on stop: shipping is refused";
   if (!anchor) return null;
   if (anchor.customerCode !== row.customerCode) return "One customer per BOL";
   if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
@@ -653,7 +653,7 @@ function DespatchScreen() {
         <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
           <p>
             <span className="font-medium">
-              Despatching {tripLabel(trip.tripNo)} for {trip.customerCode}:
+              Shipping {tripLabel(trip.tripNo)} for {trip.customerCode}:
             </span>{" "}
             the order lines planned on the trip. Each BOL goes on the trip.
           </p>
@@ -671,7 +671,7 @@ function DespatchScreen() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList>
                 <TabsTrigger value="ready">
-                  Ready to despatch
+                  Ready to ship
                   {readyRows && <TabCount>{readyRows.length}</TabCount>}
                 </TabsTrigger>
                 <TabsTrigger value="drafts">
@@ -709,14 +709,14 @@ function DespatchScreen() {
               <DataTableToolbar table={draftTable} searchPlaceholder="Search drafts…" />
             )}
             {tab === "history" && historyList.rows && (
-              <DataTableToolbar table={historyTable} searchPlaceholder="Search despatches…" />
+              <DataTableToolbar table={historyTable} searchPlaceholder="Search BOLs…" />
             )}
           </ListHead>
 
           <TabsContent value="ready" className="space-y-4">
             {AsyncResult.builder(linesResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
-              .onFailure(() => <FailedMessage what="the lines ready to despatch" />)
+              .onFailure(() => <FailedMessage what="the lines ready to ship" />)
               .onSuccess(() => (
                 <SelectionContext.Provider value={selection}>
                   <DataTable
@@ -776,7 +776,7 @@ function DespatchScreen() {
           <TabsContent value="history" className="space-y-4">
             {AsyncResult.builder(historyResult)
               .onInitial(() => <DataTableSkeleton columns={7} />)
-              .onFailure(() => <FailedMessage what="despatch history" />)
+              .onFailure(() => <FailedMessage what="shipping history" />)
               .onSuccess(() => (
                 <>
                   <DataTable
@@ -785,7 +785,7 @@ function DespatchScreen() {
                     emptyState={
                       <EmptyMessage
                         icon={TruckIcon}
-                        title="No despatches yet"
+                        title="No BOLs yet"
                         description="BOLs appear here as lines ship."
                       />
                     }
@@ -875,7 +875,7 @@ function SelectionBar({
         </Button>
         <Button size="sm" onClick={onDespatch}>
           <TruckIcon />
-          Create despatch…
+          Create shipment…
         </Button>
       </div>
     </div>
@@ -942,7 +942,7 @@ function DespatchStats({
         }
       />
       <StatCard
-        label="Despatched this week"
+        label="Shipped this week"
         icon={CalendarClockIcon}
         value={thisWeek === undefined ? <ValueSkeleton /> : formatInteger(thisWeek.length)}
         footer={

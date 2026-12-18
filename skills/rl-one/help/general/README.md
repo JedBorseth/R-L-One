@@ -8,7 +8,7 @@ roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, ac
 # Start here
 
 RL One is RL Packaging's ERP: customers, quotes and items, sales orders, jobs and planning,
-board and purchasing, stock, despatch, invoicing and reports, in one web app. It replaces
+board and purchasing, stock, shipping, invoicing and reports, in one web app. It replaces
 the old system. You open it in a browser (or on a phone or a machine tablet) and sign in with
 your @rlpackaging.ca Microsoft 365 account.
 
@@ -22,7 +22,7 @@ The sidebar groups every screen by area. Each area has its own section of this g
 | Sales | Customers, CRM tasks, quotes, items, samples, customer prices, price increases, sales orders, order lines, customer requests | [Sales](../sales/README.md), [Quoting and items](../estimating/README.md) |
 | Production | Jobs, planning, production plan, shop floor tablet, bookings, dies and plates | [Production](../production/README.md) |
 | Purchasing, Stock | Suppliers, purchase orders, board to order, board decisions, goods received, supplier invoices; stock, board stock, pallets, locations, stocktakes | [Purchasing and stock](../purchasing-stock/README.md) |
-| Despatch and invoicing, Finance | Despatch, BOLs, returns, trips, driver mode, invoices, accounting periods, invoice export, credit overrides | [Despatch and finance](../despatch-finance/README.md) |
+| Delivery and invoicing, Finance | Shipping, BOLs, returns, trips, driver mode, invoices, accounting periods, invoice export, credit overrides | [Delivery and finance](../despatch-finance/README.md) |
 | Reports | Exports, and the order, purchasing, production and stock reports | [Reports](reports.md) |
 | Setup | Code tables, company, document numbers, board and quoting setup, machines, transport, calendar, users and roles | [Setup](#setup) below, and each area |
 

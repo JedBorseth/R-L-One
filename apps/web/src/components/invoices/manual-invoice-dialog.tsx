@@ -212,7 +212,7 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
     if (line.maxQuantity !== undefined && line.quantity > line.maxQuantity)
       return `Line ${i + 1}: ${line.fromOrder} has ${formatNumber(line.maxQuantity)} left to invoice.`;
     if (line.salesOrderLineId !== undefined && !value.invoiceOnly)
-      return `Line ${i + 1} is billed ahead of its despatch: tick Invoice only, and ship the goods on a BOL.`;
+      return `Line ${i + 1} is billed ahead of its shipment: tick Invoice only, and ship the goods on a BOL.`;
     // A line from the order without a price you can see takes the order's.
     const orderPriced = fromOrder(line) && line.price === undefined;
     if (!orderPriced && (line.price === undefined || Number.isNaN(line.price) || line.price < 0))
@@ -354,7 +354,7 @@ function ManualInvoiceBody({
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>New manual invoice</DialogTitle>
         <DialogDescription>
-          For anything not invoiced by a despatch, such as tooling, a one-off charge or goods sent
+          For anything not invoiced by a shipment, such as tooling, a one-off charge or goods sent
           another way. Pick a part or a charge item to fill the line. It waits for accounting to
           issue, like any other invoice.
         </DialogDescription>

@@ -85,7 +85,7 @@ Or ask about one thing:
 | Orders and invoices | Which order lines are late? Which orders still need acknowledging? What's waiting to be invoiced? |
 | Production | Where is job 10234? Which days are over capacity? What does a machine have to run? Why did machines stand last week? |
 | Purchasing and stock | What's late from a supplier? Which jobs are short of board? What should we re-order? Where is this part? |
-| Despatch | What's due out this week and not on a trip? What's on today's trucks? Which BOLs have no signed proof? |
+| Shipping | What's due out this week and not on a trip? What's on today's trucks? Which BOLs have no signed proof? |
 | Setup | Items near a size, box styles, board grades, dies and plates, supplier board prices, code tables |
 
 **Changes it can make**, if you let it and your role may:
@@ -101,7 +101,7 @@ Or ask about one thing:
 - Tax codes and other codes, dies and plates, a supplier board price change (after a preview).
 
 Do the rest in RL One: entering or cancelling orders, raising or sending POs, receiving goods,
-booking production or stock, despatching, issuing or crediting invoices, and anything about users.
+booking production or stock, shipping, issuing or crediting invoices, and anything about users.
 
 ## Disconnecting
 

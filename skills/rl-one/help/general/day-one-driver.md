@@ -34,4 +34,4 @@ addresses and phone numbers, and recording deliveries. Nothing else, and no pric
 
 ## Related
 
-- [Despatch and finance](../despatch-finance/README.md)
+- [Delivery and finance](../despatch-finance/README.md)

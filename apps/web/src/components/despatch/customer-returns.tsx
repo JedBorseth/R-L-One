@@ -182,7 +182,7 @@ export function RecordReturnDialog({
           <DialogTitle>Record a return on BOL {d.despatchNo}</DialogTitle>
           <DialogDescription>
             Goods {d.customerName} sent back. Each line goes back into stock on a new pallet at what
-            it cost when it was despatched, or is scrapped as a loss.
+            it cost when it was shipped, or is scrapped as a loss.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -319,7 +319,7 @@ export function RecordReturnDialog({
             <Label htmlFor={`${id}-reopen`} className="block font-normal">
               Ship them again
               <span className="text-muted-foreground block text-xs">
-                Reopens the order lines for what came back, so it can be despatched again. Otherwise
+                Reopens the order lines for what came back, so it can be shipped again. Otherwise
                 the lines stay as they are and the customer is credited.
               </span>
             </Label>

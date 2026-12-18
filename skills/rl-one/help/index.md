@@ -24,7 +24,7 @@ README: what the area is for, its screens and its words.
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
 - [Day one: Production / Planning](general/day-one-production.md): For planners and production managers, what your dashboard shows and the things you'll do most (jobs, planning, bookings and stock).
-- [Day one: Purchasing / Stores](general/day-one-purchasing.md): For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and despatch).
+- [Day one: Purchasing / Stores](general/day-one-purchasing.md): For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and shipping).
 - [Day one: Quoting](general/day-one-estimating.md): For staff who quote: what your dashboard shows and the things you'll do most (items, quotes, approvals, samples and customer prices).
 - [Day one: Sales / CSR](general/day-one-sales.md): For customer service and sales staff, what your dashboard shows and the things you'll do most in RL One.
 - [Day one: Shop floor](general/day-one-shop-floor.md): For machine operators and floor leads, signing in on the tablet, your dashboard, and starting, stopping and booking jobs.
@@ -61,7 +61,7 @@ README: what the area is for, its screens and its words.
 
 - [Sales and CRM](sales/README.md): Customers and prospects, CRM follow-ups, customer prices and increases, sales orders, and what customers ask for through their status links.
 - [A customer's record](sales/customer-record.md): One account on one page: bill-to and default ship-to, standing instructions, its orders, invoices, quotes (print several together), items, prices, contacts, contact log, delivery addresses, CRM tasks, files and details.
-- [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, despatches, invoices, charges, details and status link, and what you can do to each line.
+- [A sales order](sales/sales-order-record.md): One order's lines and what has shipped, its line changes, call-offs, shipments, invoices, charges, details and status link, and what you can do to each line.
 - [Add a customer or prospect](sales/add-a-customer.md): Open a new trading account or prospect with its code, name, rep, buyer, tax code, currency, billing address and where its goods ship.
 - [Add and edit contacts](sales/customer-contacts.md): Keep the buyers, accounts and goods-in people at a customer, and leave someone out of mailshots.
 - [Add lines to an open order](sales/add-lines-to-an-order.md): Put more items on an order already entered, priced and saved the same way as a new order.
@@ -70,7 +70,7 @@ README: what the area is for, its screens and its words.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
-- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every despatch, and see what its pallets will cost.
+- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
@@ -78,7 +78,7 @@ README: what the area is for, its screens and its words.
 - [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
 - [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
-- [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and despatch lists to one rep's customers.
+- [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and shipping lists to one rep's customers.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
@@ -86,12 +86,12 @@ README: what the area is for, its screens and its words.
 - [Order lines](sales/order-lines.md): Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
-- [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and despatches.
+- [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 - [Record a supplier increase](sales/record-a-supplier-increase.md): Raise a board supplier's price book by a %, or record an increase its list already includes, so quotes cost at the new board prices.
 - [Roll an order back to the old price](sales/roll-back-a-price-increase.md): Let one or several order lines keep the price from before a customer increase, as an exception, with a reason.
 - [Run a customer price increase](sales/run-a-customer-price-increase.md): Raise selling prices for chosen customers by a % from an effective date, check the impact, approve, and undo if needed.
 - [Sales orders](sales/sales-orders.md): The order book: every customer order, what it is worth, what is left to ship, where production has got to, a rep's own orders and what is due this week, and which acknowledgements still need sending.
-- [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and despatched and invoiced on its own.
+- [Schedule call-offs](sales/call-offs.md): Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 - [Send a customer an order-status link](sales/order-status-links.md): Give a customer a web link, with no sign-in, showing one order's or all their open orders' progress, shipments and ETAs, and optionally let them send requests.
 - [Send an order acknowledgement](sales/order-acknowledgement.md): Print or copy an order's acknowledgement into an email, mark it sent, and print a batch of them for a range of orders.
 - [Set prices for a delivery address](sales/deliver-to-prices.md): Give one of a customer's delivery addresses its own price list for a part, and approve its prices against cost.
@@ -229,10 +229,10 @@ README: what the area is for, its screens and its words.
 - [Transfer and allocate stock](purchasing-stock/transfer-and-allocate-stock.md): Move free stock to another part, or hold a pallet for a job and free it again.
 - [Valuation and minimums](purchasing-stock/valuation-and-minimums.md): Stock value as at any date, by part, and the parts below their minimum.
 
-## Despatch, invoicing and finance
+## Delivery, invoicing and finance
 
-- [Despatch, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
-- [A BOL's page](despatch-finance/bol-page.md): One despatch: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
+- [Delivery, invoicing and finance](despatch-finance/README.md): How finished goods ship, get to the customer, are invoiced and posted, and how accounts close the period.
+- [A BOL's page](despatch-finance/bol-page.md): One shipment: its delivery terms, invoice, freight, lines, proof of delivery and returns, and what you can still change.
 - [A collection trip](despatch-finance/collection-trip-page.md): One collection trip: its lines in calling order, quantities and pallets, its status, the collection sheet and booking in.
 - [Accounting periods](despatch-finance/accounting-periods.md): The account years and their periods, the current period invoices are issued into, and setting up the calendar.
 - [All trips](despatch-finance/all-trips.md): Delivery trips across days, by status, truck and driver, with each trip's load and drops.
@@ -240,52 +240,52 @@ README: what the area is for, its screens and its words.
 - [An invoice's page](despatch-finance/invoice-page.md): One invoice or credit note: totals, details, lines, amendments, credit notes against it and goods returned.
 - [BOLs](despatch-finance/bols.md): Every BOL, newest first, filtered by customer, status, order, dates or missing proof of delivery.
 - [Build a trip by hand](despatch-finance/build-a-trip.md): Start a trip on a truck, put the day's waiting BOLs on it as stops, and put them in driving order.
-- [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a despatch that didn't go or went on the wrong note, while its invoice is still pending.
+- [Cancel a BOL](despatch-finance/cancel-a-bol.md): Undo a shipment that didn't go or went on the wrong note, while its invoice is still pending.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
 - [Close an accounting period (period end)](despatch-finance/close-a-period.md): Close the current period so invoices issued from now on go into the next one.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
 - [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.
-- [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Despatch staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
-- [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no despatch bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
+- [Cover for a driver in driver mode](despatch-finance/cover-for-a-driver.md): Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
+- [Create a manual invoice](despatch-finance/raise-a-manual-invoice.md): Invoice something no shipment bills, such as tooling or a one-off charge, from free-text lines, charge items or a customer's parts.
 - [Credit a customer return](despatch-finance/credit-a-return.md): Raise a credit note from a return at the invoiced price, or link one already raised by hand.
 - [Customer returns](despatch-finance/customer-returns.md): The list of goods customers sent back against a BOL, restocked or scrapped, and whether they are credited yet.
-- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due for despatch between two dates, stock or not; reschedule them and note the order.
+- [Delivery requirements](despatch-finance/delivery-requirements.md): Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
 - [Delivery schedule](despatch-finance/delivery-schedule.md): Open order lines due for delivery between two dates, with stock, where the job is, flags and the trip each is planned on.
 - [Delivery schedule by day](despatch-finance/delivery-schedule-by-day.md): Ten working days of deliveries due, a table per day, with lines covered by stock shaded.
-- [Despatch a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip, customer by customer, straight onto the trip.
-- [Despatch history](despatch-finance/despatch-history.md): What shipped, line by line, and whether each line went early, on time or late.
-- [Despatch order lines (create a BOL)](despatch-finance/despatch-order-lines.md): Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
-- [Draft despatch notes](despatch-finance/draft-despatch-notes.md): Save a BOL as a draft note to print for picking, then confirm what was actually loaded or cancel it.
+- [Draft BOLs](despatch-finance/draft-despatch-notes.md): Save a BOL as a draft note to print for picking, then confirm what was actually loaded or cancel it.
 - [Driver mode](despatch-finance/driver-mode.md): The driver's phone screen: today's trips and stops in order, with navigation, calling and recording each delivery.
 - [Driver mode with no signal](despatch-finance/driver-mode-offline.md): How deliveries recorded without signal wait on the phone and send themselves, and what to do when one is refused.
 - [Export invoices for accounting](despatch-finance/invoice-export.md): Download issued and posted invoices and credit notes as a CSV file, one row per line, by invoice or posting date.
-- [Fix a wrong despatch or invoice (which correction?)](despatch-finance/which-correction.md): Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
-- [Freight setup (delivery charges and post codes)](despatch-finance/freight-setup.md): Choose how freight is added to despatch invoices, keep the default pallet delivery costs, and map post codes to zones.
+- [Fix a wrong shipment or invoice (which correction?)](despatch-finance/which-correction.md): Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
+- [Freight setup (delivery charges and post codes)](despatch-finance/freight-setup.md): Choose how freight is added to shipment invoices, keep the default pallet delivery costs, and map post codes to zones.
 - [Income accounts and charge items](despatch-finance/income-accounts-and-charge-items.md): Set up the accounts invoice lines are charged to, and the charge items (admin fee, tariff charge) a manual invoice line can bill.
 - [Invoices](despatch-finance/invoices.md): The invoice register, with what accounts still has to issue or post to QuickBooks, monthly figures and the batch actions.
 - [Issue and post invoices](despatch-finance/issue-and-post-invoices.md): Mark checked invoices as issued (sent to the customer), then posted once keyed into QuickBooks, with the export file.
 - [Orders due](despatch-finance/orders-due.md): What open orders still have to deliver, late and week by week, by customer, item or machine.
 - [Outstanding orders by customer](despatch-finance/outstanding-orders-by-customer.md): Each customer's open order lines, totalled per customer, by outstanding value or free stock.
-- [Outstanding orders report](despatch-finance/outstanding-orders.md): Open order lines with quantity still to despatch, with the free finished stock of each part, to print or download.
-- [Override credit for an account on stop](despatch-finance/credit-overrides.md): Let one order or one despatch through for a customer on stop, with a reason, and see who let what through.
+- [Outstanding orders report](despatch-finance/outstanding-orders.md): Open order lines with quantity still to ship, with the free finished stock of each part, to print or download.
+- [Override credit for an account on stop](despatch-finance/credit-overrides.md): Let one order or one shipment through for a customer on stop, with a reason, and see who let what through.
 - [Part shipments and over/under](despatch-finance/part-shipments-and-over-under.md): Ship less than a line owes and leave the balance open, or ship more up to the over/under allowance.
 - [Plan an order line onto a trip](despatch-finance/plan-an-order-line-onto-a-trip.md): Put an open order line on a planned trip before it ships, so the load and pick list include it.
 - [Plan the day](despatch-finance/plan-the-day.md): Let RL One pack the day's waiting BOLs into the fewest trips, morning deliveries first, each in driving order.
 - [Print a balance list](despatch-finance/balance-list.md): For one customer, print what goes now and what each line still owes after it.
-- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a despatch, with both addresses, the pallets and signature boxes.
+- [Print a BOL](despatch-finance/print-a-bol.md): Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
 - [Print a trip's pick and drop lists](despatch-finance/trip-pick-and-drop-lists.md): Print the loading list (last drop first, with pallets and locations) and the driver's stop list for a trip.
 - [Print invoices](despatch-finance/print-invoices.md): Print one invoice or credit note, a ticked batch, or a range by number or date, marked "Copy" for reprints.
-- [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the despatch, and find BOLs still missing one.
+- [Proof of delivery](despatch-finance/proof-of-delivery.md): Keep the signed BOL or the driver's signed receipt on the shipment, and find BOLs still missing one.
 - [Raise a credit note](despatch-finance/raise-a-credit-note.md): Credit some or all of an issued or posted invoice, by quantity or as a price credit, never more than was invoiced.
 - [Record a customer return](despatch-finance/record-a-customer-return.md): Take goods back against the BOL they went out on, restock or scrap each line, and reopen the order if they ship again.
 - [Record a delivery (proof of delivery)](despatch-finance/record-a-delivery.md): At the customer's door, record who received the load, whether it was all good, a signature and an optional photo.
 - [Send a blind BOL](despatch-finance/blind-bol.md): Ship on a customer's behalf with a packing slip that shows no RL Packaging name, logo or address.
 - [Send out and finish a trip](despatch-finance/trip-status.md): Move a trip from Planned to Out when the truck leaves, and to Done when it is back.
 - [Set up a driver for driver mode](despatch-finance/set-up-a-driver.md): Add a driver with their work email and give their account the Driver role, so their phone shows their own trips.
-- [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Despatch a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.
-- [The Despatch screen](despatch-finance/despatch-screen.md): Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
+- [Ship a back-to-back line direct from the supplier](despatch-finance/ship-direct-from-supplier.md): Ship a line bought on a back-to-back PO that the supplier delivers straight to the customer, taking no stock.
+- [Ship a trip's drops](despatch-finance/despatch-a-trips-drops.md): Make the BOLs for order lines planned on a trip, customer by customer, straight onto the trip.
+- [Ship order lines (create a BOL)](despatch-finance/despatch-order-lines.md): Ship one or more order lines of a customer on a BOL, which takes the stock and raises the invoice.
+- [Shipping history](despatch-finance/despatch-history.md): What shipped, line by line, and whether each line went early, on time or late.
+- [The Shipping screen](despatch-finance/despatch-screen.md): Lines ready to ship from stock, draft notes waiting to be confirmed, and the BOLs already made.
 - [Transport setup (trucks, drivers, trip settings)](despatch-finance/transport-setup.md): Keep the trucks with their capacity and restrictions, the drivers and their sign-in emails, and how trips are timed.
 - [Trips day board](despatch-finance/trips-day-board.md): One day of our own truck's deliveries: the trips, their stops and load, and the BOLs still waiting for a trip.
 - [Void a manual invoice or credit note](despatch-finance/void-an-invoice.md): Cancel a manual invoice or credit note raised in error, before it is issued; it keeps its number.

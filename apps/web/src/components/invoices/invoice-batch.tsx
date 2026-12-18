@@ -286,7 +286,7 @@ export function ConfirmBatchDialog({
               onChange={(e) => setInvoiceDate(e.target.value)}
             />
             <p className="text-muted-foreground text-xs">
-              Leave blank to keep each one's own date (a despatch invoice is dated the day it
+              Leave blank to keep each one's own date (a shipment invoice is dated the day it
               shipped).
             </p>
           </div>

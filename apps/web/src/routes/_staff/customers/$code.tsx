@@ -438,7 +438,7 @@ function Highlights({
           value={outstanding}
           sub={
             openOrders
-              ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to despatch`
+              ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to ship`
               : undefined
           }
         />

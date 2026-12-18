@@ -13,13 +13,13 @@ than a line still owes, or a little more.
 ## Ship less (part shipment)
 
 1. In the **Create BOL** dialog, type the smaller quantity in **Ship**.
-2. **Despatch and invoice**.
+2. **Ship and invoice**.
 
-The line stays open with the rest outstanding and comes back on Ready to despatch when more
+The line stays open with the rest outstanding and comes back on Ready to ship when more
 stock is on a pallet. The BOL marks the line **Part**; a line shipped in full is marked
 **Complete** and closes.
 
-To stop owing the rest, change the order line on the sales order: the despatch dialog has no
+To stop owing the rest, change the order line on the sales order: the shipment dialog has no
 "close short" tick.
 
 ## Ship more (overs)
@@ -45,5 +45,5 @@ nothing but holds the line to its order quantity plus the over/under %.
 
 ## Related
 
-- [Despatch order lines](despatch-order-lines.md)
+- [Ship order lines](despatch-order-lines.md)
 - [Balance list](balance-list.md)

@@ -193,7 +193,7 @@ export class InvoiceAmendments extends Context.Service<
                     return yield* new InvalidState({
                       entity: "Invoice",
                       key,
-                      message: `Line ${line.lineNo} bills an order line ahead of despatch, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
+                      message: `Line ${line.lineNo} bills an order line ahead of shipping, so its quantity stays as billed: credit it, or invoice more on another manual invoice`,
                     });
                   }
                   if (line.credited && MONEY_FIELDS.has(field)) {

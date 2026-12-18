@@ -151,7 +151,7 @@ test("links a job to its item, customer, board PO and BOLs, and the order to its
     `/invoices/${job.invoiceNo}`,
   );
   await expect(link(page, `PO ${job.poNo}`)).toHaveAttribute("href", `/purchasing/${job.poNo}`);
-  await expect(link(page, "All despatches")).toHaveAttribute(
+  await expect(link(page, "All shipments")).toHaveAttribute(
     "href",
     `/despatches?order=${job.orderNo}`,
   );

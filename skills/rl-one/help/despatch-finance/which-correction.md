@@ -1,11 +1,11 @@
 ---
-title: Fix a wrong despatch or invoice (which correction?)
+title: Fix a wrong shipment or invoice (which correction?)
 summary: Pick the right fix for a wrong BOL or invoice: cancel, edit, amend, credit or void, depending on its status.
 screens: ["/invoices", "/despatches/$despatchNo"]
 roles: [accounts, purchasing, manager, admin]
 ---
 
-# Fix a wrong despatch or invoice (which correction?)
+# Fix a wrong shipment or invoice (which correction?)
 
 What you do depends on what is wrong and how far the invoice has got.
 
@@ -23,9 +23,9 @@ What you do depends on what is wrong and how far the invoice has got.
 
 ## Good to know
 
-- An issued despatch invoice means the BOL stands: it can't be cancelled.
-- Quantities on a despatch invoice come from the BOL. To change what shipped before issue,
-  cancel and despatch again. After issue, amend the quantity billed (the BOL and stock don't
+- An issued shipment invoice means the BOL stands: it can't be cancelled.
+- Quantities on a shipment invoice come from the BOL. To change what shipped before issue,
+  cancel and ship again. After issue, amend the quantity billed (the BOL and stock don't
   change) or, once posted, credit it.
 - Every amendment is kept on the invoice with who, when and why.
 

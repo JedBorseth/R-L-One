@@ -247,11 +247,45 @@ on the job, planning, buying and summary records.
 
 **RL One** says item, job and BOL on screens and paper, the words the plant uses. A spec number
 is always the item number. Code, RPCs, tables and URLs keep `spec`, `worksOrder` and
-`despatch`, and these docs use both. "Despatch" stays as the name of the shipping screen. The
-Estimating area is called Quoting (the role, the dashboard, the help); its ids, permissions and
+`despatch`, and these docs use both. Despatch itself became ship and shipment: see
+[Ship, not despatch](#ship-not-despatch). The Estimating area is called Quoting (the role, the dashboard, the help); its ids, permissions and
 folders keep `estimating`.
 
 Why: the owner's word (2026-12-15): "I want it to always be item number".
+
+## Ship, not despatch
+
+**The old system** uses the British word everywhere: Despatch Order, Despatch History, despatch
+notes, a despatch date.
+
+**RL One** says what the plant's staff say, one fixed word for each sense:
+
+| Sense | RL One says |
+| --- | --- |
+| The sidebar group | **Delivery and invoicing** |
+| The screen where lines are picked to go | **Shipping** |
+| The act | **ship**, **shipping**, **shipped** ("Ship and invoice", "Ship date", "Shipped this week", "Ship a trip's drops") |
+| What the act creates (the record) | a **shipment** ("Create shipment…", "Cancel shipment", "One shipment" on a credit override, "Every shipment" for a charge) |
+| The document | the **BOL** ("Draft BOL", "BOLs", "BOL 600123") |
+| The line-by-line history | **Shipping history** |
+| The permission | "View shipments", "Ship and cancel shipments" |
+
+"Delivery" keeps its own meanings (trips, the delivery schedule, delivery requirements and
+addresses), so no second screen is called Deliveries. Screens, buttons, messages built on the
+server, permission names, printed documents, the help pages and the Claude connector's
+descriptions all follow the table. The stock movements of a shipment read "BOL 600123" and
+"Cancel BOL 600123"; migration `20270128000000_ship_not_despatch.sql` rewrote the ones already
+stored.
+
+Kept on purpose: code names (`despatchNo`, `DespatchService`, the `despatch_notes` table),
+permission keys (`despatch.view`), RPC and connector tool names (`getDespatch`; renaming them
+breaks saved connectors), URLs (`/despatch`, `/despatches`) and applied migrations. The word
+stays a hidden search keyword on the sidebar and command menu entries, and the help glossary
+says "the old system called this despatch", so someone who types it still lands on the right
+screen. `apps/web/test/wording.test.ts` fails when a label, message, connector description or
+help page brings the word back.
+
+Why: a change request from staff (Trello, Despatch & Delivery): "Our staff say delivery or ship."
 
 ## Items by size look within 1 inch, not 3
 

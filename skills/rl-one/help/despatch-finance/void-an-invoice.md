@@ -25,7 +25,7 @@ goes to accounting. Voiding cannot be undone.
 
 ## When you can't
 
-- A **despatch invoice** is voided by [cancelling its BOL](cancel-a-bol.md), which also puts
+- A **shipment invoice** is voided by [cancelling its BOL](cancel-a-bol.md), which also puts
   the stock and order back.
 - An **issued** or **posted** document is corrected by a [credit note](raise-a-credit-note.md)
   (or [amended](amend-an-issued-invoice.md) while issued).

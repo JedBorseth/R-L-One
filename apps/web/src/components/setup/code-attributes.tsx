@@ -303,7 +303,7 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       const numbers = [
         ...costCentreNumbers.map((n) => [n.key, n.label] as const),
         ["dailyOrderBudget", "Daily order intake budget"] as const,
-        ["dailyDespatchBudget", "Daily despatches budget"] as const,
+        ["dailyDespatchBudget", "Daily shipping budget"] as const,
       ];
       for (const [key, label] of numbers) {
         const value = numberOf(draft[key]);
@@ -420,7 +420,7 @@ export function describeAttributes(
           ? [`Orders ${formatMoney(Number(a.dailyOrderBudget))}/day`]
           : []),
         ...(a.dailyDespatchBudget !== undefined
-          ? [`Despatches ${formatMoney(Number(a.dailyDespatchBudget))}/day`]
+          ? [`Shipping ${formatMoney(Number(a.dailyDespatchBudget))}/day`]
           : []),
       ];
       return parts.length === 0 ? "—" : parts.join(" · ");
@@ -671,7 +671,7 @@ export function AttributeFields({
           </div>
           <p className="text-muted-foreground text-sm sm:pb-2">
             For a location at a customer's own site: it holds only that customer's finished stock,
-            and despatch does not pick from it. Leave blank for RL's own locations.
+            and shipping does not pick from it. Leave blank for RL's own locations.
           </p>
         </div>
       );
@@ -715,7 +715,7 @@ export function AttributeFields({
               />
             </div>
             <div className="grid gap-2 sm:w-48">
-              <Label htmlFor="code-despatch-budget">Daily despatches budget</Label>
+              <Label htmlFor="code-despatch-budget">Daily shipping budget</Label>
               <Input
                 id="code-despatch-budget"
                 inputMode="decimal"

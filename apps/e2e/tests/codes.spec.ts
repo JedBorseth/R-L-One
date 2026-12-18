@@ -221,7 +221,7 @@ test("keeps one default warehouse and a cost centre's details", async ({ page, r
   await page.getByLabel("Default stock location").click();
   await page.getByRole("option", { name: `${location} · ZZ test bay` }).click();
   await page.getByLabel("Material (%)").fill("12");
-  await page.getByLabel("Daily despatches budget").fill("15000");
+  await page.getByLabel("Daily shipping budget").fill("15000");
   await page.getByRole("button", { name: "Save" }).click();
   const centreRow = page.getByRole("row").filter({ hasText: centre });
   await expect(centreRow).toContainText(`Location ${location}`);

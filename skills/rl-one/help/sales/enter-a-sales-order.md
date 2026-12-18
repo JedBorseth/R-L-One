@@ -37,7 +37,7 @@ CSR, Manager, Admin).
    another price.
 8. Add more lines the same way. The same item on another date is another line, with its own job.
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
-   and tick **Every despatch** for one billed on each shipment.
+   and tick **Every shipment** for one billed on each shipment.
 10. Check the totals and press **Enter order**.
 
 The order opens as "Order … entered", listing each line's job. From there: **Order

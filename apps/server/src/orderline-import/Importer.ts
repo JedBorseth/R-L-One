@@ -121,7 +121,7 @@ export const NOT_IMPORTED: ReadonlyArray<string> = [
   "Customer-specific prices, and customers' currency (every customer arrives as CAD)",
   "Production bookings and material issues (job operations keep their booked totals)",
   "A partition's slots, and a two-piece box's second blank",
-  "Despatch pallets",
+  "BOL pallets",
   "Credit notes (OrderlineBOX does not say which invoice a credit note credits)",
   "Stock movement history, from stock and stock_history (OrderlineBOX's movements name no pallet; each pallet starts with an opening balance)",
   "Archive reports other than those used to check the load (other_reports: valuations, price lists, contacts export)",

@@ -111,7 +111,7 @@ export class ProofOfDeliveryStore extends Context.Service<
           return yield* new InvalidState({
             entity: "Despatch",
             key: String(input.despatchNo),
-            message: "The despatch is cancelled: nothing was delivered on it",
+            message: "The shipment is cancelled: nothing was delivered on it",
           });
         }
         const uploadedBy = yield* actorId;

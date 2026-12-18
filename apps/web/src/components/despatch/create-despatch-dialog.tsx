@@ -76,7 +76,7 @@ const palletTypeCodesAtom = RlOneClient.query(
 
 const CreateDespatchForm = Schema.Struct({
   despatchDate: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the despatch date" }),
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the ship date" }),
   ),
   haulier: Schema.String,
   narrative: Schema.String,
@@ -199,9 +199,9 @@ function CreateDespatchBody({
     validators: {
       onChange: ({ value }) =>
         Schema.decodeUnknownExit(CreateDespatchForm)(value)._tag === "Failure"
-          ? "Pick the despatch date"
+          ? "Pick the ship date"
           : value.despatchDate !== today && !value.dateConfirmed
-            ? "Tick “Use this date anyway” under the despatch date, or set it to today"
+            ? "Tick “Use this date anyway” under the ship date, or set it to today"
             : value.quantities.some((q) => q === undefined || q <= 0)
               ? "Enter a quantity above 0 on every line"
               : [value.grossWeight, value.netWeight, value.volume].some(
@@ -252,10 +252,10 @@ function CreateDespatchBody({
 
   /** What stops these lines shipping as entered, checked before the server is asked. */
   const problemWith = (value: FormValues): string | null => {
-    if (!first) return "Pick the lines to despatch";
+    if (!first) return "Pick the lines to ship";
     if (onStop) return onStopMessage(first.customerName);
     if (mixedAddresses) {
-      return "These lines go to different delivery addresses: despatch them separately.";
+      return "These lines go to different delivery addresses: ship them separately.";
     }
     const overLimit = rows.find((r, i) => (value.quantities[i] ?? 0) > r.line.maxQuantity);
     if (overLimit) return overLimitMessage(overLimit);
@@ -306,7 +306,7 @@ function CreateDespatchBody({
     setServerError(null);
     const value = form.state.values;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value.despatchDate)) {
-      setServerError("Pick the date the despatch is to go");
+      setServerError("Pick the date the shipment is to go");
       return;
     }
     if (value.quantities.some((q) => q === undefined || q <= 0)) {
@@ -365,7 +365,7 @@ function CreateDespatchBody({
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <div>
               <p className="font-medium">
-                {first?.customerName} is on stop: a credit override lets this despatch through
+                {first?.customerName} is on stop: a credit override lets this shipment through
               </p>
               <p className="opacity-90">
                 Given by {override.createdBy || "accounts"}: {override.reason}
@@ -382,7 +382,7 @@ function CreateDespatchBody({
             <div>
               <p className="font-medium">{first?.customerName} is on stop</p>
               <p className="opacity-90">
-                Nothing can be despatched to the account until accounts take it off stop.
+                Nothing can be shipped to the account until accounts take it off stop.
               </p>
             </div>
           </div>
@@ -506,7 +506,7 @@ function CreateDespatchBody({
 
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">
-            {(f) => <f.TextField label="Despatch date" type="date" />}
+            {(f) => <f.TextField label="Ship date" type="date" />}
           </form.AppField>
           <form.AppField name="haulier">
             {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
@@ -524,8 +524,8 @@ function CreateDespatchBody({
                     <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
                     <div className="grid gap-2">
                       <p>
-                        <span className="font-medium">The despatch date is not today.</span> The
-                        invoice takes the same date, so changing it may affect invoicing reports.
+                        <span className="font-medium">The ship date is not today.</span> The invoice
+                        takes the same date, so changing it may affect invoicing reports.
                       </p>
                       <Label className="text-sm font-normal">
                         <Checkbox
@@ -535,7 +535,7 @@ function CreateDespatchBody({
                         Use {despatchDate} anyway
                       </Label>
                       {!field.state.value && (
-                        <p className="text-xs">Tick this to despatch on that date.</p>
+                        <p className="text-xs">Tick this to ship on that date.</p>
                       )}
                     </div>
                   </div>
@@ -723,7 +723,7 @@ function CreateDespatchBody({
           ))}
           {palletGroups.length > 0 && (
             <p className="text-muted-foreground text-xs">
-              The groups must hold everything despatched.
+              The groups must hold everything shipped.
             </p>
           )}
         </div>
@@ -808,7 +808,7 @@ function CreateDespatchBody({
                     {priced && value > 0 ? ` (about ${formatMoney(value)} before tax)` : ""}.
                   </p>
                   <p className="opacity-90">
-                    The stock comes off its pallets now. Until the invoice is issued the despatch
+                    The stock comes off its pallets now. Until the invoice is issued the shipment
                     can be cancelled from its BOL; after that only a credit note reverses the
                     invoice.
                   </p>
@@ -859,7 +859,7 @@ function CreateDespatchBody({
           </Button>
         )}
         <form.AppForm>
-          <form.SubmitButton disabled={onStop}>Despatch and invoice</form.SubmitButton>
+          <form.SubmitButton disabled={onStop}>Ship and invoice</form.SubmitButton>
         </form.AppForm>
       </DialogFooter>
     </form>
@@ -867,7 +867,7 @@ function CreateDespatchBody({
 }
 
 const onStopMessage = (name: string | undefined) =>
-  `${name ?? "The customer"} is on stop: nothing can be despatched to it.`;
+  `${name ?? "The customer"} is on stop: nothing can be shipped to it.`;
 
 const noCustomer: Atom.Atom<AsyncResult.AsyncResult<Customer | null, unknown>> = Atom.make(
   AsyncResult.success(null),

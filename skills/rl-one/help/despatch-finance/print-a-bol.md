@@ -1,6 +1,6 @@
 ---
 title: Print a BOL
-summary: Print or reprint the bill of lading for a despatch, with both addresses, the pallets and signature boxes.
+summary: Print or reprint the bill of lading for a shipment, with both addresses, the pallets and signature boxes.
 screens: ["/despatches/$despatchNo/print"]
 roles: [purchasing, manager, admin, sales, accounts, readonly]
 ---
@@ -15,7 +15,7 @@ A BOL's page → **Print BOL**. Needs `despatch.view`.
 
 ## Steps
 
-1. Open the BOL (from BOLs, the Despatch screen's History tab, an invoice or an order).
+1. Open the BOL (from BOLs, the Shipping screen's History tab, an invoice or an order).
 2. Click **Print BOL**. The print page shows the document.
 3. Click **Print** and print one letter page, or as many copies as the truck needs.
 

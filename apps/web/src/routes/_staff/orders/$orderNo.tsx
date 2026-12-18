@@ -598,7 +598,7 @@ const lineColumns = lineHelper.columns([
     meta: { label: "Ordered", align: "right" },
   }),
   lineHelper.accessor("despatchedQty", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Despatched" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
     cell: (info) => {
       const line = info.row.original;
       return (
@@ -610,7 +610,7 @@ const lineColumns = lineHelper.columns([
           {line.billedAheadQty > 0 && (
             <span
               className="text-muted-foreground text-[11px] whitespace-nowrap"
-              title="Billed on a manual invoice ahead of despatch: the despatch won't bill it again"
+              title="Billed on a manual invoice ahead of shipping: the shipment won't bill it again"
             >
               {formatInteger(line.billedAheadQty)} invoiced ahead
             </span>
@@ -618,7 +618,7 @@ const lineColumns = lineHelper.columns([
         </div>
       );
     },
-    meta: { label: "Despatched", align: "right" },
+    meta: { label: "Shipped", align: "right" },
   }),
   lineHelper.accessor("outstandingQty", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="To ship" />,
@@ -1093,7 +1093,7 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate">{charge.description}</div>
                 <div className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
-                  <span>{charge.recurring ? "Every despatch" : "Once"}</span>
+                  <span>{charge.recurring ? "Every shipment" : "Once"}</span>
                   {charge.invoiced && (
                     <>
                       <span aria-hidden>·</span>
@@ -1143,12 +1143,12 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
   return (
     <>
       <Panel
-        title="Despatches"
+        title="Shipments"
         description="BOLs that shipped a line of this order"
         action={
           <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
             <Link to="/despatches" search={{ order: order.orderNo }}>
-              All despatches
+              All shipments
             </Link>
           </Button>
         }
@@ -1156,7 +1156,7 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
         {AsyncResult.builder(despatches)
           .onInitial(() => <ListSkeleton />)
           .onFailure(() => (
-            <p className="text-muted-foreground text-sm">Couldn't load despatches.</p>
+            <p className="text-muted-foreground text-sm">Couldn't load shipments.</p>
           ))
           .onSuccess((rows) =>
             rows.length === 0 ? (
@@ -1300,7 +1300,7 @@ function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
         .onSuccess(() =>
           orderInvoices.length === 0 ? (
             <EmptyRow icon={ReceiptTextIcon}>
-              No invoices yet. One is raised with each despatch.
+              No invoices yet. One is raised with each shipment.
             </EmptyRow>
           ) : (
             <ul className="divide-border/70 -my-2 divide-y">

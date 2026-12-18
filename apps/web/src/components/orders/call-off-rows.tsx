@@ -56,7 +56,7 @@ export function callOffProblem(
       return `Enter a quantity for call-off ${n}`;
     }
     if (qty < row.despatchedQty) {
-      return `Call-off ${n} has ${formatNumber(row.despatchedQty)} despatched; it can't be less`;
+      return `Call-off ${n} has ${formatNumber(row.despatchedQty)} shipped; it can't be less`;
     }
   }
   const total = callOffTotal(rows);
@@ -117,7 +117,7 @@ export function CallOffRows({
             className="text-muted-foreground size-9"
             aria-label={`Remove call-off ${i + 1}`}
             disabled={row.despatchedQty > 0}
-            title={row.despatchedQty > 0 ? "Despatched against: can't be removed" : undefined}
+            title={row.despatchedQty > 0 ? "Shipped against: can't be removed" : undefined}
             onClick={() => onChange(rows.filter((r) => r.key !== row.key))}
           >
             <Trash2Icon />

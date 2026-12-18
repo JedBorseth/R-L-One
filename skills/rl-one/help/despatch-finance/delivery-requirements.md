@@ -1,6 +1,6 @@
 ---
 title: Delivery requirements
-summary: Open order lines due for despatch between two dates, stock or not; reschedule them and note the order.
+summary: Open order lines due to ship between two dates, stock or not; reschedule them and note the order.
 screens: ["/despatch/requirements"]
 roles: [purchasing, manager, admin, sales, production, readonly]
 ---
@@ -12,25 +12,25 @@ dates the customer has changed and leave notes on orders.
 
 ## Where
 
-Despatch and invoicing → **Delivery requirements**. Needs `despatch.view`; rescheduling and
+Delivery and invoicing → **Delivery requirements**. Needs `despatch.view`; rescheduling and
 adding notes need `despatch.edit`.
 
 ## What's on it
 
-**Due for despatch**: one row per open order line or call-off instalment. Columns: Note,
+**Due to ship**: one row per open order line or call-off instalment. Columns: Note,
 Customer PO / order, Customer, Deliver to (name and city), Post code, Customer ref, Item, Draft note, Quantity,
 Pallets, and Value when **Show order value** is ticked (needs `prices.view`).
 
 Filters: **Customer**, **Due from**, **Due to**, and **Report**:
 
 - **All requirements**.
-- **Despatch note not printed**: lines on no open draft note.
-- **Despatch not confirmed**: lines on an open draft, with its number in Draft note.
+- **BOL not printed**: lines on no open draft note.
+- **Shipment not confirmed**: lines on an open draft, with its number in Draft note.
 
 **Rep** and **Starred only** narrow it to one rep's customers or the orders you starred; the star on
 a row follows its order ([Follow orders to delivery](../sales/follow-orders.md)).
 
-The **Despatch** button goes to the [Despatch screen](despatch-screen.md).
+The **Shipping** button goes to the [Shipping screen](despatch-screen.md).
 
 ## Reschedule lines
 

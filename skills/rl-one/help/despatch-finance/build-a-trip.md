@@ -11,7 +11,7 @@ For a day with a few drops, or to adjust what Plan the day made.
 
 ## Where
 
-Despatch and invoicing → **Trips** (Day board). Needs `despatch.edit`.
+Delivery and invoicing → **Trips** (Day board). Needs `despatch.edit`.
 
 ## Steps
 

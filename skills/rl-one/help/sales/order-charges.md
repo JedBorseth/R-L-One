@@ -1,6 +1,6 @@
 ---
 title: Charges on an order
-summary: Add or correct the extra charges billed with an order (plates, dies, freight), once or with every despatch, and see what its pallets will cost.
+summary: Add or correct the extra charges billed with an order (plates, dies, freight), once or with every shipment, and see what its pallets will cost.
 screens: ["/orders/$orderNo", "/orders/new"]
 roles: [sales, manager, admin]
 ---
@@ -8,7 +8,7 @@ roles: [sales, manager, admin]
 # Charges on an order
 
 Charges are amounts billed beside the goods: print plates, cutting dies, pallets, freight. A
-**once** charge goes on the order's next invoice; an **every despatch** charge on each one.
+**once** charge goes on the order's next invoice; an **every shipment** charge on each one.
 
 ## Where
 
@@ -20,7 +20,7 @@ Needs `orders.edit` and `prices.view` (Sales / CSR, Manager, Admin).
 ## Pallets
 
 When the line's item has a price per pallet, the panel shows **Pallets, line 1 (estimate)**: the
-whole pallets the line's quantity takes × the price. It is an estimate. Each despatch's invoice
+whole pallets the line's quantity takes × the price. It is an estimate. Each shipment's invoice
 bills the pallets that really shipped, as its own **Pallets** line, so don't add a pallet charge
 by hand as well: it would bill twice. With no quantity per pallet on the item, only the price shows.
 
@@ -33,8 +33,8 @@ charge.
 
 1. Press **Edit charges** (or **Add charge** while entering an order).
 2. For each charge, type a description ("e.g. Print plates") and its value.
-3. Tick **Every despatch** for a charge billed with each shipment; leave it unticked to bill it
-   once, with the next despatch.
+3. Tick **Every shipment** for a charge billed with each shipment; leave it unticked to bill it
+   once, with the next shipment.
 4. **Add charge** for another; the bin button removes one.
 5. Press **Save charges**.
 
@@ -46,12 +46,12 @@ charge.
   left off.
 - Charges already invoiced are listed as "Already invoiced" and can't be changed here: correct
   them with a credit note ([Invoices](../despatch-finance/invoices.md)).
-- Each charge on the panel shows **Once** or **Every despatch**, and **Invoiced** once billed.
-- Charges are billed on the order's despatch invoices, so they need a line still open that is
-  not **Make only**. Once nothing is left to despatch, a new or changed charge would never be
+- Each charge on the panel shows **Once** or **Every shipment**, and **Invoiced** once billed.
+- Charges are billed on the order's shipment invoices, so they need a line still open that is
+  not **Make only**. Once nothing is left to ship, a new or changed charge would never be
   invoiced and is refused: put it on a [manual invoice](../despatch-finance/raise-a-manual-invoice.md)
   instead. Charges still waiting can only be removed then.
-- If the charges change while you have **Edit charges** open (a despatch invoices one, or
+- If the charges change while you have **Edit charges** open (a shipment invoices one, or
   someone else edits them), saving is refused: close the dialog, open it again and check.
 - The acknowledgement lists the one-time charges billed on the first invoice.
 

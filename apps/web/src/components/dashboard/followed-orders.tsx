@@ -140,7 +140,7 @@ function NothingStarred() {
       <StarIcon aria-hidden className="text-brand size-5" />
       <p className="font-medium">Star an order to follow it here</p>
       <p className="text-muted-foreground max-w-md text-xs">
-        Click the star beside an order in Sales orders, Order lines, Production or Despatch. You see
+        Click the star beside an order in Sales orders, Order lines, Production or Shipping. You see
         how far it has got here, and the bell tells you when it is made, shipped and delivered.
       </p>
       <Button variant="outline" size="sm" className="mt-1.5" asChild>

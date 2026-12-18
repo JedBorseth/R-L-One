@@ -132,7 +132,7 @@ function BlindToggle({ despatch }: { readonly despatch: DespatchDetail }) {
       title={
         allowed
           ? undefined
-          : "Only a despatch to a named delivery address can print blind: a blind note never shows the customer's own name or address."
+          : "Only a shipment to a named delivery address can print blind: a blind note never shows the customer's own name or address."
       }
     >
       <Checkbox

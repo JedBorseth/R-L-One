@@ -1,6 +1,6 @@
 ---
 title: Cover for a driver in driver mode
-summary: Despatch staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
+summary: Shipping staff open any driver's day in driver mode and record deliveries for them, for a driver whose phone is flat.
 screens: ["/driver", "/trips"]
 roles: [purchasing, manager, admin]
 ---
@@ -12,7 +12,7 @@ When a driver's phone is dead or they phone in the deliveries, the office can re
 ## Where
 
 A trip card on **Trips** → **Driver view**. Needs `despatch.edit`. Manager and Admin also have
-Despatch and invoicing → **Driver mode** in the sidebar; Purchasing / Stores use Driver view.
+Delivery and invoicing → **Driver mode** in the sidebar; Purchasing / Stores use Driver view.
 
 ## Steps
 

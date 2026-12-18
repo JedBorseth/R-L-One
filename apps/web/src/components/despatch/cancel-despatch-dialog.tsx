@@ -59,7 +59,7 @@ export function CancelDespatchDialog({
   const confirm = async () => {
     const trimmed = reason.trim();
     if (trimmed === "") {
-      setError("Say why the despatch is being cancelled.");
+      setError("Say why the shipment is being cancelled.");
       return;
     }
     setBusy(true);
@@ -95,7 +95,7 @@ export function CancelDespatchDialog({
           <DialogDescription>
             {allowed
               ? "Use this when the goods did not go, or went on the wrong note. It cannot be undone."
-              : "This despatch can no longer be cancelled."}
+              : "This shipment can no longer be cancelled."}
           </DialogDescription>
         </DialogHeader>
 
@@ -116,7 +116,7 @@ export function CancelDespatchDialog({
               {d.invoiceNo !== null && (
                 <li>
                   Invoice {d.invoiceNo}, not issued yet, is voided with it, and any one-off order
-                  charges go back on the order for the next despatch.
+                  charges go back on the order for the next shipment.
                 </li>
               )}
             </ul>
@@ -140,7 +140,7 @@ export function CancelDespatchDialog({
               ) : (
                 <>
                   Invoice {d.invoiceNo !== null && <InvoiceLink invoiceNo={d.invoiceNo} />} has been{" "}
-                  {d.invoiceStatus}, so the despatch stands. Raise a credit note on the invoice to
+                  {d.invoiceStatus}, so the shipment stands. Raise a credit note on the invoice to
                   correct it.
                 </>
               )}
@@ -160,7 +160,7 @@ export function CancelDespatchDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>
-            {allowed ? "Keep despatch" : "Back"}
+            {allowed ? "Keep shipment" : "Back"}
           </Button>
           {allowed && (
             <Button variant="destructive" onClick={confirm} disabled={busy}>

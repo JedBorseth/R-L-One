@@ -30,7 +30,7 @@ async function openDialog(page: Page, code: string, ref: string) {
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   return page.getByRole("dialog", { name: "Create BOL" });
 }
 
@@ -63,7 +63,7 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 
   // The draft note prints for picking.
   await page.goto(`/despatches/drafts/${draftNo}/print`);
-  const note = page.getByRole("article", { name: "Draft despatch note" });
+  const note = page.getByRole("article", { name: "Draft BOL" });
   await expect(note).toContainText("Not a BOL");
   await expect(note).toContainText(ref);
   // The line's job, so the pickers can find its pallets.
@@ -74,10 +74,10 @@ test("saves a draft note, lists it as not confirmed, prints it and confirms it",
 
   // Confirm with what was loaded: 380 of the 400.
   await page.goto(`/despatches/drafts/${draftNo}`);
-  await page.getByRole("button", { name: "Confirm despatch…" }).click();
+  await page.getByRole("button", { name: "Confirm shipment…" }).click();
   const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
   await confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }).fill("380");
-  await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
+  await confirm.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
   await expect(page.getByRole("row").filter({ hasText: ref })).toContainText("380");
@@ -108,14 +108,14 @@ test("cancels a draft note", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel draft" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("ZZ customer asked to wait")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirm despatch…" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Confirm shipment…" })).toBeHidden();
 });
 
 test("prints a balance list of what goes and what is still owed", async ({ page }) => {
   const { code, ref } = await readyLine(page, 100);
   await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
-  await page.getByRole("spinbutton", { name: `Despatch quantity for line ${ref}` }).fill("600");
+  await page.getByRole("spinbutton", { name: `Ship quantity for line ${ref}` }).fill("600");
   const list = page.getByRole("article", { name: "Balance list" });
   const row = list.getByRole("row").filter({ hasText: ref });
   // Required 1,000, despatching 600, leaves 400 owed.
@@ -125,7 +125,7 @@ test("prints a balance list of what goes and what is still owed", async ({ page 
   await expect(page.getByRole("button", { name: "Print balance list" })).toBeEnabled();
 });
 
-test("despatches a trip's planned lines for one customer onto the trip", async ({ page }) => {
+test("ships a trip's planned lines for one customer onto the trip", async ({ page }) => {
   const { code, line, ref } = await readyLine(page, 1000);
   const driverCode = testCode().slice(0, 8);
   const truckCode = testCode().slice(0, 8);
@@ -148,14 +148,14 @@ test("despatches a trip's planned lines for one customer onto the trip", async (
     });
 
     await page.goto(`/despatch?trip=${trip.tripNo}&customer=${code}`);
-    await expect(page.getByText(`Despatching RT-${trip.tripNo} for ${code}`)).toBeVisible({
+    await expect(page.getByText(`Shipping RT-${trip.tripNo} for ${code}`)).toBeVisible({
       timeout: 30_000,
     });
     // The trip's lines for the customer start selected.
     await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
-    await page.getByRole("button", { name: "Create despatch…" }).click();
+    await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
-    await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
 
     const after = await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(
@@ -226,7 +226,7 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await page.getByPlaceholder("Search lines…").fill(customer);
   await expect(page.getByText(`Back-to-back PO ${poNo}`)).toBeVisible({ timeout: 30_000 });
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
-  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await page.getByRole("button", { name: "Create shipment…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(
     dialog.getByRole("checkbox", { name: `Supplier ships line ${ref} direct` }),
@@ -234,13 +234,13 @@ test("ships a back-to-back line straight from the supplier with no stock", async
   await expect(
     dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
   ).toHaveValue("250");
-  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
   const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
     orderNo: order.salesOrderNo,
   });
-  if (!despatch) throw new Error("no despatch was made");
+  if (!despatch) throw new Error("no shipment was made");
   const detail = await rpc<{
     lines: ReadonlyArray<{ dropShip: boolean; pallets: ReadonlyArray<unknown> }>;
   }>(request, "getDespatch", { despatchNo: despatch.despatchNo });

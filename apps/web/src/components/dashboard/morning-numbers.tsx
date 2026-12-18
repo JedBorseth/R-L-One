@@ -69,7 +69,7 @@ function Tiles({ numbers, today }: { readonly numbers: MorningNumbers; readonly 
         >
           <p>
             {onTime.week.delivered === 0
-              ? "Nothing despatched yet"
+              ? "Nothing shipped yet"
               : `${formatInteger(onTime.week.onTime)} of ${formatInteger(onTime.week.delivered)} on or before due`}
           </p>
           <p>

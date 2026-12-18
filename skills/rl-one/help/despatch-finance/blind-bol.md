@@ -18,7 +18,7 @@ Tick **Blind BOL (no RL Packaging name, logo or address)** in the Create BOL dia
 ## Steps
 
 1. Make sure the order delivers to a **named delivery address** (not the account address).
-2. Tick the blind box when despatching, or later on the print page.
+2. Tick the blind box when shipping, or later on the print page.
 3. Print. Every reprint stays blind, because the choice is saved on the BOL.
 
 ## What a blind slip leaves off
@@ -30,7 +30,7 @@ quantities, carrier and the signature boxes.
 
 ## Good to know
 
-- Only a despatch to a delivery address with a name can be blind. To the account address, or
+- Only a shipment to a delivery address with a name can be blind. To the account address, or
   an unnamed address, the tick is greyed out: a blind note never shows the customer's own name.
 - Turning blind off is always allowed.
 - The BOL's page shows "Blind (no RL Packaging details)".

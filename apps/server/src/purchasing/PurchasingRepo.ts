@@ -2325,7 +2325,7 @@ export class PurchasingRepo extends Context.Service<
             }
             if (pallet.despatched) {
               return yield* refuse(
-                `Pallet ${pallet.id} from GRN ${grnNo} has been despatched: the receipt can no longer be cancelled`,
+                `Pallet ${pallet.id} from GRN ${grnNo} has been shipped: the receipt can no longer be cancelled`,
               );
             }
             if (pallet.touched) {

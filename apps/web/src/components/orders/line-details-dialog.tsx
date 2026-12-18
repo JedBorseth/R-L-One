@@ -150,7 +150,7 @@ function DetailsForm({
             onChange={(e) => setPalletText(e.target.value)}
           />
           <p className="text-muted-foreground text-xs">
-            Billed for the pallets each despatch uses. 0 for free, blank for no pallet charge.
+            Billed for the pallets each shipment uses. 0 for free, blank for no pallet charge.
           </p>
         </div>
       )}

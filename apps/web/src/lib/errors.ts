@@ -11,6 +11,7 @@ const entityNames: Record<string, string> = {
   SalesOrder: "order",
   SalesOrderLine: "order line",
   Despatch: "BOL",
+  "Draft despatch": "draft BOL",
   CrmTask: "CRM task",
   SpecSample: "sample",
   ProductionBooking: "booking",

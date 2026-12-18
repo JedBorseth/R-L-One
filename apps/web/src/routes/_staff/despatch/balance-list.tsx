@@ -72,7 +72,7 @@ function BalanceShell({ children }: { readonly children?: ReactNode }) {
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
         >
           <ArrowLeftIcon className="size-3.5" />
-          Despatch
+          Shipping
         </Link>
       }
     >
@@ -232,7 +232,7 @@ function BalanceLines({
               <th className="text-left">Deliver to</th>
               <th className="text-left">Item</th>
               <th className="text-right">Required</th>
-              <th className="w-32 text-right">Despatch qty</th>
+              <th className="w-32 text-right">Ship qty</th>
             </tr>
           </thead>
           <tbody>
@@ -279,7 +279,7 @@ function BalanceLines({
                       type="number"
                       inputMode="decimal"
                       className="h-8 text-right tabular"
-                      aria-label={`Despatch quantity for line ${ref}`}
+                      aria-label={`Ship quantity for line ${ref}`}
                       min={0}
                       step="any"
                       value={picked.get(key) ?? l.outstanding}
@@ -358,7 +358,7 @@ function BalanceListDocument({
             <th>Customer ref</th>
             <th>Item</th>
             <th className="text-right!">Required</th>
-            <th className="text-right!">Despatch</th>
+            <th className="text-right!">Ship</th>
             <th className="text-right!">Balance</th>
           </tr>
         </thead>

@@ -59,7 +59,7 @@ export function ShippedBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      aria-label="Despatched"
+      aria-label="Shipped"
       className={cn("bg-muted h-1 w-full overflow-hidden rounded-full", className)}
     >
       <div

@@ -12,7 +12,7 @@ week?".
 
 ## Where
 
-Despatch and invoicing → **Trips** → **All trips**. Needs `despatch.view`.
+Delivery and invoicing → **Trips** → **All trips**. Needs `despatch.view`.
 
 ## What's on it
 

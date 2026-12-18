@@ -152,7 +152,7 @@ function DraftView({ draftNo }: { readonly draftNo: number }) {
                 {mayConfirm && (
                   <Button onClick={() => setConfirming(true)}>
                     <PackageCheckIcon />
-                    Confirm despatch…
+                    Confirm shipment…
                   </Button>
                 )}
               </div>
@@ -258,7 +258,7 @@ function ConfirmDraftDialog({
       return entry?.include ? [{ line, entry }] : [];
     });
     if (picked.length === 0) {
-      setError("Tick at least one line to despatch, or cancel the draft.");
+      setError("Tick at least one line to ship, or cancel the draft.");
       return;
     }
     if (picked.some(({ entry }) => entry.quantity === undefined || entry.quantity <= 0)) {
@@ -266,11 +266,11 @@ function ConfirmDraftDialog({
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(despatchDate)) {
-      setError("Pick the despatch date.");
+      setError("Pick the ship date.");
       return;
     }
     if (despatchDate !== today && !dateConfirmed) {
-      setError("Tick “Use this date anyway” or set the despatch date to today.");
+      setError("Tick “Use this date anyway” or set the ship date to today.");
       return;
     }
     setBusy(true);
@@ -342,7 +342,7 @@ function ConfirmDraftDialog({
                         checked={entry?.include ?? false}
                         disabled={line.closed}
                         onCheckedChange={(v) => update({ include: v === true })}
-                        aria-label={`Despatch line ${ref}`}
+                        aria-label={`Ship line ${ref}`}
                       />
                     </td>
                     <td>
@@ -397,7 +397,7 @@ function ConfirmDraftDialog({
           </table>
         </div>
         <div className="grid gap-2 sm:w-56">
-          <Label htmlFor="draft-despatch-date">Despatch date</Label>
+          <Label htmlFor="draft-despatch-date">Ship date</Label>
           <Input
             id="draft-despatch-date"
             type="date"
@@ -414,8 +414,7 @@ function ConfirmDraftDialog({
               checked={dateConfirmed}
               onCheckedChange={(v) => setDateConfirmed(v === true)}
             />
-            The despatch date is not today; the invoice takes the same date. Use {despatchDate}{" "}
-            anyway
+            The ship date is not today; the invoice takes the same date. Use {despatchDate} anyway
           </Label>
         )}
         {changed && draft.palletGroups.length > 0 && (
@@ -437,7 +436,7 @@ function ConfirmDraftDialog({
             Back
           </Button>
           <Button onClick={() => void submit()} disabled={busy}>
-            Despatch and invoice
+            Ship and invoice
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -483,7 +482,7 @@ function CancelDraftDialog({
           <DialogTitle>Cancel {draftLabel(draft.draftNo)}</DialogTitle>
           <DialogDescription>
             Nothing shipped on a draft, so cancelling moves no stock. Its lines can be drafted or
-            despatched again.
+            shipped again.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-2">

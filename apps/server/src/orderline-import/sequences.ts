@@ -48,7 +48,7 @@ const OUT_OF_RANGE: ReadonlyArray<{ readonly label: string; readonly query: stri
     query: "SELECT po_no AS n FROM purchase_orders WHERE po_no < 40000",
   },
   {
-    label: "despatch note",
+    label: "BOL",
     query:
       "SELECT despatch_no AS n FROM despatch_notes WHERE despatch_no NOT BETWEEN 500000 AND 699999",
   },

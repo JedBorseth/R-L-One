@@ -1,6 +1,6 @@
 ---
 title: Schedule call-offs
-summary: Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and despatched and invoiced on its own.
+summary: Split an order line into planned delivery instalments, each with a date, quantity and the customer's call-off reference, and shipped and invoiced on its own.
 screens: ["/orders/$orderNo", "/orders/new"]
 roles: [sales, manager, admin]
 ---
@@ -30,21 +30,21 @@ Needs `orders.edit` (Sales / CSR, Manager, Admin).
 
 ## What you see afterwards
 
-For each scheduled line: **Ordered**, **Scheduled**, **Unscheduled**, **Despatched** and
-**Remaining**, and each instalment with its due date, reference, quantity, despatched, to deliver
-and status (To deliver, Part despatched, Despatched).
+For each scheduled line: **Ordered**, **Scheduled**, **Unscheduled**, **Shipped** and
+**Remaining**, and each instalment with its due date, reference, quantity, shipped, to deliver
+and status (To deliver, Part shipped, Shipped).
 
 ## Rules
 
 - The instalments together can't exceed the line's quantity. What isn't scheduled is the
   **unscheduled** balance, still to be called off.
-- An instalment can't be cut below what has been despatched against it, or removed once anything
+- An instalment can't be cut below what has been shipped against it, or removed once anything
   has.
 - The line's quantity can't be cut below its schedule.
 - Instalments are numbered in date order.
 - The job is for the line's whole quantity, due on the line's due date. Set the line's due date
   to the first instalment's when the stock is needed by then.
-- The despatch list shows one row per instalment on its date, plus one for the unscheduled
+- The shipment list shows one row per instalment on its date, plus one for the unscheduled
   balance ("Not scheduled").
 - The line is **late** when its next unshipped instalment's date has passed.
 - The invoice line reads "… (call-off REF)" so the customer can match it.
@@ -66,4 +66,4 @@ call-offs work the same way: one job for the whole quantity.
 
 - [Enter a sales order](enter-a-sales-order.md)
 - [A sales order](sales-order-record.md)
-- [Despatch](../despatch-finance/despatch-screen.md)
+- [Shipping](../despatch-finance/despatch-screen.md)

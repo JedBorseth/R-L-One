@@ -26,7 +26,7 @@ Values and costs are left out for staff who can't see them.
 | Report | For | Needs | Guide |
 | --- | --- | --- | --- |
 | Exports | Items, customer, marketing and supplier contact CSVs | see page | [Exports](exports.md) |
-| Outstanding orders | Open order lines still to despatch, with free stock | View sales orders | [Outstanding orders](../despatch-finance/outstanding-orders.md) |
+| Outstanding orders | Open order lines still to ship, with free stock | View sales orders | [Outstanding orders](../despatch-finance/outstanding-orders.md) |
 | Outstanding by customer | Open order lines, totalled per customer | View sales orders | [Outstanding orders by customer](../despatch-finance/outstanding-orders-by-customer.md) |
 | Orders due | What's due late, this week and by week, by customer, item or machine | View sales orders | [Orders due](../despatch-finance/orders-due.md) |
 | Outstanding purchase orders, Purchase orders by supplier, Supplier returns | What suppliers owe and what was ordered | View purchase orders | [Purchasing reports](../purchasing-stock/purchasing-reports.md) |

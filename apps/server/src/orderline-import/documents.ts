@@ -715,7 +715,7 @@ export const importDespatches = Effect.fn("OrderlineImport.despatches")(function
     const line = run.ids.salesLines.get(`${orderNo}/${d.line}`);
     const order = orderNo === null ? undefined : orders.get(orderNo);
     if (!line || !order) {
-      warn(run, "Despatches whose order line was not imported", `${text(d.sales_order)}/${d.line}`);
+      warn(run, "Shipments whose order line was not imported", `${text(d.sales_order)}/${d.line}`);
       continue;
     }
     const despatches = d.despatches ?? [];
@@ -841,7 +841,7 @@ export const importInvoices = Effect.fn("OrderlineImport.invoices")(function* (r
         if (despatchNo === null && !manual)
           warn(
             run,
-            "Invoices without their despatch (imported without the link)",
+            "Invoices without their shipment (imported without the link)",
             String(invoiceNo),
           );
         const so = int(inv.sales_order);

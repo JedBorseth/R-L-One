@@ -151,7 +151,7 @@ test("posts against stock now, once the lines that moved during the count are co
     partId: part.id,
     palletId: pallet.id,
     quantityDelta: -40,
-    reasonText: "ZZ e2e despatched",
+    reasonText: "ZZ e2e shipped",
   });
   await rpc(request, "recordStocktakeCount", {
     stocktakeId: take.id,

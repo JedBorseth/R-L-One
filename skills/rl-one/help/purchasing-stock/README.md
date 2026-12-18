@@ -40,7 +40,7 @@ PO together.
 ## Finished stock and pallets
 
 Stock is held on **pallets**: each pallet is one part, one quantity, at one location, either
-**free** or **allocated** to a job. Goods in, booking production to stock, despatch, issues,
+**free** or **allocated** to a job. Goods in, booking production to stock, shipping, issues,
 adjustments, transfers and stocktakes all move pallets, and every move is written to the
 [Stock audit](stock-audit.md). Finished boxes are on [Stock](stock.md); board sheet sizes on
 [Board stock](reorder-stock-sheets.md).

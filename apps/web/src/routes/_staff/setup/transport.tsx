@@ -139,7 +139,7 @@ function TransportSetupPage() {
   return (
     <Page
       title="Transport"
-      description="Trucks, drivers and how trips are timed. Trips are planned from despatches going on our own truck."
+      description="Trucks, drivers and how trips are timed. Trips are planned from shipments going on our own truck."
     >
       <TruckDialog target={truck} onOpenChange={(open) => !open && setTruck(null)} />
       <DriverDialog target={driver} onOpenChange={(open) => !open && setDriver(null)} />

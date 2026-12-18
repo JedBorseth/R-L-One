@@ -155,7 +155,7 @@ export class StockReceipts extends Context.Service<
           const despatched = pallets.filter((p) => p.despatched).map((p) => p.id);
           if (despatched.length > 0) {
             return yield* refuse(
-              `${palletsText(despatched)} been despatched; cancel the despatch first`,
+              `${palletsText(despatched)} been shipped; cancel the shipment first`,
             );
           }
           const touched = pallets

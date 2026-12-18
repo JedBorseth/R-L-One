@@ -12,7 +12,7 @@ order, and whether it fits.
 
 ## Where
 
-Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips needs
+Delivery and invoicing → **Trips**. Needs `despatch.view`; building trips needs
 `despatch.edit` (Purchasing / Stores, Manager, Admin). The tabs at the top switch between
 **Day board**, **All trips**, **Delivery schedule**, **By day** and **Collection trips**.
 
@@ -37,8 +37,8 @@ Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips need
   miss it), a **Call ahead** tick for when the customer was rung, the spots the stop takes, up
   and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
   location.
-- **Planned, not shipped yet (n)**: order lines planned on the trip, with **Despatch …** per
-  customer ([despatch a trip's drops](despatch-a-trips-drops.md)).
+- **Planned, not shipped yet (n)**: order lines planned on the trip, with **Ship …** per
+  customer ([ship a trip's drops](despatch-a-trips-drops.md)).
 - **Open in Google Maps** (or one link per leg of up to nine stops), **Pick list**, **Drop
   list** and **Driver view**.
 - Status buttons: **Send out**, **Mark done**, **Back to planned**, **Reopen**; edit and delete.

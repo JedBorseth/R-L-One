@@ -29,7 +29,7 @@ Deliveries can be recorded anywhere, even in a dead spot.
 If the office's system refuses a delivery (say the stop came off the trip), the banner says
 "The delivery to … (BOL …) was not taken: … Tell the office." It stays on the phone.
 
-1. Tell the despatch office: they sort out the trip or the BOL.
+1. Tell the shipping office: they sort out the trip or the BOL.
 2. Once they have, tap **Remove it from this phone**.
 
 ## Good to know

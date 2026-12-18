@@ -208,7 +208,7 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
   ];
   out.push(
     counted(
-      "Despatch notes",
+      "BOLs",
       notes,
       yield* present(
         sql`SELECT despatch_no::text AS n FROM despatch_notes WHERE despatch_no::text IN ${sql.in(notes)}`,
@@ -222,7 +222,7 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
   );
   out.push(
     counted(
-      "Despatch lines (note, order line)",
+      "BOL lines (BOL, order line)",
       despatchLines,
       yield* present(sql`
         SELECT d.despatch_no || '/' || l.order_no || '/' || l.line_no AS n

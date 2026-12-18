@@ -386,11 +386,11 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     const box = page.getByRole("checkbox", { name: new RegExp(`Select line ${orderNo}`) });
     await expect(box).toBeVisible({ timeout: 30_000 });
     await box.check();
-    await page.getByRole("button", { name: "Create despatch…" }).click();
+    await page.getByRole("button", { name: "Create shipment…" }).click();
     const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await expect(dialog.getByRole("spinbutton", { name: /Quantity to ship/ })).toHaveValue("1000");
     await dialog.getByLabel("Haulier").fill("ZZ Haulage");
-    await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+    await dialog.getByRole("button", { name: "Ship and invoice" }).click();
     await expect(dialog).toBeHidden();
     const created = page.getByText(/^BOL \d+ created$/);
     await expect(created).toBeVisible();

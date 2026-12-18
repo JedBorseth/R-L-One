@@ -201,7 +201,7 @@ export const outstandingColumns = {
   },
   quantity: { header: "Ordered qty", value: (l) => l.quantity, numeric: true, format: qtyFormat },
   despatched: {
-    header: "Despatched",
+    header: "Shipped",
     value: (l) => l.despatchedQty,
     numeric: true,
     format: qtyFormat,

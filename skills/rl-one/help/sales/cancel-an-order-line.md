@@ -29,7 +29,7 @@ Sales → Sales orders → the order → click the line → **Cancel line…**. 
 
 ## When a line can't be cancelled
 
-- **Part shipped: can't cancel**: something has been despatched. Amend the quantity down to what
+- **Part shipped: can't cancel**: something has been shipped. Amend the quantity down to what
   has shipped instead ([Amend an order line](amend-an-order-line.md)).
 - **Line is complete / cancelled**: nothing left to cancel.
 - Goods came in on its bought-in PO line, or that PO is locked: the dialog explains; ask

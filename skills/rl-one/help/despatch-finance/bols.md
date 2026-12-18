@@ -7,12 +7,12 @@ roles: [purchasing, manager, admin, sales, accounts, production, shopfloor, read
 
 # BOLs
 
-The full list of despatches. Use it to find a BOL to reprint, chase a missing proof of
+The full list of shipments. Use it to find a BOL to reprint, chase a missing proof of
 delivery or check what went to a customer.
 
 ## Where
 
-Despatch and invoicing → **BOLs**. Needs `despatch.view`.
+Delivery and invoicing → **BOLs**. Needs `despatch.view`.
 
 ## What's on it
 
@@ -27,8 +27,8 @@ Click a BOL number to open [its page](bol-page.md).
 
 ## Good to know
 
-- The Despatch screen's History tab shows the same BOLs in a quicker list with a side sheet.
-- Line-by-line history with on-time results is on [Despatch history](despatch-history.md).
+- The Shipping screen's History tab shows the same BOLs in a quicker list with a side sheet.
+- Line-by-line history with on-time results is on [Shipping history](despatch-history.md).
 
 ## Related
 

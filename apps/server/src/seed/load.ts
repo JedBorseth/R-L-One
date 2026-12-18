@@ -1500,7 +1500,7 @@ export const loadSeed = Effect.gen(function* () {
 
   // ---- sales orders ------------------------------------------------------------------
 
-  yield* Effect.log("Sales orders, production, despatches and invoices");
+  yield* Effect.log("Sales orders, production, shipments and invoices");
   // Up to ORDER_CONCURRENCY orders load at once. Orders for the same spec despatch in plan
   // order, since a despatch can take the spec's free stock when its job's stock falls short.
   const lanes = yield* Semaphore.make(ORDER_CONCURRENCY);
@@ -1624,7 +1624,7 @@ export const loadSeed = Effect.gen(function* () {
               ...(l.completeLine ? { completeLine: true } : {}),
             })),
           }),
-          (note) => byReference(`Despatch ${note.despatchNo}`),
+          (note) => byReference(`BOL ${note.despatchNo}`),
         ),
       );
 

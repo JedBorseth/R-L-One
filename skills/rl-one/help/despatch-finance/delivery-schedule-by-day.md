@@ -7,7 +7,7 @@ roles: [purchasing, manager, admin, sales, production, readonly]
 
 # Delivery schedule by day
 
-The week and a half ahead at a glance, to print for the despatch office wall.
+The week and a half ahead at a glance, to print for the shipping office wall.
 
 ## Where
 

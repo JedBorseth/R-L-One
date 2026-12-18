@@ -1,12 +1,12 @@
 ---
 name: rl-one
-description: User guide to RL One, the ERP RL Packaging (a corrugated box maker) runs on, which replaces the old system. Use it whenever someone asks how to do something in RL One, where a screen or button is, what a screen, field, status or word means, who is allowed to do what, how RL One differs from the old system, or wants to learn a part of the system (sales, quotes, items/specs, production, shop floor, purchasing, stock, despatch, invoicing, setup). Also use it alongside the RL One connector's tools to explain the data they return.
+description: User guide to RL One, the ERP RL Packaging (a corrugated box maker) runs on, which replaces the old system. Use it whenever someone asks how to do something in RL One, where a screen or button is, what a screen, field, status or word means, who is allowed to do what, how RL One differs from the old system, or wants to learn a part of the system (sales, quotes, items/specs, production, shop floor, purchasing, stock, shipping (the old system's despatch), invoicing, setup). Also use it alongside the RL One connector's tools to explain the data they return.
 ---
 
 # RL One
 
 RL One is RL Packaging's ERP: customers, quotes, items (specs), sales orders, production jobs,
-the shop floor, purchasing, stock, despatch, delivery trips, invoicing and setup, in one web
+the shop floor, purchasing, stock, shipping, delivery trips, invoicing and setup, in one web
 app that staff sign in to with their @rlpackaging.ca Microsoft 365 account. It replaces
 the old system, and many staff know its program codes (`PCKm012` and so on).
 

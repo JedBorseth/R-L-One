@@ -1,6 +1,6 @@
 ---
 title: Put an account on stop, or lift it
-summary: Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and despatches.
+summary: Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.
 screens: ["/customers", "/customers/$code"]
 roles: [sales, accounts, manager, admin]
 ---
@@ -8,7 +8,7 @@ roles: [sales, accounts, manager, admin]
 # Put an account on stop, or lift it
 
 An account's **credit status** tells everyone how it stands with credit control. Only **On
-stop** blocks anything: an account on stop can't take a new order or a despatch.
+stop** blocks anything: an account on stop can't take a new order or a shipment.
 
 ## Where
 
@@ -31,16 +31,16 @@ To lift a stop, set the status back to **Clear** (or whatever applies) the same 
 | Clear | Trading normally | Nothing. |
 | Refer | Check with accounts before accepting orders | Shown in order entry; does not block. |
 | Over limit | Balance is over the credit limit | Shown in order entry; does not block. |
-| Pro forma | Pays before goods are despatched | Shown; does not block. |
+| Pro forma | Pays before goods are shipped | Shown; does not block. |
 | New / closed | No credit account open | Shown; does not block. |
-| On stop | Orders and despatch are refused | New orders, added lines and despatches are refused. |
+| On stop | Orders and shipping are refused | New orders, added lines and shipments are refused. |
 
-## Letting one order or despatch through
+## Letting one order or shipment through
 
 When an account on stop must have one order or one shipment, someone with `credit.override`
 (Accounts, Manager, Admin) adds a **credit override** in Finance → **Credit overrides**: the
-customer, **Lets through** One order or One despatch, and a **Reason**. The next order or
-despatch uses it up and is recorded with it. Order entry says when an override is waiting. See
+customer, **Lets through** One order or One shipment, and a **Reason**. The next order or
+shipment uses it up and is recorded with it. Order entry says when an override is waiting. See
 [Credit overrides](../despatch-finance/credit-overrides.md).
 
 ## Good to know
@@ -49,7 +49,7 @@ despatch uses it up and is recorded with it. Order entry says when an override i
   Refer; use the **Credit** filter to find them. An account on stop has an **On stop** tag by its
   name in the list.
 - An order already entered is not cancelled when the account goes on stop, but nothing on it
-  can be despatched until the stop is lifted or an override is given.
+  can be shipped until the stop is lifted or an override is given.
 - A customer request for a repeat order can't be turned into an order while the account is on
   stop ([Handle a customer request](handle-a-customer-request.md)).
 - Payment terms and the credit limit are shown on the record and in order entry; RL One holds no

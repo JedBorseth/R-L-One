@@ -20,20 +20,20 @@ roles; nobody can make up new ones.
 | **Sales / CSR** | Edit customers, CRM, items, quotes and sales orders; view every other area | Selling prices, no costs |
 | **Quoting** | Edit items, quotes and samples, customer prices and price increases; approve quotes and item prices | Prices and costs |
 | **Production / Planning** | Edit jobs and planning, book production, edit stock parts, transfers and allocations | No |
-| **Shop floor** | View jobs, items, sales orders, stock and despatch; book production | No; no customer contact details either |
-| **Purchasing / Stores** | Edit suppliers, purchase orders and goods in; edit and adjust stock; decide where a job's board comes from; despatch | Costs, no selling prices |
+| **Shop floor** | View jobs, items, sales orders, stock and shipping; book production | No; no customer contact details either |
+| **Purchasing / Stores** | Edit suppliers, purchase orders and goods in; edit and adjust stock; decide where a job's board comes from; ship | Costs, no selling prices |
 | **Accounts** | Invoices, credit notes and voids, issue and post, amend issued invoices, accounting calendar and period end, credit overrides for accounts on stop | Prices and costs |
 | **Read-only** | Look at every area, change nothing | No |
 | **Driver** | Driver mode on a phone only: their own trips, with addresses and phone numbers, and recording deliveries | No |
 
 Every role except Shop floor and Driver can view every area (customers, items and quotes, orders,
-production, purchasing, stock, despatch, invoices, setup tables). Only Admin and Manager can edit
+production, purchasing, stock, shipping, invoices, setup tables). Only Admin and Manager can edit
 setup tables.
 
 ## Several roles add up
 
 You can hold more than one role; you get everything each of them allows. A shop floor lead who
-also loads trucks might hold **Shop floor** and **Purchasing / Stores**, which adds despatch and
+also loads trucks might hold **Shop floor** and **Purchasing / Stores**, which adds shipping and
 customer addresses. Your [dashboard](dashboard.md) gets a tab for each role.
 
 ## How it shows on screen
@@ -55,7 +55,7 @@ role with every permission it grants. Some you'll hear about:
   Shop floor.
 - **Approve or reject quotes**: Quoting, Manager, Admin.
 - **Decide board sourcing**: Purchasing / Stores, Manager, Admin.
-- **Let one order or despatch through for an account on stop**: Accounts, Manager, Admin.
+- **Let one order or shipment through for an account on stop**: Accounts, Manager, Admin.
 - **Manage users and roles**: Admin only.
 
 ## Coming from the old system

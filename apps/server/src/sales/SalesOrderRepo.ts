@@ -1242,7 +1242,7 @@ export class SalesOrderRepo extends Context.Service<
           }
           if (input.quantity !== undefined && input.quantity < current.despatchedQty) {
             return yield* new ValidationFailed({
-              message: `quantity cannot go below the ${current.despatchedQty} despatched`,
+              message: `quantity cannot go below the ${current.despatchedQty} shipped`,
             });
           }
           if (input.quantity !== undefined) {
@@ -1308,7 +1308,7 @@ export class SalesOrderRepo extends Context.Service<
             return yield* lineState(current.id, `line is ${current.status}`);
           }
           if (current.despatchedQty > 0) {
-            return yield* lineState(current.id, "part of the line has been despatched");
+            return yield* lineState(current.id, "part of the line has been shipped");
           }
           let woStatus = current.woStatus;
           if (current.woNo !== null) {
@@ -1420,7 +1420,7 @@ export class SalesOrderRepo extends Context.Service<
               );
               if (i < 0) {
                 return yield* refuse(
-                  `order ${order.orderNo} has no open line left to despatch, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
+                  `order ${order.orderNo} has no open line left to ship, so "${charge.description}" would never be invoiced: put it on a manual invoice instead`,
                 );
               }
               left.splice(i, 1);

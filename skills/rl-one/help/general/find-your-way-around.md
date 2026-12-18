@@ -14,7 +14,7 @@ and the screen itself in the middle.
 
 - **RL One** at the top takes you to your [dashboard](dashboard.md).
 - **Search…** (⌘K) opens the [command menu](command-menu.md).
-- The screens come in sections: Overview, Sales, Production, Purchasing, Stock, Despatch and
+- The screens come in sections: Overview, Sales, Production, Purchasing, Stock, Delivery and
   invoicing, Finance, Reports and Setup. You only see the screens your roles open; a section
   with none of them is left out.
 - **Fold a section** by clicking its heading; click again to open it. Your browser remembers
@@ -39,7 +39,7 @@ and the screen itself in the middle.
 
 Turn it on to fit much more on the screen with less scrolling: shorter table rows, smaller page
 titles, and less space around panels, figures and fields. It suits anyone who works in sales
-orders, invoices or despatch all day.
+orders, invoices or shipping all day.
 
 1. Click the **Compact view** button (the rows) at the right of the top bar. Or open the user
    menu at the bottom of the sidebar and tick **Compact view**, or press ⌘K and run **Compact

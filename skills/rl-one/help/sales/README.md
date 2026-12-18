@@ -32,7 +32,7 @@ Screens:
 - [Customer prices](customer-prices.md): every customer price list and recent price changes.
 - [Price increases](price-increases.md): supplier and customer increases.
 - [Sales orders](sales-orders.md): the order book.
-- [A sales order](sales-order-record.md): one order, its lines, call-offs, despatches and invoices.
+- [A sales order](sales-order-record.md): one order, its lines, call-offs, shipments and invoices.
 - [Order lines](order-lines.md): lines across every order, filtered by dates and status.
 - [Customer requests](customer-requests.md): quotes and repeat orders customers asked for.
 
@@ -76,9 +76,9 @@ Tasks:
   before its first order.
 - **Rep**: the salesperson who looks after the account (a code from the rep table).
 - **Credit status**: Clear, Refer, Over limit, Pro forma, New / closed or On stop. Only **On
-  stop** blocks anything: no orders and no despatches for that account.
+  stop** blocks anything: no orders and no shipments for that account.
 - **On stop**: credit control has stopped the account. A **credit override** lets one order or one
-  despatch through.
+  shipment through.
 - **Cash account**: flagged on the account and its orders. What it changes is still to be decided.
 - **Item letters**: two to five letters that start the customer's item and quote numbers
   (`ZZA1000`).
@@ -103,7 +103,7 @@ Tasks:
 - **Acknowledgement**: the document confirming an order to the customer. RL One records when it
   was **sent**, not when it was printed.
 - **Charges**: amounts billed beside the goods, such as plates, dies or freight. **Once** goes on
-  the next invoice; **Every despatch** on each.
+  the next invoice; **Every shipment** on each.
 - **Status link**: a web page (`/s/…`) a customer opens without signing in to see their order
   progress and ETAs. No prices.
 - **Customer request**: a quote or repeat order a customer asked for on their status link.

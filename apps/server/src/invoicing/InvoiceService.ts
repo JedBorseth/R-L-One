@@ -735,7 +735,7 @@ export class InvoiceService extends Context.Service<
               }
               if (charge.recurring) {
                 return yield* new ValidationFailed({
-                  message: `Line ${n}: "${charge.description}" is charged on every despatch, so it is not billed ahead`,
+                  message: `Line ${n}: "${charge.description}" is charged on every shipment, so it is not billed ahead`,
                 });
               }
               if (line.partId !== undefined || line.pallets !== undefined) {
@@ -787,7 +787,7 @@ export class InvoiceService extends Context.Service<
               // Goods for an order ship on a BOL, which bills what this did not.
               if (!invoiceOnly) {
                 return yield* new ValidationFailed({
-                  message: `Line ${n} bills order line ${ref} ahead of its despatch: tick Invoice only, and ship the goods on a BOL`,
+                  message: `Line ${n} bills order line ${ref} ahead of its shipment: tick Invoice only, and ship the goods on a BOL`,
                 });
               }
               if (line.partId !== undefined && line.partId !== orderLine.partId) {
@@ -819,7 +819,7 @@ export class InvoiceService extends Context.Service<
             }
             if (line.pallets !== undefined && (invoiceOnly || line.partId === undefined)) {
               return yield* new ValidationFailed({
-                message: `Line ${index + 1}: pallets are only named for a part on an invoice that also despatches`,
+                message: `Line ${index + 1}: pallets are only named for a part on an invoice that also ships`,
               });
             }
             if (line.partId !== undefined) {
@@ -957,7 +957,7 @@ export class InvoiceService extends Context.Service<
                   entity: "Customer",
                   key: customer.code,
                   message:
-                    "The account is on stop: nothing can be despatched to it. Invoice only, or add a despatch credit override first",
+                    "The account is on stop: nothing can be shipped to it. Invoice only, or add a shipment credit override first",
                 });
               }
               const invoiceNo = yield* sequences.next("manual_invoice");
@@ -1023,7 +1023,7 @@ export class InvoiceService extends Context.Service<
                   entity: "Invoice",
                   key: String(invoice.invoiceNo),
                   message:
-                    "Not issued yet: void the manual invoice or cancel the despatch instead of crediting it",
+                    "Not issued yet: void the manual invoice or cancel the shipment instead of crediting it",
                 });
               }
               if (invoice.status === "void") {
@@ -1191,7 +1191,7 @@ export class InvoiceService extends Context.Service<
                 const shippedLater = creditLines.find((l) => l.billsAhead && !l.priceCredit);
                 if (shippedLater) {
                   return yield* new ValidationFailed({
-                    message: `"${shippedLater.description}" was billed ahead of its despatch, so no goods went with this invoice: record goods that come back as a return on their BOL`,
+                    message: `"${shippedLater.description}" was billed ahead of its shipment, so no goods went with this invoice: record goods that come back as a return on their BOL`,
                   });
                 }
               }
@@ -1393,7 +1393,7 @@ export class InvoiceService extends Context.Service<
                 key: String(invoice.invoiceNo),
                 message: credit
                   ? `Order line ${row.orderNo}/${row.lineNo} has shipped and been invoiced since this credit gave its quantity back, so voiding it would bill those goods twice`
-                  : `Order line ${row.orderNo}/${row.lineNo} has shipped goods this invoice billed ahead, so voiding it would leave them unbilled: cancel that despatch first, or issue this invoice and credit what did not ship`,
+                  : `Order line ${row.orderNo}/${row.lineNo} has shipped goods this invoice billed ahead, so voiding it would leave them unbilled: cancel that shipment first, or issue this invoice and credit what did not ship`,
               });
             }
           }
@@ -1417,7 +1417,7 @@ export class InvoiceService extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Invoice",
                   key: String(invoiceNo),
-                  message: "A despatch invoice is voided by cancelling its despatch",
+                  message: "A shipment invoice is voided by cancelling its shipment",
                 });
               }
               if (invoice.status !== "pending") {
@@ -1532,7 +1532,7 @@ export class InvoiceService extends Context.Service<
                 seen.add(line.id);
                 if (change.quantity !== undefined && !line.isCharge) {
                   return yield* new ValidationFailed({
-                    message: `Line ${line.lineNo} bills what was despatched: only a charge's quantity can change here`,
+                    message: `Line ${line.lineNo} bills what was shipped: only a charge's quantity can change here`,
                   });
                 }
                 const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;

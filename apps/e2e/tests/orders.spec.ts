@@ -92,7 +92,7 @@ test("the tiles sum up the open book, this month's orders and overdue lines", as
   const tile = (label: string) =>
     page.locator("section").filter({ has: page.getByText(label, { exact: true }) });
   await expect(tile("Open orders")).toContainText(/\d+\s*for \d+ customers?/);
-  await expect(tile("Outstanding value")).toContainText("still to despatch on open lines");
+  await expect(tile("Outstanding value")).toContainText("still to ship on open lines");
   await expect(tile("Orders this month")).toContainText(/\d/);
   await expect(page.getByLabel("Orders per month, last six months")).toBeVisible();
   // The order above has a line a week late, so something is past due.

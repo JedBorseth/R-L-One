@@ -34,7 +34,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "quantity outstanding, stock held for the job (allocatedStock) and free stock, deliver-to, " +
       "credit status (an on_stop account ships only with a credit override) and trip. Some stock " +
       "is enough to be listed, so compare it with outstanding. includeWithoutStock: true adds lines with " +
-      "none. onDraft: true with includeWithoutStock: true gives what is on a draft despatch note " +
+      "none. onDraft: true with includeWithoutStock: true gives what is on a draft BOL " +
       "(draftNo) prepared but not yet confirmed. Filter by customerCode, dueFrom, dueTo or " +
       "tripNo. It is where the salesOrderLineId and callOffId for rescheduleDeliveries come " +
       "from; for what is at risk use deliverySchedule.",
@@ -44,7 +44,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     title: "A day's delivery trips",
     description:
       "One day's delivery trips (today if date is left out) with truck, driver, stops in driving " +
-      "order, planned order lines and load, plus waiting: that day's despatch notes going on our " +
+      "order, planned order lines and load, plus waiting: that day's BOLs going on our " +
       "own truck that are on no trip yet. Answers what is going out today and what still needs a " +
       "truck. A trip is over its truck when spotsUsed is more than floorSpots x stackHigh, or " +
       "weightLb more than maxWeightLb (stopsWithoutWeight stops count as nothing). Times are " +
@@ -56,7 +56,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     title: "Find delivery trips",
     description:
       "Delivery trips across days, each in full as getTripBoard gives them. status is " +
-      "outstanding (planned or out, the default), planned, dispatched (out) or done. Filter by " +
+      'outstanding (planned or out, the default), planned, "dispatched" (out) or done. Filter by ' +
       "trip date (from, to), truckCode or driverCode (codes from listTrucks and listDrivers). " +
       "It has no limit: give a short date range, above all for done trips.",
     defaults: { status: "outstanding" },
@@ -76,14 +76,14 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "Trips of our trucks to fetch goods from suppliers, latest first: truck, driver, date and " +
       "the purchase order lines to collect, with supplier, quantity and collection status " +
       "(on_order, ready, collected, late: set by hand, or by collecting). status is outstanding " +
-      "(planned or out, the default), planned, dispatched (out) or done; filter by from, to, " +
+      '(planned or out, the default), planned, "dispatched" (out) or done; filter by from, to, ' +
       "truckCode or driverCode. It has no limit, so give done trips a short date range.",
     defaults: { status: "outstanding" },
   }),
   readTool("listDespatches", {
-    title: "Find despatch notes (BOLs)",
+    title: "Find BOLs",
     description:
-      "Despatch notes, newest first, 500 at most: BOL number (despatchNo), customer, date, how it " +
+      "BOLs, newest first, 500 at most: BOL number (despatchNo), customer, date, how it " +
       "went, quantity, weight in lb, invoice and when the proof of delivery was uploaded. Filter " +
       "by customerCode, orderNo, dates (from, to), status (confirmed, cancelled) or " +
       "deliveryMethod (own_truck, carrier, pickup). missingProof: true gives confirmed ones with " +
@@ -92,19 +92,19 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     defaults: { limit: PAGE },
   }),
   readTool("getDespatch", {
-    title: "Get a despatch note (BOL)",
+    title: "Get a BOL",
     description:
-      "One despatch note by its BOL number: addresses, delivery terms, carrier, lines with order, " +
+      "One BOL by its BOL number: addresses, delivery terms, carrier, lines with order, " +
       "customer PO, quantity and pallets, freight, invoice, the driver's record of the delivery " +
       "and whether a signed proof of delivery is on file.",
   }),
   readTool("listDespatchHistory", {
     title: "What shipped, and was it on time",
     description:
-      "Despatched lines, newest first: item, order, customer PO, quantity, value, due date and " +
-      "timing (early, on_time or late, the despatch date against the due date as it stands now) " +
+      "Shipped lines, newest first: item, order, customer PO, quantity, value, due date and " +
+      "timing (early, on_time or late, the ship date against the due date as it stands now) " +
       "with daysLate. lateOnly: true gives only the late ones. Filter by customerCode, orderNo, " +
-      "dates (from, to), styleNo or boughtInOnly; cancelled despatches are left out unless " +
+      "dates (from, to), styleNo or boughtInOnly; cancelled shipments are left out unless " +
       "includeCancelled. Rows stop at limit (50): raise it, or use a shorter range, before " +
       "counting anything from them.",
     defaults: { limit: PAGE },
@@ -153,9 +153,9 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
       "and pick list count them: the whole of what each line still owes. salesOrderLineIds come " +
       "from deliverySchedule or listDespatchableLines, tripNo from getTripBoard, listTrips or " +
       "createTrip. A line on another planned trip moves to this one; tripNo null takes the lines " +
-      "off their trip. It despatches nothing and does not check the load: read the trip again " +
+      "off their trip. It ships nothing and does not check the load: read the trip again " +
       "with getTrip and say if it is over its truck or has restrictionProblems. Goods already on " +
-      "a despatch note go on with setTripStops instead." +
+      "a BOL go on with setTripStops instead." +
       CONFIRM,
     destructive: true,
     idempotent: true,
@@ -165,7 +165,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     description:
       "Adds a planned delivery trip on tripDate for a truck (truckCode from listTrucks). Left " +
       "out, driverCode is the truck's usual driver and departAt (HH:MM, 24-hour) the first " +
-      "departure in the trip settings. despatchNos puts confirmed despatch notes on it in " +
+      "departure in the trip settings. despatchNos puts confirmed BOLs on it in " +
       "driving order: each must go on our own truck and be on no trip (waiting in getTripBoard). " +
       "Order lines not shipped yet go on afterwards with planOrderLines. Look at getTripBoard for " +
       "that day first: nothing stops a second trip on the same truck, or an overloaded one." +
@@ -187,9 +187,9 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
   writeTool("setTripStops", {
     title: "Set a trip's stops",
     description:
-      "Replaces a planned trip's stops with the despatch notes given, in driving order. Read the " +
+      "Replaces a planned trip's stops with the BOLs given, in driving order. Read the " +
       "trip first (getTrip) and send every stop it should keep: one left out comes off and waits " +
-      "for a trip. Each must be a confirmed despatch note on our own truck and on no other trip. " +
+      "for a trip. Each must be a confirmed BOL on our own truck and on no other trip. " +
       "spots is the floor spots a stop takes: leave it out to keep what it has, null to go back " +
       "to its pallet count. Order lines planned on the trip are not touched." +
       CONFIRM,
@@ -200,7 +200,7 @@ export const DESPATCH_TOOLS: ReadonlyArray<McpTool> = [
     title: "Tick a call-ahead",
     description:
       "Records that someone rang the customer before a delivery (called true), or clears it " +
-      "(false), for one despatch note on a trip. It only records it: RL One does not ring or " +
+      "(false), for one BOL on a trip. It only records it: RL One does not ring or " +
       "message anyone. Stops that ask for a call have callAhead true and a callAheadNote in " +
       "getTripBoard; calledAt is null until it is ticked." +
       CONFIRM,

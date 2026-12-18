@@ -43,4 +43,4 @@ The **Accounts** dashboard: "Invoices to issue and post, the period you're in an
 
 ## Related
 
-- [Despatch and finance](../despatch-finance/README.md)
+- [Delivery and finance](../despatch-finance/README.md)

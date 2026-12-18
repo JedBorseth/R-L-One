@@ -412,7 +412,7 @@ export function TripCard({
                 ].map(([code, name]) => (
                   <Button key={code} variant="outline" size="sm" className="h-7" asChild>
                     <Link to="/despatch" search={{ trip: trip.tripNo, customer: code }}>
-                      Despatch {name}
+                      Ship {name}
                     </Link>
                   </Button>
                 ))}

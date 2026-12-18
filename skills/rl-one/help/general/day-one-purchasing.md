@@ -1,6 +1,6 @@
 ---
 title: "Day one: Purchasing / Stores"
-summary: For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and despatch).
+summary: For buyers and stores, what your dashboard shows and the things you'll do most (board decisions, POs, goods in, stock and shipping).
 screens: []
 roles: [purchasing]
 ---
@@ -8,7 +8,7 @@ roles: [purchasing]
 # Day one: Purchasing / Stores
 
 With **Purchasing / Stores** you edit suppliers, purchase orders and goods in, edit and adjust
-stock, decide where a job's board comes from, and despatch. You see costs (not selling prices)
+stock, decide where a job's board comes from, and ship. You see costs (not selling prices)
 and view every other area.
 
 ## Your dashboard
@@ -35,8 +35,8 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 6. **Re-order stock sheets** below minimum ([Re-order stock sheets](../purchasing-stock/reorder-stock-sheets.md)).
 7. **Adjust and transfer stock** ([Adjust stock](../purchasing-stock/adjust-stock.md),
    [Transfer and allocate stock](../purchasing-stock/transfer-and-allocate-stock.md)).
-8. **Despatch** lines ready to ship and upload proofs of delivery
-   ([Despatch order lines](../despatch-finance/despatch-order-lines.md),
+8. **Ship** lines ready to ship and upload proofs of delivery
+   ([Ship order lines](../despatch-finance/despatch-order-lines.md),
    [Proof of delivery](../despatch-finance/proof-of-delivery.md)).
 
 ## Good to know
@@ -47,4 +47,4 @@ The **Purchasing** dashboard: "Board and parts to order, goods due in and what's
 ## Related
 
 - [Purchasing and stock](../purchasing-stock/README.md)
-- [Despatch and finance](../despatch-finance/README.md)
+- [Delivery and finance](../despatch-finance/README.md)

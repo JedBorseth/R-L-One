@@ -87,8 +87,8 @@ export const CUSTOMER_TOOLS: ReadonlyArray<McpTool> = [
   readTool("listCreditOverrides", {
     title: "List credit overrides",
     description:
-      "Permissions given to let one order or one despatch through for a customer on stop, " +
-      "newest first (at most 500): customer, kind (order or despatch), reason, who gave it, and " +
+      "Permissions given to let one order or one shipment through for a customer on stop, " +
+      'newest first (at most 500): customer, kind ("order", or "despatch" for one shipment), reason, who gave it, and ' +
       "the order or BOL that used it. Filter by customerCode or status: open (not used yet), " +
       "used or cancelled. Giving or cancelling one is done in RL One.",
   }),

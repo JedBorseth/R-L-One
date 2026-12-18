@@ -36,8 +36,8 @@ Late is set by you; RL One does not work it out from the due date.
 ## Plan a collection
 
 In the **Trip** column, choose a collection trip for the line ("Not on a trip" until then). The
-trip itself is planned on Despatch → **Collection trips** (see the
-[despatch area](../despatch-finance/README.md)). Marking the trip done records what each line
+trip itself is planned on Delivery and invoicing → **Collection trips** (see the
+[delivery and invoicing area](../despatch-finance/README.md)). Marking the trip done records what each line
 collected and sets it **Collected** once nothing is left.
 
 ## A second collection

@@ -102,7 +102,7 @@ function DespatchesPage() {
 
   return (
     <Page title="BOLs" description="Every BOL, newest first.">
-      <Section title="Despatches">
+      <Section title="All BOLs">
         <div className="space-y-4">
           <FilterBar>
             <div className="grid w-full gap-1.5 sm:w-64">
@@ -148,7 +148,7 @@ function DespatchesPage() {
                 rowKey={(d) => d.despatchNo}
                 linkRows
                 limit={LIMIT}
-                empty="No despatches match."
+                empty="No BOLs match."
               />
             )}
           </QueryView>

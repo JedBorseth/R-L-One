@@ -357,7 +357,7 @@ layer(testLayer(RpcHandlers), { timeout: 60_000 })("following orders", (it) => {
       const news = (yield* bell(client, follower)).slice(2);
       expect(news.slice(0, 5)).toEqual([
         `${order}: Shipped on BOL ${first.despatchNo}`,
-        `${order}: Shipped on BOL ${last.despatchNo}. Complete: nothing left to despatch`,
+        `${order}: Shipped on BOL ${last.despatchNo}. Complete: nothing left to ship`,
         `${order}: Delivered short: BOL ${first.despatchNo}`,
         `${order}: Refused at the door: BOL ${last.despatchNo}`,
         `${order}: Delivered: BOL ${last.despatchNo}`,

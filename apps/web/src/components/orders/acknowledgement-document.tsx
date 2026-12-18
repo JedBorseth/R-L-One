@@ -21,7 +21,7 @@ import { palletLines } from "@/lib/pallet-charge";
 export const NO_PO_TEXT = "Please send your PO number";
 
 const chargeNote = (c: SalesOrderCharge) =>
-  c.recurring ? "Billed with each despatch" : "One-time, billed on the first invoice";
+  c.recurring ? "Billed with each shipment" : "One-time, billed on the first invoice";
 
 /**
  * The pallets of each line that charges for them: an estimate, since the final count is what
@@ -41,9 +41,9 @@ const palletRows = (ack: OrderAcknowledgement) =>
 /** What the total leaves out; null when nothing. */
 const notInTotal = (recurring: boolean, pallets: boolean): string | null =>
   recurring && pallets
-    ? "Charges billed with each despatch, and pallets, are not in the total."
+    ? "Charges billed with each shipment, and pallets, are not in the total."
     : recurring
-      ? "Charges billed with each despatch are not in the total."
+      ? "Charges billed with each shipment are not in the total."
       : pallets
         ? "Pallets are not in the total."
         : null;
@@ -175,7 +175,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
                 {amount(c.value)}
                 {c.recurring && (
-                  <span className="text-muted-foreground ml-1 text-[10px]">each despatch</span>
+                  <span className="text-muted-foreground ml-1 text-[10px]">each shipment</span>
                 )}
               </td>
             </tr>
@@ -281,7 +281,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     ),
     ...ack.charges.map(
       (c) =>
-        pad(`${c.description} (${c.recurring ? "each despatch" : "one-time"})`, 38) +
+        pad(`${c.description} (${c.recurring ? "each shipment" : "one-time"})`, 38) +
         pad("1", 10, true) +
         pad(price(c.value), 14, true) +
         pad(amount(c.value), 12, true),

@@ -12,7 +12,7 @@ issued and what is waiting to be posted to QuickBooks.
 
 ## Where
 
-Despatch and invoicing → **Invoices**. Needs `invoicing.view`. Money shows only with
+Delivery and invoicing → **Invoices**. Needs `invoicing.view`. Money shows only with
 `prices.view`.
 
 ## What's on it
@@ -20,7 +20,7 @@ Despatch and invoicing → **Invoices**. Needs `invoicing.view`. Money shows onl
 - Figures: **To issue**, **Awaiting QuickBooks posting**, **Net invoiced** this month (against
   the same point last month, with a 12-month sparkline) and **Credit notes** this month.
 - **Invoiced by month**: goods invoiced and credited, last 12 months.
-- **… so far**: this month by document type (Despatch invoices, Manual invoices, Credit notes),
+- **… so far**: this month by document type (Shipment invoices, Manual invoices, Credit notes),
   with Net goods, Tax and Gross.
 - [Hide figures](../general/lists-and-tables.md#hide-the-figures-above-a-list) folds all
   of these away and leaves the register.
@@ -49,7 +49,7 @@ Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open
 
 ## Good to know
 
-- Despatch invoices are raised by the BOL; nothing here makes one.
+- Shipment invoices are raised by the BOL; nothing here makes one.
 - RL One never sends an invoice to the customer: accounts print and send them, then post them
   to QuickBooks.
 

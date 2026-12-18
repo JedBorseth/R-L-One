@@ -12,7 +12,7 @@ whether the customer has been credited.
 
 ## Where
 
-Despatch and invoicing → **Customer returns**. Needs `despatch.view`. Returns are recorded from
+Delivery and invoicing → **Customer returns**. Needs `despatch.view`. Returns are recorded from
 the BOL, not here ([record a return](record-a-customer-return.md)).
 
 ## The list

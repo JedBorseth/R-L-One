@@ -32,7 +32,7 @@ Buttons, each shown only to those who may use it:
 ## Highlights
 
 Four tiles: **Ordered, 12 months** (with the date of the last order), **Open orders** (value
-left to despatch), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
+left to ship), **Invoiced, 12 months** (goods, net of credit notes) and **Open CRM tasks**.
 Without `prices.view` the tiles count orders and invoices instead of showing money.
 
 ## Addresses and standing instructions
