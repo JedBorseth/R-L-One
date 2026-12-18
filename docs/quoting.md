@@ -837,6 +837,17 @@ quote types work out the quantity per pallet and per truck
   side of the 40.
 - **The pallet** (`palletLoad`). Layers = ⌊max stack ÷ thickness per piece⌋, at least one;
   quantity per pallet = per layer × layers.
+- **Bundles** (`wholeBundles`; Trello card 44). Sales: boxes are generally bundled in 15s or
+  25s and the pallet quantity is based on the bundle; flat work rounds down to 25s. The pallet
+  area has **Bundle qty** with quick picks 15, 25 and None (0, not bundled). Blank takes the
+  rates' default for how the piece ships (`bundleQtyFolded`, none to start, so the estimator
+  picks 15 or 25 per box; `bundleQtyFlat`, 25). The worked-out quantity per pallet rounds down to
+  whole bundles: 487 in 25s is 475 (19 bundles). When not even one bundle fits, it stays as
+  worked out. The pallet card shows the full count, the rounded one and the bundles ("612,
+  rounded down to 600 per pallet (24 bundles of 25)"). Pallets per quantity, per truck and the
+  freight follow from the rounded figure. A quote saved before bundles reads as blank, so a flat
+  quote's worked-out quantity rounds to 25s on its next calculation (docs/departures.md, "A
+  quote's pallet quantity is whole bundles").
 - **The truck** (`truckLoad`). Pallets per truck = the loaded pallets (pallet plus the overhang
   used) on the trailer floor, whichever way round fits more, × pallets stacked high. Pieces per
   truck = pallets per truck × quantity per pallet.
@@ -846,8 +857,9 @@ quote types work out the quantity per pallet and per truck
   These defaults are placeholders for the plant to confirm. A quote can set its own pallet size
   and max stack for one job (Pallet W, Pallet L, Max stack; blank = the rates).
 - **A typed quantity wins.** "Qty per pallet" blank (0) means work it out; a number typed there
-  is used instead, so a quote that typed one keeps it. The form shows the worked-out number while
-  it is blank and offers to go back to it after typing.
+  is used instead, so a quote that typed one keeps it, bundles or not. The form shows the
+  worked-out number while it is blank and offers to go back to it after typing, and warns when a
+  typed quantity is not whole bundles.
 - **Where it shows.** The result carries the pallet facts (`CalcResult.pallet`: the pattern's
   count and text, not each piece's position, which the card works out again to draw). Each column
   gets its pallets (⌈quantity ÷ per pallet⌉) and truck loads (a fraction under one) in the
@@ -858,7 +870,8 @@ quote types work out the quantity per pallet and per truck
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
 - **Convert.** The spec's pallet quantity and the internal notes' pallet and freight lines take the
-  quantity in use, typed or worked out. A laminated box's pieces work out none: only a typed
+  quantity in use, typed or worked out. A bundle quantity makes the spec bundled in that many
+  (`SpecDraft.bundleQty`). A laminated box's pieces work out none: only a typed
   quantity reaches its spec.
 
 Pallets per truck depart from rl-erp on purpose: rl-erp's is ⌊636 ÷ blank width⌋ × 2 (its

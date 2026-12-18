@@ -863,6 +863,83 @@ describe("pallets and trucks", () => {
     expect(specOf(luke(freight({ perPallet: 300 }))).palletQty).toBe(300);
   });
 
+  it("a knocked-down box is not bundled unless the quote says, then rounds to whole bundles", () => {
+    // 384 a pallet worked out (above). The rates' box default is none.
+    const none = slottedEngine.calc(luke(), pctx).pallet;
+    expect([none?.bundleQty, none?.worked, none?.bundles, none?.perPallet]).toEqual([
+      0,
+      384,
+      null,
+      384,
+    ]);
+    // Bundles of 25: 15 bundles, 375. Of 15: 25 bundles, 375.
+    const b25 = slottedEngine.calc(luke(freight({ bundleQty: 25 })), pctx);
+    expect([b25.pallet?.bundleQty, b25.pallet?.perPallet, b25.pallet?.bundles]).toEqual([
+      25, 375, 15,
+    ]);
+    expect(b25.pallet?.load.perPallet).toBe(384);
+    // Pallets and trucks follow the rounded figure: 30 pallets × 375 = 11,250 a truck.
+    expect(b25.pallet?.perTruck).toBe(11250);
+    // ⌈1,000 ÷ 375⌉ = 3, ⌈5,000 ÷ 375⌉ = 14, ⌈20,000 ÷ 375⌉ = 54.
+    expect(b25.columns.map((c) => c.values.pallets)).toEqual([3, 14, 54]);
+    expect(b25.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "375 in 15 bundles of 25 (4 a layer, 2 × 2 turned, × 96 layers = 384)",
+    );
+    const b15 = slottedEngine.calc(luke(freight({ bundleQty: 15 })), pctx).pallet;
+    expect([b15?.perPallet, b15?.bundles]).toEqual([375, 25]);
+    // The rates can bundle boxes by default.
+    const bundledRates = makeCtx({
+      rates: { ...RATES, palletLoadHeightIn: 30, bundleQtyFolded: 25 },
+    });
+    expect(
+      slottedEngine.calc(slottedEngine.normalize(luke(), bundledRates), bundledRates).pallet
+        ?.perPallet,
+    ).toBe(375);
+  });
+
+  it("flat work bundles in 25s unless the quote says otherwise", () => {
+    const pad = (fr: Partial<BoxesInputs["freight"]> = {}) =>
+      padEngine.calc(
+        padEngine.normalize(
+          {
+            ...padEngine.defaults(pctx),
+            board: C_SW,
+            freight: { ...padEngine.defaults(pctx).freight, ...fr },
+          },
+          pctx,
+        ),
+        pctx,
+      ).pallet;
+    // 3,072 worked out (below): 3,050 in 25s, 3,060 in 15s, 3,072 with no bundles.
+    expect(pad()?.perPallet).toBe(3050);
+    expect(pad({ bundleQty: 15 })?.perPallet).toBe(3060);
+    expect(pad({ bundleQty: 0 })?.perPallet).toBe(3072);
+  });
+
+  it("a typed quantity per pallet stays as typed, bundled or not", () => {
+    const r = slottedEngine.calc(luke(freight({ perPallet: 310, bundleQty: 25 })), pctx).pallet;
+    // 310 is not whole bundles of 25: kept, and says no bundle count.
+    expect([r?.typed, r?.perPallet, r?.worked, r?.bundles]).toEqual([true, 310, 375, null]);
+    const whole = slottedEngine.calc(luke(freight({ perPallet: 300, bundleQty: 25 })), pctx);
+    expect(whole.pallet?.bundles).toBe(12);
+    expect(whole.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "300 (typed; worked out 375 in 15 bundles of 25",
+    );
+  });
+
+  it("the spec takes the bundle quantity", () => {
+    const specOf = (inp: BoxesInputs) => {
+      const col = slottedEngine.calc(inp, pctx).columns[0];
+      if (!col) throw new Error("no column");
+      return slottedEngine.toSpec(inp, col, pctx);
+    };
+    expect(specOf(luke(freight({ bundleQty: 25 })))).toMatchObject({
+      palletQty: 375,
+      bundleQty: 25,
+    });
+    expect(specOf(luke()).bundleQty).toBeUndefined();
+  });
+
   it("this job's pallet and stack height override the rates", () => {
     // 48 × 40: room 52 × 44, 2 × 2 straight (44 × 42, no overhang); 15 in: 48 layers.
     const r = slottedEngine.calc(luke(freight({ palletW: 48, palletL: 40, loadHeight: 15 })), pctx);
@@ -878,8 +955,17 @@ describe("pallets and trucks", () => {
       padEngine.normalize({ ...padEngine.defaults(pctx), board: C_SW }, pctx),
       pctx,
     );
-    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers.
-    expect(pad.pallet).toMatchObject({ piece: { w: 11, l: 11 }, folded: false, perPallet: 3072 });
+    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers = 3,072, in the flat default
+    // bundles of 25: 122 bundles, 3,050.
+    expect(pad.pallet).toMatchObject({
+      piece: { w: 11, l: 11 },
+      folded: false,
+      load: { perPallet: 3072 },
+      bundleQty: 25,
+      worked: 3050,
+      bundles: 122,
+      perPallet: 3050,
+    });
     const tray = trayEngine.calc(
       trayEngine.normalize({ ...trayEngine.defaults(pctx), board: C_SW }, pctx),
       pctx,

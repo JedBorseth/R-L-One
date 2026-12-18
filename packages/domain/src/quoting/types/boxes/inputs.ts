@@ -73,6 +73,12 @@ export interface BoxesInputs {
     readonly palletL: number | null;
     /** This job's highest stack, inches; null = the rate table's (RL One only). */
     readonly loadHeight: number | null;
+    /**
+     * Pieces in a bundle (RL One only): null = the rate table's for how it ships
+     * (`bundleQtyFolded` or `bundleQtyFlat`), 0 = not bundled. Optional so quotes saved
+     * before it, and callers that build inputs by hand, read as null.
+     */
+    readonly bundleQty?: number | null;
   };
   readonly orderSheets: ReadonlyArray<BoxOrderLine>;
   /** Used when the style prints (Jumbo printing, or die cut printed on the cutter). */
@@ -134,6 +140,7 @@ export const boxDefaults = (style: BoxStyleId, ctx?: QuotingContext): BoxesInput
       palletW: null,
       palletL: null,
       loadHeight: null,
+      bundleQty: null,
     },
     orderSheets: [{ auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null }],
     print: { colours: 1, coverage: 25, plateCost: 0 },
@@ -229,6 +236,12 @@ const nullableNum = (v: unknown, fallback: number | null): number | null => {
 const positiveOrNull = (v: unknown): number | null => {
   const x = nullableNum(v, null);
   return x !== null && x > 0 ? x : null;
+};
+
+/** A bundle quantity: null for the rates' default, else a whole number of pieces, 0 = none. */
+const bundleQtyOrNull = (v: unknown): number | null => {
+  const x = nullableNum(v, null);
+  return x === null ? null : Math.max(0, Math.round(x));
 };
 
 const flags = (v: unknown, fallback: Readonly<Record<string, boolean>>) => {
@@ -357,6 +370,7 @@ export const normalizeBoxes = (
       palletW: positiveOrNull(fr.palletW),
       palletL: positiveOrNull(fr.palletL),
       loadHeight: positiveOrNull(fr.loadHeight),
+      bundleQty: bundleQtyOrNull(fr.bundleQty),
     },
     orderSheets: [
       {

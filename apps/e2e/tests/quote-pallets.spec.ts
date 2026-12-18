@@ -36,7 +36,7 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test("works out the boxes per pallet and per truck, and a typed quantity wins", async ({
+test("works out the boxes per pallet and per truck, in whole bundles, and a typed quantity wins", async ({
   page,
   request,
 }) => {
@@ -57,6 +57,8 @@ test("works out the boxes per pallet and per truck, and a typed quantity wins", 
       palletLengthIn: 48,
       palletOverhangIn: 2,
       palletLoadHeightIn: 48,
+      bundleQtyFolded: 0,
+      bundleQtyFlat: 25,
     },
   });
 
@@ -127,4 +129,41 @@ test("works out the boxes per pallet and per truck, and a typed quantity wins", 
   await expect(perPallet).toHaveValue("");
   await expect(card).toContainText("= 612 per pallet");
   await expect(card).not.toContainText("(typed)");
+
+  // Bundles: a knocked-down box is not bundled until the quote says. In 25s, 612 rounds down to
+  // 600 (24 bundles): ⌈1,000 ÷ 600⌉ = 2 and ⌈5,000 ÷ 600⌉ = 9 pallets, 30 × 600 = 18,000 a truck.
+  const bundle = page.getByRole("textbox", { name: "Bundle qty" });
+  const bundlesOf = page.getByRole("group", { name: "Bundles of" });
+  await expect(bundle).toHaveValue("");
+  await expect(bundle).toHaveAttribute("placeholder", "none");
+  await bundlesOf.getByRole("button", { name: "25", exact: true }).click();
+  await expect(bundle).toHaveValue("25");
+  await expect(card).toContainText(
+    "4 per layer (2 × 2 turned) × 153 layers = 612, rounded down to 600 per pallet (24 bundles of 25)",
+  );
+  await expect(perPallet).toHaveAttribute("placeholder", "auto 600");
+  await expect(card).toContainText("Truck: 30 pallets (2 across × 15) · 18,000 boxes");
+  await expect(perColumn).toHaveText([
+    "1,000 boxes: 2 pallets, 0.06 truck",
+    "5,000 boxes: 9 pallets, 0.28 truck",
+  ]);
+
+  // A typed bundle: 17 bundles of 35 is 595.
+  await bundle.fill("35");
+  await expect(card).toContainText("= 612, rounded down to 595 per pallet (17 bundles of 35)");
+
+  // A typed quantity per pallet stays as typed, with a warning when it is not whole bundles.
+  await perPallet.fill("610");
+  await expect(card).toContainText("610 per pallet (typed)");
+  await expect(page.getByText("610 is not a whole number of bundles of 35.")).toBeVisible();
+  await perPallet.fill("595");
+  await expect(card).toContainText("595 per pallet (typed, 17 bundles of 35)");
+  await expect(page.getByText(/not a whole number of bundles/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Use the worked-out 595" }).click();
+
+  // No bundles: back to 612.
+  await bundlesOf.getByRole("button", { name: "None", exact: true }).click();
+  await expect(bundle).toHaveValue("0");
+  await expect(card).toContainText("= 612 per pallet");
+  await expect(card).not.toContainText("bundles of");
 });

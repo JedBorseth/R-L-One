@@ -1,5 +1,12 @@
 import { inchesText, intText, num } from "../../common.ts";
-import { type PalletFacts, palletLoad, type Size2, truckLoad } from "../../pallet.ts";
+import {
+  bundlesIn,
+  type PalletFacts,
+  palletLoad,
+  type Size2,
+  truckLoad,
+  wholeBundles,
+} from "../../pallet.ts";
 import { allowanceOf, type Blank, hasJoint } from "./geometry.ts";
 import type { BoxesInputs } from "./inputs.ts";
 import type { BoxesRates } from "./rates.ts";
@@ -37,7 +44,21 @@ export const shippedPiece = (inp: BoxesInputs, blank: Blank, R: BoxesRates): Shi
 };
 
 /**
- * The pallet and truck for a box quote. With `auto` a quantity per pallet of 0 is worked out;
+ * Pieces in a bundle: the quote's, else the rate table's for how the piece ships (a knocked-down
+ * box, or flat). 0 = not bundled.
+ */
+export const bundleQtyOf = (inp: BoxesInputs, folded: boolean, R: BoxesRates): number => {
+  const typed = inp.freight.bundleQty;
+  const qty =
+    typed !== null && typed !== undefined
+      ? num(typed)
+      : num(folded ? R.bundleQtyFolded : R.bundleQtyFlat);
+  return Math.max(0, Math.floor(qty));
+};
+
+/**
+ * The pallet and truck for a box quote. The worked-out quantity per pallet rounds down to whole
+ * bundles; a typed one stays as typed. With `auto` a quantity per pallet of 0 is worked out;
  * without it (a laminated box's pieces) only a typed quantity counts.
  */
 export const boxPallet = (
@@ -65,26 +86,43 @@ export const boxPallet = (
     trailer: { w: num(R.truckWidthIn), l: num(R.truckLengthIn) },
     high: num(R.palletsHigh),
   });
+  const bundleQty = bundleQtyOf(inp, piece.folded, R);
+  const worked = wholeBundles(load.perPallet, bundleQty);
   const typedQty = Math.max(0, num(fr.perPallet));
   const typed = typedQty > 0;
-  const perPallet = typed ? typedQty : opts.auto === false ? 0 : load.perPallet;
+  const perPallet = typed ? typedQty : opts.auto === false ? 0 : worked;
   return {
     piece: { w: piece.w, l: piece.l },
     folded: piece.folded,
     load,
     truck,
     typed,
+    bundleQty,
+    worked,
+    bundles: bundlesIn(perPallet, bundleQty),
     perPallet,
     perTruck: truck.pallets * perPallet,
   };
 };
 
-/** "360 (4 a layer, 2 × 2, × 90 layers)" or "300 (typed; worked out 360)". */
+/** "19 bundles of 25", or nothing when not bundled or not whole bundles. */
+export const bundlesText = (p: PalletFacts): string | null =>
+  p.bundles !== null && p.bundleQty > 0
+    ? `${intText(p.bundles)} ${p.bundles === 1 ? "bundle" : "bundles"} of ${intText(p.bundleQty)}`
+    : null;
+
+/**
+ * "360 (4 a layer, 2 × 2, × 90 layers)", "350 in 14 bundles of 25 (4 a layer, 2 × 2, × 90
+ * layers = 360)" or "300 (typed; worked out 360)".
+ */
 export const perPalletText = (p: PalletFacts): string => {
   const L = p.load;
+  const pattern = `${intText(L.perLayer)} a layer, ${L.text}, × ${intText(L.layers)} layers`;
+  const rounded = p.worked !== L.perPallet;
+  const bundles = p.bundleQty > 0 ? bundlesIn(p.worked, p.bundleQty) : null;
   const worked =
     L.perPallet > 0
-      ? `${intText(L.perPallet)} (${intText(L.perLayer)} a layer, ${L.text}, × ${intText(L.layers)} layers)`
+      ? `${intText(p.worked)}${bundles !== null ? ` in ${intText(bundles)} ${bundles === 1 ? "bundle" : "bundles"} of ${intText(p.bundleQty)}` : ""} (${pattern}${rounded ? ` = ${intText(L.perPallet)}` : ""})`
       : "—";
   return p.typed ? `${intText(p.perPallet)} (typed; worked out ${worked})` : worked;
 };

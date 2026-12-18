@@ -98,7 +98,17 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   yourself when no book can.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
-    this job's pallet and stack height, and a picture of one layer.
+    bundle quantity, this job's pallet and stack height, and a picture of one layer.
+    - **Bundle qty**: how many go in a bundle. Click **15** or **25**, type another number, or
+      **None** for not bundled. Blank takes the default on Quoting rates: boxes (shipped knocked
+      down) are not bundled until you pick, and flat work (pads, sheets, trays, wraps, die-cut
+      blanks) is bundled in 25s.
+    - With a bundle quantity, the worked-out quantity per pallet rounds **down** to whole
+      bundles: 612 in bundles of 25 is 600, 24 bundles. The pallet card shows both numbers and
+      the bundles, and the pallets per quantity and per truck use the rounded number.
+    - A quantity per pallet you type is kept as typed. If it isn't whole bundles, the form says
+      so.
+    - When the quote becomes an item, the item is marked bundled with the same bundle quantity.
   - **Tooling** (not on a custom quote, which has its own tooling list): charges
     billed once that the quote has no field for. Add **Cutting die**, **Printing plates** or
     **Tooling**, type its amount, or tick **To be confirmed**.

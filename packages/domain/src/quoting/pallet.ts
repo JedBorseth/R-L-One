@@ -82,7 +82,16 @@ export interface PalletFacts {
   readonly truck: TruckLoad;
   /** The quote typed its quantity per pallet, which wins over the worked-out one. */
   readonly typed: boolean;
-  /** Pieces per pallet in use: typed, else worked out. */
+  /** Pieces in a bundle; 0 when the pieces are not bundled. */
+  readonly bundleQty: number;
+  /**
+   * The worked-out quantity per pallet in whole bundles: `load.perPallet` rounded down to a
+   * multiple of `bundleQty` (`wholeBundles`); `load.perPallet` when not bundled.
+   */
+  readonly worked: number;
+  /** Whole bundles on a pallet at `perPallet`; null when not bundled or not whole bundles. */
+  readonly bundles: number | null;
+  /** Pieces per pallet in use: typed, else worked out (`worked`). */
   readonly perPallet: number;
   /** Pieces per truck: pallets per truck × `perPallet`. */
   readonly perTruck: number;
@@ -314,6 +323,28 @@ export const palletLoad = (
     perPallet: layer.perLayer * layers,
     loadHeight: layers * thickness,
   };
+};
+
+/**
+ * A quantity per pallet rounded down to whole bundles of `bundleQty`: 487 in bundles of 25 is
+ * 475 (19 bundles). Unchanged when not bundled (0) or when not even one bundle fits, so a pallet
+ * of a few big pieces never comes to none.
+ */
+export const wholeBundles = (perPallet: number, bundleQty: number): number => {
+  const qty = pos(perPallet);
+  const b = Math.floor(pos(bundleQty) + EPS);
+  if (b <= 0) return qty;
+  const n = Math.floor(qty / b + EPS);
+  return n > 0 ? n * b : qty;
+};
+
+/** Whole bundles in `perPallet`, or null when not bundled or not a whole number of bundles. */
+export const bundlesIn = (perPallet: number, bundleQty: number): number | null => {
+  const b = Math.floor(pos(bundleQty) + EPS);
+  const qty = pos(perPallet);
+  if (b <= 0 || qty <= 0) return null;
+  const n = qty / b;
+  return Math.abs(n - Math.round(n)) < EPS ? Math.round(n) : null;
 };
 
 /**

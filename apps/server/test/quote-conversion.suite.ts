@@ -282,7 +282,7 @@ export const quoteConversionSuite = () =>
                       { name: "ZZ gold", kind: "custom" },
                     ],
                   },
-                  freight: { truck: 0, perPallet: 300, orderQty: null },
+                  freight: { truck: 0, perPallet: 300, orderQty: null, bundleQty: 25 },
                   columns: { mode: "qty", values: [1000, 2500] },
                 }),
                 {
@@ -335,6 +335,8 @@ export const quoteConversionSuite = () =>
               expect(spec.blankLength16ths).toBeGreaterThan(0);
               expect(spec.length16ths).toBeGreaterThan(0);
               expect(spec.palletQty).toBe(300);
+              // The quote's bundles of 25 make the item bundled.
+              expect([spec.bundled, spec.bundleQty]).toEqual([true, 25]);
               // The quote's "Your ref" becomes the item's customer ref.
               expect(spec.customerRef).toBe("ZZBOX32");
               expect(spec.closure).toBe("glue");

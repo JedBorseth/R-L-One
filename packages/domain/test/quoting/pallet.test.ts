@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { layerPattern, palletLoad, truckLoad } from "../../src/quoting/pallet.ts";
+import {
+  bundlesIn,
+  layerPattern,
+  palletLoad,
+  truckLoad,
+  wholeBundles,
+} from "../../src/quoting/pallet.ts";
 
 /**
  * Pallet patterns, pallet quantities and trucks (docs/quoting.md, "Pallets and trucks"). Every
@@ -120,5 +126,23 @@ describe("truck", () => {
     expect(truckLoad({ w: 48, l: 40 }, { high: 2 }).pallets).toBe(60);
     // A 96 × 288 straight truck: straight ⌊96 ÷ 40⌋ × ⌊288 ÷ 48⌋ = 12, turned 2 × 7 = 14.
     expect(truckLoad({ w: 40, l: 48 }, { trailer: { w: 96, l: 288 } }).pallets).toBe(14);
+  });
+});
+
+describe("bundles", () => {
+  it("rounds the quantity per pallet down to whole bundles", () => {
+    // 487 in 25s: 19 bundles, 475. In 15s: 32 bundles, 480.
+    expect(wholeBundles(487, 25)).toBe(475);
+    expect(wholeBundles(487, 15)).toBe(480);
+    expect(wholeBundles(500, 25)).toBe(500);
+    expect(bundlesIn(475, 25)).toBe(19);
+    expect(bundlesIn(480, 15)).toBe(32);
+  });
+
+  it("leaves it alone when not bundled or under one bundle", () => {
+    expect(wholeBundles(487, 0)).toBe(487);
+    expect(wholeBundles(10, 25)).toBe(10);
+    expect(bundlesIn(487, 0)).toBeNull();
+    expect(bundlesIn(487, 25)).toBeNull();
   });
 });
