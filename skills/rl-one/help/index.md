@@ -116,6 +116,7 @@ README: what the area is for, its screens and its words.
 - [Flutes](estimating/flutes.md): The flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference; adding and editing one.
 - [Item page](estimating/item-page.md): One item: its design, price breaks, quoted price history, route, costing, tooling, samples, documents, versions and history, and the actions on it.
 - [Items list](estimating/items-list.md): Every item (box design) on file with its size, board, stock and status; filter, quick-look and open one.
+- [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.

@@ -1016,6 +1016,18 @@ export const quoteConversionSuite = () =>
               upgrades: {},
               supplier: "auto",
               custom,
+              // The mill's make-up, typed with the board: it travels with the quote.
+              combination: {
+                wall: "double",
+                plies: [
+                  { weightLbs: 56, paper: "kraft", flute: null },
+                  { weightLbs: 23, paper: null, flute: "B" },
+                  { weightLbs: 35, paper: "kraft", flute: null },
+                  { weightLbs: 23, paper: null, flute: "C" },
+                  { weightLbs: 56, paper: "white", flute: null },
+                ],
+                note: "ZZ combo from sample",
+              },
             };
             const { quote } = yield* quoteFor("slotted", (d) =>
               withBoard({ ...(d as object), columns: { mode: "qty", values: [1000] } }, board),
@@ -1068,6 +1080,9 @@ export const quoteConversionSuite = () =>
             const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
             const spec = yield* specs.getSpec({ specNo: result.specNo });
             expect(spec.supplierMaterialId).toBe(added.supplierMaterialId);
+            // The grade on the list has no make-up: the item carries the quote's.
+            expect(spec.gradeBoardCombination).toBeNull();
+            expect(spec.boardCombination).toEqual(board.combination);
             expect(prices(result.quote)).toEqual(prices(quote));
           }).pipe(withQuoting({})),
         ),

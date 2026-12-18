@@ -1,5 +1,12 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { AddedBoard, BoardSpec, IsoDate, Wall } from "@rl-one/domain";
+import {
+  type AddedBoard,
+  type BoardCombination,
+  type BoardSpec,
+  cleanCombination,
+  type IsoDate,
+  type Wall,
+} from "@rl-one/domain";
 import {
   BOARD_LINERS,
   type BoardLiner,
@@ -15,6 +22,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { BoardCombinationEditor } from "@/components/estimating/board-combination";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -109,6 +117,14 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
   const [price, setPrice] = useState<number | null>(was?.perMSF ?? null);
   const [goodUntil, setGoodUntil] = useState<string>(was?.goodUntil ?? "");
   const [scope, setScope] = useState<Scope>("quote");
+  const [combination, setCombination] = useState<BoardCombination | null>(
+    board.combination ?? null,
+  );
+  const [showCombination, setShowCombination] = useState(board.combination !== undefined);
+  // The make-up typed, to keep with the board on the quote and give the grade.
+  const typed = cleanCombination(combination);
+  const withCombination = <T extends object>(spec: T): T & { combination?: BoardCombination } =>
+    typed === null ? spec : { ...spec, combination: typed };
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -196,7 +212,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
     const until = goodUntil === "" ? {} : { goodUntil: goodUntil as IsoDate };
     if (!everyone) {
       onUse?.({
-        ...boardSpecOf(identity),
+        ...withCombination(boardSpecOf(identity)),
         custom: {
           perMSF: price,
           ...(currency === "USD" ? { currency } : {}),
@@ -216,6 +232,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
         perMSF: price,
         currency,
         ...until,
+        ...(typed === null ? {} : { combination: typed }),
         ...(listOnly ? { onlyMissing: true } : {}),
       },
       reactivityKeys: addBoardKeys,
@@ -229,7 +246,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
       description: `Priced on ${exit.value.bookName}'s list, for everyone.`,
     });
     if (listOnly) listOnly(exit.value);
-    else onUse?.(boardSpecOf(identity, exit.value.bookCode));
+    else onUse?.(withCombination(boardSpecOf(identity, exit.value.bookCode)));
     onOpenChange(false);
   };
 
@@ -337,6 +354,17 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
           goodUntil < ctx.today &&
           " That date has passed: the quote will say so until you change it."}
       </p>
+      {showCombination ? (
+        <BoardCombinationEditor value={combination} onChange={setCombination} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowCombination(true)}
+          className="text-info-ink justify-self-start text-sm font-medium hover:underline"
+        >
+          + Linerboard combination (liners, mediums and flutes for the mill)
+        </button>
+      )}
       {listed.length > 0 && onUse && identity && (
         <div
           role="status"
@@ -355,7 +383,7 @@ function AddBoardForm({ board, ctx, msf, onUse, listOnly, onOpenChange }: AddBoa
             size="sm"
             variant="outline"
             onClick={() => {
-              onUse(boardSpecOf(identity, supplierLists?.bookCode ?? "auto"));
+              onUse(withCombination(boardSpecOf(identity, supplierLists?.bookCode ?? "auto")));
               onOpenChange(false);
             }}
           >

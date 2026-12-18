@@ -294,6 +294,27 @@ Why: office feedback was that stopping a quote to set up a board was the worst p
 and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardList`;
 [quoting.md](quoting.md#a-board-that-isnt-listed).
 
+## Linerboard combination: on the grade, or the item's own
+
+**The old system** keeps a board make-up on the material (`PCKm001a`: liners 1-4, mediums 1-3,
+flutes 1-3, each with its weight), shared by everything made of that material. A special board
+on one item ends up described in the item's description or notes ("Board combo based on
+sample: 56-23-5…"), which the mill never sees on the purchase order.
+
+**RL One** keeps the make-up on the board grade too: one row per ply, outside liner first, with
+its basis weight (lb per 1000 ft²) and paper, each medium's flute, and a free-text line. An item
+can also carry its own for a special board, which wins over its grade's: it travels with every
+new version, copy and reorder of the item, and a quote's typed board carries one through its
+requotes into the item. Every board purchase order line prints the combination under the grade
+and sheet size (the job item's own when the line is for that item's grade, else the grade's),
+whichever way the PO was raised, and so do the job sheet and the item page. Like any design
+change, an item's own combination on an approved or ordered version needs a new version.
+
+Why: staff asked for it (special boards are hard to describe by a grade name alone), and a
+grade named by its ECT (`ECT 61 BC`) is shared by boards of different make-ups, so one record per
+grade can't hold a special board's. Migration `20270122100000_board_combination.sql`;
+`BoardCombination.ts`, `PurchasingRepo` (`boardCombinationOfLine`), `JobSheetRepo`.
+
 ## The buying exchange rate follows the Bank of Canada
 
 **The old system** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier

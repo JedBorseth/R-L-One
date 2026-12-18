@@ -273,9 +273,10 @@ export class CustomerRepo extends Context.Service<
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
+            // Each branch has a trigram index: code and name in `customers_search_trgm_idx`, the
+            // whole address (postcode included) in `customers_address_trgm_idx`.
             sql`(code ILIKE ${pattern} OR name ILIKE ${pattern}
-                 OR concat_ws(' ', array_to_string(address_lines, ' '), city, region, postcode)
-                    ILIKE ${pattern})`,
+                 OR customer_address_text(address_lines, city, region, postcode) ILIKE ${pattern})`,
           );
         }
         if (input.accountTypes?.length) {

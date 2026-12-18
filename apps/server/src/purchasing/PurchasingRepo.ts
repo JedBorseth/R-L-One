@@ -528,6 +528,21 @@ export class PurchasingRepo extends Context.Service<
       const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
                                     THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
+      /**
+       * A board line's linerboard combination, for `purchase_order_lines l` and its part `pt`:
+       * the item's own when the line is for a job whose item buys this grade, else the grade's.
+       */
+      const boardCombinationOfLine = sql`(CASE WHEN pt.kind = 'board' THEN coalesce(
+        (SELECT v.board_combination
+         FROM works_orders bw
+         JOIN parts fp ON fp.id = bw.part_id
+         JOIN spec_versions v ON v.id = fp.spec_version_id
+         WHERE bw.wo_no = l.works_order_no
+           AND pt.material_id = coalesce(
+             (SELECT sm.material_id FROM supplier_materials sm WHERE sm.id = v.supplier_material_id),
+             (SELECT sbp.material_id FROM parts sbp WHERE sbp.id = v.stock_board_part_id))),
+        (SELECT bm.board_combination FROM materials bm WHERE bm.id = pt.material_id)) END)`;
+
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
         pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
@@ -548,7 +563,7 @@ export class PurchasingRepo extends Context.Service<
         round(${lineValue} * xr.exchange_rate, 2)::float8 AS "localValue",
         l.expense_department AS "expenseDepartment", l.expense_cost_centre AS "expenseCostCentre",
         l.expense_nominal AS "expenseNominal", l.pack_size::float8 AS "packSize",
-        l.supplier_ref AS "supplierRef"
+        l.supplier_ref AS "supplierRef", ${boardCombinationOfLine} AS "boardCombination"
       `;
       // `xr` is the line's PO, for its exchange rate.
       const lineFrom = sql`
@@ -773,9 +788,12 @@ export class PurchasingRepo extends Context.Service<
           ...(input.outstandingOnly ? [sql`t.outstanding`] : []),
           ...(search
             ? [
+                // The supplier match on suppliers alone, once, not on every joined order row.
                 sql`(po.po_no::text ILIKE ${containsPattern(search)}
-                     OR po.supplier_code ILIKE ${containsPattern(search)}
-                     OR s.name ILIKE ${containsPattern(search)})`,
+                     OR po.supplier_code IN (
+                       SELECT ms.code FROM suppliers ms
+                       WHERE ms.code ILIKE ${containsPattern(search)}
+                          OR ms.name ILIKE ${containsPattern(search)}))`,
               ]
             : []),
           ...(paging.where ? [paging.where] : []),

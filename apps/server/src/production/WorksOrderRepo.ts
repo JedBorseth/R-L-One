@@ -52,7 +52,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsSized } from "../customers/sqlHelpers.ts";
+import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { type Followed, followFilters } from "../shared/followFilters.ts";
@@ -602,7 +602,7 @@ export class WorksOrderRepo extends Context.Service<
         if (search) {
           const like = containing(search);
           where.push(sql`(w.wo_no::text LIKE ${like} OR l.order_no::text LIKE ${like}
-                          OR c.code ILIKE ${like} OR c.name ILIKE ${like}
+                          OR ${customerMatches(sql, "c.code", like)}
                           OR p.part_no ILIKE ${like} OR ${containsSized(sql, "p.description", search)}
                           OR ${containsSized(sql, "l.description", search)}
                           OR ${containsSized(sql, "v.description", search)})`);
@@ -617,19 +617,23 @@ export class WorksOrderRepo extends Context.Service<
       });
 
       const counts = Effect.fn("WorksOrderRepo.counts")(function* (asOf: IsoDate) {
-        const outstanding = "w.status IN ('open', 'in_progress')";
+        // Two reads, each through its own partial index: outstanding jobs, and native jobs that
+        // could still need booking to stock, rather than every job ever made.
         const rows = yield* sql`
-          SELECT count(*) FILTER (WHERE w.status = 'open')::int AS open,
-                 count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
-                 count(*) FILTER (WHERE ${sql.literal(outstanding)} AND w.due_on >= ${asOf}::date
-                                    AND w.due_on <= ${asOf}::date + 7)::int AS "dueThisWeek",
-                 count(*) FILTER (WHERE ${sql.literal(outstanding)}
-                                    AND w.due_on < ${asOf}::date)::int AS late,
-                 count(*) FILTER (WHERE ${sql.literal(outstanding)}
-                                    AND w.job_sheet_printed_at IS NULL)::int AS "sheetsToPrint",
-                 count(*) FILTER (WHERE ${sql.literal(TO_BOOK_TO_STOCK)})::int AS "toBookToStock"
-          FROM works_orders w LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
-          WHERE w.status <> 'cancelled'
+          SELECT t.*,
+                 (SELECT count(*)::int
+                  FROM works_orders w LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+                  WHERE ${sql.literal(TO_BOOK_TO_STOCK)}) AS "toBookToStock"
+          FROM (
+            SELECT count(*) FILTER (WHERE w.status = 'open')::int AS open,
+                   count(*) FILTER (WHERE w.status = 'in_progress')::int AS "inProgress",
+                   count(*) FILTER (WHERE w.due_on >= ${asOf}::date
+                                      AND w.due_on <= ${asOf}::date + 7)::int AS "dueThisWeek",
+                   count(*) FILTER (WHERE w.due_on < ${asOf}::date)::int AS late,
+                   count(*) FILTER (WHERE w.job_sheet_printed_at IS NULL)::int AS "sheetsToPrint"
+            FROM works_orders w
+            WHERE w.status IN ('open', 'in_progress')
+          ) t
         `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
         return rows[0]!;
       });
