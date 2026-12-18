@@ -4,6 +4,7 @@ import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import {
   type BoxesInputs,
+  blankOverrideChange,
   boxesRates,
   boxGeometry,
   diecutEngine,
@@ -295,6 +296,68 @@ describe("scores set by hand on the quote (score editor)", () => {
       scoreOverride: { ...override, cross: [22.125, 22.125], reverse: [1, 3] },
     });
     expect(geometry(inp).scores?.reverse).toEqual([1]);
+  });
+});
+
+describe("the blank's size set by hand on the quote (Change sheet size)", () => {
+  // Worked out: 22.5625 × 44.25, mill scores 4.625 – 13.375 – 4.5625 (above).
+  const size = { width: 23, length: 44.25 };
+
+  it("a quote saved before has none; one that does not decode is dropped", () => {
+    expect(slotted()).not.toHaveProperty("blankOverride");
+    expect(geometry(slotted()).blank.manual).toBeUndefined();
+    expect(slotted({ blankOverride: { width: -1, length: 44 } } as never)).not.toHaveProperty(
+      "blankOverride",
+    );
+    expect(slotted({ blankOverride: "23 × 44" } as never)).not.toHaveProperty("blankOverride");
+  });
+  it("replaces the worked-out blank for the sheet, costing and scores check", () => {
+    const g = geometry(slotted({ blankOverride: size }));
+    expect([g.blank.w, g.blank.l]).toEqual([23, 44.25]);
+    expect(g.blank.manual?.w).toBeCloseTo(22.5625, 1);
+    expect(g.sqftBlank).toBeCloseTo((23 * 44.25) / 144, 9);
+    expect(g.orderLine).toMatchObject({ sheetW: 23, sheetL: 44.25 });
+    expect(g.scores).toMatchObject({ width: 23, length: 44.25, blankManual: true });
+    // The worked-out scores stay, on the worked-out blank.
+    expect(g.scores?.corrugator).toEqual([4.625, 13.375, 4.5625]);
+    expect(g.workedOutScores).toMatchObject({ width: 22.5625, blankManual: false });
+  });
+  it("warns when the scores no longer add up to it", () => {
+    expect(slottedEngine.calc(slotted({ blankOverride: size }), ctx).warnings).toContain(
+      "Mill scores total 22.5625 in, blank width is now 23 in: edit the scores, or reset the sheet size to the calculated one.",
+    );
+    const fitted = slotted({
+      blankOverride: size,
+      scoreOverride: { mill: [4.625, 13.8125, 4.5625], cross: [], reverse: [] },
+    });
+    expect(slottedEngine.calc(fitted, ctx).warnings.join(" ")).not.toContain("is now");
+  });
+  it("only a box whose scores are worked out takes it", () => {
+    const pad = padEngine.normalize({ ...padEngine.defaults(ctx), blankOverride: size }, ctx);
+    expect(geometry(pad).blank.manual).toBeUndefined();
+  });
+  it("toSpec gives the item that blank, marked manual, with a note of the worked-out one", () => {
+    const inp = slotted({ machines: { aopack: true }, blankOverride: size });
+    const col = slottedEngine.calc(inp, ctx).columns[1];
+    if (!col) throw new Error("no column");
+    const spec = slottedEngine.toSpec(inp, col, ctx);
+    expect([spec.blankWidthIn, spec.blankLengthIn, spec.blankManual]).toEqual([23, 44.25, true]);
+    expect(spec.jobNotes.join("\n")).toContain(
+      "Blank 23 × 44.25 in (set by hand on the quote; calculated 22.5625 × 44.25)",
+    );
+    expect(spec.jobNotes).toContain(
+      "Blank to order 23 × 44.25 in · corrugator scores 4.625 – 13.375 – 4.5625",
+    );
+  });
+  it("says in the quote's history what a save did to it", () => {
+    expect(blankOverrideChange({}, { blankOverride: size })).toBe(
+      "Sheet size set by hand: 23 × 44.25 in",
+    );
+    expect(blankOverrideChange({ blankOverride: size }, { blankOverride: size })).toBeNull();
+    expect(blankOverrideChange({ blankOverride: size }, {})).toBe(
+      "Sheet size reset to the calculated one",
+    );
+    expect(blankOverrideChange({}, {})).toBeNull();
   });
 });
 

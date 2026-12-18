@@ -117,6 +117,12 @@ Each of the three shows **Calculated** or **Manual**:
 
 - Type over the blank, a score or the ordered sheet and it turns **Manual**: later changes to
   the box leave it as you typed it. **Recalculate** puts the worked-out value back.
+- The **Blank width** and **Blank length** are locked so nobody changes them by accident: click
+  **Change sheet size** to type over them (**Lock sheet size** locks them again). A blank typed
+  over shows **Manual sheet size, calculated 22.5625 × 44.25** and, where the scores no longer
+  add up to it, says so ("Mill scores total 22.5625″, blank width is now 23″"). **Reset to
+  calculated** puts the worked-out blank back and locks it. The item's **History** records who
+  changed it and when.
 - While the blank is typed over, the scores wait too (they add up to the worked-out blank).
 - An item saved before RL One worked this out keeps its blank: where it differs from the
   calculation it opens as **Manual**, with **Recalculate** offered. Nothing changes unless you

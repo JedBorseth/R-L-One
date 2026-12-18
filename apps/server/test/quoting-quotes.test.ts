@@ -2144,6 +2144,55 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect(
+    "a box quote's sheet size set by hand is in its history and goes to the item as Manual",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const specs = yield* RpcTest.makeClient(SpecRpcs);
+        const customerCode = yield* fixtures.customer();
+        const board = yield* fixtures.boardPart(zz("QSB"), 800, 1600);
+        const inputs = { msfOverride: 500, columns: { mode: "qty", values: [1000] } };
+        const quote = yield* rpc.createQuote({ quoteType: "slotted", customerCode, inputs });
+
+        // Set by hand (worked out 22.5625 × 44.25), changed, then reset: each in its history.
+        yield* rpc.saveQuote({
+          quoteNo: quote.quoteNo,
+          inputs: { ...inputs, blankOverride: { width: 23.5, length: 44.25 } },
+        });
+        yield* rpc.saveQuote({
+          quoteNo: quote.quoteNo,
+          inputs: { ...inputs, blankOverride: { width: 23, length: 44.25 } },
+        });
+        const reset = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, inputs });
+        expect(reset.events.filter((e) => e.action === "sheet_size").map((e) => e.note)).toEqual([
+          "Sheet size set by hand: 23.5 × 44.25 in",
+          "Sheet size set by hand: 23 × 44.25 in (was 23.5 × 44.25)",
+          "Sheet size reset to the calculated one",
+        ]);
+        // Saving the same size again adds nothing.
+        const set = yield* rpc.saveQuote({
+          quoteNo: quote.quoteNo,
+          inputs: { ...inputs, blankOverride: { width: 23, length: 44.25 } },
+        });
+        const again = yield* rpc.saveQuote({
+          quoteNo: quote.quoteNo,
+          inputs: { ...inputs, blankOverride: { width: 23, length: 44.25 } },
+        });
+        expect(again.events.length).toBe(set.events.length);
+
+        // The item takes that blank, Manual, with the worked-out scores (which no longer add up).
+        const { specNo } = yield* rpc.convertQuote({
+          quoteNo: quote.quoteNo,
+          stockBoardPartId: board.partId,
+        });
+        const spec = yield* specs.getSpec({ specNo });
+        expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([368, 708]);
+        expect(spec.blankManual).toBe(true);
+        expect(spec.millScores16ths).toEqual([74, 214, 73]);
+      }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
   it.effect("bills the quote's one-time charges once, on the order's first invoice", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;

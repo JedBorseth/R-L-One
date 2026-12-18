@@ -1,4 +1,5 @@
 import {
+  type BoxBlankOverride,
   type BoxesInputs,
   type BoxScoreOverride,
   boxesRates,
@@ -7,13 +8,18 @@ import {
 } from "@rl-one/domain/quoting";
 import { PencilRulerIcon, RotateCcwIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { parseSixteenths, sixteenthsText } from "@/components/specs/spec-format";
 import {
   BlankDrawing,
+  CalcState,
+  manualSheetSizeNote,
   parseScoreRows,
   partsOf,
   ReverseScorePicker,
   reverseLinesWithin,
   ScoreListEditor,
+  ScoresOffBlank,
+  SheetSizeLock,
   scoreRows,
   scoreRowsError,
 } from "@/components/specs/spec-scores-editor";
@@ -26,6 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -33,7 +40,9 @@ import { Textarea } from "@/components/ui/textarea";
  * The quote's score editor (Trello card 50): Edit item's score editor in a dialog, starting
  * from the scores in use (set by hand, else worked out from the sizes). Saving keeps them on
  * the quote as `scoreOverride`; scores that match the worked-out ones, with no reverse scores,
- * save as none, so they follow the sizes again.
+ * save as none, so they follow the sizes again. The blank's width and length are locked until
+ * Change sheet size (Trello card 52); a size other than the worked-out one saves as
+ * `blankOverride`.
  */
 
 const to16ths = (inches: ReadonlyArray<number>) => inches.map((x) => Math.round(x * 16));
@@ -46,12 +55,24 @@ export const withoutScoreOverride = (inputs: BoxesInputs): BoxesInputs => {
   return rest;
 };
 
+/** The inputs with the blank's size following the sizes again (Reset to calculated). */
+export const withoutBlankOverride = (inputs: BoxesInputs): BoxesInputs => {
+  const { blankOverride: _dropped, ...rest } = inputs;
+  return rest;
+};
+
 interface Draft {
   readonly mill: ReadonlyArray<string>;
   readonly cross: ReadonlyArray<string>;
   readonly reverse: ReadonlyArray<number>;
   readonly note: string;
+  /** The blank's width and length as typed, inches. */
+  readonly width: string;
+  readonly length: string;
 }
+
+/** A size typed in inches, to sixteenths; 0 when blank or not a size. */
+const typed16ths = (text: string) => parseSixteenths(text) ?? 0;
 
 export function ScoreEditorDialog({
   open,
@@ -100,28 +121,56 @@ function ScoreEditorBody({
   const g = boxGeometry(inputs, boxesRates(ctx.savedRates("boxes")), ctx.settings, "");
   const worked = g.workedOutScores;
   const inUse = g.scores;
-  const fromLayout = (sl: typeof worked, note: string): Draft => ({
+  const scoresOf = (sl: typeof worked) => ({
     mill: scoreRows(to16ths(sl?.corrugator ?? [])),
     cross: scoreRows(to16ths(sl?.panels.filter((p) => p > 0) ?? [])),
     reverse: sl?.reverse ?? [],
-    note,
   });
-  const [draft, setDraft] = useState<Draft>(() => fromLayout(inUse, inputs.scoreNote));
+  const [draft, setDraft] = useState<Draft>(() => ({
+    ...scoresOf(inUse),
+    note: inputs.scoreNote,
+    width: sixteenthsText(Math.round((inUse?.width ?? 0) * 16)),
+    length: sixteenthsText(Math.round((inUse?.length ?? 0) * 16)),
+  }));
+  const [locked, setLocked] = useState(true);
   if (!worked) return null;
-  const width16ths = Math.round(worked.width * 16);
-  const length16ths = Math.round(worked.length * 16);
+  // The worked-out blank (the scores' own layout); the one in use is the draft's.
+  const calcWidth16ths = Math.round(worked.width * 16);
+  const calcLength16ths = Math.round(worked.length * 16);
+  const width16ths = typed16ths(draft.width);
+  const length16ths = typed16ths(draft.length);
+  const sizeError =
+    width16ths > 0 && length16ths > 0
+      ? undefined
+      : "Enter the blank width and length in inches, e.g. 22.5625";
+  const blankManual = width16ths !== calcWidth16ths || length16ths !== calcLength16ths;
   const millError = scoreRowsError(draft.mill);
   const crossError = scoreRowsError(draft.cross);
+  const resetSize = () => {
+    setDraft({
+      ...draft,
+      width: sixteenthsText(calcWidth16ths),
+      length: sixteenthsText(calcLength16ths),
+    });
+    setLocked(true);
+  };
   const save = () => {
     const mill = parseScoreRows(draft.mill);
     const cross = parseScoreRows(draft.cross);
-    if (!mill || !cross) return;
+    if (!mill || !cross || sizeError) return;
     const reverse = reverseLinesWithin(draft.reverse, draft.cross);
     const asWorkedOut =
       reverse.length === 0 &&
       same(mill, to16ths(worked.corrugator)) &&
       same(cross, to16ths(worked.panels.filter((p) => p > 0)));
-    const base = { ...withoutScoreOverride(inputs), scoreNote: draft.note };
+    const blankOverride: BoxBlankOverride | undefined = blankManual
+      ? { width: width16ths / 16, length: length16ths / 16 }
+      : undefined;
+    const base = {
+      ...withoutBlankOverride(withoutScoreOverride(inputs)),
+      scoreNote: draft.note,
+      ...(blankOverride ? { blankOverride } : {}),
+    };
     if (asWorkedOut) {
       onSave(base);
       return;
@@ -136,19 +185,71 @@ function ScoreEditorBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Scores</DialogTitle>
+        <DialogTitle>Scores and sheet size</DialogTitle>
         <DialogDescription>
-          Starts from the scores worked out from the sizes. Saved changes stay on the quote in place
-          of them, and go on the sheet order and the item it becomes.
+          Starts from the scores and blank worked out from the sizes. Saved changes stay on the
+          quote in place of them, and go on the sheet order and the item it becomes.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-5">
+        <div className="grid gap-2" data-testid="quote-sheet-size">
+          <CalcState
+            what="Blank"
+            manual={blankManual}
+            available
+            manualNote={manualSheetSizeNote(calcWidth16ths, calcLength16ths)}
+            resetLabel="Reset to calculated"
+            onRecalculate={resetSize}
+          />
+          <SheetSizeLock
+            locked={locked}
+            onUnlock={() => setLocked(false)}
+            onLock={() => setLocked(true)}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor={`${id}-width`}>Blank width (in)</Label>
+              <Input
+                id={`${id}-width`}
+                value={draft.width}
+                inputMode="decimal"
+                readOnly={locked}
+                aria-invalid={(!locked && !!sizeError && !(width16ths > 0)) || undefined}
+                onChange={(e) => setDraft({ ...draft, width: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={`${id}-length`}>Blank length (in)</Label>
+              <Input
+                id={`${id}-length`}
+                value={draft.length}
+                inputMode="decimal"
+                readOnly={locked}
+                aria-invalid={(!locked && !!sizeError && !(length16ths > 0)) || undefined}
+                onChange={(e) => setDraft({ ...draft, length: e.target.value })}
+              />
+            </div>
+          </div>
+          {sizeError && (
+            <p role="alert" className="text-destructive text-xs">
+              {sizeError}
+            </p>
+          )}
+        </div>
         <BlankDrawing
           width16ths={width16ths}
           length16ths={length16ths}
           mill={partsOf(draft.mill)}
           cross={partsOf(draft.cross)}
         />
+        {blankManual && (
+          <ScoresOffBlank
+            mill={draft.mill}
+            cross={draft.cross}
+            width16ths={width16ths}
+            length16ths={length16ths}
+          />
+        )}
         <div className="grid gap-6 sm:grid-cols-2">
           <ScoreListEditor
             id="quote-mill-scores"
@@ -196,7 +297,7 @@ function ScoreEditorBody({
         <Button
           type="button"
           variant="outline"
-          onClick={() => setDraft(fromLayout(worked, draft.note))}
+          onClick={() => setDraft({ ...draft, ...scoresOf(worked) })}
         >
           <RotateCcwIcon />
           Use worked-out scores
@@ -205,7 +306,11 @@ function ScoreEditorBody({
           <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} disabled={!!millError || !!crossError}>
+          <Button
+            type="button"
+            onClick={save}
+            disabled={!!millError || !!crossError || !!sizeError}
+          >
             Save scores
           </Button>
         </div>

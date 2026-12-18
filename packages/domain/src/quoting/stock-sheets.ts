@@ -1,7 +1,7 @@
 import type { BoardSpec, Wall } from "../Quote.ts";
 import { type BoardLiner, gradeLabel } from "./board.ts";
 import { num } from "./common.ts";
-import { BOX_STYLES, blankOf } from "./types/boxes/geometry.ts";
+import { BOX_STYLES, blankInUse } from "./types/boxes/geometry.ts";
 import { applyStyle, type BoxesInputs } from "./types/boxes/inputs.ts";
 import type { BoxesRates } from "./types/boxes/rates.ts";
 import type { PartitionRates } from "./types/partition/rates.ts";
@@ -276,7 +276,7 @@ export const boxStockPieces = (
   R: BoxesRates,
 ): { readonly pieces: ReadonlyArray<StockSheetPiece>; readonly rotate: boolean } => {
   const st = BOX_STYLES[inputs.style];
-  const b = blankOf(applyStyle(inputs, R), R);
+  const b = blankInUse(applyStyle(inputs, R), R);
   return { pieces: [{ w: b.w, l: b.l }], rotate: st.padSheet || st.dieCut };
 };
 
@@ -293,7 +293,7 @@ export const stockSheetOnBox = (
   if (st.padSheet) {
     return { ...inputs, padSheet: { mode: "stock", stockW: sheet.sheetW, stockL: sheet.sheetL } };
   }
-  const b = blankOf(applyStyle(inputs, R), R);
+  const b = blankInUse(applyStyle(inputs, R), R);
   if (!(b.w > 0 && b.l > 0)) return null;
   const up = Math.floor(sheet.sheetW / b.w + 1e-9) * Math.floor(sheet.sheetL / b.l + 1e-9);
   if (!(up > 0)) return null;

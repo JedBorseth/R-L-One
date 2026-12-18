@@ -11,6 +11,8 @@ import {
 import {
   CalculatorIcon,
   GripVerticalIcon,
+  LockIcon,
+  LockOpenIcon,
   PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
@@ -373,6 +375,8 @@ export function CalcState({
   available,
   onRecalculate,
   note,
+  manualNote,
+  resetLabel,
 }: {
   /** "Blank", "Scores", "Ordered sheet": names the Recalculate button. */
   readonly what: string;
@@ -381,6 +385,10 @@ export function CalcState({
   readonly available: boolean;
   readonly onRecalculate: () => void;
   readonly note?: string | undefined;
+  /** Says what a manual value is, in place of "Typed over: ...". */
+  readonly manualNote?: string | undefined;
+  /** The button's words in place of Recalculate (its name too), e.g. "Reset to calculated". */
+  readonly resetLabel?: string | undefined;
 }) {
   if (!available) {
     return (
@@ -403,7 +411,7 @@ export function CalcState({
       )}
       <span className="text-muted-foreground text-xs">
         {manual
-          ? "Typed over: a change to the box leaves it as it is."
+          ? (manualNote ?? "Typed over: a change to the box leaves it as it is.")
           : "Follows the style, sizes and glue flap."}
       </span>
       {manual && (
@@ -413,13 +421,95 @@ export function CalcState({
           size="sm"
           className="h-7"
           onClick={onRecalculate}
-          aria-label={`Recalculate ${what.toLowerCase()}`}
+          aria-label={resetLabel ?? `Recalculate ${what.toLowerCase()}`}
         >
           <RotateCcwIcon />
-          Recalculate
+          {resetLabel ?? "Recalculate"}
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * The blank's width and length are locked so nobody changes them by accident (Trello card
+ * 52): Change sheet size unlocks them, and Lock locks them again. The fields themselves are the
+ * caller's, read-only while locked.
+ */
+export function SheetSizeLock({
+  locked,
+  onUnlock,
+  onLock,
+}: {
+  readonly locked: boolean;
+  readonly onUnlock: () => void;
+  readonly onLock: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="sheet-size-lock">
+      {locked ? (
+        <LockIcon className="text-muted-foreground size-4" aria-hidden />
+      ) : (
+        <LockOpenIcon className="size-4 text-amber-700 dark:text-amber-400" aria-hidden />
+      )}
+      <span className="text-muted-foreground text-xs">
+        {locked
+          ? "Sheet size locked: the blank width and length change only on purpose."
+          : "Unlocked: type the blank width and length. The scores are checked against them."}
+      </span>
+      {locked ? (
+        <Button type="button" variant="outline" size="sm" className="h-7" onClick={onUnlock}>
+          <LockOpenIcon />
+          Change sheet size
+        </Button>
+      ) : (
+        <Button type="button" variant="ghost" size="sm" className="h-7" onClick={onLock}>
+          <LockIcon />
+          Lock sheet size
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** "Manual sheet size, calculated 22.5625 × 44.25". */
+export const manualSheetSizeNote = (width16ths: number, length16ths: number) =>
+  `Manual sheet size, calculated ${sixteenthsText(width16ths)} × ${sixteenthsText(length16ths)}`;
+
+/**
+ * With the blank's size changed by hand: each way whose scores no longer add up to it, "Mill
+ * scores total 22.5625″, blank width is now 23″". Nothing when they add up, or a way has none.
+ */
+export function ScoresOffBlank({
+  mill,
+  cross,
+  width16ths,
+  length16ths,
+}: {
+  readonly mill: ReadonlyArray<string>;
+  readonly cross: ReadonlyArray<string>;
+  readonly width16ths: number;
+  readonly length16ths: number;
+}) {
+  const ways = [
+    ["Mill scores", partsOf(mill), width16ths, "width"],
+    ["Cross scores", partsOf(cross), length16ths, "length"],
+  ] as const;
+  const off = ways
+    .filter(([, parts, size]) => parts.length > 0 && size > 0 && sum(parts) !== size)
+    .map(
+      ([what, parts, size, way]) =>
+        `${what} total ${formatSixteenths(sum(parts))}, blank ${way} is now ${formatSixteenths(size)}`,
+    );
+  if (off.length === 0) return null;
+  return (
+    <p
+      role="status"
+      data-testid="scores-off-blank"
+      className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+    >
+      {off.join(". ")}. Edit the scores to suit, or reset the sheet size.
+    </p>
   );
 }
 

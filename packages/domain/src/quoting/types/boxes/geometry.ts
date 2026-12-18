@@ -1,6 +1,7 @@
 import { num, round16 } from "../../common.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./inputs.ts";
 import type { BoxesRates, FluteAllowance } from "./rates.ts";
+import { withBlankOverride } from "./score-override.ts";
 
 /**
  * Box geometry, ported from rl-erp legacy/js/templates/boxpad.js (current rounds 9-16): box
@@ -365,6 +366,11 @@ export interface Blank {
     readonly closeShort: number;
   } | null;
   readonly kind: "slotted" | "tray" | "wrap" | "dieCut" | "formula";
+  /**
+   * The size was set by hand on the quote (`BoxesInputs.blankOverride`): the worked-out
+   * `w` and `l` it replaced. Absent when the blank is worked out.
+   */
+  readonly manual?: { readonly w: number; readonly l: number };
 }
 
 /** The blank: from inside sizes and allowances where the style uses them, else the type's formula. */
@@ -427,6 +433,15 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
 };
 
 /**
+ * The blank in use: worked out (`blankOf`), or the size set by hand on the quote over it
+ * (`BoxesInputs.blankOverride`, only on a blank whose scores are worked out).
+ */
+export const blankInUse = (inp: BoxesInputs, R: BoxesRates): Blank => {
+  const worked = blankOf(inp, R);
+  return withBlankOverride(worked, inp.blankOverride, hasScoreLayout(inp, worked));
+};
+
+/**
  * The box is joined on a glue tab (a manufacturer's joint): a slotted box or sleeve, or a
  * specialty type whose blank formula takes the tab. Pads, trays, wraps and die cuts have none.
  */
@@ -451,7 +466,16 @@ export interface ScoreLayout {
   readonly reverse: ReadonlyArray<number>;
   /** Set by hand on the quote (`BoxesInputs.scoreOverride`), not worked out from the sizes. */
   readonly manual: boolean;
+  /** The blank's size (`width`, `length`) was set by hand (`BoxesInputs.blankOverride`). */
+  readonly blankManual: boolean;
 }
+
+/**
+ * The blank is laid out from allowances, so its scores are worked out (and the quote's score
+ * editor can change them, and its size).
+ */
+export const hasScoreLayout = (inp: BoxesInputs, blank: Blank): boolean =>
+  usesAllow(inp) && blank.panels !== null && blank.kind !== "dieCut";
 
 /**
  * Round 11: where the corrugator scores and slotter panels go, for the order only (never the
@@ -459,7 +483,7 @@ export interface ScoreLayout {
  * Only for blanks from allowances; die cuts have none (the die makes the scores).
  */
 export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null => {
-  if (!usesAllow(inp) || blank.panels === null || blank.kind === "dieCut") return null;
+  if (!hasScoreLayout(inp, blank)) return null;
   const parts = (list: ReadonlyArray<number>) => {
     let run = 0;
     let prev = 0;
@@ -474,7 +498,7 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
   const P = blank.panels;
   const width = round16(blank.w);
   const length = round16(blank.l);
-  const worked = { width, length, reverse: [], manual: false } as const;
+  const worked = { width, length, reverse: [], manual: false, blankManual: false } as const;
   if (blank.kind === "tray") {
     return {
       corrugator: parts([P.D, P.W, P.D]),

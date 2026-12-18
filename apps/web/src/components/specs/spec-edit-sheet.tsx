@@ -53,11 +53,14 @@ import { ProductionSheetPlanner } from "./spec-production-sheet";
 import {
   BlankDrawing,
   CalcState,
+  manualSheetSizeNote,
   parseScoreRows,
   partsOf,
   ReverseScorePicker,
   reverseLinesWithin,
   ScoreListEditor,
+  ScoresOffBlank,
+  SheetSizeLock,
   scoreRows,
   scoreRowsError,
 } from "./spec-scores-editor";
@@ -233,6 +236,8 @@ function SpecDesignFields({
   const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const [formError, setFormError] = useState<string | null>(null);
+  // The blank's width and length stay locked until Change sheet size (Trello card 52).
+  const [sizeLocked, setSizeLocked] = useState(true);
   const [combination, setCombination] = useState<SpecCombinationValue>({
     own: spec.boardCombination !== null,
     combination: spec.boardCombination,
@@ -644,7 +649,8 @@ function SpecDesignFields({
             selector={(st) =>
               [
                 st.values.blankManual === true,
-                calcOf(st.values)?.blank != null,
+                calcOf(st.values)?.blank?.width16ths ?? null,
+                calcOf(st.values)?.blank?.length16ths ?? null,
                 st.values.blankWidth,
                 st.values.blankLength,
                 st.values.millScores,
@@ -652,16 +658,23 @@ function SpecDesignFields({
               ] as const
             }
           >
-            {([manual, available, width, length, mill, cross]) => (
+            {([manual, calcWidth, calcLength, width, length, mill, cross]) => (
               <>
                 <CalcState
                   what="Blank"
                   manual={manual}
-                  available={available}
+                  available={calcWidth !== null && calcLength !== null}
                   note="Keyed: the style does not work the blank out from the sizes."
-                  onRecalculate={() =>
-                    form.setFieldValue("blankManual", false, { dontRunListeners: true })
+                  manualNote={
+                    calcWidth !== null && calcLength !== null
+                      ? manualSheetSizeNote(calcWidth, calcLength)
+                      : undefined
                   }
+                  resetLabel="Reset to calculated"
+                  onRecalculate={() => {
+                    form.setFieldValue("blankManual", false, { dontRunListeners: true });
+                    setSizeLocked(true);
+                  }}
                 />
                 <BlankDrawing
                   width16ths={sixteenths(width)}
@@ -669,21 +682,34 @@ function SpecDesignFields({
                   mill={partsOf(mill)}
                   cross={partsOf(cross)}
                 />
+                {manual && (
+                  <ScoresOffBlank
+                    mill={mill}
+                    cross={cross}
+                    width16ths={sixteenths(width)}
+                    length16ths={sixteenths(length)}
+                  />
+                )}
               </>
             )}
           </form.Subscribe>
+          <SheetSizeLock
+            locked={sizeLocked}
+            onUnlock={() => setSizeLocked(false)}
+            onLock={() => setSizeLocked(true)}
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField
               name="blankWidth"
               listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
             >
-              {(f) => <f.TextField label="Blank width (in)" />}
+              {(f) => <f.TextField label="Blank width (in)" readOnly={sizeLocked} />}
             </form.AppField>
             <form.AppField
               name="blankLength"
               listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
             >
-              {(f) => <f.TextField label="Blank length (in)" />}
+              {(f) => <f.TextField label="Blank length (in)" readOnly={sizeLocked} />}
             </form.AppField>
           </div>
           <form.Subscribe

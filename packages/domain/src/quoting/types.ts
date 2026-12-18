@@ -202,6 +202,11 @@ export interface SpecDraft {
   /** Blank, inches. */
   readonly blankWidthIn: number;
   readonly blankLengthIn: number;
+  /**
+   * The blank's size was set by hand on the quote (a box quote's Change sheet size), so the
+   * item keeps it as typed (its blank Manual) and its scores are not made to add up to it.
+   */
+  readonly blankManual?: boolean;
   readonly numberUp: number;
   /**
    * How the `numberUp` blanks sit on the ordered sheet: `across` its width (the deckle) by
