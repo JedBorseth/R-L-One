@@ -91,6 +91,12 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   BoardOnOrder: (e) => `${sentence(e.message.charAt(0).toUpperCase() + e.message.slice(1))}`,
   JobRouteChanged: (e) =>
     `Someone else changed the steps of job ${e.woNo}. Check the route as it is now, then move the step again.`,
+  NotBookable: (e) =>
+    e.reason === "sheet_not_printed"
+      ? `Job ${e.woNo}'s job sheet has not been printed, so nothing can be booked on it yet. Print the job sheet first.`
+      : `Nothing has reached step ${e.seq} (${e.machineCode}) of job ${e.woNo} yet, so it can't be booked. Book good on ${
+          e.previousMachineCode ?? "the step before it"
+        } first.`,
   InsufficientStock: (e) =>
     `Not enough stock of ${e.partNo}: ${formatNumber(e.requested)} asked for, ${formatNumber(e.available)} available.`,
   OverShipment: (e) =>

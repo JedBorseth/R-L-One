@@ -310,6 +310,7 @@ test("makes a requested sample on a job of its own, and nothing goes into stock"
   await rpc(request, "issueMaterial", { woNo, palletId: pallet.id, quantity: 4 });
   const job = await rpc<{ operations: Array<{ id: number }> }>(request, "getWorksOrder", { woNo });
   await page.goto(`/production/${woNo}`);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "bookProduction", {
     operationId: job.operations[0]!.id,
     goodQty: 4,

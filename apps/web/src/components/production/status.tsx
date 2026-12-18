@@ -129,6 +129,7 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
       case "AlreadyExists":
         return "Something already sits at that place on the route. Reload and try again.";
       case "JobRouteChanged":
+      case "NotBookable":
         return describeError(error);
       case "UnknownReference":
         return `Unknown ${String(e.field)

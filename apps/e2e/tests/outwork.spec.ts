@@ -98,6 +98,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
 }) => {
   test.slow();
   const { press, bench, lead, supplier, woNo } = await newOrder(request);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await page.goto(`/production/${woNo}`);
 
   // The printing step goes to a supplier: the job raises its purchase order.

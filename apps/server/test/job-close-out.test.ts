@@ -70,13 +70,15 @@ const newJob = Effect.gen(function* () {
     RETURNING id
   `.pipe(Effect.flatMap(decodeIds));
   const woNo = orderNo * 100 + 1;
+  // Its job sheet printed and its first step already run, so the last step is loaded.
   yield* sql`
-    INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-    VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-03')
+    INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on,
+                              job_sheet_printed_at)
+    VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-03', now())
   `;
   yield* sql`
-    INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
-    VALUES (${woNo}, 20, ${m1}, 1000), (${woNo}, 30, ${m2}, 1000)
+    INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, booked_qty, completed_at)
+    VALUES (${woNo}, 20, ${m1}, 1000, 1000, now()), (${woNo}, 30, ${m2}, 1000, 0, null)
   `;
   const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
   const job = yield* jobs.getWorksOrder({ woNo });

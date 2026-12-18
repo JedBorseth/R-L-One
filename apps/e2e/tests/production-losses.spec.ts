@@ -75,6 +75,7 @@ async function bookedLosses(request: APIRequestContext) {
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "bookProduction", {
     operationId: operation.id,
     operatorCode,

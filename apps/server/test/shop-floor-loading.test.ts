@@ -100,17 +100,22 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
     }),
   );
 
-  it.effect("does not refuse a booking that is not loaded (an owner decision)", () =>
+  it.effect("refuses a booking before the sheet is printed or on a step not loaded", () =>
     Effect.gen(function* () {
-      const { client, operatorCode, ops } = yield* newJob();
-      const { second } = yield* ops;
-      // The sheet is not printed and nothing reached the second step: shown, not enforced.
-      const booking = yield* client.bookProduction({
-        operationId: second.id,
-        goodQty: 5,
-        operatorCode,
+      const { client, woNo, operatorCode, ops } = yield* newJob();
+      const { first, second } = yield* ops;
+      const refused = (operationId: number) =>
+        client.bookProduction({ operationId, goodQty: 5, operatorCode }).pipe(Effect.flip);
+      expect(yield* refused(first.id)).toMatchObject({
+        _tag: "NotBookable",
+        reason: "sheet_not_printed",
       });
-      expect(booking.goodQty).toBe(5);
+      yield* client.markJobSheetPrinted({ woNo });
+      expect(yield* refused(second.id)).toMatchObject({
+        _tag: "NotBookable",
+        reason: "not_loaded",
+      });
+      expect((yield* ops).job.bookings).toEqual([]);
     }),
   );
 
@@ -394,7 +399,9 @@ layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
       const sql = yield* SqlClient.SqlClient;
       const { client, woNo, operatorCode, ops } = yield* newJob();
       const location = yield* fixtures.referenceCode("location", "ZZBAY2");
-      const { second } = yield* ops;
+      yield* client.markJobSheetPrinted({ woNo });
+      const { first, second } = yield* ops;
+      yield* client.bookProduction({ operationId: first.id, goodQty: 300, operatorCode });
       yield* client.bookProduction({ operationId: second.id, goodQty: 300, operatorCode });
       const receipt = yield* client.bookToStock({
         woNo,

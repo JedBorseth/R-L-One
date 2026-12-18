@@ -150,6 +150,7 @@ test("asks why before completing a job with no board issued, and reopens it", as
 
 test("edits a booking, returns board to stock and edits the job", async ({ page, request }) => {
   const { woNo, machineCode, operationId, palletId, sheetNo, operator } = await boardJob(request);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "issueMaterial", { woNo, palletId, quantity: 120 });
   await rpc(request, "bookProduction", {
     operationId,

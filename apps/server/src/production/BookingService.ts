@@ -11,6 +11,7 @@ import {
   type JobReceipt,
   type ListBookingsInput,
   type MaterialIssue,
+  NotBookable,
   NotFound,
   type ProductionBooking,
   type ReverseMaterialIssueInput,
@@ -41,6 +42,7 @@ import {
   HAND_WORK,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  LOADED_QTY,
   RECEIPT_COLUMNS,
   receiptReference,
 } from "./rows.ts";
@@ -119,6 +121,17 @@ const decodeReturnable = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ returnable: Schema.Number })),
 );
 
+/** Whether a step is released to the floor: its job sheet printed, and what reached it. */
+const Release = Schema.Struct({
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  printed: Schema.Boolean,
+  loadedQty: Schema.Number,
+  previousMachineCode: Schema.NullOr(Schema.String),
+});
+const decodeReleases = Schema.decodeUnknownEffect(Schema.Array(Release));
+
 /** What a job needs in board, and what it has been given. */
 const JobBoard = Schema.Struct({
   needsBoard: Schema.Boolean,
@@ -166,7 +179,7 @@ export class BookingService extends Context.Service<
       input: BookProductionInput,
     ) => Effect.Effect<
       ProductionBooking,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      NotFound | InvalidState | ValidationFailed | UnknownReference | NotBookable,
       CurrentUser
     >;
     /**
@@ -178,10 +191,13 @@ export class BookingService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<BatchBookingResult>, never, CurrentUser>;
     /**
      * Locks the operation and its job, and fails when production could not be booked on it:
-     * the job or operation is closed, or its board has not been issued. For the shop-floor
-     * timers, which must not start on work they could not book. Call inside a transaction.
+     * the job or operation is closed, its board has not been issued, its job sheet has not been
+     * printed or nothing has reached the step. For the shop-floor timers, which must not start
+     * on work they could not book. Call inside a transaction.
      */
-    readonly requireBookable: (operationId: number) => Effect.Effect<void, NotFound | InvalidState>;
+    readonly requireBookable: (
+      operationId: number,
+    ) => Effect.Effect<void, NotFound | InvalidState | NotBookable>;
     readonly correct: (
       input: CorrectBookingInput,
     ) => Effect.Effect<ProductionBooking, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -354,11 +370,45 @@ export class BookingService extends Context.Service<
         }
       });
 
+      /**
+       * Nothing is booked on a step OrderlineBOX would not take a booking on (PCKt003): before
+       * the job sheet is printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED"), or while nothing has
+       * reached the step ("OPERATION IS NOT LOADED"): printing loads each piece's first step,
+       * and good booked on a step loads the next.
+       */
+      const requireReleased = Effect.fn("BookingService.requireReleased")(function* (
+        operationId: number,
+      ) {
+        const [step] = yield* sql`
+          SELECT o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
+                 w.job_sheet_printed_at IS NOT NULL AS printed,
+                 ${sql.literal(LOADED_QTY)} AS "loadedQty",
+                 (SELECT lp.machine_code FROM job_operations lp
+                  WHERE lp.wo_no = o.wo_no AND lp.piece = o.piece AND lp.seq < o.seq
+                  ORDER BY lp.seq DESC LIMIT 1) AS "previousMachineCode"
+          FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+          WHERE o.id = ${operationId}
+        `.pipe(Effect.flatMap(decodeReleases), Effect.orDie);
+        if (!step) return yield* new NotFound({ entity: "JobOperation", key: String(operationId) });
+        const refuse = (reason: "sheet_not_printed" | "not_loaded") =>
+          new NotBookable({
+            woNo: step.woNo,
+            operationId,
+            seq: step.seq,
+            machineCode: step.machineCode,
+            reason,
+            previousMachineCode: reason === "not_loaded" ? step.previousMachineCode : null,
+          });
+        if (!step.printed) return yield* refuse("sheet_not_printed");
+        if (step.loadedQty <= EPSILON) return yield* refuse("not_loaded");
+      });
+
       const requireBookable = Effect.fn("BookingService.requireBookable")(function* (
         operationId: number,
       ) {
         const op = yield* requireOpenTarget(operationId);
         yield* requireBoard(op.woNo, "booking production");
+        yield* requireReleased(op.id);
       });
 
       const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
@@ -410,6 +460,7 @@ export class BookingService extends Context.Service<
             });
           }
           yield* requireBoard(op.woNo, "booking production");
+          yield* requireReleased(op.id);
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
               job_operation_id: op.id,
@@ -1049,11 +1100,21 @@ const entityWords: Record<string, string> = {
   ProductionBooking: "booking",
 };
 
+/** Why a step cannot be booked yet, in words. */
+export const notBookableText = (error: NotBookable): string =>
+  error.reason === "sheet_not_printed"
+    ? `job ${error.woNo}: the job sheet has not been printed; print it before booking`
+    : `job ${error.woNo} step ${error.seq} (${error.machineCode}): nothing has reached the step yet; book good on ${
+        error.previousMachineCode === null ? "the step before it" : error.previousMachineCode
+      } first`;
+
 /** A refused booking in words, for a batch line. */
 export const refusalText = (
-  error: NotFound | InvalidState | ValidationFailed | UnknownReference,
+  error: NotFound | InvalidState | ValidationFailed | UnknownReference | NotBookable,
 ): string => {
   switch (error._tag) {
+    case "NotBookable":
+      return notBookableText(error);
     case "NotFound":
       return `${entityWords[error.entity] ?? error.entity} ${error.key} was not found`;
     case "InvalidState":

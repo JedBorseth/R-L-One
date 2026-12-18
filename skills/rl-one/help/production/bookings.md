@@ -31,7 +31,8 @@ Loaded, Booked, **Bookable** and **Labels**.
 - **Step**, on a job of several: **Current step**, or the step it comes after. See
   [The cards](planning-board.md).
 - **Bookable**: "Bookable", "Sheet not printed" or "Not loaded" (nothing has reached the step
-  yet). It is a guide: RL One does not refuse the booking.
+  yet). A step that is not bookable can't be booked, in the office or on the tablet, until its
+  job sheet is printed and good is booked on the step before it.
 - **Labels** prints pallet labels ahead of production.
 
 ## Good to know

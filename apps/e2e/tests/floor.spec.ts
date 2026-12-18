@@ -30,9 +30,13 @@ async function planToday(request: APIRequestContext, operationId: number) {
   throw new Error("the machine has no working day to plan on");
 }
 
-/** A job for 1,000 on a made-up machine, planned for today, and an operator. */
-async function floorJob(request: APIRequestContext) {
+/**
+ * A job for 1,000 on a made-up machine, planned for today, its job sheet printed unless
+ * `printed` is false, and an operator.
+ */
+async function floorJob(request: APIRequestContext, { printed = true } = {}) {
   const job = await newJob(request);
+  if (printed) await rpc(request, "markJobSheetPrinted", { woNo: job.woNo });
   const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
     request,
     "getWorksOrder",
@@ -500,6 +504,40 @@ test.describe("an operator's own account", () => {
       .click();
     await expect(account).toHaveValue("");
   });
+});
+
+test("can't start a job whose job sheet has not been printed", async ({ page, request }) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request, {
+    printed: false,
+  });
+  await page.goto(`/floor?machine=${machineCode}`);
+  const list = toRun(page);
+  await expect(list).toContainText(String(woNo));
+  await expect(list).toContainText("Job sheet not printed");
+  await list
+    .getByRole("button")
+    .filter({ hasText: String(woNo) })
+    .click();
+  await expect(page.getByRole("heading", { name: "Can't start this job" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "job sheet for this job has not been printed" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Start run/ })).toHaveCount(0);
+  // The server refuses it too (OrderlineBOX's "WORKS DOCUMENTS HAVE NOT BEEN PRINTED").
+  await expect(
+    rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode }),
+  ).rejects.toThrow(/NotBookable/);
+
+  // Printed, it can be started.
+  await rpc(request, "markJobSheetPrinted", { woNo });
+  await page.reload();
+  await expect(toRun(page)).not.toContainText("Job sheet not printed");
+  await toRun(page)
+    .getByRole("button")
+    .filter({ hasText: String(woNo) })
+    .click();
+  await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Can't start this job" })).toHaveCount(0);
 });
 
 test("leaves a step whose time is entered by hand to the office", async ({ page, request }) => {

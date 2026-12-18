@@ -1133,10 +1133,17 @@ a separate, unused screen.
   without one (bookings made before the rule keep theirs empty).
 - Steps are loaded as in the old system: printing the job sheet loads the first step of each piece
   with its planned quantity, and each booking loads the next step with its good quantity. Every
-  step shows what is loaded and whether the old system would take a booking on it (`loadedQty`,
-  `bookable`, on the job, the booking dialog and each machine's outstanding jobs), but a booking
-  is not refused when the sheet is not printed or the step is not loaded. Whether to refuse is
-  waiting on the owner (see "Waiting on a decision").
+  step shows what is loaded and whether it can be booked (`loadedQty`, `bookable`, on the job,
+  the booking dialog, each machine's outstanding jobs and the tablet). As in the old system a
+  booking is refused before the job sheet is printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED")
+  and on a step nothing has reached yet ("OPERATION IS NOT LOADED"): `NotBookable`, from the
+  office's bookings, batch bookings and the tablet's timers alike, which do not start on such a
+  step. A step is loaded by good booked on the step before it, not by scrap or time, and not by
+  ticking that step complete: a step skipped on purpose is taken off the route. Finished stock
+  booked to stock is not refused: RL One books it on its own, not as the route's last step (see
+  "Booking finished goods to stock"), and every machine step before it has had to pass this.
+  Corrections and close-out's reconciliation change figures already booked and are not refused
+  either.
 - A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
   from its own code table seeded with the owner's lists. Both are optional.
 - No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
@@ -3159,11 +3166,6 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
 
 ## Waiting on a decision
 
-- **Booking a step that is not loaded.** the old system refuses a booking when the job sheet is
-  not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the step is not loaded ("OPERATION
-  IS NOT LOADED"). RL One works out both and shows them, and books anyway: refusing would stop
-  the floor booking a step before the step ahead of it is booked, and stop jobs whose sheet went
-  to the floor without being marked printed. The owner decides whether RL One should refuse them.
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

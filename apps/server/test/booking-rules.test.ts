@@ -21,8 +21,11 @@ import { fixtures, testLayer } from "./support.ts";
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
 
-/** A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. */
-const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
+/**
+ * A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. Its
+ * job sheet is printed, which loads m1, unless `printed` is false.
+ */
+const newJob = (options: { board?: boolean; order?: boolean; printed?: boolean } = {}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const client = yield* RpcTest.makeClient(ProductionRpcs);
@@ -72,6 +75,7 @@ const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
       });
       woNo = created.woNo;
     }
+    if (options.printed !== false) yield* client.markJobSheetPrinted({ woNo });
     const job = yield* client.getWorksOrder({ woNo });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!;
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
@@ -227,6 +231,66 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
+  it.effect("refuses a booking until the job sheet is printed and the step is loaded", () =>
+    Effect.gen(function* () {
+      const { client, woNo, op, m1, m2, operatorCode } = yield* newJob({ printed: false });
+      const book = (machine: string, goodQty: number) =>
+        client.bookProduction({ operationId: op(machine).id, goodQty, operatorCode });
+
+      // WORKS DOCUMENTS HAVE NOT BEEN PRINTED: not even time on the first step.
+      const unprinted = yield* client
+        .bookProduction({ operationId: op(m1).id, goodQty: 0, setupHours: 0.5, operatorCode })
+        .pipe(Effect.flip);
+      expect(unprinted).toMatchObject({
+        _tag: "NotBookable",
+        reason: "sheet_not_printed",
+        woNo,
+        seq: 20,
+        machineCode: m1,
+      });
+
+      // Printing loads the first step only: OPERATION IS NOT LOADED on the second.
+      yield* client.markJobSheetPrinted({ woNo });
+      const notLoaded = yield* book(m2, 10).pipe(Effect.flip);
+      expect(notLoaded).toMatchObject({
+        _tag: "NotBookable",
+        reason: "not_loaded",
+        seq: 30,
+        machineCode: m2,
+        previousMachineCode: m1,
+      });
+
+      // Scrap alone on the first step loads nothing; good does.
+      yield* client.bookProduction({
+        operationId: op(m1).id,
+        goodQty: 0,
+        scrapQty: 5,
+        operatorCode,
+      });
+      expect((yield* book(m2, 10).pipe(Effect.flip))._tag).toBe("NotBookable");
+      yield* book(m1, 300);
+      const second = yield* book(m2, 10);
+      expect(second.goodQty).toBe(10);
+      const job = yield* client.getWorksOrder({ woNo });
+      expect(job.operations.map((o) => [o.seq, o.loadedQty, o.bookedQty])).toEqual([
+        [20, 1000, 300],
+        [30, 300, 10],
+      ]);
+      expect(job.bookings).toHaveLength(3);
+
+      // A batch line refused for it says why and the others still book.
+      const other = yield* newJob({ printed: false });
+      const lines = yield* client.bookProductionBatch({
+        bookings: [
+          { operationId: other.op(other.m1).id, goodQty: 5, operatorCode },
+          { operationId: op(m2).id, goodQty: 5, operatorCode },
+        ],
+      });
+      expect(lines.map((l) => l.booking === null)).toEqual([true, false]);
+      expect(lines[0]!.error).toContain("job sheet has not been printed");
+    }),
+  );
+
   it.effect("completes the job when its last operation is booked complete", () =>
     Effect.gen(function* () {
       const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
@@ -267,11 +331,13 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
 
       // Reaching the planned quantity on the last operation completes the job by itself.
       const other = yield* newJob();
-      yield* other.client.bookProduction({
-        operationId: other.op(other.m2).id,
-        goodQty: 1000,
-        operatorCode: other.operatorCode,
-      });
+      for (const machine of [other.m1, other.m2]) {
+        yield* other.client.bookProduction({
+          operationId: other.op(machine).id,
+          goodQty: 1000,
+          operatorCode: other.operatorCode,
+        });
+      }
       const done = yield* other.client.getWorksOrder({ woNo: other.woNo });
       expect(done.status).toBe("complete");
       expect(done.operations.every((o) => o.completedAt !== null)).toBe(true);
@@ -499,11 +565,13 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
 
       // Or the leftover goes to free stock, on a job its last booking already completed.
       const kept = yield* newJob({ order: true });
-      yield* kept.client.bookProduction({
-        operationId: kept.op(kept.m2).id,
-        goodQty: 1000,
-        operatorCode: kept.operatorCode,
-      });
+      for (const machine of [kept.m1, kept.m2]) {
+        yield* kept.client.bookProduction({
+          operationId: kept.op(machine).id,
+          goodQty: 1000,
+          operatorCode: kept.operatorCode,
+        });
+      }
       const receipt = yield* kept.client.bookToStock({ woNo: kept.woNo, quantity: 1040 });
       const before = yield* kept.client.getWorksOrder({ woNo: kept.woNo });
       expect(before.status).toBe("complete");
@@ -526,12 +594,13 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
   it.effect("keeps a short job's stock and line for the call-offs still to ship", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const { client, woNo, lineId, op, m2, operatorCode } = yield* newJob({ order: true });
+      const { client, woNo, lineId, op, m1, m2, operatorCode } = yield* newJob({ order: true });
       yield* sql`
         INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
         VALUES (${lineId}, 1, '2033-04-01', 500), (${lineId}, 2, '2033-07-01', 500)
       `;
       // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
+      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 990, operatorCode });
       yield* client.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
       yield* client.bookToStock({ woNo, quantity: 990 });
       const job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });

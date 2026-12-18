@@ -200,6 +200,7 @@ test("shows the items using a die with their customer, and when a job last ran w
     code: operatorCode,
     description: `ZZ Operator ${code}`,
   });
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "bookProduction", {
     operationId: operation.id,
     operatorCode,

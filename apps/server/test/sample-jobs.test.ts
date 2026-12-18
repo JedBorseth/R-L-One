@@ -60,9 +60,13 @@ const sampleRequest = Effect.gen(function* () {
     notes: "ZZ two plain, three printed",
   });
   const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
-  /** Issues the board, then books 5 good off the last step, which completes the job. */
+  /**
+   * Prints the job sheet, issues the board, then books 5 good off the last step, which
+   * completes the job.
+   */
   const run = (woNo: number) =>
     Effect.gen(function* () {
+      yield* production.markJobSheetPrinted({ woNo });
       yield* production.issueMaterial({
         woNo,
         palletId: pallet!.id,

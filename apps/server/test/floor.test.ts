@@ -34,9 +34,17 @@ const daysFrom = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10) as IsoDate;
 };
 
-/** A stock job for 1000 over two machines (m1, then m2), and an operator. */
+/**
+ * A stock job for 1000 over two machines (m1, then m2), and an operator. Its job sheet is
+ * printed, which loads m1: m2 can be timed once good is booked on m1.
+ */
 const newJob = (
-  options: { board?: boolean; machines?: readonly [string, string]; quantity?: number } = {},
+  options: {
+    board?: boolean;
+    machines?: readonly [string, string];
+    quantity?: number;
+    printed?: boolean;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -58,6 +66,7 @@ const newJob = (
       quantity: options.quantity ?? 1000,
       dueOn: "2033-03-03" as IsoDate,
     });
+    if (options.printed !== false) yield* production.markJobSheetPrinted({ woNo: job.woNo });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!.id;
     const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
     const reload = () => production.getWorksOrder({ woNo: job.woNo });
@@ -248,6 +257,55 @@ layer(
     }),
   );
 
+  it.effect("starts no timer before the job sheet is printed or on a step not loaded", () =>
+    Effect.gen(function* () {
+      const { floor, production, woNo, m1, m2, op, operatorCode, reload } = yield* newJob({
+        printed: false,
+      });
+      const start = (machineCode: string) =>
+        floor.startTimer({
+          machineCode,
+          operationId: op(machineCode),
+          kind: "setup",
+          operatorCode,
+        });
+      expect(yield* floor.floorJob({ machineCode: m1, woNo })).toMatchObject({
+        jobSheetPrinted: false,
+        loadedQty: 0,
+      });
+      expect(yield* start(m1).pipe(Effect.flip)).toMatchObject({
+        _tag: "NotBookable",
+        reason: "sheet_not_printed",
+      });
+
+      yield* production.markJobSheetPrinted({ woNo });
+      expect(yield* floor.floorJob({ machineCode: m1, woNo })).toMatchObject({
+        jobSheetPrinted: true,
+        loadedQty: 1000,
+      });
+      expect(yield* floor.floorJob({ machineCode: m2, woNo })).toMatchObject({ loadedQty: 0 });
+      expect(yield* start(m2).pipe(Effect.flip)).toMatchObject({
+        _tag: "NotBookable",
+        reason: "not_loaded",
+        previousMachineCode: m1,
+      });
+
+      // A run on m1 stopped with good loads m2.
+      const run = yield* floor.startTimer({
+        machineCode: m1,
+        operationId: op(m1),
+        kind: "run",
+        operatorCode,
+      });
+      yield* floor.updateTimer({ timerId: run.id, startedAt: new Date(Date.now() - 30 * 60_000) });
+      yield* floor.stopTimer({ timerId: run.id, goodQty: 250, completeOperation: false });
+      expect(yield* floor.floorJob({ machineCode: m2, woNo })).toMatchObject({ loadedQty: 250 });
+      const timer = yield* start(m2);
+      expect(timer.operationId).toBe(op(m2));
+      expect((yield* reload()).bookings).toHaveLength(1);
+    }),
+  );
+
   it.effect("runs one timer per machine and starts nothing that could not be booked", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, board } = yield* newJob({
@@ -278,7 +336,8 @@ layer(
       expect(both.filter((r) => r._tag === "Success")).toHaveLength(1);
       const failed = both.find((r) => r._tag === "Failure")!;
       expect(failed).toMatchObject({ failure: { _tag: "InvalidState" } });
-      // Another machine is free to run the job's next step meanwhile.
+      // Another machine is free to run the job's next step meanwhile, once some has reached it.
+      yield* production.bookProduction({ operationId: op(m1), goodQty: 100, operatorCode });
       yield* start(m2, op(m2));
       expect(
         (yield* floor.runningTimers()).filter((t) => t.woNo === woNo).map((t) => t.machineCode),
@@ -382,6 +441,8 @@ layer(
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, reload, backdate } =
         yield* newJob();
+      // Some has come off m1 already, so m2 is loaded.
+      yield* production.bookProduction({ operationId: op(m1), goodQty: 100, operatorCode });
       const first = yield* floor.startTimer({
         machineCode: m1,
         operationId: op(m1),
@@ -414,7 +475,7 @@ layer(
       }
       // The refused stop booked nothing and left the timer running.
       expect((yield* floor.floorMachine({ machineCode: m2 })).timer?.id).toBe(last.id);
-      expect((yield* reload()).bookings).toHaveLength(0);
+      expect((yield* reload()).bookings).toHaveLength(1);
 
       yield* floor.stopTimer({ timerId: first.id, goodQty: 900, completeOperation: true });
       const done = yield* floor.stopTimer({ timerId: last.id, goodQty: 1000 });
@@ -516,7 +577,8 @@ layer(
         dueOn: "2033-03-01" as IsoDate,
       });
 
-      // A step being timed stays here.
+      // A step being timed stays here (once some has reached it from m1).
+      yield* production.bookProduction({ operationId: op(m1), goodQty: 100, operatorCode });
       const onStep = yield* start(m2);
       for (const refused of [
         sendOut,

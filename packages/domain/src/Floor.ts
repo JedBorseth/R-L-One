@@ -15,7 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { JobBoard } from "./JobBoard.ts";
-import { JobStep, ProductionBooking, WorksOrderStatus } from "./Production.ts";
+import { JobStep, NotBookable, ProductionBooking, WorksOrderStatus } from "./Production.ts";
 import { JobSample } from "./Spec.ts";
 
 /**
@@ -132,6 +132,13 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   lastOperation: Schema.Boolean,
   /** The job's board has not been issued, so nothing can be timed or booked yet. */
   boardMissing: Schema.Boolean,
+  /** The job sheet has been printed: until it is, nothing can be timed or booked. */
+  jobSheetPrinted: Schema.Boolean,
+  /**
+   * What has reached the step to run (OrderlineBOX's loaded quantity): nothing can be timed or
+   * booked on it while this is 0.
+   */
+  loadedQty: Schema.Number,
   /** A kit's assembly: booked as a crew from the job, never timed. */
   kitJob: Schema.Boolean,
   /** The work centre does only hand work: booked by crew from the job, never timed. */
@@ -368,11 +375,14 @@ export class FloorRpcs extends RpcGroup.make(
   }),
   /** Every timer on a machine now, paused ones included, for the office screens. */
   Rpc.make("runningTimers", { success: Schema.Array(ProductionTimer) }),
-  /** Refused when the machine has a timer running or the job could not be booked. */
+  /**
+   * Refused when the machine has a timer running or the job could not be booked: `NotBookable`
+   * when its sheet is not printed or nothing has reached the step.
+   */
   Rpc.make("startTimer", {
     payload: StartTimerInput,
     success: ProductionTimer,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference, NotBookable]),
   }),
   /**
    * Stop a timer and book it, with any time held on its operation. Stopping a paused timer
@@ -381,7 +391,7 @@ export class FloorRpcs extends RpcGroup.make(
   Rpc.make("stopTimer", {
     payload: StopTimerInput,
     success: StoppedTimer,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference, NotBookable]),
   }),
   Rpc.make("updateTimer", {
     payload: UpdateTimerInput,

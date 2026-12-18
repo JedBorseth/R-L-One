@@ -262,6 +262,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       expect(unknown._tag).toBe("ValidationFailed");
 
       const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+      yield* client.markJobSheetPrinted({ woNo: first.woNo });
       yield* client.bookProduction({ operationId: first.id, goodQty: 5, operatorCode });
       const booked = yield* client
         .moveOperation({ operationId: first.id, machineCode: m1, plannedOn: day("2033-06-03") })

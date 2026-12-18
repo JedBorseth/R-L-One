@@ -33,7 +33,7 @@ const daysFrom = (iso: string, days: number) => {
 };
 const inches = (n: number) => n * 16;
 
-/** A stock job over fresh machines, and an operator. */
+/** A stock job over fresh machines, its job sheet printed, and an operator. */
 const stockJob = (quantity = 1000, machineCount = 1) =>
   Effect.gen(function* () {
     const client = yield* RpcTest.makeClient(ProductionRpcs);
@@ -47,6 +47,8 @@ const stockJob = (quantity = 1000, machineCount = 1) =>
       quantity,
       dueOn: daysFrom(today, 30),
     });
+    // Printed, so its first step can be booked.
+    yield* client.markJobSheetPrinted({ woNo: job.woNo });
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
     return { client, customerCode, machines, spec, partId, job, operatorCode };
   });

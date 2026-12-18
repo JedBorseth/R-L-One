@@ -29,10 +29,17 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 
 ## Good to know
 
+- Nothing is booked on a job until its job sheet is printed, as in the old system. The dialog
+  says "The job sheet has not been printed, so this can't be booked yet." and **Book** is
+  refused. Print the job sheet, or use **Mark sheet printed** on the job if it went to the floor
+  already. See [Print job sheets](print-job-sheets.md).
+- A step can only be booked once something has reached it: printing the sheet loads each
+  piece's first step, and good booked on a step loads the next one. Until then the dialog says
+  "Nothing has reached this step from the one before it yet, so it can't be booked." Book good
+  on the step before it first. Scrap or hours alone on that step load nothing. A step you are
+  skipping on purpose: remove it from the route (see [Change a job's route](change-a-job-route.md)).
 - Board must be issued first, or the booking is refused.
 - Every booking needs an operator. Operators come from Setup → Code tables → Operators.
-- The dialog warns "The job sheet has not been printed." or "Nothing has reached this step from
-  the one before it yet." It still lets you book.
 - If the good booked so far is short of the plan, the form says so, for example "400 short of
   the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
 - With 0 good (time or scrap only) the box unticks itself, as nothing was finished. Once you set
@@ -49,8 +56,10 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 
 ## Coming from the old system
 
-Replaces Production Bookings (`PCKt003`). The operator is now required, and booking the last
-step no longer books to stock or closes the order line. **Operation complete** starts ticked.
+Replaces Production Bookings (`PCKt003`). As there, a booking is refused before the job sheet
+is printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or on a step that is not loaded
+("OPERATION IS NOT LOADED"). The operator is now required, and booking the last step no longer
+books to stock or closes the order line. **Operation complete** starts ticked.
 
 ## Related
 

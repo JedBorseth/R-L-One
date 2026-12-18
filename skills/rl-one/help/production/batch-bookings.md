@@ -29,7 +29,8 @@ Production → **Batch bookings**, or **Batch bookings** on Bookings. Needs `pro
 - Lines with no figures are not booked.
 - Each line is booked on its own, with the same rules as one booking. A refused line stays on
   the screen with the reason; the rest are booked.
-- Board must be issued to each job first.
+- Board must be issued to each job first, and its job sheet printed. A step nothing has reached
+  yet (no good booked on the step before it) is refused.
 - A line with hours or scrap but no good is not ticked **Complete**. Once you set the box yourself
   it stays as you set it.
 - If a ticked line is short of the plan, it says by how much. You can still book it.

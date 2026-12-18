@@ -42,6 +42,12 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
       {job.sample && <Flag tone="info">{sampleText(job.sample)}</Flag>}
       <StepBadge job={job} />
       {job.boardMissing && <Flag tone="critical">No board issued</Flag>}
+      {!job.jobSheetPrinted && <Flag tone="critical">Job sheet not printed</Flag>}
+      {job.jobSheetPrinted && job.loadedQty <= 0 && (
+        <Flag tone="warning">
+          Nothing here yet from {job.previousMachineCode ?? "the step before"}
+        </Flag>
+      )}
       {board && board.state !== "issued" && (
         <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
       )}
@@ -67,4 +73,10 @@ export const blockedBy = (job: FloorJob, canIssue: boolean): string | null =>
         ? "Hand work is not timed. The office books the crew on the job's page."
         : job.manualTime
           ? "Time on this step is entered by hand, not timed. The office books it on the job's page."
-          : null;
+          : !job.jobSheetPrinted
+            ? "The job sheet for this job has not been printed, so it can't be started. Ask the office to print it."
+            : job.loadedQty <= 0
+              ? `Nothing has reached this step yet, so it can't be started. ${
+                  job.previousMachineCode ?? "The step before it"
+                } has to book some good first.`
+              : null;

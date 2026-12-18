@@ -38,7 +38,8 @@ async function rpc<A = unknown>(
 
 /**
  * An order for 100 of a ZZ spec cut from a stock sheet, its job routed over one made-up
- * machine, a pallet of that sheet in stock, and an operator to book with.
+ * machine and its job sheet printed, a pallet of that sheet in stock, and an operator to book
+ * with.
  */
 async function boardJob(request: APIRequestContext) {
   const code = testCode();
@@ -83,6 +84,8 @@ async function boardJob(request: APIRequestContext) {
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  // Printing the job sheet releases the job to the floor: nothing is booked before it.
+  await rpc(request, "markJobSheetPrinted", { woNo });
   const operator = `ZZOP${code.slice(-4)}`;
   await rpc(request, "upsertReferenceCode", {
     kind: "operator",

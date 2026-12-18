@@ -35,7 +35,10 @@ const decodePallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ quantity: Schema.Number, woNo: Schema.NullOr(Schema.Int) })),
 );
 
-/** A 1000-off job over two machines (m1, then m2), from an order line unless `order: false`. */
+/**
+ * A 1000-off job over two machines (m1, then m2), its job sheet printed, from an order line
+ * unless `order: false`.
+ */
 const newJob = (options: { job?: boolean } = {}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -62,9 +65,11 @@ const newJob = (options: { job?: boolean } = {}) =>
     `.pipe(Effect.flatMap(decodeIds));
     const woNo = orderNo * 100 + 1;
     if (options.job !== false) {
+      // Its job sheet printed, so the first step is loaded.
       yield* sql`
-        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
-        VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-31')
+        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on,
+                                  job_sheet_printed_at)
+        VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-31', now())
       `;
       yield* sql`
         INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,

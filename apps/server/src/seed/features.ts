@@ -951,6 +951,8 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
     const job = floor.jobs.find(
       (j) =>
         !j.boardMissing &&
+        j.jobSheetPrinted &&
+        j.loadedQty > 0 &&
         !j.kitJob &&
         !j.handWork &&
         j.previousMachineCode === null &&

@@ -197,6 +197,7 @@ const newJob = Effect.gen(function* () {
     dueOn: day("2040-03-09"),
   });
   const { woNo } = created;
+  yield* production.markJobSheetPrinted({ woNo });
   const ids = created.operations.map((o) => o.id);
   const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
   const job = production.getWorksOrder({ woNo });

@@ -62,6 +62,9 @@ The clock starts. Its colour tells you what it is timing.
 ## Flags on a job
 
 - **No board issued**: you can't start. Issue it, or ask the office.
+- **Job sheet not printed**: you can't start. Ask the office to print it.
+- **Nothing here yet from …**: nothing has reached this step yet. The machine before it has to
+  book some good first; then you can start.
 - **Board due …**, **Board late**, **Board in, not issued**: where the board is.
 - **Behind, from 12 Dec**: it should have run already.
 - **Kit**, **Hand work**, **Time by hand**: not timed here. The office books it.

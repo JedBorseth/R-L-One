@@ -124,6 +124,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
   const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
     woNo,
   });
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "bookProduction", {
     operationId: job.operations[0]!.id,
     goodQty: 400,

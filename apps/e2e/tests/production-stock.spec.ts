@@ -104,6 +104,7 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   // An order for 1,000 whose spec puts 250 on a pallet.
   const { code, woNo } = await newJob(request);
   const { name } = await operator(request, code);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await openJob(page, woNo);
 
   // Booking the whole quantity on the last step finishes the job and asks for its stock.
@@ -255,7 +256,7 @@ test.describe("at the tablet", () => {
 
   /**
    * An order for 100 of a spec cut from a stock sheet, 60 to a pallet, planned on a made-up
-   * machine today; a pallet of 300 sheets in stock; and an operator.
+   * machine today, its job sheet printed; a pallet of 300 sheets in stock; and an operator.
    */
   async function boardJob(request: APIRequestContext) {
     const code = testCode();
@@ -306,6 +307,7 @@ test.describe("at the tablet", () => {
       machineCode,
     });
     await planToday(request, operation.id);
+    await rpc(request, "markJobSheetPrinted", { woNo });
     const { operatorCode } = await operator(request, code);
     return {
       woNo,

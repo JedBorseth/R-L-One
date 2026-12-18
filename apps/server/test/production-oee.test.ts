@@ -143,6 +143,7 @@ const bookedWeek = Effect.gen(function* () {
     quantity: 10_000,
     dueOn: day(`${y}-03-31`),
   });
+  yield* production.markJobSheetPrinted({ woNo: job.woNo });
   const opId = job.operations.find((o) => o.machineCode === m1)!.id;
   const alice = yield* fixtures.referenceCode("operator", zz("OA"));
   let monday = 8;

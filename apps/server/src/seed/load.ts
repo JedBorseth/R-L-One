@@ -1163,6 +1163,8 @@ export const loadSeed = Effect.gen(function* () {
   ) {
     const rng = options.rng ?? random;
     const job = yield* client.getWorksOrder({ woNo });
+    // Nothing is booked on a job before its sheet is printed (PCKt003).
+    if (job.jobSheetPrintedAt === null) yield* client.markJobSheetPrinted({ woNo });
     const machineOps = job.operations;
     const last = weekdayOnOrBefore(to < from ? from : to);
     let day = jobStart(from, to);

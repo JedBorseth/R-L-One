@@ -2,6 +2,7 @@ import {
   type CurrentUser,
   type HoldTimerInput,
   InvalidState,
+  type NotBookable,
   NotFound,
   type PauseTimerInput,
   type ProductionBooking,
@@ -84,14 +85,14 @@ export class TimerService extends Context.Service<
       input: StartTimerInput,
     ) => Effect.Effect<
       ProductionTimer,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      NotFound | InvalidState | ValidationFailed | UnknownReference | NotBookable,
       CurrentUser
     >;
     readonly stop: (
       input: StopTimerInput,
     ) => Effect.Effect<
       StoppedTimer,
-      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      NotFound | InvalidState | ValidationFailed | UnknownReference | NotBookable,
       CurrentUser
     >;
     readonly update: (

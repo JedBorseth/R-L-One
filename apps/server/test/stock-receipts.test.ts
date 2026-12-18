@@ -22,13 +22,18 @@ const stockJob = (quantity = 1000, dueOn = "2034-05-01") =>
     const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
     const job = yield* client.createStockWorksOrder({ partId, quantity, dueOn: day(dueOn) });
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+    /** Books good on the job's step, its job sheet printed first. */
     const book = (goodQty: number) =>
-      client.bookProduction({
-        operationId: job.operations[0]!.id,
-        goodQty,
-        operatorCode,
-        completeOperation: false,
-      });
+      client.markJobSheetPrinted({ woNo: job.woNo }).pipe(
+        Effect.andThen(
+          client.bookProduction({
+            operationId: job.operations[0]!.id,
+            goodQty,
+            operatorCode,
+            completeOperation: false,
+          }),
+        ),
+      );
     return { client, customerCode, machine, partId, job, book };
   });
 

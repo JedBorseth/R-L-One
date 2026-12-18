@@ -1100,6 +1100,23 @@ export const ReorderJobOperationsInput = Schema.Struct({
 });
 export type ReorderJobOperationsInput = typeof ReorderJobOperationsInput.Type;
 
+/**
+ * A booking OrderlineBOX would refuse (PCKt003): the job sheet has not been printed ("WORKS
+ * DOCUMENTS HAVE NOT BEEN PRINTED"), or nothing has reached the step yet ("OPERATION IS NOT
+ * LOADED"): printing the sheet loads each piece's first step, and good booked on a step loads
+ * the next. Production bookings and shop-floor timers are refused; finished stock booked to
+ * stock is not.
+ */
+export class NotBookable extends Schema.TaggedError<NotBookable>()("NotBookable", {
+  woNo: Schema.Int,
+  operationId: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  reason: Schema.Literals(["sheet_not_printed", "not_loaded"]),
+  /** For `not_loaded`: the machine of the step before it, which has to book good first. */
+  previousMachineCode: Schema.NullOr(Schema.String),
+}) {}
+
 /** The job's steps were added to, removed or reordered since the caller read them. */
 export class JobRouteChanged extends Schema.TaggedError<JobRouteChanged>()("JobRouteChanged", {
   woNo: Schema.Int,
@@ -1662,15 +1679,16 @@ export class ProductionRpcs extends RpcGroup.make(
     error: ValidationFailed,
   }),
   /**
-   * Book good, scrap and time against an operation. Refused until board is issued to a job
-   * whose spec names one, and on a step done outside; booking the last operation complete
+   * Book good, scrap and time against an operation. Refused (`NotBookable`) until the job sheet
+   * is printed and something has reached the step (OrderlineBOX's loaded quantity), until board
+   * is issued to a job whose spec names one, and on a step done outside; booking the last operation complete
    * completes the job. Hand work is booked by crew (`crewSize`), without hours. A kit job's
    * steps are booked with `assembleKits` instead.
    */
   Rpc.make("bookProduction", {
     payload: BookProductionInput,
     success: ProductionBooking,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference, NotBookable]),
   }),
   /**
    * Batch production bookings (OrderlineBOX PCKt033): many bookings at once, any job and

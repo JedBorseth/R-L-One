@@ -171,6 +171,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const { client, m1, job, op, partId, operatorCode } = yield* stockJob;
+      yield* client.markJobSheetPrinted({ woNo: job.woNo });
       const key = `zz-${zz()}`;
 
       const booking = yield* client.bookProduction({
@@ -351,6 +352,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     Effect.gen(function* () {
       const ledger = yield* StockLedger;
       const { client, job, m1, m2, op, operatorCode } = yield* stockJob;
+      yield* client.markJobSheetPrinted({ woNo: job.woNo });
       const shopfloor = asRoles(["shopfloor"]);
       const refusedEdit = <A, E, R>(call: Effect.Effect<A, E, R>) =>
         call.pipe(
@@ -461,6 +463,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
   it.effect("edits a job's routing and cancels an untouched job", () =>
     Effect.gen(function* () {
       const { client, m1, job, op, operatorCode } = yield* stockJob;
+      yield* client.markJobSheetPrinted({ woNo: job.woNo });
       const m3 = yield* fixtures.machine();
 
       const added = yield* client.addJobOperation({

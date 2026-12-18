@@ -346,6 +346,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
 
+    // The job sheet goes to the floor: nothing is booked until it is printed.
+    await page.getByRole("button", { name: "Mark sheet printed" }).click();
+    await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
+
     // Each step of the route, printer then gluer, books the whole run.
     for (const machine of [setup.printer, setup.gluer]) {
       await page.getByRole("button", { name: "Book production" }).first().click();

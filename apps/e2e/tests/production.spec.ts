@@ -150,6 +150,7 @@ test("a booking completes the operation by default, but not one for time only", 
 }) => {
   test.slow();
   const { code, woNo } = await newJob(request);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await page.goto(`/production/${woNo}`);
   // A cold dev server can take a while to load the job.
   await expect(page.getByText("Nothing booked yet")).toBeVisible({ timeout: 30_000 });
@@ -330,6 +331,41 @@ test("explains a move when someone else changed the route", async ({ page, reque
   // The route shows as it is now.
   await expect(page.getByText("Material in, 3 operations, stock out")).toBeVisible();
   await expect(route.getByRole("button", { name: `Change step 20 (${second})` })).toBeVisible();
+});
+
+test("refuses a booking until the job sheet is printed", async ({ page, request }) => {
+  const { code, woNo, machineCode } = await newJob(request);
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByText("Nothing booked yet")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Book production" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // Said before Book is pressed (OrderlineBOX: "WORKS DOCUMENTS HAVE NOT BEEN PRINTED")...
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "The job sheet has not been printed" }),
+  ).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("100");
+  await dialog.getByRole("button", { name: "Book" }).click();
+  // ...and refused when it is.
+  await expect(dialog.getByRole("alert")).toContainText(
+    `Job ${woNo}'s job sheet has not been printed`,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Nothing booked yet")).toBeVisible();
+
+  // Printed, the same booking goes in.
+  await page.getByRole("button", { name: "Mark sheet printed" }).click();
+  await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Book production" }).first().click();
+  await expect(dialog.getByRole("status").filter({ hasText: "not been printed" })).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("100");
+  await dialog.getByRole("button", { name: "Book" }).click();
+  await expect(dialog).toBeHidden();
+  const bookings = page.getByRole("table").first();
+  await expect(bookings.getByRole("row").filter({ hasText: machineCode })).toContainText("100");
 });
 
 test("explains a booking the server refuses", async ({ page, request }) => {

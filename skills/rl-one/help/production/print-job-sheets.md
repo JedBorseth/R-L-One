@@ -8,7 +8,8 @@ roles: [production, shopfloor, manager, admin]
 # Print job sheets
 
 The job sheet (docket) is the printed sheet the operators work from. Printing it releases the
-job to the floor.
+job to the floor: until it is printed (or marked printed), nothing can be booked or timed on
+the job.
 
 ## Where
 

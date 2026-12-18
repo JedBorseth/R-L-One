@@ -17,7 +17,10 @@ import { fixtures, testLayer } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
-/** A job for 1000 over two machines (m1, then m2); `board` names a stock sheet on its spec. */
+/**
+ * A job for 1000 over two machines (m1, then m2), its job sheet printed; `board` names a stock
+ * sheet on its spec.
+ */
 const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -67,6 +70,7 @@ const newJob = (options: { board?: boolean; order?: boolean } = {}) =>
       });
       woNo = created.woNo;
     }
+    yield* client.markJobSheetPrinted({ woNo });
     const job = yield* client.getWorksOrder({ woNo });
     const op = (code: string) => job.operations.find((o) => o.machineCode === code)!;
     const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
@@ -194,7 +198,8 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
 
   it.effect("takes overs on a job its last booking completed once it is reopened", () =>
     Effect.gen(function* () {
-      const { client, woNo, op, m2, operatorCode } = yield* newJob();
+      const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
+      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 1000, operatorCode });
       yield* client.bookProduction({ operationId: op(m2).id, goodQty: 1000, operatorCode });
       expect((yield* client.getWorksOrder({ woNo })).status).toBe("complete");
       const late = yield* client
@@ -217,7 +222,8 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
 
   it.effect("reopens a job its last booking completed when a correction takes it short", () =>
     Effect.gen(function* () {
-      const { client, woNo, op, m2, operatorCode } = yield* newJob();
+      const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
+      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 1000, operatorCode });
       const booking = yield* client.bookProduction({
         operationId: op(m2).id,
         goodQty: 1000,
@@ -238,6 +244,11 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
 
       // A job completed by hand stays complete.
       const byHand = yield* newJob();
+      yield* byHand.client.bookProduction({
+        operationId: byHand.op(byHand.m1).id,
+        goodQty: 900,
+        operatorCode: byHand.operatorCode,
+      });
       const short = yield* byHand.client.bookProduction({
         operationId: byHand.op(byHand.m2).id,
         goodQty: 900,
@@ -249,6 +260,11 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
 
       // So does one closed out by hand after its booking completed it.
       const closed = yield* newJob();
+      yield* closed.client.bookProduction({
+        operationId: closed.op(closed.m1).id,
+        goodQty: 1000,
+        operatorCode: closed.operatorCode,
+      });
       const full = yield* closed.client.bookProduction({
         operationId: closed.op(closed.m2).id,
         goodQty: 1000,

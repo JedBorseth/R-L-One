@@ -264,6 +264,7 @@ layer(
         quantity: 1000,
         dueOn: day(addDays(mon, 20)),
       });
+      yield* production.markJobSheetPrinted({ woNo: job.woNo });
       const op1 = job.operations.find((o) => o.machineCode === m1)!.id;
       const op2 = job.operations.find((o) => o.machineCode === m2)!.id;
       const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));

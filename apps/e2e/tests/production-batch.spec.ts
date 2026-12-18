@@ -41,6 +41,9 @@ test("books several jobs in one batch and keeps the line it refused", async ({ p
   const first = await newJob(request);
   const second = await newJob(request);
   const { operator } = await operatorFor(request, first.code);
+  for (const job of [first, second]) {
+    await rpc(request, "markJobSheetPrinted", { woNo: job.woNo });
+  }
 
   await page.goto("/bookings/batch");
   await expect(page.getByRole("heading", { name: "Batch bookings", level: 1 })).toBeVisible({
@@ -106,6 +109,7 @@ test("amends a stock receipt, and its pallet with it", async ({ page, request })
   const { code, woNo } = await newJob(request);
   const { operatorCode } = await operatorFor(request, code);
   const operationId = await firstOperation(request, woNo);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   await rpc(request, "bookProduction", { operationId, goodQty: 1000, operatorCode });
   await rpc(request, "bookToStock", { woNo, quantity: 1000 });
 

@@ -49,6 +49,7 @@ test("checks the booking that finishes a job: last-off, photo, and a reason", as
 }) => {
   const { code, woNo } = await newJob(request);
   const operatorCode = await operator(request, code);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   const job = await getJob(request, woNo);
   await rpc(request, "bookProduction", {
     operationId: job.operations[0]!.id,
@@ -86,6 +87,7 @@ test("checks the booking that finishes a job: last-off, photo, and a reason", as
 test("asks why before a short last booking goes to stock", async ({ page, request }) => {
   const { code, woNo } = await newJob(request);
   const operatorCode = await operator(request, code);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   const job = await getJob(request, woNo);
   await rpc(request, "bookProduction", {
     operationId: job.operations[0]!.id,
@@ -134,6 +136,7 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   // 1,000 boxes two up: 500 sheets.
   const { woNo } = await newJob(request, { stockBoardPartId: sheet.id, numberOutDeckle: 2 });
   const operatorCode = await operator(request, code);
+  await rpc(request, "markJobSheetPrinted", { woNo });
   const job = await getJob(request, woNo);
   await rpc(request, "issueMaterial", { woNo, partId: sheet.id, quantity: 520 });
   await rpc(request, "bookProduction", {

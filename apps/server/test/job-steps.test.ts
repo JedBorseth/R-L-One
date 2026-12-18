@@ -50,6 +50,7 @@ const newJob = (pieces: ReadonlyArray<Piece>) =>
       dueOn: "2033-03-03" as IsoDate,
     });
     const { woNo } = created;
+    yield* production.markJobSheetPrinted({ woNo });
     yield* sql`UPDATE job_operations SET planned_on = ${today}::date WHERE wo_no = ${woNo}`;
     const operatorCode = yield* fixtures.referenceCode("operator", zz("OP"));
     const op = (no: number) => created.operations[no - 1]!.id;

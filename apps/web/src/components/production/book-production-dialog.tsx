@@ -272,12 +272,12 @@ function BookProductionForm({
                     </span>{" "}
                     loaded
                   </span>
-                  {/* OrderlineBOX would refuse this booking; RL One shows it and books it. */}
-                  {!op.bookable && (
-                    <span role="status" className="text-warning-ink w-full">
+                  {/* Refused as OrderlineBOX refuses it (PCKt003): said before Book is pressed. */}
+                  {(job.jobSheetPrintedAt === null || op.loadedQty <= 0) && (
+                    <span role="status" className="text-destructive w-full font-medium">
                       {job.jobSheetPrintedAt === null
-                        ? "The job sheet has not been printed."
-                        : "Nothing has reached this step from the one before it yet."}
+                        ? "The job sheet has not been printed, so this can't be booked yet. Print the job sheet first."
+                        : "Nothing has reached this step from the one before it yet, so it can't be booked. Book good on the step before it first."}
                     </span>
                   )}
                 </div>
