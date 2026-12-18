@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { dateTime, formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
 import { IncomeAccount } from "./income-account";
@@ -447,13 +447,6 @@ function Row({ label, children }: { readonly label: ReactNode; readonly children
   );
 }
 
-const dateTime = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
   const voided = invoice.status === "void";
   const steps: Array<{
@@ -526,7 +519,7 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
                 </div>
                 <div className="text-muted-foreground text-xs">
                   {step.at
-                    ? dateTime.format(step.at)
+                    ? dateTime(step.at)
                     : step.state === "current"
                       ? "Waiting on accounting"
                       : step.key === "void"

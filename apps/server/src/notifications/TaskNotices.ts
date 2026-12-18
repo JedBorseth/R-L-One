@@ -1,6 +1,7 @@
 import {
   BUSINESS_TIME_ZONE,
   CurrentUser,
+  dateText,
   type Permission,
   permissionsFor,
   ROLES,
@@ -35,13 +36,10 @@ const decodeDay = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: S
 const isRole = (role: string): role is Role => (ROLES as ReadonlyArray<string>).includes(role);
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "Mon, Dec 21" for a `yyyy-mm-dd` date, the same wherever it runs. */
-const dayName = (isoDate: string) => {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  return `${DAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
-};
+/** "Mon 12/21/26" for a `yyyy-mm-dd` date, the same wherever it runs. */
+const dayName = (isoDate: string) =>
+  `${DAYS[new Date(`${isoDate}T00:00:00Z`).getUTCDay()]} ${dateText(isoDate)}`;
 
 /** The follow-ups list, showing one person's open tasks (due by `dueTo`). */
 const followUpsPath = (email: string, dueTo?: string) =>

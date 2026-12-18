@@ -9,11 +9,9 @@ import { EmptyMessage } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
+import { dateTime, formatDate } from "@/lib/format";
 import { priceBookHistoryAtom, priceBookKeys, restorePriceBookAtom } from "@/rpc/price-books";
 import { SaveDialog } from "./dialogs";
-
-const when = (d: Date) => d.toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
 
 /** Earlier versions of a book, newest first, each restorable. */
 export function HistoryPanel({
@@ -52,8 +50,9 @@ export function HistoryPanel({
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{v.reason || "Updated"}</p>
                     <p className="text-muted-foreground text-xs">
-                      Replaced {when(v.createdAt)} · prices effective {formatDate(v.effectiveDate)}{" "}
-                      · {v.body.grades.length} grades, {v.body.adders.length} adders · #{v.id}
+                      Replaced {dateTime(v.createdAt)} · prices effective{" "}
+                      {formatDate(v.effectiveDate)} · {v.body.grades.length} grades,{" "}
+                      {v.body.adders.length} adders · #{v.id}
                     </p>
                   </div>
                   <Button type="button" variant="outline" size="sm" onClick={() => setPick(v)}>

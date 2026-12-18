@@ -59,7 +59,7 @@ Canada's daily US dollar rate plus the **Buffer on the bank's rate**: RL One fet
 rate every business day and the field can't be typed in. RL never buys US dollars at the bank's
 own rate, so the buffer adds a cushion: with 2%, the bank's 1.4449 becomes a buying rate of
 1.4738. 0 (the default) uses the bank's rate exactly; the buffer can be 0 to 20%. A line above
-the fields shows the sum, for example "Bank of Canada 1.4449 (Dec 17) + 2% buffer = **1.4738**
+the fields shows the sum, for example "Bank of Canada 1.4449 (12/17/26) + 2% buffer = **1.4738**
 buying rate". Under the rate, "Bank of Canada rate for *date* · updated *date and time*" says
 which day's rate it is and when RL One last fetched it ("No Bank of Canada rate fetched yet."
 before the first). A new buffer applies as soon as you save.

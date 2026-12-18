@@ -53,7 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   createDespatchAtom,
@@ -532,7 +532,7 @@ function CreateDespatchBody({
                           checked={field.state.value}
                           onCheckedChange={(v) => field.handleChange(v === true)}
                         />
-                        Use {despatchDate} anyway
+                        Use {formatDate(despatchDate)} anyway
                       </Label>
                       {!field.state.value && (
                         <p className="text-xs">Tick this to ship on that date.</p>

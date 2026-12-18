@@ -13,7 +13,7 @@ import {
 import { sampleText } from "@/components/production/job-sample";
 import { StepIcon, stepChip } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
-import { formatDayMonth } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Flag } from "./touch";
 
@@ -56,7 +56,7 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
         <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
       )}
       {job.plannedOn !== null && job.plannedOn < today && (
-        <Flag tone="warning">Behind, from {formatDayMonth(job.plannedOn)}</Flag>
+        <Flag tone="warning">Behind, from {formatDate(job.plannedOn)}</Flag>
       )}
       {job.kitJob && <Flag tone="neutral">Kit</Flag>}
       {job.handWork && !job.kitJob && <Flag tone="neutral">Hand work</Flag>}

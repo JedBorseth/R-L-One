@@ -1,5 +1,6 @@
 import {
   type CurrentUser,
+  dateText,
   InvalidState,
   ItemNo,
   NotFound,
@@ -883,7 +884,7 @@ export class PriceIncreaseRepo extends Context.Service<
           if (clash) {
             return yield* stateError(
               h,
-              `"${clash.name}" is approved for ${clash.customerCode} from ${clash.effectiveDate}, after this increase's date; undo it first or give this one a date on or after it`,
+              `"${clash.name}" is approved for ${clash.customerCode} from ${dateText(clash.effectiveDate)}, after this increase's date; undo it first or give this one a date on or after it`,
             );
           }
           // Spec quantity breaks: the latest version of each live or approved spec.

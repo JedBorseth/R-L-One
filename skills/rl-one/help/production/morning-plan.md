@@ -33,7 +33,7 @@ Production → **Planning** → **Daily tasks**. Looking needs `production.view`
 4. On the side:
    - **Keep on track** lists jobs still to do that are behind (planned before the day), planned
      after their due date, or due by the day, soonest due first, e.g.
-     "MMP4C ZZ Customer PO: 18939 (due Dec 9)". Add your own lines or remove any.
+     "MMP4C ZZ Customer PO: 18939 (due 12/09/26)". Add your own lines or remove any.
    - **Temp labour**: **Add temp labour** for each machine, how many people and a note. The
      total adds up the numbers.
    - **Don't forget to do** starts empty, with ruled lines to write on. Type a line in if you

@@ -22,7 +22,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MY_CUSTOMERS } from "@/components/watching/follow-filters";
 import { StarButton, useSetStars, type Watched } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
-import { formatDayMonth, formatDue, formatInteger, formatNumber } from "@/lib/format";
+import { formatDate, formatDue, formatInteger, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { FOLLOWED_SHOWN, followedLinesQuery } from "@/rpc/dashboard";
@@ -255,7 +255,7 @@ function Due({ line }: { readonly line: FollowedLine }) {
     <span className="tabular col-span-2 flex flex-wrap items-baseline gap-x-1.5 lg:col-span-1">
       <span className="text-muted-foreground lg:hidden">Due</span>
       <span className={cn(line.late && "text-critical-ink font-medium")}>
-        {formatDayMonth(line.dueOn)}
+        {formatDate(line.dueOn)}
       </span>
       {line.deliveredOn === null && line.stage !== "shipped" && (
         <span className={cn("text-xs", line.late ? "text-critical-ink" : "text-muted-foreground")}>
@@ -292,10 +292,10 @@ const stageWords = (line: FollowedLine): string => {
   if (isOrderStage(line.stage)) return orderStageLabel[line.stage];
   if (line.deliveryProblem) {
     const on = line.deliveredOn ?? line.shippedOn;
-    return `${PROBLEMS[line.deliveryProblem]}${line.deliveredOn && on ? `, ${formatDayMonth(on)}` : ""}`;
+    return `${PROBLEMS[line.deliveryProblem]}${line.deliveredOn && on ? `, ${formatDate(on)}` : ""}`;
   }
-  if (line.deliveredOn) return `Delivered ${formatDayMonth(line.deliveredOn)}`;
-  return line.shippedOn ? `Shipped ${formatDayMonth(line.shippedOn)}` : "Shipped";
+  if (line.deliveredOn) return `Delivered ${formatDate(line.deliveredOn)}`;
+  return line.shippedOn ? `Shipped ${formatDate(line.shippedOn)}` : "Shipped";
 };
 
 /** The six steps as a bar each, the ones done filled, and the one it is on in words. */

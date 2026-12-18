@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday, shownDate } from "./dates.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -207,12 +207,7 @@ test("shows the items using a die with their customer, and when a job last ran w
     runHours: 0.1,
   });
 
-  const today = new Date(`${businessToday()}T00:00:00Z`).toLocaleDateString("en-CA", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const today = shownDate(businessToday());
   await page.reload();
   await page.getByLabel("Search").fill(number);
   await expect(row).toContainText(today);

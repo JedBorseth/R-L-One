@@ -5,6 +5,7 @@ import {
   type AccountYearStructure,
   businessDate,
   type CurrentUser,
+  dateText,
   InvalidState,
   type IsoDate,
   NotFound,
@@ -223,7 +224,7 @@ export class AccountingCalendarRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
         if (overlap) {
           return yield* new ValidationFailed({
-            message: `Year ${yearNo} (${beginsOn} to ${endsOn}) overlaps year ${overlap.yearNo}`,
+            message: `Year ${yearNo} (${dateText(beginsOn)} to ${dateText(endsOn)}) overlaps year ${overlap.yearNo}`,
           });
         }
         const [outOfOrder] = yield* sql`
@@ -234,7 +235,7 @@ export class AccountingCalendarRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodePoints), Effect.orDie);
         if (outOfOrder) {
           return yield* new ValidationFailed({
-            message: `Year numbers follow the dates: year ${yearNo} cannot begin on ${beginsOn} beside year ${outOfOrder.yearNo}`,
+            message: `Year numbers follow the dates: year ${yearNo} cannot begin on ${dateText(beginsOn)} beside year ${outOfOrder.yearNo}`,
           });
         }
       });

@@ -414,7 +414,8 @@ function ConfirmDraftDialog({
               checked={dateConfirmed}
               onCheckedChange={(v) => setDateConfirmed(v === true)}
             />
-            The ship date is not today; the invoice takes the same date. Use {despatchDate} anyway
+            The ship date is not today; the invoice takes the same date. Use {date(despatchDate)}{" "}
+            anyway
           </Label>
         )}
         {changed && draft.palletGroups.length > 0 && (

@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, Code, IsoDate, RowId, ValidationFailed } from "./Common.ts";
+import { AccountCode, Code, dateText, IsoDate, RowId, ValidationFailed } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import {
   PurchaseOrderBookLine,
@@ -187,13 +187,6 @@ export type OrdersDueAnalysis = typeof OrdersDueAnalysis.Type;
 const dayMs = 86_400_000;
 const shiftDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * dayMs).toISOString().slice(0, 10) as IsoDate;
-const shortDate = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-CA", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
 /** The weeks after this one that get a column each before "Later". */
 export const ORDERS_DUE_WEEKS = 4;
 
@@ -205,7 +198,7 @@ export const ordersDueBuckets = (asOf: IsoDate): ReadonlyArray<OrdersDueBucket> 
   const sunday = shiftDays(asOf, (7 - new Date(`${asOf}T00:00:00Z`).getUTCDay()) % 7);
   const weeks = Array.from({ length: ORDERS_DUE_WEEKS }, (_, i) => {
     const from = shiftDays(sunday, 1 + i * 7);
-    return { label: `Week of ${shortDate(from)}`, from, to: shiftDays(from, 6) };
+    return { label: `Week of ${dateText(from)}`, from, to: shiftDays(from, 6) };
   });
   return [
     { label: "Late", from: null, to: shiftDays(asOf, -1) },

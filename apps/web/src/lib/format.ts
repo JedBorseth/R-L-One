@@ -1,9 +1,10 @@
 /**
  * Display formatting shared by every screen. Amounts are Canadian dollars; dates on the
- * wire are ISO strings ("2026-12-11") and are shown in the en-CA short form.
+ * wire are ISO strings ("2026-12-11") and are shown as MM/DD/YY ("12/11/26"). Spell a date
+ * out ("Dec 11, 2026", `formatLongDate`) only where a heading or letter reads better for it.
  */
 
-import { businessDate, inchesText } from "@rl-one/domain";
+import { businessDate, dateText, inchesText } from "@rl-one/domain";
 
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -80,15 +81,13 @@ const parseIso = (iso: string) => {
   return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
 };
 
-const shortDate = new Intl.DateTimeFormat("en-CA", {
+/** "2026-12-11" from a Date, on the UTC calendar (dates parsed from ISO strings). */
+const utcIso = (value: Date) => value.toISOString().slice(0, 10);
+
+const longDate = new Intl.DateTimeFormat("en-CA", {
   month: "short",
   day: "numeric",
   year: "numeric",
-  timeZone: "UTC",
-});
-const dayMonth = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
   timeZone: "UTC",
 });
 const monthName = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
@@ -98,12 +97,12 @@ const monthYear = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
 });
 
-/** "Dec 11, 2026" from an ISO date or a Date. */
+/** "12/11/26" from an ISO date or a Date, the way every screen shows a date. */
 export const formatDate = (value: string | Date | null | undefined) =>
-  value == null ? "—" : shortDate.format(typeof value === "string" ? parseIso(value) : value);
-/** "Dec 11" */
-export const formatDayMonth = (value: string | Date) =>
-  dayMonth.format(typeof value === "string" ? parseIso(value) : value);
+  value == null ? "—" : dateText(typeof value === "string" ? value : utcIso(value));
+/** "Dec 11, 2026", spelled out for headings and letters; everywhere else use `formatDate`. */
+export const formatLongDate = (value: string | Date) =>
+  longDate.format(typeof value === "string" ? parseIso(value) : value);
 /** "Dec" from "2026-12" or an ISO date. */
 export const formatMonth = (yearMonth: string) =>
   monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
@@ -159,7 +158,7 @@ export const timeAgo = (at: Date, now: Date = new Date()) => {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
   if (hours < 48) return "yesterday";
-  return dateTimeFormat.format(at);
+  return localDateTime(at);
 };
 
 /** Initials for an avatar from a name or email. */
@@ -186,19 +185,17 @@ const priceFormat = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 4,
 });
 const qtyFormat = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
-const dateFormat = new Intl.DateTimeFormat("en-CA", {
+const timeFormat = new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit" });
+const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
+  month: "2-digit",
+  day: "2-digit",
 });
-const dateTimeFormat = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+
+/** The viewer's calendar date of an instant, "12/11/26". */
+const localDate = (value: Date) => dateText(localDateFormat.format(value));
+/** An instant in the viewer's time zone, "12/11/26 2:05 p.m.". */
+const localDateTime = (value: Date) => `${localDate(value)} ${timeFormat.format(value)}`;
 
 /**
  * A money amount on screen, the same as `formatMoney` ("$1,234.50"): every screen shows money
@@ -221,13 +218,11 @@ export const price = (value: number | null | undefined) =>
 export const qty = (value: number | null | undefined) =>
   value == null ? dash : qtyFormat.format(value);
 
-/** A calendar date ("2026-12-11" → "Dec 11, 2026"). */
-export const date = (value: string | null | undefined) =>
-  value ? dateFormat.format(new Date(`${value}T00:00:00Z`)) : dash;
+/** A calendar date ("2026-12-11" → "12/11/26"). */
+export const date = (value: string | null | undefined) => (value ? dateText(value) : dash);
 
-/** An instant in the viewer's time zone. */
-export const dateTime = (value: Date | null | undefined) =>
-  value ? dateTimeFormat.format(value) : dash;
+/** An instant in the viewer's time zone, "12/11/26 2:05 p.m.". */
+export const dateTime = (value: Date | null | undefined) => (value ? localDateTime(value) : dash);
 
 /** Sixteenths of an inch as decimal inches: 293 → `18.3125"`. */
 export const inches = (sixteenths: number | null | undefined) =>

@@ -1,11 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  BUSINESS_TIME_ZONE,
-  type FloorJob,
-  type FloorLineMachine,
-  type JobSheet,
-  type JobSheetOperation,
-} from "@rl-one/domain";
+import type { FloorJob, FloorLineMachine, JobSheet, JobSheetOperation } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
@@ -22,7 +16,7 @@ import { dueTone, Meter } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDayMonth, formatDue, formatInteger } from "@/lib/format";
+import { dateTime, formatDate, formatDue, formatInteger } from "@/lib/format";
 import { parseBoardPartNo, sizeInches } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
@@ -116,7 +110,7 @@ export function JobView({
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-muted-foreground text-base">Due {formatDayMonth(job.jobDueOn)}</p>
+            <p className="text-muted-foreground text-base">Due {formatDate(job.jobDueOn)}</p>
             <p
               className={cn(
                 "text-xl font-semibold",
@@ -335,7 +329,7 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
             <TruckIcon className="mt-0.5 size-6 shrink-0" />
             <span>
               {formatInteger(o.quantity - o.receivedQty)} still to come
-              {o.dueOn && <>, due {formatDayMonth(o.dueOn)}</>} (PO {o.poNo})
+              {o.dueOn && <>, due {formatDate(o.dueOn)}</>} (PO {o.poNo})
             </span>
           </li>
         ))}
@@ -439,9 +433,9 @@ function RouteCard({
                   {current
                     ? "This machine"
                     : op.completedAt !== null
-                      ? `Done ${clockTime.format(op.completedAt)}`
+                      ? `Done ${dateTime(op.completedAt)}`
                       : op.plannedOn
-                        ? formatDayMonth(op.plannedOn)
+                        ? formatDate(op.plannedOn)
                         : "Not planned"}
                   {waitsFor === i + 1 && " · runs before this machine"}
                 </span>
@@ -457,14 +451,6 @@ function RouteCard({
     </Card>
   );
 }
-
-const clockTime = new Intl.DateTimeFormat("en-CA", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: BUSINESS_TIME_ZONE,
-});
 
 /** What has been booked on this step, so a count is not entered twice. */
 function Booked({ operationId }: { readonly operationId: number }) {
@@ -497,7 +483,7 @@ function Booked({ operationId }: { readonly operationId: number }) {
                 )}
               </span>
               <span className="text-muted-foreground shrink-0 text-base">
-                {operator?.description || b.operatorCode} · {clockTime.format(b.bookedAt)}
+                {operator?.description || b.operatorCode} · {dateTime(b.bookedAt)}
               </span>
             </li>
           );

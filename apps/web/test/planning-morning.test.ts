@@ -220,9 +220,9 @@ describe("the daily tasks sheet", () => {
       op(1, "ZZB", { plannedOn: "2033-03-01", jobDueOn: "2033-03-09" }),
     ]);
     expect(track).toEqual([
-      "ZZP2 ZZ Customer (due Mar 1)",
-      "ZZP3 Stock (due Mar 2)",
-      "ZZP1 ZZ Customer PO: 18939 (due Mar 9)",
+      "ZZP2 ZZ Customer (due 03/01/33)",
+      "ZZP3 Stock (due 03/02/33)",
+      "ZZP1 ZZ Customer PO: 18939 (due 03/09/33)",
     ]);
   });
 

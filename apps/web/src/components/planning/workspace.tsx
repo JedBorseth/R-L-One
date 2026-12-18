@@ -38,7 +38,7 @@ import { StepLine } from "@/components/production/job-step";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { addDays, formatDayMonth, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { addDays, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import {
   acceptPlanSuggestionsAtom,
   copyWeekCrewAtom,
@@ -378,7 +378,7 @@ export function PlanningWorkspace({
     const cell = row?.cells.find((c) => c.day === drop.day);
     if (!row || !cell) return;
     if (cell.capacityHours <= 0) {
-      toast.error(`${row.code} is closed on ${formatDayMonth(cell.day)}`, {
+      toast.error(`${row.code} is closed on ${formatDate(cell.day)}`, {
         description: "Give the machine hours that day in Setup → Calendar to plan on it.",
       });
       return;
@@ -452,7 +452,7 @@ export function PlanningWorkspace({
           },
           reactivityKeys: [productionKey],
         }),
-      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDayMonth(day)}`,
+      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDate(day)}`,
     );
   };
 
@@ -568,8 +568,8 @@ export function PlanningWorkspace({
                     {layout === "lanes"
                       ? "Every machine's jobs, by day"
                       : weeks > 1
-                        ? `${formatDayMonth(weekOf)} – ${formatDayMonth(addDays(weekOf, 7 * weeks - 1))}`
-                        : `Week of ${formatDayMonth(weekOf)}`}
+                        ? `${formatDate(weekOf)} – ${formatDate(addDays(weekOf, 7 * weeks - 1))}`
+                        : `Week of ${formatDate(weekOf)}`}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
                     {canMove
@@ -671,9 +671,9 @@ const describeDrop = (drop: DropData | undefined) => {
   if (drop === undefined) return "nothing";
   switch (drop.kind) {
     case "cell":
-      return `${drop.row} on ${formatDayMonth(drop.day)}`;
+      return `${drop.row} on ${formatDate(drop.day)}`;
     case "before":
-      return `${drop.row} on ${formatDayMonth(drop.day)}, before another job`;
+      return `${drop.row} on ${formatDate(drop.day)}, before another job`;
     case "lane":
       return `the end of ${drop.row}'s lane`;
     case "lane-before":

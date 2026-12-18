@@ -63,7 +63,6 @@ import {
   addDays,
   daysBetween,
   formatDate,
-  formatDayMonth,
   formatDue,
   formatInteger,
   formatMoneyCompact,
@@ -471,7 +470,7 @@ function DueCell({ due }: { readonly due: string | null }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 tabular">
       <span className={cn(late ? "text-warning-ink font-medium" : "text-foreground")}>
-        {formatDayMonth(due)}
+        {formatDate(due)}
       </span>
       <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
         {formatDue(due)}

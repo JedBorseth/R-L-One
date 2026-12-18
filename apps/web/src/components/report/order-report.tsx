@@ -135,7 +135,7 @@ export function CodeFilter({
   );
 }
 
-/** "Dec 1, 2026 to Dec 14, 2026", "from Dec 1, 2026", or "Any". */
+/** "12/01/26 to 12/14/26", "from 12/01/26", or "Any". */
 export const rangeText = (from: string | undefined, to: string | undefined) => {
   if (from && to) return from === to ? date(from) : `${date(from)} to ${date(to)}`;
   if (from) return `from ${date(from)}`;
@@ -151,7 +151,7 @@ const moneyFormat = (value: number) => formatMoney(value);
 
 type Outstanding = OutstandingOrderLine;
 
-/** "10 CORR done · 20 DIE Mar 20, 2033", the job's routing on one line. */
+/** "10 CORR done · 20 DIE 03/20/33", the job's routing on one line. */
 export const routingText = (line: Outstanding) =>
   line.routing
     .map((step) =>

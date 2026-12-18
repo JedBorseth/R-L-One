@@ -83,7 +83,7 @@ got, so "where's my order?" can be answered without opening the job:
 - **Job sheet: To print** or **Job sheet: Printed**, as on the job page. Printed means the job has
   been released to the floor; hover it for when.
 - **Where the board is**, while the job is open: Board to order, Board from stock, Board due
-  Dec 20, Board late, Board in, not issued, or Board issued. Nothing shows for a job that needs
+  12/20/26, Board late, Board in, not issued, or Board issued. Nothing shows for a job that needs
   no board.
 
 A kit line shows its kit job and each component's job, one under the other. A line from stock or

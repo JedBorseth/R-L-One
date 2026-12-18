@@ -1,5 +1,6 @@
 import {
   CurrentUser,
+  dateText,
   Forbidden,
   InvalidState,
   type IsoDate,
@@ -70,7 +71,7 @@ export const whyLocked = (line: LinkedRow): string | null => {
     return `${label(line)} has ${line.receivedQty.toLocaleString("en-CA")} received: change it on the PO`;
   }
   if (line.printedOn !== null) {
-    return `PO ${line.poNo} was printed on ${line.printedOn} and is locked: unlock it to change it`;
+    return `PO ${line.poNo} was printed on ${dateText(line.printedOn)} and is locked: unlock it to change it`;
   }
   return null;
 };

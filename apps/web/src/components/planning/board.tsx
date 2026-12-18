@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDayMonth, formatNumber, formatPercent } from "@/lib/format";
+import { formatDate, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CrewSummary } from "./crew";
 import type { DragData, DropData } from "./dnd";
@@ -191,13 +191,13 @@ function DayHeader({
       <div className="flex items-baseline justify-between gap-2">
         <span className="flex items-center gap-1">
           <span className="text-foreground text-[13px] font-semibold tracking-[-0.01em]">
-            {formatDayMonth(day)}
+            {formatDate(day)}
           </span>
           {count > 0 && (
             <Link
               to="/planning/work-to"
               search={{ day }}
-              aria-label={`Print the work-to list for ${formatDayMonth(day)}`}
+              aria-label={`Print the work-to list for ${formatDate(day)}`}
               title="Print the work-to list"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-5 items-center justify-center rounded outline-none focus-visible:ring-[3px] print:hidden"
             >
@@ -439,7 +439,7 @@ function DraggableCard({
             {...drag.listeners}
             {...drag.attributes}
             aria-label={[
-              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`,
+              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
             ]
               .filter(Boolean)

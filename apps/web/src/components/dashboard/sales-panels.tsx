@@ -18,14 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
-import {
-  formatDate,
-  formatDayMonth,
-  formatDue,
-  formatInteger,
-  formatMoneyCompact,
-  weekAhead,
-} from "@/lib/format";
+import { formatDate, formatDue, formatInteger, formatMoneyCompact, weekAhead } from "@/lib/format";
 import { queryIf } from "@/rpc/allowed";
 import { dashboardSummaryQuery } from "@/rpc/dashboard";
 import { despatchKey } from "@/rpc/despatch";
@@ -268,7 +261,7 @@ function OrderDueRow({
             late ? "text-warning-ink text-xs tabular" : "text-muted-foreground text-xs tabular"
           }
         >
-          {formatDayMonth(due)} · {formatDue(due, today)}
+          {formatDate(due)} · {formatDue(due, today)}
         </span>
       )}
       <OrderStageBadge stage={order.stage} />

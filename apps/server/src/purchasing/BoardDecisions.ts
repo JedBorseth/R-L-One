@@ -6,6 +6,7 @@ import {
   blanksOnSheet,
   type CurrentUser,
   type DecideBoardSourcingInput,
+  dateText,
   InvalidState,
   inchesText,
   NotFound,
@@ -108,7 +109,7 @@ export const decisionSummary = (d: BoardDecision): string => {
       `Order ${count(d.sheets ?? 0)} sheets of ${d.grade}` +
       `${sizeText(d.sheetDeckle16ths, d.sheetChop16ths)?.replace(/^/, ", ") ?? ""}` +
       ` from ${d.supplierName ?? d.supplierCode}` +
-      `${d.dueOn ? `, due ${d.dueOn}` : ""}`
+      `${d.dueOn ? `, due ${dateText(d.dueOn)}` : ""}`
     );
   }
   return "";

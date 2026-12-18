@@ -99,7 +99,6 @@ import {
   dateTime,
   daysBetween,
   formatDate,
-  formatDayMonth,
   formatDue,
   formatExchangeRate,
   formatInteger,
@@ -338,7 +337,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           label="Next due"
           value={
             nextDue ? (
-              <span className={cn(late && "text-warning-ink")}>{formatDayMonth(nextDue)}</span>
+              <span className={cn(late && "text-warning-ink")}>{formatDate(nextDue)}</span>
             ) : (
               "—"
             )

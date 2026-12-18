@@ -83,7 +83,7 @@ export function SpecPriceHistory({ spec }: { readonly spec: SpecDetail }) {
 }
 
 /**
- * "Last priced 1 Nov 2026 · 2 increases since (+8.2%) → $19.226 ea at 50", or "· no increase
+ * "Last priced 11/01/26 · 2 increases since (+8.2%) → $19.226 ea at 50", or "· no increase
  * since", as the last-order note does for orders.
  */
 function LastPricedNote({

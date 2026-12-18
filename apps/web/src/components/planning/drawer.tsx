@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { addDays, formatDayMonth, initials } from "@/lib/format";
+import { addDays, formatDate, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
@@ -328,7 +328,7 @@ function DraggableDrawerCard({
           {...drag.listeners}
           {...drag.attributes}
           aria-label={[
-            `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${item.jobDueOn}`,
+            `Unscheduled job ${item.woNo} on ${item.machineCode}, due ${formatDate(item.jobDueOn)}`,
             stepSentence(item.step),
           ]
             .filter(Boolean)
@@ -383,14 +383,14 @@ export function SuggestionBar({
     >
       <span className="min-w-0 truncate">
         <span className="text-muted-foreground">Suggested </span>
-        <span className="font-medium">{formatDayMonth(suggestion.suggestedOn)}</span>
+        <span className="font-medium">{formatDate(suggestion.suggestedOn)}</span>
         {suggestion.days > 1 && (
           <span className="text-muted-foreground"> · {suggestion.days} days</span>
         )}
         {suggestion.late && (
           <span
             className="text-critical-ink font-semibold"
-            title={`It should have started by ${formatDayMonth(suggestion.latestStart)}`}
+            title={`It should have started by ${formatDate(suggestion.latestStart)}`}
           >
             {" "}
             · Behind
@@ -444,7 +444,7 @@ function CrewList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="text-muted-foreground flex items-center justify-between gap-2 px-4 pt-3 pb-2 text-xs">
         <span>
-          Week of {formatDayMonth(weekOf)}
+          Week of {formatDate(weekOf)}
           {canCrew ? " · drag a name onto a machine" : ""}
         </span>
         {onCopyCrew && (
@@ -454,7 +454,7 @@ function CrewList({
             className="h-7 text-xs"
             disabled={busy}
             skip={crew.length === 0}
-            title={`Replace this week's crew with the week of ${formatDayMonth(addDays(weekOf, -7))}?`}
+            title={`Replace this week's crew with the week of ${formatDate(addDays(weekOf, -7))}?`}
             confirmLabel="Replace crew"
             onConfirm={onCopyCrew}
           >

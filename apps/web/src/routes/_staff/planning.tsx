@@ -47,7 +47,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
-import { addDays, formatDayMonth, todayIso } from "@/lib/format";
+import { addDays, formatDate, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
@@ -503,7 +503,7 @@ function PlanningView() {
           <div className="flex flex-wrap items-center gap-3">
             {!lanes && (
               <span className="text-muted-foreground hidden text-xs xl:inline">
-                {formatDayMonth(weekOf)} – {formatDayMonth(to)}
+                {formatDate(weekOf)} – {formatDate(to)}
               </span>
             )}
             {toolbar}

@@ -243,7 +243,7 @@ layer(TestLive)("what is on order when a job or order line changes", (it) => {
       });
       expect(lockedPreview.purchaseLines[0]).toMatchObject({
         proposedQuantity: null,
-        locked: `PO ${poNo} was printed on 2033-04-02 and is locked: unlock it to change it`,
+        locked: `PO ${poNo} was printed on 04/02/33 and is locked: unlock it to change it`,
       });
       const refused = yield* sales
         .amendOrderLine({

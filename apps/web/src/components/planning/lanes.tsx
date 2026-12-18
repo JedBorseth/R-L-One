@@ -15,7 +15,7 @@ import { sampleText } from "@/components/production/job-sample";
 import { StepLine } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDayMonth, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CardMenu, hours, LoadBar, useBoard, useDraggedItem, weekdayOf } from "./board";
 import { CrewSummary } from "./crew";
@@ -197,7 +197,7 @@ function DayDivider({
             past ? "text-serious-ink" : day === today ? "text-brand-ink" : "text-foreground",
           )}
         >
-          {weekdayOf(day)} {formatDayMonth(day)}
+          {weekdayOf(day)} {formatDate(day)}
           {day === today ? " · Today" : past ? " · Behind" : ""}
         </span>
         {capacity !== undefined && (
@@ -245,7 +245,7 @@ function LaneCard({ item, lane }: { readonly item: PlanItem; readonly lane: Lane
             {...drag.listeners}
             {...drag.attributes}
             aria-label={[
-              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`,
+              `Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${formatDate(item.plannedOn)}` : ""}`,
               stepSentence(item.step),
             ]
               .filter(Boolean)
@@ -349,10 +349,10 @@ export function LaneCardBody({
               "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium",
               lateDay ? "bg-critical-soft text-critical-ink" : "bg-muted text-foreground/80",
             )}
-            title={`Planned ${formatDayMonth(item.plannedOn)}, due ${formatDayMonth(item.jobDueOn)}`}
+            title={`Planned ${formatDate(item.plannedOn)}, due ${formatDate(item.jobDueOn)}`}
           >
             <CalendarIcon className="size-3" />
-            {formatDayMonth(item.plannedOn)} – {formatDayMonth(item.jobDueOn)}
+            {formatDate(item.plannedOn)} – {formatDate(item.jobDueOn)}
           </span>
         )}
         <span
