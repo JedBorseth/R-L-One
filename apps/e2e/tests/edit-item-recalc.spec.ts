@@ -5,7 +5,8 @@ import { fillScores, scoreField } from "./score-helpers.ts";
 
 /**
  * Edit item works the blank, scores and ordered sheet out again when the box changes (the
- * quote's calculation), keeps a value typed over as manual with Recalculate, and edits scores
+ * quote's calculation), keeps a value typed over as manual with Recalculate (the blank: Reset
+ * to calculated, its size locked until Change sheet size), and edits scores
  * a row each against the blank. Made-up ZZ data only.
  */
 test.use({ storageState: STAFF_STATE });
@@ -123,7 +124,7 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, requ
   await expect(width).toHaveValue("24.25");
   await expect(length).toHaveValue("61.25");
   await sheet.getByLabel("Length (in)", { exact: true }).fill("19");
-  await expect(sheet.getByRole("button", { name: "Recalculate blank" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Reset to calculated" })).toBeVisible();
   await expect(length).toHaveValue("61.25");
 
   // Saved as manual, and still manual when opened again.
@@ -139,7 +140,7 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, requ
   await expect(sheet.getByTestId("calc-Blank")).toContainText("Manual");
 
   // Recalculate takes the calculation, and the scores with it.
-  await sheet.getByRole("button", { name: "Recalculate blank" }).click();
+  await sheet.getByRole("button", { name: "Reset to calculated" }).click();
   await expect(sheet.getByTestId("calc-Blank")).toContainText("Calculated");
   await expect(length).not.toHaveValue("61.25");
   await sheet.getByRole("button", { name: "Recalculate scores" }).click();
@@ -147,10 +148,13 @@ test("keeps a blank typed over as manual until Recalculate", async ({ page, requ
   await expect(sheet.getByTestId("calc-Scores")).toContainText("Calculated");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("adds up");
 
-  // Typing over it makes it manual again.
+  // Typing over it, once unlocked, makes it manual again.
+  await expect(width).toHaveAttribute("readonly", "");
+  await sheet.getByRole("button", { name: "Change sheet size" }).click();
   await width.fill("25");
-  await expect(sheet.getByTestId("calc-Blank")).toContainText("Manual");
+  await expect(sheet.getByTestId("calc-Blank")).toContainText("Manual sheet size, calculated");
   await expect(sheet.getByTestId("mill-scores-total")).toContainText("short");
+  await expect(sheet.getByTestId("scores-off-blank")).toContainText("blank width is now 25″");
 });
 
 test("edits scores a row each, against the blank", async ({ page, request }) => {

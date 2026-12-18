@@ -41,7 +41,7 @@ import type { QuoteFormProps } from "../form-types.ts";
 import { GpField } from "../pricing.tsx";
 import { PalletCard } from "./pallet-card.tsx";
 import { PrintFields, PrintHelp } from "./print-fields.tsx";
-import { EditScoresButton, withoutScoreOverride } from "./score-editor.tsx";
+import { EditScoresButton, withoutBlankOverride, withoutScoreOverride } from "./score-editor.tsx";
 
 /**
  * Pieces the box quote forms share (boxes-form.tsx). They edit `BoxesInputs` immutably
@@ -180,7 +180,8 @@ export function ConvertedSize({
 /**
  * The sheet to order (the blank) and its mill scores, as the calculation works them out for the
  * sheet order, or as set by hand in the score editor. "Blank" when the sheet ordered is another
- * size or several up. With `onChange`, "Edit scores…" opens the score editor.
+ * size or several up. With `onChange`, "Edit scores…" opens the score editor, and a blank size
+ * set by hand there has Reset to calculated.
  */
 export function SheetAndScores({
   inputs,
@@ -208,6 +209,33 @@ export function SheetAndScores({
         <b className="text-foreground font-medium">
           {inchesText(w)} × {inchesText(l)} in
         </b>
+        {g.blank.manual && (
+          <>
+            {" · "}
+            <span
+              className="font-medium text-amber-700 dark:text-amber-400"
+              data-testid="manual-sheet-size"
+            >
+              Manual sheet size, calculated {inchesText(g.blank.manual.w)} ×{" "}
+              {inchesText(g.blank.manual.l)}
+            </span>
+            {onChange && (
+              <>
+                {" · "}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
+                  onClick={() => onChange(withoutBlankOverride(inputs))}
+                >
+                  <RotateCcwIcon />
+                  Reset to calculated
+                </Button>
+              </>
+            )}
+          </>
+        )}
         {sl && (
           <>
             <br />
@@ -280,7 +308,7 @@ export function ScoreNote({
 
 /** What the scores and score notes are for, for a section's help. */
 export const SCORES_HELP =
-  "Edit scores… opens the score editor: change, add, reorder or reverse the scores worked out from the sizes. Score notes go on the sheet order and the job, at no charge.";
+  "Edit scores… opens the score editor: change, add, reorder or reverse the scores worked out from the sizes, or unlock Change sheet size to set the blank's width and length by hand. Score notes go on the sheet order and the job, at no charge.";
 
 /** Board picker and the manual $/MSF. The price in use is beside the prices. */
 export function BoardSection({

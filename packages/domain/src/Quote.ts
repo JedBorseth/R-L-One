@@ -521,6 +521,8 @@ export const QuoteEventAction = Schema.Literals([
   "duplicated",
   "requoted",
   "ai_reviewed",
+  /** A box quote's blank size set by hand, changed or reset (the score editor). */
+  "sheet_size",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 
