@@ -144,6 +144,7 @@ const SpecDesignForm = Schema.Struct({
   boughtInType: Schema.String,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
+  internalNotes: Schema.String,
   externalNotes: Schema.String,
 });
 
@@ -307,6 +308,7 @@ function SpecDesignFields({
       boughtInType: (spec.boughtInType ?? "receive_to_stock") as string,
       jobNotes: spec.jobNotes,
       specialRequirements: spec.specialRequirements,
+      internalNotes: spec.internalNotes,
       externalNotes: spec.externalNotes,
     },
     validators: { onChange: Schema.toStandardSchemaV1(SpecDesignForm) },
@@ -449,6 +451,7 @@ function SpecDesignFields({
           boughtInType: value.boughtIn ? (value.boughtInType as SpecBoughtInType) : null,
           jobNotes: value.jobNotes,
           specialRequirements: value.specialRequirements,
+          internalNotes: value.internalNotes,
           externalNotes: value.externalNotes,
         },
         reactivityKeys: [specsKey],
@@ -1160,11 +1163,30 @@ function SpecDesignFields({
         <Section title="Notes">
           <form.AppField name="jobNotes">
             {(f) => (
-              <f.TextareaField label="Job notes" description="Printed on the job sheet." rows={3} />
+              <f.TextareaField
+                label="Job notes"
+                description="Printed on every job sheet: keep them short, for the floor."
+                rows={3}
+              />
             )}
           </form.AppField>
           <form.AppField name="specialRequirements">
-            {(f) => <f.TextareaField label="Special requirements" rows={2} />}
+            {(f) => (
+              <f.TextareaField
+                label="Special requirements"
+                description="Printed on the job sheet."
+                rows={2}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="internalNotes">
+            {(f) => (
+              <f.TextareaField
+                label="Internal notes"
+                description="For the office, never printed. A converted quote's details go here."
+                rows={3}
+              />
+            )}
           </form.AppField>
           <form.AppField name="externalNotes">
             {(f) => (

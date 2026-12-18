@@ -342,14 +342,18 @@ export const quoteConversionSuite = () =>
               expect(spec.printMethod).toBe("flexo");
               // Every colour the quote names reaches the item; one it doesn't is named there.
               expect(spec.colours).toEqual(inks.map((name) => name || "Colour 3"));
-              expect(spec.jobNotes).toContain(
+              expect(spec.internalNotes).toContain(
                 "Print: 6 colours: Black, ZZ red 186 (custom ink), Colour 3, ZZ blue, ZZ green, ZZ gold (custom ink)",
               );
               expect(spec.deliveryAddressId).toBe(addressId);
               expect(spec.route.map((r) => r.machineCode).sort()).toEqual([glue, print].sort());
-              expect(spec.jobNotes).toContain(`From quote ${quote.reference}`);
-              expect(spec.jobNotes).toContain("ZZ watch the glue flap");
-              expect(spec.jobNotes).toContain("Steps with no RL One machine:");
+              // What the quote worked out is for the office; the job sheet gets only the step
+              // the route cannot show.
+              expect(spec.internalNotes).toContain(`From quote ${quote.reference}`);
+              expect(spec.internalNotes).toContain("ZZ watch the glue flap");
+              expect(spec.internalNotes).toContain("Steps with no RL One machine:");
+              expect(spec.jobNotes).toMatch(/^Not on the route \(no RL One machine\): /);
+              expect(spec.jobNotes).not.toContain("From quote");
               expect(spec.specialRequirements).toBe(
                 "Artwork\n- ZZ logo on two panels\n[x] ZZ proof signed",
               );
@@ -796,7 +800,7 @@ export const quoteConversionSuite = () =>
           const unit = yield* specs.getSpec({ specNo: result.specNo });
           expect(unit.supplierMaterialId).toBeNull();
           expect(unit.blankWidth16ths).toBe(0);
-          expect(unit.jobNotes).toContain("Made as a kit of its pieces");
+          expect(unit.internalNotes).toContain("Made as a kit of its pieces");
           const kit = yield* kits.getSpecKit({ specNo: result.specNo });
           expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
             preview.pieces.map((p, i) => [result.pieceSpecNos[i], p.perUnit]),
