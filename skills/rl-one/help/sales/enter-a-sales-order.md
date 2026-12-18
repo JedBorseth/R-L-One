@@ -18,23 +18,31 @@ CSR, Manager, Admin).
 
 ## Steps
 
+The order's details sit in one row at the top (Customer, Customer PO, Order date, Deliver to)
+and the lines form a table under it, one row per line: #, Item, Quantity, Due date, Price,
+Value, Last ordered.
+
 1. **Customer**: pick the account (type part of its name or code). Its credit status, credit
    limit and cash account flag show underneath, and so do the customer's **standing
    instructions** (what applies to every order) when it has any. The house account is not
-   offered: it never orders.
+   offered: it never orders. Once there are lines, remove them to pick another customer.
 2. **Customer PO**: their purchase order number.
-3. **Order date**: today by default. Prices are as of this date.
+3. **Order date**: today by default. Prices are as of this date, and new lines are due from it.
 4. **Deliver to**: starts as the customer's default delivery address, else the billing
-   (account) address; pick another of its delivery addresses if needed (**New address** adds
-   one). An address with its own price list is priced from that list.
+   (account) address. Each choice shows its street and town; pick another of its delivery addresses if needed (the pin button beside
+   it, **New address**, adds one). An address with its own price list is priced from that list.
 5. **Special instructions**, if any, for this order only. What the customer wants on every
    order belongs in its standing instructions on the customer's record.
 6. Press **Add line** and pick the item. The search covers the customer's approved and live items
    and the **Stock items** ("Item, part number, their reference or description…"), last ordered
    first, the customer's own before stock items.
-7. On the line, type the **Quantity** and **Due date**. The price fills in, with where it came
-   from (see [How an order line is priced](how-a-line-is-priced.md)). Type over it if you agreed
-   another price.
+7. On the line, type the **Quantity**. The **Due date** starts at the order date plus the sales
+   [lead time](../general/lead-times.md) (with 0 days, the order date itself) and follows the
+   order date until you type a date of its own. The price fills in (see
+   [How an order line is priced](how-a-line-is-priced.md)); type over it if you agreed another
+   price. **Last ordered** shows when the customer last ordered the item and at what price (hover
+   for the order and any increases since); **Use $…** there puts the last price plus those
+   increases on the line.
 8. Add more lines the same way. The same item on another date is another line, with its own job.
 9. Add **Charges** if needed (plates, dies, freight): **Add charge**, a description and value,
    and tick **Every shipment** for one billed on each shipment.
@@ -44,9 +52,23 @@ The order opens as "Order … entered", listing each line's job. From there: **O
 acknowledgement** (send it next: [Send an order acknowledgement](order-acknowledgement.md)),
 **Open order**, **Another for** the same customer, or **Order for another customer**.
 
+## A new item
+
+**New item** beside **Add line** makes a new item for this customer without leaving the order:
+a description, their reference, style and flute, and sizes, then **Create item**. The item
+starts **Pending**, so it can't go on the order yet: a note under the lines links to it (it opens
+in a new tab). Add its board, route and prices there and approve it
+([Approve an item](../estimating/approve-an-item.md)); then **Add line** finds it. Needs
+permission to create items.
+
 ## More on a line
 
-**Call-offs, line PO, board and job options** opens:
+The arrow button at the end of a line opens the line's options. A dot on it means there is a
+price choice to make. It shows:
+
+- Where the price came from, and the other prices on file: **Use quoted break of …**, **Use
+  customer price list …**, **Back to …** after typing a price, and **Roll back** for an
+  increase (with `prices.edit`).
 
 - **Order type**: Make & sell (the default), Make only, Sell from stock.
 - **Plan date** (empty: the due date), **Line PO** (empty: the order's PO), **Delivery

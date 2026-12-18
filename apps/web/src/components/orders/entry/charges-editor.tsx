@@ -17,7 +17,9 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
   return (
     <Panel
       title="Charges"
-      description="Tooling, freight and other amounts beside the goods"
+      {...(entry.charges.length === 0
+        ? { description: "None", className: "pb-(--panel-head-pt)", contentClassName: "hidden" }
+        : {})}
       action={
         <Button type="button" variant="outline" size="sm" onClick={entry.addCharge}>
           <PlusIcon />
@@ -25,10 +27,8 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
         </Button>
       }
     >
-      {entry.charges.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No charges.</p>
-      ) : (
-        <ul className="grid gap-3">
+      {entry.charges.length === 0 ? null : (
+        <ul className="grid gap-2">
           {entry.charges.map((charge, i) => {
             const n = i + 1;
             const line = entry.lines.findIndex((l) => l.key === charge.lineKey);
@@ -38,7 +38,7 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
                 <div className="flex flex-wrap items-center gap-3">
                   <Input
                     aria-label={`Charge ${n} description`}
-                    className="min-w-48 flex-1"
+                    className="max-w-sm min-w-48 flex-1"
                     value={charge.description}
                     maxLength={120}
                     onChange={(e) =>
@@ -48,7 +48,7 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
                   <Input
                     aria-label={`Charge ${n} value`}
                     inputMode="decimal"
-                    className="w-32 text-right tabular"
+                    className="w-28 text-right tabular"
                     value={charge.value}
                     onChange={(e) => entry.updateCharge(charge.key, { value: e.target.value })}
                   />
@@ -68,7 +68,7 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="text-muted-foreground size-9"
+                    className="text-muted-foreground size-(--control-h)"
                     aria-label={`Remove charge ${n}`}
                     onClick={() => entry.removeCharge(charge.key)}
                   >

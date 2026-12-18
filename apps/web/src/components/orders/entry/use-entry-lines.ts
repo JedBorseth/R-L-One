@@ -3,7 +3,7 @@ import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
 import { addDays, todayIso } from "@/lib/format";
 import { leadTimesAtom } from "@/rpc/setup";
@@ -12,6 +12,7 @@ import {
   type ChargeDraft,
   chargeInput,
   chargeProblem,
+  isDate,
   type LineDraft,
   lineInput,
   lineProblem,
@@ -26,8 +27,12 @@ const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(
 /**
  * The lines and charges being entered, for a new order and for adding to one: their drafts,
  * the price the server gave each line, and what still stops them being saved.
+ *
+ * A new line is due on `orderDate` (today when there is none, as on lines added to a saved
+ * order) plus the sales lead time, and keeps following the order date until someone types a
+ * due date of its own.
  */
-export function useEntryLines() {
+export function useEntryLines(orderDate?: string) {
   const nextKey = useRef(1);
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
   const [charges, setCharges] = useState<ReadonlyArray<ChargeDraft>>([]);
@@ -41,14 +46,27 @@ export function useEntryLines() {
     readonly message: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The sales lead time (PCKs014) proposes a new line's due date; 0 proposes none.
+  // The sales lead time (PCKs014) is added to the order date to propose a new line's due date.
   const leadTimes = useAtomValue(leadTimesAtom);
   const salesDays = AsyncResult.isSuccess(leadTimes) ? leadTimes.value.salesDays : 0;
+  const base = orderDate !== undefined && isDate(orderDate) ? orderDate : todayIso();
+  const proposedDue = addDays(base, salesDays);
+  /** Lines whose due date is still the proposed one, so it follows the order date. */
+  const proposed = useRef(new Set<number>());
+
+  useEffect(() => {
+    if (proposed.current.size === 0) return;
+    setLines((prev) =>
+      prev.map((l) =>
+        proposed.current.has(l.key) && l.dueOn !== proposedDue ? { ...l, dueOn: proposedDue } : l,
+      ),
+    );
+  }, [proposedDue]);
 
   const add = (item: OrderItem) => {
     const key = nextKey.current++;
-    const dueOn = salesDays > 0 ? addDays(todayIso(), salesDays) : "";
-    setLines((prev) => [...prev, { ...newLine(key, item), dueOn }]);
+    proposed.current.add(key);
+    setLines((prev) => [...prev, { ...newLine(key, item), dueOn: proposedDue }]);
     const quoted = item.quoteCharges.map(
       (charge): ChargeDraft => ({
         key: nextKey.current++,
@@ -63,6 +81,7 @@ export function useEntryLines() {
     return key;
   };
   const update = (key: number, patch: Partial<LineDraft>) => {
+    if (patch.dueOn !== undefined) proposed.current.delete(key);
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
     // The line's quoted charges follow its quantity, until staff type over them.
     if (patch.quantity !== undefined) {
@@ -78,6 +97,7 @@ export function useEntryLines() {
     setRefused((prev) => (prev?.key === key ? null : prev));
   };
   const remove = (key: number) => {
+    proposed.current.delete(key);
     setLines((prev) => prev.filter((l) => l.key !== key));
     setCharges((prev) => prev.filter((c) => c.lineKey !== key));
     setRefused((prev) => (prev?.key === key ? null : prev));

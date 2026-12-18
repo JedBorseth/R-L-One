@@ -170,6 +170,10 @@ editor.
   offers the same step (S3).
 - **Delivery address.** The account's own or one of its delivery addresses. It decides which
   deliver-to prices apply. Changing the address of a saved order does not re-price its lines.
+- **Due dates.** A new line is due on the order date plus the sales lead time, and follows the
+  order date until staff type a date (lines added to a saved order start from today).
+- **New item.** "New item" in the lines makes a pending spec for the customer without leaving
+  the order; it is ordered once approved.
 - **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A
   spec goes on an order once; several dates for one item are a call-off schedule on the line.
   Each line has its own due date, customer PO and works order (S1). A kit is ordered like any

@@ -99,7 +99,7 @@ function SequencesPage() {
       </Section>
       <Section
         title="Lead times"
-        description="Days added to today to propose the due date of a new sales order line, and of a purchase order line entered without one. 0 proposes nothing."
+        description="Sales: days added to the order date to propose a new sales order line's due date (0: the order date itself). Purchase: days added to today for a purchase order line entered without one (0 proposes nothing)."
       >
         <LeadTimesForm />
       </Section>

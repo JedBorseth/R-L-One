@@ -121,6 +121,10 @@ test("enters a two-line order with different due dates from the order book", asy
   await expect(line(page, 2)).toContainText("Not a quoted quantity");
   await page.getByRole("button", { name: "Enter order" }).click();
   await expect(line(page, 2).getByRole("alert")).toContainText("Enter a price");
+  // The price choices are under the line's options.
+  await line(page, 2)
+    .getByRole("button", { name: /price choices/ })
+    .click();
   await line(page, 2)
     .getByRole("button", { name: /Use quoted break of 500/ })
     .click();
@@ -177,6 +181,9 @@ test("prices a repeat order from the customer's bands", async ({ page, request }
   // A typed price is the line's own, and can be put back.
   await price.fill("1.3");
   await expect(line(page, 1)).toContainText("Typed price");
+  await line(page, 1)
+    .getByRole("button", { name: /price choices/ })
+    .click();
   await line(page, 1)
     .getByRole("button", { name: /Back to \$1\.35/ })
     .click();
@@ -522,4 +529,49 @@ test("orders the job's board with the order, due on the board required date", as
     lines: ReadonlyArray<{ quantity: number; dueOn: string; worksOrderNo: number | null }>;
   }>(request, "getPurchaseOrder", { poNo: pos[0]!.poNo });
   expect(po.lines).toEqual([expect.objectContaining({ quantity: 350, dueOn: boardOn })]);
+});
+
+test("dates new lines from the order date and makes a new item without leaving the order", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  await approvedSpec(request, code, "ZZ dated carton");
+  const leadTimes = await rpc<{ salesDays: number }>(request, "getLeadTimes", null);
+  const addDays = (iso: string, days: number) => {
+    const date = new Date(`${iso}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const orderDate = businessDaysFromToday(3);
+  const laterOrderDate = businessDaysFromToday(5);
+
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(page.getByTestId("account-facts")).toContainText("Clear");
+  await page.getByLabel("Order date").fill(orderDate);
+  await addLine(page, "ZZ dated carton");
+  const due = line(page, 1).getByLabel("Due date", { exact: true });
+  await expect(due).toHaveValue(addDays(orderDate, leadTimes.salesDays));
+  // The proposed due date follows the order date until someone types one.
+  await page.getByLabel("Order date").fill(laterOrderDate);
+  await expect(due).toHaveValue(addDays(laterOrderDate, leadTimes.salesDays));
+  const typed = businessDaysFromToday(20);
+  await due.fill(typed);
+  await page.getByLabel("Order date").fill(orderDate);
+  await expect(due).toHaveValue(typed);
+
+  // A new item is made pending from the lines, and the order stays as it was.
+  await page.getByRole("button", { name: "New item" }).click();
+  const dialog = page.getByRole("dialog", { name: "New item" });
+  await dialog.getByLabel("Description").fill("ZZ brand new shipper");
+  await dialog.getByLabel("Length (in)").fill("12");
+  await dialog.getByLabel("Width (in)").fill("10");
+  await dialog.getByLabel("Depth (in)").fill("8");
+  await dialog.getByRole("button", { name: "Create item" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/orders\/new/);
+  await expect(page.getByTestId("new-items")).toContainText("pending");
+  await expect(page.getByRole("link", { name: /Open item/ })).toBeVisible();
+  await expect(line(page, 1)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "New order" })).toBeVisible();
 });
