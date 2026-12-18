@@ -100,7 +100,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Checkout, install, Chromium and boot take 3-4 minutes; Playwright then stops itself at
     # E2E_GLOBAL_TIMEOUT_MINUTES, so it reports what it finished before the job is killed.
-    timeout-minutes: 20
+    # A shard's tests take 10 minutes on a quick runner and have taken over 15 on a slow one.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -133,7 +134,7 @@ jobs:
         run: pnpm db:migrate
       - name: Boot the stack and run Playwright
         env:
-          E2E_GLOBAL_TIMEOUT_MINUTES: 15
+          E2E_GLOBAL_TIMEOUT_MINUTES: 20
         run: pnpm e2e --shard=${{ matrix.shard }}/4
       - name: Flaky and slowest tests
         if: ${{ always() }}
