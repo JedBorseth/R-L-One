@@ -292,6 +292,14 @@ export class OrderPricing extends Context.Service<
 
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
+        // A foreign-currency account's own list in that currency comes first: its prices were
+        // agreed in that currency, so a Canadian break converted today never undercuts them.
+        if (isForeign(query.currency) && query.partId !== null) {
+          const own = yield* band({ ...query, partId: query.partId });
+          if (own !== null && own.currencyCode === query.currency.code) {
+            return pricedFrom(own, "band", per, query.quantity);
+          }
+        }
         return (yield* breakPrice(query, per, true)) ?? (yield* bandPrice(query, per));
       });
 
