@@ -156,6 +156,11 @@ export const PriceAdder = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
   /** Marked by the supplier (restrictions apply); its note becomes a warning. */
   star: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Flutes it applies to; none = every flute. With `on: 'flute'` it is a flute upcharge, added
+   * to every board in those flutes without being picked.
+   */
+  flutes: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type PriceAdder = typeof PriceAdder.Type;
 

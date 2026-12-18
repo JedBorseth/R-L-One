@@ -2,7 +2,7 @@ import { ADDER_ON_OPTIONS } from "@rl-one/domain/quoting";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlurCell, NumCell, SelectCell, TextCell } from "./cells";
-import { applyRule, type DraftBody, newId, ruleText } from "./draft";
+import { applyRule, type DraftBody, newId, parseList, ruleText } from "./draft";
 import { RemoveButton } from "./price-grid";
 
 const PER = [
@@ -46,6 +46,9 @@ export function AddersTable({
                 <th>Applies when</th>
                 <th>Charged</th>
                 <th>Wall</th>
+                <th title="Flutes it applies to (blank = every flute). A flute upcharge goes on every board in these flutes.">
+                  Flutes
+                </th>
                 <th title="Outside liner the adder applies to: 26K (liner code), 36-42 (weight range), <=35, 43+">
                   Top liner rule
                 </th>
@@ -151,6 +154,21 @@ export function AddersTable({
                     </td>
                     <td>
                       <BlurCell
+                        label="Flutes"
+                        placeholder="any"
+                        className="w-20"
+                        value={(a.flutes ?? []).join(",")}
+                        onCommit={(v) =>
+                          set((x) => {
+                            const list = parseList(v, true);
+                            if (list) x.flutes = list;
+                            else delete x.flutes;
+                          })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <BlurCell
                         label="Top liner rule"
                         placeholder="any grade"
                         value={ruleText(a)}
@@ -226,7 +244,8 @@ export function AddersTable({
         </Button>
         <span className="text-muted-foreground text-xs">
           Top liner rule: <b>26K</b> = outside liner is 26K · <b>36-42</b> = 36–42# top liner ·{" "}
-          <b>&lt;=35</b> · <b>43+</b> · blank = every grade.
+          <b>&lt;=35</b> · <b>43+</b> · blank = every grade. Flutes: <b>E</b> or <b>E,F</b> limits
+          an adder to those flutes; a <b>Flute upcharge</b> is added to every board in its flutes.
         </span>
       </div>
     </div>
