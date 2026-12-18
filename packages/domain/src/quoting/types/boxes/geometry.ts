@@ -496,6 +496,7 @@ export const scoreLayout = (inp: BoxesInputs, blank: Blank): ScoreLayout | null 
     });
   };
   const P = blank.panels;
+  if (P === null) return null;
   const width = round16(blank.w);
   const length = round16(blank.l);
   const worked = { width, length, reverse: [], manual: false, blankManual: false } as const;
