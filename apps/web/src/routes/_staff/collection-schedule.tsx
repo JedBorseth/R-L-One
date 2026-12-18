@@ -34,7 +34,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
-import { date, formatNumber, qty, text } from "@/lib/format";
+import { date, formatNumber, qty } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
 import { literal, searchParams, string } from "@/lib/search-params";
 import {
@@ -79,21 +79,34 @@ export const Route = createFileRoute("/_staff/collection-schedule")({
 const area = (ft2: number | null) => (ft2 === null ? "—" : `${formatNumber(Math.round(ft2))} ft²`);
 
 const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
-  { header: "Due", cell: (l) => date(l.dueOn) },
+  // Related facts share a cell (the due date over its PO line, the zone under the supplier,
+  // the area under what is to come), so the schedule fits a laptop screen with its two pickers.
   {
-    header: "PO / line",
+    header: "Due / PO line",
     cell: (l) => (
-      <PurchaseOrderLink poNo={l.poNo}>
-        {l.poNo}/{l.lineNo}
-      </PurchaseOrderLink>
+      <span className="flex flex-col">
+        <span>{date(l.dueOn)}</span>
+        <span className="text-xs">
+          <PurchaseOrderLink poNo={l.poNo}>
+            {l.poNo}/{l.lineNo}
+          </PurchaseOrderLink>
+        </span>
+      </span>
     ),
   },
-  { header: "Supplier", cell: (l) => <SupplierLink code={l.supplierCode} /> },
-  { header: "Zone", cell: (l) => text(l.zoneCode) },
   {
-    // The sales order the line is bought for, its customer, due date and PO in one cell, so
-    // the schedule fits the screen without leaving any of them out.
+    header: "Supplier / zone",
+    cell: (l) => (
+      <span className="flex flex-col">
+        <SupplierLink code={l.supplierCode} />
+        {l.zoneCode && <span className="text-muted-foreground text-xs">Zone {l.zoneCode}</span>}
+      </span>
+    ),
+  },
+  {
+    // The sales order the line is bought for: its customer, due date and PO.
     header: "Customer / sales order",
+    priority: 1,
     wrap: true,
     cell: (l) =>
       l.customerCode === null && l.linkedOrderNo === null ? (
@@ -139,13 +152,25 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     wrap: true,
     className: "max-w-xs",
   },
-  { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
+  {
+    header: "To come / area",
+    cell: (l) => (
+      <span className="flex flex-col items-end">
+        <span>
+          {qty(l.outstandingQty)} {l.unitCode}
+        </span>
+        {l.areaFt2 !== null && (
+          <span className="text-muted-foreground text-xs">{area(l.areaFt2)}</span>
+        )}
+      </span>
+    ),
+    numeric: true,
+  },
   {
     header: "Pallets",
     cell: (l) => (l.pallets === null ? "—" : l.pallets),
     numeric: true,
   },
-  { header: "Area", cell: (l) => area(l.areaFt2), numeric: true },
 ];
 
 const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
@@ -318,7 +343,7 @@ function CollectionSchedulePage() {
           >
             <SelectTrigger
               size="sm"
-              className="w-32"
+              className="w-28"
               aria-label={`Collection status for PO ${l.poNo}/${l.lineNo}`}
             >
               <SelectValue />
@@ -378,7 +403,7 @@ function CollectionSchedulePage() {
           >
             <SelectTrigger
               size="sm"
-              className="w-44"
+              className="w-36"
               aria-label={`Collection trip for PO ${l.poNo}/${l.lineNo}`}
             >
               <SelectValue />
@@ -412,7 +437,7 @@ function CollectionSchedulePage() {
         );
         if (!rest) return select;
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col items-start gap-1">
             <span className="text-muted-foreground text-xs">
               {onTrip} collected part; {qty(l.toCollectQty)} left
             </span>

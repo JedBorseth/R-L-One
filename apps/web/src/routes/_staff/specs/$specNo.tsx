@@ -313,6 +313,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           )}
           {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
           <SpecJobs specNo={spec.specNo} />
+          {/* In the wide column: a table with buttons in it needs the room. */}
+          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}
@@ -334,7 +336,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
-          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}

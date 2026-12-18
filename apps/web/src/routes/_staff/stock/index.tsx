@@ -399,7 +399,8 @@ function StockScreen() {
             .onSuccess(() => (
               <>
                 <ListHead className="space-y-3">
-                  <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+                  {/* The kinds of stock wrap onto a second row on a narrow screen. */}
+                  <div>
                     <Tabs
                       value={tab}
                       onValueChange={(v) =>
@@ -412,9 +413,16 @@ function StockScreen() {
                         })
                       }
                     >
-                      <TabsList aria-label="Type of stock">
+                      <TabsList
+                        aria-label="Type of stock"
+                        className="h-auto max-w-full flex-wrap justify-start"
+                      >
                         {tabs.map((t) => (
-                          <TabsTrigger key={t} value={t} className="px-2.5 text-[13px]">
+                          <TabsTrigger
+                            key={t}
+                            value={t}
+                            className="h-7 flex-none px-2.5 text-[13px]"
+                          >
                             {tabLabel(t)}
                             <span className="text-muted-foreground font-mono text-[11px] tabular">
                               {formatInteger(counts[t])}

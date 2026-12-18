@@ -8,6 +8,7 @@ import {
   useRef,
 } from "react";
 import { cn } from "@/lib/utils";
+import { useFitText } from "./fit";
 
 /**
  * The frozen part of a staff list: the view tabs, search box and filters (`ListHead`), and the
@@ -176,6 +177,8 @@ export function TableFrame({
   const pinned = useRef<HTMLDivElement>(null);
   const ownScroller = useRef<HTMLDivElement>(null);
   const scroller = scrollerRef ?? ownScroller;
+  // A table no list component fits (a hand-made one): its long text and headings wrap.
+  useFitText(scroller, scrollerRef === undefined && scrollX === undefined);
   useLayoutEffect(() => {
     if (!frame.current || !pinned.current || !scroller.current) return;
     if (!frame.current.matches(LIST_TABLE)) return;

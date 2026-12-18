@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
-import { newJob, rpc, testCode } from "./print-helpers.ts";
+import { createTestMachine, rpc, testCode } from "./print-helpers.ts";
 
 /**
  * Nothing on a staff screen scrolls sideways at the sizes staff use: office laptops and
@@ -13,7 +13,8 @@ import { newJob, rpc, testCode } from "./print-helpers.ts";
  *
  * Visits every sidebar screen (read from apps/web/src/components/app/nav.ts, so a new screen is
  * covered without a line here) and the main record pages, each with every one of its tabs.
- * Seeds one set of ZZ records per worker so lists and records have rows.
+ * Seeds one set of ZZ records per worker with long names, descriptions and references (`LONG`),
+ * so the lists it visits have rows as wide as real ones, whatever else the database holds.
  *
  * `SWEEP_REPORT=<file>` writes every finding as JSON instead of failing: the work list.
  */
@@ -53,14 +54,95 @@ interface Seed {
   readonly today: string;
 }
 
-/** One ZZ job through every stage: quote, item, order, job, board PO, BOL, trip and invoice. */
+/** Long text, as real records have: a name, a description, a reference. */
+const LONG = {
+  customer: "Corrugated Packaging and Point of Sale Display Solutions Incorporated",
+  item: "Regular slotted carton, double wall, printed two colours both sides with handholes",
+  supplier: "Paperboard and Containerboard Manufacturing Limited Partnership",
+  board: "Kraft liner 200 lb test, recycled medium, wet strength, for export",
+  note: "Call the buyer before the end of the month about next season's display range",
+} as const;
+
+/**
+ * One ZZ job through every stage, its text as long as real records': customer, item, quote,
+ * order, job, board PO, BOL, trip and invoice, plus a CRM task, a contact, a contact-log entry,
+ * a sample request, a die and a plate.
+ */
 async function seed(request: APIRequestContext): Promise<Seed> {
-  const job = await newJob(request);
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ ${code} ${LONG.customer}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ ${LONG.item}`,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    palletQty: 250,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ order: { orderNo: number }; line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    {
+      specNo: spec.specNo,
+      quantity: 1000,
+      price: 1.5,
+      dueOn: businessDaysFromToday(10),
+      customerPo: `ZZ-PO-${code}-SPRING-DISPLAYS`,
+    },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  const machineCode = await createTestMachine(request, {
+    description: "ZZ sweep flexo folder gluer, four colour",
+  });
+  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  const job = { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
   const quote = await rpc<{ quoteNo: number }>(request, "createQuote", {
     quoteType: "partition",
     customerCode: job.code,
-    title: `ZZ sweep ${job.code}`,
+    title: `ZZ sweep ${job.code} ${LONG.item}`,
   });
+  const taskType = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "crm_task_type",
+    code: taskType,
+    description: `ZZ follow up ${taskType}`,
+  });
+  await rpc(request, "createCrmTask", {
+    customerCode: job.code,
+    taskTypeCode: taskType,
+    dueOn: businessDaysFromToday(3),
+    specNo: job.specNo,
+    notes: `ZZ ${LONG.note}`,
+  });
+  await rpc(request, "createContact", {
+    customerCode: job.code,
+    forename: "ZZ Alexandrina",
+    surname: `Featherstonehaugh-Montgomery ${code}`,
+  });
+  await rpc(request, "logCustomerActivity", {
+    customerCode: job.code,
+    occurredOn: businessToday(),
+    notes: `ZZ ${LONG.note}`,
+  });
+  await rpc(request, "createSpecSample", {
+    specNo: job.specNo,
+    quantity: 2,
+    requestedBy: "ZZ Alexandrina Featherstonehaugh-Montgomery",
+  });
+  for (const kind of ["die", "plate"] as const) {
+    await rpc(request, "createTooling", {
+      kind,
+      number: `ZZ${testCode().slice(-6)}`,
+      description: `ZZ ${LONG.item}`,
+      location: "ZZ Tooling store, back wall, rack 14, shelf B",
+    });
+  }
   const { operations } = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
     request,
     "getWorksOrder",
@@ -75,10 +157,10 @@ async function seed(request: APIRequestContext): Promise<Seed> {
     });
   }
   const mill = testCode();
-  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill} ${LONG.supplier}` });
   const grade = await rpc<{ id: number }>(request, "createMaterial", {
     grade: `ZZ ${testCode()} C`,
-    description: "ZZ e2e board",
+    description: `ZZ ${LONG.board}`,
   });
   await rpc(request, "upsertSupplierMaterial", {
     materialId: grade.id,
@@ -127,7 +209,7 @@ async function seed(request: APIRequestContext): Promise<Seed> {
   const truckCode = testCode().slice(0, 8);
   await rpc(request, "saveTruck", {
     code: truckCode,
-    name: `ZZ Truck ${truckCode}`,
+    name: `ZZ Truck ${truckCode} tractor and 53 ft dry van trailer`,
     floorSpots: 10,
     maxWeightLb: 5000,
   });

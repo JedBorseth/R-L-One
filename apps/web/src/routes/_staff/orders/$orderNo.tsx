@@ -379,12 +379,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </div>
         <div className="space-y-6">
           <Panel title="Details">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
               <Term label="Customer">
                 <Link
                   to="/customers/$code"
                   params={{ code: order.customerCode }}
-                  className="hover:text-brand truncate underline-offset-4 hover:underline"
+                  className="hover:text-brand block truncate underline-offset-4 hover:underline"
                 >
                   {order.customerName}
                 </Link>

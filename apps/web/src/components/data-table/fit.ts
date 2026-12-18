@@ -116,8 +116,12 @@ export interface FitColumn {
   readonly numeric?: boolean | undefined;
 }
 
-/** Text at least this long, with a space in it, is long text: its column may wrap. */
+/**
+ * Text at least this long, with a space in it, is long text: its column may wrap. So is a
+ * reference of `LONG_WORD` characters or more with none.
+ */
 const LONG_TEXT = 16;
+const LONG_WORD = 20;
 
 /** A field, button, tick box or menu: a column holding one is never left out. */
 const CONTROL =
@@ -125,19 +129,36 @@ const CONTROL =
 
 /** The first cells of column `id` (`td` with `data-col`). */
 const cellsOf = (box: HTMLElement, id: string) =>
-  [...box.querySelectorAll<HTMLElement>(`td[data-col="${CSS.escape(id)}"]`)].slice(0, 200);
+  [...box.querySelectorAll<HTMLElement>(`td[data-col="${CSS.escape(id)}"]`)].slice(0, 1000);
 
 /** Whether a column's heading or any of its first cells holds a control staff use. */
 const holdsControl = (box: HTMLElement, id: string) =>
   box.querySelector(`th[data-col="${CSS.escape(id)}"] :is(input, [role=checkbox])`) !== null ||
   cellsOf(box, id).some((cell) => cell.querySelector(CONTROL) !== null);
 
-/** Whether a column holds long text (`LONG_TEXT`) outside any control. */
-const holdsLongText = (box: HTMLElement, id: string) =>
-  cellsOf(box, id).some((cell) => {
-    const text = cell.textContent?.trim() ?? "";
-    return text.length >= LONG_TEXT && /\s/.test(text) && cell.querySelector(CONTROL) === null;
-  });
+/** Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. */
+const longText = (cell: Element) => {
+  let text = cell.textContent ?? "";
+  for (const control of cell.querySelectorAll(CONTROL)) {
+    text = text.replace(control.textContent ?? "", " ");
+  }
+  text = text.trim();
+  return text.length >= LONG_WORD || (text.length >= LONG_TEXT && /\s/.test(text));
+};
+
+/** Whether a column holds long text. */
+const holdsLongText = (box: HTMLElement, id: string) => cellsOf(box, id).some(longText);
+
+/** CSS that wraps the cells `cell` selects, and the text in them that is kept on one line. */
+const wrapRule = (cell: string) =>
+  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap){white-space:normal}`;
+
+/** A style sheet of a table's own, removed with it. */
+const ownSheet = () => {
+  const sheet = document.createElement("style");
+  document.head.appendChild(sheet);
+  return sheet;
+};
 
 let tables = 0;
 
@@ -167,14 +188,10 @@ export function useFitToWidth(
     // Wrapped columns are styled by a sheet of the table's own, so wrapping takes effect at once.
     const name = `t${++tables}`;
     box.setAttribute("data-fit", name);
-    const sheet = document.createElement("style");
-    document.head.appendChild(sheet);
+    const sheet = ownSheet();
     const drawWrapped = () => {
       sheet.textContent = [...state.wrapped]
-        .map((id) => {
-          const cell = `[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`;
-          return `${cell}{white-space:normal;min-width:6rem}${cell} .truncate{white-space:normal}`;
-        })
+        .map((id) => wrapRule(`[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`))
         .join("\n");
     };
     drawWrapped();
@@ -290,4 +307,49 @@ export function useFitToWidth(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, scroller, key]);
+}
+
+/**
+ * For a plain table with no columns to leave out (`components/ui/table.tsx`): while the table in
+ * `scroller` is too wide, its columns of long text wrap and its headings wrap onto two lines.
+ */
+export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = true) {
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || !enabled) return;
+    const name = `t${++tables}`;
+    box.setAttribute("data-fit", name);
+    const sheet = ownSheet();
+    /** Wrapped columns, by position from 1. */
+    const wrapped = new Set<number>();
+    const measure = () => {
+      if (box.clientWidth === 0 || box.scrollWidth <= box.clientWidth + 1) return;
+      let added = false;
+      for (const row of box.querySelectorAll<HTMLTableRowElement>("tbody > tr")) {
+        if (row.cells.length < 2) continue;
+        [...row.cells].forEach((cell, i) => {
+          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell)) return;
+          if (getComputedStyle(cell).textAlign === "right") return;
+          wrapped.add(i + 1);
+          added = true;
+        });
+      }
+      if (added) {
+        sheet.textContent = [...wrapped]
+          .map((n) => wrapRule(`[data-fit="${name}"] tbody > tr > td:nth-child(${n})`))
+          .join("\n");
+      }
+      if (box.scrollWidth > box.clientWidth + 1) box.setAttribute("data-fit-tight", "");
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    const inner = box.firstElementChild;
+    if (inner) sizes.observe(inner);
+    measure();
+    return () => {
+      sizes.disconnect();
+      sheet.remove();
+      box.removeAttribute("data-fit");
+    };
+  }, [scroller, enabled]);
 }

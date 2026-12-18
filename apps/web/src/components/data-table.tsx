@@ -1,9 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import {
-  actedOn,
-  useFitColumns,
-  useFitToWidth,
-} from "@/components/data-table/fit";
+import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import {
   clickableRowClass,

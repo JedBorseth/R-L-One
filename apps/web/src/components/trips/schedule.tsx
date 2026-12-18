@@ -130,7 +130,7 @@ function TripSelect({
         else toast.error(describeExit(exit) ?? "Could not plan it");
       }}
     >
-      <SelectTrigger size="sm" className="h-8 w-40" aria-label={`Trip for order ${orderText(row)}`}>
+      <SelectTrigger size="sm" className="h-8 w-32" aria-label={`Trip for order ${orderText(row)}`}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -180,7 +180,7 @@ export const scheduleColumns = (
     header: "Order",
     value: orderText,
     cell: (r) => (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span className="flex flex-wrap items-center gap-1 whitespace-nowrap">
         {comments && <StarButton row={{ orderNo: r.orderNo }} name={`order ${r.orderNo}`} />}
         <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
         {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}

@@ -40,10 +40,13 @@ it. An arrow shows which way it's sorted.
 
 ## On a narrower screen
 
-Lists fit the screen instead of scrolling sideways. Long text, such as a description or a name,
-wraps onto a second line. When a list still doesn't fit (a laptop, or the sidebar open), it leaves
-out its least needed columns first, and brings them back when there is room again. Nothing is
-lost:
+Lists fit the screen instead of scrolling sideways. When a list is too wide (a laptop, or the
+sidebar open), it first wraps long text, such as a name, a description or a long reference, onto
+more lines, and wraps the column headings onto two. If it still doesn't fit, it leaves out its
+least needed columns, and brings them back when there is room again, or when a search or filter
+leaves rows that fit. A column with a button, a tick box, a box to type in or a menu is never
+left out, nor are the ones you act on, such as the status, the due date or what is left to ship.
+Nothing is lost:
 
 - **View** says how many columns are hidden (**View 2 hidden**). Open it and tick a column to show
   it again; it then stays, even if the list has to scroll sideways.

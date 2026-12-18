@@ -406,7 +406,10 @@ export function DataTable<TData extends RowData>({
       keep:
         !c.accessorFn ||
         c.id === linkColumnId ||
-        actedOn(c.columnDef.meta?.label ?? (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id)),
+        actedOn(
+          c.columnDef.meta?.label ??
+            (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id),
+        ),
     })),
   );
   const leftOut = shownColumns.filter((c) => fit.hidden.has(c.id));

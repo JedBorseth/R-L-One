@@ -18,8 +18,9 @@ adding notes need `despatch.edit`.
 ## What's on it
 
 **Due to ship**: one row per open order line or call-off instalment. Columns: Note,
-Customer PO / order, Customer, Deliver to (name and city), Post code, Customer ref, Item, Draft note, Quantity,
-Pallets, and Value when **Show order value** is ticked (needs `prices.view`).
+Customer PO / order (with the customer ref under it), Customer, Deliver to (name and city,
+with the post code under it), Item, Draft note, Quantity, Pallets, and Value when **Show order
+value** is ticked (needs `prices.view`).
 
 Filters: **Customer**, **Due from**, **Due to**, and **Report**:
 

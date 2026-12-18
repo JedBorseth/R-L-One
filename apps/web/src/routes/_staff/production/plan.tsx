@@ -68,7 +68,12 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     className: "max-w-40 truncate",
   },
   { header: "Customer", value: (r) => r.customerName ?? "", className: "max-w-40 truncate" },
-  { header: "Item", value: (r) => r.partNo },
+  // A long item code breaks onto two lines rather than widen the plan.
+  {
+    header: "Item",
+    value: (r) => r.partNo,
+    className: "min-w-24 whitespace-normal [overflow-wrap:anywhere]",
+  },
   {
     header: "Customer ref",
     priority: 3,
@@ -97,7 +102,12 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
         "—"
       ),
   },
-  { header: "Board in", value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : "") },
+  // The board column's flag says it too.
+  {
+    header: "Board in",
+    priority: 2,
+    value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : ""),
+  },
   {
     header: "Supplier",
     priority: 2,

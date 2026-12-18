@@ -1,11 +1,16 @@
 "use client";
 
 import type * as React from "react";
+import { useRef } from "react";
+import { useFitText } from "@/components/data-table/fit";
 import { cn } from "@/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  // Too wide for the page: long text and headings wrap rather than scroll sideways.
+  const scroller = useRef<HTMLDivElement>(null);
+  useFitText(scroller);
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div ref={scroller} data-slot="table-container" className="relative w-full overflow-x-auto">
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm compact:text-[13px]", className)}

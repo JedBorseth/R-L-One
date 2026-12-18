@@ -21,9 +21,11 @@ Purchasing → **Collection schedule**. Needs `purchasing.view`. Setting statuse
 Filters: **Due from**, **Due to**, **Supplier code**, **PO type**, a tick box for each collection status
 (On order, Ready, Collected, Late), and **Sort by** (Due date, Customer, Zone or Trip; Zone groups the lines under each zone).
 
-Columns: **Due**, **PO / line**, **Supplier**, **Zone**, **Sales order**, **Customer**,
-**SO due**, **PO status**, **Customer PO**, **Product**, **To come**, **Pallets**, **Area**,
+Columns: **Due / PO line** (the due date over the PO line), **Supplier / zone**, **Customer /
+sales order** (the customer, then the sales order, its due date and the customer's PO),
+**PO status**, **Product**, **To come / area** (the quantity over its area), **Pallets**,
 **Collection** (status), **Trip** and **Trip date**. The footer totals lines, pallets and area.
+The CSV keeps each of these in a column of its own.
 
 ## Set collection statuses
 

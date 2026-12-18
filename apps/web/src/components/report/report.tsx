@@ -1,10 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useRef } from "react";
-import {
-  actedOn,
-  useFitColumns,
-  useFitToWidth,
-} from "@/components/data-table/fit";
+import { actedOn, useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
