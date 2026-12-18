@@ -2,6 +2,7 @@ import { CALLER_HEADER, STAFF_USER_HEADER } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpEffect from "effect/http/HttpEffect";
+import type * as Layer from "effect/Layer";
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -26,7 +27,9 @@ afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
 const handler = Effect.runSync(
   Effect.gen(function* () {
-    const context = yield* Effect.context<never>().pipe(Effect.provide(handlers));
+    const context = yield* Effect.context<Layer.Success<typeof handlers>>().pipe(
+      Effect.provide(handlers),
+    );
     return (request: Request) =>
       Effect.runPromise(
         Effect.gen(function* () {
