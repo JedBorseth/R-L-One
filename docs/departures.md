@@ -616,7 +616,7 @@ pick its board and mark its steps.
 Why: the sleeve is scored where the box is so the laminated blank still folds as a box; a
 size kept apart from the outer's can drift from it, and a sleeve 1/8" off does not line up, so
 a sleeve follows the outer unless it is given its own size on purpose. Migrations
-`20261229000000_laminated_inner_sleeve.sql`, `20270202000000_laminated_inner_size.sql`;
+`20261229000000_laminated_inner_sleeve.sql`, `20270202000001_laminated_inner_size.sql`;
 `Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Laminated quotes by the blank size, and with more than two layers
