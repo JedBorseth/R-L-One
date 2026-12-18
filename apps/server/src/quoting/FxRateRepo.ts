@@ -1,5 +1,5 @@
 import { FxRate, ValidationFailed } from "@rl-one/domain";
-import { quotingSettings } from "@rl-one/domain/quoting";
+import { bufferedFxRate, quotingSettings } from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -39,7 +39,7 @@ export const latestFxRate = (sql: SqlClient.SqlClient): Effect.Effect<FxRate | n
 /**
  * The Bank of Canada's daily USD/CAD rates (`fx_rates`), and the buying exchange rate that
  * follows them: while the `fxAuto` quoting setting is on, saving a rate sets `fxUSDCAD` to the
- * latest one. The selling divisor (`usdSell`) is never touched.
+ * latest one plus the buffer (`fxBufferPct`). The selling divisor (`usdSell`) is never touched.
  */
 export class FxRateRepo extends Context.Service<
   FxRateRepo,
@@ -47,10 +47,10 @@ export class FxRateRepo extends Context.Service<
     readonly latest: () => Effect.Effect<FxRate | null>;
     /**
      * Fetches the bank's latest rate, saves it (a day fetched again keeps the new read), and
-     * sets `fxUSDCAD` to the latest saved rate while `fxAuto` is on. `by` is the member of
-     * staff who asked (null for the daily job). Refuses a rate more than 10% from the last
-     * saved one (if saved within two weeks), far more than the dollar moves in that time: a
-     * bad read, not a rate.
+     * sets `fxUSDCAD` to the latest saved rate plus the buffer (`fxBufferPct`) while `fxAuto`
+     * is on. `by` is the member of staff who asked (null for the daily job). Refuses a rate
+     * more than 10% from the last saved one (if saved within two weeks), far more than the
+     * dollar moves in that time: a bad read, not a rate.
      */
     readonly refresh: (by: string | null) => Effect.Effect<FxRate, ValidationFailed>;
   }
@@ -102,10 +102,11 @@ export class FxRateRepo extends Context.Service<
 
               const stored = isRecord(row?.value) ? row.value : {};
               const settings = quotingSettings(stored);
-              if (settings.fxAuto && stored.fxUSDCAD !== newest.rate) {
+              const buying = bufferedFxRate(newest.rate, settings.fxBufferPct);
+              if (settings.fxAuto && stored.fxUSDCAD !== buying) {
                 yield* sql`
                   INSERT INTO quoting_settings (id, value, updated_at, updated_by)
-                  VALUES (1, ${JSON.stringify({ ...stored, fxUSDCAD: newest.rate })}::jsonb,
+                  VALUES (1, ${JSON.stringify({ ...stored, fxUSDCAD: buying })}::jsonb,
                           now(), ${by})
                   ON CONFLICT (id) DO UPDATE
                   SET value = excluded.value, updated_at = now(),

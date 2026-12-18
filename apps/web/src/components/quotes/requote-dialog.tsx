@@ -1,9 +1,11 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { Quote, RequotePrices, RequoteReason } from "@rl-one/domain";
+import type { QuoteRates } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -48,12 +50,18 @@ export function RequoteDialog({
   quote,
   open,
   withIncrease = false,
+  rates = null,
   onOpenChange,
   onDone,
 }: {
   readonly quote: Quote;
   readonly open: boolean;
   readonly withIncrease?: boolean;
+  /**
+   * The quote's exchange rates when they are not Setup's: the new version may keep them
+   * rather than take Setup's (the default).
+   */
+  readonly rates?: QuoteRates | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDone: (quote: Quote) => void;
 }) {
@@ -71,6 +79,7 @@ export function RequoteDialog({
           <RequoteForm
             quote={quote}
             withIncrease={withIncrease && quote.priceIncreaseSince !== null}
+            rates={rates}
             onCancel={() => onOpenChange(false)}
             onDone={onDone}
           />
@@ -83,11 +92,13 @@ export function RequoteDialog({
 function RequoteForm({
   quote,
   withIncrease,
+  rates,
   onCancel,
   onDone,
 }: {
   readonly quote: Quote;
   readonly withIncrease: boolean;
+  readonly rates: QuoteRates | null;
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
@@ -98,9 +109,11 @@ function RequoteForm({
   );
   const [prices, setPrices] = useState<RequotePrices>(withIncrease ? "with_increase" : "as_sent");
   const [detail, setDetail] = useState("");
+  const [keepRates, setKeepRates] = useState(false);
   const [pending, setPending] = useState(false);
   const reasonId = useId();
   const detailId = useId();
+  const keepRatesId = useId();
 
   const submit = async () => {
     setPending(true);
@@ -110,6 +123,7 @@ function RequoteForm({
         reason,
         prices,
         ...(detail.trim() === "" ? {} : { detail: detail.trim() }),
+        ...(rates !== null && keepRates ? { keepRates: true } : {}),
       },
       reactivityKeys: quoteKeys(quote.quoteNo),
     });
@@ -173,6 +187,23 @@ function RequoteForm({
           hint="Reprices with today's board and labour costs and rates."
         />
       </fieldset>
+      {rates !== null && (
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id={keepRatesId}
+            checked={keepRates}
+            onCheckedChange={(v) => setKeepRates(v === true)}
+            className="mt-0.5"
+          />
+          <Label htmlFor={keepRatesId} className="grid gap-0.5 font-normal">
+            <span className="font-medium">Keep this quote's exchange rates</span>
+            <span className="text-muted-foreground text-xs">
+              US$ buying rate {rates.fxUSDCAD}, selling divisor {rates.usdSell}. Unticked, the new
+              version takes Setup's current rates.
+            </span>
+          </Label>
+        </div>
+      )}
       <div className="grid gap-2">
         <Label htmlFor={detailId}>
           Detail <span className="text-muted-foreground font-normal">(optional)</span>

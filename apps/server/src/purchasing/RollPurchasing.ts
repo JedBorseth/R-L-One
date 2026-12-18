@@ -216,7 +216,7 @@ export class RollPurchasing extends Context.Service<
           }
         }
 
-        const ctx = yield* quotes.context();
+        const ctx = yield* quotes.context(quote);
         const quoteType = quote.quoteType as QuoteTypeId;
         const run = engines.run(quoteType, quote.inputs, ctx);
         const draft = engines.toSpec(quoteType, run.inputs, columns[chosen.seq - 1]!, ctx);

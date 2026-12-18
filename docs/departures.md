@@ -356,13 +356,18 @@ board and bought-in items. Spec Rate Change (`PCKs008`) sets it by hand on the l
 every spec at once.
 
 **RL One** keeps one buying rate in the quoting settings (`fxUSDCAD`, CA$ per US$), which
-costs US$ price books. It follows the Bank of Canada's daily USD/CAD rate: the backend fetches
-it each business day and saves it, and a switch on Quoting settings turns that off so staff
-can type the rate in. The US$ selling divisor (`usdSell`) stays manual.
+costs US$ price books. It follows the Bank of Canada's daily USD/CAD rate plus a buffer % set
+on Setup (RL never buys at the bank's own rate): the backend fetches it each business day and
+saves it, and a switch on Quoting settings turns that off so staff can type the rate in. The
+US$ selling divisor (`usdSell`) stays manual. Each quote starts with Setup's two rates and
+saves them with itself; the person quoting may change either for that quote, and a requote or
+copy takes Setup's current ones unless they keep the quote's.
 
 Why: a rate per spec goes stale as soon as it is set, and nobody remembers to run the global
 change; the bank's published rate is a public reference that needs no one to keep it current. Selling in US$ is a commercial decision, so it stays in
-staff's hands. `FxRateRepo`, `BankOfCanada`, `fx_rates`; [quoting.md](quoting.md#rates-and-settings).
+staff's hands. A quote keeps its own rates so it prices the same when re-opened or reprinted
+(the owner's decision, 2026-12-18). `FxRateRepo`, `BankOfCanada`, `fx_rates`,
+`quotes.fx_usdcad`, `quotes.usd_sell`; [quoting.md](quoting.md#rates-and-settings).
 
 ## Price increases can be undone, and take effect on their date
 
