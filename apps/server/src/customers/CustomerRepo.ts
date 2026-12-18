@@ -369,7 +369,10 @@ export class CustomerRepo extends Context.Service<
         function* (input: CreateCustomerInput) {
           yield* checkCodes(input);
           const createdBy = yield* actorId;
-          const columns = { ...accountColumns(input), ...(yield* placeCountry(input, true)) };
+          const columns: Record<string, unknown> = {
+            ...accountColumns(input),
+            ...(yield* placeCountry(input, true)),
+          };
           if (input.itemPrefix !== undefined) {
             columns.item_prefix = yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
           }
