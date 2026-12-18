@@ -32,6 +32,7 @@ import {
   operatorsAtom,
 } from "@/rpc/production";
 import { FloorJobActions } from "./job-actions";
+import { JobFiles } from "./job-files";
 import { JobFlags } from "./job-flags";
 import { lastKnown } from "./live";
 import { minutesText } from "./pace";
@@ -149,6 +150,11 @@ export function JobView({
           </div>
         </div>
       </header>
+
+      {/* The CAD comes before everything else the machine is set up from. */}
+      {(sheet !== null || AsyncResult.isFailure(result)) && (
+        <JobFiles woNo={job.woNo} specNo={sheet?.specNo ?? null} />
+      )}
 
       <FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />
 

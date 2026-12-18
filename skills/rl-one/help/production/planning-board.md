@@ -28,6 +28,21 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 - Under the board: **Jobs with no route** (they can't go on the board until they have steps)
   and **Outwork** (work with suppliers, still to order first).
 
+## Tell the floor something
+
+Press **Notice to the floor** (top right) to put a message on the machines' tablets, e.g. "Forklift
+is down until 10:00".
+
+1. Type the **Message**.
+2. **Send to**: **Every machine** (the default), or press the machines it is for.
+3. Press **Send to every machine** (or **Send to JSP**, and so on).
+
+It pops up over the tablet and stays until somebody there presses **Got it**. A machine with
+sizes (the Jumbo) is one tablet. Under **Showing on the floor** you see, for each notice, which
+tablets closed it, who and when, and which still show it. Press **Withdraw** to take it off
+every tablet. After 7 days it stops showing by itself. Sending and withdrawing need
+`production.edit`.
+
 ## The cards
 
 A card is one step of a job: job number, quantity left, customer. A job that

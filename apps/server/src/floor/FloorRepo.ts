@@ -1,8 +1,10 @@
 import {
   BUSINESS_TIME_ZONE,
   businessDate,
+  FLOOR_NOTICE_DAYS,
   FloorJob,
   FloorMachine,
+  FloorNotice,
   FloorOutput,
   InvalidState,
   NotFound,
@@ -30,6 +32,7 @@ import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
 const decodeOutput = Schema.decodeUnknownEffect(Schema.Array(FloorOutput));
+const decodeNotices = Schema.decodeUnknownEffect(Schema.Array(FloorNotice));
 const decodeLine = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({ code: Schema.String, description: Schema.String, head: Schema.Boolean }),
@@ -48,6 +51,14 @@ const decodeSteps = Schema.decodeUnknownEffect(
     }),
   ),
 );
+
+/** A floor notice `n` still on the tablets that have not closed it: under a week old. */
+export const SHOWING = `n.withdrawn_at IS NULL
+  AND n.sent_at > now() - make_interval(days => ${FLOOR_NOTICE_DAYS})`;
+
+/** Select list for a floor notice `n` sent by `u` as a `FloorNotice`. */
+export const NOTICE_COLUMNS = `n.id, n.message, n.machine_codes AS "machineCodes",
+  coalesce(nullif(u.name, ''), u.email, '') AS "sentBy", n.sent_at AS "sentAt"`;
 
 /** How far ahead of today a machine's tablet shows planned work. */
 const UPCOMING_DAYS = 14;
@@ -179,7 +190,7 @@ export class FloorRepo extends Context.Service<
         // One round of queries: the timed jobs are found by the running timers' operations,
         // not by waiting for the timers first.
         const found = yield* line(code);
-        const [running, timed, planned, [output]] = yield* Effect.all(
+        const [running, timed, planned, [output], notices] = yield* Effect.all(
           [
             runningOn(found),
             jobs(
@@ -213,6 +224,16 @@ export class FloorRepo extends Context.Service<
               WHERE o.machine_code IN ${codesOf(found)}
                 AND (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}
             `.pipe(Effect.flatMap(decodeOutput), Effect.orDie),
+            sql`
+              SELECT ${sql.literal(NOTICE_COLUMNS)}
+              FROM floor_notices n
+              LEFT JOIN auth_user u ON u.id = n.sent_by
+              WHERE ${sql.literal(SHOWING)}
+                AND (n.machine_codes IS NULL OR ${found.code} = ANY (n.machine_codes))
+                AND NOT EXISTS (SELECT 1 FROM floor_notice_reads r
+                                WHERE r.notice_id = n.id AND r.machine_code = ${found.code})
+              ORDER BY n.sent_at, n.id
+            `.pipe(Effect.flatMap(decodeNotices), Effect.orDie),
           ],
           { concurrency: "unbounded" },
         );
@@ -232,6 +253,7 @@ export class FloorRepo extends Context.Service<
           jobs: planned.filter((j) => j.plannedOn! <= today),
           upcoming: planned.filter((j) => j.plannedOn! > today),
           output: output!,
+          notices,
         });
       });
 

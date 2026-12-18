@@ -29,13 +29,18 @@ Open a job one of three ways:
 
 - **Press** the job.
 - **Scan** the barcode on its job sheet.
-- Press **Job number**, type it, press **Open job**.
+- Press **Search** (top), type the job number, press Enter.
 
 ## Read the job
 
 The job shows, most needed first:
 
-- How many **to run**, and any notes (read them).
+- How many **to run**.
+- **CAD and drawings**: the files on the item and the job. Press a PDF or picture to open it on
+  the whole screen (pinch to zoom; **Close** to go back). DXF and ArtiosCAD files can't be shown
+  on a tablet: download them or open them on a PC. The office attaches them on the item's or
+  job's **Files**.
+- Any notes (read them).
 - **What to make**: the drawing and its sizes in inches. Press the drawing to make it big.
 - **Board**: sheet size (W × L), grade, sheets needed, and where the board is.
 - **Packing**: how many on a pallet, bundles.

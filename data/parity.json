@@ -1441,7 +1441,11 @@
         "pauseTimer",
         "resumeTimer",
         "holdTimer",
-        "runningTimers"
+        "runningTimers",
+        "floorNotices",
+        "sendFloorNotice",
+        "withdrawFloorNotice",
+        "closeFloorNotice"
       ],
       "gaps": [],
       "screens": [
@@ -1458,7 +1462,7 @@
         "apps/e2e/tests/production-plan.spec.ts",
         "apps/e2e/tests/job-steps.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work; ⌘K search works on the tablet. See docs/departures.md (\"Shop-floor timers\")."
+      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\")."
     },
     "PCKt011": {
       "area": "production",

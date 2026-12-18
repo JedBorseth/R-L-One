@@ -340,6 +340,44 @@ layer(
     }).pipe(Effect.orDie),
   );
 
+  it.effect("shows planning's notices on every tablet until each closes it", () =>
+    Effect.gen(function* () {
+      const { floor, sql, m1, m2, operatorCode } = yield* newJob();
+      yield* sql`UPDATE machines SET planning_resource_code = ${m1} WHERE code = ${m2}`;
+      const other = yield* fixtures.machine();
+      const sent = yield* floor.sendFloorNotice({ message: "ZZ forklift down until 10" });
+      expect(sent.reads).toEqual([]);
+      const pending = (machineCode: string) =>
+        floor.floorMachine({ machineCode }).pipe(Effect.map((m) => m.notices.map((n) => n.id)));
+      expect(yield* pending(m2)).toContain(sent.id);
+      expect(yield* pending(other)).toContain(sent.id);
+
+      // Closed on the line's carried machine, it is closed for the line's tablet only.
+      yield* floor.closeFloorNotice({ noticeId: sent.id, machineCode: m2, operatorCode });
+      yield* floor.closeFloorNotice({ noticeId: sent.id, machineCode: m1 });
+      expect(yield* pending(m1)).not.toContain(sent.id);
+      expect(yield* pending(other)).toContain(sent.id);
+      const [status] = (yield* floor.floorNotices()).filter((n) => n.id === sent.id);
+      expect(status!.reads.map((r) => [r.machineCode, r.operatorName !== null])).toEqual([
+        [m1, true],
+      ]);
+
+      // Withdrawn, it leaves every tablet.
+      yield* floor.withdrawFloorNotice({ noticeId: sent.id });
+      expect(yield* pending(other)).not.toContain(sent.id);
+      expect((yield* floor.floorNotices()).map((n) => n.id)).not.toContain(sent.id);
+      const again = yield* floor.withdrawFloorNotice({ noticeId: sent.id }).pipe(Effect.flip);
+      expect(again).toMatchObject({ _tag: "NotFound" });
+
+      // One for chosen tablets: a carried machine names its line.
+      const aimed = yield* floor.sendFloorNotice({ message: "ZZ Jumbo only", machineCodes: [m2] });
+      expect(aimed.machineCodes).toEqual([m1]);
+      expect(yield* pending(m1)).toContain(aimed.id);
+      expect(yield* pending(other)).not.toContain(aimed.id);
+      yield* floor.withdrawFloorNotice({ noticeId: aimed.id });
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("completes the job with the last step, once nothing else is being timed on it", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, reload, backdate } =

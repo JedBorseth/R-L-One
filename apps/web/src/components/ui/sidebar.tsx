@@ -36,11 +36,6 @@ type SidebarContextProps = {
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null);
 
-/** The sidebar, or null on a page without one (a shop-floor tablet). */
-function useSidebarIfAny() {
-  return React.useContext(SidebarContext);
-}
-
 function useSidebar() {
   const context = React.useContext(SidebarContext);
   if (!context) {
@@ -694,5 +689,4 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
-  useSidebarIfAny,
 };

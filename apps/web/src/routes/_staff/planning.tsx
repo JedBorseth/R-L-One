@@ -26,6 +26,7 @@ import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { ArrearsButton } from "@/components/planning/arrears";
 import { boardCsv } from "@/components/planning/export";
+import { FloorNoticesButton } from "@/components/planning/floor-notices";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
 import { isMonday, mondayOf } from "@/components/planning/model";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
@@ -91,6 +92,7 @@ function PlanningPage() {
       <PageHeader
         title="Planning"
         description="Plan jobs onto machines and days, set the run order, and crew each machine for the week."
+        actions={<FloorNoticesButton />}
       />
       <RunningTimers />
       <ClientOnly fallback={<PlanningSkeleton />}>

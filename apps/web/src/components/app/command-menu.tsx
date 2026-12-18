@@ -16,7 +16,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useSidebarIfAny } from "@/components/ui/sidebar";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useSettled } from "@/hooks/use-settled";
 import { setPreviewRole } from "@/lib/access";
 import { useCompactView } from "@/lib/compact-view";
@@ -134,15 +134,14 @@ const copyLink = async () => {
 /** Carries out one of the app's own actions. */
 function useAppAction(onSignOut: () => void) {
   const { setPreference } = useTheme();
-  // The shop-floor tablet has no sidebar.
-  const sidebar = useSidebarIfAny();
+  const { toggleSidebar } = useSidebar();
   const { compact, setCompact } = useCompactView();
   return ({ run }: AppAction) => {
     switch (run.do) {
       case "theme":
         return setPreference(run.preference);
       case "toggle-sidebar":
-        return sidebar?.toggleSidebar();
+        return toggleSidebar();
       case "toggle-compact":
         return setCompact(!compact);
       case "notification-settings":

@@ -40,9 +40,19 @@ If your name is not there, ask the office to add you (Setup → Code tables → 
 ## The top of the screen
 
 - The machine, and the other sizes on its tablet.
-- The time and the day.
-- **Search** (or Ctrl+K on a keyboard): find any job, order, customer or item, or go to any
-  screen, as in the office. Opening one leaves the tablet screen; come back with **Shop floor**.
+- The time and the day. Press the day for the **Calendar**: a month of this machine's working
+  days, closed days greyed out, with how many jobs are planned each day. **‹** and **›** change
+  the month.
+- **Search** (or Ctrl+K on a keyboard): type a job number, a die or plate number, a customer or
+  an item. It finds jobs, dies and printing plates only. A job opens on the tablet; a die or
+  plate shows where it is kept, its condition, size and the items it makes. A whole job number
+  and Enter opens the job at once.
+
+## Notices from planning
+
+Planning can send a notice to the tablets. It pops up over everything and stays until somebody
+presses **Got it**: a touch outside or Escape does not close it. Several notices show one after
+the other. Planning sees which tablets closed it and who was running the machine.
 
 With no job open, the right side shows **Booked today** (made, scrap, steps finished, and the
 setup, run and downtime booked on this machine today by anyone) and **Coming up** (the next

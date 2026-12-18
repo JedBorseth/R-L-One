@@ -8,9 +8,8 @@ import {
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { SearchIcon, UserIcon, WifiOffIcon } from "lucide-react";
+import { CalendarDaysIcon, SearchIcon, UserIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useOpenSearch } from "@/components/app/open-search";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -30,12 +29,15 @@ import {
 import { operatorsAtom } from "@/rpc/production";
 import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperator } from "./device";
 import { FinishedJob } from "./finished-job";
+import { FloorCalendar } from "./floor-calendar";
 import { FloorMenu } from "./floor-menu";
+import { FloorSearch } from "./floor-search";
 import { IdleRail } from "./idle-rail";
 import { JobQueue, lineSize } from "./job-queue";
 import { JobView } from "./job-view";
 import { lastKnown, usePolling, useScanner, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
+import { NoticeAlert } from "./notice-alert";
 import { OperatorDialog } from "./operator-dialog";
 import { RunningRail } from "./running-rail";
 import { DowntimeDialog } from "./timer-dialogs";
@@ -103,7 +105,19 @@ function MachineScreen({
   const line = known?.value ?? null;
   const operator = useOperator(account);
   const { canCall } = useAccess();
-  const openSearch = useOpenSearch();
+  const [searching, setSearching] = useState(false);
+  const [calendar, setCalendar] = useState(false);
+  // Ctrl+K (⌘K) searches as on the office screens, for what the floor looks up.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
   // A machine carried by another (the Jumbo's medium) opens its line: remember the line.
   const lineCode = line?.machineCode;
   useEffect(() => {
@@ -136,19 +150,18 @@ function MachineScreen({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <WallClock />
-          {openSearch && (
-            <Button
-              variant="outline"
-              className={cn(bigButton, "bg-card h-14 px-4")}
-              aria-label="Search"
-              title="Search (Ctrl+K)"
-              onClick={openSearch}
-            >
-              <SearchIcon />
-              <span className="max-lg:hidden">Search</span>
-            </Button>
-          )}
+          <WallClock onOpen={line ? () => setCalendar(true) : undefined} />
+          <Button
+            variant="outline"
+            className={cn(bigButton, "bg-card h-14 px-4")}
+            aria-label="Search"
+            title="Search (Ctrl+K)"
+            disabled={line === null}
+            onClick={() => setSearching(true)}
+          >
+            <SearchIcon />
+            <span className="max-lg:hidden">Search</span>
+          </Button>
           {/* A running timer says whose it is, and picking somebody else would not change it. */}
           {operator.linked ? (
             <span className="flex h-14 items-center gap-2 px-3 text-lg font-medium">
@@ -181,7 +194,13 @@ function MachineScreen({
         </p>
       )}
       {known !== null ? (
-        <MachineBody machine={known.value} fetchedAt={known.fetchedAt} operator={operator} />
+        <MachineBody
+          machine={known.value}
+          fetchedAt={known.fetchedAt}
+          operator={operator}
+          searching={searching}
+          onSearched={() => setSearching(false)}
+        />
       ) : AsyncResult.isFailure(result) ? (
         <EmptyMessage
           title="Couldn't open this machine"
@@ -197,6 +216,22 @@ function MachineScreen({
           <Skeleton className="m-4 mt-0 rounded-2xl" />
           <Skeleton className="m-4 mt-0 rounded-2xl" />
         </div>
+      )}
+
+      {calendar && line && (
+        <FloorCalendar
+          machineCode={line.machineCode}
+          today={line.today}
+          jobsByDay={jobsByDay(line)}
+          onClose={() => setCalendar(false)}
+        />
+      )}
+      {line && (
+        <NoticeAlert
+          notices={line.notices}
+          machineCode={line.machineCode}
+          operatorCode={operator.code}
+        />
       )}
 
       <OperatorDialog
@@ -221,18 +256,39 @@ const dateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: BUSINESS_TIME_ZONE,
 });
 
-/** The time and day, for a tablet that is the nearest clock. */
-function WallClock() {
+/** Jobs the tablet lists on each day, for the calendar. */
+const jobsByDay = (machine: FloorMachine) => {
+  const days = new Map<string, number>();
+  for (const job of [...machine.jobs, ...machine.upcoming]) {
+    // Behind from an earlier day: it is today's work now.
+    let day = job.plannedOn!;
+    if (day < machine.today) day = machine.today;
+    days.set(day, (days.get(day) ?? 0) + 1);
+  }
+  return days;
+};
+
+/** The time and day, for a tablet that is the nearest clock. The day opens the calendar. */
+function WallClock({ onOpen }: { readonly onOpen: (() => void) | undefined }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(id);
   }, []);
   return (
-    <p className="max-md:hidden px-2 text-right leading-tight">
+    <button
+      type="button"
+      disabled={onOpen === undefined}
+      onClick={onOpen}
+      aria-label={`${dateFormat.format(now)}: open the calendar`}
+      className="max-md:hidden active:bg-accent flex h-14 flex-col justify-center rounded-xl px-3 text-right leading-tight"
+    >
       <span className="block text-xl font-semibold tabular">{clockFormat.format(now)}</span>
-      <span className="text-muted-foreground block text-base">{dateFormat.format(now)}</span>
-    </p>
+      <span className="text-muted-foreground flex items-center justify-end gap-1 text-base underline decoration-dotted underline-offset-4">
+        <CalendarDaysIcon className="size-4" />
+        {dateFormat.format(now)}
+      </span>
+    </button>
   );
 }
 
@@ -290,10 +346,15 @@ function MachineBody({
   machine,
   fetchedAt,
   operator,
+  searching,
+  onSearched,
 }: {
   readonly machine: FloorMachine;
   readonly fetchedAt: number;
   readonly operator: ReturnType<typeof useOperator>;
+  /** The search is open over the screen. */
+  readonly searching: boolean;
+  readonly onSearched: () => void;
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
@@ -464,7 +525,7 @@ function MachineBody({
               onBack={() => setPane("queue")}
             />
           ) : (
-            <JobQueue machine={machine} onOpen={openJob} onFind={openNumber} />
+            <JobQueue machine={machine} onOpen={openJob} />
           )}
         </div>
         {timer && !startsBeside ? (
@@ -504,6 +565,7 @@ function MachineBody({
             onStart={(target, kind) => onStart(target, kind)}
           />
         )}
+        {searching && <FloorSearch onClose={onSearched} onOpenJob={openNumber} />}
         {downtime && (
           <DowntimeDialog
             timer={null}
