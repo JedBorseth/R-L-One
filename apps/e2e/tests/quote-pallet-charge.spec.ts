@@ -211,7 +211,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await expect(prices.getByRole("textbox", { name: "Price of Standard" })).toHaveValue("12");
 
   // 1,000 at 300 a pallet is 4 pallets; 2,000 is 7.
-  const { quote } = await slottedQuote(request, "ZZ standard pallet");
+  const { quote } = await slottedQuote(request, "ZZ standard charge");
   await openQuote(page, quote);
   const panel = pricePanel(page);
   const price = panel.getByRole("combobox", { name: "Price per pallet" });
@@ -231,7 +231,7 @@ test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.goto(`/quotes/${quote.quoteNo}/print`);
-  await expect(copy).toContainText("ZZ standard pallet", { timeout: 30_000 });
+  await expect(copy).toContainText("ZZ standard charge", { timeout: 30_000 });
   await expect(copy).not.toContainText("allet");
 
   // A custom pallet: its own size and a bigger price.
