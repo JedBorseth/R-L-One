@@ -614,6 +614,22 @@ size kept apart from the outer's, or worked out with an allowance, can drift fro
 sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_sleeve.sql`;
 `Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
+## Laminated quotes by the blank size, and with more than two layers
+
+**rl-erp's** laminated quote worked out each piece's blank from its style and the box inside, and
+laminated exactly two pieces; a piece's size could follow the box inside or be typed.
+
+**RL One** keeps that, but the outer's inside size is always typed (it is never the box inside,
+so the "same as the box inside" tick is gone), and a **Quote by the blank size** tick cuts both
+pieces to one typed blank instead, for octagons and other shapes the box formulas don't lay
+out. A new **Custom laminated** quote type laminates two to eight flat layers cut to one blank,
+each on its own board, charging a laminator pass and a glue line for every join; a won one
+becomes a kit of an item per layer.
+
+Why: the owner quotes octagon bins by their blank, and some laminated sheets are three or more
+plies. `lamination.ts`, `custom-lamination.ts` (quote), `lamination-form.tsx`,
+`custom-lamination-form.tsx`.
+
 ## Invoices print each tax on its own line
 
 **The old system** prints one VAT figure on an invoice.

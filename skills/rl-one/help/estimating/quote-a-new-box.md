@@ -23,8 +23,9 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    their quote and follows the item onto their acknowledgement, BOL and invoice. All three can
    wait; a quote without a customer has no item number yet (`XXX…`).
 2. Pick the quote type. For a regular slotted box, **Slotted boxes**; flat pieces, **Pads**;
-   cut shapes, **Die cut**; anything unusual, **Custom (free-form)**. The quote opens priced from
-   a worked example.
+   cut shapes, **Die cut**; laminated boxes and sheets, **Laminated** or **Custom laminated**
+   ([how](quote-a-laminated-box.md)); anything unusual, **Custom (free-form)**. The quote opens
+   priced from a worked example.
 3. Under **Box**, pick the **Style** and type the inside **Length**, **Width** and **Depth** in
    inches (`12.375` or `12 3/8`), and the **Glue tab** (standard 1.625"). The outside size shows
    in light italic under each one. To type outside sizes instead, set **Sizes are** to **Outside
@@ -77,4 +78,5 @@ sheets did.
 - [Quote editor](quote-editor.md)
 - [Use a board that isn't listed](use-a-board-that-isnt-listed.md)
 - [Box sizes, blanks and scores](box-geometry.md)
+- [Quote a laminated box or sheet](quote-a-laminated-box.md)
 - [Find an item by size](find-an-item-by-size.md): check whether the customer already has it.

@@ -255,7 +255,12 @@ export const priceSlottedPiece = (
           ctx,
         )
       : slottedPieceInputs(piece, qtys, ctx);
-  // A piece of a laminated box is not what ships: no worked-out pallet for it.
+  return pricedPiece(inputs, ctx);
+};
+
+const pricedPiece = (inputs: BoxesInputs, ctx: QuotingContext): PricedPiece => {
+  const R = boxesRatesOf(ctx);
+  // A piece of a laminated product is not what ships: no worked-out pallet for it.
   const built = calcBoxes(inputs, R, ctx, { near: false, alt: false, pallet: false });
   return {
     inputs,
@@ -264,4 +269,65 @@ export const priceSlottedPiece = (
     geometry: built.geometry,
     toSpec: (column) => boxesToSpec(inputs, column, R, ctx, { autoPallet: false }),
   };
+};
+
+/**
+ * A flat piece cut to a typed blank, W (across the flutes) × L, bought one to a sheet: a
+ * layer of a laminated product quoted by its blank size (an octagon, a laminated sheet).
+ */
+export interface FlatPiece {
+  readonly board: BoardSpec;
+  /** The blank, inches. */
+  readonly W: number;
+  readonly L: number;
+  /** The machine it runs on, or none for a sheet bought to size and only laminated. */
+  readonly machine: "none" | "aopack" | "jumbo" | "jumboprint";
+  readonly print?: BoxesInputs["print"] | undefined;
+  readonly msfOverride?: number | null | undefined;
+}
+
+/**
+ * Prices a flat piece at each quantity on the boxes engine (as a pad cut one up from a sheet
+ * the blank's size): board price books, small runs, the machine, print set-up and ink; no
+ * margin, no near breaks. Pass the quantities already grossed up for spoilage.
+ */
+export const priceFlatPiece = (
+  piece: FlatPiece,
+  qtys: ReadonlyArray<number>,
+  ctx: QuotingContext,
+): PricedPiece => {
+  const R = boxesRatesOf(ctx);
+  const d = boxDefaults("pad", ctx);
+  const r4 = (v: number) => Math.round(num(v) * 10000) / 10000;
+  const inputs = normalizeBoxes(
+    "pad",
+    {
+      ...d,
+      board: piece.board,
+      msfOverride: piece.msfOverride ?? null,
+      L: r4(piece.L),
+      W: r4(piece.W),
+      D: 0,
+      glueTab: 0,
+      gpPct: 0,
+      gpByCol: {},
+      columns: { mode: "qty", values: [...qtys] },
+      extras: {},
+      scoreNote: "",
+      actualW: null,
+      actualL: null,
+      band: false,
+      padSheet: { ...d.padSheet, mode: "manual" },
+      orderSheets: [{ auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null }],
+      print: piece.print ?? d.print,
+      machines: {
+        aopack: piece.machine === "aopack",
+        jumbo: piece.machine === "jumbo",
+        jumboprint: piece.machine === "jumboprint",
+      },
+    },
+    R,
+    ctx,
+  );
+  return pricedPiece(inputs, ctx);
 };
