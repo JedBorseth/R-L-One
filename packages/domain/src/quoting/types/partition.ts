@@ -1012,7 +1012,7 @@ const sheetAlternative = (C: Ctx, priced: ReadonlyArray<Priced>): ReadonlyArray<
   if (!better) return [];
   const label =
     other === "custom"
-      ? `Custom no-trim sheets (${g.parts
+      ? `Custom sheets (${g.parts
           .map(
             (p) => `${inText(num(p.lay?.custom?.sheetW))} × ${inText(num(p.lay?.custom?.sheetL))}`,
           )

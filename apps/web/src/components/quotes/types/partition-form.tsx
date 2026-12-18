@@ -320,8 +320,8 @@ export function PartitionForm({
             label="Cut from"
             value={sheetMode}
             options={[
+              { value: "custom", label: "Custom sheet" },
               { value: "stock", label: "Stock sheet" },
-              { value: "custom", label: "Custom (no trim)" },
               { value: "manual", label: "Type in sheets to order" },
             ]}
             onChange={(mode) => set({ sheet: { ...I.sheet, mode } })}
@@ -384,7 +384,7 @@ export function PartitionForm({
                       p.lay.custom && (
                         <span>
                           {" "}
-                          · no-trim sheet {inText(p.lay.custom.sheetW)} ×{" "}
+                          · custom sheet {inText(p.lay.custom.sheetW)} ×{" "}
                           {inText(p.lay.custom.sheetL)}
                         </span>
                       )}

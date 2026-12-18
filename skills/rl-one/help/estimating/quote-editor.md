@@ -65,6 +65,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
   ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
+- **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
+  fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
+  Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
+  the sheet and number up; partitions say **Type in sheets to order**). When the other sheet is
+  cheaper it shows under **Another way to make it**.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
