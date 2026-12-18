@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 155 | 97% |
 | Has a screen | 155 | 97% |
 | Browser-tested | 155 | 97% |
-| Done | 118 | 74% |
+| Done | 119 | 75% |
 
 Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
@@ -78,7 +78,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
-| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Reverse tools (`maxrevtools`) are stored but not checked: specs do not record reverse scores, so a job's reverse tools cannot be counted. |
+| `WIPm002` | Machines / Maintain Machines | `phase-1` | `done` | 7 |  |
 | `WIPm003` | Operation Codes | `phase-1` | `e2e` | 8 | The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/departures.md, "Fixed roles, not security groups"). |
 | `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 8 |  |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |

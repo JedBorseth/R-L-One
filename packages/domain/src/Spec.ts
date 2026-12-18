@@ -90,6 +90,11 @@ const Scores = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)
   Schema.check(Schema.isMaxLength(12)),
 );
 
+/** Score lines in ascending order, each counted from 1; a blank has at most 11 lines. */
+const ReverseScoreLines = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(
+  Schema.check(Schema.isMaxLength(11)),
+);
+
 /** The design fields of a spec version, as stored and returned. */
 const SpecDesignFields = {
   customerRef: Schema.String,
@@ -148,6 +153,12 @@ const SpecDesignFields = {
   millScores16ths: Scores,
   /** Cross (second-way, slotter) scores along the blank length, as `millScores16ths`. */
   crossScores16ths: Scores,
+  /**
+   * The cross score lines scored from the other side of the board (reverse scores), each
+   * counted from 1 at the glue flap end: cross scores [34, 293, 34] have lines 1 and 2. A job
+   * needs a reverse tool for each (a machine's `maxReverseTools`). Empty when none.
+   */
+  crossReverseScores: ReverseScoreLines,
   /**
    * Staff typed over the blank, the scores or the ordered sheet (with its number out and
    * trim) that Edit item works out from the style and sizes (`specBlankOf`), so a change to

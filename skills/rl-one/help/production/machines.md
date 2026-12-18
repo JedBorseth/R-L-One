@@ -27,7 +27,9 @@ Hourly rates show only to staff with `costs.view`.
 5. **Hourly rates**: Labour, Variable overheads, Fixed overheads.
 6. **Minimums and waste**: Minimum order quantity, Minimum order charge, Board waste (%), Least
    board per order (ft²), Largest order quantity.
-7. **Tooling**: Most tools, Most knives, Most reverse tools.
+7. **Tooling**: Most tools, Most knives, Most reverse tools. A job needs a scoring tool for each
+   cross score line, a reverse tool instead for each line its item marks as a reverse score,
+   and a knife for each slit across the width. Blank is no limit.
 8. **Alternate machines**: up to five, in order, each with the widths it takes. **Add
    alternate**.
 9. **Capabilities**: die cutter, slotter, slitter, gluer, stitcher, printer, case maker,
@@ -44,8 +46,10 @@ Hourly rates show only to staff with `costs.view`.
 - Working hours come from the [production calendar](production-calendar.md), not the machine.
 - A machine that only does assembly, stripping or hand work is booked by crew, with no hours,
   and has no tablet. Set its run speed and labour rate so its labour is costed.
-- The sheet sizes are checked when a job is planned or moved onto the machine; RL One warns and
-  names the machines that fit.
+- The sheet sizes, tools, knives and reverse tools are checked when a step is added to a job or
+  its machine is changed on the job, and on the job's route (the planning board checks the sheet
+  only); RL One warns and names the machines that fit.
+  You can still use the machine.
 - **Recost** on a row (for staff who can) recosts the items that use the machine.
 - Use **Capability** and **Include inactive** to filter the list.
 

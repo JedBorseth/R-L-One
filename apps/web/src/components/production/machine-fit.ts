@@ -33,7 +33,11 @@ export const jobFitOf = (job: WorksOrder): JobFit => ({
     job.blanksWidth16ths === null || job.blanksLength16ths === null
       ? null
       : { width16ths: job.blanksWidth16ths, length16ths: job.blanksLength16ths },
-  tooling: { crossScoreLines: job.crossScoreLines, numberOutDeckle: job.numberOutDeckle },
+  tooling: {
+    crossScoreLines: job.crossScoreLines,
+    reverseScoreLines: job.reverseScoreLines,
+    numberOutDeckle: job.numberOutDeckle,
+  },
 });
 
 /**
@@ -77,6 +81,11 @@ export const misfitSentence = (
         break;
       case "tools":
         others.push(`It needs ${m.needed} scoring tools; ${machineCode} takes ${m.limitCount}.`);
+        break;
+      case "reverseTools":
+        others.push(
+          `It needs ${m.needed} reverse scoring tools; ${machineCode} takes ${m.limitCount}.`,
+        );
         break;
       case "knives":
         others.push(`It needs ${m.needed} knives; ${machineCode} takes ${m.limitCount}.`);
