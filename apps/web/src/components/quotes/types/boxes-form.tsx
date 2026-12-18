@@ -221,7 +221,7 @@ export function SpecialtyForm(props: BoxFormProps) {
   );
 }
 
-/** How the no-trim and die cut layouts are worked out, for the section's help. */
+/** How the custom sheet and die cut layouts are worked out, for the section's help. */
 function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
   if (inputs.style === "diecut") {
     return (
@@ -229,14 +229,14 @@ function layoutHelp(inputs: BoxesInputs, R: ReturnType<typeof ratesFor>) {
         {R.dcGutter > 0 || R.dcMargin > 0
           ? `Blanks are spaced ${inchesText(R.dcGutter)} apart with ${inchesText(R.dcMargin)} at the edges.`
           : "Common-line layout: blanks share cut lines, no gaps."}{" "}
-        A no-trim sheet adds ${R.padCustomSetup} one-time.
+        A custom sheet adds ${R.padCustomSetup} one-time.
       </p>
     );
   }
-  return <p>A no-trim sheet adds ${R.padCustomSetup} one-time, so it only wins at volume.</p>;
+  return <p>A custom sheet adds ${R.padCustomSetup} one-time, so it only wins at volume.</p>;
 }
 
-/** Stock sheet, no-trim sheet or by hand, with the layout line (pads and die cut). */
+/** Custom sheet, stock sheet or by hand, with the layout line (pads and die cut). */
 function SheetLayoutFields({
   inputs,
   set,
@@ -267,8 +267,8 @@ function SheetLayoutFields({
             label="Sheet to cut from"
             value={ps.mode}
             options={[
+              { value: "custom", label: "Custom sheet" },
               { value: "stock", label: "Stock sheet" },
-              { value: "custom", label: "No-trim sheet" },
               { value: "manual", label: "By hand" },
             ]}
             onChange={(mode) => set({ padSheet: { ...ps, mode } })}

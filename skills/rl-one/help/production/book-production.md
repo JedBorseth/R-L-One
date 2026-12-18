@@ -31,8 +31,13 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 
 - Board must be issued first, or the booking is refused.
 - Every booking needs an operator. Operators come from Setup → Code tables → Operators.
-- The dialog warns "The job sheet has not been printed." or "Nothing has reached this step from
-  the one before it yet." It still lets you book.
+- When the job sheet has not been printed, the dialog warns in amber above **Book**: "Job sheet
+  not printed: book anyway?". When nothing has reached the step from the one before it yet, it
+  says "Nothing has reached this step from the one before it yet: book anyway?". Pressing
+  **Book** still books it, with no second question. The old system refused these bookings; RL
+  One warns instead, so a step can be booked out of order and a sheet that went to the floor
+  without being marked printed does not hold the job up. Print the sheet (or **Mark sheet
+  printed**) when you can.
 - If the good booked so far is short of the plan, the form says so, for example "400 short of
   the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
 - With 0 good (time or scrap only) the box unticks itself, as nothing was finished. Once you set

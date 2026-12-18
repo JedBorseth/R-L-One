@@ -35,6 +35,11 @@ roles: [shopfloor, production, manager, admin]
 If the count looks far too big, the tablet asks again. Check you did not scan a job number into
 the count.
 
+If the job sheet has not been printed, or nothing has reached the step yet, "What did the run
+make?" says so under its title ("Job sheet not printed: book anyway?"), and the job's amber flag
+in the list shows it too. **Stop and book** still books it. Tell the office so they can print the
+sheet.
+
 ## Pause for a break
 
 1. Press **Pause** on the clock.

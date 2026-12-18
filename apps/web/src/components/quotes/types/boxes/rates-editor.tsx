@@ -269,7 +269,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
             hint: "new box quotes and spec costing",
           })}
           {rule("bandPerPc", "Pads: count & band", { prefix: "$", hint: "per piece" })}
-          {rule("padCustomSetup", "No-trim sheet, one-time", {
+          {rule("padCustomSetup", "Custom sheet, one-time", {
             prefix: "$",
             hint: "pads and die cut",
           })}

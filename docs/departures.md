@@ -313,6 +313,12 @@ purchasing (`PCKm001`) are unchanged.
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
 
+A book prices a grade by wall, not by flute: its single-wall price holds for B, C, E or any
+single-wall flute, and its double-wall price for any double-wall flute, as the mills price
+them (staff, Trello cards 42 and 46). A mill that charges more for a flute carries it as a
+**Flute upcharge** adder (or a % surcharge) limited to that flute. The quote's board picker has
+no "Any" flute: every board names one, C single wall and BC double wall unless picked.
+
 ## A quote can use a board that isn't on file
 
 **The old system** quotes only from its board list: an unusual board means leaving the quote to
@@ -1190,9 +1196,17 @@ a separate, unused screen.
 - Steps are loaded as in the old system: printing the job sheet loads the first step of each piece
   with its planned quantity, and each booking loads the next step with its good quantity. Every
   step shows what is loaded and whether the old system would take a booking on it (`loadedQty`,
-  `bookable`, on the job, the booking dialog and each machine's outstanding jobs), but a booking
-  is not refused when the sheet is not printed or the step is not loaded. Whether to refuse is
-  waiting on the owner (see "Waiting on a decision").
+  `bookable`, on the job, the booking dialog, each machine's outstanding jobs and the tablet).
+- **A step whose job sheet is not printed, or that is not loaded, is warned, not refused.** The
+  old system refuses the booking ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED", "OPERATION IS NOT
+  LOADED"). RL One warns before anything is booked and books anyway, with one press as usual:
+  the office's booking dialog says "Job sheet not printed: book anyway?" (or that nothing has
+  reached the step yet) above Book, batch bookings say it on each such line (a machine's jobs are
+  all added, not only the bookable ones), and the tablet flags the job in its list ("Job sheet
+  not printed", "Nothing here yet from …") and says it beside Start and Stop. The owner decided
+  this on 2026-12-18: the floor can book a step out of order, before the step ahead of it is
+  booked, and a sheet that went to the floor without being marked printed must not stall the
+  job. The server takes these bookings as it takes any other.
 - A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
   from its own code table seeded with the owner's lists. Both are optional.
 - No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
@@ -3219,11 +3233,6 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
 
 ## Waiting on a decision
 
-- **Booking a step that is not loaded.** the old system refuses a booking when the job sheet is
-  not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the step is not loaded ("OPERATION
-  IS NOT LOADED"). RL One works out both and shows them, and books anyway: refusing would stop
-  the floor booking a step before the step ahead of it is booked, and stop jobs whose sheet went
-  to the floor without being marked printed. The owner decides whether RL One should refuse them.
 - **Credit status codes.** RL One keeps the old system's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

@@ -36,7 +36,7 @@ Tabs:
 | --- | --- |
 | Base prices | The grid: one row per grade (Code), one column per tier, in the book's currency per MSF. Blank = price on request. **Paste new prices**, **Add grade**, **Copy grid** (to paste into Excel). A row marked **Quoted price** was added from a quote: it is the whole price of that one board in its own liner, with no adders, surcharges or set-up on top, and can have a **good until** date, after which quotes warn. |
 | Sheet limits | Per grade, the smallest width and length and the score limits the supplier can run. Quotes warn when a sheet is under a minimum. Blank = no limit. |
-| Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. Put a white top's weight in its name ("White top #35" or "56# white") so quotes offer it as **35# white top** or **56# white top** under **Common upgrades**. |
+| Adders (n) | Adders and upgrades (white or coated tops, 33# medium, WRA, wax, coatings…), per MSF unless marked. Put a white top's weight in its name ("White top #35" or "56# white") so quotes offer it as **35# white top** or **56# white top** under **Common upgrades**. **Flutes** limits an adder to those flutes (blank = every flute). An adder that applies when **Flute upcharge** is added to every board in its flutes without being picked: a mill that charges more for E flute gets one with Flutes `E`. |
 | Tiers & rules | The supplier's order-size tiers, % surcharges, small-sheet adders and set-up charges. |
 | History | Every earlier version, each with **Restore**. |
 
@@ -52,6 +52,11 @@ version in the history. **Deactivate** / **Activate** switches a book off or on.
   recalculated; items keep theirs until [recosted](recost-items.md).
 - Managers and Admins can also add one board from a quote
   ([Use a board that isn't listed](use-a-board-that-isnt-listed.md)).
+- A book's price for a grade is by wall: single wall prices B, C and E flute (any single-wall
+  flute) the same, double wall every double-wall flute. A grade's **Flutes** only matter when a
+  row lists a flute on its own, at its own price: that flute prices from that row. A flute the
+  grade doesn't list is never refused. Charge more for a flute with a **Flute upcharge** adder
+  (or a % surcharge with its Flutes on Tiers & rules).
 - **Auto — cheapest** on a quote picks the cheapest active book that makes the board, converting
   US$ books at the quoting FX.
 - A whole book can also be raised by a supplier increase from Sales → Price increases.

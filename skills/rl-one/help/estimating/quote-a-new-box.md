@@ -28,7 +28,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 3. Under **Box**, pick the **Style** and type the inside **Length**, **Width** and **Depth** in
    inches (`12.375` or `12 3/8`), and the **Glue tab** (standard 1.625"). The inside and outside
    sizes show beside them, and the blank beside the prices.
-4. Choose the **Board**: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
+4. Choose the **Board**: **Wall**, **Flute** (C for single wall and BC for double wall unless you
+   pick another), **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:
    **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo

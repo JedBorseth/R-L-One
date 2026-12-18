@@ -283,9 +283,6 @@ describe("resolve", () => {
       ok: false,
       reason: "ZZ Board B doesn’t list 44 ECT single wall.",
     });
-    expect(pricer.resolve(spec({ supplier: "ZZA", flute: "E" }), 10).reason).toBe(
-      "ZZ Board A lists 32 ECT in B/C flute only.",
-    );
     expect(pricer.resolve(spec({ supplier: "ZZA", upgrades: { nonskid: true } }), 10).reason).toBe(
       "ZZ Board A doesn’t list non-skid (full).",
     );
@@ -293,6 +290,65 @@ describe("resolve", () => {
     expect(none).toMatchObject({ ok: false, bookCode: null, auto: true });
     expect(none.reason).toMatch(/^No supplier lists this board\. /);
     expect(makeBoardPricer([], settings).resolve(spec(), 10).reason).toBe("No board price books.");
+  });
+
+  it("prices every flute of a wall from the book's wall price, with no flute warning", () => {
+    // ZZA lists 32 ECT "in B/C flute"; ZZB names no flutes. Both price by wall.
+    for (const flute of ["B", "C", "E", "F"]) {
+      const a = pricer.resolve(spec({ supplier: "ZZA", flute }), 10);
+      expect(a).toMatchObject({ ok: true, perMSF: 90 });
+      expect(a.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
+      const b = pricer.resolve(spec({ supplier: "ZZB", flute }), 10);
+      expect(b).toMatchObject({ ok: true, perMSF: 55 });
+      expect(b.warnings.filter((w) => /flute/i.test(w))).toEqual([]);
+    }
+    expect(pricer.resolve(spec({ wall: "DW", flute: "EB", grade: "ECT48" }), 10)).toMatchObject({
+      ok: true,
+      bookCode: "ZZA",
+      perMSF: 170,
+    });
+    // An old board saved with no flute still prices.
+    expect(pricer.resolve(spec({ supplier: "ZZA", flute: null }), 10).perMSF).toBe(90);
+  });
+
+  it("prices a flute from its own row when the book lists one", () => {
+    const zz = book("ZZF", "ZZ Flutes", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      grades: [
+        { ...ZZA.body.grades[0]!, id: "bc", flutes: ["B", "C"], prices: [100, 90, 80] },
+        { ...ZZA.body.grades[0]!, id: "e", flutes: ["E"], prices: [110, 99, 88] },
+      ],
+      surcharges: [],
+    });
+    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    expect(p.resolve(spec({ flute: "E" }), 10).perMSF).toBe(99);
+    expect(p.resolve(spec({ flute: "C" }), 10).perMSF).toBe(90);
+    // A flute no row names takes the cheapest wall price.
+    expect(p.resolve(spec({ flute: "F" }), 10).perMSF).toBe(90);
+  });
+
+  it("adds a flute upcharge only to boards in its flutes", () => {
+    const zz = book("ZZU", "ZZ Upcharge", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      adders: [
+        ...ZZA.body.adders,
+        { id: "eup", label: "ZZ E flute", on: "flute", perMSF: 6, flutes: ["E"] },
+        { id: "fwra", label: "ZZ F WRA", on: "wra", perMSF: 9, flutes: ["F"] },
+      ],
+      surcharges: [],
+    });
+    const p = makeBoardPricer([zz], settings, "2026-12-12");
+    const e = p.resolve(spec({ flute: "E" }), 10);
+    expect(e).toMatchObject({ ok: true, basePerMSF: 90, perMSF: 96 });
+    expect(e.adders).toEqual([expect.objectContaining({ id: "eup", perMSF: 6 })]);
+    for (const flute of ["B", "C", null]) {
+      const r = p.resolve(spec({ flute }), 10);
+      expect(r).toMatchObject({ ok: true, perMSF: 90, adders: [] });
+    }
+    // An upgrade adder named for a flute is offered only on that flute.
+    expect(p.resolve(spec({ flute: "C", upgrades: { wra: true } }), 10).perMSF).toBe(93);
+    expect(p.resolve(spec({ flute: "F", upgrades: { wra: true } }), 10).perMSF).toBe(93);
+    expect(p.upgrades().some((u) => u.key === "eup" || u.key === "flute")).toBe(false);
   });
 
   it("never takes a $0 price from a book as the board's price", () => {
