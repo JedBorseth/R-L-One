@@ -146,7 +146,8 @@ test("reconciles a job: returns unused sheets and corrects the stock count", asy
   await rpc(request, "bookToStock", { woNo, quantity: 960 });
 
   await openJob(page, woNo);
-  await page.getByRole("button", { name: "Reconcile job" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Reconcile job" }).click();
   const dialog = page.getByRole("dialog", { name: "Reconcile job" });
   await expect(dialog.getByTestId("board-run")).toHaveText(sheet.partNo);
   await expect(dialog.getByRole("textbox", { name: "Sheets used" })).toHaveValue("520");

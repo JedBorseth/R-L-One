@@ -12,7 +12,8 @@ be changed on the job while the job is open or running.
 
 ## Where
 
-On the job, the **Route** panel. **Add step**, and the **…** menu on each step. Changing the route
+On the job, the **Job status** table. **Add step**, and the **…** menu at the end of each step's
+row. Changing the route
 needs `production.edit`; ticking a step complete needs `production.book`.
 
 ## Add a step
@@ -27,8 +28,8 @@ In the wrong place? Change the order (below); there is no need to remove it and 
 
 ## Change the order of the steps
 
-- **Drag** a step by the grip (⠿) under its number, onto the step whose place it should take. A
-  line shows where it will land.
+- **Drag** a step's row by the grip (⠿) beside its number, onto the step whose place it should
+  take. A line shows where it will land.
 - Or step menu → **Move up** or **Move down**, one place at a time. This works with the keyboard
   and on a tablet.
 
@@ -52,7 +53,7 @@ Step menu → **Remove step** → **Remove step**.
 
 ## Tick a step complete
 
-Press **Complete step** on the step (or **Reopen step** to take it back). Ticking the last step
+Tick the step's box in the **Done** column (tick it again to take it back). Ticking the last step
 goes through [Complete job](complete-a-job.md).
 
 ## Plan on suggested days

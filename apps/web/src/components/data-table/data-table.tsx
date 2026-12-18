@@ -334,6 +334,7 @@ export function DataTable<TData extends RowData>({
   canClickRow,
   rowProps,
   emptyState,
+  compactEmpty,
   className,
   dense,
   subRows,
@@ -354,6 +355,8 @@ export function DataTable<TData extends RowData>({
   /** Extra props for a row: a highlight, a data attribute. */
   readonly rowProps?: ((row: TData) => { readonly className?: string }) | undefined;
   readonly emptyState?: ReactNode;
+  /** Shows the empty state on one short line, for a table among others on a record's page. */
+  readonly compactEmpty?: boolean;
   readonly className?: string;
   readonly dense?: boolean;
   /**
@@ -418,8 +421,16 @@ export function DataTable<TData extends RowData>({
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={columnCount} className="h-48 text-center">
-                {emptyState ?? <span className="text-muted-foreground">No results.</span>}
+              <td
+                colSpan={columnCount}
+                className={cn(
+                  "text-center",
+                  compactEmpty ? "text-muted-foreground h-10 border-b text-sm" : "h-48",
+                )}
+              >
+                {compactEmpty
+                  ? emptyState
+                  : (emptyState ?? <span className="text-muted-foreground">No results.</span>)}
               </td>
             </tr>
           ) : (
