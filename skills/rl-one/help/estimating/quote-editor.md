@@ -105,12 +105,16 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
     unnamed colours as it was priced with; its prices don't change.
-- **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
+- **Board**: Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
   book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
-  price books don't have ([how](use-a-board-that-isnt-listed.md)). A board always has a flute:
-  a new board starts in C (single wall) or BC (double wall), and changing the wall picks that
-  wall's. A quote saved without a flute opens showing the default, kept once you change the
-  board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
+  price books don't have ([how](use-a-board-that-isnt-listed.md)). There is no single wall /
+  double wall switch: every flute the price books list is a button in one row, single-wall
+  flutes (B, C, E, F…) first, then double-wall ones (BC, EB…), and clicking a flute picks its
+  wall too (hover a flute to see which). The **Grade** list then shows that wall's grades; a
+  grade both walls sell stays picked. This is the same on every quote type with a board:
+  boxes, partitions, sheets, laminated (outer and inner), custom and kitting. A board always
+  has a flute: a new board starts in C. A quote saved without a flute opens showing its wall's
+  default (C, or BC for double wall), kept once you change the board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
   yourself when no book can.
   - **Upgrades** lists every upgrade the price books offer for the board, with its price. The

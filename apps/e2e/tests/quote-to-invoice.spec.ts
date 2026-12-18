@@ -203,7 +203,10 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page
       .getByRole("combobox", { name: "Supplier" })
       .selectOption({ label: setup.book.option });
-    await page.getByRole("group", { name: "Flute" }).getByRole("button", { name: "C" }).click();
+    await page
+      .getByRole("group", { name: "Flute" })
+      .getByRole("button", { name: "C", exact: true })
+      .click();
     await page.getByLabel("Grade", { exact: true }).selectOption({ value: setup.grade });
     await expect(page.getByRole("status").filter({ hasText: "$150.00/MSF" })).toBeVisible();
     // The 1,000 column at a price the rep settles on.
