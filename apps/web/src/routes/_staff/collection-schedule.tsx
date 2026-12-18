@@ -4,9 +4,9 @@ import {
   CollectionStatus,
   type IsoDate,
   type PurchaseOrderBookLine,
-  PurchaseOrderType,
   tripLabel,
 } from "@rl-one/domain";
+import { purchaseOrderTypes } from "@rl-one/domain/literals";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -58,7 +58,7 @@ const scheduleSearch = searchParams({
   from: string,
   to: string,
   supplier: string,
-  type: literal(PurchaseOrderType.literals),
+  type: literal(purchaseOrderTypes),
   /** Due date is the default order. */
   sort: literal(["customer", "zone", "trip"] as const),
   /** Collection statuses to show, comma separated; every status when unset. */
@@ -419,7 +419,7 @@ function CollectionSchedulePage() {
             <SelectFilter
               label="PO type"
               value={search.type}
-              options={PurchaseOrderType.literals}
+              options={purchaseOrderTypes}
               onChange={(type) => setSearch({ type })}
             />
             <SelectFilter

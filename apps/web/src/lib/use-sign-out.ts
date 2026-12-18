@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
-import { useContext } from "react";
+import { useCallback, useContext } from "react";
 import { resetAnalytics } from "@/lib/analytics";
 import { clearCachedSessionUser } from "@/lib/session-cache";
 
@@ -11,12 +11,12 @@ import { clearCachedSessionUser } from "@/lib/session-cache";
 export function useSignOut(redirect?: string) {
   const router = useRouter();
   const registry = useContext(RegistryContext);
-  return async () => {
+  return useCallback(async () => {
     const { authClient } = await import("@/lib/auth-client");
     clearCachedSessionUser();
     registry.reset();
     await resetAnalytics();
     await authClient.signOut();
     await router.navigate({ to: "/sign-in", search: { redirect, error: undefined } });
-  };
+  }, [router, registry, redirect]);
 }

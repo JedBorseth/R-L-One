@@ -64,6 +64,17 @@ export const isHandWork = (capabilities: ReadonlyArray<string>) =>
 /** How far an order line has got, as the customer status page says it. */
 export const orderProgresses = ["in_production", "ready", "part_shipped", "shipped"] as const;
 
+/** The columns the customer list can be sorted by on the server. */
+export const customerSorts = [
+  "code",
+  "name",
+  "accountType",
+  "rep",
+  "city",
+  "status",
+  "createdAt",
+] as const;
+
 export const purchaseOrderTypes = ["sundry", "board", "stocked_product", "back_to_back"] as const;
 
 export const purchaseOrderCategories = [

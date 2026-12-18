@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useRef } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
-import { AppHeader, CommandMenu } from "@/components/app/app-header";
+import { AppHeader, CommandMenu, type CommandMenuHandle } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
@@ -68,7 +68,9 @@ function StaffShell() {
   // Seed the browser cache during hydration so the very first click navigates synchronously.
   setCachedSessionUser(user);
   const signOut = useSignOut();
-  const [searchOpen, setSearchOpen] = useState(false);
+  // The menu holds its own open state, so opening it doesn't redraw the layout behind it.
+  const searchMenu = useRef<CommandMenuHandle>(null);
+  const openSearch = useCallback(() => searchMenu.current?.open(), []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
   useLiveUpdates(user.status === "active");
@@ -97,13 +99,13 @@ function StaffShell() {
   return (
     <SidebarProvider>
       <CompactView />
-      <AppSidebar user={user} onSearch={() => setSearchOpen(true)} onSignOut={signOut} />
+      <AppSidebar user={user} onSearch={openSearch} onSignOut={signOut} />
       <SidebarInset className="min-w-0">
         {user.previewRole && <PreviewBanner role={user.previewRole} />}
-        <AppHeader onSearch={() => setSearchOpen(true)} />
+        <AppHeader onSearch={openSearch} />
         <div className="flex-1">{allowed ? <Outlet /> : <NoAccess />}</div>
       </SidebarInset>
-      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} user={user} onSignOut={signOut} />
+      <CommandMenu handle={searchMenu} user={user} onSignOut={signOut} />
     </SidebarProvider>
   );
 }
