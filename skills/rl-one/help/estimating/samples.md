@@ -29,8 +29,7 @@ Filters: **Status** (pending, approved, rejected), **Making** (to make, being ma
 | Requested | When and by whom. |
 | Due | When it is wanted. |
 | Qty | How many. |
-| Making | **To make** (pending with no job yet, with **Make sample** if you may), **Being made** (its job is open) or **Made** (its job is complete), with the job's number, how many are made and the next machine. Blank for a sample answered without a job. |
-| Status | The customer's answer: Pending, Approved or Rejected. |
+| Status / making | The customer's answer (Pending, Approved or Rejected) over whether it is made: **To make** (pending with no job yet, with **Make sample** if you may), **Being made** (its job is open) or **Made** (its job is complete), with the job's number, how many are made and the next machine. The making part is blank for a sample answered without a job. |
 | Reply | Who replied, when and their notes; on a pending sample, **Change** and **Record reply** (or "Awaiting reply" if you can't edit). |
 
 **New sample request** opens the request form ([Request a sample](request-a-sample.md)).

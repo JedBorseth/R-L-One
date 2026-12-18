@@ -54,8 +54,9 @@ Nothing is lost:
 - A report leaves columns out on screen only: printing and **Download CSV** keep every column.
 - Folding the sidebar, or a wider window, gives the list room for more columns.
 
-The planning board's days and the quoting rates' machine table still scroll sideways: they
-have more than fits a laptop, and their first column stays in view as they scroll.
+The planning board (its days, or its lane per machine) and the quoting rates' machine table
+still scroll sideways: they have more than fits a laptop. On the week board and the rates table
+the machine column stays in view as they scroll.
 
 ## Scroll through a list
 

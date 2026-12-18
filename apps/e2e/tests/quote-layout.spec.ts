@@ -187,7 +187,25 @@ test("a slotted box quote fits a 1440 × 900 screen in compact view", async ({
     await expect(priceOf(page, "1,000")).toBeVisible();
     const last = page.locator('[data-slot="quote-section"]').last();
     await expect(last).toContainText("Customer's copy");
-    await expect(last).toBeInViewport({ ratio: 1 });
+    // DEBUG (temporary): what takes the height.
+    const layout = await page.evaluate(() => {
+      const tall = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()}.${(el.getAttribute("data-slot") ?? el.className.toString()).slice(0, 60)} top=${Math.round(r.top)} h=${Math.round(r.height)}`;
+      };
+      const sections = [...document.querySelectorAll('[data-slot="quote-section"]')].map(
+        (el) =>
+          `${tall(el)} [${[...el.querySelectorAll("*")]
+            .filter((c) => c.children.length === 0 && c.getBoundingClientRect().height > 40)
+            .slice(0, 4)
+            .map(tall)
+            .join("; ")}]`,
+      );
+      const main = document.querySelector("main");
+      const chain = main ? [...main.querySelectorAll(":scope > *, :scope > * > *")].map(tall) : [];
+      return [...chain, ...sections].join("\n");
+    });
+    await expect(last, `DEBUG layout\n${layout}`).toBeInViewport({ ratio: 1 });
     const bottom = await last.evaluate((el) => el.getBoundingClientRect().bottom);
     // The More buttons sit on one row: another would push this off the screen.
     const buttons = last.getByRole("button");

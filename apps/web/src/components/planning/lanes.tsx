@@ -49,7 +49,9 @@ export function LanesBoard({ lanes }: { readonly lanes: Lanes }) {
     );
   }
   return (
-    <div className="-mx-5 overflow-x-auto px-5 pb-2">
+    // A lane per machine runs on past the screen, like the week board's days: the board's own
+    // sideways scroll (apps/e2e/tests/sideways.ts, "planning-board").
+    <div data-scroll-x="planning-board" className="-mx-5 overflow-x-auto px-5 pb-2">
       <div className="flex min-w-max items-start gap-3">
         {lanes.lanes.map((lane) => (
           <LaneView key={lane.code} lane={lane} />
