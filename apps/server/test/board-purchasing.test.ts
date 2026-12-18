@@ -4,6 +4,8 @@ import {
   bandPrice,
   boardLineValue,
   boardOrderHints,
+  INNER_SLEEVE_COMPONENT,
+  ProductionRpcs,
   PurchasingRpcs,
   SupplierRpcs,
 } from "@rl-one/domain";
@@ -12,11 +14,14 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, SupplierHandlers));
+const TestLive = testLayer(
+  Layer.mergeAll(PurchasingHandlers, SupplierHandlers, ProductionHandlers),
+);
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
@@ -75,6 +80,12 @@ const job = (
       readonly out: readonly [number, number];
       readonly pieces: number;
     };
+    /**
+     * Laminated: an inner sleeve bought from this supplier material, cut to the outer's
+     * scores (flap, depth 14 1/16", flap across; glue tab and four panels along the 46"
+     * blank), so a 14 1/16" x 46" sleeve sheet a box. `scores: false` records none.
+     */
+    readonly sleeve?: { readonly supplierMaterialId: number; readonly scores?: boolean };
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -113,6 +124,16 @@ const job = (
           number_out_chop2 = ${options.second?.out[1] ?? 1}
       WHERE id = ${specVersionId}
     `.pipe(Effect.orDie);
+    if (options.sleeve) {
+      const scored = options.sleeve.scores !== false;
+      yield* sql`
+        UPDATE spec_versions
+        SET inner_sleeve = true, inner_supplier_material_id = ${options.sleeve.supplierMaterialId},
+            mill_scores_16ths = ${scored ? "{34,225,34}" : "{}"}::int[],
+            cross_scores_16ths = ${scored ? "{20,194,162,194,166}" : "{}"}::int[]
+        WHERE id = ${specVersionId}
+      `.pipe(Effect.orDie);
+    }
     const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
     const woNo = yield* firstId(sql`
       INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
@@ -124,7 +145,7 @@ const job = (
 
 const SHEET_FT2 = (602 * 736) / 256 / 144;
 
-const proposalFor = (woNo: number, component: 1 | 2 = 1) =>
+const proposalFor = (woNo: number, component: 1 | 2 | 3 = 1) =>
   Effect.gen(function* () {
     const client = yield* RpcTest.makeClient(PurchasingRpcs);
     const all = yield* client.listJobBoardProposals({});
@@ -346,6 +367,110 @@ layer(TestLive)("job board proposals", (it) => {
       `.pipe(Effect.orDie);
       expect(yield* proposalsOf(woNo)).toEqual([[2, 234, 0, 0]]);
     }),
+  );
+
+  it.effect(
+    "proposes a laminated job's inner sleeve on its own grade, as the job sheet counts it",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const client = yield* RpcTest.makeClient(PurchasingRpcs);
+        const production = yield* RpcTest.makeClient(ProductionRpcs);
+        const outerSupplier = yield* fixtures.supplier();
+        const sleeveSupplier = yield* fixtures.supplier();
+        const outer = yield* grade([{ supplierCode: outerSupplier, bands: [[0, 99999, 100]] }]);
+        const inner = yield* grade([{ supplierCode: sleeveSupplier, bands: [[0, 99999, 90]] }]);
+        const sleeveSm = inner.supplierMaterialIds[sleeveSupplier]!;
+        const { woNo } = yield* job(outer.supplierMaterialIds[outerSupplier]!, 700, {
+          sleeve: { supplierMaterialId: sleeveSm },
+        });
+
+        // 700 boxes: 350 outer sheets (two up) and 700 sleeve sheets (one a box).
+        expect(yield* proposalsOf(woNo)).toEqual([
+          [1, 350, 0, 0],
+          [INNER_SLEEVE_COMPONENT, 700, 0, 0],
+        ]);
+        const sleeve = (yield* proposalFor(woNo, INNER_SLEEVE_COMPONENT))!;
+        expect(sleeve).toMatchObject({
+          materialId: inner.materialId,
+          supplierCode: sleeveSupplier,
+          sheetDeckle16ths: 225,
+          sheetChop16ths: 736,
+          numberUp: 1,
+          neededSheets: 700,
+          pricePerMsf: 90,
+          problem: null,
+        });
+        expect(sleeve.suppliers.map((s) => [s.supplierCode, s.preferred])).toEqual([
+          [sleeveSupplier, true],
+        ]);
+
+        // The job sheet and the job's board count the same sleeve.
+        const sheet = yield* production.getJobSheet({ woNo });
+        expect(sheet.innerSleeve?.board).toMatchObject({
+          source: "mill",
+          grade: sleeve.grade,
+          supplierCode: sleeveSupplier,
+          sheetDeckle16ths: sleeve.sheetDeckle16ths,
+          sheetChop16ths: sleeve.sheetChop16ths,
+          sheetsRequired: sleeve.neededSheets,
+        });
+
+        // The outer's board does not cover the sleeve, nor the sleeve's the outer.
+        yield* client.raiseJobBoardPurchaseOrders({
+          lines: [{ worksOrderNo: woNo, supplierCode: outerSupplier, quantity: 350 }],
+        });
+        expect(yield* proposalsOf(woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 700, 0, 0]]);
+        const [po] = yield* client.raiseJobBoardPurchaseOrders({
+          lines: [
+            {
+              worksOrderNo: woNo,
+              component: INNER_SLEEVE_COMPONENT,
+              supplierCode: sleeveSupplier,
+              quantity: 700,
+            },
+          ],
+        });
+        expect(po!.supplierCode).toBe(sleeveSupplier);
+        expect(po!.lines.map((l) => [l.worksOrderNo, l.quantity, l.price])).toEqual([
+          [woNo, 700, 90],
+        ]);
+        expect(po!.lines[0]!.partNo).toMatch(/x46$/);
+        expect(yield* proposalsOf(woNo)).toEqual([]);
+        const again = yield* client
+          .raiseJobBoardPurchaseOrders({
+            lines: [
+              {
+                worksOrderNo: woNo,
+                component: INNER_SLEEVE_COMPONENT,
+                supplierCode: sleeveSupplier,
+                quantity: 10,
+              },
+            ],
+          })
+          .pipe(Effect.flip);
+        expect(again._tag).toBe("InvalidState");
+
+        // An outer cut from a stock sheet: only the sleeve bought for the job is proposed.
+        const onStock = yield* job(outer.supplierMaterialIds[outerSupplier]!, 100, {
+          sleeve: { supplierMaterialId: sleeveSm },
+        });
+        const stockSheet = yield* fixtures.boardPart();
+        yield* sql`
+        UPDATE spec_versions SET stock_board_part_id = ${stockSheet.partId},
+               supplier_material_id = NULL
+        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                    WHERE w.wo_no = ${onStock.woNo})
+      `.pipe(Effect.orDie);
+        expect(yield* proposalsOf(onStock.woNo)).toEqual([[INNER_SLEEVE_COMPONENT, 100, 0, 0]]);
+
+        // A sleeve with no scores to cut it to cannot be ordered until the item has them.
+        const unscored = yield* job(outer.supplierMaterialIds[outerSupplier]!, 100, {
+          sleeve: { supplierMaterialId: sleeveSm, scores: false },
+        });
+        const noSize = yield* proposalFor(unscored.woNo, INNER_SLEEVE_COMPONENT);
+        expect(noSize!.problem).toContain(`Item ${unscored.specNo}'s inner sleeve has no size`);
+      }),
   );
 
   it.effect("shares board of one size between two components on the same sheet", () =>

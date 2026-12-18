@@ -18,7 +18,8 @@ board** needs `purchasing.decide`.
 
 ## What each line shows
 
-- **Job** (linked), "Component 2" for an item's second blank, **Top-up** when part of the
+- **Job** (linked), "Component 2" for an item's second blank, "Inner sleeve" for a laminated
+  item's sleeve, **Top-up** when part of the
   board is already covered, the sales order, customer and item.
 - The quantity ("… off"), **Wanted** (the job's board required date), the grade and
   **Sheet** size (width × length, number up, ft²).
@@ -65,6 +66,12 @@ item's first component's line offers it.
   under the grade and sheet size: the job item's own, else the grade's.
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
   allowance. The supplier is the item's board supplier, else the cheapest that sells the grade.
+- A [laminated](../estimating/add-an-inner-sleeve.md) job whose sleeve board is a mill grade
+  gets its own **Inner sleeve** line: one sheet a box, as tall as the outer's depth score and
+  as long as its blank, on the sleeve's grade from the sleeve's supplier, the same sheets the
+  job sheet prints. Board of that grade and size covers the sleeve, not the outer. A sleeve on a
+  stock sheet is not proposed; a sleeve the item has no scores for shows a problem until the
+  scores are set. The sleeve's line is proposed even when the outer is on stock board.
 - A job already partly covered is proposed again only once it is short by more than the
   supplier's shipping tolerance.
 - A line with a problem (no supplier, no sheet size) can't be ticked; the problem is shown.

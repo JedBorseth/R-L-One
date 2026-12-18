@@ -10,9 +10,11 @@ import {
   boardQuote,
   type ConfirmedBoardLine,
   type CurrentUser,
+  INNER_SLEEVE_COMPONENT,
   InvalidState,
   type IsoDate,
   ItemNo,
+  innerSleeveOf,
   isShortBeyondTolerance,
   JobWithoutBoard,
   type NewPurchaseOrderLine,
@@ -64,10 +66,31 @@ const JobRow = Schema.Struct({
   jobQuantity: Schema.Number,
   jobDueOn: Schema.String,
   requiredBy: Schema.String,
-  materialId: Schema.Int,
-  grade: Schema.String,
+  /** The outer's board is mill board to propose: the item names its grade, not a stock sheet. */
+  outerOnMill: Schema.Boolean,
+  materialId: Schema.NullOr(Schema.Int),
+  grade: Schema.NullOr(Schema.String),
   fluteCode: Schema.NullOr(Schema.String),
-  preferredSupplierCode: Schema.String,
+  preferredSupplierCode: Schema.NullOr(Schema.String),
+  /** A laminated item's inner sleeve bought for the job: its grade and supplier, else null. */
+  innerMaterialId: Schema.NullOr(Schema.Int),
+  innerGrade: Schema.NullOr(Schema.String),
+  innerFluteCode: Schema.NullOr(Schema.String),
+  innerSupplierCode: Schema.NullOr(Schema.String),
+  depth16ths: Schema.Int,
+  millScores16ths: Schema.Array(Schema.Int),
+  crossScores16ths: Schema.Array(Schema.Int),
+  /** The job's board by grade and size, for a sleeve bought for it (else empty). */
+  boardCover: Schema.Array(
+    Schema.Struct({
+      materialId: Schema.NullOr(Schema.Int),
+      deckle16ths: Schema.NullOr(Schema.Int),
+      chop16ths: Schema.NullOr(Schema.Int),
+      ordered: Schema.Number,
+      held: Schema.Number,
+      issued: Schema.Number,
+    }),
+  ),
   blankWidth16ths: Schema.Int,
   blankLength16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
@@ -159,9 +182,25 @@ const coverUpTo = (c: Cover, sheets: number): Cover => {
   return { issued, held, ordered: Math.min(c.ordered, sheets - issued - held) };
 };
 
-/** One component of a job's spec to propose board for: its blank, number out and cover. */
+const coverPlus = (a: Cover, b: Cover): Cover => ({
+  ordered: a.ordered + b.ordered,
+  held: a.held + b.held,
+  issued: a.issued + b.issued,
+});
+const NO_COVER: Cover = { ordered: 0, held: 0, issued: 0 };
+
+/**
+ * One component of a job's spec to propose board for: its board, blank, number out and cover,
+ * and why its sheet cannot be worked out when its blank has no size.
+ */
 interface ComponentNeed {
-  readonly component: 1 | 2;
+  readonly component: 1 | 2 | typeof INNER_SLEEVE_COMPONENT;
+  readonly materialId: number;
+  readonly grade: string;
+  readonly fluteCode: string | null;
+  readonly preferredSupplierCode: string;
+  readonly rotate: boolean;
+  readonly noSize: string;
   readonly blankWidth16ths: number;
   readonly blankLength16ths: number;
   readonly numberOutDeckle: number;
@@ -179,9 +218,94 @@ interface ComponentNeed {
  * works it out). A spec with a second component's blank adds a second, on a sheet of that blank
  * times its number out. A one-component job is covered by its board of any size; with a second
  * component, board of the second's sheet size covers the second and the rest the first, and
- * when both sheets are one size the first takes what it needs and the second the rest.
+ * when both sheets are one size the first takes what it needs and the second the rest. The
+ * outer's components are left out when its board is not mill board to propose (a stock sheet).
+ *
+ * A laminated job whose sleeve is bought for it adds the sleeve (`sleeveOf`); board of the
+ * sleeve's grade and sheet size covers the sleeve and not the outer.
  */
 const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
+  const sleeve = sleeveOf(job);
+  const outer = outerOf(job, sleeve);
+  return sleeve === null ? outer : [...outer, sleeve.need];
+};
+
+/**
+ * A laminated job's inner sleeve, when the item names the sleeve's grade and supplier: one
+ * sheet a box, as tall as the outer's depth score and as long as its blank (`innerSleeveOf`),
+ * as the job sheet and the job's board count it. Its cover is board of its grade at its sheet
+ * size; when that is also the outer's first sheet (grade and size), the outer takes what it
+ * needs first. `bySize` is the sleeve's cover at a sheet size, to take from the outer's.
+ */
+const sleeveOf = (job: JobRow) => {
+  if (job.innerMaterialId === null || job.innerGrade === null || job.innerSupplierCode === null) {
+    return null;
+  }
+  const geometry = innerSleeveOf(job);
+  const deckle = geometry?.blankWidth16ths ?? 0;
+  const chop = geometry?.blankLength16ths ?? 0;
+  const neededSheets = Math.ceil(job.jobQuantity);
+  const matching = job.boardCover.filter(
+    (r) =>
+      geometry !== null &&
+      r.materialId === job.innerMaterialId &&
+      r.deckle16ths === deckle &&
+      r.chop16ths === chop,
+  );
+  const board = matching.reduce<Cover>(coverPlus, NO_COVER);
+  const first = outerOf(job, null)[0];
+  const sharesFirst =
+    first !== undefined &&
+    first.materialId === job.innerMaterialId &&
+    first.deckle16ths === deckle &&
+    first.chop16ths === chop;
+  const cover = sharesFirst ? coverLess(board, coverUpTo(board, first.neededSheets)) : board;
+  const need: ComponentNeed = {
+    component: INNER_SLEEVE_COMPONENT,
+    materialId: job.innerMaterialId,
+    grade: job.innerGrade,
+    fluteCode: job.innerFluteCode,
+    preferredSupplierCode: job.innerSupplierCode,
+    rotate: false,
+    noSize: `Item ${job.specNo}'s inner sleeve has no size: set the outer's mill and cross scores on the item to work out the sleeve's sheet.`,
+    blankWidth16ths: deckle,
+    blankLength16ths: chop,
+    numberOutDeckle: 1,
+    numberOutChop: 1,
+    piecesPerBox: 1,
+    deckle16ths: deckle,
+    chop16ths: chop,
+    neededSheets,
+    cover,
+  };
+  return {
+    need,
+    /** The sleeve's cover at a sheet size: none unless it is the sleeve's own. */
+    bySize: (d: number, c: number) => (d === deckle && c === chop ? cover : NO_COVER),
+  };
+};
+
+/** The outer's components (`componentsOf`), less the sleeve's cover when there is a sleeve. */
+const outerOf = (
+  job: JobRow,
+  sleeve: { readonly need: ComponentNeed; readonly bySize: (d: number, c: number) => Cover } | null,
+): ReadonlyArray<ComponentNeed> => {
+  if (
+    !job.outerOnMill ||
+    job.materialId === null ||
+    job.grade === null ||
+    job.preferredSupplierCode === null
+  ) {
+    return [];
+  }
+  const board = {
+    materialId: job.materialId,
+    grade: job.grade,
+    fluteCode: job.fluteCode,
+    preferredSupplierCode: job.preferredSupplierCode,
+    rotate: job.dieCut,
+    noSize: `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`,
+  };
   const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
   const ordered = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
   const deckle = ordered
@@ -197,12 +321,12 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
   const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
   // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
   const neededSheets = Math.ceil((job.jobQuantity * Math.max(1, job.piecesPerBox)) / numberUp);
-  const all: Cover = {
-    ordered: job.orderedSheets,
-    held: job.heldSheets,
-    issued: job.issuedSheets,
-  };
+  const all = coverLess(
+    { ordered: job.orderedSheets, held: job.heldSheets, issued: job.issuedSheets },
+    sleeve?.need.cover ?? NO_COVER,
+  );
   const first = {
+    ...board,
     component: 1 as const,
     blankWidth16ths: job.blankWidth16ths,
     blankLength16ths: job.blankLength16ths,
@@ -220,16 +344,15 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
   const deckle2 = job.blank2Width16ths * job.numberOutDeckle2;
   const chop2 = job.blank2Length16ths * job.numberOutChop2;
   const sameSheet = deckle2 === deckle && chop2 === chop;
-  const firstCover = sameSheet
-    ? coverUpTo(all, neededSheets)
-    : coverLess(all, {
-        ordered: job.orderedSheets2,
-        held: job.heldSheets2,
-        issued: job.issuedSheets2,
-      });
+  const cover2 = coverLess(
+    { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
+    sleeve?.bySize(deckle2, chop2) ?? NO_COVER,
+  );
+  const firstCover = sameSheet ? coverUpTo(all, neededSheets) : coverLess(all, cover2);
   return [
     { ...first, cover: firstCover },
     {
+      ...board,
       component: 2,
       blankWidth16ths: job.blank2Width16ths,
       blankLength16ths: job.blank2Length16ths,
@@ -239,9 +362,7 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
       deckle16ths: deckle2,
       chop16ths: chop2,
       neededSheets: Math.ceil((job.jobQuantity * Math.max(1, job.pieces2PerBox)) / numberUp2),
-      cover: sameSheet
-        ? coverLess(all, firstCover)
-        : { ordered: job.orderedSheets2, held: job.heldSheets2, issued: job.issuedSheets2 },
+      cover: sameSheet ? coverLess(all, firstCover) : cover2,
     },
   ];
 };
@@ -279,7 +400,9 @@ const sameBoard = (
  * priced from that supplier's area bands; `boardOrderHints` tells the buyer when the supplier's
  * minimum, a price break, another supplier or a stock sheet would change that. Nothing is
  * ordered until the buyer confirms. A spec with a second component's blank gets a second
- * proposal for that component's sheet, on the same grade and supplier, with its own cover.
+ * proposal for that component's sheet, on the same grade and supplier, with its own cover; a
+ * laminated job's inner sleeve bought for it gets one for the sleeve's sheets, on the sleeve's
+ * grade and supplier (`sleeveOf`).
  */
 export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
@@ -335,6 +458,25 @@ export class BoardPurchasing extends Context.Service<
         `;
       };
       const coverColumns = coverOf("");
+      // Job `w`'s board by part, as `coverOf` counts it, with each part's grade and size.
+      const boardCover = sql`coalesce((
+          SELECT json_agg(json_build_object(
+                   'materialId', bp.material_id, 'deckle16ths', bp.deckle_16ths,
+                   'chop16ths', bp.chop_16ths, 'ordered', x.ordered::float8,
+                   'held', x.held::float8, 'issued', x.issued::float8))
+          FROM (
+            SELECT pol.part_id, greatest(pol.quantity - pol.received_qty, 0) AS ordered,
+                   0 AS held, 0 AS issued
+            FROM purchase_order_lines pol
+            WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
+              AND pol.status IN ('open', 'part_received')
+            UNION ALL
+            SELECT pl.part_id, 0, pl.quantity, 0 FROM pallets pl
+            WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+            UNION ALL
+            SELECT i.part_id, 0, 0, i.quantity FROM material_issues i WHERE i.wo_no = w.wo_no
+          ) x JOIN parts bp ON bp.id = x.part_id
+          WHERE bp.kind = 'board'), '[]'::json)`;
       // A job whose order line is bought in whole (back-to-back) needs no board.
       const notBoughtWhole = sql`
         NOT EXISTS (
@@ -361,6 +503,11 @@ export class BoardPurchasing extends Context.Service<
         range?: DueRange,
         includeCovered = false,
       ) {
+        // The outer's board is mill board to propose: its item names a grade and no stock
+        // sheet, and no board decision put it on stock sheets (unless asked for whatever
+        // covers it). A laminated job's sleeve bought for it is proposed either way.
+        const outerOnMill = sql`(sm.id IS NOT NULL AND v.stock_board_part_id IS NULL
+          ${includeCovered ? sql`` : sql`AND ${sql.literal(DECIDED_STOCK_PART)} IS NULL`})`;
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -373,8 +520,15 @@ export class BoardPurchasing extends Context.Service<
                           (SELECT min(o.planned_on) FROM job_operations o
                            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
                           w.due_on)::text AS "requiredBy",
+                 ${outerOnMill} AS "outerOnMill",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
                  sm.supplier_code AS "preferredSupplierCode",
+                 im.id AS "innerMaterialId", im.grade AS "innerGrade",
+                 im.flute_code AS "innerFluteCode", ism.supplier_code AS "innerSupplierCode",
+                 coalesce(v.depth_16ths, 0) AS "depth16ths",
+                 coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
+                 coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
+                 (CASE WHEN im.id IS NULL THEN '[]'::json ELSE ${boardCover} END) AS "boardCover",
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
@@ -392,24 +546,34 @@ export class BoardPurchasing extends Context.Service<
           JOIN parts p ON p.id = w.part_id
           JOIN spec_versions v ON v.id = p.spec_version_id
           JOIN specs s ON s.id = v.spec_id
-          JOIN supplier_materials sm ON sm.id = v.supplier_material_id
-          JOIN materials m ON m.id = sm.material_id
+          LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          LEFT JOIN materials m ON m.id = sm.material_id
+          -- A laminated item's inner sleeve bought for the job (not cut from a stock sheet).
+          LEFT JOIN supplier_materials ism
+            ON ism.id = v.inner_supplier_material_id AND coalesce(v.inner_sleeve, false)
+               AND v.inner_stock_board_part_id IS NULL
+          LEFT JOIN materials im ON im.id = ism.material_id
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
           LEFT JOIN sales_orders so ON so.order_no = l.order_no
           LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
           WHERE w.status IN ('open', 'in_progress')
             AND NOT v.bought_in
-            AND v.stock_board_part_id IS NULL
+            AND (${outerOnMill} OR im.id IS NOT NULL)
             -- A kit job is made from its components and needs no board.
             AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
             ${andDueIn(range)}
             AND ${notBoughtWhole}
-            ${includeCovered ? sql`` : sql`AND ${sql.literal(DECIDED_STOCK_PART)} IS NULL`}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
-        const materialIds = [...new Set(jobs.map((j) => j.materialId))];
+        const materialIds = [
+          ...new Set(
+            jobs.flatMap((j) =>
+              [j.materialId, j.innerMaterialId].filter((id): id is number => id !== null),
+            ),
+          ),
+        ];
 
         const suppliers = yield* sql`
           SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
@@ -463,8 +627,7 @@ export class BoardPurchasing extends Context.Service<
             const covered = coverTotal(c.cover);
             const tolerancePct =
               suppliers.find(
-                (s) =>
-                  s.materialId === job.materialId && s.supplierCode === job.preferredSupplierCode,
+                (s) => s.materialId === c.materialId && s.supplierCode === c.preferredSupplierCode,
               )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
             if (
               !includeCovered &&
@@ -483,19 +646,17 @@ export class BoardPurchasing extends Context.Service<
             const sheetFt2 = sheetFt2Of(deckle, chop);
             const part = boardParts.find(
               (p) =>
-                p.materialId === job.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
+                p.materialId === c.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
             );
-            const terms = suppliers.filter((s) => s.materialId === job.materialId);
+            const terms = suppliers.filter((s) => s.materialId === c.materialId);
             const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
-            const preferred = priced.find(
-              (p) => p.terms.supplierCode === job.preferredSupplierCode,
-            );
+            const preferred = priced.find((p) => p.terms.supplierCode === c.preferredSupplierCode);
             const cheapest = priced
               .filter((p) => p.value !== null)
               .sort((a, b) => a.value! - b.value!)[0];
             const chosen = preferred ?? cheapest ?? priced[0];
             const stockSheets = stockRows
-              .filter((r) => sameBoard(r, job))
+              .filter((r) => sameBoard(r, c))
               .map(
                 (r) =>
                   new BoardStockOption({
@@ -508,9 +669,9 @@ export class BoardPurchasing extends Context.Service<
                   }),
               );
             const problem = !hasBlank
-              ? `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`
+              ? c.noSize
               : terms.length === 0
-                ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
+                ? `No active supplier sells ${c.grade}: add a supplier price on Materials.`
                 : null;
             const hints =
               problem === null
@@ -520,7 +681,7 @@ export class BoardPurchasing extends Context.Service<
                     jobQuantity: shortQuantity,
                     blankW: c.blankWidth16ths / 16,
                     blankL: c.blankLength16ths / 16,
-                    rotate: job.dieCut,
+                    rotate: c.rotate,
                     supplier: chosen?.terms,
                     suppliers: terms,
                     stockSheets,
@@ -545,12 +706,12 @@ export class BoardPurchasing extends Context.Service<
               jobQuantity: job.jobQuantity,
               jobDueOn: job.jobDueOn as IsoDate,
               requiredBy: job.requiredBy as IsoDate,
-              materialId: job.materialId,
-              grade: job.grade,
-              fluteCode: job.fluteCode,
+              materialId: c.materialId,
+              grade: c.grade,
+              fluteCode: c.fluteCode,
               blankW: c.blankWidth16ths / 16,
               blankL: c.blankLength16ths / 16,
-              rotate: job.dieCut,
+              rotate: c.rotate,
               numberUp,
               sheetDeckle16ths: deckle,
               sheetChop16ths: chop,
@@ -567,7 +728,7 @@ export class BoardPurchasing extends Context.Service<
                   new BoardSupplierOption({
                     supplierCode: p.terms.supplierCode,
                     supplierName: p.terms.supplierName,
-                    preferred: p.terms.supplierCode === job.preferredSupplierCode,
+                    preferred: p.terms.supplierCode === c.preferredSupplierCode,
                     supplierRef: p.terms.supplierRef,
                     currencyCode: p.terms.currencyCode,
                     bands: p.terms.bands,
@@ -711,7 +872,9 @@ export class BoardPurchasing extends Context.Service<
                 message:
                   component === 2
                     ? "The job's second component is no longer short of board: the job is closed, has that board ordered, issued or held, or its item has no second component"
-                    : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
+                    : component === INNER_SLEEVE_COMPONENT
+                      ? "The job's inner sleeve is no longer short of board: the job is closed, has the sleeve's board ordered, issued or held, or its item has no inner sleeve bought for it"
+                      : "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
               });
             }
             if (proposal.problem !== null) {
@@ -786,9 +949,10 @@ export class BoardPurchasing extends Context.Service<
       });
 
       const forDecision = Effect.fn("BoardPurchasing.forDecision")(function* (woNo: number) {
-        // The decision is the job's: its first component's sheet.
+        // The decision is the job's: its first component's sheet. A job whose outer is on a
+        // stock sheet has none, even when its inner sleeve is bought for it.
         const proposals = yield* build([woNo], undefined, true);
-        return proposals.find((p) => p.component === 1) ?? proposals[0] ?? null;
+        return proposals.find((p) => p.component === 1) ?? null;
       });
 
       return BoardPurchasing.of({ proposals, forJobs, forDecision, withoutBoard, raise });
