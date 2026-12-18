@@ -846,6 +846,78 @@ export class WeekCrew extends Schema.Class<WeekCrew>("WeekCrew")({
   assignments: Schema.Array(CrewAssignment),
 }) {}
 
+/**
+ * The machine an operator usually runs, for the daily tasks sheet: the planning line they
+ * booked work on on the most days in the 13 weeks to a day, else the one they were crewed on
+ * for the most weeks in the 26 weeks to it.
+ */
+export class UsualMachine extends Schema.Class<UsualMachine>("UsualMachine")({
+  operatorCode: Schema.String,
+  machineCode: Schema.String,
+  /** Worked out from production bookings, or from the weekly crew when they booked none. */
+  source: Schema.Literals(["bookings", "crew"]),
+}) {}
+
+/** Free text on the daily tasks sheet: short, as a line on paper is. */
+const SheetText = Schema.String.check(Schema.isMaxLength(2000));
+const SheetId = Schema.String.check(Schema.isMaxLength(40));
+
+/** One machine an employee runs on the day, its jobs, and a note. */
+export const DailySheetLine = Schema.Struct({
+  id: SheetId,
+  machine: SheetText,
+  /** Typed by hand; null follows the machine's run order on the day. */
+  order: Schema.NullOr(SheetText),
+  note: SheetText,
+});
+export type DailySheetLine = typeof DailySheetLine.Type;
+
+/** An employee and the machines they run, a line each. */
+export const DailySheetPerson = Schema.Struct({
+  id: SheetId,
+  operator: SheetText,
+  lines: Schema.Array(DailySheetLine).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+});
+export type DailySheetPerson = typeof DailySheetPerson.Type;
+
+/** Temp labour on a machine; `people` is typed ("2", "2-3"). */
+export const DailyTempLabour = Schema.Struct({
+  id: SheetId,
+  machine: SheetText,
+  people: SheetText,
+  note: SheetText,
+});
+export type DailyTempLabour = typeof DailyTempLabour.Type;
+
+export const DailyListItem = Schema.Struct({ id: SheetId, text: SheetText });
+export type DailyListItem = typeof DailyListItem.Type;
+
+/**
+ * The daily tasks sheet as it was last changed: who does what, temp labour, the jobs to keep
+ * on track and what not to forget. It never changes the plan or the crew.
+ */
+export const DailySheet = Schema.Struct({
+  people: Schema.Array(DailySheetPerson).check(Schema.isMaxLength(300)),
+  temp: Schema.Array(DailyTempLabour).check(Schema.isMaxLength(100)),
+  track: Schema.Array(DailyListItem).check(Schema.isMaxLength(200)),
+  reminders: Schema.Array(DailyListItem).check(Schema.isMaxLength(200)),
+});
+export type DailySheet = typeof DailySheet.Type;
+
+/** A day's daily tasks sheet, and the one the next is started from. */
+export class DailyTasks extends Schema.Class<DailyTasks>("DailyTasks")({
+  day: IsoDate,
+  /** Null until somebody changes the day's sheet. */
+  sheet: Schema.NullOr(DailySheet),
+  updatedAt: Schema.NullOr(Schema.Date),
+  updatedBy: Schema.NullOr(Schema.String),
+  /** The latest sheet kept for a day in the two weeks before: a new sheet starts from it. */
+  previous: Schema.NullOr(Schema.Struct({ day: IsoDate, sheet: DailySheet })),
+}) {}
+
+export const SaveDailyTasksInput = Schema.Struct({ day: IsoDate, sheet: DailySheet });
+export type SaveDailyTasksInput = typeof SaveDailyTasksInput.Type;
+
 /** One machine's load on one day. */
 export class MachineDayLoad extends Schema.Class<MachineDayLoad>("MachineDayLoad")({
   machineCode: Schema.String,
@@ -1652,6 +1724,24 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: { weekOf: WeekOf },
     success: WeekCrew,
     error: ValidationFailed,
+  }),
+  /** Each active operator's usual machine as of a day; operators with none are left out. */
+  Rpc.make("usualMachines", {
+    payload: { asOf: IsoDate },
+    success: Schema.Array(UsualMachine),
+  }),
+  /** A day's daily tasks sheet, if one was kept, and the latest before it. */
+  Rpc.make("dailyTasks", {
+    payload: { day: IsoDate },
+    success: DailyTasks,
+  }),
+  /** Keeps a day's daily tasks sheet, replacing what was kept. */
+  Rpc.make("saveDailyTasks", {
+    payload: SaveDailyTasksInput,
+  }),
+  /** Forgets a day's sheet, so it starts again from the plan. */
+  Rpc.make("clearDailyTasks", {
+    payload: { day: IsoDate },
   }),
   Rpc.make("setMachineCrew", {
     payload: SetMachineCrewInput,

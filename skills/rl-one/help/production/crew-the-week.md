@@ -26,7 +26,7 @@ name. Changing it needs `production.edit`.
 ## Good to know
 
 - "2/3" means two on a crew that needs three; it shows as short.
-- The [morning plan](morning-plan.md) starts from this crew.
+- The [daily tasks](morning-plan.md) sheet starts from this crew.
 - Operators come from Setup → Code tables → Operators.
 - The crew is who is on the machine; bookings still name the operator who ran each job.
 
@@ -37,4 +37,4 @@ The old system kept only a crew size per machine. The roster was in a separate p
 ## Related
 
 - [The planning board](planning-board.md)
-- [Morning plan](morning-plan.md)
+- [Daily tasks](morning-plan.md)

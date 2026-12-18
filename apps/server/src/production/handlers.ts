@@ -6,6 +6,7 @@ import { offsetPage } from "../shared/Paging.ts";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { CrewRepo } from "./CrewRepo.ts";
+import { DailyTasksRepo } from "./DailyTasksRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { OrderLineJobs } from "./OrderLineJobs.ts";
@@ -20,6 +21,7 @@ export const ProductionLive = Layer.mergeAll(
   BookingService.layer,
   JobSheetRepo.layer,
   CrewRepo.layer,
+  DailyTasksRepo.layer,
   PlanSuggestions.layer,
   StockReceipts.layer,
   OrderLineJobs.layer.pipe(Layer.provide(JobSheetRepo.layer)),
@@ -31,6 +33,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const bookings = yield* BookingService;
     const sheets = yield* JobSheetRepo;
     const crew = yield* CrewRepo;
+    const dailyTasks = yield* DailyTasksRepo;
     const calendar = yield* ProductionCalendar;
     const suggestions = yield* PlanSuggestions;
     const stockReceipts = yield* StockReceipts;
@@ -82,6 +85,10 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       planningSettings: () => calendar.settings(),
       updatePlanningSettings: (input) => calendar.updateSettings(input),
       weekCrew: ({ weekOf }) => crew.week(weekOf),
+      usualMachines: ({ asOf }) => crew.usualMachines(asOf),
+      dailyTasks: ({ day }) => dailyTasks.get(day),
+      saveDailyTasks: (input) => dailyTasks.save(input),
+      clearDailyTasks: ({ day }) => dailyTasks.clear(day),
       setMachineCrew: (input) => crew.setMachine(input),
       copyWeekCrew: (input) => crew.copyWeek(input),
       bookProduction: (input) => bookings.book(input),
