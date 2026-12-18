@@ -209,6 +209,27 @@ layer(
         { lineId: l6, callOffId: callOffs[1]!.id },
       ]);
       yield* despatch(customerCode, partId, fri!, [{ lineId: l7 }]);
+      // Shipped before the month: L8 not at all since, so it is not counted; L9 again on
+      // Wednesday, so it counts once, late; of L10's instalments only the one shipped this
+      // week counts, on time.
+      const february = `${y}-02-25`;
+      const l8 = yield* orderLine(customerCode, partId, `${y}-02-20`);
+      const l9 = yield* orderLine(customerCode, partId, mon);
+      const l10 = yield* orderLine(customerCode, partId, fri!);
+      const l10CallOffs = yield* sql<{ id: number }>`
+        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+        VALUES (${l10}, 1, ${`${y}-02-20`}::date, 50), (${l10}, 2, ${fri!}::date, 50)
+        RETURNING id
+      `.pipe(Effect.orDie);
+      yield* despatch(customerCode, partId, february, [
+        { lineId: l8 },
+        { lineId: l9 },
+        { lineId: l10, callOffId: l10CallOffs[0]!.id },
+      ]);
+      yield* despatch(customerCode, partId, wed!, [
+        { lineId: l9 },
+        { lineId: l10, callOffId: l10CallOffs[1]!.id },
+      ]);
 
       // Quotes won this week (largest break 1200) and earlier this month (300); one lost.
       yield* quote(customerCode, "won", wed!, [500, 1200]);
@@ -269,8 +290,8 @@ layer(
 
       const numbers = yield* summaries.morningNumbers({ asOf: day(asOf) });
       expect(numbers.onTime).toEqual({
-        week: { from: mon, delivered: 5, onTime: 3, rate: 0.6 },
-        month: { from: march(1), delivered: 6, onTime: 4, rate: 0.6667 },
+        week: { from: mon, delivered: 7, onTime: 4, rate: 0.5714 },
+        month: { from: march(1), delivered: 8, onTime: 5, rate: 0.625 },
       });
       expect(numbers.downtime).toEqual({
         from: mon,

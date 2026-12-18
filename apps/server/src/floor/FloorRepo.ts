@@ -60,6 +60,13 @@ export const SHOWING = `n.withdrawn_at IS NULL
 export const NOTICE_COLUMNS = `n.id, n.message, n.machine_codes AS "machineCodes",
   coalesce(nullif(u.name, ''), u.email, '') AS "sentBy", n.sent_at AS "sentAt"`;
 
+/**
+ * The plant day of a timestamp column. The zone is a code constant written into the SQL, not a
+ * bound parameter, so the expression matches the plant-day indexes on job operations and
+ * bookings.
+ */
+const plantDay = (column: string) => `(${column} AT TIME ZONE '${BUSINESS_TIME_ZONE}')::date`;
+
 /** How far ahead of today a machine's tablet shows planned work. */
 const UPCOMING_DAYS = 14;
 
@@ -217,12 +224,13 @@ export class FloorRepo extends Context.Service<
                      count(DISTINCT o.wo_no)::int AS jobs,
                      (SELECT count(*) FROM job_operations f
                       WHERE f.machine_code IN ${codesOf(found)}
-                        AND (f.completed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}
+                        AND f.completed_at IS NOT NULL
+                        AND ${sql.literal(plantDay("f.completed_at"))} = ${today}::date
                      )::int AS finished
               FROM production_bookings b
               JOIN job_operations o ON o.id = b.job_operation_id
               WHERE o.machine_code IN ${codesOf(found)}
-                AND (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}
+                AND ${sql.literal(plantDay("b.booked_at"))} = ${today}::date
             `.pipe(Effect.flatMap(decodeOutput), Effect.orDie),
             sql`
               SELECT ${sql.literal(NOTICE_COLUMNS)}

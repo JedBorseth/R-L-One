@@ -30,8 +30,11 @@ Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
 3. Fill in the test: **ECT (lb/in)** (edge crush, e.g. 32) or **Mullen burst (lb/in²)** (for #
    grades, e.g. 200).
 4. Add a **Description**, the **Board type** and the **Weight (lbs per 1000 ft²)**.
-5. Leave **Active** ticked and save.
-6. Add the supplier prices for it.
+5. Fill in the **Linerboard combination** if you know it: each liner and medium with its weight
+   and paper, the flutes, and any free text. Every board PO for the grade prints it
+   ([Linerboard combination](linerboard-combination.md)).
+6. Leave **Active** ticked and save.
+7. Add the supplier prices for it.
 
 ## Good to know
 
@@ -46,4 +49,5 @@ Setup → **Board grades**. Needs `setup.edit` (Manager, Admin).
 ## Related
 
 - [Board grades and supplier prices](board-grades.md)
+- [Linerboard combination](linerboard-combination.md)
 - [Flutes](flutes.md)

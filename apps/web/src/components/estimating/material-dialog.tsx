@@ -1,11 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  type BoardCombination,
   type BoardType,
   boardGradeName,
   boardTestOfName,
   boardTestOptionLabel,
   boardTestsFor,
   boardTypeLabels,
+  cleanCombination,
   type Material,
   wallOfFlute,
 } from "@rl-one/domain";
@@ -31,6 +33,7 @@ import {
   flutesAtom,
   updateMaterialAtom,
 } from "@/rpc/estimating";
+import { BoardCombinationEditor } from "./board-combination";
 import { fluteOptions, NONE, ServerError } from "./dialog-parts";
 
 const MaterialForm = Schema.Struct({
@@ -59,7 +62,8 @@ const MaterialForm = Schema.Struct({
 
 /**
  * Add a board grade (`material` null) or change one: its name, flute, test (ECT or Mullen
- * burst), description, weight and whether quotes and purchase orders still offer it. A new
+ * burst), description, weight, linerboard combination (printed on its board POs) and whether
+ * quotes and purchase orders still offer it. A new
  * grade can start from one of rl-erp's standard tests, which names it as OrderlineBOX does.
  */
 export function MaterialDialog({
@@ -73,7 +77,7 @@ export function MaterialDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
         {open && <MaterialFormBody material={material} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -91,6 +95,9 @@ function MaterialFormBody({
   const update = useAtomSet(updateMaterialAtom, { mode: "promiseExit" });
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [combination, setCombination] = useState<BoardCombination | null>(
+    material?.boardCombination ?? null,
+  );
 
   const form = useAppForm({
     defaultValues: {
@@ -115,6 +122,7 @@ function MaterialFormBody({
         lbsPerMsf: value.lbsPerMsf ?? 0,
         ect: value.ect ?? null,
         burstLbs: value.burstLbs ?? null,
+        boardCombination: cleanCombination(combination),
         active: value.active,
       };
       const exit = material
@@ -247,6 +255,7 @@ function MaterialFormBody({
             {(f) => <f.NumberField label="Weight (lbs per 1000 ft²)" min={0} step="any" />}
           </form.AppField>
         </div>
+        <BoardCombinationEditor value={combination} onChange={setCombination} />
         {material && (
           <form.AppField name="active">
             {(f) => (

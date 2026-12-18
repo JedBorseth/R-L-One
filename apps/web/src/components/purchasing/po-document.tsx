@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type CompanySettings,
+  combinationText,
   LB_PER_TON,
   type PurchaseOrder,
   type PurchaseOrderLine,
@@ -27,7 +28,8 @@ import { formatAmount } from "./po-meta";
  * The purchase order as the supplier gets it: who it is from and to, where to deliver, and
  * each line still wanted with its quantity, due date and price. Cancelled lines are left off.
  * Prices print only for staff who can see costs (the server blanks them otherwise). A board
- * order prints on one page (`onePage`, with `DOCKET_PAGE`), as OrderlineBOX's does.
+ * line prints its linerboard combination under the grade and sheet size. A board order prints
+ * on one page (`onePage`, with `DOCKET_PAGE`), as OrderlineBOX's does.
  */
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -178,6 +180,12 @@ export function PurchaseOrderDocument({
                     .filter(Boolean)
                     .join(" · ")}
                 </div>
+                {l.boardCombination && (
+                  <div className="text-[11px]" data-testid="po-line-combination">
+                    <span className="font-semibold">Linerboard combination:</span>{" "}
+                    {combinationText(l.boardCombination)}
+                  </div>
+                )}
               </td>
               <td className="py-1.5 pr-2 whitespace-nowrap">
                 {l.dueOn ? formatDate(l.dueOn) : "—"}

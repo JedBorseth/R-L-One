@@ -38,3 +38,4 @@ Replaces Board Orders Batch (`PCKp005`) and Select (`PCKp045`).
 
 - [Print or send a purchase order](send-a-purchase-order.md)
 - [Board to order](board-to-order.md)
+- [Linerboard combination](../estimating/linerboard-combination.md): printed under each board line

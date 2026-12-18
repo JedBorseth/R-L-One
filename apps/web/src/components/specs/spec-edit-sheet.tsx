@@ -41,9 +41,15 @@ import {
   updateSpecVersionMutation,
 } from "@/rpc/specs";
 import { unitCodesAtom } from "@/rpc/stock";
+import {
+  combinationPatch,
+  SpecBoardCombination,
+  type SpecCombinationValue,
+} from "./spec-board-combination";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import { ProductionSheetPlanner } from "./spec-production-sheet";
 import {
   BlankDrawing,
   CalcState,
@@ -223,6 +229,10 @@ function SpecDesignFields({
   const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const [formError, setFormError] = useState<string | null>(null);
+  const [combination, setCombination] = useState<SpecCombinationValue>({
+    own: spec.boardCombination !== null,
+    combination: spec.boardCombination,
+  });
   /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
   const componentCount = useRef<number | null>(null);
 
@@ -408,6 +418,7 @@ function SpecDesignFields({
                   : [],
               }),
           ...board,
+          ...combinationPatch(combination),
           printed: value.printed,
           printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
           printRef: value.printRef.trim(),
@@ -785,6 +796,55 @@ function SpecDesignFields({
           <form.Subscribe selector={(st) => st.values}>
             {(values) => <SheetFollows values={values} />}
           </form.Subscribe>
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => {
+              const typed = {
+                deckle: sixteenths(values.sheetDeckle),
+                chop: sixteenths(values.sheetChop),
+              };
+              const calc = sheetCalcOf(values);
+              const recorded = typed.deckle > 0 && typed.chop > 0;
+              return (
+                <ProductionSheetPlanner
+                  quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
+                  sheet={{
+                    blankWidth16ths: sixteenths(values.blankWidth),
+                    blankLength16ths: sixteenths(values.blankLength),
+                    sheetDeckle16ths: recorded
+                      ? typed.deckle
+                      : calc.kind === "blank"
+                        ? calc.deckle16ths
+                        : 0,
+                    sheetChop16ths: recorded
+                      ? typed.chop
+                      : calc.kind === "blank"
+                        ? calc.chop16ths
+                        : 0,
+                    numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
+                    numberOutChop: Math.max(1, values.numberOutChop ?? 1),
+                    onStockBoard: calc.kind === "stock",
+                  }}
+                  onApply={(layout) => {
+                    const quiet = { dontRunListeners: true } as const;
+                    form.setFieldValue("sheetManual", true, quiet);
+                    form.setFieldValue(
+                      "sheetDeckle",
+                      sixteenthsText(layout.sheetDeckle16ths),
+                      quiet,
+                    );
+                    form.setFieldValue("sheetChop", sixteenthsText(layout.sheetChop16ths), quiet);
+                    form.setFieldValue("numberOutDeckle", layout.numberOutDeckle, quiet);
+                    form.setFieldValue("numberOutChop", layout.numberOutChop, quiet);
+                    form.setFieldValue("trimDeckle", sixteenthsText(layout.trimDeckle16ths), quiet);
+                    form.setFieldValue("trimChop", sixteenthsText(layout.trimChop16ths), quiet);
+                    if (layout.stockSize !== null) {
+                      form.setFieldValue("sheetCustom", !layout.stockSize, quiet);
+                    }
+                  }}
+                />
+              );
+            }}
+          </form.Subscribe>
           <form.AppField name="sheetCustom">
             {(f) => (
               <f.CheckboxField
@@ -913,14 +973,32 @@ function SpecDesignFields({
             }
           >
             {([source, supplierMaterialId, stockBoardPartId]) => (
-              <SpecBoardPicker
-                value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                onChange={(next) => {
-                  form.setFieldValue("boardSource", next.source);
-                  form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
-                  form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
-                }}
-              />
+              <>
+                <SpecBoardPicker
+                  value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                  onChange={(next) => {
+                    form.setFieldValue("boardSource", next.source);
+                    form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
+                    form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
+                  }}
+                />
+                <SpecBoardCombination
+                  board={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                  savedBoard={{
+                    source:
+                      spec.stockBoardPartId !== null
+                        ? "stock"
+                        : spec.supplierMaterialId !== null
+                          ? "mill"
+                          : "none",
+                    supplierMaterialId: spec.supplierMaterialId,
+                    stockBoardPartId: spec.stockBoardPartId,
+                  }}
+                  savedGradeCombination={spec.gradeBoardCombination}
+                  value={combination}
+                  onChange={setCombination}
+                />
+              </>
             )}
           </form.Subscribe>
         </Section>

@@ -108,11 +108,21 @@ export class MorningNumbersRepo extends Context.Service<
         const since = [week, month].sort()[0] ?? month;
         const effFrom = addDays(asOf, -6);
         const numbers = sql`
-          WITH deliveries AS (
+          WITH recent AS (
+            -- Order lines with a despatch since the earlier period start: the only ones whose
+            -- latest despatch can fall in either period, read through the despatch date index.
+            SELECT DISTINCT dl.sales_order_line_id AS id
+            FROM despatch_notes d
+            JOIN despatch_lines dl ON dl.despatch_no = d.despatch_no
+            WHERE d.status <> 'cancelled'
+              AND d.despatch_date >= ${since}::date AND d.despatch_date <= ${asOf}::date
+          ),
+          deliveries AS (
             -- An order line, or an instalment of one, at its latest despatch up to asOf.
             SELECT max(d.despatch_date) AS last_on,
                    coalesce(min(co.due_on), min(l.due_on)) AS due_on
-            FROM despatch_lines dl
+            FROM recent r
+            JOIN despatch_lines dl ON dl.sales_order_line_id = r.id
             JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
             JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
             LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id

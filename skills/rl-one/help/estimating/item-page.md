@@ -94,8 +94,9 @@ ref, Classification, Selling price unit),
 Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
 scores, Mill scores, Cross scores), **Sheet** (Number out across and along, Width and Length
 trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
-**Board** (Board from: No board yet, A mill, or Stock
-sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
+**Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
+board grade's, or the item's own for a special board, see
+[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
 cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
@@ -121,6 +122,24 @@ Each of the three shows **Calculated** or **Manual**:
 - Manual or calculated is saved with the item, so it opens the same next time.
 - A style whose blank or scores are keyed (manual dimensions, pads, die cut) says so, and you
   type them.
+
+### Production sheet
+
+Under **Sheet**, **Production sheet** plans the sheet this item's jobs run on, with what RL One
+works out from it: the **sheet**, the **number up** (across × along), the **trim** left at
+each edge, the **waste** (the share of the sheet not used by blanks) and the **sheets** a
+quantity needs (**Sheets for**, starting at the first price break; no overs added).
+
+- **Run on a stock sheet size** (needs Purchasing view): pick a stock board sheet with free
+  stock. Each shows how many blanks fit, least waste first. Picking one sets the ordered sheet to
+  that size, the number out across and along, and the trim, and clears **Custom sheet size**.
+- Type an ordered sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
+- Change **Number out across** or **along** to run a different number up. On a worked-out
+  sheet the sheet follows; on a sheet you set, RL One warns when the blanks no longer fit.
+
+Picking or typing a sheet marks the ordered sheet **Manual**. The job sheet, **Board to
+order**, board decisions and issuing material all use this sheet and number up. A board
+decision that puts one job onto stock sheets still overrides it for that job.
 
 ### Scores
 

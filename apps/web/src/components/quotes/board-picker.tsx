@@ -1,4 +1,4 @@
-import type { BoardSpec, Wall } from "@rl-one/domain";
+import { type BoardCombination, type BoardSpec, combinationText, type Wall } from "@rl-one/domain";
 import {
   BOARD_LINERS,
   type BoardLiner,
@@ -147,6 +147,7 @@ export function BoardPicker({
         {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
         <p className="text-sm font-medium">{board.label(s)}</p>
         <PriceLine r={r} />
+        {s.combination && <QuotedCombination combination={s.combination} />}
         {s.custom?.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
       </div>
     );
@@ -196,6 +197,15 @@ export function BoardPicker({
           </div>
         </div>
         <PriceLine r={r} />
+        {s.combination && (
+          <QuotedCombination
+            combination={s.combination}
+            onRemove={() => {
+              const { combination: _gone, ...rest } = s;
+              commit(rest);
+            }}
+          />
+        )}
         {s.custom.goodUntil && r.warnings.length === 0 && <GoodUntil date={s.custom.goodUntil} />}
         {addDialog}
       </section>
@@ -452,6 +462,15 @@ export function BoardPicker({
         </ul>
       )}
       <PriceLine r={r} />
+      {s.combination && (
+        <QuotedCombination
+          combination={s.combination}
+          onRemove={() => {
+            const { combination: _gone, ...rest } = s;
+            commit(rest);
+          }}
+        />
+      )}
       {addLink}
       {addDialog}
       {compareOn && (
@@ -575,6 +594,34 @@ const shortAdder = (a: BoardResolution["adders"][number]) => {
 
 const n2 = (n: number) =>
   n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * The linerboard combination typed for the board: it stays with the quote and goes to the item
+ * when the quote is converted. "Change board" edits it.
+ */
+function QuotedCombination({
+  combination,
+  onRemove,
+}: {
+  readonly combination: BoardCombination;
+  readonly onRemove?: () => void;
+}) {
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="quote-board-combination">
+      <span className="text-foreground font-medium">Linerboard combination:</span>{" "}
+      {combinationText(combination)}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="text-info-ink ml-2 font-medium hover:underline"
+        >
+          Remove
+        </button>
+      )}
+    </p>
+  );
+}
 
 /** Until when the supplier's price for a typed board holds. */
 function GoodUntil({ date }: { readonly date: string }) {

@@ -64,6 +64,13 @@ export class BoardList extends Context.Service<
           isBoardMaterial(input, m.grade, m.fluteCode),
         );
         const found = same.find((m) => m.active);
+        // A grade without a make-up takes the quote's; one with its own keeps it, and the
+        // quote's board carries the quote's to the item instead.
+        if (found && input.combination !== undefined && found.boardCombination === null) {
+          return yield* estimating
+            .updateMaterial({ id: found.id, boardCombination: input.combination })
+            .pipe(Effect.catchTag(["NotFound", "AlreadyExists"], Effect.die));
+        }
         if (found) return found;
         if (same[0]) {
           return yield* new ValidationFailed({
@@ -81,6 +88,7 @@ export class BoardList extends Context.Service<
             fluteCode: known.length > 0 ? flute : null,
             boardType: input.wall === "DW" ? "double" : "single",
             ect: input.ect,
+            ...(input.combination === undefined ? {} : { boardCombination: input.combination }),
           })
           .pipe(Effect.catchTag("NotFound", Effect.die));
       });

@@ -1,4 +1,11 @@
-import { boardMsf, type DocketType, type JobSheet, sheetFt2Of, withOverage } from "@rl-one/domain";
+import {
+  boardMsf,
+  combinationText,
+  type DocketType,
+  type JobSheet,
+  sheetFt2Of,
+  withOverage,
+} from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import type { BoardLiner } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
@@ -694,6 +701,13 @@ function BoardBlock({
           {board.grade}
           {board.fluteCode ? ` · ${board.fluteCode} flute` : ""}
         </Row>
+        {board.boardCombination && (
+          <Row label="Combination">
+            <span data-testid="job-sheet-combination">
+              {combinationText(board.boardCombination)}
+            </span>
+          </Row>
+        )}
         <Row label="Liner">
           <span className="font-extrabold tracking-[0.06em] uppercase">
             {linerText[boardLiner(board) ?? "kraft"]}
