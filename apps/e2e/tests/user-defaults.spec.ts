@@ -64,7 +64,7 @@ test("starts the stock location from the user's preferences", async ({ page, bro
   await user.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = user.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
-  await expect(stock.getByRole("combobox", { name: "Location", exact: true })).toContainText(
+  await expect(stock.getByRole("combobox", { name: "Stock location", exact: true })).toContainText(
     `ZZ Bay ${location}`,
   );
   await user.keyboard.press("Escape");

@@ -66,12 +66,14 @@ interface IssueValues {
  * no overs), the stock board overage on top when it applies, the sheets to issue in all,
  * issued, and still to issue. `overagePct` defaults to the job's own
  * (`WorksOrder.boardOveragePct`); the issue dialog passes the percent chosen in it. Null when
- * the job needs no board.
+ * the job needs no board. Once a booking has said all its board is used ("Material issue
+ * complete"), nothing is still to issue.
  */
 export function boardRequirement(job: WorksOrder, overagePct: number = job.boardOveragePct) {
   if (job.boardRequiredQty === null) return null;
   const required = withOverage(job.boardRequiredQty, overagePct);
   const left = required - job.boardIssuedQty;
+  const complete = job.boardIssueCompletedAt !== null;
   return {
     /** Sheets the job needs, without the overage. */
     needed: job.boardRequiredQty,
@@ -80,7 +82,9 @@ export function boardRequirement(job: WorksOrder, overagePct: number = job.board
     /** Sheets to issue in all: needed plus the overage. */
     required,
     issued: job.boardIssuedQty,
-    toIssue: Math.max(0, left),
+    /** A booking said all the board is used: none is still to issue. */
+    complete,
+    toIssue: complete ? 0 : Math.max(0, left),
     /** Issued beyond what the job is to be issued (its overage included). */
     over: Math.max(0, -left),
   };
@@ -132,6 +136,8 @@ export function BoardRequirement({
         <span className="text-warning-ink font-medium tabular">
           {formatInteger(need.over)} over
         </span>
+      ) : need.complete && need.issued < need.required ? (
+        "issue complete"
       ) : need.toIssue > 0 ? (
         <>
           <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span>{" "}

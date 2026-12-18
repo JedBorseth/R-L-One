@@ -410,6 +410,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   /** Board (and roll) issued to the job, net of returns. */
   boardIssuedQty: Schema.Number,
   /**
+   * When a booking said all the job's board has been used ("Material issue complete",
+   * `BookProductionInput.materialIssueComplete`): no more is to be issued, so none shows as
+   * still to issue. Null until then.
+   */
+  boardIssueCompletedAt: Schema.NullOr(Schema.Date),
+  /**
    * Sheets of board the job needs: the quantity (times pieces per box) over the number up,
    * rounded up, with no overs, plus the second component's sheets when the spec has one, plus
    * one inner-sleeve sheet a box on a laminated job. Null when
@@ -1279,6 +1285,12 @@ export const BookProductionInput = Schema.Struct({
    * open. Completing the last operation completes the job.
    */
   completeOperation: Schema.optionalKey(Schema.Boolean),
+  /**
+   * All the job's board has been used ("Material issue complete"): no more is to be issued, so
+   * the job stops showing board still to issue (`WorksOrder.boardIssueCompletedAt`). `false` or
+   * omitted leaves it as it is.
+   */
+  materialIssueComplete: Schema.optionalKey(Schema.Boolean),
   bookedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first booking. */
@@ -1301,6 +1313,8 @@ export const BookToStockInput = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
   /** The stock location the pallets go to (a `location` code). Default WHSE. */
   locationCode: Schema.optionalKey(Code),
+  /** The warehouse the pallets go to (a `warehouse` code). Default the default warehouse. */
+  warehouseCode: Schema.optionalKey(Code),
   /**
    * Close-out checks (`stockBookingWarnings`): given, the booking is checked against the order
    * and the item's packing, and when `true` (it finishes the job) also against what the board
@@ -1314,6 +1328,22 @@ export const BookToStockInput = Schema.Struct({
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type BookToStockInput = typeof BookToStockInput.Type;
+
+/**
+ * One booking on a job's last step that also books its goods to stock (the old system's
+ * Booking screen with Update): `stock.woNo` must be the booking's job.
+ */
+export const BookProductionToStockInput = Schema.Struct({
+  booking: BookProductionInput,
+  stock: BookToStockInput,
+});
+export type BookProductionToStockInput = typeof BookProductionToStockInput.Type;
+
+/** What `bookProductionToStock` booked: the production booking and the stock receipt. */
+export class ProductionToStock extends Schema.Class<ProductionToStock>("ProductionToStock")({
+  booking: ProductionBooking,
+  receipt: JobReceipt,
+}) {}
 
 export const ReverseJobReceiptInput = Schema.Struct({
   receiptId: RowId,
@@ -1791,6 +1821,17 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("bookToStock", {
     payload: BookToStockInput,
     success: JobReceipt,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /**
+   * Book production on a job's step and its finished goods to stock in one transaction, with
+   * every rule `bookProduction` and `bookToStock` apply: either both are booked or neither is.
+   * The office's booking dialog uses it when the last step is booked complete. A retry with
+   * the same idempotency keys returns what the first call booked.
+   */
+  Rpc.make("bookProductionToStock", {
+    payload: BookProductionToStockInput,
+    success: ProductionToStock,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   /**

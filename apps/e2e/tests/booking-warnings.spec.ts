@@ -54,8 +54,10 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
   await book.getByRole("spinbutton", { name: "Good" }).fill("100");
   await book.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name: operator }).click();
+  // The stock is left for later here.
+  await book.getByRole("spinbutton", { name: "Quantity to stock" }).fill("0");
   // One press books it: no second question.
-  await book.getByRole("button", { name: "Book" }).click();
+  await book.getByRole("button", { name: "Book", exact: true }).click();
   await expect(book).toBeHidden();
   await expect.poll(async () => (await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(100);
 });
