@@ -17,9 +17,9 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
   return (
     <Panel
       title="Charges"
-      description={entry.charges.length === 0 ? "None" : undefined}
-      className={entry.charges.length === 0 ? "pb-(--panel-head-pt)" : undefined}
-      contentClassName={entry.charges.length === 0 ? "hidden" : undefined}
+      {...(entry.charges.length === 0
+        ? { description: "None", className: "pb-(--panel-head-pt)", contentClassName: "hidden" }
+        : {})}
       action={
         <Button type="button" variant="outline" size="sm" onClick={entry.addCharge}>
           <PlusIcon />
