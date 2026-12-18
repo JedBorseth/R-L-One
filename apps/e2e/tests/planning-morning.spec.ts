@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, shownDate } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 /**
@@ -131,7 +131,7 @@ test("plans the day from the crew and run order, keeps it, and starts the next f
 
   // The next day starts from it: the same people, the temps carried over, notes cleared.
   await page.goto(`/planning/morning?day=${after}`);
-  await expect(page.getByText(`Started from the sheet for ${job.day}`)).toBeVisible();
+  await expect(page.getByText(`Started from the sheet for ${shownDate(job.day)}`)).toBeVisible();
   await expect(helperRows.getByRole("combobox", { name: "Machine" })).toHaveValue(job.machineCode);
   await expect(helperRows.getByRole("textbox", { name: "Note" })).toHaveValue("");
   await expect(page.getByRole("combobox", { name: "Temp machine" }).last()).toHaveValue("Gluing");

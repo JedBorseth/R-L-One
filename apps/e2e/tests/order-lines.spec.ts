@@ -84,7 +84,7 @@ async function despatch(
   await dialog.getByLabel("Ship date").fill(date);
   // A date other than today has to be confirmed: the invoice takes it too.
   if (date !== businessToday()) {
-    await dialog.getByRole("checkbox", { name: `Use ${date} anyway` }).check();
+    await dialog.getByRole("checkbox", { name: `Use ${shownDate(date)} anyway` }).check();
   }
   await dialog.getByRole("button", { name: "Ship and invoice" }).click();
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
