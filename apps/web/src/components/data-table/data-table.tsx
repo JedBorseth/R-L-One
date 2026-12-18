@@ -47,6 +47,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
+import { actedOn, useFitColumns, useFitMenu, useFitToWidth } from "./fit";
 import { ListHead, scrollToListStart, TableFrame } from "./frozen";
 import { clickableRowClass, clickableRowProps, followLinkIn } from "./row-click";
 import {
@@ -323,6 +324,21 @@ export interface SubRow {
   readonly cells: Readonly<Record<string, ReactNode>>;
 }
 
+/** A column of long text (`meta.wrap`): it wraps onto more lines rather than widen the table. */
+const wrapClass = "min-w-32 whitespace-normal";
+
+/** A heading row's headings, less the columns left out to fit the screen. */
+const visibleHeaders = <H extends { readonly column: { readonly id: string } }>(
+  headers: ReadonlyArray<H>,
+  hidden: ReadonlySet<string>,
+) => headers.filter((header) => !hidden.has(header.column.id));
+
+/** A row's cells, less the columns left out to fit the screen. */
+const visibleCells = <TData extends RowData>(
+  row: Row<DataTableFeatures, TData>,
+  hidden: ReadonlySet<string>,
+) => row.getVisibleCells().filter((cell) => !hidden.has(cell.column.id));
+
 const cellClass =
   "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)";
 
@@ -366,7 +382,9 @@ export function DataTable<TData extends RowData>({
   readonly subRows?: (row: TData) => ReadonlyArray<SubRow>;
 }) {
   const rows = table.getRowModel().rows;
-  const visibleColumns = table.getVisibleLeafColumns();
+  const fit = useFitColumns(table);
+  const shownColumns = table.getVisibleLeafColumns();
+  const visibleColumns = shownColumns.filter((c) => !fit.hidden.has(c.id));
   const columnCount = visibleColumns.length;
   // Display columns (a checkbox, row actions) hold no value to link from.
   const linkColumnId = getRowLink
@@ -380,6 +398,24 @@ export function DataTable<TData extends RowData>({
 
   // Another search, filter or sort lists other rows: show the first of them.
   const frame = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  useFitToWidth(
+    table,
+    scroller,
+    shownColumns.map((c) => ({
+      id: c.id,
+      priority: c.columnDef.meta?.priority,
+      numeric: c.columnDef.meta?.align === "right",
+      keep:
+        !c.accessorFn ||
+        c.id === linkColumnId ||
+        actedOn(
+          c.columnDef.meta?.label ??
+            (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id),
+        ),
+    })),
+  );
+  const leftOut = shownColumns.filter((c) => fit.hidden.has(c.id));
   const listed = JSON.stringify([
     table.state.globalFilter,
     table.state.columnFilters,
@@ -393,14 +429,38 @@ export function DataTable<TData extends RowData>({
   }, [listed]);
 
   return (
-    <TableFrame frameRef={frame} className={className}>
+    <TableFrame
+      frameRef={frame}
+      scrollerRef={scroller}
+      className={className}
+      footer={
+        leftOut.length > 0 &&
+        !fit.hasMenu && (
+          <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+            <span>
+              Left out to fit the screen:{" "}
+              {leftOut.map((c) => c.columnDef.meta?.label ?? c.id).join(", ")}
+            </span>
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() => fit.keep(leftOut.map((c) => c.id))}
+            >
+              Show them
+            </Button>
+          </p>
+        )
+      }
+    >
       <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id}>
-              {group.headers.map((header) => (
+              {visibleHeaders(group.headers, fit.hidden).map((header) => (
                 <th
                   key={header.id}
+                  data-col={header.column.id}
                   colSpan={header.colSpan}
                   aria-sort={
                     !header.isPlaceholder && header.column.getCanSort()
@@ -410,6 +470,7 @@ export function DataTable<TData extends RowData>({
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     alignClass(header.column.columnDef.meta?.align),
+                    header.column.columnDef.meta?.wrap && "whitespace-normal",
                   )}
                 >
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
@@ -461,14 +522,16 @@ export function DataTable<TData extends RowData>({
                     rowClass,
                   )}
                 >
-                  {row.getVisibleCells().map((cell) => (
+                  {visibleCells(row, fit.hidden).map((cell) => (
                     <td
                       key={cell.id}
+                      data-col={cell.column.id}
                       className={cn(
                         cellClass,
                         dense ? "h-(--row-h-dense)" : "h-(--row-h)",
                         alignClass(cell.column.columnDef.meta?.align),
                         cell.column.columnDef.meta?.align === "right" && "tabular",
+                        cell.column.columnDef.meta?.wrap && wrapClass,
                         cell.column.columnDef.meta?.cellClassName,
                       )}
                     >
@@ -718,22 +781,39 @@ function DataTableViewOptions<TData extends RowData>({
   readonly table: DataTableInstance<TData>;
 }) {
   const columns = table.getAllLeafColumns().filter((c) => c.getCanHide());
+  useFitMenu(table);
+  const fit = useFitColumns(table);
+  const leftOut = columns.filter((c) => c.getIsVisible() && fit.hidden.has(c.id)).length;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-8">
           <Settings2Icon />
           View
+          {leftOut > 0 && (
+            <Badge variant="secondary" className="rounded-sm px-1 font-normal">
+              {leftOut} hidden
+            </Badge>
+          )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
+        {leftOut > 0 && (
+          <p className="text-muted-foreground px-2 pb-1.5 text-xs">
+            Left out to fit the screen: tick one to show it.
+          </p>
+        )}
         <DropdownMenuSeparator />
         {columns.map((column) => (
           <DropdownMenuCheckboxItem
             key={column.id}
-            checked={column.getIsVisible()}
-            onCheckedChange={(value) => column.toggleVisibility(!!value)}
+            checked={column.getIsVisible() && !fit.hidden.has(column.id)}
+            onCheckedChange={(value) => {
+              if (value && fit.hidden.has(column.id)) return fit.keep([column.id]);
+              if (!value) fit.release(column.id);
+              column.toggleVisibility(!!value);
+            }}
             onSelect={(e) => e.preventDefault()}
           >
             {column.columnDef.meta?.label ?? column.id}

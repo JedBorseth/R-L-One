@@ -381,12 +381,12 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </div>
         <div className="space-y-6">
           <Panel title="Details">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-sm compact:gap-y-1 compact:text-[13px]">
               <Term label="Customer">
                 <Link
                   to="/customers/$code"
                   params={{ code: order.customerCode }}
-                  className="hover:text-brand truncate underline-offset-4 hover:underline"
+                  className="hover:text-brand block truncate underline-offset-4 hover:underline"
                 >
                   {order.customerName}
                 </Link>
@@ -575,7 +575,7 @@ const lineColumns = lineHelper.columns([
       const line = info.row.original;
       return (
         <div className="flex max-w-[340px] flex-col py-1.5 leading-tight compact:flex-row compact:flex-wrap compact:gap-x-2 compact:py-0.5">
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2">
             {line.specNo !== null ? (
               <Link
                 to="/specs/$specNo"
@@ -627,14 +627,14 @@ const lineColumns = lineHelper.columns([
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Ordered", align: "right" },
+    meta: { priority: 2, label: "Ordered", align: "right" },
   }),
   lineHelper.accessor("despatchedQty", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Shipped" />,
     cell: (info) => {
       const line = info.row.original;
       return (
-        <div className="ml-auto flex w-28 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
+        <div className="ml-auto flex w-24 flex-col items-end gap-1 compact:w-20 compact:flex-row-reverse compact:items-center compact:gap-2">
           <span className={cn(info.getValue() === 0 && "text-muted-foreground")}>
             {formatInteger(info.getValue())}
           </span>
@@ -689,7 +689,7 @@ const lineColumns = lineHelper.columns([
         {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
       </span>
     ),
-    meta: { label: "Value", align: "right" },
+    meta: { priority: 1, label: "Value", align: "right" },
   }),
   lineHelper.accessor("dueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,

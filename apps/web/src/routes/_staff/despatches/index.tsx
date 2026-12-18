@@ -45,11 +45,12 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
       </span>
     ),
   },
-  { header: "Lines", cell: (d) => d.lineCount, numeric: true },
-  { header: "Quantity", cell: (d) => qty(d.totalQuantity), numeric: true },
-  { header: "Delivery", cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
+  { header: "Lines", priority: 3, cell: (d) => d.lineCount, numeric: true },
+  { header: "Quantity", priority: 2, cell: (d) => qty(d.totalQuantity), numeric: true },
+  { header: "Delivery", priority: 2, cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
   {
     header: "Trip",
+    priority: 1,
     cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
   },
   {
@@ -64,10 +65,11 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
         "—"
       ),
   },
-  { header: "Invoice total", cell: (d) => money(d.invoiceTotal), numeric: true },
+  { header: "Invoice total", priority: 2, cell: (d) => money(d.invoiceTotal), numeric: true },
   { header: "Status", cell: (d) => <StatusBadge kind="despatch" status={d.status} /> },
   {
     header: "Proof of delivery",
+    priority: 1,
     cell: (d) =>
       d.status !== "confirmed" ? (
         "—"

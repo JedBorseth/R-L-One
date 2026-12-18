@@ -184,13 +184,16 @@ function QuotesContent({
                     <Code>{q.reference}</Code>
                   </Link>
                 </td>
-                <td className="max-w-72 py-2 pr-3">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="truncate font-medium">{q.title || "Untitled"}</span>
+                {/* Takes the room the other columns leave, and shortens the title to fit it. */}
+                <td className="w-full max-w-0 min-w-24 py-2 pr-3">
+                  <div className="flex max-w-72 items-baseline gap-1.5">
+                    <span className="min-w-0 truncate font-medium">{q.title || "Untitled"}</span>
                     <PriceCount quote={q} noun={seePrices ? "prices" : "quantities"} />
                   </div>
                   {q.description && (
-                    <div className="text-muted-foreground truncate text-xs">{q.description}</div>
+                    <div className="text-muted-foreground max-w-72 truncate text-xs">
+                      {q.description}
+                    </div>
                   )}
                 </td>
                 <td className="py-2 pr-3">

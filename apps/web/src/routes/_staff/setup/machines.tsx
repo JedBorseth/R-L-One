@@ -31,16 +31,16 @@ const rateHeaders = new Set(["Labour /h", "Variable /h", "Fixed /h"]);
 
 const baseColumns: ReadonlyArray<Column<Machine>> = [
   { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span> },
-  { header: "Description", cell: (m) => text(m.description) },
-  { header: "Operation", cell: (m) => text(m.operationCode) },
-  { header: "Cost centre", cell: (m) => text(m.costCentreCode) },
+  { header: "Description", wrap: true, cell: (m) => text(m.description) },
+  { header: "Operation", priority: 2, cell: (m) => text(m.operationCode) },
+  { header: "Cost centre", priority: 3, cell: (m) => text(m.costCentreCode) },
   { header: "Crew", cell: (m) => qty(m.operators), numeric: true },
   { header: "Run speed (/h)", cell: (m) => qty(m.runSpeed), numeric: true },
   { header: "Setup (min)", cell: (m) => qty(m.setupMinutes), numeric: true },
-  { header: "Sheet W × L", cell: (m) => sheetLimitsText(m) },
-  { header: "Labour /h", cell: (m) => money(m.labourRate), numeric: true },
-  { header: "Variable /h", cell: (m) => money(m.variableRate), numeric: true },
-  { header: "Fixed /h", cell: (m) => money(m.fixedRate), numeric: true },
+  { header: "Sheet W × L", priority: 2, cell: (m) => sheetLimitsText(m) },
+  { header: "Labour /h", priority: 2, cell: (m) => money(m.labourRate), numeric: true },
+  { header: "Variable /h", priority: 2, cell: (m) => money(m.variableRate), numeric: true },
+  { header: "Fixed /h", priority: 2, cell: (m) => money(m.fixedRate), numeric: true },
   {
     header: "Capabilities",
     cell: (m) => (m.capabilities.length ? m.capabilities.map(label).join(", ") : "—"),
@@ -48,6 +48,7 @@ const baseColumns: ReadonlyArray<Column<Machine>> = [
   },
   {
     header: "Planned on",
+    priority: 1,
     cell: (m) => (m.isPlanningResource ? "Self" : text(m.planningResourceCode)),
   },
   { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },

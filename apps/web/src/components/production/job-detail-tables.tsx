@@ -117,17 +117,17 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor("setupHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Setup" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Setup", align: "right" },
+    meta: { priority: 2, label: "Setup", align: "right" },
   }),
   bookingHelper.accessor("runHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Run" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Run", align: "right" },
+    meta: { priority: 2, label: "Run", align: "right" },
   }),
   bookingHelper.accessor("downHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Down" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Down", align: "right" },
+    meta: { priority: 2, label: "Down", align: "right" },
   }),
   bookingHelper.accessor(
     (r) =>
@@ -155,7 +155,7 @@ const bookingColumns = bookingHelper.columns([
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
     cell: ({ row }) => <Operator {...row.original} />,
-    meta: { label: "Operator" },
+    meta: { priority: 1, label: "Operator" },
   }),
   bookingHelper.accessor((r) => r.crewSize ?? 0, {
     id: "crew",
@@ -443,7 +443,7 @@ const receiptColumnsFor = (
               const cost = info.getValue();
               return cost === null ? "—" : formatMoney(cost);
             },
-            meta: { label: "Unit cost", align: "right" },
+            meta: { priority: 2, label: "Unit cost", align: "right" },
           }),
         ]
       : []),
@@ -451,13 +451,13 @@ const receiptColumnsFor = (
       id: "pallets",
       header: "Pallets",
       cell: (info) => (info.getValue() === 0 ? "—" : formatInteger(info.getValue())),
-      meta: { label: "Pallets", align: "right" },
+      meta: { priority: 1, label: "Pallets", align: "right" },
     }),
     receiptHelper.accessor((r) => r.operatorCode ?? "", {
       id: "crew",
       header: "Crew",
       cell: ({ row }) => <Operator {...row.original} />,
-      meta: { label: "Crew" },
+      meta: { priority: 2, label: "Crew" },
     }),
     receiptHelper.accessor("notes", {
       header: "Notes",

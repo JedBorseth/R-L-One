@@ -135,7 +135,8 @@ test("reschedules delivery requirements and notes an order from the list", async
   await expect(row).toBeVisible({ timeout: 30_000 });
   // 1,000 at 250 a pallet, worth $1,500.00.
   await expect(row).toContainText("1,000");
-  await expect(row.getByRole("cell").nth(12)).toHaveText("4");
+  const pallets = (await page.getByRole("columnheader").allTextContents()).indexOf("Pallets");
+  await expect(row.getByRole("cell").nth(pallets)).toHaveText("4");
   await expect(row).toContainText("$1,500.00");
 
   // A due-from date after it leaves it out.

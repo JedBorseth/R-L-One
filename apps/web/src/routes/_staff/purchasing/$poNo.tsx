@@ -648,11 +648,11 @@ function LinesTable({
                 )}
               >
                 <Td className="text-muted-foreground pl-5 font-mono text-xs">{line.lineNo}</Td>
-                <Td className="min-w-44 whitespace-normal">
+                <Td className="min-w-40 whitespace-normal">
                   <div className="line-clamp-2 max-w-[16rem] font-medium">
                     {line.description || "—"}
                   </div>
-                  <div className="text-muted-foreground flex gap-2 text-xs">
+                  <div className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
                     {line.partNo && (
                       <PartNo
                         partNo={line.partNo}
@@ -693,7 +693,8 @@ function LinesTable({
                       received={line.receivedQty}
                       ordered={line.quantity}
                       cancelled={line.status === "cancelled"}
-                      className="w-14"
+                      // The figures beside it say the same: on a laptop it gives way to them.
+                      className="hidden w-14 2xl:block"
                     />
                     {isRoll(line) ? (
                       <span className="flex flex-col text-xs whitespace-nowrap tabular">
@@ -787,7 +788,7 @@ function Th({
   readonly className?: string;
 }) {
   return (
-    <th className={cn("border-b px-3 pb-2 text-left font-medium whitespace-nowrap", className)}>
+    <th className={cn("border-b px-2 pb-2 text-left font-medium whitespace-nowrap", className)}>
       {children}
     </th>
   );
@@ -803,7 +804,7 @@ function Td({
   return (
     <td
       className={cn(
-        "border-border/70 border-b px-3 py-2.5 align-middle whitespace-nowrap",
+        "border-border/70 border-b px-2 py-2.5 align-middle whitespace-nowrap",
         className,
       )}
     >

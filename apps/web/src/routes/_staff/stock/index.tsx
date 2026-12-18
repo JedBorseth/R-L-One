@@ -234,7 +234,7 @@ const columns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
+    meta: { priority: 2, label: "Customer", facet: {} },
   }),
   columnHelper.accessor("level", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -263,7 +263,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
     ),
-    meta: { label: "Allocated", align: "right" },
+    meta: { priority: 2, label: "Allocated", align: "right" },
   }),
   columnHelper.accessor("free", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Free" />,
@@ -279,7 +279,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
     ),
-    meta: { label: "Minimum", align: "right" },
+    meta: { priority: 2, label: "Minimum", align: "right" },
   }),
 ]);
 
@@ -291,13 +291,13 @@ const costColumns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{formatMoney(info.row.original.unitValue)}</span>
     ),
-    meta: { label: "Unit value", align: "right" },
+    meta: { priority: 3, label: "Unit value", align: "right" },
   }),
   columnHelper.accessor((r) => r.value ?? 0, {
     id: "value",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
-    meta: { label: "Value", align: "right" },
+    meta: { priority: 2, label: "Value", align: "right" },
   }),
 ]);
 
@@ -399,7 +399,8 @@ function StockScreen() {
             .onSuccess(() => (
               <>
                 <ListHead className="space-y-3">
-                  <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+                  {/* The kinds of stock wrap onto a second row on a narrow screen. */}
+                  <div>
                     <Tabs
                       value={tab}
                       onValueChange={(v) =>
@@ -412,9 +413,16 @@ function StockScreen() {
                         })
                       }
                     >
-                      <TabsList aria-label="Type of stock">
+                      <TabsList
+                        aria-label="Type of stock"
+                        className="h-auto max-w-full flex-wrap justify-start"
+                      >
                         {tabs.map((t) => (
-                          <TabsTrigger key={t} value={t} className="px-2.5 text-[13px]">
+                          <TabsTrigger
+                            key={t}
+                            value={t}
+                            className="h-7 flex-none px-2.5 text-[13px]"
+                          >
                             {tabLabel(t)}
                             <span className="text-muted-foreground font-mono text-[11px] tabular">
                               {formatInteger(counts[t])}

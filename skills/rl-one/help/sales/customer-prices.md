@@ -22,8 +22,7 @@ Admin). Changing prices needs `prices.edit` (Quoting, Manager, Admin).
 | Column | What it is |
 | --- | --- |
 | Customer | The account code. |
-| Part | The part number (the item once ordered). |
-| Customer part | The customer's own reference for it. |
+| Part / customer part | The part number (the item once ordered), with the customer's own reference for it under it. |
 | Deliver to | **Default**, or the delivery address (#2 Main depot) for a deliver-to list. |
 | Description, Currency | Of the list. |
 | Bands | Each band's starting quantity and price each. |
@@ -31,7 +30,7 @@ Admin). Changing prices needs `prices.edit` (Quoting, Manager, Admin).
 
 Filters: **Customer code**, and **Include inactive** to show lists that are not live.
 
-**Recent price changes**, the latest 50: when, customer, part, customer part, deliver to, the
+**Recent price changes**, the latest 50: when, customer, part (with the customer part under it), deliver to, the
 band's **From qty**, **Old price**, **New price** and the **Reason**.
 
 ## Actions (with `prices.edit`)

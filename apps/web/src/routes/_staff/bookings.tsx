@@ -68,7 +68,7 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
   },
   { header: "Due", cell: (j) => date(j.jobDueOn) },
   { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
-  { header: "Seq", cell: (j) => j.seq, numeric: true },
+  { header: "Seq", priority: 3, cell: (j) => j.seq, numeric: true },
   {
     header: "Step",
     cell: (j) => <StepLine step={j.step} title={stepSentence(j.step)} className="text-xs" />,
@@ -76,11 +76,11 @@ const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => 
   { header: "Customer", cell: (j) => text(j.customerName), className: "max-w-48 truncate" },
   { header: "Customer PO", cell: (j) => text(j.customerPo) },
   { header: "Customer ref", cell: (j) => text(j.customerRef) },
-  { header: "Item", cell: (j) => j.partNo },
+  { header: "Item", priority: 2, cell: (j) => j.partNo },
   { header: "Order qty", cell: (j) => qty(j.orderQty), numeric: true },
   { header: "Planned qty", cell: (j) => qty(j.plannedQty), numeric: true },
-  { header: "Loaded", cell: (j) => qty(j.loadedQty), numeric: true },
-  { header: "Booked", cell: (j) => qty(j.bookedQty), numeric: true },
+  { header: "Loaded", priority: 2, cell: (j) => qty(j.loadedQty), numeric: true },
+  { header: "Booked", priority: 2, cell: (j) => qty(j.bookedQty), numeric: true },
   {
     header: "Bookable",
     cell: (j) => (

@@ -153,6 +153,8 @@ test("allocates a supplier invoice to part of a receipt with a delivery charge, 
   await expect(waiting).toContainText("$15.00");
 
   // The order book shows the invoice on the line, not yet complete.
+  // Wide enough for the invoice column, which a narrower screen leaves out to fit.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/po-lines?supplier=${r.supplierCode}&all=true`);
   const bookRow = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
   await expect(bookRow).toContainText(invoiceNo, { timeout: 30_000 });

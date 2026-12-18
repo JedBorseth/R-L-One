@@ -64,10 +64,11 @@ function Timing({ line }: { line: DespatchHistoryLine }) {
 
 const baseColumns = (show: "value" | "weight"): ReadonlyArray<Column<DespatchHistoryLine>> => [
   { header: "Shipped", cell: (l) => date(l.despatchDate) },
-  { header: "Due", cell: (l) => date(l.dueOn) },
+  { header: "Due", priority: 2, cell: (l) => date(l.dueOn) },
   { header: "BOL", cell: (l) => <DespatchLink despatchNo={l.despatchNo} /> },
   {
     header: "Customer PO / order",
+    priority: 1,
     cell: (l) => <OrderRef link orderNo={l.orderNo} lineNo={l.lineNo} customerPo={l.customerPo} />,
   },
   {
@@ -79,7 +80,7 @@ const baseColumns = (show: "value" | "weight"): ReadonlyArray<Column<DespatchHis
       </span>
     ),
   },
-  { header: "Customer ref", cell: (l) => l.customerRef || "—" },
+  { header: "Customer ref", priority: 3, cell: (l) => l.customerRef || "—" },
   {
     header: "Item",
     cell: (l) => (

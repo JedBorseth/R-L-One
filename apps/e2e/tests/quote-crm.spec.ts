@@ -40,7 +40,9 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   await expect(task.getByRole("link", { name: quote.reference })).toBeVisible();
   await expect(task).toContainText("75%");
 
-  // The quote list shows the rating, and the pipeline weighs open quotes by it.
+  // The quote list shows the rating, and the pipeline weighs open quotes by it. A screen wide
+  // enough for the win chance, which a narrower one leaves out to fit.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/quotes?tab=sent");
   await page.getByPlaceholder("Search quotes, customers, refs…").fill(quote.reference);
   const row = page.getByRole("row").filter({ hasText: quote.reference });
@@ -85,6 +87,8 @@ test("an item's potential value shows on the item, the item list and the custome
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("spec-potential-value")).toHaveText("$48,000.00");
 
+  // A screen wide enough for the item list's potential value, which a narrower one leaves out.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(`/customers/${customer.code}`);
   await expect(page.getByText("$48,000.00")).toBeVisible();
   await page.getByRole("tab", { name: /Items/ }).click();

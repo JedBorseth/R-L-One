@@ -1,0 +1,371 @@
+import { type RefObject, useLayoutEffect, useSyncExternalStore } from "react";
+
+import { useIsMobile } from "@/hooks/use-mobile";
+
+/**
+ * A list that is too wide for the screen drops its least needed columns instead of scrolling
+ * sideways. First, columns of long text (names, descriptions) wrap onto more lines and the
+ * headings wrap onto two. Then a column says how much it can be spared with `meta.priority` (3
+ * goes first, then 2, then 1); one without a priority always stays, and so does one holding a
+ * control (a button, a tick box, a field, a menu). A table that sets no priorities leaves out
+ * columns from the right, except the first and those staff act on (`actedOn`), but not on a
+ * phone, where such a table scrolls sideways under its pinned headings. The columns dropped are still reachable: the
+ * list's View menu shows them, unticked, and ticking one brings it back (and keeps it, even if
+ * the list then scrolls). A table with no View menu says under it which columns it left out.
+ *
+ * The state is per table instance, shared by the table and its toolbar.
+ */
+interface FitState {
+  /** Columns left out to fit. */
+  hidden: ReadonlySet<string>;
+  /** Columns of long text that wrap to fit: kept while the table is on screen. */
+  readonly wrapped: Set<string>;
+  /** Columns the user brought back: never left out again. */
+  readonly kept: Set<string>;
+  /** How many View menus show this table's columns. */
+  menus: number;
+  readonly listeners: Set<() => void>;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+/** Room a left-out column needs beyond its own width before it comes back. */
+const SPARE = 24;
+const states = new WeakMap<object, FitState>();
+
+const stateOf = (table: object): FitState => {
+  let state = states.get(table);
+  if (!state) {
+    state = { hidden: NONE, wrapped: new Set(), kept: new Set(), menus: 0, listeners: new Set() };
+    states.set(table, state);
+  }
+  return state;
+};
+
+const changed = (state: FitState) => {
+  for (const listener of state.listeners) listener();
+};
+
+/** A snapshot that changes whenever anything in the state does. */
+const versions = new WeakMap<FitState, number>();
+const bump = (state: FitState) => {
+  versions.set(state, (versions.get(state) ?? 0) + 1);
+  changed(state);
+};
+
+const useFitState = (table: object) => {
+  const state = stateOf(table);
+  useSyncExternalStore(
+    (listener) => {
+      state.listeners.add(listener);
+      return () => state.listeners.delete(listener);
+    },
+    () => versions.get(state) ?? 0,
+    () => 0,
+  );
+  return state;
+};
+
+/** The columns `table` leaves out to fit, and a way to bring one back. */
+export function useFitColumns(table: object) {
+  const state = useFitState(table);
+  return {
+    hidden: state.hidden,
+    hasMenu: state.menus > 0,
+    keep: (ids: ReadonlyArray<string>) => {
+      for (const id of ids) state.kept.add(id);
+      state.hidden = new Set([...state.hidden].filter((id) => !ids.includes(id)));
+      bump(state);
+    },
+    /** The user hid the column themselves: it may be left out to fit again later. */
+    release: (id: string) => {
+      if (state.kept.delete(id)) bump(state);
+    },
+  };
+}
+
+/** Counts a View menu for `table`, so the table needn't say what it left out. */
+export function useFitMenu(table: object) {
+  const state = stateOf(table);
+  useLayoutEffect(() => {
+    state.menus += 1;
+    bump(state);
+    return () => {
+      state.menus -= 1;
+      bump(state);
+    };
+  }, [state]);
+}
+
+/**
+ * Headings of columns staff act on: what is due, what state a record is in, how much is still
+ * to come or to ship. A table that sets no priorities never leaves these out (`useFitToWidth`).
+ */
+const ACTED_ON =
+  /\b(status|state|stage|due|ship|ships|shipped|deliver|delivery|to come|to make|to ship|to book|outstanding|left|balance|qty|quantity|quantities|ordered|price|required|need|needed|short)\b/i;
+
+/** Whether a column headed `label` is one staff act on, so it never drops out by default. */
+export const actedOn = (label: string | undefined) => label !== undefined && ACTED_ON.test(label);
+
+export interface FitColumn {
+  readonly id: string;
+  /** `meta.priority`: 3 is left out first. */
+  readonly priority: number | undefined;
+  /**
+   * Never left out by default, in a table that sets no priorities: the column that names the
+   * row, a checkbox or action menu, or one staff act on (`actedOn`).
+   */
+  readonly keep?: boolean | undefined;
+  /** Numbers: never wrapped. */
+  readonly numeric?: boolean | undefined;
+}
+
+/**
+ * Text at least this long, with a space in it, is long text: its column may wrap. So is a
+ * reference of `LONG_WORD` characters or more with none.
+ */
+const LONG_TEXT = 16;
+const LONG_WORD = 20;
+
+/** A field, button, tick box or menu: a column holding one is never left out. */
+const CONTROL =
+  "input, select, textarea, button, [role=checkbox], [role=combobox], [role=switch], [role=button]";
+
+/** The first cells of column `id` (`td` with `data-col`). */
+const cellsOf = (box: HTMLElement, id: string) =>
+  [...box.querySelectorAll<HTMLElement>(`td[data-col="${CSS.escape(id)}"]`)].slice(0, 1000);
+
+/** Whether a column's heading or any of its first cells holds a control staff use. */
+const holdsControl = (box: HTMLElement, id: string) =>
+  box.querySelector(`th[data-col="${CSS.escape(id)}"] :is(input, [role=checkbox])`) !== null ||
+  cellsOf(box, id).some((cell) => cell.querySelector(CONTROL) !== null);
+
+/** Whether `cell` holds long text (`LONG_TEXT`) outside any control in it. */
+const longText = (cell: Element) => {
+  let text = cell.textContent ?? "";
+  for (const control of cell.querySelectorAll(CONTROL)) {
+    text = text.replace(control.textContent ?? "", " ");
+  }
+  text = text.trim();
+  return text.length >= LONG_WORD || (text.length >= LONG_TEXT && /\s/.test(text));
+};
+
+/** Whether a column holds long text. */
+const holdsLongText = (box: HTMLElement, id: string) => cellsOf(box, id).some(longText);
+
+/** CSS that wraps the cells `cell` selects, and the text in them that is kept on one line. */
+const wrapRule = (cell: string) =>
+  `${cell}{white-space:normal;overflow-wrap:anywhere;min-width:6rem}${cell} :is(.truncate,.whitespace-nowrap){white-space:normal}`;
+
+/** A style sheet of a table's own, removed with it. */
+const ownSheet = () => {
+  const sheet = document.createElement("style");
+  document.head.appendChild(sheet);
+  return sheet;
+};
+
+let tables = 0;
+
+/**
+ * Fits the table in `scroller` to its width, before the screen is drawn. While it is too
+ * wide: columns of long text wrap (`td[data-col]`), then the headings wrap onto two lines, then
+ * spare columns are left out by priority. `columns` are the visible ones in order. A table that
+ * sets no priority on any column leaves out its columns from the right instead, all but the
+ * first and those marked `keep`.
+ */
+export function useFitToWidth(
+  table: object,
+  scroller: RefObject<HTMLElement | null>,
+  given: ReadonlyArray<FitColumn>,
+  /** Whether the table is on screen yet, for one that shows a note instead while it has no rows. */
+  shown = true,
+) {
+  const state = stateOf(table);
+  const phone = useIsMobile();
+  const anyPriority = given.some((c) => c.priority !== undefined);
+  const columns =
+    anyPriority || phone
+      ? given
+      : given.map((c, at) => ({ ...c, priority: at === 0 || c.keep ? undefined : 1 }));
+  const key = `${columns.map((c) => `${c.id}:${c.priority ?? ""}:${c.numeric ? 1 : ""}`).join()} ${[...state.kept].join()} ${shown}`;
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    // Wrapped columns are styled by a sheet of the table's own, so wrapping takes effect at once.
+    const name = `t${++tables}`;
+    box.setAttribute("data-fit", name);
+    const sheet = ownSheet();
+    const drawWrapped = () => {
+      sheet.textContent = [...state.wrapped]
+        .map((id) => wrapRule(`[data-fit="${name}"] td[data-col="${CSS.escape(id)}"]`))
+        .join("\n");
+    };
+    drawWrapped();
+    /** Columns that hold a control: never left out. Found while they are on screen. */
+    const controls = new Set<string>();
+    /** The columns to leave out, in order: priority 3 first, the rightmost first within one. */
+    const order = () =>
+      columns
+        .map((c, at) => ({ ...c, at }))
+        .filter(
+          (c): c is FitColumn & { priority: number; at: number } =>
+            c.priority !== undefined && !state.kept.has(c.id) && !controls.has(c.id),
+        )
+        .sort((a, b) => b.priority - a.priority || b.at - a.at)
+        .map((c) => c.id);
+    let level = 0;
+    /** How wide the table was with the first `level` columns left out, when too wide. */
+    const needs = new Map<number, number>();
+    const apply = (next: number) => {
+      level = next;
+      const hidden = new Set(order().slice(0, level));
+      const same =
+        hidden.size === state.hidden.size && [...hidden].every((id) => state.hidden.has(id));
+      if (same) return;
+      state.hidden = hidden;
+      bump(state);
+    };
+    /** A column's width now, from its heading (`data-col`). */
+    const widthOf = (id: string) =>
+      box.querySelector(`th[data-col="${CSS.escape(id)}"]`)?.getBoundingClientRect().width ?? 0;
+    const measure = () => {
+      const room = box.clientWidth;
+      if (room === 0) return;
+      let wide = box.scrollWidth;
+      if (wide > room + 1) {
+        for (const c of columns) {
+          if (state.hidden.has(c.id)) continue;
+          if (c.priority !== undefined && holdsControl(box, c.id)) controls.add(c.id);
+          // A wrapped column stays wrapped: with room to spare it is as wide as its text anyway.
+          if (!c.numeric && !state.wrapped.has(c.id) && holdsLongText(box, c.id)) {
+            state.wrapped.add(c.id);
+            drawWrapped();
+          }
+        }
+        wide = box.scrollWidth;
+      }
+      if (wide > room + 1 && !box.hasAttribute("data-fit-tight")) {
+        // `styles.css`, "Tables that fit".
+        box.setAttribute("data-fit-tight", "");
+        wide = box.scrollWidth;
+      }
+      const ids = order();
+      if (wide > room + 1) {
+        // Leave out as many as it takes, at once.
+        let next = level;
+        let over = wide - room;
+        while (over > 0 && next < ids.length) {
+          needs.set(next, room + over);
+          over -= Math.max(widthOf(ids[next] as string), 1);
+          next += 1;
+        }
+        if (next !== level) apply(next);
+        return;
+      }
+      // With room to spare: a column coming back can make the page tall enough to need a
+      // scroll bar, which takes the room away again.
+      let next = level;
+      while (next > 0) {
+        const before = needs.get(next - 1);
+        if (before !== undefined && before + SPARE > room) break;
+        next -= 1;
+        if (before === undefined) break;
+      }
+      if (next !== level) apply(next);
+    };
+    /**
+     * What the rows say, in the columns that always show: a row drawn again is no change, nor
+     * is a column left out or brought back. A row whose status moved on may now hold a button
+     * in a column that was left out, so that starts again too.
+     */
+    const spare = new Set(columns.filter((c) => c.priority !== undefined).map((c) => c.id));
+    const listed = () => {
+      let out = "";
+      for (const body of box.querySelectorAll("tbody")) {
+        for (const row of [...body.rows].slice(0, 300)) {
+          for (const cell of row.cells) {
+            const col = cell.getAttribute("data-col");
+            if (col === null || !spare.has(col)) out += `${cell.textContent ?? ""}|`;
+          }
+          out += "\n";
+        }
+      }
+      return out;
+    };
+    let rowsWere = listed();
+    // Other rows (a search, a filter) need other widths: start again from every column, or the
+    // widths the first rows needed would keep out columns that now fit.
+    const rows = new MutationObserver(() => {
+      const now = listed();
+      if (now === rowsWere) return;
+      rowsWere = now;
+      needs.clear();
+      controls.clear();
+      apply(0);
+    });
+    for (const body of box.querySelectorAll("tbody")) {
+      rows.observe(body, { childList: true, subtree: true, characterData: true });
+    }
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    const inner = box.firstElementChild;
+    if (inner) sizes.observe(inner);
+    apply(0);
+    measure();
+    return () => {
+      rows.disconnect();
+      sizes.disconnect();
+      sheet.remove();
+      box.removeAttribute("data-fit");
+      if (state.hidden.size > 0) {
+        state.hidden = NONE;
+        bump(state);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, scroller, key]);
+}
+
+/**
+ * For a plain table with no columns to leave out (`components/ui/table.tsx`): while the table in
+ * `scroller` is too wide, its columns of long text wrap and its headings wrap onto two lines.
+ */
+export function useFitText(scroller: RefObject<HTMLElement | null>, enabled = true) {
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || !enabled) return;
+    const name = `t${++tables}`;
+    box.setAttribute("data-fit", name);
+    const sheet = ownSheet();
+    /** Wrapped columns, by position from 1. */
+    const wrapped = new Set<number>();
+    const measure = () => {
+      if (box.clientWidth === 0 || box.scrollWidth <= box.clientWidth + 1) return;
+      let added = false;
+      for (const row of box.querySelectorAll<HTMLTableRowElement>("tbody > tr")) {
+        if (row.cells.length < 2) continue;
+        [...row.cells].forEach((cell, i) => {
+          if (wrapped.has(i + 1) || cell.colSpan > 1 || !longText(cell)) return;
+          if (getComputedStyle(cell).textAlign === "right") return;
+          wrapped.add(i + 1);
+          added = true;
+        });
+      }
+      if (added) {
+        sheet.textContent = [...wrapped]
+          .map((n) => wrapRule(`[data-fit="${name}"] tbody > tr > td:nth-child(${n})`))
+          .join("\n");
+      }
+      if (box.scrollWidth > box.clientWidth + 1) box.setAttribute("data-fit-tight", "");
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    const inner = box.firstElementChild;
+    if (inner) sizes.observe(inner);
+    measure();
+    return () => {
+      sizes.disconnect();
+      sheet.remove();
+      box.removeAttribute("data-fit");
+    };
+  }, [scroller, enabled]);
+}

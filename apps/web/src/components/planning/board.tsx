@@ -98,7 +98,8 @@ export function PlanningBoard({ board }: { readonly board: Board }) {
   const behindCount = board.rows.reduce((s, r) => s + r.behind.length, 0);
 
   return (
-    <div className="relative -mx-5 overflow-x-auto px-5 pb-1">
+    // The week's days run past a laptop's width: the board scrolls, its machines stay put.
+    <div data-scroll-x="planning-board" className="relative -mx-5 overflow-x-auto px-5 pb-1">
       <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
         <caption className="sr-only">
           Planning board: operations by machine and day. Drag a card to another day or machine, onto

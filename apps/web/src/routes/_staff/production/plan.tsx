@@ -57,6 +57,7 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
   { header: "Job", value: (r) => r.woNo, cell: (r) => <JobLink woNo={r.woNo} /> },
   {
     header: "Order",
+    priority: 1,
     value: orderText,
     cell: (r) =>
       r.orderNo === null ? (
@@ -67,11 +68,26 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
     className: "max-w-40 truncate",
   },
   { header: "Customer", value: (r) => r.customerName ?? "", className: "max-w-40 truncate" },
-  { header: "Item", value: (r) => r.partNo },
-  { header: "Customer ref", value: (r) => r.customerRef, className: "max-w-32 truncate" },
-  { header: "Description", value: (r) => r.description, className: "max-w-48 truncate" },
-  { header: "Printed", value: (r) => (r.printed ? "Yes" : "No") },
-  { header: "Closure", value: (r) => r.closure.replaceAll("_", " ") },
+  // A long item code breaks onto two lines rather than widen the plan.
+  {
+    header: "Item",
+    value: (r) => r.partNo,
+    className: "min-w-24 whitespace-normal [overflow-wrap:anywhere]",
+  },
+  {
+    header: "Customer ref",
+    priority: 3,
+    value: (r) => r.customerRef,
+    className: "max-w-32 truncate",
+  },
+  {
+    header: "Description",
+    priority: 1,
+    value: (r) => r.description,
+    className: "max-w-48 truncate",
+  },
+  { header: "Printed", priority: 3, value: (r) => (r.printed ? "Yes" : "No") },
+  { header: "Closure", priority: 3, value: (r) => r.closure.replaceAll("_", " ") },
   { header: "Qty", value: (r) => r.quantity, numeric: true, format: formatInteger },
   {
     header: "Board",
@@ -86,38 +102,48 @@ const columns: ReadonlyArray<ReportColumn<Row>> = [
         "—"
       ),
   },
-  { header: "Board in", value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : "") },
+  // The board column's flag says it too.
+  {
+    header: "Board in",
+    priority: 2,
+    value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : ""),
+  },
   {
     header: "Supplier",
+    priority: 2,
     value: (r) => r.board?.supplierName ?? "",
     className: "max-w-36 truncate",
   },
   {
     header: "Board PO",
+    priority: 2,
     value: (r) => r.board?.poNo ?? null,
     cell: (r) => (r.board?.poNo ? <PurchaseOrderLink poNo={r.board.poNo} /> : "—"),
   },
   { header: "Board due", value: (r) => r.board?.dueOn ?? null, cell: (r) => date(r.board?.dueOn) },
   {
     header: "Sheets",
+    priority: 1,
     value: (r) => r.board?.sheetsRequired ?? null,
     numeric: true,
     format: formatInteger,
   },
   {
     header: "Board stock",
+    priority: 2,
     value: (r) => (r.board ? r.board.heldQty + r.board.stockQty : null),
     numeric: true,
     format: formatInteger,
   },
   {
     header: "Where",
+    priority: 2,
     value: (r) => (r.board ? boardWhereText(r.board) : ""),
     className: "max-w-40 truncate",
   },
-  { header: "Route", value: (r) => r.route },
+  { header: "Route", priority: 1, value: (r) => r.route },
   { header: "Next", value: (r) => r.nextMachineCode ?? "" },
-  { header: "Pallets", value: (r) => r.pallets, numeric: true, format: formatInteger },
+  { header: "Pallets", priority: 2, value: (r) => r.pallets, numeric: true, format: formatInteger },
 ];
 
 const boardLabel: Record<(typeof boardFilters)[number], string> = {

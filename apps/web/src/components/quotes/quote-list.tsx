@@ -221,7 +221,7 @@ const columns = columnHelper.columns([
     cell: (info) => <PickBox quote={info.row.original} />,
     enableSorting: false,
     enableHiding: false,
-    meta: { label: "Print together", cellClassName: "w-10 pr-0" },
+    meta: { priority: 3, label: "Print together", cellClassName: "w-10 pr-0" },
   }),
   columnHelper.accessor("reference", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
@@ -265,7 +265,7 @@ const columns = columnHelper.columns([
       id: "title",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
       cell: (info) => <TitleCell quote={info.row.original} />,
-      meta: { label: "Title" },
+      meta: { wrap: true, label: "Title" },
     },
   ),
   columnHelper.accessor("quoteType", {
@@ -276,7 +276,7 @@ const columns = columnHelper.columns([
       </span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: quoteTypeOptions } },
+    meta: { priority: 2, label: "Type", facet: { options: quoteTypeOptions } },
   }),
   // The price at the smallest quantity: one price, read across. The others are under it.
   columnHelper.accessor((q) => minBreak(q)?.quantity ?? 0, {
@@ -301,7 +301,7 @@ const columns = columnHelper.columns([
     id: "total",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
     cell: (info) => priceCells.total(minBreak(info.row.original)),
-    meta: { label: "Total", align: "right" },
+    meta: { priority: 1, label: "Total", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -336,7 +336,7 @@ const columns = columnHelper.columns([
       />
     ),
     filterFn: "oneOf",
-    meta: { label: "Approval", facet: { options: approvalOptions } },
+    meta: { priority: 2, label: "Approval", facet: { options: approvalOptions } },
   }),
   columnHelper.accessor("quoteDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
@@ -361,7 +361,7 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: "Date" },
+    meta: { priority: 1, label: "Date" },
   }),
   columnHelper.accessor((q) => q.winRatingPct ?? -1, {
     id: "winRating",
@@ -371,7 +371,7 @@ const columns = columnHelper.columns([
       if (q.status !== "draft" && q.status !== "sent") return muted;
       return q.winRatingPct === null ? muted : <span className="tabular">{q.winRatingPct}%</span>;
     },
-    meta: { label: "Win chance", align: "right" },
+    meta: { priority: 3, label: "Win chance", align: "right" },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
     id: "author",
@@ -380,7 +380,7 @@ const columns = columnHelper.columns([
       <span className="text-muted-foreground block max-w-[140px] truncate">{info.getValue()}</span>
     ),
     filterFn: "oneOf",
-    meta: { label: "Author", facet: {} },
+    meta: { priority: 3, label: "Author", facet: {} },
   }),
 ]);
 

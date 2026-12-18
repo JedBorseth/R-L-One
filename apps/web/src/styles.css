@@ -31,6 +31,9 @@
   }
 }
 
+/* The regular density: what compact view (above) leaves as it is. */
+@custom-variant regular (&:where(html:not([data-density="compact"]) *));
+
 /* The shop-floor tablet on its side: the controls stand beside the job instead of under it. */
 @custom-variant wide (@media (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
 @custom-variant upright (@media not all and (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
@@ -551,4 +554,17 @@
 }
 .print-document .font-mono {
   font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+}
+
+/*
+ * Tables that fit (components/data-table/fit.ts): a table too wide for the page wraps its
+ * headings onto two lines before it leaves any column out.
+ */
+[data-fit-tight] th {
+  white-space: normal;
+}
+[data-fit-tight] th > button {
+  height: auto;
+  min-height: 1.75rem;
+  text-align: inherit;
 }

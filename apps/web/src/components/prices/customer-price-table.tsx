@@ -19,8 +19,17 @@ const customerColumn: Column<CustomerPrice> = {
 };
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
-  { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
-  { header: "Customer part", cell: (p) => text(p.customerPartNo) },
+  {
+    header: "Part / customer part",
+    cell: (p) => (
+      <span className="flex flex-col">
+        <PartLink partId={p.partId}>{p.partNo}</PartLink>
+        {p.customerPartNo && (
+          <span className="text-muted-foreground text-xs">{p.customerPartNo}</span>
+        )}
+      </span>
+    ),
+  },
   {
     header: "Deliver to",
     cell: (p) =>
@@ -30,8 +39,13 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
         deliverToLabel(p)
       ),
   },
-  { header: "Description", cell: (p) => text(p.description), className: "max-w-xs truncate" },
-  { header: "Currency", cell: (p) => p.currencyCode },
+  {
+    header: "Description",
+    priority: 1,
+    cell: (p) => text(p.description),
+    className: "max-w-xs truncate",
+  },
+  { header: "Currency", priority: 3, cell: (p) => p.currencyCode },
   {
     header: "Bands",
     cell: (p) =>
@@ -98,10 +112,20 @@ export function CustomerPriceTable({
 const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   { header: "Changed", cell: (c) => dateTime(c.changedAt) },
   { header: "Customer", cell: (c) => <CustomerLink code={c.customerCode} /> },
-  { header: "Part", cell: (c) => c.partNo },
-  { header: "Customer part", cell: (c) => text(c.customerPartNo) },
+  {
+    header: "Part / customer part",
+    cell: (c) => (
+      <span className="flex flex-col">
+        <span>{c.partNo}</span>
+        {c.customerPartNo && (
+          <span className="text-muted-foreground text-xs">{c.customerPartNo}</span>
+        )}
+      </span>
+    ),
+  },
   {
     header: "Deliver to",
+    priority: 2,
     cell: (c) =>
       c.deliveryAddressNumber === null ? (
         <span className="text-muted-foreground">Default</span>
@@ -109,7 +133,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
         `#${c.deliveryAddressNumber}`
       ),
   },
-  { header: "From qty", cell: (c) => qty(c.fromQty), numeric: true },
+  { header: "From qty", priority: 1, cell: (c) => qty(c.fromQty), numeric: true },
   { header: "Old price", cell: (c) => price(c.oldPrice), numeric: true },
   { header: "New price", cell: (c) => price(c.newPrice), numeric: true },
   { header: "Reason", cell: (c) => text(c.reason), className: "max-w-xs whitespace-normal" },

@@ -129,7 +129,8 @@ function MachineScreen({
       data-floor
       className="flex h-dvh touch-manipulation flex-col overflow-hidden overscroll-none select-none"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3">
+      {/* On a phone the buttons go under the machine rather than off the side. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="font-mono text-3xl font-semibold">{line?.machineCode ?? machineCode}</h1>
           <div className="min-w-0 leading-tight">
@@ -149,7 +150,7 @@ function MachineScreen({
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           <WallClock onOpen={line ? () => setCalendar(true) : undefined} />
           <Button
             variant="outline"

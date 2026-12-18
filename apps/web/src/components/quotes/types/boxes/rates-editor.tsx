@@ -112,11 +112,12 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         title="Machines"
         hint={`total $/h = wages × (1 + benefits ${(ben * 100).toFixed(2)}%) + glue + dies + hydro + ink; $/pc = total ÷ pcs/hr`}
       >
-        <div className="-mx-4 overflow-x-auto px-4">
+        {/* Fifteen figures a machine, each its own box: wider than a laptop, so it scrolls. */}
+        <div data-scroll-x="quoting-rates-machines" className="-mx-4 overflow-x-auto px-4">
           <table className="w-full min-w-[1100px] text-sm">
             <thead>
               <tr className="text-muted-foreground text-left text-xs">
-                <th className="py-1 pr-2 font-medium">Machine</th>
+                <th className="bg-card sticky left-0 z-10 py-1 pr-2 font-medium">Machine</th>
                 {MACHINE_FIELDS.map((f) => (
                   <th key={f.key} className="px-1 py-1 text-right font-medium">
                     {f.label}
@@ -135,7 +136,7 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
                 const c = boxMachineCost(m, ctx.settings);
                 return (
                   <tr key={m.key} className="border-border/60 border-t align-top">
-                    <td className="py-1.5 pr-2">
+                    <td className="bg-card sticky left-0 z-10 py-1.5 pr-2">
                       <div className="font-medium">{m.label}</div>
                       <div className="text-muted-foreground text-[11px]">
                         {m.basis === "sheet" ? "per sheet ÷ number up" : "per piece"}

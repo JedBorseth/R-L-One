@@ -81,7 +81,7 @@ export function JobQueue({
 
       <section aria-label="To run now" className="space-y-2">
         {now.length > 0 ? (
-          <ol className="grid gap-2">
+          <ol className="grid grid-cols-1 gap-2">
             {now.map((job, i) => (
               <li key={job.operationId}>
                 <JobCard job={job} today={today} place={i + 1} size={sizeOf(job)} onOpen={onOpen} />
@@ -105,7 +105,7 @@ export function JobQueue({
               {workLeft(jobs).minutes > 0 && <> · about {minutesText(workLeft(jobs).minutes)}</>}
             </span>
           </h3>
-          <ol className="grid gap-2">
+          <ol className="grid grid-cols-1 gap-2">
             {jobs.map((job) => (
               <li key={job.operationId}>
                 <JobCard job={job} today={today} size={sizeOf(job)} onOpen={onOpen} />
@@ -277,7 +277,7 @@ function JobCard({
         )}
         <JobFlags job={job} today={today} />
       </span>
-      <span className="flex shrink-0 flex-col items-end justify-between text-right">
+      <span className="flex shrink-0 flex-col items-end justify-between text-right max-sm:shrink">
         <span>
           <span className="block text-2xl leading-tight font-semibold tabular">
             {formatInteger(job.remainingQty)}
@@ -300,7 +300,8 @@ function JobCard({
           {formatDue(job.jobDueOn, today)}
         </span>
       </span>
-      <ChevronRightIcon className="text-muted-foreground size-7 shrink-0 self-center" />
+      {/* The whole card opens the job: a phone drops the arrow to keep it on the screen. */}
+      <ChevronRightIcon className="text-muted-foreground size-7 shrink-0 self-center max-sm:hidden" />
     </button>
   );
 }

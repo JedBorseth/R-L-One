@@ -399,14 +399,14 @@ const columns = columnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Rep" />,
     cell: (info) => <RepLabel code={info.row.original.repCode} />,
     enableSorting: false,
-    meta: { label: "Rep" },
+    meta: { priority: 2, label: "Rep" },
   }),
   columnHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { label: "Ordered" },
+    meta: { priority: 2, label: "Ordered" },
   }),
   columnHelper.accessor("nextDueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next due" />,
@@ -426,7 +426,7 @@ const columns = columnHelper.columns([
     cell: (info) => <OrderStageBadge stage={info.getValue()} />,
     enableSorting: false,
     filterFn: "oneOf",
-    meta: { label: "Production", facet: { options: orderStageOptions } },
+    meta: { priority: 1, label: "Production", facet: { options: orderStageOptions } },
   }),
   columnHelper.accessor("acknowledgement", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Acknowledgement" />,
@@ -437,17 +437,17 @@ const columns = columnHelper.columns([
         <AcknowledgementBadge state={info.getValue()} />
       ),
     filterFn: "oneOf",
-    meta: { label: "Acknowledgement", facet: { options: acknowledgementOptions } },
+    meta: { priority: 2, label: "Acknowledgement", facet: { options: acknowledgementOptions } },
   }),
   columnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
     cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
-    meta: { label: "Lines", align: "right" },
+    meta: { priority: 3, label: "Lines", align: "right" },
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => formatMoneyIn(info.getValue(), info.row.original.currencyCode),
-    meta: { label: "Value", align: "right" },
+    meta: { priority: 2, label: "Value", align: "right" },
   }),
   columnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,

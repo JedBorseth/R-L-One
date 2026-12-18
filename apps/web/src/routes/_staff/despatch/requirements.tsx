@@ -165,6 +165,9 @@ function DeliveryRequirementsPage() {
       cell: (l) => (
         <span className="flex flex-col">
           <OrderRef link orderNo={l.orderNo} lineNo={l.lineNo} customerPo={l.customerPo} />
+          {l.customerRef && (
+            <span className="text-muted-foreground text-xs">Ref {l.customerRef}</span>
+          )}
           {l.callOffSeq !== null && (
             <span className="text-muted-foreground text-xs">
               Call-off {l.callOffSeq}
@@ -185,10 +188,14 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Deliver to",
-      cell: (l) => <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>,
+      priority: 2,
+      cell: (l) => (
+        <span className="flex flex-col">
+          <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>
+          {l.postcode && <span className="text-muted-foreground text-xs">{l.postcode}</span>}
+        </span>
+      ),
     },
-    { header: "Post code", cell: (l) => l.postcode || "—" },
-    { header: "Customer ref", cell: (l) => l.customerRef || "—" },
     {
       header: "Item",
       cell: (l) => (

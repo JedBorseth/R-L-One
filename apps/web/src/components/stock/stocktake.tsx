@@ -57,7 +57,7 @@ export function CountsTable({
     { header: "Location", cell: (c) => c.locationCode },
     { header: "Quantity", cell: (c) => qty(c.quantity), numeric: true },
     { header: "Scanned", cell: (c) => c.scannedCode || "From list" },
-    { header: "By", cell: (c) => c.countedBy ?? "—" },
+    { header: "By", priority: 2, cell: (c) => c.countedBy ?? "—" },
     ...(canDelete
       ? [
           {

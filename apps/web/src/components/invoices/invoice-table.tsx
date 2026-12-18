@@ -100,7 +100,7 @@ const columns = helper.columns([
     header: header("Type"),
     cell: (info) => <InvoiceTypeBadge type={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { label: "Type", facet: { options: typeOptions } },
+    meta: { priority: 3, label: "Type", facet: { options: typeOptions } },
   }),
   helper.accessor("customerName", {
     id: "customer",
@@ -131,7 +131,7 @@ const columns = helper.columns([
       ) : (
         <Code className="text-muted-foreground">{info.row.original.despatchNo}</Code>
       ),
-    meta: { label: "BOL" },
+    meta: { priority: 2, label: "BOL" },
   }),
   helper.accessor("customerEmail", {
     header: header("Email"),
@@ -141,7 +141,7 @@ const columns = helper.columns([
       ) : (
         <span className="text-muted-foreground/60">—</span>
       ),
-    meta: { label: "Email" },
+    meta: { priority: 3, label: "Email" },
   }),
   helper.accessor("invoiceDate", {
     header: header("Date"),
@@ -152,12 +152,12 @@ const columns = helper.columns([
     id: "refs",
     header: "References",
     cell: ({ row }) => <InvoiceRefs invoice={row.original} />,
-    meta: { label: "References" },
+    meta: { priority: 2, label: "References" },
   }),
   helper.accessor("itemCount", {
     header: header("Items"),
     cell: (info) => <span className="tabular">{formatInteger(info.getValue())}</span>,
-    meta: { label: "Items", align: "right", cellClassName: "text-muted-foreground" },
+    meta: { priority: 3, label: "Items", align: "right", cellClassName: "text-muted-foreground" },
   }),
   helper.accessor(
     (row) =>
@@ -170,7 +170,12 @@ const columns = helper.columns([
       cell: (info) => (
         <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
       ),
-      meta: { label: "Goods (no charges)", align: "right", cellClassName: "text-muted-foreground" },
+      meta: {
+        priority: 3,
+        label: "Goods (no charges)",
+        align: "right",
+        cellClassName: "text-muted-foreground",
+      },
     },
   ),
   helper.accessor("chargesTotal", {
@@ -178,14 +183,14 @@ const columns = helper.columns([
     cell: (info) => (
       <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
     ),
-    meta: { label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
+    meta: { priority: 3, label: "Charges", align: "right", cellClassName: "text-muted-foreground" },
   }),
   helper.accessor("goodsTotal", {
     header: header("Goods"),
     cell: (info) => (
       <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
     ),
-    meta: { label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
+    meta: { priority: 2, label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
   }),
   helper.accessor("taxTotal", {
     header: header("Tax"),
@@ -196,7 +201,7 @@ const columns = helper.columns([
         className="text-muted-foreground"
       />
     ),
-    meta: { label: "Tax", align: "right" },
+    meta: { priority: 2, label: "Tax", align: "right" },
   }),
   helper.accessor("total", {
     header: header("Total"),

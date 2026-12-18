@@ -45,18 +45,24 @@ const sampleColumns = (
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
   { header: "Ref", cell: (s) => text(s.customerRef) },
-  { header: "Style", cell: (s) => text(s.styleNo) },
-  { header: "Grade", cell: (s) => text(s.grade) },
+  { header: "Style", priority: 2, cell: (s) => text(s.styleNo) },
+  { header: "Grade", priority: 2, cell: (s) => text(s.grade) },
   {
     header: "Size",
     cell: (s) => formatDimensions(s.length16ths, s.width16ths, s.depth16ths),
-    className: "whitespace-nowrap",
   },
   { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
   { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+  {
+    header: "Status / making",
+    cell: (s) => (
+      <span className="flex flex-col items-start gap-1">
+        <StatusBadge status={s.status} />
+        <SampleMaking sample={s} />
+      </span>
+    ),
+  },
   {
     header: "Reply",
     cell: (s) =>

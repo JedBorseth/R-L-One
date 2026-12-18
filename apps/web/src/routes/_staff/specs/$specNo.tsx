@@ -313,6 +313,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           )}
           {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
           <SpecJobs specNo={spec.specNo} />
+          {/* In the wide column: a table with buttons in it needs the room. */}
+          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}
@@ -334,7 +336,6 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecLamination spec={spec} />
           <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
-          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               specNo={spec.specNo}
@@ -458,7 +459,7 @@ const historyColumns = lineHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { label: "Ordered" },
+    meta: { priority: 3, label: "Ordered" },
   }),
   lineHelper.accessor("versionNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ver." />,
@@ -467,7 +468,7 @@ const historyColumns = lineHelper.columns([
         {info.getValue() !== null ? `v${info.getValue()}` : "—"}
       </span>
     ),
-    meta: { label: "Version" },
+    meta: { priority: 2, label: "Version" },
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
@@ -488,7 +489,7 @@ const historyColumns = lineHelper.columns([
     id: "lineCost",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
     cell: (info) => formatMoney(info.getValue()),
-    meta: { label: "Cost", align: "right" },
+    meta: { priority: 1, label: "Cost", align: "right" },
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,

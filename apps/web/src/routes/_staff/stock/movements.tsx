@@ -30,14 +30,14 @@ export const Route = createFileRoute("/_staff/stock/movements")({
 const columns: ReadonlyArray<Column<StockMovement>> = [
   { header: "When", cell: (m) => dateTime(m.occurredAt) },
   { header: "Part", cell: (m) => <PartLink partId={m.partId}>{m.partNo}</PartLink> },
-  { header: "Pallet", cell: (m) => <span className="font-mono">{m.palletId}</span> },
+  { header: "Pallet", priority: 2, cell: (m) => <span className="font-mono">{m.palletId}</span> },
   { header: "Type", cell: (m) => label(m.type) },
   {
     header: "Quantity",
     cell: (m) => (m.quantityDelta > 0 ? `+${qty(m.quantityDelta)}` : qty(m.quantityDelta)),
     numeric: true,
   },
-  { header: "Unit cost", cell: (m) => price(m.unitCost), numeric: true },
+  { header: "Unit cost", priority: 3, cell: (m) => price(m.unitCost), numeric: true },
   { header: "Reference", cell: (m) => text(m.reference) },
   {
     header: "Reason",

@@ -53,7 +53,7 @@ export function IdleRail({
             >
               <span className="min-w-0">
                 <span className="block text-base font-normal opacity-80">Next job</span>
-                <span className="block truncate text-2xl">
+                <span className="line-clamp-2 block text-2xl whitespace-normal">
                   <span className="font-mono">{nextJob.woNo}</span>
                   {nextJob.customerName && (
                     <span className="text-xl font-medium"> · {nextJob.customerName}</span>

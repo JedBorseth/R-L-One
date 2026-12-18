@@ -168,7 +168,12 @@ export const routingText = (line: Outstanding) =>
 
 export const outstandingColumns = {
   due: { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
-  ordered: { header: "Ordered", value: (l) => l.orderDate, cell: (l) => date(l.orderDate) },
+  ordered: {
+    header: "Ordered",
+    priority: 2,
+    value: (l) => l.orderDate,
+    cell: (l) => date(l.orderDate),
+  },
   order: {
     header: "Order",
     value: (l) => `${l.orderNo}/${l.lineNo}`,
@@ -188,7 +193,7 @@ export const outstandingColumns = {
     value: (l) => l.customerName,
     className: "max-w-48 truncate",
   },
-  customerPo: { header: "Customer PO", value: (l) => l.customerPo },
+  customerPo: { header: "Customer PO", priority: 2, value: (l) => l.customerPo },
   part: {
     header: "Item",
     value: (l) => l.partNo,
@@ -196,12 +201,20 @@ export const outstandingColumns = {
   },
   description: {
     header: "Description",
+    priority: 1,
     value: (l) => l.description,
     className: "max-w-56 truncate",
   },
-  quantity: { header: "Ordered qty", value: (l) => l.quantity, numeric: true, format: qtyFormat },
+  quantity: {
+    header: "Ordered qty",
+    priority: 1,
+    value: (l) => l.quantity,
+    numeric: true,
+    format: qtyFormat,
+  },
   despatched: {
     header: "Shipped",
+    priority: 2,
     value: (l) => l.despatchedQty,
     numeric: true,
     format: qtyFormat,
@@ -213,9 +226,16 @@ export const outstandingColumns = {
     format: qtyFormat,
     total: "sum",
   },
-  freeStock: { header: "Free stock", value: (l) => l.freeStock, numeric: true, format: qtyFormat },
+  freeStock: {
+    header: "Free stock",
+    priority: 1,
+    value: (l) => l.freeStock,
+    numeric: true,
+    format: qtyFormat,
+  },
   value: {
     header: "Value",
+    priority: 2,
     value: (l) => l.outstandingValue,
     numeric: true,
     format: moneyFormat,
@@ -223,10 +243,16 @@ export const outstandingColumns = {
   },
   job: {
     header: "Job",
+    priority: 1,
     value: (l) => l.worksOrderNo,
     cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
   },
-  routing: { header: "Routing", value: routingText, className: "min-w-48 whitespace-normal" },
+  routing: {
+    header: "Routing",
+    priority: 2,
+    value: routingText,
+    className: "min-w-48 whitespace-normal",
+  },
 } satisfies Record<string, ReportColumn<Outstanding>>;
 
 export const outstandingKey = (l: Outstanding) => String(l.lineId);
@@ -246,7 +272,12 @@ export const poColumns = {
       </PurchaseOrderLink>
     ),
   },
-  ordered: { header: "Ordered", value: (l) => l.orderDate, cell: (l) => date(l.orderDate) },
+  ordered: {
+    header: "Ordered",
+    priority: 2,
+    value: (l) => l.orderDate,
+    cell: (l) => date(l.orderDate),
+  },
   due: { header: "Due", value: (l) => l.dueOn, cell: (l) => date(l.dueOn) },
   supplier: {
     header: "Supplier",
@@ -255,10 +286,11 @@ export const poColumns = {
   },
   supplierName: {
     header: "Supplier name",
+    priority: 1,
     value: (l) => l.supplierName,
     className: "max-w-48 truncate",
   },
-  category: { header: "Category", value: (l) => label(l.category) },
+  category: { header: "Category", priority: 3, value: (l) => label(l.category) },
   part: {
     header: "Part",
     value: (l) => l.partNo,
@@ -266,20 +298,34 @@ export const poColumns = {
   },
   description: {
     header: "Description",
+    priority: 1,
     value: (l) => l.description,
     className: "max-w-56 truncate",
   },
-  quantity: { header: "Qty", value: (l) => l.quantity, numeric: true, format: qtyFormat },
-  received: { header: "Received", value: (l) => l.receivedQty, numeric: true, format: qtyFormat },
+  quantity: {
+    header: "Qty",
+    priority: 2,
+    value: (l) => l.quantity,
+    numeric: true,
+    format: qtyFormat,
+  },
+  received: {
+    header: "Received",
+    priority: 2,
+    value: (l) => l.receivedQty,
+    numeric: true,
+    format: qtyFormat,
+  },
   outstanding: {
     header: "Outstanding",
     value: (l) => l.outstandingQty,
     numeric: true,
     format: qtyFormat,
   },
-  unit: { header: "Unit", value: (l) => l.unitCode },
+  unit: { header: "Unit", priority: 3, value: (l) => l.unitCode },
   value: {
     header: "Value",
+    priority: 2,
     value: (l) => l.value,
     numeric: true,
     format: moneyFormat,
@@ -287,6 +333,7 @@ export const poColumns = {
   },
   receivedValue: {
     header: "Received value",
+    priority: 3,
     value: (l) => l.receivedValue,
     numeric: true,
     format: moneyFormat,
@@ -294,21 +341,24 @@ export const poColumns = {
   },
   job: {
     header: "Job",
+    priority: 2,
     value: (l) => l.worksOrderNo,
     cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
   },
   customer: {
     header: "Customer",
+    priority: 2,
     value: (l) => l.customerCode,
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
   spec: {
     header: "Item",
+    priority: 2,
     value: (l) => (l.specNo === null ? null : itemNumber(l.specNo, l.specVersionNo)),
     cell: (l) =>
       l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,
   },
-  status: { header: "Status", value: (l) => label(l.status) },
+  status: { header: "Status", priority: 1, value: (l) => label(l.status) },
 } satisfies Record<string, ReportColumn<PoLine>>;
 
 export const poKey = (l: PoLine) => String(l.id);
