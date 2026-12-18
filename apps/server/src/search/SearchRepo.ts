@@ -146,13 +146,10 @@ export class SearchRepo extends Context.Service<
        * looked for only among the newest, in the text and as the start of a number; a whole
        * number or code is still looked up everywhere.
        *
-       * Run `unprepared`: a prepared statement settles on one plan for every query, and a
-       * rare word and a common one need different indexes.
+       * Never prepared (`sql.batch` sends it unnamed): a prepared statement settles on one plan
+       * for every query, and a rare word and a common one need different indexes.
        */
-      const matches = Effect.fn("SearchRepo.matches")(function* (
-        kinds: ReadonlyArray<SearchKind>,
-        query: ReturnType<typeof parseQuery>,
-      ) {
+      const matches = (kinds: ReadonlyArray<SearchKind>, query: ReturnType<typeof parseQuery>) => {
         const has = (w: string) => sql`d.haystack LIKE search_text(${`%${escapeLike(w)}%`})`;
         const typed = sql.and(query.words.map(has));
         // Records hold a size in decimals, in fractions or both, whichever way it is typed.
@@ -235,8 +232,7 @@ export class SearchRepo extends Context.Service<
               : sql`${fromIndex(sql`NOT k.phones AND`, allWords)} ${fromIndex(sql`k.phones AND`, phone)}`
           }`;
 
-        return yield* decodeHits(
-          sql`
+        return sql`
             WITH found AS (
               SELECT DISTINCT ON (k.ord, d.key) k.ord, d.rank, ${columns}
               FROM ${kindRows(kinds)}
@@ -253,21 +249,16 @@ export class SearchRepo extends Context.Service<
             SELECT ${hitColumns} FROM placed d
             WHERE place <= ${limit}
             ORDER BY best = 0 DESC, ord, place
-          `.unprepared,
-        );
-      });
+          `;
+      };
 
       /**
        * Accounts whose name is like the words typed, closest first. `<%` is `word_similarity`
        * at least `pg_trgm.word_similarity_threshold`, which the search sets to `SIMILAR_NAME`,
        * and finds them in the index of account names.
        */
-      const similarNames = Effect.fn("SearchRepo.similarNames")(function* (
-        kinds: ReadonlyArray<SearchKind>,
-        text: string,
-      ) {
-        return yield* decodeHits(
-          sql`
+      const similarNames = (kinds: ReadonlyArray<SearchKind>, text: string) =>
+        sql`
             SELECT ${hitColumns}
             FROM ${kindRows(kinds)}
             CROSS JOIN LATERAL (
@@ -280,14 +271,13 @@ export class SearchRepo extends Context.Service<
               LIMIT ${limit}
             ) d
             ORDER BY k.ord, likeness DESC, is_open DESC, seq DESC
-          `.unprepared,
-        );
-      });
+          `;
 
       /**
-       * Settings for the rest of the search's transaction, as `SET LOCAL` but in one round
-       * trip. A migration turns JIT off for the whole database (20270109000000_faster_search),
-       * but a pooled connection opened before it keeps JIT until it reconnects.
+       * Settings for the statement sent with them, as `SET LOCAL`: `sql.batch` sends both in one
+       * round trip, as one transaction, so they end with it. A migration turns JIT off for the
+       * whole database (20270109000000_faster_search), but a pooled connection opened before it
+       * keeps JIT until it reconnects.
        */
       const settings = sql`
         SELECT set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true),
@@ -307,18 +297,22 @@ export class SearchRepo extends Context.Service<
         const query = parseQuery(input.query);
         if (query.words.length === 0 || kinds.length === 0) return { hits: [], approximate: false };
 
-        // A search that runs out of time is a defect: the contract has no error for it.
-        return yield* Effect.gen(function* () {
-          yield* settings;
-          const hits = yield* matches(kinds, query);
-          if (hits.length > 0) return { hits, approximate: false };
+        /**
+         * `statement` with the settings, in one round trip rather than four (BEGIN, settings,
+         * search, COMMIT). A search that runs out of time is a defect: the contract has no
+         * error for it.
+         */
+        const withSettings = (statement: Statement.Statement<object>) =>
+          decodeHits(sql.batch([settings, statement]).pipe(Effect.map(([, rows]) => rows)));
 
-          const accounts = kinds.filter((kind) => kind === "customer" || kind === "supplier");
-          const letters = query.text.match(/\p{L}/gu)?.length ?? 0;
-          if (letters < 3 || accounts.length === 0) return { hits, approximate: false };
-          const similar = yield* similarNames(accounts, query.text);
-          return { hits: similar, approximate: similar.length > 0 };
-        }).pipe(sql.withTransaction, Effect.orDie);
+        const hits = yield* withSettings(matches(kinds, query));
+        if (hits.length > 0) return { hits, approximate: false };
+
+        const accounts = kinds.filter((kind) => kind === "customer" || kind === "supplier");
+        const letters = query.text.match(/\p{L}/gu)?.length ?? 0;
+        if (letters < 3 || accounts.length === 0) return { hits, approximate: false };
+        const similar = yield* withSettings(similarNames(accounts, query.text));
+        return { hits: similar, approximate: similar.length > 0 };
       });
 
       return SearchRepo.of({ search });

@@ -107,7 +107,7 @@ export class MorningNumbersRepo extends Context.Service<
         const month = `${monthOf(asOf)}-01` as IsoDate;
         const since = [week, month].sort()[0] ?? month;
         const effFrom = addDays(asOf, -6);
-        const rows = yield* sql`
+        const numbers = sql`
           WITH deliveries AS (
             -- An order line, or an instalment of one, at its latest despatch up to asOf.
             SELECT max(d.despatch_date) AS last_on,
@@ -183,9 +183,15 @@ export class MorningNumbersRepo extends Context.Service<
               AS "labourHours",
             (SELECT revenue_per_labour_hour_target::float8 FROM company_settings WHERE id)
               AS target
-        `.pipe(Effect.orDie);
-        const row = yield* decodeRow(rows[0]).pipe(Effect.orDie);
-        const downtimeLines = yield* reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie);
+        `.pipe(
+          Effect.flatMap((rows) => decodeRow(rows[0])),
+          Effect.orDie,
+        );
+        // Independent reads: side by side rather than one round trip after the other.
+        const [row, downtimeLines] = yield* Effect.all(
+          [numbers, reports.downtime({ from: week, to: asOf }).pipe(Effect.orDie)],
+          { concurrency: "unbounded" },
+        );
 
         const onTime = (from: IsoDate, c: typeof Counts.Type) => ({
           from,

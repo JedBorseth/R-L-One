@@ -1255,8 +1255,7 @@ export class QuoteRepo extends Context.Service<
        */
       const followUps = Effect.fn("QuoteRepo.followUps")(function* () {
         const user = yield* CurrentUser;
-        const settings = yield* setup.settings();
-        const due = yield* sql`
+        const dueTasks = sql`
           SELECT t.id AS "taskId", coalesce(t.quote_follow_up, 1) AS round,
                  t.due_on::text AS "dueOn", q.quote_no AS "quoteNo", q.reference, q.title,
                  q.customer_code AS "customerCode", c.name AS "customerName",
@@ -1270,6 +1269,9 @@ export class QuoteRepo extends Context.Service<
           ORDER BY q.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 200
         `.pipe(Effect.flatMap(decodeFollowUpsDue), Effect.orDie);
+        const [settings, due] = yield* Effect.all([setup.settings(), dueTasks], {
+          concurrency: "unbounded",
+        });
         return new QuoteFollowUps({
           firstDays: settings.followUpDays,
           secondDays: settings.secondFollowUpDays,

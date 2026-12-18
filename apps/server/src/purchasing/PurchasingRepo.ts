@@ -46,6 +46,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { postCodeEntry } from "../freight/postCodeSql.ts";
 import {
@@ -672,10 +673,11 @@ export class PurchasingRepo extends Context.Service<
         );
 
       /** The order with its lines and goods receipts, in one statement. */
-      const getPurchaseOrder = Effect.fn("PurchasingRepo.getPurchaseOrder")(function* (
-        poNo: number,
+      /** The purchase orders `where` picks (on `po`), whole, in order of PO number. */
+      const purchaseOrdersWhere = Effect.fn("PurchasingRepo.purchaseOrdersWhere")(function* (
+        where: Statement.Fragment,
       ) {
-        const [row] = yield* sql`
+        const rows = yield* sql`
           SELECT h.*,
                  coalesce((SELECT json_agg(x ORDER BY x."lineNo") FROM (
                    SELECT ${lineColumns} ${lineFrom} WHERE l.po_no = h."poNo"
@@ -692,16 +694,28 @@ export class PurchasingRepo extends Context.Service<
                           (SELECT u.name FROM auth_user u WHERE u.id = ps.sent_by) AS "sentByName"
                    FROM purchase_order_sends ps WHERE ps.po_no = h."poNo"
                  ) x), '[]'::json) AS sends
-          FROM (${summarySelect} WHERE po.po_no = ${poNo}) h
+          FROM (${summarySelect} WHERE ${where}) h
+          ORDER BY h."poNo"
         `.pipe(Effect.orDie);
-        if (!row) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
-        const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
-        const lines = yield* decodeJsonLines(row.lines);
-        const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
-        const followUps = yield* decodeJsonFollowUps(row.followUps);
-        const sends = yield* decodeJsonSends(row.sends);
-        const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summary!;
-        return new PurchaseOrder({ ...header, lines, receipts, followUps, sends });
+        const summaries = yield* decodeSummaries(rows).pipe(Effect.orDie);
+        return yield* Effect.forEach(rows, (row, i) =>
+          Effect.gen(function* () {
+            const lines = yield* decodeJsonLines(row.lines);
+            const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
+            const followUps = yield* decodeJsonFollowUps(row.followUps);
+            const sends = yield* decodeJsonSends(row.sends);
+            const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summaries[i]!;
+            return new PurchaseOrder({ ...header, lines, receipts, followUps, sends });
+          }),
+        );
+      });
+
+      const getPurchaseOrder = Effect.fn("PurchasingRepo.getPurchaseOrder")(function* (
+        poNo: number,
+      ) {
+        const [order] = yield* purchaseOrdersWhere(sql`po.po_no = ${poNo}`);
+        if (!order) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        return order;
       });
 
       const listPurchaseOrders = Effect.fn("PurchasingRepo.listPurchaseOrders")(function* (
@@ -2391,7 +2405,10 @@ export class PurchasingRepo extends Context.Service<
           WHERE ${sql.and([sql`po.status <> 'cancelled'`, ...where])}
           ORDER BY po.po_no LIMIT 100
         `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
-        return yield* Effect.forEach(rows, (row) => getPurchaseOrder(row.value).pipe(Effect.orDie));
+        // One read for the whole batch, not one per order.
+        return rows.length === 0
+          ? []
+          : yield* purchaseOrdersWhere(sql`po.po_no IN ${sql.in(rows.map((row) => row.value))}`);
       });
 
       const markPrinted = Effect.fn("PurchasingRepo.markPrinted")(

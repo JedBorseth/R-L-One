@@ -212,8 +212,10 @@ export class ChangeNotices extends Context.Service<
         for (const kind of COMMENT_KINDS) {
           const mine = [...last.values()].filter((c) => c.kind === kind);
           const keys = mine.map((c) => c.key);
-          const records = yield* findRecords(sql, kind, keys);
+          // Most changed records have no watchers: then their names are never read.
           const watchers = yield* watches.watchersOf(kind, keys);
+          if (watchers.size === 0) continue;
+          const records = yield* findRecords(sql, kind, keys);
           for (const { key, code, about, aboutKey } of mine) {
             const record = records.get(key);
             const inPlant = about === undefined ? undefined : ORDER_CHANGES[code];

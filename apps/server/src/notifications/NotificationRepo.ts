@@ -169,7 +169,7 @@ export class NotificationRepo extends Context.Service<
         input: ListNotificationsInput,
       ) {
         const limit = input.limit ?? 20;
-        const rows = yield* sql`
+        const page = sql`
           SELECT n.id::float8 AS id, n.kind, u.name AS "actorName", n.record_kind AS "recordKind",
                  n.record_key AS "recordKey", n.record_label AS "recordLabel", n.path, n.excerpt,
                  n.created_at AS "createdAt", n.read_at AS "readAt"
@@ -182,13 +182,17 @@ export class NotificationRepo extends Context.Service<
           ORDER BY n.id DESC
           LIMIT ${limit + 1}
         `.pipe(Effect.flatMap(decodeNotifications), Effect.orDie);
-        const page = rows.slice(0, limit);
+        // Side by side: the bell on every page reads this.
+        const [rows, unread] = yield* Effect.all([page, unreadCount(userId)], {
+          concurrency: "unbounded",
+        });
+        const shown = rows.slice(0, limit);
         return new NotificationsPage({
-          notifications: page.map(
+          notifications: shown.map(
             (row) => new Notification({ ...row, recordKind: row.recordKind as CommentKind }),
           ),
-          unread: yield* unreadCount(userId),
-          nextBefore: rows.length > limit ? page[page.length - 1]!.id : null,
+          unread,
+          nextBefore: rows.length > limit ? shown[shown.length - 1]!.id : null,
         });
       });
 

@@ -386,9 +386,12 @@ export class TripService extends Context.Service<
       const tripsWhere = Effect.fn("TripService.trips")(function* (where: Statement.Fragment) {
         const rows = yield* tripRows(where);
         const tripNos = rows.map((r) => r.tripNo);
-        const stops = yield* stopsOf(tripNos);
-        const lines = yield* linesOf(tripNos);
-        const settings = yield* setup.settings;
+        // Independent reads: side by side rather than one round trip after another (inside a
+        // write's transaction they queue on its connection, as before).
+        const [stops, lines, settings] = yield* Effect.all(
+          [stopsOf(tripNos), linesOf(tripNos), setup.settings],
+          { concurrency: "unbounded" },
+        );
         return rows.map((r) =>
           buildTrip(r, stops.get(r.tripNo) ?? [], lines.get(r.tripNo) ?? [], settings),
         );
@@ -408,8 +411,11 @@ export class TripService extends Context.Service<
         );
 
       const board = Effect.fn("TripService.board")(function* (date: IsoDate) {
-        const trips = yield* tripsWhere(sql`r.trip_date = ${date}::date`);
-        return { date, trips, waiting: yield* waiting(date) };
+        const [trips, stops] = yield* Effect.all(
+          [tripsWhere(sql`r.trip_date = ${date}::date`), waiting(date)],
+          { concurrency: "unbounded" },
+        );
+        return { date, trips, waiting: stops };
       });
 
       const get = Effect.fn("TripService.get")(function* (tripNo: number) {
