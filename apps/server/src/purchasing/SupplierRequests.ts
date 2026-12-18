@@ -6,6 +6,7 @@ import {
   type PurchaseOrderSendMethod,
   SupplierRequest,
   type SupplierRequestBreakInput,
+  type SupplierRequestItemInput,
   type SupplierRequestStatus,
   type UnknownReference,
   ValidationFailed,
@@ -26,6 +27,7 @@ const decodeState = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       status: Schema.String,
+      items: Schema.Int,
       seqs: Schema.Array(Schema.Int),
     }),
   ),
@@ -44,7 +46,8 @@ export interface CreateSupplierRequestInput {
   readonly description?: string;
   readonly notes?: string;
   readonly replyBy?: IsoDate;
-  readonly breaks: ReadonlyArray<SupplierRequestBreakInput>;
+  readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
+  readonly items?: ReadonlyArray<SupplierRequestItemInput>;
 }
 
 export interface UpdateSupplierRequestInput {
@@ -53,6 +56,14 @@ export interface UpdateSupplierRequestInput {
   readonly notes?: string;
   readonly replyBy?: IsoDate | null;
   readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
+  readonly items?: ReadonlyArray<SupplierRequestItemInput>;
+}
+
+/** A kit list line checked against the specs: what goes in the table. */
+interface ResolvedItem {
+  readonly specId: number | null;
+  readonly description: string;
+  readonly breaks: ReadonlyArray<SupplierRequestBreakInput>;
 }
 
 type Errors = NotFound | UnknownReference | InvalidState | ValidationFailed;
@@ -62,9 +73,10 @@ const STATUS = `(CASE WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
                       WHEN r.sent_at IS NOT NULL THEN 'sent' ELSE 'draft' END)`;
 
 /**
- * Supplier quote requests (domain SupplierRequest.ts; OrderlineBOX PCKt001dq and PCKp023):
- * asking a supplier to price an item at some quantities, recording how the request went and
- * the prices that came back.
+ * Supplier quote requests (domain SupplierRequest.ts; OrderlineBOX PCKt001dq, its kit list
+ * PCKt001dk, and PCKp023): asking a supplier to price one or more items at some quantities,
+ * recording how the request went and the prices that came back. The request row keeps its
+ * first item's spec and description, so a request reads the same with one item or several.
  */
 export class SupplierRequests extends Context.Service<
   SupplierRequests,
@@ -104,7 +116,13 @@ export class SupplierRequests extends Context.Service<
                sp.item_no AS "specNo", sp.customer_code AS "customerCode",
                r.description, r.notes, r.reply_by::text AS "replyBy",
                coalesce((SELECT json_agg(json_build_object(
-                          'seq', b.seq, 'quantity', b.quantity::float8,
+                          'seq', i.seq, 'specNo', x.item_no, 'customerCode', x.customer_code,
+                          'description', i.description) ORDER BY i.seq)
+                        FROM supplier_request_items i LEFT JOIN specs x ON x.id = i.spec_id
+                        WHERE i.request_no = r.request_no),
+                        '[]'::json) AS items,
+               coalesce((SELECT json_agg(json_build_object(
+                          'seq', b.seq, 'itemSeq', b.item_seq, 'quantity', b.quantity::float8,
                           'unitCode', b.unit_code, 'price', b.price::float8) ORDER BY b.seq)
                         FROM supplier_request_breaks b WHERE b.request_no = r.request_no),
                         '[]'::json) AS breaks,
@@ -123,14 +141,21 @@ export class SupplierRequests extends Context.Service<
         decodeRequests(
           rows.map((row) => {
             const r = row as Record<string, unknown>;
-            return { ...r, breaks: typeof r.breaks === "string" ? JSON.parse(r.breaks) : r.breaks };
+            const json = (value: unknown) =>
+              typeof value === "string" ? JSON.parse(value) : value;
+            return { ...r, items: json(r.items), breaks: json(r.breaks) };
           }),
         ).pipe(Effect.orDie);
 
       const list = Effect.fn("SupplierRequests.list")(function* (input: ListSupplierRequestsInput) {
         const where = [
           ...(input.supplierCode ? [sql`r.supplier_code = ${input.supplierCode}`] : []),
-          ...(input.specNo ? [sql`sp.item_no = ${input.specNo}`] : []),
+          ...(input.specNo
+            ? [
+                sql`EXISTS (SELECT 1 FROM supplier_request_items i JOIN specs x ON x.id = i.spec_id
+                            WHERE i.request_no = r.request_no AND x.item_no = ${input.specNo})`,
+              ]
+            : []),
           ...(input.status ? [sql`${sql.literal(STATUS)} = ${input.status}`] : []),
           ...(input.includeClosed || input.status
             ? []
@@ -155,6 +180,8 @@ export class SupplierRequests extends Context.Service<
       const lock = Effect.fn("SupplierRequests.lock")(function* (requestNo: number) {
         const [row] = yield* sql`
           SELECT ${sql.literal(STATUS)} AS status,
+                 (SELECT count(*)::int FROM supplier_request_items i
+                  WHERE i.request_no = r.request_no) AS items,
                  ARRAY(SELECT b.seq FROM supplier_request_breaks b
                        WHERE b.request_no = r.request_no ORDER BY b.seq) AS seqs
           FROM supplier_requests r WHERE r.request_no = ${requestNo} FOR UPDATE
@@ -167,23 +194,104 @@ export class SupplierRequests extends Context.Service<
       const refuse = (requestNo: number, message: string) =>
         new InvalidState({ entity: "SupplierRequest", key: String(requestNo), message });
 
-      const writeBreaks = Effect.fn("SupplierRequests.writeBreaks")(function* (
-        requestNo: number,
-        breaks: ReadonlyArray<SupplierRequestBreakInput>,
+      /** Checks each item's spec and says what it is; the description defaults to the spec's. */
+      const resolveItems = Effect.fn("SupplierRequests.resolveItems")(function* (
+        items: ReadonlyArray<SupplierRequestItemInput>,
       ) {
-        for (const b of breaks) {
-          yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+        const resolved: Array<ResolvedItem> = [];
+        for (const [index, item] of items.entries()) {
+          let spec: { readonly id: number; readonly description: string } | undefined;
+          if (item.specNo !== undefined) {
+            [spec] = yield* sql`
+              SELECT s.id, coalesce(v.description, '') AS description
+              FROM specs s
+              LEFT JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+              WHERE s.item_no = ${item.specNo}
+            `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
+            if (!spec) return yield* new NotFound({ entity: "Spec", key: item.specNo });
+          }
+          const description = (item.description ?? "").trim() || spec?.description || "";
+          if (description === "") {
+            return yield* new ValidationFailed({
+              message:
+                items.length === 1
+                  ? "Say what the supplier is to price"
+                  : `Say what item ${index + 1} is: an item number or a description`,
+            });
+          }
+          for (const b of item.breaks) {
+            yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+          }
+          resolved.push({ specId: spec?.id ?? null, description, breaks: item.breaks });
         }
+        return resolved;
+      });
+
+      /** Replaces a request's kit list and quantities; the request row keeps the first item. */
+      const writeItems = Effect.fn("SupplierRequests.writeItems")(function* (
+        requestNo: number,
+        items: ReadonlyArray<ResolvedItem>,
+      ) {
         yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${requestNo}`.pipe(
           Effect.orDie,
         );
-        for (const [index, b] of breaks.entries()) {
+        yield* sql`DELETE FROM supplier_request_items WHERE request_no = ${requestNo}`.pipe(
+          Effect.orDie,
+        );
+        let seq = 0;
+        for (const [index, item] of items.entries()) {
           yield* sql`
-            INSERT INTO supplier_request_breaks (request_no, seq, quantity, unit_code)
-            VALUES (${requestNo}, ${index + 1}, ${b.quantity}, ${b.unitCode ?? "EAC"})
+            INSERT INTO supplier_request_items (request_no, seq, spec_id, description)
+            VALUES (${requestNo}, ${index + 1}, ${item.specId}, ${item.description})
           `.pipe(Effect.orDie);
+          for (const b of item.breaks) {
+            seq += 1;
+            yield* sql`
+              INSERT INTO supplier_request_breaks
+                (request_no, seq, item_seq, quantity, unit_code)
+              VALUES (${requestNo}, ${seq}, ${index + 1}, ${b.quantity}, ${b.unitCode ?? "EAC"})
+            `.pipe(Effect.orDie);
+          }
         }
+        const first = items[0]!;
+        yield* sql`
+          UPDATE supplier_requests SET spec_id = ${first.specId}, description = ${first.description}
+          WHERE request_no = ${requestNo}
+        `.pipe(Effect.orDie);
       });
+
+      /** One item given as `specNo`, `description` and `breaks`, or a kit list as `items`. */
+      const itemsOf = (input: {
+        readonly specNo?: string;
+        readonly description?: string;
+        readonly breaks?: ReadonlyArray<SupplierRequestBreakInput>;
+        readonly items?: ReadonlyArray<SupplierRequestItemInput>;
+      }): Effect.Effect<ReadonlyArray<SupplierRequestItemInput>, ValidationFailed> => {
+        if (input.items !== undefined) {
+          if (
+            input.specNo !== undefined ||
+            input.description !== undefined ||
+            input.breaks !== undefined
+          ) {
+            return Effect.fail(
+              new ValidationFailed({
+                message: "Give the items to price, or one item's quantities, not both",
+              }),
+            );
+          }
+          return Effect.succeed(input.items);
+        }
+        if (input.breaks === undefined) {
+          return Effect.fail(new ValidationFailed({ message: "Enter at least one quantity" }));
+        }
+        return Effect.succeed([
+          {
+            ...(input.specNo !== undefined ? { specNo: input.specNo } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            breaks: input.breaks,
+          },
+        ]);
+      };
 
       const create = Effect.fn("SupplierRequests.create")(
         function* (input: CreateSupplierRequestInput) {
@@ -204,25 +312,12 @@ export class SupplierRequests extends Context.Service<
               message: "The supplier is inactive",
             });
           }
-          let spec: { readonly id: number; readonly description: string } | undefined;
-          if (input.specNo !== undefined) {
-            [spec] = yield* sql`
-              SELECT s.id, coalesce(v.description, '') AS description
-              FROM specs s
-              LEFT JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-              WHERE s.item_no = ${input.specNo}
-            `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
-            if (!spec) return yield* new NotFound({ entity: "Spec", key: input.specNo });
-          }
-          const description = (input.description ?? "").trim() || spec?.description || "";
-          if (description === "") {
-            return yield* new ValidationFailed({ message: "Say what the supplier is to price" });
-          }
+          const items = yield* resolveItems(yield* itemsOf(input));
           const [row] = yield* sql`
             INSERT INTO supplier_requests ${sql.insert({
               supplier_code: input.supplierCode,
-              spec_id: spec?.id ?? null,
-              description,
+              spec_id: items[0]!.specId,
+              description: items[0]!.description,
               notes: (input.notes ?? "").trim(),
               reply_by: input.replyBy ?? null,
               created_by: yield* actorId,
@@ -234,7 +329,7 @@ export class SupplierRequests extends Context.Service<
             ),
             Effect.orDie,
           );
-          yield* writeBreaks(row!.requestNo, input.breaks);
+          yield* writeItems(row!.requestNo, items);
           return yield* get(row!.requestNo).pipe(Effect.orDie);
         },
         sql.withTransaction,
@@ -250,8 +345,21 @@ export class SupplierRequests extends Context.Service<
               `Request ${input.requestNo} is ${state.status}: only a draft can be changed`,
             );
           }
+          const oneItem = input.description !== undefined || input.breaks !== undefined;
+          if (input.items !== undefined && oneItem) {
+            return yield* new ValidationFailed({
+              message: "Give the items to price, or one item's changes, not both",
+            });
+          }
+          if (oneItem && state.items > 1) {
+            return yield* new ValidationFailed({
+              message: `Request ${input.requestNo} lists ${state.items} items: change the list of items`,
+            });
+          }
+          if (input.description !== undefined && input.description.trim() === "") {
+            return yield* new ValidationFailed({ message: "Say what the supplier is to price" });
+          }
           const patch: Record<string, unknown> = {};
-          if (input.description !== undefined) patch.description = input.description.trim();
           if (input.notes !== undefined) patch.notes = input.notes.trim();
           if (input.replyBy !== undefined) patch.reply_by = input.replyBy;
           if (Object.keys(patch).length > 0) {
@@ -260,7 +368,36 @@ export class SupplierRequests extends Context.Service<
               WHERE request_no = ${input.requestNo}
             `.pipe(Effect.orDie);
           }
-          if (input.breaks !== undefined) yield* writeBreaks(input.requestNo, input.breaks);
+          if (input.items !== undefined) {
+            yield* writeItems(input.requestNo, yield* resolveItems(input.items));
+          }
+          // A one-item request: its item keeps its spec; its description or quantities change.
+          if (input.description !== undefined) {
+            const description = input.description.trim();
+            yield* sql`
+              UPDATE supplier_request_items SET description = ${description}
+              WHERE request_no = ${input.requestNo} AND seq = 1
+            `.pipe(Effect.orDie);
+            yield* sql`
+              UPDATE supplier_requests SET description = ${description}
+              WHERE request_no = ${input.requestNo}
+            `.pipe(Effect.orDie);
+          }
+          if (input.breaks !== undefined) {
+            for (const b of input.breaks) {
+              yield* references.check("unitCode", "unit", b.unitCode ?? "EAC");
+            }
+            yield* sql`DELETE FROM supplier_request_breaks WHERE request_no = ${input.requestNo}`.pipe(
+              Effect.orDie,
+            );
+            for (const [index, b] of input.breaks.entries()) {
+              yield* sql`
+                INSERT INTO supplier_request_breaks
+                  (request_no, seq, item_seq, quantity, unit_code)
+                VALUES (${input.requestNo}, ${index + 1}, 1, ${b.quantity}, ${b.unitCode ?? "EAC"})
+              `.pipe(Effect.orDie);
+            }
+          }
           return yield* get(input.requestNo).pipe(Effect.orDie);
         },
         sql.withTransaction,

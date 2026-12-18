@@ -144,6 +144,12 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
           Cross scores {scoresInches(spec.crossScores16ths)} ({scoresMm(spec.crossScores16ths)})
         </div>
       )}
+      {spec.crossReverseScores.length > 0 && (
+        <div className="text-muted-foreground mt-1 text-xs tabular" data-testid="reverse-scores">
+          Reverse scores: {spec.crossReverseScores.length === 1 ? "line" : "lines"}{" "}
+          {spec.crossReverseScores.join(", ")}
+        </div>
+      )}
       {(spec.blank2Length16ths > 0 || spec.blank2Width16ths > 0) && (
         <div className="text-muted-foreground mt-1 text-xs tabular">
           Component 2 blank {formatSixteenths(spec.blank2Length16ths)} ×{" "}

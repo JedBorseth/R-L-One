@@ -596,6 +596,8 @@ export interface JobFit {
   readonly tooling?: {
     /** Cross (slotter) score lines on the blank. */
     readonly crossScoreLines: number;
+    /** Of those, the lines scored from the other side (reverse scores); omitted is none. */
+    readonly reverseScoreLines?: number;
     /** Blanks across the deckle. */
     readonly numberOutDeckle: number;
   } | null;
@@ -603,7 +605,15 @@ export interface JobFit {
 
 /** A machine's trim and tooling, as `jobMisfits` reads them; omitted fields are no trim or limit. */
 type MachineTrimAndTooling = Partial<
-  Pick<Machine, "capabilities" | "deckleTrim16ths" | "chopTrim16ths" | "maxTools" | "maxKnives">
+  Pick<
+    Machine,
+    | "capabilities"
+    | "deckleTrim16ths"
+    | "chopTrim16ths"
+    | "maxTools"
+    | "maxKnives"
+    | "maxReverseTools"
+  >
 >;
 
 /** The machine trims the sheet's edges: it does not die-cut and has a non-die-cut trim. */
@@ -634,19 +644,27 @@ export const sheetOnMachine = (
 };
 
 /**
- * What a machine sets for a job: a scoring tool for each cross score line (`maxTools`), and a
- * knife for each slit across the deckle, between the blanks and at both trimmed edges
+ * What a machine sets for a job: a scoring tool for each cross score line (`maxTools`), a
+ * reverse tool in place of it for each line scored from the other side (`maxReverseTools`),
+ * and a knife for each slit across the deckle, between the blanks and at both trimmed edges
  * (`maxKnives`). Null when the job's spec does not say.
  */
 export const toolingNeeds = (
   machine: MachineTrimAndTooling,
   fit: Pick<JobFit, "tooling">,
-): { readonly tools: number; readonly knives: number } | null => {
+): {
+  readonly tools: number;
+  readonly reverseTools: number;
+  readonly knives: number;
+} | null => {
   const tooling = fit.tooling ?? null;
   if (tooling === null) return null;
   const edges = trims(machine) && (machine.deckleTrim16ths ?? 0) > 0 ? 2 : 0;
+  const lines = Math.max(0, tooling.crossScoreLines);
+  const reverseTools = Math.min(lines, Math.max(0, tooling.reverseScoreLines ?? 0));
   return {
-    tools: Math.max(0, tooling.crossScoreLines),
+    tools: lines - reverseTools,
+    reverseTools,
     knives: Math.max(0, tooling.numberOutDeckle - 1) + edges,
   };
 };
@@ -662,7 +680,7 @@ export type JobMisfit =
   | { readonly dimension: "quantity"; readonly limit: "max"; readonly limitQty: number }
   | { readonly dimension: "board"; readonly limit: "min"; readonly limitFt2: number }
   | {
-      readonly dimension: "tools" | "knives";
+      readonly dimension: "tools" | "reverseTools" | "knives";
       readonly limit: "max";
       readonly needed: number;
       readonly limitCount: number;
@@ -737,9 +755,17 @@ export const jobMisfits = (
   }
   const needs = toolingNeeds(machine, fit);
   if (needs !== null) {
-    const { maxTools, maxKnives } = machine;
+    const { maxTools, maxReverseTools, maxKnives } = machine;
     if (maxTools != null && needs.tools > maxTools) {
       out.push({ dimension: "tools", limit: "max", needed: needs.tools, limitCount: maxTools });
+    }
+    if (maxReverseTools != null && needs.reverseTools > maxReverseTools) {
+      out.push({
+        dimension: "reverseTools",
+        limit: "max",
+        needed: needs.reverseTools,
+        limitCount: maxReverseTools,
+      });
     }
     if (maxKnives != null && needs.knives > maxKnives) {
       out.push({ dimension: "knives", limit: "max", needed: needs.knives, limitCount: maxKnives });

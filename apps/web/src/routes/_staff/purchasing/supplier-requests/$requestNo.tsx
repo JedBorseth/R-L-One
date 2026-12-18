@@ -4,6 +4,7 @@ import type {
   IsoDate,
   PurchaseOrderSendMethod,
   SupplierRequest,
+  SupplierRequestItem,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -32,6 +33,12 @@ import {
 } from "@/components/print/print-page";
 import { sendMethodLabels } from "@/components/purchasing/po-actions";
 import { SupplierDetails } from "@/components/purchasing/po-document";
+import {
+  draftsOf,
+  type ItemDraft,
+  itemsToSend,
+  RequestItemsEditor,
+} from "@/components/purchasing/supplier-request-items";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -110,13 +117,32 @@ function SupplierRequestPage() {
   );
 }
 
-/** The request as plain text, to paste into an email. */
+/** Each item of the kit list with its own quantities. */
+const itemsWithBreaks = (r: SupplierRequest) =>
+  r.items.map((item) => ({ item, breaks: r.breaks.filter((b) => b.itemSeq === item.seq) }));
+
+/** What an item is, as the supplier reads it. */
+const itemName = (item: SupplierRequestItem) =>
+  `${item.specNo ? `${item.specNo} ` : ""}${item.description}`;
+
+/** The request as plain text, to paste into an email: every item, each with its quantities. */
 const requestText = (r: SupplierRequest, company: CompanySettings | null) =>
   [
     `Request for quotation ${r.requestNo}`,
     "",
-    `Please quote for: ${r.specNo ? `${r.specNo} ` : ""}${r.description}`,
-    ...r.breaks.map((b) => `- ${formatNumber(b.quantity)} ${b.unitCode}`),
+    ...(r.items.length === 1
+      ? [
+          `Please quote for: ${itemName(r.items[0]!)}`,
+          ...r.breaks.map((b) => `- ${formatNumber(b.quantity)} ${b.unitCode}`),
+        ]
+      : [
+          `Please quote for these ${r.items.length} items:`,
+          ...itemsWithBreaks(r).flatMap(({ item, breaks }) => [
+            "",
+            `${item.seq}. ${itemName(item)}`,
+            ...breaks.map((b) => `   - ${formatNumber(b.quantity)} ${b.unitCode}`),
+          ]),
+        ]),
     ...(r.replyBy ? ["", `Please reply by ${formatDate(r.replyBy)}.`] : []),
     ...(r.notes ? ["", r.notes] : []),
     "",
@@ -234,7 +260,8 @@ function RequestDocument({
     <PrintSheet
       label={`Quote request ${request.requestNo}`}
       className="space-y-4 text-[12px]"
-      onePage
+      // A long kit list runs on; a short request fills one page.
+      onePage={request.items.length <= 3}
     >
       <Letterhead
         title="Request for quotation"
@@ -265,31 +292,41 @@ function RequestDocument({
       </div>
       <div>
         <SectionHeading>Please quote for</SectionHeading>
-        <p className="font-medium">
-          {request.specNo && <span className="font-mono">{request.specNo} </span>}
-          {request.description}
-        </p>
+        {request.items.length > 1 && (
+          <p className="text-muted-foreground">
+            {request.items.length} items, each at the quantities below it.
+          </p>
+        )}
       </div>
-      <table className="w-full border-collapse text-left">
-        <thead>
-          <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
-            <th className="py-1 pr-2 font-semibold">#</th>
-            <th className="py-1 pr-2 text-right font-semibold">Quantity</th>
-            <th className="w-48 py-1 text-right font-semibold">Your price</th>
-          </tr>
-        </thead>
-        <tbody>
-          {request.breaks.map((b) => (
-            <tr key={b.seq} className="border-foreground/20 border-b">
-              <td className="py-3 pr-2 font-mono">{b.seq}</td>
-              <td className="py-3 pr-2 text-right tabular">
-                {formatNumber(b.quantity)} {b.unitCode}
-              </td>
-              <td className="py-3 text-right">______________ / {b.unitCode}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {itemsWithBreaks(request).map(({ item, breaks }) => (
+        <section key={item.seq} aria-label={`Item ${item.seq}`} className="break-inside-avoid">
+          <p className="font-medium">
+            {request.items.length > 1 && <span className="font-mono">{item.seq}. </span>}
+            {item.specNo && <span className="font-mono">{item.specNo} </span>}
+            {item.description}
+          </p>
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
+                <th className="py-1 pr-2 font-semibold">#</th>
+                <th className="py-1 pr-2 text-right font-semibold">Quantity</th>
+                <th className="w-48 py-1 text-right font-semibold">Your price</th>
+              </tr>
+            </thead>
+            <tbody>
+              {breaks.map((b) => (
+                <tr key={b.seq} className="border-foreground/20 border-b">
+                  <td className="py-3 pr-2 font-mono">{b.seq}</td>
+                  <td className="py-3 pr-2 text-right tabular">
+                    {formatNumber(b.quantity)} {b.unitCode}
+                  </td>
+                  <td className="py-3 text-right">______________ / {b.unitCode}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
       {request.notes && (
         <div>
           <SectionHeading>Notes</SectionHeading>
@@ -399,21 +436,28 @@ function ReplyForm({ request }: { readonly request: SupplierRequest }) {
       <div className="text-sm font-medium">
         {request.repliedOn ? "The supplier's prices" : "Enter the supplier's prices"}
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        {request.breaks.map((b) => (
-          <div key={b.seq} className="grid gap-1.5">
-            <Label htmlFor={`${id}-${b.seq}`}>
-              Price at {formatNumber(b.quantity)} ({b.unitCode})
-            </Label>
-            <Input
-              id={`${id}-${b.seq}`}
-              inputMode="decimal"
-              value={prices[b.seq] ?? ""}
-              onChange={(e) => setPrices((p) => ({ ...p, [b.seq]: e.target.value }))}
-            />
+      {itemsWithBreaks(request).map(({ item, breaks }) => (
+        <fieldset key={item.seq} className="grid gap-2">
+          <legend className={request.items.length > 1 ? "mb-1 text-sm" : "sr-only"}>
+            {item.seq}. {itemName(item)}
+          </legend>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {breaks.map((b) => (
+              <div key={b.seq} className="grid gap-1.5">
+                <Label htmlFor={`${id}-${b.seq}`}>
+                  Price at {formatNumber(b.quantity)} ({b.unitCode})
+                </Label>
+                <Input
+                  id={`${id}-${b.seq}`}
+                  inputMode="decimal"
+                  value={prices[b.seq] ?? ""}
+                  onChange={(e) => setPrices((p) => ({ ...p, [b.seq]: e.target.value }))}
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </fieldset>
+      ))}
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-on`}>Replied on</Label>
@@ -441,16 +485,18 @@ function DialogShell({
   title,
   description,
   onClose,
+  wide = false,
   children,
 }: {
   readonly title: string;
   readonly description: string;
   readonly onClose: () => void;
+  readonly wide?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className={wide ? "max-h-[90vh] overflow-y-auto sm:max-w-lg" : "sm:max-w-md"}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -552,41 +598,31 @@ function EditDialog({
 }) {
   const id = useId();
   const update = useAtomSet(updateSupplierRequestAtom, { mode: "promiseExit" });
-  const [description, setDescription] = useState(request.description);
-  const [quantities, setQuantities] = useState(
-    request.breaks.map((b) => String(b.quantity)).join(", "),
-  );
+  const [items, setItems] = useState<Array<ItemDraft>>(() => draftsOf(request));
   const [replyBy, setReplyBy] = useState(request.replyBy ?? "");
   const [notes, setNotes] = useState(request.notes);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const breaks = quantities
-    .split(/[\s,/]+/)
-    .map((q) => Number(q.replace(/[^\d.]/g, "")))
-    .filter((q) => Number.isFinite(q) && q > 0);
   return (
     <DialogShell
       title={`Edit request ${request.requestNo}`}
       description="A request can be changed until it is sent."
       onClose={onClose}
+      wide
     >
       <form
         className="grid gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!description.trim()) return setError("Say what is to be priced.");
-          if (breaks.length === 0 || breaks.length > 8) {
-            return setError("Enter between one and eight quantities.");
-          }
+          const checked = itemsToSend(items);
+          if ("error" in checked) return setError(checked.error);
           setBusy(true);
-          const unit = request.breaks[0]?.unitCode ?? "EAC";
           const exit = await update({
             payload: {
               requestNo: request.requestNo,
-              description: description.trim(),
               notes: notes.trim(),
               replyBy: replyBy ? (replyBy as IsoDate) : null,
-              breaks: breaks.map((quantity) => ({ quantity, unitCode: unit })),
+              items: checked.items,
             },
             reactivityKeys: [supplierRequestsKey],
           });
@@ -599,32 +635,15 @@ function EditDialog({
           setError(describeExit(exit));
         }}
       >
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-description`}>Description</Label>
+        <RequestItemsEditor items={items} onChange={setItems} />
+        <div className="grid gap-1.5 sm:w-40">
+          <Label htmlFor={`${id}-reply`}>Reply by</Label>
           <Input
-            id={`${id}-description`}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            id={`${id}-reply`}
+            type="date"
+            value={replyBy}
+            onChange={(e) => setReplyBy(e.target.value)}
           />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-quantities`}>Quantities</Label>
-            <Input
-              id={`${id}-quantities`}
-              value={quantities}
-              onChange={(e) => setQuantities(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-reply`}>Reply by</Label>
-            <Input
-              id={`${id}-reply`}
-              type="date"
-              value={replyBy}
-              onChange={(e) => setReplyBy(e.target.value)}
-            />
-          </div>
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-notes`}>Notes for the supplier</Label>

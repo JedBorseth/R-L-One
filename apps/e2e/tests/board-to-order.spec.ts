@@ -78,14 +78,17 @@ async function jobNeedingBoard(
   return { woNo, millA, millB };
 }
 
-/** A job's proposal card; `component` 2 is its spec's second component's sheet. */
-const card = (page: Page, woNo: number, component: 1 | 2 = 1) =>
+/**
+ * A job's proposal card; `component` 2 is its spec's second component's sheet, "sleeve" a
+ * laminated item's inner sleeve.
+ */
+const card = (page: Page, woNo: number, component: 1 | 2 | "sleeve" = 1) =>
   page
     .getByRole("list", { name: "Board to order" })
     .getByRole("listitem")
     .filter({
       has: page.getByRole("checkbox", {
-        name: `Order board for job ${woNo}${component === 2 ? " component 2" : ""}`,
+        name: `Order board for job ${woNo}${component === 2 ? " component 2" : component === "sleeve" ? " inner sleeve" : ""}`,
         exact: true,
       }),
     });
@@ -185,6 +188,59 @@ test("proposes a second component's sheet as its own line and orders it", async 
     timeout: 30_000,
   });
   await expect(card(page, woNo, 2)).toHaveCount(0);
+  await expect(card(page, woNo)).toContainText("Needs 350 sheets");
+});
+
+test("proposes a laminated job's inner sleeve on its own grade and orders it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // The sleeve is bought from its own mill on its own grade, cut to the outer's scores: flap,
+  // depth 14 1/16", flap across the 18 5/16" blank, glue tab and four panels along its 46".
+  const sleeveMill = await newSupplier(request, "S");
+  const sleeveGrade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode(8)} B`,
+    description: "ZZ e2e sleeve board",
+  });
+  const sleevePrice = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: sleeveGrade.id,
+    supplierCode: sleeveMill.code,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 90 }],
+  });
+  const { woNo, millA } = await jobNeedingBoard(request, {
+    innerSleeve: true,
+    innerSupplierMaterialId: sleevePrice.id,
+    millScores16ths: [34, 225, 34],
+    crossScores16ths: [20, 194, 162, 194, 166],
+  });
+  const name = `job ${woNo} inner sleeve`;
+
+  await page.goto("/board-to-order");
+  const outer = card(page, woNo);
+  const sleeve = card(page, woNo, "sleeve");
+  await expect(sleeve).toBeVisible({ timeout: 30_000 });
+  await expect(outer).toContainText("Needs 350 sheets");
+  await expect(outer.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
+    millA.name,
+  );
+  // One sleeve a box: 700 sheets, one up, of the sleeve's grade from its mill.
+  await expect(sleeve).toContainText("Inner sleeve");
+  await expect(sleeve).toContainText("Needs 700 sheets");
+  await expect(sleeve).toContainText("× 46 in (1 up");
+  await expect(sleeve.getByLabel(`Sheets for ${name}`, { exact: true })).toHaveValue("700");
+  await expect(sleeve.getByRole("combobox", { name: `Supplier for ${name}` })).toContainText(
+    sleeveMill.name,
+  );
+
+  // Raising the sleeve's line leaves the outer's own sheet to order.
+  await sleeve.getByRole("checkbox", { name: `Order board for ${name}`, exact: true }).click();
+  await expect(page.getByText(`${sleeveMill.name}: 1 line`)).toBeVisible();
+  await page.getByRole("button", { name: "Raise board PO" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Raised:" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(card(page, woNo, "sleeve")).toHaveCount(0);
   await expect(card(page, woNo)).toContainText("Needs 350 sheets");
 });
 

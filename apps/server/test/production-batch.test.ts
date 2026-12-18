@@ -91,9 +91,13 @@ describe("machine trims and tooling", () => {
   });
 
   vit("counts the tools and knives a job needs against the machine's", () => {
-    expect(toolingNeeds({}, fit)).toEqual({ tools: 4, knives: 1 });
+    expect(toolingNeeds({}, fit)).toEqual({ tools: 4, reverseTools: 0, knives: 1 });
     // Trimming the deckle cuts both edges too.
-    expect(toolingNeeds({ deckleTrim16ths: 8 }, fit)).toEqual({ tools: 4, knives: 3 });
+    expect(toolingNeeds({ deckleTrim16ths: 8 }, fit)).toEqual({
+      tools: 4,
+      reverseTools: 0,
+      knives: 3,
+    });
     expect(jobMisfits({ ...limits, maxTools: 3, maxKnives: 1, deckleTrim16ths: 8 }, fit)).toEqual([
       { dimension: "tools", limit: "max", needed: 4, limitCount: 3 },
       { dimension: "knives", limit: "max", needed: 3, limitCount: 1 },

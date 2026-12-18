@@ -55,6 +55,8 @@ import {
   CalcState,
   parseScoreRows,
   partsOf,
+  ReverseScorePicker,
+  reverseLinesWithin,
   ScoreListEditor,
   scoreRows,
   scoreRowsError,
@@ -104,6 +106,7 @@ const SpecDesignForm = Schema.Struct({
   sheetManual: Schema.NullOr(Schema.Boolean),
   millScores: ScoresField,
   crossScores: ScoresField,
+  crossReverseScores: Schema.Array(Schema.Number),
   blank2Width: InchesField,
   blank2Length: InchesField,
   numberOutDeckle2: WholeNumber(1, "At least 1"),
@@ -266,6 +269,7 @@ function SpecDesignFields({
       sheetManual: spec.sheetManual,
       millScores: scoreRows(spec.millScores16ths),
       crossScores: scoreRows(spec.crossScores16ths),
+      crossReverseScores: spec.crossReverseScores as ReadonlyArray<number>,
       blank2Width: sixteenthsText(spec.blank2Width16ths),
       blank2Length: sixteenthsText(spec.blank2Length16ths),
       numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
@@ -398,6 +402,7 @@ function SpecDesignFields({
           sheetCustom: sheetDeckle > 0 && value.sheetCustom,
           millScores16ths: millScores,
           crossScores16ths: crossScores,
+          crossReverseScores: reverseLinesWithin(value.crossReverseScores, value.crossScores),
           blankManual: value.blankManual,
           scoresManual: value.scoresManual,
           sheetManual: value.sheetManual,
@@ -741,6 +746,22 @@ function SpecDesignFields({
                       blankLabel="blank length"
                       error={fieldError(f.state.meta.errors)}
                     />
+                  )}
+                </form.Subscribe>
+              )}
+            </form.Field>
+            <form.Field name="crossReverseScores">
+              {(f) => (
+                <form.Subscribe selector={(st) => st.values.crossScores}>
+                  {(cross) => (
+                    <div className="sm:col-span-2">
+                      <ReverseScorePicker
+                        id="reverse-scores"
+                        rows={cross}
+                        lines={f.state.value}
+                        onChange={f.handleChange}
+                      />
+                    </div>
                   )}
                 </form.Subscribe>
               )}
