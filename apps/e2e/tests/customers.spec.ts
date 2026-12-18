@@ -73,8 +73,10 @@ test("creates a customer, opens its record and lists it", async ({ page }) => {
 test("lists where a customer is, finds it by street or city, and says it is on stop", async ({
   page,
 }) => {
-  const tag = testCode();
-  const [near, far] = [testCode(), testCode()];
+  // Three different codes: made in the same millisecond, two differ only by one random character.
+  const codes = new Set<string>();
+  while (codes.size < 3) codes.add(testCode());
+  const [tag, near, far] = [...codes] as [string, string, string];
   await rpc(page.request, "createCustomer", {
     code: near,
     name: `ZZ Near ${tag}`,
