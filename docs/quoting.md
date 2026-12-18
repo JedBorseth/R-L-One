@@ -235,9 +235,11 @@ refused a flute the grade didn't list ("lists 32 ECT in B/C flute only") and war
 flute is available"; staff found both wrong, so neither is said. A supplier that charges more
 for a flute has it as data: an adder with `on: "flute"` and `flutes` is added to every board in
 those flutes (not on a quoted row), any adder with `flutes` applies only to them, and a %
-surcharge can name flutes too. The picker has no "Any" flute: a board starts in
-`DEFAULT_BOARD_FLUTE` (C single wall, BC double wall), or the first flute the books name for the
-wall; a spec stored with `flute: null` still prices, and the picker shows the default until the
+surcharge can name flutes too. The picker has no "Any" flute and no wall toggle: every flute the books name
+is one button in a row, single wall's then double wall's (each in `FLUTE_ORDER`), and picking a
+flute sets `BoardSpec.wall` to the wall it was listed under (Trello card 55); a flute named in
+both walls shows as "C SW" / "C DW". A board starts in `DEFAULT_BOARD_FLUTE` (C single wall, BC
+double wall), or the first flute the books name for the wall; a spec stored with `flute: null` still prices, and the picker shows the default until the
 board is next changed.
 
 **Unpriced board (departs from rl-erp).** rl-erp costed a board no book could price at $0 with a
