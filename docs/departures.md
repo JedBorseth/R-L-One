@@ -751,6 +751,18 @@ crewed in 26) and the day's plan; every line can be typed over or have its machi
 another line. It is kept on the server, one per day (`dailyTasks`, `saveDailyTasks`), and
 never changes the plan or the crew (the old system has nothing like it).
 
+**Lanes** is the planning board's default layout, beside the week-by-day **Calendar**: a column
+per planning resource, Trello style, holding every step planned on it from four weeks back to
+about two months ahead, earliest day first and in each day's run order. Where a card is dropped
+in a lane doesn't say which day it should run, so a drop asks for the day (suggesting the day of
+the cards it landed among, with the line's next working days and their hours); the card keeps
+the place it was dropped when that day is kept. The old system has only the calendar. The team
+asked for it on 2026-12-18, to plan each machine as a list ordered by when the work is needed.
+The Jumbo's sizes (JSP, JMP, JLP) and the AOPACK's (AOS, AOM, AOL) came over as separate
+machines with no shared line, so each showed up to three times; migration
+`20270131000000_jumbo_aopack_planning_lines.sql` puts them on one line each (JSP, AOL), as the
+crew roster had planned.
+
 **On order** is a second view on the planning page: the purchase order lines for board, rolls
 and bought-in parts that haven't all come in, the job each is for, and which jobs are planned to
 run before their stock is due. A line leaves it when it is received in full, closed or

@@ -50,6 +50,7 @@ import {
   unplanOperationAtom,
 } from "@/rpc/production";
 import { BoardContext, type BoardContextValue, PlanningBoard } from "./board";
+import { DayDialog, type DayRequest } from "./day-dialog";
 import {
   type DragData,
   type DropData,
@@ -57,16 +58,30 @@ import {
   planningKeyboardCoordinates,
 } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
+import { LaneCardBody, LanesBoard } from "./lanes";
 import {
   type Board,
+  type BoardRow,
   buildBoard,
+  buildLanes,
   checkDrop,
   fittingAlternatives,
   fitWarning,
+  type Lane,
+  laneDropDay,
+  lanePosition,
   type PendingMove,
   type PlanItem,
 } from "./model";
 import { BoardCard } from "./op-card";
+
+/** The calendar (machines by days) or the lanes (a column per machine, jobs by day). */
+export type PlanningLayout = "calendar" | "lanes";
+
+/** A day asked for, and where in the lane the card was dropped (null: the end; undefined: nowhere). */
+interface AskedDay extends DayRequest {
+  readonly before: number | null | undefined;
+}
 
 /** A move on screen before the server confirms it; `settled` once it has. */
 interface Pending extends PendingMove {
@@ -102,6 +117,7 @@ export function PlanningWorkspace({
   operators,
   showAllMachines,
   weeks = 1,
+  layout = "calendar",
   refreshing,
   toolbar,
   whatIf = null,
@@ -120,6 +136,8 @@ export function PlanningWorkspace({
   readonly showAllMachines: boolean;
   /** Weeks on the board: 1, or 2 for ten working days. */
   readonly weeks?: number;
+  /** How the plan is laid out; the lanes show everything `schedule` holds. */
+  readonly layout?: PlanningLayout;
   /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
@@ -152,6 +170,7 @@ export function PlanningWorkspace({
   const [crewBusy, setCrewBusy] = useState(false);
   const [dragged, setDragged] = useState<DragData | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [askedDay, setAskedDay] = useState<AskedDay | null>(null);
 
   // Fresh data from the server replaces moves it has confirmed.
   const version = useRef(0);
@@ -177,6 +196,11 @@ export function PlanningWorkspace({
         weeks,
       }),
     [weekOf, today, machines, schedule, unplanned, pending, showAllMachines, weeks],
+  );
+
+  const lanes = useMemo(
+    () => buildLanes({ machines, schedule, unplanned, pending, showAllMachines }),
+    [machines, schedule, unplanned, pending, showAllMachines],
   );
 
   const shownUnplanned = useMemo(
@@ -325,7 +349,8 @@ export function PlanningWorkspace({
 
     if (drag.kind === "operator") {
       if (!canCrew) return;
-      const row = drop.kind === "crew" || drop.kind === "cell" ? drop.row : null;
+      const row =
+        drop.kind === "crew" || drop.kind === "cell" || drop.kind === "lane" ? drop.row : null;
       if (row === null) return;
       const current = crew.filter((c) => c.machineCode === row).map((c) => c.operatorCode);
       if (current.includes(drag.code)) return;
@@ -339,6 +364,14 @@ export function PlanningWorkspace({
       if (item.plannedOn !== null && canCall("unplanOperation")) void unplanItem(item);
       return;
     }
+    if (drop.kind === "lane" || drop.kind === "lane-before") {
+      const lane = lanes.lanes.find((l) => l.code === drop.row);
+      if (!lane) return;
+      const before = drop.kind === "lane-before" ? drop.operationId : null;
+      if (before === item.operationId) return;
+      askDay(item, lane, before);
+      return;
+    }
     if (drop.kind !== "cell" && drop.kind !== "before") return;
     if (drop.kind === "before" && drop.operationId === item.operationId) return;
     const row = board.rows.find((r) => r.code === drop.row);
@@ -350,11 +383,6 @@ export function PlanningWorkspace({
       });
       return;
     }
-    const check = checkDrop(item, row, byCode);
-    if (!check.ok) {
-      toast.error("Can't plan it there", { description: check.reason });
-      return;
-    }
     const others = cell.items.filter((i) => i.operationId !== item.operationId);
     const position =
       drop.kind === "before"
@@ -363,11 +391,30 @@ export function PlanningWorkspace({
             others.findIndex((i) => i.operationId === drop.operationId),
           )
         : undefined;
-    const sameCell = item.plannedOn === cell.day && check.machineCode === item.machineCode;
+    planAt(item, row, cell.day, position, cell.items);
+  };
+
+  /**
+   * Plans `item` on `row`'s line on `day`, at `position` in the day's run order (undefined:
+   * last). `dayItems` is the day's run order now, to leave a card that hasn't moved alone.
+   */
+  const planAt = (
+    item: PlanItem,
+    row: Pick<BoardRow, "code" | "machines">,
+    day: string,
+    position: number | undefined,
+    dayItems: ReadonlyArray<PlanItem>,
+  ) => {
+    const check = checkDrop(item, row, byCode);
+    if (!check.ok) {
+      toast.error("Can't plan it there", { description: check.reason });
+      return;
+    }
+    const sameCell = item.plannedOn === day && check.machineCode === item.machineCode;
     if (sameCell) {
-      const index = cell.items.findIndex((i) => i.operationId === item.operationId);
-      const target = position ?? others.length;
-      if (index === target) return;
+      const index = dayItems.findIndex((i) => i.operationId === item.operationId);
+      const others = dayItems.filter((i) => i.operationId !== item.operationId);
+      if (index === (position ?? others.length)) return;
     }
     const target = byCode.get(check.machineCode);
     if (target && sheetMisfits(target, item.sheet).length > 0) {
@@ -382,7 +429,7 @@ export function PlanningWorkspace({
     if (whatIf) {
       whatIf.onMove({
         operationId: item.operationId,
-        plannedOn: cell.day as IsoDate,
+        plannedOn: day as IsoDate,
         ...(machineChange ? { machineCode: check.machineCode } : {}),
         ...(position !== undefined ? { position } : {}),
       });
@@ -392,21 +439,69 @@ export function PlanningWorkspace({
       {
         operationId: item.operationId,
         machineCode: check.machineCode,
-        plannedOn: cell.day,
+        plannedOn: day,
         position,
       },
       () =>
         move({
           payload: {
             operationId: item.operationId,
-            plannedOn: cell.day as IsoDate,
+            plannedOn: day as IsoDate,
             ...(machineChange ? { machineCode: check.machineCode } : {}),
             ...(position !== undefined ? { position } : {}),
           },
           reactivityKeys: [productionKey],
         }),
-      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDayMonth(cell.day)}`,
+      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDayMonth(day)}`,
     );
+  };
+
+  /**
+   * Asks which day `item` goes on in `lane`: dropped in front of `before` (null: at the lane's
+   * end), or from its menu (undefined: no place in the lane).
+   */
+  const askDay = (item: PlanItem, lane: Lane, before: number | null | undefined) => {
+    const check = checkDrop(item, lane, byCode);
+    if (!check.ok) {
+      toast.error("Can't plan it there", { description: check.reason });
+      return;
+    }
+    const suggested =
+      before === undefined
+        ? item.plannedOn !== null && item.plannedOn >= today
+          ? item.plannedOn
+          : today
+        : laneDropDay(lane, item.operationId, before, today);
+    setAskedDay({
+      item,
+      lane: lane.code,
+      machineCode: check.machineCode,
+      suggested,
+      days: lane.days,
+      before,
+    });
+  };
+
+  const confirmDay = (day: string) => {
+    const asked = askedDay;
+    setAskedDay(null);
+    if (!asked) return;
+    const lane = lanes.lanes.find((l) => l.code === asked.lane);
+    if (!lane) return;
+    const dayItems = lane.items.filter((i) => i.plannedOn === day);
+    // From the menu, a job kept on its day keeps its place.
+    if (asked.before === undefined && asked.item.plannedOn === day) return;
+    const position =
+      asked.before === undefined
+        ? undefined
+        : lanePosition(lane, asked.item.operationId, asked.before, day);
+    planAt(asked.item, lane, day, position, dayItems);
+  };
+
+  const pickDate = (item: PlanItem) => {
+    const code = item.machineCode;
+    const lane = lanes.lanes.find((l) => l.machines.some((m) => m.code === code));
+    if (lane) askDay(item, lane, undefined);
   };
 
   const announcements: Announcements = {
@@ -428,6 +523,7 @@ export function PlanningWorkspace({
     byCode,
     onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,
     onToggleLock: canCall("planOperation") ? (item) => void toggleLock(item) : null,
+    onPickDate: canMove ? pickDate : null,
     canMove,
     crew,
     operators,
@@ -469,13 +565,17 @@ export function PlanningWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold tracking-[-0.01em]">
-                    {weeks > 1
-                      ? `${formatDayMonth(weekOf)} – ${formatDayMonth(addDays(weekOf, 7 * weeks - 1))}`
-                      : `Week of ${formatDayMonth(weekOf)}`}
+                    {layout === "lanes"
+                      ? "Every machine's jobs, by day"
+                      : weeks > 1
+                        ? `${formatDayMonth(weekOf)} – ${formatDayMonth(addDays(weekOf, 7 * weeks - 1))}`
+                        : `Week of ${formatDayMonth(weekOf)}`}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
                     {canMove
-                      ? "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. "
+                      ? layout === "lanes"
+                        ? "Drag a job to another machine or place in the list, and pick the day it runs. "
+                        : "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. "
                       : ""}
                     Hours are crew-hours against each machine's day.
                   </p>
@@ -497,7 +597,11 @@ export function PlanningWorkspace({
               </div>
               {notice?.(hiddenWork(board, hiddenJobs))}
               <div className="p-5 pt-3">
-                <PlanningBoard board={board} />
+                {layout === "lanes" ? (
+                  <LanesBoard lanes={lanes} />
+                ) : (
+                  <PlanningBoard board={board} />
+                )}
                 <Legend />
               </div>
             </section>
@@ -524,7 +628,14 @@ export function PlanningWorkspace({
           </div>
         </div>
         <DragOverlay dropAnimation={null}>
-          {dragged?.kind === "op" ? (
+          {dragged?.kind === "op" && layout === "lanes" ? (
+            <LaneCardBody
+              item={dragged.item}
+              today={today}
+              showMachine
+              className="w-72 rotate-1 shadow-lg"
+            />
+          ) : dragged?.kind === "op" ? (
             <BoardCard
               item={dragged.item}
               today={today}
@@ -539,6 +650,12 @@ export function PlanningWorkspace({
           ) : null}
         </DragOverlay>
       </DndContext>
+      <DayDialog
+        request={askedDay}
+        today={today}
+        onCancel={() => setAskedDay(null)}
+        onConfirm={confirmDay}
+      />
     </BoardContext.Provider>
   );
 }
@@ -557,6 +674,10 @@ const describeDrop = (drop: DropData | undefined) => {
       return `${drop.row} on ${formatDayMonth(drop.day)}`;
     case "before":
       return `${drop.row} on ${formatDayMonth(drop.day)}, before another job`;
+    case "lane":
+      return `the end of ${drop.row}'s lane`;
+    case "lane-before":
+      return `${drop.row}'s lane, before another job`;
     case "drawer":
       return "the unscheduled drawer";
     case "crew":

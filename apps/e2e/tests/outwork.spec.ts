@@ -127,7 +127,7 @@ test("sends one step of a job to a supplier, and books its hand work by crew", a
   await expect(step).toContainText("With supplier");
 
   // The planning screen shows it due back.
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const due = page.getByRole("row").filter({ hasText: String(woNo) });
   await expect(due).toContainText("With supplier");
 

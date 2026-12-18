@@ -358,7 +358,7 @@ test("the office sees a running timer, corrects it and stops it", async ({ page,
   await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
   await backdate(request, machineCode, 90);
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const planned = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
   await expect(planned).toContainText(operator, { timeout: 30_000 });
   await expect(planned.getByRole("timer")).toHaveText(/^1:30:\d\d$/);
@@ -636,7 +636,7 @@ test("planning's notice pops up on the tablet until it is closed there", async (
   const message = `ZZ forklift down ${machineCode}`;
 
   // Planning sends it, to this machine only, so other tablets under test carry on.
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const send = page.getByRole("dialog");
   // The header is drawn before the page is live; press again until the dialog opens.
   await expect(async () => {

@@ -61,7 +61,7 @@ test("the planning board marks the current step and moves on when it is finished
   const { woNo, machines, ops, day } = await threeStepJob(request);
   const [a, b, c] = machines as [string, string, string];
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   await expect(card(page, a, woNo)).toHaveAccessibleName(/Step 1 of 3, the current step$/);
   await expect(card(page, a, woNo)).toContainText("1/3Current step");
   await expect(card(page, b, woNo)).toHaveAccessibleName(

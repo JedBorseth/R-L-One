@@ -211,7 +211,7 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   });
 
   // On the planning board's drawer while unplanned.
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(job.woNo));
   await expect(
@@ -259,7 +259,7 @@ test("a job's board shows on the job, the planning board and the tablet", async 
 
 test("jobs with no route are listed on the planning page", async ({ page, request }) => {
   const { code, specNo, line } = await newOrder(request, {}, "Route");
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const list = page.getByRole("table", { name: "Jobs with no route" });
   const row = list.getByRole("row").filter({ hasText: code });
   await expect(row).toBeVisible({ timeout: 30_000 });

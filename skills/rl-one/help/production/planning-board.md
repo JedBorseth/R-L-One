@@ -1,14 +1,22 @@
 ---
 title: The planning board
-summary: The week by machine and day; what each card, colour, flag and button on Planning means.
+summary: Every machine's jobs as lanes (or the week as a calendar); what each card, colour, flag and button on Planning means.
 screens: ["/planning", "/schedule"]
 roles: [production, manager, admin, readonly]
 ---
 
 # The planning board
 
-Planning shows each machine's work by day for the week, the steps that have no date yet, and
-each machine's crew. New jobs arrive already planned; planners move steps between machines and days here.
+Planning shows each machine's work, the steps that have no date yet, and each machine's crew.
+New jobs arrive already planned; planners move steps between machines and days here.
+
+It has two layouts, switched with **Lanes** and **Calendar** on the toolbar:
+
+- **Lanes** (the default): a column per machine, like a Trello board, with every job planned on
+  it in day order, earliest first (from 4 weeks back to about 2 months ahead). A heading
+  starts each day, with hours planned against the machine's hours that day. When you drop a card
+  in a lane, RL One asks **which day** it goes on.
+- **Calendar**: a row per machine and a column per day, one week (or ten days) at a time.
 
 ## Where
 
@@ -21,7 +29,12 @@ Planning, Manager, Admin) to move anything. Old links to the machine schedule op
 - Two tabs: **Board**, and **On order**, which lists stock bought that hasn't all come in
   ([Stock on order](stock-on-order.md)).
 - Tiles: **Unscheduled**, **Planned this week**, **Utilisation**, **Crew**.
-- The board: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
+- **Lanes**: each lane shows the machine (and the sizes it carries, e.g. **JSP + JLP JMP**), how
+  many jobs and hours are planned, how many are **behind** (planned before today) and waiting in
+  the drawer, and the week's crew. A card shows the customer, **PO**, job number, part, the day
+  planned to the due date (red when it's behind or after due), quantity, hours, board grade and
+  **Sheet** size.
+- **Calendar**: a row per machine (**Machine and crew**), a column per day. **Behind** on the left
   holds steps from earlier weeks still not done. Days show **Today**, **Catch-up** (Mondays) or
   **Closed**, and a bar of hours planned against hours available. Hours are crew-hours.
 - The **Drawer** at the side: **Unscheduled** steps and the week's **Crew**.
@@ -63,28 +76,33 @@ current step by itself. Jobs with one step show none of this.
 Flags on a card: **Behind** (planned before today), **Overdue** (job past due), **After due**
 (planned after the due date), **Before previous op** (planned before the job's step before it),
 **Sheet doesn't fit** (the machine can't take the sheet). Hover a card for its details, including
-whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock date**, or
-**Unschedule**.
+whether its board is in stock. Its menu opens the job, **Change day…** (asks for the day, as a
+drop in a lane does), **Lock date** / **Unlock date**, or **Unschedule**.
 
 ## The toolbar
 
 | Control | What it does |
 | --- | --- |
+| Lanes / Calendar | A lane per machine, or the week as a calendar |
 | All machines | Show every machine, not just planning machines and those with work |
-| Ten days | Show two weeks |
+| Ten days | Show two weeks (Calendar) |
 | Hide jobs waiting for stock | Leave jobs still waiting for stock on order off the board; their hours still count ([Stock on order](stock-on-order.md)) |
 | Arrears | Steps planned before today, not done ([Reschedule arrears](reschedule-arrears.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
 | Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
 | Daily tasks | Who does what on a day, printed ([Daily tasks](morning-plan.md)) |
 | CSV | Download the board |
-| ‹ This week › | Move between weeks |
+| ‹ This week › | Move between weeks (Calendar) |
 
 ## Good to know
 
 - New jobs arrive planned on their suggested days. The drawer holds steps that still have no
   date, earliest due first.
-- A machine that shares a line (a **planning resource**) shows on that machine's row.
+- A machine that shares a line (a **planning resource**) shows on that machine's row or lane.
+  The Jumbo's sizes (JSP, JMP, JLP) are one line, on JSP, and the AOPACK's (AOS, AOM, AOL) one
+  line, on AOL: they share one run order, one day's hours and one crew. Change it in Setup →
+  Machines ([Machines](machines.md)).
+- In a shared lane or row, each card shows the machine it runs on (e.g. **JMP**).
 - The board updates by itself when someone else plans or books.
 - A laminated box can show two current steps: the outer and the inner sleeve are made side by
   side until the step that joins them.
@@ -93,7 +111,8 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
 
 ## Coming from the old system
 
-Replaces the Works Order Plan (`PCKt020`) and Machine View (`PCKt020x`). Each drop saves one
+Replaces the Works Order Plan (`PCKt020`) and Machine View (`PCKt020x`). The lanes are new: the
+old system only had the calendar. Each drop saves one
 step, so two planners never overwrite each other. The old system's board showed a job once, at its
 next machine; here every step has a card.
 

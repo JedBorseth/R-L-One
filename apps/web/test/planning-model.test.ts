@@ -7,10 +7,13 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   buildBoard,
+  buildLanes,
   checkDrop,
   flagsOf,
   fromUnplanned,
   isMonday,
+  laneDropDay,
+  lanePosition,
   mondayOf,
   type PendingMove,
 } from "../src/components/planning/model";
@@ -238,5 +241,97 @@ describe("flagsOf", () => {
     expect(
       flagsOf({ ...base, plannedOn: "2033-03-08", previousPlannedOn: "2033-03-09" }, "2033-03-01"),
     ).toEqual(["before-previous"]);
+  });
+});
+
+describe("buildLanes", () => {
+  const lanes = (
+    operations: ReadonlyArray<ScheduledOperation>,
+    waiting: ReadonlyArray<UnplannedOperation> = [],
+    pending: ReadonlyMap<number, PendingMove> = new Map(),
+  ) =>
+    buildLanes({
+      machines,
+      schedule: schedule(operations),
+      unplanned: waiting,
+      pending,
+      showAllMachines: false,
+    });
+
+  it("puts a line's machines in one lane, by day and then run order", () => {
+    const l = lanes([
+      planned(1, "JMP", "2033-03-09", { sequenceOnDay: 1 }),
+      planned(2, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
+      planned(3, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
+      planned(4, "GL1", "2033-03-10"),
+    ]);
+    expect(l.lanes.map((lane) => lane.code)).toEqual(["JSP", "GL1", "ROT", "PFB"]);
+    const jsp = l.lanes[0];
+    expect(jsp?.machines.map((m) => m.code)).toEqual(["JSP", "JMP"]);
+    expect(jsp?.items.map((i) => i.operationId)).toEqual([3, 2, 1]);
+    expect(jsp?.plannedHours).toBe(6);
+    expect(jsp?.days.get("2033-03-08")).toEqual({
+      plannedHours: 4,
+      capacityHours: 9.5,
+      catchUp: false,
+    });
+    // Days with no work still carry their hours, for the day picker.
+    expect(jsp?.days.get("2033-03-11")?.capacityHours).toBe(9.5);
+    expect(jsp?.days.get("2033-03-12")?.capacityHours).toBe(0);
+  });
+
+  it("keeps unplanned work in the drawer and counts it on its lane", () => {
+    const l = lanes([], [unplanned(5, "JMP"), unplanned(6, "GL1", { jobDueOn: "2033-03-02" })]);
+    expect(l.unplanned.map((i) => i.operationId)).toEqual([6, 5]);
+    expect(l.lanes.find((lane) => lane.code === "JSP")?.unplannedCount).toBe(1);
+    expect(l.lanes.find((lane) => lane.code === "JSP")?.items).toEqual([]);
+  });
+
+  it("shows a move at once, where it was dropped", () => {
+    const l = lanes(
+      [
+        planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
+        planned(2, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
+      ],
+      [unplanned(9, "JSP")],
+      new Map([[9, { operationId: 9, machineCode: "JSP", plannedOn: "2033-03-08", position: 1 }]]),
+    );
+    expect(l.lanes[0]?.items.map((i) => i.operationId)).toEqual([1, 9, 2]);
+    expect(l.unplanned).toEqual([]);
+  });
+});
+
+describe("dropping in a lane", () => {
+  const lane = buildLanes({
+    machines,
+    schedule: schedule([
+      planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 }),
+      planned(2, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
+      planned(3, "JSP", "2033-03-10", { sequenceOnDay: 1 }),
+    ]),
+    unplanned: [unplanned(9, "JSP")],
+    pending: new Map(),
+    showAllMachines: false,
+  }).lanes[0] ?? { items: [] };
+
+  it("suggests the day of the card it was dropped on, or above it, never before today", () => {
+    expect(laneDropDay(lane, 9, 3, "2033-03-01")).toBe("2033-03-10");
+    expect(laneDropDay(lane, 9, null, "2033-03-01")).toBe("2033-03-10");
+    expect(laneDropDay(lane, 9, 2, "2033-03-01")).toBe("2033-03-08");
+    expect(laneDropDay(lane, 9, 2, "2033-03-09")).toBe("2033-03-09");
+    expect(laneDropDay({ items: [] }, 9, null, "2033-03-01")).toBe("2033-03-01");
+  });
+
+  it("keeps the place it was dropped when the day chosen is the day there", () => {
+    // In front of job 2, on job 2's day: between 1 and 2.
+    expect(lanePosition(lane, 9, 2, "2033-03-08")).toBe(1);
+    // In front of job 3 (the 10th), but the 8th chosen: after job 2, the card above.
+    expect(lanePosition(lane, 9, 3, "2033-03-08")).toBe(2);
+    // At the end, on the 10th: after job 3.
+    expect(lanePosition(lane, 9, null, "2033-03-10")).toBe(1);
+    // Another day: last in that day.
+    expect(lanePosition(lane, 9, 2, "2033-03-09")).toBeUndefined();
+    // Job 1 moved in front of job 2 on its own day stays first.
+    expect(lanePosition(lane, 1, 2, "2033-03-08")).toBe(0);
   });
 });
