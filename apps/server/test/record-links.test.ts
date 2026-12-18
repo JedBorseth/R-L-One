@@ -108,7 +108,10 @@ layer(TestLive)("links between records", (it) => {
       expect(bought.map((l) => [l.poNo, l.worksOrderNo, l.linkedOrderNo])).toEqual([
         [po.poNo, woNo, orderNo],
       ]);
-      expect(yield* purchasing.listPurchaseOrderLines({ salesOrderNo: orderNo + 1 })).toEqual([]);
+      // An order number no test file running beside this one will reach.
+      expect(
+        yield* purchasing.listPurchaseOrderLines({ salesOrderNo: orderNo + 1_000_000 }),
+      ).toEqual([]);
 
       // The item's jobs.
       const jobs = yield* production.listWorksOrders({ specNo: specNo as never });
