@@ -189,13 +189,20 @@ function DailyTasksLoader({ day, title }: { readonly day: string; readonly title
   const operators = useAtomValue(operatorsAtom);
   const usual = useAtomValue(usualMachinesQuery(day as IsoDate));
   const kept = useAtomValue(dailyTasksQuery(day as IsoDate));
-  const all = [schedule, arrears, machines, crew, operators, usual, kept];
   const shell = (body: ReactNode) => (
     <PrintShell title={title} back={<BackToPlanning />} actions={<DayPicker day={day} />}>
       {body}
     </PrintShell>
   );
-  if (all.some((result) => AsyncResult.isFailure(result))) {
+  if (
+    AsyncResult.isFailure(schedule) ||
+    AsyncResult.isFailure(arrears) ||
+    AsyncResult.isFailure(machines) ||
+    AsyncResult.isFailure(crew) ||
+    AsyncResult.isFailure(operators) ||
+    AsyncResult.isFailure(usual) ||
+    AsyncResult.isFailure(kept)
+  ) {
     return shell(
       <PrintNotice title="Couldn't load the plan" reasons={["Reload the page to try again."]} />,
     );
