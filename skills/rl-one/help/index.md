@@ -151,13 +151,13 @@ README: what the area is for, its screens and its words.
 - [Complete, close out or reopen a job](production/complete-a-job.md): Finish a job, clear leftover stock off its pallets to waste or stock, or reopen a complete job to book more.
 - [Correct a booking](production/correct-a-booking.md): Put a wrong booking right; the difference is booked as a correction and the original stays on record.
 - [Crew the machines for the week](production/crew-the-week.md): Put operators on each machine for the week, see who is short, and copy last week's crew.
+- [Daily tasks](production/morning-plan.md): The day's sheet of who does what, with jobs to keep on track, temp labour and room to write in; filled in from the last sheet, the crew, each person's usual machine and the run order.
 - [Dies and printing plates](production/dies-and-plates.md): Find a cutting die or printing plate set, where it is kept and its condition, and add or edit one in the tooling register.
 - [Downtime report](production/report-downtime.md): Down hours booked against jobs, by reason and by machine, biggest first, with what they cost.
 - [Edit, re-plan or cancel a job](production/edit-replan-cancel-a-job.md): Change a job's quantity, due date and notes, move all its remaining steps to a new start day, or cancel a job nobody has started.
 - [Finish a job at the machine](production/floor-finish-a-job.md): On the tablet, issue a job's board, book finished goods to stock and print pallet labels.
 - [Issue board to a job](production/issue-board.md): Give a job its board from stock (one board or several, by sheets, not by pallet), with each board's number out and % of the sheet used, 5% extra on stock board unless you choose another percent up to 10, record damaged or short sheets, use a substitute, or return board to stock.
 - [Machines](production/machines.md): Set up a machine's speeds, crew, sheet sizes, rates, capabilities, alternates and where it sits on the planning board.
-- [Morning plan](production/morning-plan.md): Print where every operator starts the day, from the week's crew and the day's run order, changed by hand as needed.
 - [OEE by machine](production/report-oee.md): Overall equipment effectiveness per machine, availability times performance times quality, and how each figure is worked out.
 - [Pause or stop the clock on the tablet](production/floor-pause-and-stop.md): Go from setup to run, book a count, pause for a break, stop for now, or stop and book the run's good and scrap.
 - [Plan the week](production/plan-the-week.md): Check and adjust the plan new jobs arrive with, plan steps that have no date, set the run order, lock dates and unschedule.

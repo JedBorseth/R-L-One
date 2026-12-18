@@ -1,10 +1,12 @@
 import {
+  BUSINESS_TIME_ZONE,
   type CopyWeekCrewInput,
   type CurrentUser,
   type IsoDate,
   NotFound,
   type SetMachineCrewInput,
   type UnknownReference,
+  UsualMachine,
   ValidationFailed,
   WeekCrew,
 } from "@rl-one/domain";
@@ -18,6 +20,7 @@ import { References } from "../shared/References.ts";
 import { weekday } from "./Calendar.ts";
 
 const decodeWeekCrew = Schema.decodeUnknownEffect(WeekCrew);
+const decodeUsualMachines = Schema.decodeUnknownEffect(Schema.Array(UsualMachine));
 
 /** Fails unless `day` is a Monday, the first day of a planning week. */
 const requireMonday = (field: string, day: IsoDate) =>
@@ -44,6 +47,12 @@ export class CrewRepo extends Context.Service<
     readonly copyWeek: (
       input: CopyWeekCrewInput,
     ) => Effect.Effect<WeekCrew, ValidationFailed, CurrentUser>;
+    /**
+     * Each active operator's usual planning line as of `asOf`: the one they booked work on on
+     * the most days in the 13 weeks to it (the latest wins a tie), else the one they were
+     * crewed on for the most weeks in the 26 weeks to it.
+     */
+    readonly usualMachines: (asOf: IsoDate) => Effect.Effect<ReadonlyArray<UsualMachine>>;
   }
 >()("rl-one/production/CrewRepo") {
   static readonly layer = Layer.effect(
@@ -124,7 +133,43 @@ export class CrewRepo extends Context.Service<
         return yield* read(input.toWeek);
       });
 
-      return CrewRepo.of({ week, setMachine, copyWeek });
+      const usualMachines = Effect.fn("CrewRepo.usualMachines")(function* (asOf: IsoDate) {
+        const rows = yield* sql`
+          WITH booked AS (
+            SELECT b.operator_code, coalesce(m.planning_resource_code, m.code) AS machine_code,
+                   count(DISTINCT (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date) AS days,
+                   max(b.booked_at) AS last_at
+            FROM production_bookings b
+            JOIN job_operations o ON o.id = b.job_operation_id
+            JOIN machines m ON m.code = o.machine_code
+            WHERE b.operator_code IS NOT NULL AND b.corrects_id IS NULL
+              AND (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date
+                  BETWEEN ${asOf}::date - 91 AND ${asOf}::date
+            GROUP BY 1, 2
+          ), crewed AS (
+            SELECT a.operator_code, coalesce(m.planning_resource_code, m.code) AS machine_code,
+                   count(*) AS days, max(a.week_of)::timestamptz AS last_at
+            FROM crew_assignments a
+            JOIN machines m ON m.code = a.machine_code
+            WHERE a.week_of BETWEEN ${asOf}::date - 182 AND ${asOf}::date
+            GROUP BY 1, 2
+          ), ranked AS (
+            SELECT operator_code, machine_code, 'bookings' AS source, 0 AS rank, days, last_at
+            FROM booked
+            UNION ALL
+            SELECT operator_code, machine_code, 'crew', 1, days, last_at FROM crewed
+          )
+          SELECT DISTINCT ON (x.operator_code)
+                 x.operator_code AS "operatorCode", x.machine_code AS "machineCode", x.source
+          FROM ranked x
+          JOIN machines m ON m.code = x.machine_code AND m.active
+          JOIN reference_codes r ON r.kind = 'operator' AND r.code = x.operator_code AND r.active
+          ORDER BY x.operator_code, x.rank, x.days DESC, x.last_at DESC, x.machine_code
+        `.pipe(Effect.orDie);
+        return yield* decodeUsualMachines(rows).pipe(Effect.orDie);
+      });
+
+      return CrewRepo.of({ week, setMachine, copyWeek, usualMachines });
     }),
   );
 }

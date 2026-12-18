@@ -367,6 +367,121 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
     }),
   );
 
+  it.effect("works out each operator's usual machine from bookings, else the crew", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const week = randomMonday();
+      const press = yield* machine({ planningSeq: 1 });
+      const pressTwo = yield* machine({ resource: press });
+      const folder = yield* machine({ planningSeq: 2 });
+      const { ops } = yield* stockJob([folder, pressTwo]);
+      const [onFolder, onPress] = [ops[0]!.id, ops[1]!.id];
+      const ann = yield* fixtures.referenceCode("operator", zz("OP"));
+      const bob = yield* fixtures.referenceCode("operator", zz("OP"));
+      const cy = yield* fixtures.referenceCode("operator", zz("OP"));
+      const gone = yield* fixtures.referenceCode("operator", zz("OP"));
+      const book = (operationId: number, operator: string, daysBefore: number) =>
+        sql`
+          INSERT INTO production_bookings (job_operation_id, good_qty, operator_code, booked_at)
+          VALUES (${operationId}, 1, ${operator},
+                  (${addDays(week, -daysBefore)}::date + time '10:00') AT TIME ZONE 'America/Vancouver')
+        `;
+      // Ann booked the press (through the machine it carries) on two days, the folder on one.
+      yield* book(onPress, ann, 1);
+      yield* book(onPress, ann, 1);
+      yield* book(onPress, ann, 3);
+      yield* book(onFolder, ann, 2);
+      // Too long ago to count: the folder would win.
+      for (const daysBefore of [100, 101, 102]) yield* book(onFolder, ann, daysBefore);
+      // Bob never booked: crewed on the folder two weeks, the press one.
+      for (const [weeks, code] of [
+        [0, folder],
+        [1, folder],
+        [2, press],
+      ] as const) {
+        yield* client.setMachineCrew({
+          weekOf: addDays(week, -7 * weeks),
+          machineCode: code,
+          operatorCodes: [bob],
+        });
+      }
+      // Cy booked once on the folder: bookings win over the crew.
+      yield* client.setMachineCrew({
+        weekOf: addDays(week, -14),
+        machineCode: press,
+        operatorCodes: [bob, cy],
+      });
+      yield* book(onFolder, cy, 5);
+      // Inactive operators are left out.
+      yield* book(onFolder, gone, 1);
+      yield* sql`UPDATE reference_codes SET active = false WHERE kind = 'operator' AND code = ${gone}`;
+
+      const usual = yield* client.usualMachines({ asOf: week });
+      const ours = usual
+        .filter((u) => [ann, bob, cy, gone].includes(u.operatorCode))
+        .map((u) => [u.operatorCode, u.machineCode, u.source]);
+      expect(ours.sort()).toEqual(
+        [
+          [ann, press, "bookings"],
+          [bob, folder, "crew"],
+          [cy, folder, "bookings"],
+        ].sort(),
+      );
+      // Nothing before the window: nobody has a usual machine yet.
+      const before = yield* client.usualMachines({ asOf: addDays(week, -200) });
+      expect(before.filter((u) => [ann, bob, cy].includes(u.operatorCode))).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps a daily tasks sheet per day, and finds the one before to start from", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const monday = randomMonday();
+      const friday = addDays(monday, -3);
+      const sheet = (operator: string) => ({
+        people: [
+          {
+            id: "p1",
+            operator,
+            lines: [{ id: "l1", machine: "ZZM", order: null, note: "+1 temp" }],
+          },
+        ],
+        temp: [{ id: "t1", machine: "Gluing", people: "2", note: "ZZ rush" }],
+        track: [{ id: "k1", text: "ZZ job due Dec 9" }],
+        reminders: [],
+      });
+
+      const empty = yield* client.dailyTasks({ day: monday });
+      expect(empty).toMatchObject({ day: monday, sheet: null, previous: null, updatedAt: null });
+
+      yield* client.saveDailyTasks({ day: friday, sheet: sheet("ZZ Ann") });
+      const monday1 = yield* client.dailyTasks({ day: monday });
+      expect(monday1.sheet).toBeNull();
+      expect(monday1.previous).toEqual({ day: friday, sheet: sheet("ZZ Ann") });
+      // A sheet more than two weeks back is too old to start from.
+      expect((yield* client.dailyTasks({ day: addDays(friday, 15) })).previous).toBeNull();
+
+      yield* client.saveDailyTasks({ day: monday, sheet: sheet("ZZ Bob") });
+      yield* client.saveDailyTasks({ day: monday, sheet: sheet("ZZ Cy") });
+      const kept = yield* client.dailyTasks({ day: monday });
+      expect(kept.sheet).toEqual(sheet("ZZ Cy"));
+      expect(kept.updatedBy).toBe(testUser.name);
+      expect(kept.updatedAt).toBeInstanceOf(Date);
+
+      // Looking needs production.view; changing it, production.edit.
+      const shopfloor = asRoles(["shopfloor"]);
+      yield* client.dailyTasks({ day: monday }).pipe(shopfloor);
+      const refused = yield* client
+        .saveDailyTasks({ day: monday, sheet: sheet("ZZ Dee") })
+        .pipe(shopfloor, Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
+
+      yield* client.clearDailyTasks({ day: monday });
+      expect((yield* client.dailyTasks({ day: monday })).sheet).toBeNull();
+    }),
+  );
+
   it.effect("keeps a weekly crew per machine and copies it to another week", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

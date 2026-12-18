@@ -76,6 +76,20 @@ export const weekCrewQuery = (weekOf: IsoDate) =>
   RlOneClient.query("weekCrew", { weekOf }, { reactivityKeys: [crewKey] });
 
 export const setMachineCrewAtom = RlOneClient.mutation("setMachineCrew");
+
+/** Each active operator's usual machine as of a day, for the daily tasks sheet. */
+export const usualMachinesQuery = (asOf: IsoDate) =>
+  RlOneClient.query("usualMachines", { asOf }, { reactivityKeys: [crewKey, productionKey] });
+
+/** Mutations of the daily tasks sheet pass this key. */
+export const dailyTasksKey = "daily-tasks";
+
+/** A day's daily tasks sheet, if one was kept, and the latest kept before it. */
+export const dailyTasksQuery = (day: IsoDate) =>
+  RlOneClient.query("dailyTasks", { day }, { reactivityKeys: [dailyTasksKey] });
+
+export const saveDailyTasksAtom = RlOneClient.mutation("saveDailyTasks");
+export const clearDailyTasksAtom = RlOneClient.mutation("clearDailyTasks");
 export const copyWeekCrewAtom = RlOneClient.mutation("copyWeekCrew");
 
 /** Active operators, for the crew pickers. */
