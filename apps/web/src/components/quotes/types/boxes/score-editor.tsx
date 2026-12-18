@@ -229,9 +229,9 @@ export function EditScoresButton({
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="link"
         size="sm"
-        className="h-7"
+        className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
         onClick={() => setOpen(true)}
       >
         <PencilRulerIcon />

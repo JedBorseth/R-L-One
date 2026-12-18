@@ -18,7 +18,6 @@ import {
 } from "@rl-one/domain/quoting";
 import { RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -201,7 +200,9 @@ export function SheetAndScores({
   if (!(w > 0 && l > 0)) return null;
   const off = scoreOverrideMismatch(sl);
   return (
-    <div className={cn("grid min-w-0 gap-1 self-end pb-0.5", className)}>
+    <div className={cn("min-w-0 self-end pb-0.5", className)}>
+      {/* One block of text, the editor's links inline, so the row is no taller than the
+          fields beside it (a slotted quote fits a 1440 × 900 screen in compact view). */}
       <p className="text-muted-foreground min-w-0 text-xs leading-4 tabular-nums">
         {g.customSheet ? "Blank" : "Sheet"}{" "}
         <b className="text-foreground font-medium">
@@ -214,36 +215,38 @@ export function SheetAndScores({
             <b className="text-foreground font-medium">
               {sl.corrugator.length > 0 ? `${boxScoreText(sl)} in` : "none"}
             </b>
+            {sl.manual && (
+              <>
+                {" · "}
+                <span className="font-medium text-amber-700 dark:text-amber-400">Set by hand</span>
+              </>
+            )}
+            {onChange && (
+              <>
+                {" · "}
+                <EditScoresButton inputs={inputs} onChange={onChange} ctx={ctx} />
+                {sl.manual && (
+                  <>
+                    {" · "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto gap-1 p-0 text-xs leading-4 [&_svg:not([class*='size-'])]:size-3.5"
+                      onClick={() => onChange(withoutScoreOverride(inputs))}
+                    >
+                      <RotateCcwIcon />
+                      Use worked-out scores
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
       </p>
-      {sl && onChange && (
-        <div className="flex flex-wrap items-center gap-2">
-          <EditScoresButton inputs={inputs} onChange={onChange} ctx={ctx} />
-          {sl.manual && (
-            <>
-              <Badge
-                variant="outline"
-                className="border-amber-500/50 text-amber-700 dark:text-amber-400"
-              >
-                Set by hand
-              </Badge>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7"
-                onClick={() => onChange(withoutScoreOverride(inputs))}
-              >
-                <RotateCcwIcon />
-                Use worked-out scores
-              </Button>
-            </>
-          )}
-        </div>
-      )}
       {off && (
-        <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+        <p role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">
           {off}
         </p>
       )}
