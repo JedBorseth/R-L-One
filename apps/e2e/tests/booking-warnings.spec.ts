@@ -45,7 +45,7 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
   });
   await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
   await page.getByRole("button", { name: "Book production" }).first().click();
-  const book = page.getByRole("dialog");
+  const book = page.getByRole("dialog", { name: "Book production" });
   await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
   // Said before Book is pressed.
   await expect(book.getByTestId("booking-warning")).toContainText(
@@ -57,7 +57,7 @@ test("the booking dialog warns that the job sheet is not printed, and books it",
   // One press books it: no second question.
   await book.getByRole("button", { name: "Book" }).click();
   await expect(book).toBeHidden();
-  expect((await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(100);
+  await expect.poll(async () => (await jobOf(request, woNo)).operations[0]!.bookedQty).toBe(100);
 });
 
 test("batch bookings warn on a line nothing has reached yet, and book it", async ({
