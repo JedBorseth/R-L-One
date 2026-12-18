@@ -136,7 +136,7 @@ const request = (ret: SupplierReturn) =>
       ? "We are keeping these goods. Please issue a credit note for them."
       : "Please issue a credit note for these goods.";
 
-export function ReturnsNoteDocument({
+function ReturnsNoteDocument({
   ret,
   to,
   company,
