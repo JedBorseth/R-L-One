@@ -148,7 +148,7 @@ const bookingColumns = bookingHelper.columns([
           "—"
         );
       },
-      meta: { priority: 2, label: "Reasons" },
+      meta: { label: "Reasons" },
     },
   ),
   bookingHelper.accessor((r) => r.operatorCode ?? "", {

@@ -47,7 +47,7 @@ const sampleColumns = (
     header: "Notes",
     keep: true,
     cell: (s) => text(s.notes),
-    className: "max-w-xs whitespace-normal",
+    className: "max-w-56 whitespace-normal [overflow-wrap:anywhere]",
   },
   { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
   { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
@@ -61,7 +61,7 @@ const sampleColumns = (
       ) : (
         "—"
       ),
-    className: "max-w-xs whitespace-normal",
+    className: "max-w-56 whitespace-normal [overflow-wrap:anywhere]",
   },
 ];
 
