@@ -152,9 +152,6 @@ test.describe("the tablet", () => {
     await expect(panel.getByRole("heading")).toHaveText("Run");
 
     // Warned again where the run is counted and booked, and it is booked.
-    await expect(page.getByTestId("booking-warning")).toContainText(
-      "Job sheet not printed: book anyway?",
-    );
     await page.getByRole("button", { name: "Stop" }).click();
     const stop = page.getByRole("dialog");
     await expect(stop.getByTestId("booking-warning")).toContainText(

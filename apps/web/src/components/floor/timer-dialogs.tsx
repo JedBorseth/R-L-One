@@ -3,13 +3,14 @@ import { type FloorJob, PauseReason, type ProductionTimer } from "@rl-one/domain
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CirclePauseIcon, PackagePlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { bookingWarningText } from "@/components/production/booking-warning";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { downtimeReasonsAtom, jobSheetQuery, wasteReasonsAtom } from "@/rpc/production";
 import { countDoubt } from "./count-check";
-import { BookingWarningNote } from "./job-flags";
+import { floorBookingWarning } from "./job-flags";
 import { kindLabel, pauseReasonLabel } from "./kinds";
 import { lastKnown } from "./live";
 import { Alert, bigButton, ChoiceButtons, digits, FloorDialog, Keypad, NumberField } from "./touch";
@@ -182,10 +183,22 @@ export function StopRunDialog({
   // Follows the quantity until somebody says otherwise.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const finished = chosen ?? reached;
+  // Said in the dialog's own line, so the keypad and Stop and book keep their room.
+  const warning = job === null ? null : floorBookingWarning(job);
   return (
     <FloorDialog
       title="What did the run make?"
-      description={`${soFar(timer)}. The clock stopped when you pressed Stop.`}
+      description={
+        <>
+          {soFar(timer)}. The clock stopped when you pressed Stop.
+          {warning && (
+            <span data-testid="booking-warning" className="text-warning-ink font-medium">
+              {" "}
+              {bookingWarningText(warning, "book")}
+            </span>
+          )}
+        </>
+      }
       onClose={onClose}
       dirty={q.typed}
       className="sm:max-w-4xl"
@@ -223,7 +236,6 @@ export function StopRunDialog({
               detail="Stays on the list"
             />
           </RadioGroup>
-          <BookingWarningNote job={job} what="book" className="short:hidden" />
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
