@@ -101,6 +101,7 @@ Shown to staff who may use each item:
 | Print job sheet (or Reprint job sheet) | Opens the job's [print page](../production/print-job-sheets.md); printing there records the print, as from the job. | `production.edit` |
 | Amend quantity, date or price… | [Amend an order line](amend-an-order-line.md) | `orders.edit` |
 | Edit PO, reference or description… | [Change an order's details](change-order-details.md) | `orders.edit` |
+| Change item or version… | [Change an order line's item or version](change-a-line-item.md): moves the line and its unstarted job to the corrected item. | `orders.edit` |
 | Buy from a supplier… | Raises outwork or a bought-in PO for what is left to ship. | `purchasing.edit` |
 | Roll back price increase… | [Roll an order back](roll-back-a-price-increase.md) | `prices.edit` |
 | Cancel line… | [Cancel an order line](cancel-an-order-line.md) | `orders.edit` |

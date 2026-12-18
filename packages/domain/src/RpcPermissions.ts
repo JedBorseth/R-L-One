@@ -278,6 +278,7 @@ export const RPC_PERMISSIONS = {
   updateSalesOrder: "orders.edit",
   updateOrderLine: "orders.edit",
   cancelOrderLine: "orders.edit",
+  changeOrderLineItem: "orders.edit",
   rollBackOrderLinePrices: "prices.edit",
   setOrderCharges: "orders.edit",
   getOrderAcknowledgement: "orders.view",

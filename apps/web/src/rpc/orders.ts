@@ -51,6 +51,9 @@ export const orderInvoicesQuery = (orderNo: number) =>
 
 export const cancelOrderLineAtom = RlOneClient.mutation("cancelOrderLine");
 
+/** Puts an open line (and its unstarted job) on another item or version. */
+export const changeOrderLineItemAtom = RlOneClient.mutation("changeOrderLineItem");
+
 export const updateSalesOrderAtom = RlOneClient.mutation("updateSalesOrder");
 
 export const updateOrderLineAtom = RlOneClient.mutation("updateOrderLine");

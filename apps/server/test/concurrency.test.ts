@@ -173,16 +173,13 @@ const TestLive = testLayer(
 );
 
 layer(TestLive)("two members of staff at once", (it) => {
-  it.effect("keeps an order line whose job has stock received", () =>
+  it.effect("completes rather than cancels a job that has stock received", () =>
     Effect.gen(function* () {
       const { sql, orders, line, woNo } = yield* orderedJob;
       yield* sql`INSERT INTO job_receipts (wo_no, quantity) VALUES (${woNo}, 100)`;
-      const refused = yield* orders.cancelOrderLine({ lineId: line.id }).pipe(Effect.flip);
-      expect(refused).toMatchObject({
-        _tag: "InvalidState",
-        message: expect.stringContaining("stock received"),
-      });
-      expect(yield* statusOf(woNo)).toBe("open");
+      const cancelled = yield* orders.cancelOrderLine({ lineId: line.id });
+      expect(cancelled.status).toBe("cancelled");
+      expect(yield* statusOf(woNo)).toBe("complete");
     }).pipe(Effect.orDie),
   );
 
@@ -202,15 +199,16 @@ layer(TestLive)("two members of staff at once", (it) => {
     }).pipe(Effect.orDie),
   );
 
-  it.effect("keeps an order line booked against while it was being cancelled", () =>
+  it.effect("completes rather than cancels a job booked against while its line was cancelled", () =>
     Effect.gen(function* () {
       const { orders, line, woNo, opId, operatorCode } = yield* orderedJob;
       const result = yield* whileLocked(
         Effect.andThen(lockJob(woNo), booking(opId, operatorCode)),
         orders.cancelOrderLine({ lineId: line.id }),
       );
-      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "InvalidState" } });
-      expect(yield* statusOf(woNo)).toBe("open");
+      expect(result).toMatchObject({ _tag: "Success" });
+      // The booking landed first, so the job is kept with it rather than cancelled.
+      expect(yield* statusOf(woNo)).toBe("complete");
     }).pipe(Effect.orDie),
   );
 

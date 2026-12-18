@@ -65,6 +65,9 @@ Planning, Manager, Admin) record the print.
 - The tablet can open a job by scanning the barcode on its sheet.
 - If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in
   [Dies and plates](dies-and-plates.md).
+- The sheet prints the version of the item the order line is for. A new version of the item
+  does not change it: [change the line's item](../sales/change-a-line-item.md) to the new
+  version, then print the sheet again (it is marked not printed).
 
 ## Coming from the old system
 
