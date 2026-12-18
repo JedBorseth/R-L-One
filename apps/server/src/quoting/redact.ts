@@ -113,6 +113,7 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
  * needs `contacts.view`, as do phone numbers and emails in its notes, and the customer's
  * copy's ship-to address and attention (and phone numbers and emails in its note and special
  * instructions). The price per pallet needs `prices.view`. `canApprove` also needs `quotes.approve`.
+ * The quote's buying rate goes with the workings, its selling divisor with `prices.view`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
@@ -130,6 +131,8 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     inputs: workings ? q.inputs : null,
     results: workings ? redactResults(q.results, sight) : null,
     priceOverrides: sight.prices ? q.priceOverrides : {},
+    fxUSDCAD: workings ? q.fxUSDCAD : null,
+    usdSell: sight.prices ? q.usdSell : null,
     aiConversion: redactAiConversion(q.aiConversion, sight.prices),
     sends: q.sends.map(
       (send) =>
@@ -188,6 +191,7 @@ export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): Quotin
       ...settings,
       benefits: DEFAULT_SETTINGS.benefits,
       fxUSDCAD: DEFAULT_SETTINGS.fxUSDCAD,
+      fxBufferPct: DEFAULT_SETTINGS.fxBufferPct,
       overheadPct: DEFAULT_SETTINGS.overheadPct,
     },
     rates: {},

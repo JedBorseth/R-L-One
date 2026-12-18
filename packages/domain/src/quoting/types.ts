@@ -317,6 +317,14 @@ export interface QuotingContext {
   readonly board: BoardPricer;
   /** "YYYY-MM-DD". */
   readonly today: string;
+  /**
+   * The same context at other exchange rates (a quote's own, `withQuoteRates`), its board
+   * priced again at the buying rate. Contexts built by hand may leave it out.
+   */
+  readonly withRates?: (rates: {
+    readonly fxUSDCAD: number;
+    readonly usdSell: number;
+  }) => QuotingContext;
 }
 
 /** How a quote's price columns are chosen. Every engine's inputs carry it as `columns`. */

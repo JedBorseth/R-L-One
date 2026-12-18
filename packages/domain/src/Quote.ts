@@ -38,6 +38,9 @@ import type { Permission } from "./Permissions.ts";
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
+/** The largest cushion on the Bank of Canada's rate Setup takes, %. */
+export const MAX_FX_BUFFER_PCT = 20;
+
 /** Any JSON value. Inputs, results and rate tables are owned by the engine's code. */
 export const Json = Schema.Unknown;
 
@@ -334,6 +337,11 @@ export const Benefits = Schema.Struct({
 });
 export type Benefits = typeof Benefits.Type;
 
+/** The cushion on the Bank of Canada's rate, 0 to 20%. */
+export const FxBufferPct = Schema.Number.pipe(
+  Schema.check(Schema.isBetween({ minimum: 0, maximum: MAX_FX_BUFFER_PCT })),
+);
+
 export const ApprovalSettings = Schema.Struct({
   /** 'all': every quote needs approval before it is sent or converted; 'off': none do. */
   required: Schema.Literals(["all", "off"]),
@@ -349,14 +357,22 @@ export type ApprovalSettings = typeof ApprovalSettings.Type;
 /** Shared quoting settings. Every key has a default (`quoting/common.ts`). */
 export const QuotingSettingsValue = Schema.Struct({
   benefits: Benefits,
-  /** CAD per USD when buying (USD price books). Follows the Bank of Canada while `fxAuto`. */
+  /**
+   * CAD per USD when buying (USD price books), the rate a new quote starts with. While
+   * `fxAuto` it is the Bank of Canada's latest rate plus `fxBufferPct`.
+   */
   fxUSDCAD: Positive,
   /**
    * Whether `fxUSDCAD` follows the Bank of Canada's daily USD/CAD rate: a daily job, and
-   * turning this on, set it to the latest rate. Off, staff type it in.
+   * turning this on, set it to the latest rate plus the buffer. Off, staff type it in.
    */
   fxAuto: Schema.Boolean,
-  /** CAD ÷ this = the US$ selling price shown on quotes. */
+  /**
+   * A cushion on the bank's rate while `fxAuto`, in % (2 turns 1.4449 into 1.4738): RL never
+   * buys US dollars at the bank's own rate. 0 follows the bank's rate exactly.
+   */
+  fxBufferPct: FxBufferPct,
+  /** CAD ÷ this = the US$ selling price shown on quotes; a new quote starts with it. */
   usdSell: Positive,
   /** Overhead % on labour (custom quotes). */
   overheadPct: NonNegative,
@@ -799,6 +815,19 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   results: Json,
   /** Manual unit prices keyed by quantity ("1000"). Empty for staff without `prices.view`. */
   priceOverrides: Schema.Record(Schema.String, NonNegative),
+  /**
+   * The US$ buying rate (CA$ per US$) the quote is costed at, saved with it so it prices the
+   * same later whatever Setup's rate does (docs/quoting.md, "A quote's own exchange rates").
+   * Null for a quote saved before quotes kept their rates (it follows Setup's), and for staff
+   * who don't see the workings.
+   */
+  fxUSDCAD: Schema.NullOr(Positive),
+  /**
+   * The US$ selling divisor the quote uses (its customer's copy prints CAD ÷ this), saved with
+   * it. Null for a quote saved before quotes kept their rates (it follows Setup's), and for
+   * staff without `prices.view`.
+   */
+  usdSell: Schema.NullOr(Positive),
   customerNotes: Schema.String,
   internalNotes: Schema.String,
   notesDoc: Schema.Array(QuoteNoteBlock),
@@ -1005,6 +1034,10 @@ export const SaveQuoteInput = Schema.Struct({
   validDays: Schema.optionalKey(PositiveInt),
   inputs: Schema.optionalKey(Json),
   priceOverrides: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
+  /** The quote's own US$ buying rate (CA$ per US$); its board is costed at it. */
+  fxUSDCAD: Schema.optionalKey(Positive),
+  /** The quote's own US$ selling divisor. */
+  usdSell: Schema.optionalKey(Positive),
   customerNotes: Schema.optionalKey(Schema.String),
   internalNotes: Schema.optionalKey(Schema.String),
   notesDoc: Schema.optionalKey(Schema.Array(QuoteNoteBlock)),
@@ -1517,6 +1550,8 @@ export class QuoteRpcs extends RpcGroup.make(
       ...QuoteRef,
       /** Quote the copy to another customer. */
       customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
+      /** Keep the quote's exchange rates; by default the copy takes Setup's current ones. */
+      keepRates: Schema.optionalKey(Schema.Boolean),
     },
     success: Quote,
     error: Schema.Union([NotFound, UnknownReference]),
@@ -1594,6 +1629,11 @@ export class QuoteRpcs extends RpcGroup.make(
       reason: RequoteReason,
       detail: Schema.optionalKey(Schema.String),
       prices: RequotePrices,
+      /**
+       * Keep the quote's exchange rates; by default the new version takes Setup's current
+       * ones.
+       */
+      keepRates: Schema.optionalKey(Schema.Boolean),
     },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),

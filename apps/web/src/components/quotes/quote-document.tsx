@@ -16,8 +16,10 @@ import {
   type QuoteDescription,
   type QuotingContext,
   quoteEngine,
+  ratesOfQuote,
   roundUnitPrice,
   runQuote,
+  withQuoteRates,
 } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -96,7 +98,9 @@ interface DocItem {
   readonly perPallet: number | null;
 }
 
-const describe = (quote: Quote, ctx: QuotingContext): DocItem => {
+const describe = (quote: Quote, setupCtx: QuotingContext): DocItem => {
+  // Priced at the quote's own exchange rates, saved with it.
+  const ctx = withQuoteRates(setupCtx, ratesOfQuote(quote, setupCtx.settings));
   const savedOneTime = storedOneTime(quote.results);
   const perPallet = storedPerPallet(quote.results);
   try {
@@ -201,7 +205,12 @@ function DocumentBody({
   const usdId = useId();
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const showUsd = usdChoice ?? customer?.currencyCode === "USD";
-  const usdSell = ctx.settings.usdSell > 0 ? ctx.settings.usdSell : 1;
+  // Each quote's US$ prices use its own selling divisor, saved with it.
+  const usdSellOf = (q: Quote) => {
+    const d = ratesOfQuote(q, ctx.settings).usdSell;
+    return d > 0 ? d : 1;
+  };
+  const usdSells = [...new Set(quotes.map(usdSellOf))];
   // Addresses, phone, email and attention are contact details (docs/auth.md); the server
   // blanks the quote's, and the copy leaves the customer's out, for staff without them.
   const access = useAccess();
@@ -369,7 +378,7 @@ function DocumentBody({
                 index={items.length > 1 ? i + 1 : null}
                 showDelivered={anyDelivered}
                 showUsd={showUsd}
-                usdSell={usdSell}
+                usdSell={usdSellOf(item.quote)}
               />
             ))}
           </table>
@@ -411,7 +420,7 @@ function DocumentBody({
                 : []),
               ...(showUsd
                 ? [
-                    `US$ prices are for reference: the Canadian dollar price ÷ ${usdSell}. Invoices follow your account's currency.`,
+                    `US$ prices are for reference: the Canadian dollar price ÷ ${usdSells.length === 1 ? usdSells[0] : `each item's exchange rate (${usdSells.join(", ")})`}. Invoices follow your account's currency.`,
                   ]
                 : []),
             ]}

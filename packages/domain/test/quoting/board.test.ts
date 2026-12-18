@@ -6,7 +6,13 @@ import {
   makeBoardPricer,
   normalizeBoardSpec,
 } from "../../src/quoting/board.ts";
-import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
+import {
+  bufferedFxRate,
+  DEFAULT_SETTINGS,
+  makeQuotingContext,
+  ratesOfQuote,
+  withQuoteRates,
+} from "../../src/quoting/common.ts";
 
 /**
  * Made-up books with invented round prices; every expectation below is worked by hand.
@@ -418,6 +424,38 @@ describe("catalogue", () => {
       upgrades: {},
       extras: [],
       supplier: "auto",
+    });
+  });
+});
+
+describe("exchange rates", () => {
+  it("adds Setup's buffer to the bank's rate, to four decimals", () => {
+    expect(bufferedFxRate(1.4449, 2)).toBe(1.4738);
+    expect(bufferedFxRate(1.4449, 0)).toBe(1.4449);
+    expect(bufferedFxRate(1.44491, 0)).toBe(1.44491);
+  });
+
+  it("prices a quote's US$ books at its own buying rate, and keeps Setup's otherwise", () => {
+    const ctx = makeQuotingContext({ settings, rates: {}, books: [ZZA, ZZB] }, "2026-12-12");
+    expect(ctx.board.resolve(spec({ supplier: "ZZB" }), 30).perMSFCAD).toBe(68.75);
+
+    const own = withQuoteRates(ctx, { fxUSDCAD: 1.7, usdSell: 1.3 });
+    expect(own.settings).toMatchObject({ fxUSDCAD: 1.7, usdSell: 1.3 });
+    // US$55 × 1.7 = $93.50 CAD; a CA$ book is unchanged.
+    expect(own.board.resolve(spec({ supplier: "ZZB" }), 30).perMSFCAD).toBeCloseTo(93.5, 6);
+    expect(own.board.resolve(spec({ supplier: "ZZA" }), 30).perMSFCAD).toBe(
+      ctx.board.resolve(spec({ supplier: "ZZA" }), 30).perMSFCAD,
+    );
+    // At 1.7, ZZA's $90 is now the cheaper.
+    expect(own.board.resolve(spec(), 30).bookCode).toBe("ZZA");
+
+    // Setup's own rates, or none saved: the same context.
+    expect(withQuoteRates(ctx, { fxUSDCAD: 1.25, usdSell: settings.usdSell })).toBe(ctx);
+    expect(withQuoteRates(ctx, null)).toBe(ctx);
+    // A quote from before quotes kept their rates takes Setup's.
+    expect(ratesOfQuote({ fxUSDCAD: null, usdSell: null }, settings)).toEqual({
+      fxUSDCAD: 1.25,
+      usdSell: settings.usdSell,
     });
   });
 });
