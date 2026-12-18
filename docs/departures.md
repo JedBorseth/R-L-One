@@ -2935,6 +2935,27 @@ Why: the old system's stack-factor formula is not known (docs/functional/01-sale
 section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
 the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
 
+## A quote's pallet quantity is whole bundles
+
+**The old system** keeps a bundle quantity on the spec (bundled?, bundle qty) with defaults from
+its parameters by wall (single wall 25 a bundle, double wall 10), and works the pallet quantity out
+from the style's stack factor; nothing says the pallet quantity is whole bundles
+(docs/functional/01-sales-estimating.md, "Pallet/packing").
+
+**RL One** sets the bundle quantity on the box quote, in the pallet area (Trello card 44, sales,
+December 2026): boxes are bundled in 15s or 25s, so the estimator picks; flat work (pads, sheets,
+trays, wraps, die-cut blanks) is bundled in 25s. Blank takes the boxes rate table's default for how
+the piece ships: **Bundle qty, boxes** (knocked down) starts at none and **Bundle qty, flat** at
+25. The worked-out quantity per pallet rounds down to whole bundles (487 in 25s is 475, 19
+bundles), and the pallets per quantity and per truck follow from it; a typed quantity per pallet
+stays as typed. Converting the quote makes the item bundled in that many.
+
+Why: a pallet is built from bundles, so a quantity per pallet that is not whole bundles cannot be
+packed. Boxes default to none rather than to the old wall defaults because sales say the choice
+between 15 and 25 depends on the box; a wrong default would quietly change every box quote's
+pallets and freight. The plant can set one on Quoting rates. Code in
+`packages/domain/src/quoting/pallet.ts` (`wholeBundles`) and `types/boxes/shipping.ts`.
+
 ## No sales coordinators
 
 **The old system** gives a customer or prospect a sales coordinator beside its rep, from a code

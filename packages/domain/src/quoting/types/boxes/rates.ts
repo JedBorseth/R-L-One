@@ -89,6 +89,13 @@ export interface BoxesRates {
   readonly palletOverhangIn: number;
   /** Highest stack of pieces on a pallet, inches, not counting the pallet (RL One only). */
   readonly palletLoadHeightIn: number;
+  /**
+   * Pieces in a bundle when a quote leaves its bundle quantity blank (RL One only): a box that
+   * ships knocked down, and flat work (pads, sheets, trays, wraps, die-cut blanks). 0 = not
+   * bundled. The worked-out quantity per pallet rounds down to whole bundles.
+   */
+  readonly bundleQtyFolded: number;
+  readonly bundleQtyFlat: number;
   /** Per-flute allowances (E, F, B, C, EB, BC). */
   readonly allow: Readonly<Record<string, FluteAllowance>>;
   readonly printSetupMinPerColour: number;
@@ -196,6 +203,9 @@ export const defaultBoxesRates = (): BoxesRates => ({
   palletLengthIn: 48,
   palletOverhangIn: 2,
   palletLoadHeightIn: 48,
+  // Trello card 44: boxes are bundled in 15s or 25s, so the estimator picks; flat work is 25s.
+  bundleQtyFolded: 0,
+  bundleQtyFlat: 25,
   // rl-erp round 9: the common sheet-plant allowance chart (inches per panel), caliper for OD ↔ ID.
   allow: {
     E: { l: 0.0625, w: 0.0625, d: 0.125, cal: 0.0625 },
