@@ -339,8 +339,9 @@ const visibleCells = <TData extends RowData>(
   hidden: ReadonlySet<string>,
 ) => row.getVisibleCells().filter((cell) => !hidden.has(cell.column.id));
 
+/** In compact view every cell is ruled off, like the grids staff used in OrderlineBOX. */
 const cellClass =
-  "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)";
+  "border-b border-border/70 px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge) compact:border-r compact:first:border-l";
 
 export function DataTable<TData extends RowData>({
   table,
@@ -468,7 +469,7 @@ export function DataTable<TData extends RowData>({
                       : undefined
                   }
                   className={cn(
-                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
+                    "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge) compact:border-r compact:bg-muted compact:text-foreground/75 compact:first:rounded-l-none compact:last:rounded-r-none",
                     alignClass(header.column.columnDef.meta?.align),
                     header.column.columnDef.meta?.wrap && "whitespace-normal",
                   )}
@@ -486,7 +487,9 @@ export function DataTable<TData extends RowData>({
                 colSpan={columnCount}
                 className={cn(
                   "text-center",
-                  compactEmpty ? "text-muted-foreground h-10 border-b text-sm" : "h-48",
+                  compactEmpty
+                    ? "text-muted-foreground h-10 border-b text-sm"
+                    : "h-48 compact:h-auto compact:py-2",
                 )}
               >
                 {compactEmpty

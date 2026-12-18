@@ -145,7 +145,7 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   accessHours: Schema.NullOr(AccessHours),
   /** The dashboards they arranged themselves ("Customize"); the rest show the role's default. */
   dashboards: Schema.Array(DashboardLayout),
-  /** Show the office screens tighter, with more rows on screen. Their own choice; off by default. */
+  /** Show the office screens tighter, with more rows on screen. Their own choice; on by default. */
   compactView: Schema.Boolean,
 }) {}
 
