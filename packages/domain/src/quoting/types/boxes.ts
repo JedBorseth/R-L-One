@@ -63,7 +63,9 @@ export {
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
 export {
+  BoxBlankOverride,
   BoxScoreOverride,
+  blankOverrideChange,
   MAX_SCORE_PARTS as BOX_MAX_SCORE_PARTS,
   scoreOverrideMismatch,
 } from "./boxes/score-override.ts";

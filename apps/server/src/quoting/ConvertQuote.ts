@@ -91,6 +91,22 @@ const scoreParts = (inches: ReadonlyArray<number>) => {
   return out.slice(0, 12);
 };
 
+/**
+ * A laminated quote's inner sleeve of its own size, for the item: its blank and cross scores
+ * in sixteenths, the scores placed as the outer's are so they add up to its length. Nothing
+ * when the sleeve is the outer's size (the item works it out from the outer's).
+ */
+const innerSizeOf = (size: SpecDraft["innerSize"]) => {
+  if (!size) return {};
+  const cross = scoreParts(size.crossIn);
+  const width = sixteenths(size.blankWidthIn);
+  const length =
+    cross.length > 0 ? cross.reduce((a, b) => a + b, 0) : sixteenths(size.blankLengthIn);
+  return width > 0 && length > 0
+    ? { innerBlankWidth16ths: width, innerBlankLength16ths: length, innerCrossScores16ths: cross }
+    : {};
+};
+
 /** How many blanks sit across the ordered sheet (its deckle) and along it (its chop). */
 export interface SheetPlacement {
   readonly across: number;
@@ -266,11 +282,13 @@ const piecesOf = (draft: SpecDraft | null): ReadonlyArray<SpecPieceDraft> =>
  * A blank on its ordered sheet, as the spec keeps it: sizes and sheet in sixteenths, the
  * number out across the deckle by along the chop (the engine's layout, else worked out from
  * the blank and the sheet), and the scores. A blank with scores is as long and wide as they
- * add up to, so a cut to its scores (a laminated box's sleeve) is the blank to the 1/16".
+ * add up to, so a cut to its scores (a laminated box's sleeve) is the blank to the 1/16",
+ * unless its size was set by hand on the quote: the item then keeps that size, marked Manual.
  */
 const layOut = (b: {
   readonly blankW: number;
   readonly blankL: number;
+  readonly blankManual?: boolean | undefined;
   readonly numberUp: number;
   readonly layout: SheetPlacement | undefined;
   readonly orderedSheet:
@@ -298,8 +316,11 @@ const layOut = (b: {
   const sheetDeckle16ths = b.orderedSheet ? sixteenths(b.orderedSheet.widthIn) : 0;
   const sheetChop16ths = b.orderedSheet ? sixteenths(b.orderedSheet.lengthIn) : 0;
   return {
-    blankWidth16ths: mill.length ? sum(mill) : sixteenths(turned ? b.blankL : b.blankW),
-    blankLength16ths: cross.length ? sum(cross) : sixteenths(turned ? b.blankW : b.blankL),
+    blankWidth16ths:
+      mill.length && !b.blankManual ? sum(mill) : sixteenths(turned ? b.blankL : b.blankW),
+    blankLength16ths:
+      cross.length && !b.blankManual ? sum(cross) : sixteenths(turned ? b.blankW : b.blankL),
+    ...(b.blankManual ? { blankManual: true } : {}),
     ...(b.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
     // Scores set by hand on the quote stay as typed on the item, with their reverse lines.
     ...(b.scores?.manual
@@ -951,6 +972,7 @@ export class ConvertQuote extends Context.Service<
             : layOut({
                 blankW: draft?.blankWidthIn ?? 0,
                 blankL: draft?.blankLengthIn ?? 0,
+                blankManual: draft?.blankManual,
                 numberUp,
                 layout: draft?.layout,
                 orderedSheet:
@@ -1034,6 +1056,7 @@ export class ConvertQuote extends Context.Service<
                   innerSleeve: true,
                   innerSupplierMaterialId: innerBoard.supplierMaterialId,
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
+                  ...innerSizeOf(draft.innerSize),
                 }
               : {}),
             jobNotes:

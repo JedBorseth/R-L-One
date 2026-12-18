@@ -6,6 +6,7 @@ import {
   FilePlus2Icon,
   PencilIcon,
   RotateCcwIcon,
+  RulerIcon,
   SendIcon,
   SparklesIcon,
   ThumbsDownIcon,
@@ -45,6 +46,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   duplicated: { label: "Copied", icon: CopyIcon, tone: "neutral" },
   requoted: { label: "Requoted", icon: CopyIcon, tone: "info" },
   ai_reviewed: { label: "AI conversion checked", icon: SparklesIcon, tone: "success" },
+  sheet_size: { label: "Sheet size changed", icon: RulerIcon, tone: "warning" },
 };
 
 const toneDot: Record<Tone, string> = {

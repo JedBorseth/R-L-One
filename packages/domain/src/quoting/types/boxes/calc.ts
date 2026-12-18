@@ -9,6 +9,7 @@ import {
   intText,
   marginOf,
   num,
+  round16,
   type SheetLine,
   sheetOrder,
 } from "../../common.ts";
@@ -25,7 +26,7 @@ import type {
 import {
   type Blank,
   BOX_STYLES,
-  blankOf,
+  blankInUse,
   type Dims,
   dimsOf,
   isDw,
@@ -195,7 +196,7 @@ export const boxGeometry = (
 ): BoxGeometry => {
   const inp = applyStyle(inputs, R);
   const st = BOX_STYLES[inp.style];
-  const blank = blankOf(inp, R);
+  const blank = blankInUse(inp, R);
   const sqftBlank = Math.max(0, (blank.l * blank.w) / 144);
   const x = inp.orderSheets[0] ?? { auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null };
   const auto = x.auto !== false;
@@ -236,7 +237,10 @@ export const boxGeometry = (
     st.padSheet && inp.padSheet.mode !== "manual"
       ? padLayout(inp, inp.padSheet.mode === "custom" ? "custom" : "stock", R)
       : null;
-  const workedOutScores = scoreLayout(inp, blank);
+  // Worked out from the sizes, on the worked-out blank; a size set by hand keeps them, and
+  // the scores in use are checked against it.
+  const workedOutScores = scoreLayout(inp, blank.manual ? { ...blank, ...blank.manual } : blank);
+  const inUse = withScoreOverride(workedOutScores, inp.scoreOverride);
   return {
     inp,
     rates: R,
@@ -249,7 +253,10 @@ export const boxGeometry = (
     actualSqft,
     smallLine,
     dims: usesAllow(inp) ? dimsOf(inp, R) : null,
-    scores: withScoreOverride(workedOutScores, inp.scoreOverride),
+    scores:
+      inUse && blank.manual
+        ? { ...inUse, width: round16(blank.w), length: round16(blank.l), blankManual: true }
+        : inUse,
     workedOutScores,
     layout,
   };

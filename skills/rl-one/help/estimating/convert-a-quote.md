@@ -52,7 +52,8 @@ The quote shows "Converted to item … with order …" with links to both.
 ## What the item gets
 
 Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
-sizes, scores (those set in the quote's **Edit scores…** as set, with their reverse scores,
+sizes (a sheet size set by hand in the quote's score editor as set, its blank marked
+**Manual**), scores (those set in the quote's **Edit scores…** as set, with their reverse scores,
 and marked **Manual** so Edit item keeps them), glue flap, number up and the ordered sheet, die
 and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
 item. The internal notes say which are custom inks), packing, the price per pallet,

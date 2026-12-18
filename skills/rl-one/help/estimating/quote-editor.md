@@ -78,6 +78,16 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   again. A size change keeps scores set by hand and warns when they no longer add up to the
   blank; **Use worked-out scores** (in the editor or beside the line) goes back to the ones
   worked out from the sizes.
+- **Change sheet size** (in the same editor): the **Blank width** and **Blank length** are
+  locked so nobody changes them by accident. Click **Change sheet size** to type a new width
+  and/or length; the drawing redraws to scale, the totals check the scores against the new
+  size, and a warning says when they no longer add up ("Mill scores total 22.5625″, blank
+  width is now 23″"). Edit the scores to suit, or leave them. **Save scores** keeps the size on
+  the quote: beside the sheet line it shows **Manual sheet size, calculated 22.5625 × 44.25**,
+  and the sheet order, board, costs, pallet, job notes and the item the quote becomes all use
+  it (the item's blank opens as **Manual**). A size the same as the worked-out one follows the
+  sizes again. **Reset to calculated** (in the editor or beside the line) goes back to the
+  worked-out size. The quote's **History** records who changed the size and when.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type

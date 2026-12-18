@@ -55,9 +55,13 @@ async function newJob(request: APIRequestContext, machineCode: string) {
 
 /**
  * Drags with the mouse in small steps, once the board has settled. The target is scrolled into
- * view first: with many machines its lane is off to the side of the board.
+ * view first: with many machines its lane is off to the side of the board. The card is let go
+ * only once the board announces it is over `over` (what a screen reader hears): the board
+ * catches up with the pointer a render later, and a release before then drops the card on
+ * whatever it was over last. The target's box is read again on each try, in case the lanes
+ * have moved since.
  */
-async function drag(page: Page, source: Locator, target: Locator) {
+async function drag(page: Page, source: Locator, target: Locator, over: string) {
   await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
     "aria-busy",
     "false",
@@ -68,10 +72,15 @@ async function drag(page: Page, source: Locator, target: Locator) {
   if (!from) throw new Error("drag source is not visible");
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
+  // Past the 5px the board needs to pick a card up.
   await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  const to = await target.boundingBox();
-  if (!to) throw new Error("drop target is not visible");
-  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 24), { steps: 12 });
+  const announced = page.locator('[id^="DndLiveRegion-"]').filter({ hasText: `is over ${over}.` });
+  await expect(async () => {
+    const to = await target.boundingBox();
+    if (!to) throw new Error("drop target is not visible");
+    await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 24), { steps: 8 });
+    await expect(announced).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.mouse.up();
 }
 
@@ -102,7 +111,12 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
 
   // Dropped in the lane: the day is asked for.
   await search.fill(String(first));
-  await drag(page, drawer.getByRole("button", { name: `Unscheduled job ${first}` }), lane);
+  await drag(
+    page,
+    drawer.getByRole("button", { name: `Unscheduled job ${first}` }),
+    lane,
+    `the end of ${machineCode}'s lane`,
+  );
   const dialog = page.getByRole("dialog", { name: `Plan job ${first} on ${machineCode}` });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Day").fill(day);
@@ -116,6 +130,7 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
     page,
     drawer.getByRole("button", { name: `Unscheduled job ${second}` }),
     lane.getByRole("button", { name: `Job ${first} on ${machineCode}`, exact: false }),
+    `${machineCode}'s lane, before another job`,
   );
   const again = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
   await expect(again.getByLabel("Day")).toHaveValue(day);
@@ -131,6 +146,16 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await change.getByRole("button", { name: /^Plan on / }).click();
   await expect.poll(() => jobsIn(lane)).toEqual([String(first), String(second)]);
   await expect(lane.locator("[data-lane-day]")).toHaveCount(2);
+
+  // A lane grows with its cards rather than scrolling inside itself.
+  const laneScrolls = await lane.evaluate(
+    (el) =>
+      getComputedStyle(el).maxHeight !== "none" ||
+      [el, ...el.querySelectorAll("*")].some((node) =>
+        /auto|scroll/.test(getComputedStyle(node).overflowY),
+      ),
+  );
+  expect(laneScrolls).toBe(false);
 
   // Saved: the plan survives a reload, and the calendar shows the same.
   await page.reload();

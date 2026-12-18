@@ -50,7 +50,8 @@ export function LanesBoard({ lanes }: { readonly lanes: Lanes }) {
   }
   return (
     // A lane per machine runs on past the screen, like the week board's days: the board's own
-    // sideways scroll (apps/e2e/tests/sideways.ts, "planning-board").
+    // sideways scroll (apps/e2e/tests/sideways.ts, "planning-board"). A lane grows as tall as its
+    // cards, with no scroll of its own: the page scrolls down instead.
     <div data-scroll-x="planning-board" className="-mx-5 overflow-x-auto px-5 pb-2">
       <div className="flex min-w-max items-start gap-3">
         {lanes.lanes.map((lane) => (
@@ -87,7 +88,7 @@ function LaneView({ lane }: { readonly lane: Lane }) {
       aria-label={`${lane.code} lane`}
       data-lane={lane.code}
       className={cn(
-        "bg-muted/60 flex max-h-[calc(100vh-10rem)] w-72 shrink-0 flex-col rounded-xl border transition-colors",
+        "bg-muted/60 flex w-72 shrink-0 flex-col rounded-xl border transition-colors",
         overHere && !refused && "bg-brand-soft/60 ring-brand/50 ring-2",
         overHere && refused && "bg-critical-soft/50",
         refused && "cursor-not-allowed opacity-70",
@@ -144,7 +145,7 @@ function LaneView({ lane }: { readonly lane: Lane }) {
           onChange={onCrewChange && ((codes) => onCrewChange(lane.code, codes))}
         />
       </header>
-      <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div className="flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2">
         {shown.length === 0 && hidden.length === 0 && (
           <span className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-xs">
             Nothing planned. Drop a job here.

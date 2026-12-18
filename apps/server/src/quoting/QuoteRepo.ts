@@ -33,6 +33,7 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import {
+  blankOverrideChange,
   type CalcResult,
   clamp,
   type PricedBreak,
@@ -623,7 +624,8 @@ type QuoteEventAction =
   | "converted"
   | "duplicated"
   | "requoted"
-  | "ai_reviewed";
+  | "ai_reviewed"
+  | "sheet_size";
 
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
 export interface LockedQuote {
@@ -1769,6 +1771,10 @@ export class QuoteRepo extends Context.Service<
               patch.approval_status = "none";
               yield* event(row.id, "edited_after_approval", "Changed after approval");
             }
+            // A blank size set by hand (the score editor's Change sheet size) is in History.
+            const sheetSize =
+              input.inputs === undefined ? null : blankOverrideChange(row.inputs, input.inputs);
+            if (sheetSize !== null) yield* event(row.id, "sheet_size", sheetSize);
             yield* touch(row.id, patch);
           }),
         );

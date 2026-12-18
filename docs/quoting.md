@@ -702,10 +702,10 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   its sheet shared by its number out, and the internal notes say to check it.
 - **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
-  matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
-  (only the outer's), though the job's board figures count the sleeve's sheets.
-  Quoted by its blank size, the item takes that blank and no scores: the sleeve is cut once
-  scores are added on the item.
+  matches). The job sheet prints it and Board to order proposes its sheets, one a box. An inner
+  of its own size gives the sleeve its own blank and panels (`innerSize`); otherwise the sleeve
+  is cut to the outer's. Quoted by its blank size, the item takes the outer's blank and no
+  scores, and the sleeve keeps the inner's blank.
 - **A custom laminated quote** becomes a kit of an item per layer, each with the blank, its
   board and any machine step; the laminator passes are the kit's own steps.
 
@@ -1001,11 +1001,19 @@ converts the weight to the area and length it holds.
 
 **Laminated** (`lamination.ts`) is an outer box and an inner sleeve laminated face to face.
 The outer is made to its own typed inside size (estimators type it every time: it is never the
-box inside, so there is no tick to follow it; until it is typed the box inside is used). **Quote
-by the blank size** (`sizeBy: "blank"`) is for octagons and other shapes the box formulas don't
-lay out: both pieces are cut to one typed blank (`blankW` × `blankL`) and priced as flat pieces
-(`priceFlatPiece`: a pad one up from a sheet the blank's size) on their own board and machine;
-style, glue tab and scores are not worked out.
+box inside, so there is no tick to follow it; until it is typed the box inside is used). The
+inner sleeve has its own inside size and glue tab (`inner.ownSize`, set when staff change any of
+its sizes); until then it is the outer's size, so quotes saved before it could have one price as
+they did. Each piece is priced, its blank laid out and its sheets counted from its own size, and
+the form shows each piece's blank, sheet, number up and sheets in its own section. A won quote
+whose inner differs from the outer gives the item the sleeve's own blank and panels
+(`SpecDraft.innerSize` → `inner_blank_width_16ths`, `inner_blank_length_16ths`,
+`inner_cross_scores_16ths`); otherwise the item's sleeve follows the outer's blank and scores.
+**Quote by the blank size** (`sizeBy: "blank"`) is for octagons and other shapes the box formulas
+don't lay out: the outer is cut to the typed blank (`blankW` × `blankL`) and the inner to its own
+(`inner.blankW` × `inner.blankL`) or the outer's, each priced as a flat piece (`priceFlatPiece`:
+a pad one up from a sheet the blank's size) on its own board and machine; style, glue tab and
+scores are not worked out, and the item's sleeve keeps the inner's blank.
 
 **Custom laminated** (`custom-lamination.ts`, type `custom_lamination`) is flat sheets, two to
 eight layers, all cut to one blank, each on its own board (and optionally a machine; the

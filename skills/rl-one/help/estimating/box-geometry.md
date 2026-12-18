@@ -61,6 +61,11 @@ follow the box as you change it unless you type over them
 **Edit scores…** changes them before the item exists; the item keeps them as set
 ([Quote editor](quote-editor.md)).
 
+The blank's width and length are locked on both screens: **Change sheet size** unlocks them.
+A size typed there is **Manual** ("Manual sheet size, calculated 22.5625 × 44.25"), keeps the
+scores as they were and warns when they no longer add up to it, and **Reset to calculated**
+puts the worked-out size back.
+
 ## Sheets and number up
 
 The board is bought or taken from stock as **sheets**, sized **width × length** in inches

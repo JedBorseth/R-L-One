@@ -1,9 +1,9 @@
 /**
- * A laminated box's inner sleeve, worked out from the outer box. The sleeve is glued to the
- * back of the outer's body (the depth between its flaps) and folded with it, so it must line
- * up exactly: it is cut to the outer's blank length with the outer's cross scores (glue tab
- * and the same four panels) and is as tall as the outer's depth score. Nothing about its size
- * is kept separately, so the two can never disagree.
+ * A laminated box's inner sleeve. The sleeve is glued to the back of the outer's body (the
+ * depth between its flaps) and folded with it. Unless the item gives it a size of its own, it
+ * is worked out from the outer box: cut to the outer's blank length with the outer's cross
+ * scores (glue tab and the same four panels) and as tall as the outer's depth score, so the
+ * two can never disagree.
  */
 export interface InnerSleeveGeometry {
   /** The sleeve flat: height (the outer's depth score) × length (the outer's blank length). */
@@ -19,7 +19,18 @@ export interface OuterBlank {
   readonly blankLength16ths: number;
   readonly millScores16ths: ReadonlyArray<number>;
   readonly crossScores16ths: ReadonlyArray<number>;
+  /**
+   * The sleeve's own blank (height × length) and cross scores, as the item keeps them; 0 (or
+   * absent) when the sleeve is the outer's size and is worked out from it.
+   */
+  readonly innerBlankWidth16ths?: number;
+  readonly innerBlankLength16ths?: number;
+  readonly innerCrossScores16ths?: ReadonlyArray<number>;
 }
+
+/** The item gives its sleeve a size of its own, rather than the outer's. */
+export const innerSleeveHasOwnSize = (outer: OuterBlank): boolean =>
+  (outer.innerBlankWidth16ths ?? 0) > 0 && (outer.innerBlankLength16ths ?? 0) > 0;
 
 /**
  * The outer's body, from its mill scores: the middle of flap, depth and flap; on a one-flap
@@ -36,10 +47,22 @@ const bodyOf = (mill: ReadonlyArray<number>, depth: number): number | null => {
 };
 
 /**
- * The sleeve for an outer blank, or null when the outer has no mill scores to find its body
- * in or no cross scores adding up to its blank length to cut it to.
+ * The sleeve: its own size when the item gives it one (its cross scores kept only when they add
+ * up to its length), else worked out from the outer blank, or null when the outer has no mill
+ * scores to find its body in or no cross scores adding up to its blank length to cut it to.
  */
 export const innerSleeveOf = (outer: OuterBlank): InnerSleeveGeometry | null => {
+  if (innerSleeveHasOwnSize(outer)) {
+    const length = outer.innerBlankLength16ths ?? 0;
+    const own = outer.innerCrossScores16ths ?? [];
+    const fits =
+      own.length >= 2 && own.every((p) => p > 0) && own.reduce((a, b) => a + b, 0) === length;
+    return {
+      blankWidth16ths: outer.innerBlankWidth16ths ?? 0,
+      blankLength16ths: length,
+      crossScores16ths: fits ? [...own] : [],
+    };
+  }
   const height = bodyOf(outer.millScores16ths, outer.depth16ths);
   const cross = outer.crossScores16ths;
   if (height === null || height <= 0) return null;

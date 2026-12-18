@@ -12,12 +12,15 @@ import {
   type LaminationPieceKey,
   type LaminationRateTable,
   laminationByBlank,
+  laminationInnerTyped,
   laminationOuterBlank,
   laminationOuterTyped,
+  laminationPieceBlanks,
   laminationPieceDims,
   mergeRates,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { BoardPicker } from "../board-picker.tsx";
 import {
   CheckChip,
@@ -58,6 +61,32 @@ const MAX_COLOURS = 4;
 /** The first column, for live hints. */
 const firstColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null => columns[0] ?? null;
 
+/** "Sheet 8 × 46 in, 1 up · 1,050 sheets for 1,000": a piece's sheet at the first quantity. */
+function PieceSheets({
+  which,
+  column,
+}: {
+  readonly which: LaminationPieceKey;
+  readonly column: CalcColumn | null;
+}) {
+  const sheets = (column?.orderSheets ?? []).filter((s) => s.key.startsWith(`${which}-`));
+  if (!column || sheets.length === 0) return null;
+  return (
+    <>
+      {sheets.map((s) => (
+        <span key={s.key} className="block" data-testid={`${which}-sheet`}>
+          Sheet{" "}
+          <b>
+            {inchesText(s.sheetW)} × {inchesText(s.sheetL)} in
+          </b>
+          , {Number.isInteger(s.up) ? s.up : r3(s.up)} up ·{" "}
+          <b>{s.sheets.toLocaleString("en-CA")}</b> sheets for {column.qty.toLocaleString("en-CA")}
+        </span>
+      ))}
+    </>
+  );
+}
+
 function PieceSection({
   which,
   title,
@@ -70,9 +99,25 @@ function PieceSection({
   const p = inputs[which];
   const setPiece = (patch: Partial<LaminationPiece>) =>
     onChange({ ...inputs, [which]: { ...p, ...patch } });
+  const set = (patch: Partial<LaminationInputs>) => onChange({ ...inputs, ...patch });
   const dims = laminationPieceDims(inputs)[which];
+  const blanks = laminationPieceBlanks(inputs);
   const byBlank = laminationByBlank(inputs);
   const typed = laminationOuterTyped(inputs);
+  const inner = which === "inner";
+  // The inner has its own size as the quote is sized; until then it shows the outer's.
+  const innerOwn = byBlank
+    ? inputs.inner.ownSize && n(inputs.inner.blankW) > 0 && n(inputs.inner.blankL) > 0
+    : laminationInnerTyped(inputs);
+  const glueTab = inner && !innerOwn ? inputs.outer.glueTab : p.glueTab;
+  /** The inner's own inside size and glue tab, starting from what it shows. */
+  const setInnerSize = (patch: Partial<Pick<LaminationPiece, "L" | "W" | "D" | "glueTab">>) =>
+    setPiece({ ownSize: true, L: dims.L, W: dims.W, D: dims.D, glueTab, ...patch });
+  /** The inner's own blank, starting from what it shows. */
+  const setInnerBlank = (patch: Partial<Pick<LaminationPiece, "blankW" | "blankL">>) =>
+    setPiece({ ownSize: true, blankW: blanks.inner.w, blankL: blanks.inner.l, ...patch });
+  const sameAsOuter = () =>
+    setPiece({ ownSize: false, L: null, W: null, D: null, blankW: null, blankL: null });
   const blank = summary(result, `${title} blank`);
   const first = firstColumn(result.columns);
   const msf = first?.values[`${which}Msf`];
@@ -88,15 +133,24 @@ function PieceSection({
       title={title}
       hint={
         byBlank
-          ? "cut to the blank"
-          : which === "outer"
-            ? "made to its own inside size"
-            : "a sleeve, the same size as the outer"
+          ? inner
+            ? innerOwn
+              ? "cut to its own blank"
+              : "cut to the outer's blank"
+            : "cut to the blank"
+          : inner
+            ? innerOwn
+              ? "a sleeve of its own size"
+              : "a sleeve, the same size as the outer"
+            : "made to its own inside size"
       }
       help={
         <p>
-          {which === "outer" && !byBlank ? "The standard glue tab is 1.625 in. " : ""}Your $/MSF
-          prices the board yourself; blank takes the price book's.
+          {!byBlank ? "The standard glue tab is 1.625 in. " : ""}
+          {inner
+            ? "The inner starts at the outer's size: change any of its sizes to give it its own. "
+            : ""}
+          Your $/MSF prices the board yourself; blank takes the price book's.
         </p>
       }
     >
@@ -119,30 +173,63 @@ function PieceSection({
             onChange={(machine) => setPiece({ machine })}
           />
         </QField>
+        {inner && innerOwn && !readOnly && (
+          <Button type="button" size="sm" variant="outline" onClick={sameAsOuter}>
+            Same as the outer
+          </Button>
+        )}
       </div>
 
       <div className="space-y-2 compact:space-y-1">
-        {which === "outer" && !byBlank && (
+        {byBlank ? (
           <FieldGrid cols={4}>
-            <InchInput label="Inside length" value={n(p.L)} onChange={(L) => setPiece({ L })} />
-            <InchInput label="Inside width" value={n(p.W)} onChange={(W) => setPiece({ W })} />
+            <InchInput
+              label="Blank width"
+              value={blanks[which].w}
+              onChange={(v) => (inner ? setInnerBlank({ blankW: v }) : set({ blankW: v }))}
+              hint="Across the flutes"
+            />
+            <InchInput
+              label="Blank length"
+              value={blanks[which].l}
+              onChange={(v) => (inner ? setInnerBlank({ blankL: v }) : set({ blankL: v }))}
+            />
+          </FieldGrid>
+        ) : (
+          <FieldGrid cols={4}>
+            <InchInput
+              label="Inside length"
+              value={n(inner ? dims.L : p.L)}
+              onChange={(L) => (inner ? setInnerSize({ L }) : setPiece({ L }))}
+            />
+            <InchInput
+              label="Inside width"
+              value={n(inner ? dims.W : p.W)}
+              onChange={(W) => (inner ? setInnerSize({ W }) : setPiece({ W }))}
+            />
             <InchInput
               label="Inside depth"
-              value={n(p.D)}
-              onChange={(D) => setPiece({ D })}
-              hint={p.flaps === "SLEEVE" ? "A sleeve can leave it blank" : undefined}
+              value={n(inner ? dims.D : p.D)}
+              onChange={(D) => (inner ? setInnerSize({ D }) : setPiece({ D }))}
+              hint={
+                inner
+                  ? "The sleeve's height"
+                  : p.flaps === "SLEEVE"
+                    ? "A sleeve can leave it blank"
+                    : undefined
+              }
             />
             <InchInput
               label="Glue tab"
-              value={p.glueTab}
-              onChange={(glueTab) => setPiece({ glueTab })}
+              value={glueTab}
+              onChange={(v) => (inner ? setInnerSize({ glueTab: v }) : setPiece({ glueTab: v }))}
             />
           </FieldGrid>
         )}
         <LiveLine>
           {byBlank ? (
             <>
-              Cut to the blank{which === "inner" ? ", the same as the outer" : ""}
+              Cut to {inner ? (innerOwn ? "its own blank" : "the outer's blank") : "the blank"}
               {blank && (
                 <>
                   : <b>{blank}</b>
@@ -152,8 +239,10 @@ function PieceSection({
           ) : (
             <>
               Inside <b>{[dims.L, dims.W, dims.D].map(inchesText).join(" × ")}</b>
-              {which === "inner"
-                ? " (the outer's size, glue tab and scores)"
+              {inner
+                ? innerOwn
+                  ? " (its own size)"
+                  : " (the outer's size until you change it)"
                 : typed
                   ? ""
                   : " (the box inside until you type the outer's size)"}
@@ -165,6 +254,7 @@ function PieceSection({
               )}
             </>
           )}
+          <PieceSheets which={which} column={first} />
         </LiveLine>
       </div>
 
@@ -237,15 +327,15 @@ export function LaminationForm(props: Props) {
         help={
           byBlank ? (
             <p>
-              Both pieces are cut to the blank you type, for an octagon or any shape the box
-              formulas don't lay out; each piece has its own board. The inside size only describes
-              the box.
+              Each piece is cut to a blank you type, for an octagon or any shape the box formulas
+              don't lay out: the outer's, and the inner's own or the outer's. Each piece has its own
+              board. The inside size only describes the box.
             </p>
           ) : (
             <p>
               The finished box inside. The outer is made to its own inside size and the inner is a
-              sleeve the same size, glued flat to the back of the outer and scored where its panels
-              are; each piece has its own board.
+              sleeve glued flat to the back of the outer, the outer's size until you give it its
+              own; each piece has its own board and sheet.
             </p>
           )
         }
@@ -254,21 +344,6 @@ export function LaminationForm(props: Props) {
           <CheckChip checked={byBlank} onChange={toggleBlank}>
             Quote by the blank size
           </CheckChip>
-          {byBlank && (
-            <FieldGrid cols={3}>
-              <InchInput
-                label="Blank width"
-                value={inputs.blankW}
-                onChange={(v) => set({ blankW: v })}
-                hint="Across the flutes"
-              />
-              <InchInput
-                label="Blank length"
-                value={inputs.blankL}
-                onChange={(v) => set({ blankL: v })}
-              />
-            </FieldGrid>
-          )}
           <FieldGrid cols={3}>
             <InchInput label="Inside length" value={inputs.L} onChange={(v) => set({ L: v })} />
             <InchInput label="Inside width" value={inputs.W} onChange={(v) => set({ W: v })} />

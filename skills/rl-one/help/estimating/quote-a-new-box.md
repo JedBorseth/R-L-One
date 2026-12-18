@@ -31,7 +31,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    in light italic under each one. To type outside sizes instead, set **Sizes are** to **Outside
    (OD)**: the box keeps its size, and the inside sizes show under them. Beside **Score notes**
    are the **Sheet** to order (the blank) and its **Mill scores**. To change the scores (add one,
-   reorder them, tick reverse scores), click **Edit scores…**
+   reorder them, tick reverse scores), click **Edit scores…**; to change the blank's width or
+   length, click **Change sheet size** in the same editor
    ([Quote editor](quote-editor.md)).
 4. Choose the **Board**: the **Flute** (every flute is a button in one row, single wall's such as
    B, C and E first, then double wall's such as BC: the flute you click sets the wall; a new

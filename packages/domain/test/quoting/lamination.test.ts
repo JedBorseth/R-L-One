@@ -7,6 +7,8 @@ import {
   LAMINATION_DEFAULT_RATES,
   type LaminationInputs,
   laminationEngine,
+  laminationInnerOwnSize,
+  laminationPieceBlanks,
   laminationPieceDims,
 } from "../../src/quoting/types/lamination.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
@@ -179,6 +181,115 @@ describe("sizes", () => {
     const old = quote({ inner: piece("inner", { auto: false, flaps: "RSC", L: 11, W: 9, D: 7 }) });
     expect(old.inner.flaps).toBe("SLEEVE");
     expect(laminationPieceDims(old).inner).toEqual({ L: 12, W: 10, D: 8 });
+  });
+});
+
+describe("the inner's own size", () => {
+  // The outer 12 × 10 × 8 (the box inside), the inner sleeve 11.75 × 9.75 × 7.5 with a 1.5" tab.
+  const own = quote({
+    inner: piece("inner", { ownSize: true, L: 11.75, W: 9.75, D: 7.5, glueTab: 1.5 }),
+  });
+
+  it("starts at the outer's size, and an older quote's inner keeps it", () => {
+    const d = quote();
+    expect([d.inner.ownSize, d.inner.L, d.inner.blankW]).toEqual([false, null, null]);
+    expect(laminationInnerOwnSize(d)).toBe(false);
+    // An older quote saved sizes on the inner without `ownSize`: they are not read.
+    const old = quote({ inner: piece("inner", { L: 11, W: 9, D: 7, blankW: 30, blankL: 40 }) });
+    expect([old.inner.L, old.inner.blankW]).toEqual([null, null]);
+    expect(col(old, 1000).costPerPc).toBeCloseTo(col(d, 1000).costPerPc, 12);
+  });
+
+  it("makes the inner to its own size, typed in full, with its own glue tab", () => {
+    expect(laminationPieceDims(own)).toEqual({
+      outer: { L: 12, W: 10, D: 8 },
+      inner: { L: 11.75, W: 9.75, D: 7.5 },
+    });
+    expect(laminationInnerOwnSize(own)).toBe(true);
+    // Not typed in full: the outer's.
+    const part = quote({ inner: piece("inner", { ownSize: true, L: 11.75, W: 9.75, D: 0 }) });
+    expect(laminationPieceDims(part).inner).toEqual({ L: 12, W: 10, D: 8 });
+    expect(laminationInnerOwnSize(part)).toBe(false);
+  });
+
+  it("prices each piece on its own blank, the outer's unchanged", () => {
+    const r = laminationEngine.calc(own, ctx);
+    const base = laminationEngine.calc(quote(), ctx);
+    const blankOf = (x: typeof r, label: string) =>
+      x.summary.find((s) => s.label === label)?.value.split(" · ")[0];
+    expect(blankOf(r, "Outer piece blank")).toBe(blankOf(base, "Outer piece blank"));
+    // A sleeve: as tall as its depth, around its panels and its own glue tab (the closing panel a
+    // B caliper short): 1.5 + 9.875 + 11.875 + 9.875 + 11.75 = 44.875.
+    expect(blankOf(r, "Inner piece blank")).toBe("7.5 × 44.875 in");
+    const c = col(own, 1000);
+    const b = col(quote(), 1000);
+    expect(c.values.outerBoard).toBeCloseTo(num(b.values.outerBoard), 12);
+    expect(num(c.values.innerBoard)).toBeLessThan(num(b.values.innerBoard));
+    // Each piece's sheet: the inner's is its own blank.
+    const inner = c.orderSheets.find((s) => s.key.startsWith("inner-"));
+    expect([inner?.sheetW, inner?.sheetL]).toEqual([7.5, 44.875]);
+    expect(r.summary.find((s) => s.label === "Inner piece")?.value).toBe(
+      "Sleeve · B flute ECT32 · inside 11.75 × 9.75 × 7.5",
+    );
+    expect(laminationEngine.describe(own, ctx).lines[2]).toBe(
+      "Inner: Sleeve 11.75 × 9.75 × 7.5 in ID, B flute ECT32",
+    );
+  });
+
+  it("gives a won quote's item the sleeve's own blank and panels", () => {
+    const s = laminationEngine.toSpec(own, col(own, 1000), ctx);
+    expect(s.innerSize).toEqual({
+      blankWidthIn: 7.5,
+      blankLengthIn: 44.875,
+      crossIn: [1.5, 9.875, 11.875, 9.875, 11.75],
+    });
+    const sleeve = s.sheets.find((x) => x.key === "inner-sleeve");
+    expect([sleeve?.sheetW, sleeve?.sheetL, sleeve?.up, sleeve?.sheets]).toEqual([
+      7.5, 44.875, 1, 1051,
+    ]);
+    // The item's blank and scores stay the outer's.
+    expect(s.blankLengthIn).toBe(
+      laminationEngine.toSpec(quote(), col(quote(), 1000), ctx).blankLengthIn,
+    );
+    const notes = s.jobNotes.slice(s.jobNotes.indexOf("Inner piece —") + 1, -1);
+    expect(notes[0]).toBe(
+      "  Sleeve, its own size: inside 11.75 × 9.75 × 7.5 in, blank 7.5 × 44.875 in, scored at 1.5 | 9.875 | 11.875 | 9.875 | 11.75",
+    );
+    // Following the outer, the item keeps no size for it.
+    expect(laminationEngine.toSpec(quote(), col(quote(), 1000), ctx).innerSize).toBeUndefined();
+  });
+
+  it("cuts the inner to its own blank when quoted by the blank", () => {
+    const B = quote({
+      sizeBy: "blank",
+      blankW: 40,
+      blankL: 48,
+      inner: piece("inner", { ownSize: true, blankW: 38, blankL: 46 }),
+    });
+    expect(laminationPieceBlanks(B)).toEqual({ outer: { w: 40, l: 48 }, inner: { w: 38, l: 46 } });
+    const c = col(B, 1000);
+    expect(c.orderSheets.map((s) => [s.key, s.sheetW, s.sheetL])).toEqual([
+      ["outer-blank", 40, 48],
+      ["inner-blank", 38, 46],
+    ]);
+    // Glue over the smaller blank.
+    expect(c.values.glueSqft).toBeCloseTo((38 * 46) / 144, 9);
+    const r = laminationEngine.calc(B, ctx);
+    expect(r.summary).toContainEqual({
+      label: "Quoted by blank",
+      value: "outer 40 × 48 in, inner 38 × 46 in",
+    });
+    const s = laminationEngine.toSpec(B, c, ctx);
+    expect(s.innerSize).toEqual({ blankWidthIn: 38, blankLengthIn: 46, crossIn: [] });
+    expect([s.blankWidthIn, s.blankLengthIn]).toEqual([40, 48]);
+    // One side typed: the outer's blank.
+    const half = quote({
+      sizeBy: "blank",
+      blankW: 40,
+      blankL: 48,
+      inner: piece("inner", { ownSize: true, blankW: 38 }),
+    });
+    expect(laminationPieceBlanks(half).inner).toEqual({ w: 40, l: 48 });
   });
 });
 
