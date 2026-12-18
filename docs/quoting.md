@@ -183,7 +183,7 @@ colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in
   drops the colour picked for the old one.
 - *Where the names go*: the description and the customer's copy (never whether an ink is custom),
   the cost breakdown, the route step, and on converting the item's print colours and so
-  the job sheet. The job notes say which are custom. The item itself does not, so costing an item
+  the job sheet. The item's internal notes say which are custom. The item itself does not, so costing an item
   starts with every ink as stock: mark the custom ones on its costing.
 
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
@@ -595,7 +595,7 @@ accepts `won` for the API). The spec takes its description and style from
 `describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
-order, layout and scores as job notes. Optionally it raises a sales order for one break with
+order, layout and scores as internal notes (for the office, never printed). Optionally it raises a sales order for one break with
 the existing order service, with the customer's PO from the dialog (editable later on the
 order). The order is priced from the break its quantity falls in (`breakForQuantity`: the
 largest quoted quantity at or below it), not the break picked in the dialog, so a smaller
@@ -623,10 +623,17 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
   the spec. The dialog lets the user change each but the colours, which it lists.
 - **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
-  machine, with a link to Setup › Quoting rates; they still go to the job notes.
-- **Notes.** The requirements page becomes the spec's special requirements and the internal
-  notes are added to the job notes, so both reach the job. The spec page links back to the
-  quote (`listQuotes` by `specNo`).
+  machine, with a link to Setup › Quoting rates; the job notes name them ("Not on the route (no
+  RL One machine): …"), so the job sheet tells the floor, and the internal notes keep their
+  rates.
+- **Notes.** The requirements page becomes the spec's special requirements, which print on the
+  job sheet. Everything else the quote worked out goes in the spec's internal notes, never
+  printed: where it came from, style, board, print and which inks are custom, the engine's job
+  ticket lines, sheets to order, charges still to confirm, and the quote's internal notes. The
+  spec holds style, board, print, sheet and scores itself, so the job sheet prints them without
+  notes; before, every converted job's docket carried a block of notes repeating them (old
+  system: job notes are 4 lines of 30 characters). The spec page links back to the quote
+  (`listQuotes` by `specNo`).
 - **Delivery.** The address picked in the dialog, else the customer's default address; the
   order raised with it ships there. The dialog shows the customer's credit status and raises
   no order for an account on stop.
@@ -665,7 +672,7 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   nothing on file is refused until one is picked. Raising the order approves the pieces with
   the kit; converting without one leaves them pending, to approve with the kit (an order takes
   only approved components). A custom line's blank, other than the first line's typed blank, is
-  its sheet shared by its number out, and the job notes say to check it.
+  its sheet shared by its number out, and the internal notes say to check it.
 - **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
@@ -835,7 +842,7 @@ quote types work out the quantity per pallet and per truck
   they cost ("The pallet charge" below).
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
-- **Convert.** The spec's pallet quantity and the job notes' pallet and freight lines take the
+- **Convert.** The spec's pallet quantity and the internal notes' pallet and freight lines take the
   quantity in use, typed or worked out. A laminated box's pieces work out none: only a typed
   quantity reaches its spec.
 
@@ -905,7 +912,7 @@ to the engine's own. Left out when empty, so an older quote reads back as it was
 
 Each can be **to be confirmed** (`toConfirm`) when its cost isn't known: the copy prints that in
 place of an amount. Converting asks for the amounts (`confirmedCharges`, by the charge's key). One
-left blank is not charged, and the item's job notes say it is still to come.
+left blank is not charged, and the item's internal notes say it is still to come.
 
 ### Chipboard rolls
 

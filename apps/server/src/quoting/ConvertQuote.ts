@@ -847,8 +847,10 @@ export class ConvertQuote extends Context.Service<
             ? routeOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts, numberUp)
             : [];
           const unrouted: Array<string> = [];
+          const unroutedLabels: Array<string> = [];
           for (const r of made ? routeDrafts : []) {
             if (r.machineCode && known.has(r.machineCode)) continue;
+            unroutedLabels.push(r.label);
             unrouted.push(
               `${r.label}${r.machineCode ? ` (machine ${r.machineCode} not in RL One)` : ""}: ` +
                 `set-up ${Math.round(r.setupMinutes)} min, ${intText(r.runPerHour)} ${r.basis}/h, ` +
@@ -856,6 +858,10 @@ export class ConvertQuote extends Context.Service<
             );
           }
 
+          // What the quote worked out goes in the item's internal notes, for the office: the
+          // item holds the style, board, print, sheet and scores itself, so the job sheet
+          // prints them without notes. Job notes, printed on every docket, get only a step the
+          // floor must do that the route cannot show.
           const notes: Array<string> = [
             `From quote ${row.reference}${row.title ? `: ${row.title}` : ""}`,
           ];
@@ -1009,7 +1015,11 @@ export class ConvertQuote extends Context.Service<
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
                 }
               : {}),
-            jobNotes: notes.join("\n"),
+            jobNotes:
+              unroutedLabels.length > 0
+                ? `Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`
+                : "",
+            internalNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
             route,
@@ -1061,7 +1071,7 @@ export class ConvertQuote extends Context.Service<
               printMethod: null,
               colours: [],
               palletQty: 0,
-              jobNotes: [
+              internalNotes: [
                 `From quote ${row.reference}: ${p.perUnit} in each ${description || "unit"} (item ${spec.specNo})`,
                 ...p.jobNotes,
               ].join("\n"),

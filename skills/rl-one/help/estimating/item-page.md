@@ -83,7 +83,9 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   [files](../general/files-on-records.md) (artwork, PDFs). The tab counts both.
 - **Comments**: the [conversation about the item](../general/comments-and-notifications.md).
 - **History**: copies, moves, archiving and AI checks, then every change, with who and when.
-- **Notes**: job notes (on the job sheet), special requirements, notes for the customer.
+- **Notes**: job notes and special requirements (both printed on every job sheet: keep them
+  short, for the floor), internal notes (for the office, never printed; a converted quote's
+  details), notes for the customer.
 
 ## The design form (Edit)
 

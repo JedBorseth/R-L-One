@@ -1885,15 +1885,17 @@ layer(TestLayer)("quote RPCs", (it) => {
           op.operators,
         ]),
       ).toEqual([[10, machine, 30, 4000, 2]]);
-      expect(spec.jobNotes).toContain(`From quote ${quote.reference}: ZZ convert`);
-      expect(spec.jobNotes).toContain("Board: ZZ 32 ECT");
-      expect(spec.jobNotes).toContain("Print: 2 colours");
-      expect(spec.jobNotes).toContain("Slotter: 3 – 8 – 3");
-      expect(spec.jobNotes).toContain("Sheets to order for 1,000:");
-      expect(spec.jobNotes).toContain(
+      expect(spec.internalNotes).toContain(`From quote ${quote.reference}: ZZ convert`);
+      expect(spec.internalNotes).toContain("Board: ZZ 32 ECT");
+      expect(spec.internalNotes).toContain("Print: 2 colours");
+      expect(spec.internalNotes).toContain("Slotter: 3 – 8 – 3");
+      expect(spec.internalNotes).toContain("Sheets to order for 1,000:");
+      expect(spec.internalNotes).toContain(
         "- Blank: 24 × 48 · 2 up → 500 · ZZ 32 ECT · scores 3 – 8 – 3",
       );
-      expect(spec.jobNotes).toContain("- Hand glue: set-up 10 min, 300 pieces/h, 1 operator");
+      expect(spec.internalNotes).toContain("- Hand glue: set-up 10 min, 300 pieces/h, 1 operator");
+      // The job sheet prints only the step with no machine, not the quote's workings.
+      expect(spec.jobNotes).toBe("Not on the route (no RL One machine): Hand glue");
 
       const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
       expect(order).toMatchObject({ customerCode, customerPo: "PO-ZZ9" });
