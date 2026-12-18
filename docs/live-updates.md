@@ -42,8 +42,8 @@ respect: the project keeps logical replication.
 
 | Stage | Neon project | Allowed origin |
 | --- | --- | --- |
-| staging | `rl-one-db-staging` | `https://rl-one-staging.rlpackaging.workers.dev` |
-| production | `rl-one-db` | `https://rl-one.rlpackaging.workers.dev` |
+| staging | `rl-one-db-staging` | `https://staging.rl-one.com` |
+| production | `rl-one-db` | `https://rl-one.com` |
 
 Each deploy looks up the address and secret in Neon (`.github/scripts/realtime-env.sh`) and gives
 them to the website, so the secret is stored nowhere else. A new address for a site (a custom

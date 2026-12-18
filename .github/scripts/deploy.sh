@@ -20,7 +20,7 @@ if [[ -z "$url" ]]; then
   exit 1
 fi
 
-# A new workers.dev hostname can take a minute or two to resolve.
+# A new hostname (workers.dev or custom domain) can take a few minutes to resolve and get its certificate.
 for _ in $(seq 1 60); do
   if curl -fsS -o /dev/null "$url/"; then
     echo "Deployed $stage: $url"

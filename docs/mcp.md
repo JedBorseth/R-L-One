@@ -11,8 +11,11 @@ The connector is the website's `/mcp` endpoint, speaking the
 
 | Stage | Connector URL |
 | --- | --- |
-| production | `https://rl-one.rlpackaging.workers.dev/mcp` |
-| staging | `https://rl-one-staging.rlpackaging.workers.dev/mcp` (for testing only) |
+| production | `https://rl-one.com/mcp` |
+| staging | `https://staging.rl-one.com/mcp` (for testing only) |
+
+A connector added at the old `https://rl-one.rlpackaging.workers.dev/mcp` is redirected, but its
+OAuth sign-in was issued for that address: remove it and add it again at the new URL.
 
 The **Connect Claude** page (`/connect-claude`) shows staff the URL and these steps. It is on
 production only, and in local dev, so nobody connects to staging by mistake.

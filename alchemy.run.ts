@@ -7,6 +7,7 @@ import Backend from "./apps/server/src/worker.ts";
 import { AnalyticsEnv } from "./infra/analytics.ts";
 import { AuthEnv } from "./infra/auth.ts";
 import { Database, DatabasePlacement, Hyperdrive } from "./infra/database.ts";
+import { WebsiteDomain } from "./infra/domains.ts";
 import { resourceName } from "./infra/names.ts";
 import { RealtimeEnv } from "./infra/realtime.ts";
 
@@ -35,6 +36,8 @@ const ASSET_HEADERS = `/assets/*
  * backend, so at the edge each of those would cross the continent. Static
  * assets are served before the Worker runs, so they still come from the
  * nearest Cloudflare location.
+ *
+ * Production and staging are served at their own domains (`infra/domains.ts`).
  */
 export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
@@ -46,6 +49,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
       compatibility: { flags: ["enable_request_signal"] },
       placement: DatabasePlacement,
       assets: { headers: ASSET_HEADERS },
+      ...(yield* WebsiteDomain),
       env: {
         BACKEND: Backend,
         STAGE: stage,

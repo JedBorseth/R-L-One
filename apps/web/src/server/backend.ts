@@ -52,7 +52,7 @@ const compressible = (response: Response): Response => {
  * Whether a browser sent `request` from a page that isn't RL One's: by `Sec-Fetch-Site`, or
  * by `Origin` from a browser that doesn't send it. The session cookie is `SameSite=Lax`, which
  * already keeps it off posts from other sites, but not off those from another address on the
- * same site (another `*.workers.dev` Worker of the same account). Requests a browser page
+ * same site (another `*.workers.dev` Worker of the same account, or staging under `rl-one.com`). Requests a browser page
  * didn't make (tests, scripts) carry neither header and are let through: they hold no one
  * else's cookie.
  */
