@@ -11,8 +11,14 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
 
 const COUNT = 70;
-/** The height of the bar the frozen part sits under. */
-const TOP_BAR = 56;
+/** The height of the bar the frozen part sits under: shorter in compact view. */
+const topBar = (page: Page) =>
+  page.evaluate(
+    () =>
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--app-header-h"),
+      ) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
 
 const codeOf = (tag: string, i: number) => `ZZ${tag}${String(i).padStart(3, "0")}`;
 
@@ -70,7 +76,7 @@ test("a list that had pages shows every row by scrolling, its search and heading
   await expect(page.getByRole("heading", { name: "Suppliers", level: 1 })).not.toBeInViewport();
   await expect(search).toBeInViewport({ ratio: 1 });
   await expect(heading).toBeInViewport({ ratio: 1 });
-  expect(await top(search)).toBeGreaterThan(TOP_BAR);
+  expect(await top(search)).toBeGreaterThan(await topBar(page));
   expect(await top(heading)).toBeGreaterThan(await top(search));
   // No row shows in or above the frozen part: what is on screen there belongs to it.
   const covered = await heading.evaluate((th) => {

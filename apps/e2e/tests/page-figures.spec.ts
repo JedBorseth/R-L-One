@@ -26,8 +26,8 @@ test("figures hidden on one list page stay hidden there, and only there", async 
 
   await hideFigures(page);
   await expect(figures).toBeHidden();
-  // The list moves up into the space.
-  expect((await search.boundingBox())?.y).toBeLessThan(before - 100);
+  // The list moves up into the space (the tiles are one short row in compact view).
+  expect((await search.boundingBox())?.y).toBeLessThan(before - 40);
 
   // Still hidden after a reload, in the page the server sends and once its scripts have run.
   const summaryCalls: string[] = [];

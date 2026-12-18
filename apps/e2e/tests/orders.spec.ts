@@ -94,7 +94,8 @@ test("the tiles sum up the open book, this month's orders and overdue lines", as
   await expect(tile("Open orders")).toContainText(/\d+\s*for \d+ customers?/);
   await expect(tile("Outstanding value")).toContainText("still to ship on open lines");
   await expect(tile("Orders this month")).toContainText(/\d/);
-  await expect(page.getByLabel("Orders per month, last six months")).toBeVisible();
+  // Compact view, the default, leaves the sparkline out to keep the tile one short row.
+  await expect(page.getByLabel("Orders per month, last six months")).toBeAttached();
   // The order above has a line a week late, so something is past due.
   await expect(tile("Overdue lines")).toContainText(/past due/);
 });
