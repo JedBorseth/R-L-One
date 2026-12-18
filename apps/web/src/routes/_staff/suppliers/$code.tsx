@@ -1,5 +1,7 @@
 import { useAtomMount, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import {
+  DEFAULT_COVER_WEEKS,
+  DEFAULT_MAX_COVER_WEEKS,
   type PurchaseOrderBookLine,
   type PurchaseOrderSummary,
   type Supplier,
@@ -666,7 +668,16 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
             supplier.boardSmallOrderPremium === null
               ? ""
               : ` (${formatMoney(supplier.boardSmallOrderPremium)} under it)`
-          }, ships ±${formatNumber(supplier.boardTolerancePct)}%`}
+          }, ships ±${formatNumber(supplier.boardTolerancePct)}%${
+            supplier.boardLeadDays === null
+              ? ""
+              : `, ${formatNumber(supplier.boardLeadDays)} days' lead time`
+          }${supplier.boardBreaksPerOrder ? ", price breaks on the whole order" : ""}`}
+        </Detail>
+        <Detail label="Stock sheet cover">
+          {`Order ${formatNumber(supplier.boardCoverWeeks ?? DEFAULT_COVER_WEEKS)} weeks, at most ${formatNumber(
+            supplier.boardMaxCoverWeeks ?? DEFAULT_MAX_COVER_WEEKS,
+          )}`}
         </Detail>
         <Detail label="Added">{formatDate(supplier.createdAt)}</Detail>
       </dl>

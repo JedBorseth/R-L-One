@@ -245,6 +245,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
+| `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state. Needs only `orders.view`. |
+| `getOrderJobSheet` | A job's sheet seen from its sales order, for a job made for one of its lines; needs only `orders.view` and records nothing. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `reorderJobOperations` | Put a job's steps in another order in one call; refused with `JobRouteChanged` when the steps are not the ones the caller saw. |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
@@ -411,8 +413,10 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`,
 | `listStockMovements` | The stock audit. |
 | `stockValuation` | Quantity and value per part as at a date. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
-| `listStockBoard` | Board stock (`PCKm007`): each stock sheet size (and job board, if asked) with grade, ECT, width × length, on hand, allocated, on order for stock, required, available, minimum and re-order level, whether it is below its minimum or due a re-order, the sheets that bring it back up, and the suppliers that sell its grade priced for them. Costs and prices are blank without `costs.view`. |
-| `raiseStockBoardPurchaseOrders` | The stock sheet sizes a buyer ticked, as one board PO per supplier to general stock, at the supplier's band price unless one is typed. |
+| `listStockBoard` | Board stock (`PCKm007`): each stock sheet size (and job board, if asked) with grade, ECT, width × length, on hand, allocated, on order for stock, required, available, minimum and re-order level, usage a week over 4, 13 and 52 weeks, weeks of cover, the quantity and levels suggested from usage, the last price paid, whether it is below its minimum or due a re-order, the sheets that bring it back up, and the suppliers that sell its grade priced for them. Costs and prices are blank without `costs.view`. |
+| `raiseStockBoardPurchaseOrders` | The stock sheet sizes a buyer ticked, as one board PO per supplier to general stock, at the supplier's band price unless one is typed (for a supplier whose breaks count the whole order, the band of the PO's total area). |
+| `reviewStockBoardOrder` | Stock sheets being ordered, worked out without ordering: each size's MSF, price tier and next cheaper break, weeks of cover now and after at its usage, the suggestion from usage beside the next break and the re-order level, and each supplier's PO total against its minimum; with `poNo`, that board PO's other lines count. Money is blank without `costs.view`. |
+| `setStockBoardSettings` | A stock sheet size's minimum, re-order level, target and maximum weeks of cover, and sheets per bundle. |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 | `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
 | `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |

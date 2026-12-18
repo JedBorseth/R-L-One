@@ -57,6 +57,7 @@ const optionalEmail = Schema.String.pipe(
 
 const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
 const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
+const OPTIONAL_WHOLE = /^\s*\d*\s*$/;
 
 /** What the supplier form edits; strings throughout so every input stays controlled. */
 const SupplierFormValues = Schema.Struct({
@@ -100,6 +101,16 @@ const SupplierFormValues = Schema.Struct({
   boardTolerancePct: Schema.String.pipe(
     Schema.check(Schema.isPattern(DECIMAL, { message: "A percentage, like 10" })),
   ),
+  boardLeadDays: Schema.String.pipe(
+    Schema.check(Schema.isPattern(OPTIONAL_WHOLE, { message: "Whole days, or blank" })),
+  ),
+  boardCoverWeeks: Schema.String.pipe(
+    Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" })),
+  ),
+  boardMaxCoverWeeks: Schema.String.pipe(
+    Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A number of weeks, or blank" })),
+  ),
+  boardBreaks: Schema.Literals(["line", "order"]),
   notes: Schema.String,
 });
 type SupplierFormValues = typeof SupplierFormValues.Type;
@@ -130,6 +141,10 @@ const emptyValues: SupplierFormValues = {
   boardMinMsf: "5",
   boardSmallOrderPremium: "",
   boardTolerancePct: "10",
+  boardLeadDays: "",
+  boardCoverWeeks: "",
+  boardMaxCoverWeeks: "",
+  boardBreaks: "line",
   notes: "",
 };
 
@@ -154,6 +169,10 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   boardMinMsf: String(s.boardMinMsf),
   boardSmallOrderPremium: s.boardSmallOrderPremium === null ? "" : String(s.boardSmallOrderPremium),
   boardTolerancePct: String(s.boardTolerancePct),
+  boardLeadDays: s.boardLeadDays === null ? "" : String(s.boardLeadDays),
+  boardCoverWeeks: s.boardCoverWeeks === null ? "" : String(s.boardCoverWeeks),
+  boardMaxCoverWeeks: s.boardMaxCoverWeeks === null ? "" : String(s.boardMaxCoverWeeks),
+  boardBreaks: s.boardBreaksPerOrder ? "order" : "line",
   notes: s.notes,
 });
 
@@ -181,6 +200,12 @@ const fieldsOf = (v: SupplierFormValues) => ({
   boardSmallOrderPremium:
     v.boardSmallOrderPremium.trim() === "" ? null : Number(v.boardSmallOrderPremium),
   boardTolerancePct: Math.min(100, Number(v.boardTolerancePct)),
+  boardLeadDays: v.boardLeadDays.trim() === "" ? null : Math.min(365, Number(v.boardLeadDays)),
+  boardCoverWeeks:
+    v.boardCoverWeeks.trim() === "" ? null : Math.min(104, Number(v.boardCoverWeeks)),
+  boardMaxCoverWeeks:
+    v.boardMaxCoverWeeks.trim() === "" ? null : Math.min(104, Number(v.boardMaxCoverWeeks)),
+  boardBreaksPerOrder: v.boardBreaks === "order",
   notes: v.notes.trim(),
 });
 
@@ -341,6 +366,49 @@ const SupplierFields = withForm({
                 inputMode="decimal"
                 autoComplete="off"
                 description="How far a delivery may be over or under before goods-in queries it."
+              />
+            )}
+          </AppField>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AppField name="boardLeadDays">
+            {(f) => (
+              <f.TextField
+                label="Board lead time (days)"
+                inputMode="numeric"
+                autoComplete="off"
+                description="Ordering to delivery; blank for the company's purchase lead time."
+              />
+            )}
+          </AppField>
+          <AppField name="boardBreaks">
+            {(f) => (
+              <f.SelectField
+                label="Board price breaks count"
+                options={[
+                  { value: "line", label: "Each line's area" },
+                  { value: "order", label: "The whole order's area" },
+                ]}
+              />
+            )}
+          </AppField>
+          <AppField name="boardCoverWeeks">
+            {(f) => (
+              <f.TextField
+                label="Stock sheets: weeks to order"
+                inputMode="decimal"
+                autoComplete="off"
+                description="Weeks of usage on top of the lead time; blank for 4."
+              />
+            )}
+          </AppField>
+          <AppField name="boardMaxCoverWeeks">
+            {(f) => (
+              <f.TextField
+                label="Stock sheets: most weeks of cover"
+                inputMode="decimal"
+                autoComplete="off"
+                description="An order past this is flagged; blank for 8."
               />
             )}
           </AppField>

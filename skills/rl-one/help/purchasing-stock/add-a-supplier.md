@@ -26,6 +26,13 @@ Purchasing → Suppliers → **New supplier**; on a supplier's page, **Edit**. N
    - **Small-order premium ($)**: charged per order under the minimum; blank if not known.
    - **Shipping tolerance (±%)**: how far a delivery may be over or under before goods in
      queries it.
+   - **Board lead time (days)**: from ordering board to it arriving; blank for the company's
+     purchase lead time.
+   - **Board price breaks count**: **Each line's area** (the default) or **The whole order's
+     area**, when the supplier's breaks go by the total MSF on the PO.
+   - **Stock sheets: weeks to order** (blank for 4) and **Stock sheets: most weeks of cover**
+     (blank for 8): what [re-ordering stock sheets](reorder-stock-sheets.md) suggests and
+     flags. A sheet size can have its own.
 6. **Address** (one line per row, up to 6), **City**, **Province** (two letters, like ON),
    **Postal code**.
    Optional: **Location on the map (for collection stops)**: paste a Google Maps link or

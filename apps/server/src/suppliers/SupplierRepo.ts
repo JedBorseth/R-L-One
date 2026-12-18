@@ -125,6 +125,10 @@ export class SupplierRepo extends Context.Service<
                is_outworker AS "isOutworker", board_min_msf::float8 AS "boardMinMsf",
                board_small_order_premium::float8 AS "boardSmallOrderPremium",
                board_tolerance_pct::float8 AS "boardTolerancePct",
+               board_lead_days AS "boardLeadDays",
+               board_cover_weeks::float8 AS "boardCoverWeeks",
+               board_max_cover_weeks::float8 AS "boardMaxCoverWeeks",
+               board_breaks_per_order AS "boardBreaksPerOrder",
                buyer_code AS "buyerCode", home_import AS "homeImport",
                default_nominal AS "defaultNominal",
                (SELECT nullif(trim(concat_ws(' ', c.forename, c.surname)), '')

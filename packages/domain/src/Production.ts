@@ -26,7 +26,7 @@ import {
 } from "./Common.ts";
 import { BoardOveragePct } from "./Company.ts";
 import { ItemNo } from "./ItemNumber.ts";
-import { JobBoard } from "./JobBoard.ts";
+import { JobBoard, JobBoardState } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
 import { BoardOnOrder, CancelLineBoardPo } from "./SalesOrder.ts";
 import { JobSample, SpecRoutePiece } from "./Spec.ts";
@@ -705,6 +705,41 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   /** Documents attached to the spec marked "remind on job sheet" (PCKt001g), oldest first. */
   documents: Schema.Array(JobSheetDocument),
 }) {}
+
+/**
+ * A job made for a sales order line, as the order's Lines panel shows it: where the job has
+ * got and whether its sheet has gone to the floor. The line's own job, and for a kit line
+ * also its components' jobs (`kitWoNo` set). Anyone who can see the order can read it.
+ */
+export class OrderLineJob extends Schema.Class<OrderLineJob>("OrderLineJob")({
+  woNo: Schema.Int,
+  /** The order line the job is for (a kit component's: its kit's line). */
+  salesOrderLineId: RowId,
+  /** A kit component's job: the kit job it makes the component for. */
+  kitWoNo: Schema.NullOr(Schema.Int),
+  partNo: Schema.String,
+  status: WorksOrderStatus,
+  quantity: Schema.Number,
+  dueOn: IsoDate,
+  jobSheetPrintedAt: Schema.NullOr(Schema.Date),
+  /** Machine of the first step not done; "outwork" when a supplier does it; null when none is left. */
+  nextMachineCode: Schema.NullOr(Schema.String),
+  /** That machine's description; null for outwork, no step, or a machine with none. */
+  nextMachineName: Schema.NullOr(Schema.String),
+  /** The job has a route (at least one step). */
+  hasRoute: Schema.Boolean,
+  /** Good quantity booked on the job's last step: what it has made. */
+  madeQty: Schema.Number,
+  /** Quantity booked to stock, net of reversals. */
+  bookedToStockQty: Schema.Number,
+  /** Where the job's board is (`jobBoardStatus`). */
+  boardState: JobBoardState,
+  /** Earliest due date of the board still on order; null when none is. */
+  boardDueOn: Schema.NullOr(IsoDate),
+}) {}
+
+export const OrderJobSheetInput = Schema.Struct({ orderNo: PositiveInt, woNo: PositiveInt });
+export type OrderJobSheetInput = typeof OrderJobSheetInput.Type;
 
 /**
  * What the board shows of the job besides its order: whether it makes a sample, the
@@ -1437,6 +1472,21 @@ export class ProductionRpcs extends RpcGroup.make(
   /** What the job sheet prints: the job with its order, spec, board and route. */
   Rpc.make("getJobSheet", {
     payload: WoNoPayload,
+    success: JobSheet,
+    error: NotFound,
+  }),
+  /** The jobs made for an order's lines, with their progress, board and job sheet status. */
+  Rpc.make("listOrderLineJobs", {
+    /** `asOf`: today, to tell board on order from board late. */
+    payload: { orderNo: PositiveInt, asOf: IsoDate },
+    success: Schema.Array(OrderLineJob),
+  }),
+  /**
+   * A job's sheet seen from its sales order (`orders.view`): the same sheet as `getJobSheet`,
+   * for a job made for one of the order's lines. Reading it records nothing.
+   */
+  Rpc.make("getOrderJobSheet", {
+    payload: OrderJobSheetInput,
     success: JobSheet,
     error: NotFound,
   }),
