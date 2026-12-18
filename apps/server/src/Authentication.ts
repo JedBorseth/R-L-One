@@ -1,5 +1,6 @@
 import {
   Authentication,
+  CALLER_HEADER,
   CurrentUser,
   canCall,
   Forbidden,
@@ -17,7 +18,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { isSqlError } from "effect/sql/SqlError";
-import { runAfterCommit } from "./shared/afterCommit.ts";
+import { Analytics } from "./shared/Analytics.ts";
+import { afterCommit, runAfterCommit } from "./shared/afterCommit.ts";
 import { ChangeNotices } from "./watching/ChangeNotices.ts";
 
 const decodeStaffUser = Schema.decodeUnknownOption(Schema.fromJsonString(StaffUser));
@@ -46,6 +48,28 @@ export const asActor =
       : effect;
 
 /**
+ * Records a write `user` made for usage analytics (docs/analytics.md), once it has saved: an
+ * event named after the RPC, tagged with whether it came from a screen or from Claude. Reads
+ * record nothing, as the browser already counts the screens people open.
+ */
+const recordUse = (user: StaffUser, name: RpcName, via: "screen" | "claude") =>
+  isWrite(name)
+    ? Analytics.use((analytics) =>
+        afterCommit(
+          analytics.capture({
+            distinctId: user.id,
+            event: name,
+            properties: {
+              via,
+              roles: user.roles.join(","),
+              preview_role: user.previewRole ?? null,
+            },
+          }),
+        ),
+      )
+    : Effect.void;
+
+/**
  * Reads the signed-in user from the header the website's `/rpc` proxy sets
  * after it checks the session cookie and looks up the user's roles. The backend
  * worker is reachable only through that proxy (it has no public URL), so the
@@ -54,7 +78,8 @@ export const asActor =
  * Then checks the call against `RPC_PERMISSIONS`: a user without the permission
  * the RPC needs (including a pending or disabled user, who has none) gets
  * `Forbidden`. An RPC missing from the map is refused too, though the map's type
- * makes that a compile error. A write runs `asActor` the user.
+ * makes that a compile error. A write runs `asActor` the user, and is recorded for usage
+ * analytics once it has saved (`recordUse`).
  */
 export const AuthenticationLive = Layer.effect(
   Authentication,
@@ -75,7 +100,9 @@ export const AuthenticationLive = Layer.effect(
               }),
             );
           }
+          const via = headers[CALLER_HEADER] === "claude" ? "claude" : "screen";
           return Effect.provideService(effect, CurrentUser, user).pipe(
+            Effect.tap(() => recordUse(user, name, via)),
             asActor(sql, changes, user, name),
           );
         },

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { STAFF_USER_HEADER } from "@rl-one/domain";
+import { CALLER_HEADER, STAFF_USER_HEADER } from "@rl-one/domain";
 import { sessionUserFor, staffUserHeaderValue } from "./auth.ts";
 
 /**
@@ -9,7 +9,8 @@ import { sessionUserFor, staffUserHeaderValue } from "./auth.ts";
  *
  * It also checks the session cookie, looks up the user's roles, and passes the user and their
  * permissions on in `x-rl-one-user`; the backend refuses calls those permissions don't cover.
- * It always drops the browser's own copy of that header, so only this code can set it.
+ * It always drops the browser's own copy of that header, so only this code can set it, and of
+ * `x-rl-one-via`, which only the MCP endpoint sets.
  * Requests without a session are still forwarded: the backend refuses staff calls, and
  * customer RPCs (order-status links) don't need a user. A request without a session cookie
  * is forwarded straight away, without building Better Auth. Bodies are streamed, not read.
@@ -17,6 +18,7 @@ import { sessionUserFor, staffUserHeaderValue } from "./auth.ts";
 export const forwardToBackend = async (request: Request): Promise<Response> => {
   const headers = new Headers(request.headers);
   headers.delete(STAFF_USER_HEADER);
+  headers.delete(CALLER_HEADER);
   headers.delete("cookie");
 
   const user = await sessionUserFor(request.headers);

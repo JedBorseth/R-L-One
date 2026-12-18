@@ -32,6 +32,7 @@ import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as FilesSplatRouteImport } from './routes/files/$'
+import { Route as IngestSplatRouteImport } from './routes/ingest/$'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as OauthSignInRouteImport } from './routes/oauth/sign-in'
 import { Route as QuickbooksCallbackRouteImport } from './routes/quickbooks/callback'
@@ -280,6 +281,11 @@ const ApiLiveRoute = ApiLiveRouteImport.update({
 const FilesSplatRoute = FilesSplatRouteImport.update({
   id: '/files/$',
   path: '/files/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IngestSplatRoute = IngestSplatRouteImport.update({
+  id: '/ingest/$',
+  path: '/ingest/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthConsentRoute = OauthConsentRouteImport.update({
@@ -1028,6 +1034,7 @@ export interface FileRoutesByFullPath {
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
   '/files/$': typeof FilesSplatRoute
+  '/ingest/$': typeof IngestSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/quickbooks/callback': typeof QuickbooksCallbackRoute
@@ -1186,6 +1193,7 @@ export interface FileRoutesByTo {
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
   '/files/$': typeof FilesSplatRoute
+  '/ingest/$': typeof IngestSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/quickbooks/callback': typeof QuickbooksCallbackRoute
@@ -1347,6 +1355,7 @@ export interface FileRoutesById {
   '/_staff/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
   '/files/$': typeof FilesSplatRoute
+  '/ingest/$': typeof IngestSplatRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/oauth/sign-in': typeof OauthSignInRoute
   '/quickbooks/callback': typeof QuickbooksCallbackRoute
@@ -1509,6 +1518,7 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/api/live'
     | '/files/$'
+    | '/ingest/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/quickbooks/callback'
@@ -1667,6 +1677,7 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/api/live'
     | '/files/$'
+    | '/ingest/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/quickbooks/callback'
@@ -1827,6 +1838,7 @@ export interface FileRouteTypes {
     | '/_staff/schedule'
     | '/api/live'
     | '/files/$'
+    | '/ingest/$'
     | '/oauth/consent'
     | '/oauth/sign-in'
     | '/quickbooks/callback'
@@ -1973,6 +1985,7 @@ export interface RootRouteChildren {
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiLiveRoute: typeof ApiLiveRoute
   FilesSplatRoute: typeof FilesSplatRoute
+  IngestSplatRoute: typeof IngestSplatRoute
   OauthConsentRoute: typeof OauthConsentRoute
   OauthSignInRoute: typeof OauthSignInRoute
   QuickbooksCallbackRoute: typeof QuickbooksCallbackRoute
@@ -2142,6 +2155,13 @@ declare module '@tanstack/react-router' {
       path: '/files/$'
       fullPath: '/files/$'
       preLoaderRoute: typeof FilesSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ingest/$': {
+      id: '/ingest/$'
+      path: '/ingest/$'
+      fullPath: '/ingest/$'
+      preLoaderRoute: typeof IngestSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/consent': {
@@ -3411,6 +3431,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiLiveRoute: ApiLiveRoute,
   FilesSplatRoute: FilesSplatRoute,
+  IngestSplatRoute: IngestSplatRoute,
   OauthConsentRoute: OauthConsentRoute,
   OauthSignInRoute: OauthSignInRoute,
   QuickbooksCallbackRoute: QuickbooksCallbackRoute,

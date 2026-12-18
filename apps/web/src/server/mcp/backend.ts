@@ -1,4 +1,4 @@
-import { RlOneRpcs, STAFF_USER_HEADER } from "@rl-one/domain";
+import { CALLER_HEADER, RlOneRpcs, STAFF_USER_HEADER } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import type * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -34,7 +34,7 @@ export const callBackend = (
   Effect.gen(function* () {
     const client = (yield* RpcClient.make(RlOneRpcs)) as unknown as Record<string, AnyCall>;
     return yield* client[name]!(payload).pipe(
-      RpcClient.withHeaders({ [STAFF_USER_HEADER]: userHeader }),
+      RpcClient.withHeaders({ [STAFF_USER_HEADER]: userHeader, [CALLER_HEADER]: "claude" }),
     );
   }).pipe(
     Effect.scoped,

@@ -9,6 +9,7 @@ import { usePwa } from "@/components/app/use-pwa";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAnalytics } from "@/lib/analytics";
 import { AppRegistryProvider } from "@/lib/atom-registry";
 import { CompactView } from "@/lib/compact-view";
 import { useLiveUpdates } from "@/lib/live-updates";
@@ -72,7 +73,9 @@ function StaffShell() {
   useCountScreens(user.id);
   useLiveUpdates(user.status === "active");
   usePwa(user.status === "active");
-  const required = navItemFor(pathname)?.requires;
+  const navItem = navItemFor(pathname);
+  useAnalytics(user, navItem?.title);
+  const required = navItem?.requires;
   // Driver mode is for drivers, and for despatch staff covering for one.
   const allowed =
     pathname === "/driver"

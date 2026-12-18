@@ -4,6 +4,7 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import Backend from "./apps/server/src/worker.ts";
+import { AnalyticsEnv } from "./infra/analytics.ts";
 import { AuthEnv } from "./infra/auth.ts";
 import { Database, DatabasePlacement, Hyperdrive } from "./infra/database.ts";
 import { resourceName } from "./infra/names.ts";
@@ -52,6 +53,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
         BETTER_AUTH_URL: Cloudflare.Workers.URL,
         ...(yield* AuthEnv),
         ...(yield* RealtimeEnv),
+        ...(yield* AnalyticsEnv),
       },
     };
   }),
