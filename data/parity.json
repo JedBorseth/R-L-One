@@ -942,7 +942,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ]
     },
     "PCKe004": {
@@ -1090,7 +1091,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
-        "apps/e2e/tests/spec-order-history.spec.ts"
+        "apps/e2e/tests/spec-order-history.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ]
     },
     "SOPe002": {
@@ -1641,7 +1643,8 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/house-account.spec.ts",
         "apps/e2e/tests/page-figures.spec.ts",
-        "apps/e2e/tests/rep-orders.spec.ts"
+        "apps/e2e/tests/rep-orders.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where the old system asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/departures.md, \"Kits\"). Order line flags (2026-12-15): Exact quantity ships no more than ordered (no over/under allowance at despatch); Disposable pallets and V on flats are recorded on the line and carried to the despatch line and job data, not acted on. Cancelling a line whose job has board on order asks what to do with it: cancel the board PO lines not yet received (needs purchasing.edit) or keep them as free stock; part-received lines, and lines on a printed (locked) PO, are unlinked from the job. A bought-in line's back-to-back PO line is cancelled with it once confirmed, and amending a line's quantity offers its back-to-back and board PO lines at the new quantity in the same save; a PO line received on or locked is never changed from the order (docs/departures.md, \"Delivery notes over several POs, and back-to-back orders\"). Stock items (the house account's, the old system's stocked specs of STOCK) are ordered by any customer: order entry lists them after the customer's own, marked Stock item; createOrderFromSpec takes the ordering customer and addOrderLine accepts a stock item's part. Each customer gets their own price list and last order for it; the house account never orders (docs/departures.md, \"Stock items belong to a house account any customer orders from\")."
     },
@@ -1721,7 +1724,8 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/delivery-terms.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ],
       "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which the old system does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand. A despatch dated other than today must be confirmed in the despatch dialog (\"Use <date> anyway\"), since the invoice takes the same date. The pallet count and the pallet sizes (pallets x quantity, which must hold everything despatched) are saved on the despatch and print on the BOL. The dialog can ship to another of the customer's delivery addresses and move the orders there (`moveOrdersToAddress`). The narrative starts empty: the customer's standing delivery instructions print on every BOL and show in the dialog instead (docs/departures.md, \"Despatch narrative\")."
     },
@@ -1923,7 +1927,8 @@
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
-        "apps/e2e/tests/customer-returns.spec.ts"
+        "apps/e2e/tests/customer-returns.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ],
       "notes": "'Return Goods' puts each credited part line's quantity back on a new pallet at the line's cost (WHSE unless another location is given); price credits and charges return nothing. Voiding the pending credit note takes the stock off again, and is refused once it has gone. Goods back from a despatch are a customer return instead (docs/quote-to-invoice-gaps.md 5.10, docs/departures.md): recorded on the BOL by line with a reason, each line restocked on a new labelled pallet at the despatched cost or scrapped as a loss, optionally reopening the order lines to ship again, and credited by a credit note raised from the return (without restocking twice) or an existing one linked to it."
     },
@@ -1972,7 +1977,8 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/purchasing-parity.spec.ts",
-        "apps/e2e/tests/board-stock.spec.ts"
+        "apps/e2e/tests/board-stock.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ]
     },
     "PCKt016": {
@@ -3074,7 +3080,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/trips.spec.ts",
-        "apps/e2e/tests/transport-planning.spec.ts"
+        "apps/e2e/tests/transport-planning.spec.ts",
+        "apps/e2e/tests/record-links.spec.ts"
       ],
       "gaps": []
     },

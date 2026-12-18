@@ -27,7 +27,8 @@ Click a PO anywhere (the PO list, a supplier, a job, a GRN), or go to `/purchasi
 On **Details**:
 
 - **Supplier follow-ups**: what to take up with the supplier. See [Supplier follow-ups](supplier-follow-ups.md).
-- **Lines**: item (part number, the job and step it is for), discounts, supplier ref, pack
+- **Lines**: item (part number, the job and step it is for, and the sales order line,
+  customer and item the goods are for, all links), discounts, supplier ref, pack
   size, expense coding, **Due**, **Received** against ordered with a bar, the price (per MSF
   for board, per ton for rolls, per unit otherwise) and value, and the line status.
 - **Goods received**: every GRN booked against the PO, with **Cancel receipt** on each.

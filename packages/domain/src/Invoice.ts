@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { inDifferentProvinces } from "./Province.ts";
 
 /**
@@ -71,6 +72,9 @@ export const InvoiceLine = Schema.Struct({
   customerPo: Schema.String,
   partId: Schema.NullOr(RowId),
   partNo: Schema.NullOr(Schema.String),
+  /** The item (spec) and version the part is made to; null for a part with no spec. */
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(Schema.Int),
   /**
    * What the customer calls the item (BOX32): its part's spec customer ref, printed as
    * "Your ref". "" when not set or not a made item.

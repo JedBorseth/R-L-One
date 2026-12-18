@@ -30,6 +30,18 @@ export const BOARD_ON_ORDER = `coalesce((
 export const BOARD_DUE_ON = `(SELECT min(bol.due_on) ${OPEN_BOARD_LINES})`;
 
 /**
+ * The purchase orders with board for job `w`, as `OPEN_BOARD_LINES` counts them but received
+ * ones too (not cancelled), oldest first: where the job page links its board.
+ */
+export const BOARD_PO_NOS = `coalesce((
+    SELECT json_agg(DISTINCT bol.po_no ORDER BY bol.po_no)
+    FROM purchase_order_lines bol JOIN parts bop ON bop.id = bol.part_id
+    WHERE bol.status <> 'cancelled' AND bop.kind IN ${BOARD_KINDS}
+      AND ((bol.works_order_no = w.wo_no AND bol.job_operation_id IS NULL)
+           OR (w.sales_order_line_id IS NOT NULL
+               AND bol.sales_order_line_id = w.sales_order_line_id))), '[]'::json)`;
+
+/**
  * The `JobBoardState` of job `w` (joined to its part `p` and spec version `v`), given the
  * lateral `b` with `issued`, `held`, `on_order` and `due_on`, and `today` as an SQL date.
  */

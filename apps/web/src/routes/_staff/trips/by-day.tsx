@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
 import { DateFilter, FilterBar } from "@/components/filters";
+import { OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { QueryView } from "@/components/query-view";
@@ -147,7 +148,7 @@ function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comment
           name={`order ${row.orderNo}`}
           className="mr-1 align-middle"
         />
-        {orderText(row)}
+        <OrderLink orderNo={row.orderNo}>{orderText(row)}</OrderLink>
         <OrderCommentsButton row={row} count={comments} />
       </td>
       <td className="max-w-48 truncate py-1 pr-2">{row.customerName}</td>
