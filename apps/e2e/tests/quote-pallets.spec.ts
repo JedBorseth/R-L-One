@@ -94,7 +94,15 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
 
   // The pallet card shows with no truck rate typed.
   const card = page.getByRole("region", { name: "Pallet and truck" });
-  await expect(card).toContainText("4 per layer (2 × 2 turned) × 153 layers = 612 per pallet");
+  // The conclusion only; the layer sums wait behind "How", closed.
+  const conclusion = card.locator("b").first();
+  await expect(conclusion).toHaveText("612 per pallet");
+  const sums = card.getByText(/^Worked out:/);
+  await expect(sums).toBeHidden();
+  await card.getByText("How", { exact: true }).click();
+  await expect(sums).toHaveText(
+    "Worked out: 4 per layer (2 × 2 turned) × 153 layers = 612 per pallet",
+  );
   await expect(card).toContainText("Ships knocked down 22 × 21 in");
   await expect(card).toContainText("1 in over each side");
   await expect(
@@ -138,6 +146,7 @@ test("works out the boxes per pallet and per truck, in whole bundles, and a type
   await expect(bundle).toHaveAttribute("placeholder", "none");
   await bundlesOf.getByRole("button", { name: "25", exact: true }).click();
   await expect(bundle).toHaveValue("25");
+  await expect(conclusion.locator("..")).toHaveText("600 per pallet (24 bundles of 25)");
   await expect(card).toContainText(
     "4 per layer (2 × 2 turned) × 153 layers = 612, rounded down to 600 per pallet (24 bundles of 25)",
   );

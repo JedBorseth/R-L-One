@@ -26,7 +26,7 @@ import {
 import { EctValue } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { SpecComponentInput } from "./Kit.ts";
-import { PalletPrice, PalletPriceOption } from "./PalletCharge.ts";
+import { PalletPrice, PalletPriceOption, PalletSize } from "./PalletCharge.ts";
 import type { Permission } from "./Permissions.ts";
 
 /**
@@ -715,6 +715,11 @@ export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
    * for free, null for no pallet charge. Null for staff without `prices.view`.
    */
   palletPrice: PalletPrice,
+  /**
+   * The pallet the price is for ("40 × 48"), printed beside it; blank says nothing. A new quote
+   * takes the default pallet price's size; a custom pallet types its own.
+   */
+  palletSize: PalletSize,
 }) {}
 
 /** A change to the customer's copy fields: only the fields given change. */
@@ -732,6 +737,7 @@ export const QuoteCopyPatch = Schema.Struct({
   specialInstructions: Schema.optionalKey(Schema.String),
   approvedBy: Schema.optionalKey(Schema.String),
   palletPrice: Schema.optionalKey(PalletPrice),
+  palletSize: Schema.optionalKey(PalletSize),
 });
 export type QuoteCopyPatch = typeof QuoteCopyPatch.Type;
 

@@ -6,6 +6,7 @@ import {
   type CreateQuoteInput,
   CurrentUser,
   defaultPalletPrice,
+  defaultPalletSize,
   InvalidState,
   ItemNo,
   NO_CUSTOMER_PREFIX,
@@ -236,6 +237,7 @@ const QuoteRowSchema = Schema.Struct({
   specialInstructions: Schema.String,
   approvedBy: Schema.String,
   palletPrice: Schema.NullOr(Schema.Number),
+  palletSize: Schema.String,
   ...AiRowFields,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
@@ -362,7 +364,8 @@ const QUOTE_SELECT = `
   q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
   q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
   q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
-  q.copy_approved_by AS "approvedBy", q.pallet_price::float8 AS "palletPrice", ${aiSelect("q")}`;
+  q.copy_approved_by AS "approvedBy", q.pallet_price::float8 AS "palletPrice",
+  q.pallet_size AS "palletSize", ${aiSelect("q")}`;
 
 const QUOTE_FROM = `
   quotes q
@@ -499,6 +502,7 @@ const copyOf = (row: QuoteRow) => ({
   specialInstructions: row.specialInstructions,
   approvedBy: row.approvedBy,
   palletPrice: row.palletPrice,
+  palletSize: row.palletSize,
 });
 
 /** The AI conversion a copy of `row` carries: its own while nobody has checked it, else none. */
@@ -526,8 +530,11 @@ const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
   text("copy_attention", patch.attention);
   text("copy_special_instructions", patch.specialInstructions);
   text("copy_approved_by", patch.approvedBy);
+  text("pallet_size", patch.palletSize);
   if (patch.palletPrice !== undefined) {
     out.pallet_price = patch.palletPrice === null ? null : r2(patch.palletPrice);
+    // No pallet charge names no pallet.
+    if (patch.palletPrice === null && patch.palletSize === undefined) out.pallet_size = "";
   }
   if (patch.priceUnit !== undefined) out.price_unit = patch.priceUnit;
   if (patch.shipToAddressId !== undefined) out.ship_to_address_id = patch.shipToAddressId;
@@ -1619,10 +1626,12 @@ export class QuoteRepo extends Context.Service<
               copy: {
                 ...(input.yourRef === undefined ? {} : { yourRef: input.yourRef }),
                 // A quote read from an old file keeps what was offered: no charge it never named.
-                palletPrice:
-                  input.aiConversion === undefined
-                    ? defaultPalletPrice(ctx.settings.palletPrices)
-                    : null,
+                ...(input.aiConversion === undefined
+                  ? {
+                      palletPrice: defaultPalletPrice(ctx.settings.palletPrices),
+                      palletSize: defaultPalletSize(ctx.settings.palletPrices),
+                    }
+                  : { palletPrice: null }),
               },
               ...(input.aiConversion === undefined ? {} : { aiConversion: input.aiConversion }),
             });

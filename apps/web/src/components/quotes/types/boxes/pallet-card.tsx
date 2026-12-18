@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
  * The pallet card under "Qty per pallet" (docs/quoting.md, "Pallets and trucks"): a top view
  * of one layer on the pallet, the quantity per pallet, the load, the truck, and the pallets
  * and truck loads each quantity column takes. None of it is a price, so it shows with no
- * truck rate typed.
+ * truck rate typed. The quantity per pallet is the conclusion only ("450 per pallet (30 bundles
+ * of 15)"); the layer sums that reach it wait behind "How" (Trello card 59).
  */
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
@@ -166,7 +167,8 @@ export function PalletCard({
   const L = pallet.load;
   const t = pallet.truck;
   const worked = `${intText(L.perLayer)} per layer (${L.text}) × ${intText(L.layers)} ${plural(L.layers, "layer")} = ${workedText(pallet)}`;
-  const typedBundles = bundlesText(pallet.bundles, pallet.bundleQty);
+  const bundles = bundlesText(pallet.bundles, pallet.bundleQty);
+  const notes = [pallet.typed ? "typed" : null, bundles].filter((x): x is string => x !== null);
   return (
     <section
       aria-label="Pallet and truck"
@@ -174,17 +176,18 @@ export function PalletCard({
     >
       {L.perLayer > 0 && <PalletLayerView pallet={pallet} unit={unit} className="self-center" />}
       <div className="min-w-0 space-y-1.5">
-        {pallet.typed ? (
+        <div className="flex flex-wrap items-baseline gap-x-2">
           <p>
-            <b>{intText(pallet.perPallet)} per pallet</b> (typed
-            {typedBundles ? `, ${typedBundles}` : ""})
-            <span className="text-muted-foreground block">Worked out: {worked}</span>
+            <b>{intText(pallet.perPallet)} per pallet</b>
+            {notes.length > 0 ? ` (${notes.join(", ")})` : ""}
           </p>
-        ) : (
-          <p>
-            <b>{worked}</b>
-          </p>
-        )}
+          <details className="open:basis-full">
+            <summary className="text-muted-foreground hover:text-foreground cursor-pointer">
+              How
+            </summary>
+            <p className="text-muted-foreground">Worked out: {worked}</p>
+          </details>
+        </div>
         {L.oversize && (
           <p className="text-warning-ink">
             The {one} is bigger than the pallet with {inchesText(L.allowed)} in overhang: one a

@@ -2650,6 +2650,7 @@ layer(TestLayer)("quote RPCs", (it) => {
           attention: "ZZ Buyer",
           specialInstructions: "ZZ bundles of 25",
           approvedBy: "ZZ Estimator",
+          palletPrice: null,
         },
       });
       expect({ ...saved.copy }).toEqual({
@@ -2666,6 +2667,8 @@ layer(TestLayer)("quote RPCs", (it) => {
         specialInstructions: "ZZ bundles of 25",
         approvedBy: "ZZ Estimator",
         palletPrice: null,
+        // No pallet charge, so no pallet either.
+        palletSize: "",
       });
       expect(saved.breaks.map((b) => [b.quantity, b.unitPrice, b.deliveredUnitPrice])).toEqual([
         [500, 2.74, 2.786],

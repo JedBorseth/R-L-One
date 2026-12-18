@@ -104,9 +104,9 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   followUpDays: 5,
   secondFollowUpDays: 10,
   followUpTaskType: "T1",
-  // Named, with no prices: staff type what RL charges.
+  // The standard pallet, which every new quote charges (Trello card 57); staff type the rest.
   palletPrices: [
-    { name: "Standard", price: null, isDefault: true },
+    { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
     { name: "Oversize", price: null, isDefault: false },
   ],
   printApprovalLine: false,

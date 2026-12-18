@@ -32,8 +32,9 @@ Printed (blank prints the colours the quote prints with, e.g. "1 colour" or "2 c
 PMS 186 red", or PLAIN for plain
 board, so it always agrees with the description); one row per quantity ticked to **Send**, with
 unit price and total;
-what each pallet costs (**Pallets (extra)**, with how many pallets each quantity takes when that
-is known, or "Pallets included" when they are free); and one-time charges as "lot" rows, with "To
+what each pallet costs (**40 × 48 pallets (extra)**, naming the pallet when the quote has a
+size, with how many pallets each quantity takes when that is known, or "Pallets included" when
+they are free; nothing when the quote has no pallet charge); and one-time charges as "lot" rows, with "To
 be confirmed" in place of an amount for one whose cost isn't known yet. No costs or margins ever
 print, and nor does the sheet we order from the board supplier or how many come out of it (those
 stay on the quote's **Sheets to order**).

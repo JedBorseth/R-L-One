@@ -23,7 +23,12 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 
 interface Settings {
-  readonly palletPrices: ReadonlyArray<{ name: string; price: number | null; isDefault: boolean }>;
+  readonly palletPrices: ReadonlyArray<{
+    name: string;
+    size?: string;
+    price: number | null;
+    isDefault: boolean;
+  }>;
   readonly printApprovalLine: boolean;
   readonly printValidUntil: boolean;
   readonly terms: string;
@@ -108,8 +113,8 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   // Whole pallets at each quantity, beside the prices and not in them.
   await expect(panel).toContainText("1,000: 4 pallets $44.00");
   const each = await panel.getByRole("textbox", { name: "Price each, 1,000" }).inputValue();
-  await price.selectOption({ label: "Another price" });
-  await panel.getByRole("textbox", { name: "Other price per pallet" }).fill("13.50");
+  await price.selectOption({ label: "Custom pallet" });
+  await panel.getByRole("textbox", { name: "Custom pallet price" }).fill("13.50");
   await expect(panel).toContainText("1,000: 4 pallets $54.00");
   await price.selectOption({ label: "Oversize $30.00" });
   await expect(panel).toContainText("2,000: 7 pallets $210.00");
@@ -183,6 +188,67 @@ test("a pallet price goes from the quote to the copy, the item, the order and th
   await edit.getByRole("button", { name: "Save invoice" }).click();
   await expect(edit).toBeHidden();
   await expect(billed).toContainText("$90.00");
+});
+
+test("a new quote charges the standard 40 × 48 pallet at $12, and staff take it off or quote a custom pallet", async ({
+  page,
+  request,
+}) => {
+  await rpc(request, "updateQuotingSettings", {
+    settings: {
+      palletPrices: [
+        { name: "Standard", size: "40 × 48", price: 12, isDefault: true },
+        { name: "Oversize", price: null, isDefault: false },
+      ],
+    },
+  });
+  // The standard is a setting on Quoting rates.
+  await page.goto("/setup/quoting-rates");
+  const prices = page.getByRole("list", { name: "Pallet prices" });
+  await expect(prices.getByRole("textbox", { name: "Size of Standard" })).toHaveValue("40 × 48", {
+    timeout: 60_000,
+  });
+  await expect(prices.getByRole("textbox", { name: "Price of Standard" })).toHaveValue("12");
+
+  // 1,000 at 300 a pallet is 4 pallets; 2,000 is 7.
+  const { quote } = await slottedQuote(request, "ZZ standard pallet");
+  await openQuote(page, quote);
+  const panel = pricePanel(page);
+  const price = panel.getByRole("combobox", { name: "Price per pallet" });
+  await expect(price.locator("option:checked")).toHaveText("Standard 40 × 48 $12.00");
+  await expect(panel).toContainText("40 × 48 pallet · 1,000: 4 pallets $48.00");
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  const copy = page.getByRole("article", { name: "Customer quotation" });
+  const row = copy.getByRole("row").filter({ hasText: "pallets (extra)" });
+  await expect(row).toContainText("40 × 48 pallets (extra)", { timeout: 30_000 });
+  await expect(row).toContainText("$12.00");
+  await expect(copy).toContainText("1,000: 4 pallets, $48.00");
+
+  // Taken off: nothing about pallets prints.
+  await openQuote(page, quote);
+  await price.selectOption({ label: "No pallet charge" });
+  await expect(panel).not.toContainText("40 × 48 pallet");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  await expect(copy).toContainText("ZZ standard pallet", { timeout: 30_000 });
+  await expect(copy).not.toContainText("allet");
+
+  // A custom pallet: its own size and a bigger price.
+  await openQuote(page, quote);
+  await price.selectOption({ label: "Custom pallet" });
+  await panel.getByRole("textbox", { name: "Custom pallet size" }).fill("48 × 48");
+  await panel.getByRole("textbox", { name: "Custom pallet price" }).fill("35");
+  await expect(panel).toContainText("48 × 48 pallet · 1,000: 4 pallets $140.00");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  await page.reload();
+  await expect(price.locator("option:checked")).toHaveText("Custom pallet", { timeout: 30_000 });
+  await expect(panel.getByRole("textbox", { name: "Custom pallet size" })).toHaveValue("48 × 48");
+  await page.goto(`/quotes/${quote.quoteNo}/print`);
+  await expect(row).toContainText("48 × 48 pallets (extra)", { timeout: 30_000 });
+  await expect(row).toContainText("$35.00");
+  await expect(copy).toContainText("2,000: 7 pallets, $245.00");
 });
 
 test("free pallets read as included, and a quote from before the charge says nothing", async ({

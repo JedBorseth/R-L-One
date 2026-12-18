@@ -11,9 +11,20 @@ import { NonNegative } from "./Common.ts";
  */
 export const PalletPrice = Schema.NullOr(NonNegative);
 
+/**
+ * The pallet a price is for, as the quote and the customer's copy say it: "40 × 48", "48 × 48
+ * heat treated". Free text, trimmed where it is kept; blank says nothing.
+ */
+export const PalletSize = Schema.String.check(Schema.isMaxLength(40));
+
+/** The standard pallet: what a new quote charges until staff change it (Trello card 57). */
+export const STANDARD_PALLET = { size: "40 × 48", price: 12 } as const;
+
 /** One of the pallet prices staff keep (quoting settings): "Standard", "Oversize". */
 export const PalletPriceOption = Schema.Struct({
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(40)),
+  /** The pallet it is for ("40 × 48"); missing or blank says nothing. */
+  size: Schema.optionalKey(PalletSize),
   /** CAD a pallet; null until someone types it. Only prices typed are offered on a quote. */
   price: PalletPrice,
   /** A new quote starts at this one. At most one is marked. */
@@ -24,6 +35,12 @@ export type PalletPriceOption = typeof PalletPriceOption.Type;
 /** The price a new quote starts at: the default's; null while it has none. */
 export const defaultPalletPrice = (options: ReadonlyArray<PalletPriceOption>): number | null =>
   options.find((o) => o.isDefault)?.price ?? null;
+
+/** The pallet a new quote starts with: the default's size, while the default has a price. */
+export const defaultPalletSize = (options: ReadonlyArray<PalletPriceOption>): string => {
+  const d = options.find((o) => o.isDefault);
+  return d === undefined || d.price === null ? "" : (d.size ?? "").trim();
+};
 
 /** Whole pallets for a quantity; null when the quantity per pallet is not known. */
 export const palletsFor = (quantity: number, perPallet: number | null): number | null =>

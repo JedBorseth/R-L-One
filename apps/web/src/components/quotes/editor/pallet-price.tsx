@@ -1,6 +1,7 @@
 import { type PalletPriceOption, palletsFor, palletTotal } from "@rl-one/domain";
 import { type CalcResult, intText } from "@rl-one/domain/quoting";
 import { useState } from "react";
+import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/format";
 import { countPallets } from "@/lib/pallet-charge";
 import { NumberInput } from "../fields";
@@ -9,10 +10,20 @@ const NONE = "none";
 const FREE = "free";
 const OTHER = "other";
 
+/** "Standard 40 × 48 $12.00": a kept price as the picker offers it. */
+const optionText = (o: PalletPriceOption & { readonly price: number }) =>
+  [o.name, o.size?.trim(), formatMoney(o.price)].filter(Boolean).join(" ");
+
+/** What a quote's pallet charge is: the price per pallet and the pallet it is for. */
+export interface PalletCharge {
+  readonly palletPrice: number | null;
+  readonly palletSize: string;
+}
+
 /**
  * What each pallet costs the customer (docs/quoting.md, "The pallet charge"): one of the prices
- * staff keep, free, or another price typed for this quote. Beside the margin, because nearly
- * every quote has one.
+ * staff keep (a new quote starts at the standard 40 × 48), free, a custom pallet with its own
+ * size and price, or no pallet charge. Beside the margin, because nearly every quote has one.
  */
 export function PalletPriceField({
   options,
@@ -20,19 +31,24 @@ export function PalletPriceField({
   onChange,
 }: {
   readonly options: ReadonlyArray<PalletPriceOption>;
-  readonly value: number | null;
-  readonly onChange: (price: number | null) => void;
+  readonly value: PalletCharge;
+  readonly onChange: (patch: PalletCharge) => void;
 }) {
   const [typing, setTyping] = useState(false);
   const kept = options.filter(
     (o): o is PalletPriceOption & { readonly price: number } => (o.price ?? 0) > 0,
   );
-  const picked = kept.find((o) => o.price === value);
+  const price = value.palletPrice;
+  const size = value.palletSize.trim();
+  // A quote from before sizes has none: its price alone picks the kept one.
+  const picked =
+    kept.find((o) => o.price === price && (o.size ?? "").trim() === size) ??
+    (size === "" ? kept.find((o) => o.price === price) : undefined);
   const choice = typing
     ? OTHER
-    : value === null
+    : price === null
       ? NONE
-      : value === 0
+      : price === 0
         ? FREE
         : picked
           ? `=${picked.name}`
@@ -48,33 +64,45 @@ export function PalletPriceField({
         onChange={(e) => {
           const next = e.target.value;
           setTyping(next === OTHER);
-          if (next === NONE) onChange(null);
-          else if (next === FREE) onChange(0);
+          if (next === NONE) onChange({ palletPrice: null, palletSize: "" });
+          else if (next === FREE) onChange({ palletPrice: 0, palletSize: value.palletSize });
           else if (next !== OTHER) {
-            onChange(kept.find((o) => `=${o.name}` === next)?.price ?? null);
+            const o = kept.find((k) => `=${k.name}` === next);
+            onChange({ palletPrice: o?.price ?? null, palletSize: (o?.size ?? "").trim() });
           }
         }}
-        className="border-input bg-background focus-visible:ring-ring/50 h-9 max-w-48 rounded-md border px-2 text-[13px] shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50"
+        className="border-input bg-background focus-visible:ring-ring/50 h-9 max-w-56 rounded-md border px-2 text-[13px] shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-50"
       >
         {kept.map((o) => (
           <option key={o.name} value={`=${o.name}`}>
-            {o.name} {formatMoney(o.price)}
+            {optionText(o)}
           </option>
         ))}
         <option value={FREE}>Free</option>
-        <option value={OTHER}>Another price</option>
+        <option value={OTHER}>Custom pallet</option>
         <option value={NONE}>No pallet charge</option>
       </select>
       {choice === OTHER && (
-        <NumberInput
-          aria-label="Other price per pallet"
-          prefix="$"
-          min={0}
-          allowBlank
-          className="w-24"
-          value={value}
-          onChange={onChange}
-        />
+        <>
+          <Input
+            aria-label="Custom pallet size"
+            autoComplete="off"
+            maxLength={40}
+            placeholder="Size, e.g. 48 × 48"
+            className="h-9 w-36 text-[13px]"
+            value={value.palletSize}
+            onChange={(e) => onChange({ palletPrice: price, palletSize: e.target.value })}
+          />
+          <NumberInput
+            aria-label="Custom pallet price"
+            prefix="$"
+            min={0}
+            allowBlank
+            className="w-24"
+            value={price}
+            onChange={(p) => onChange({ palletPrice: p, palletSize: value.palletSize })}
+          />
+        </>
       )}
     </div>
   );

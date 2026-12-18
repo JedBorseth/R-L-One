@@ -66,7 +66,10 @@ const palletText = ({ copy }: Quote): ReadonlyArray<string> =>
     ? []
     : copy.palletPrice === 0
       ? ["Pallets included.", ""]
-      : [`Pallets are extra: ${formatMoney(copy.palletPrice)} per pallet.`, ""];
+      : [
+          `Pallets are extra: ${formatMoney(copy.palletPrice)} per ${copy.palletSize.trim() ? `${copy.palletSize.trim()} ` : ""}pallet.`,
+          "",
+        ];
 
 /** The quote as plain text, to paste into an email: the quantities ticked to send. */
 export function quoteText(quote: Quote): string {
