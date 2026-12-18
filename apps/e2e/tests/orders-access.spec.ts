@@ -87,7 +87,16 @@ test("read-only staff see an order without prices or edit controls", async ({
     await expect(page.getByText("$75.00")).toHaveCount(0);
     await expect(page.getByText("Order value")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Edit customer PO" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Actions for line 1" })).toHaveCount(0);
+    // The line's menu opens the item and the job; nothing in it changes the order.
+    await page.getByRole("button", { name: "Actions for line 1" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: /^Open item/ })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "View job sheet" })).toBeVisible();
+    await expect(
+      menu.getByRole("menuitem", { name: /Amend|Edit PO|Buy from|Roll back|Cancel line|Print/ }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
 
     // The acknowledgement prints without prices, and only order editors can mark it sent.
     await page.goto(`/orders/${orderNo}/acknowledgement`);
