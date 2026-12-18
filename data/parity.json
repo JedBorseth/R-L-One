@@ -2458,10 +2458,9 @@
         "apps/e2e/tests/po-documents.spec.ts"
       ],
       "gaps": [
-        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
-        "A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities."
+        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent."
       ],
-      "notes": "Purchasing › Supplier quote requests: a request names a supplier, optionally a spec, and quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply."
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier and a kit list of one or more items (`PCKt001dk`), each a spec or a description with its own quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply."
     },
     "PCKp007": {
       "area": "production",

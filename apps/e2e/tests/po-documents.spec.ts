@@ -8,8 +8,9 @@ test.use({ storageState: STAFF_STATE });
 /**
  * Purchase order documents and housekeeping: board orders printed in a batch or by selection
  * and the lock printing puts on them (OrderlineBOX PCKp005, PCKp045, PCKs016), the PO chase
- * list (PCKe011), deleting old board orders (PCKs003), supplier quote requests (PCKp023), lead
- * times (PCKs014) and calling outwork off against a blanket PO (WIPm007). ZZ data only.
+ * list (PCKe011), deleting old board orders (PCKs003), supplier quote requests and their kit
+ * lists (PCKp023, PCKt001dk), lead times (PCKs014) and calling outwork off against a blanket
+ * PO (WIPm007). ZZ data only.
  */
 
 interface Po {
@@ -201,6 +202,60 @@ test("asks a supplier for a quote, marks it sent and enters the prices back", as
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(page.getByText("Reply saved")).toBeVisible();
   await expect(page.getByText("Replied", { exact: true })).toBeVisible();
+});
+
+test("asks a supplier to price a kit list of items, each at its own quantities", async ({
+  page,
+  request,
+}) => {
+  const supplier = await newSupplier(request);
+  await page.goto("/purchasing/supplier-requests");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Supplier quote requests");
+  const create = page.getByRole("dialog", { name: "New quote request" });
+  await expect(async () => {
+    if (!(await create.isVisible())) {
+      await page.getByRole("button", { name: "New request" }).click();
+    }
+    await expect(create).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await create.getByRole("combobox", { name: "Supplier" }).click();
+  await page.getByRole("option", { name: new RegExp(supplier.code) }).click();
+  await create.getByLabel("Description").fill("ZZ shipper");
+  await create.getByLabel("Quantities").fill("1000");
+  await create.getByRole("button", { name: "Add item" }).click();
+  const second = create.getByRole("group", { name: "Item 2" });
+  await second.getByLabel("Description").fill("ZZ foam insert");
+  await second.getByLabel("Quantities").fill("500, 2000");
+  await create.getByRole("button", { name: "Make request" }).click();
+  await expect(page).toHaveURL(/\/purchasing\/supplier-requests\/\d+$/);
+
+  const doc = page.getByRole("article", { name: /^Quote request \d+$/ });
+  const first = doc.getByRole("region", { name: "Item 1" });
+  await expect(first).toContainText("ZZ shipper", { timeout: 30_000 });
+  await expect(first).toContainText("1,000 EAC");
+  const insert = doc.getByRole("region", { name: "Item 2" });
+  await expect(insert).toContainText("ZZ foam insert");
+  await expect(insert).toContainText("500 EAC");
+  await expect(insert).toContainText("2,000 EAC");
+
+  // The supplier's prices are entered item by item.
+  const reply = page.getByRole("form", { name: "Supplier's reply" });
+  await reply
+    .getByRole("group", { name: "1. ZZ shipper" })
+    .getByLabel("Price at 1,000 (EAC)")
+    .fill("0.80");
+  await reply
+    .getByRole("group", { name: "2. ZZ foam insert" })
+    .getByLabel("Price at 2,000 (EAC)")
+    .fill("0.12");
+  await reply.getByRole("button", { name: "Save reply" }).click();
+  await expect(page.getByText("Reply saved")).toBeVisible();
+
+  // The list shows the first item and how many more.
+  await page.goto("/purchasing/supplier-requests?closed=true");
+  const row = page.getByRole("row").filter({ hasText: supplier.code });
+  await expect(row).toContainText("ZZ shipper and 1 more", { timeout: 30_000 });
+  await expect(row).toContainText("2 items");
 });
 
 test("keeps the lead times with the document numbers; 0 proposes no dates", async ({ page }) => {

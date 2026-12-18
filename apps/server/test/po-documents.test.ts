@@ -265,6 +265,11 @@ layer(TestLive)("po documents", (it) => {
         [1, 1000, null],
         [2, 5000, null],
       ]);
+      // One item asked for reads as a one-item kit list.
+      expect(request.items).toEqual([
+        expect.objectContaining({ seq: 1, specNo: spec.specNo, description: "ZZ printed tray" }),
+      ]);
+      expect(request.breaks.map((b) => b.itemSeq)).toEqual([1, 1]);
 
       const edited = yield* client.updateSupplierRequest({
         requestNo: request.requestNo,
@@ -326,6 +331,106 @@ layer(TestLive)("po documents", (it) => {
         .cancelSupplierRequest({ requestNo: request.requestNo })
         .pipe(Effect.flip);
       expect(twice._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("asks for a kit list of several items, each with its own quantities", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRequestRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+
+      const nameless = yield* client
+        .createSupplierRequest({
+          supplierCode,
+          items: [
+            { description: "ZZ divider", breaks: [{ quantity: 500 }] },
+            { breaks: [{ quantity: 500 }] },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(nameless._tag).toBe("ValidationFailed");
+      const both = yield* client
+        .createSupplierRequest({
+          supplierCode,
+          breaks: [{ quantity: 1 }],
+          items: [{ description: "ZZ divider", breaks: [{ quantity: 500 }] }],
+        })
+        .pipe(Effect.flip);
+      expect(both._tag).toBe("ValidationFailed");
+      const unknownSpec = yield* client
+        .createSupplierRequest({
+          supplierCode,
+          items: [{ specNo: "ZZQ99999999", breaks: [{ quantity: 500 }] }],
+        })
+        .pipe(Effect.flip);
+      expect(unknownSpec._tag).toBe("NotFound");
+
+      const kit = yield* client.createSupplierRequest({
+        supplierCode,
+        items: [
+          { specNo: spec.specNo, description: "ZZ shipper", breaks: [{ quantity: 1000 }] },
+          {
+            description: "ZZ foam insert",
+            breaks: [{ quantity: 1000 }, { quantity: 2000 }],
+          },
+        ],
+      });
+      // The request reads as its first item; every item is listed.
+      expect(kit).toMatchObject({ specNo: spec.specNo, description: "ZZ shipper" });
+      expect(kit.items.map((i) => [i.seq, i.specNo, i.description])).toEqual([
+        [1, spec.specNo, "ZZ shipper"],
+        [2, null, "ZZ foam insert"],
+      ]);
+      expect(kit.breaks.map((b) => [b.seq, b.itemSeq, b.quantity])).toEqual([
+        [1, 1, 1000],
+        [2, 2, 1000],
+        [3, 2, 2000],
+      ]);
+      // Found by any of its items' specs.
+      expect(
+        (yield* client.listSupplierRequests({ specNo: spec.specNo })).map((r) => r.requestNo),
+      ).toContain(kit.requestNo);
+
+      // One item's changes are refused on a longer list; the list is replaced whole.
+      const oneOfMany = yield* client
+        .updateSupplierRequest({ requestNo: kit.requestNo, breaks: [{ quantity: 5 }] })
+        .pipe(Effect.flip);
+      expect(oneOfMany._tag).toBe("ValidationFailed");
+      const edited = yield* client.updateSupplierRequest({
+        requestNo: kit.requestNo,
+        items: [
+          { description: "ZZ foam insert", breaks: [{ quantity: 3000 }] },
+          { description: "ZZ tape", breaks: [{ quantity: 10 }] },
+          { specNo: spec.specNo, breaks: [{ quantity: 750 }] },
+        ],
+      });
+      expect(edited.items.map((i) => i.description)).toEqual([
+        "ZZ foam insert",
+        "ZZ tape",
+        "Test RSC",
+      ]);
+      expect(edited).toMatchObject({ specNo: null, description: "ZZ foam insert" });
+      expect(edited.breaks.map((b) => [b.seq, b.itemSeq, b.quantity])).toEqual([
+        [1, 1, 3000],
+        [2, 2, 10],
+        [3, 3, 750],
+      ]);
+
+      // The supplier prices each item; a price is entered by its quantity's seq.
+      const replied = yield* client.recordSupplierRequestReply({
+        requestNo: kit.requestNo,
+        prices: [
+          { seq: 1, price: 0.2 },
+          { seq: 3, price: 1.1 },
+        ],
+      });
+      expect(replied.breaks.map((b) => [b.itemSeq, b.price])).toEqual([
+        [1, 0.2],
+        [2, null],
+        [3, 1.1],
+      ]);
     }),
   );
 
