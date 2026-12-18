@@ -372,6 +372,8 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
     await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
     await expect(stock.getByRole("spinbutton", { name: "Pallet 4" })).toHaveValue("250");
+    // A new item's last booking asks for the last-off check; a reason stands in for it here.
+    await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked by the supervisor");
     await stock.getByRole("button", { name: "Book to stock" }).click();
     await expect(stock).toBeHidden();
     await expect(waiting).toBeHidden();

@@ -4,6 +4,7 @@ import { BoardDecisionRpcs } from "./BoardDecision.ts";
 import { BriefRpcs } from "./Brief.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { ChangeHistoryRpcs } from "./ChangeHistory.ts";
+import { CloseOutRpcs } from "./CloseOut.ts";
 import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CommentRpcs } from "./Comment.ts";
 import { CompanyRpcs } from "./Company.ts";
@@ -76,6 +77,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OrderEntryRpcs,
   CallOffRpcs,
   ProductionRpcs,
+  CloseOutRpcs,
   ProductionPlanRpcs,
   ProductionReportRpcs,
   PurchasingRpcs,

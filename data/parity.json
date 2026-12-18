@@ -1461,7 +1461,8 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
-        "apps/e2e/tests/job-steps.spec.ts"
+        "apps/e2e/tests/job-steps.spec.ts",
+        "apps/e2e/tests/job-close-out.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where the old system requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. Setup and run timers pause (paused time is not booked) and can be stopped for now without a booking, their time kept for the operation's next timer (production feedback, 2026-12). The office sees, corrects, stops and discards running timers on the planning and job screens. Each job says which of its steps the machine has and whether it is the current one (\"Current and later steps\"). A planning line is one tablet (the Jumbo's JSP with JMP and JLP, the AOPACK's AOL with AOS and SLI): its jobs are listed together, tagged with their machine, and one is timed at a time across the line, on the step's own machine (owner, 2026-12-18). The list shows sheet, board, die, plate and colours and the notes' first line; with no job open the tablet shows what the line booked today and the next days' work. The open job shows its item's and job's files (the CAD) full screen. Search on the tablet (its button or Ctrl+K) finds jobs, dies and plates only, and replaces typing a job number. The header's date opens the line's calendar, closed days greyed. Planning sends notices to every tablet or chosen ones: each pops up until closed there, and planning sees which tablets have (owner, 2026-12-18). See docs/departures.md (\"Shop-floor timers\")."
     },
@@ -1498,7 +1499,10 @@
         "bookToStock",
         "reverseJobReceipt",
         "amendJobReceipt",
-        "bookProductionBatch"
+        "bookProductionBatch",
+        "jobCheckFacts",
+        "closeOutJob",
+        "listJobCloseOuts"
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
@@ -1517,9 +1521,10 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts",
-        "apps/e2e/tests/production-batch.spec.ts"
+        "apps/e2e/tests/production-batch.spec.ts",
+        "apps/e2e/tests/job-close-out.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/departures.md, \"Hand work is booked by crew\"). A stock receipt is amended to the quantity it should have been, with a reason (amendJobReceipt): the amendment is kept beside the receipt and the job's stock moves with it, a decrease coming off the job's undespatched pallets first on and an increase going onto its last pallet in stock or a new one; it is refused when the stock is no longer there. An amended receipt is put right by amending it again (to 0 for all of it), not reversed."
+      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/departures.md, \"Hand work is booked by crew\"). A stock receipt is amended to the quantity it should have been, with a reason (amendJobReceipt): the amendment is kept beside the receipt and the job's stock moves with it, a decrease coming off the job's undespatched pallets first on and an increase going onto its last pallet in stock or a new one; it is refused when the stock is no longer there. An amended receipt is put right by amending it again (to 0 for all of it), not reversed. Close-out checks (Trello card, 2026-12-18): the booking to stock that finishes a job, on the tablet or in the office, warns against the board issued (sheets × number up, a tolerance in Setup > Company, 5% by default), the order's over/under allowance, the item's packing and a last-off check with a photo for samples and new items; a reason lets it through and is kept on the receipt and the job's History. Reconcile job (office) puts planned against actual and makes the board issue/return, board switch, scrap and finished-goods corrections in one transaction (docs/departures.md, \"Close-out checks\")."
     },
     "PCKt036": {
       "area": "production",

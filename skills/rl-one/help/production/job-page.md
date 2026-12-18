@@ -45,7 +45,7 @@ On **Details**:
 - **Special requirements**, which stay here because the work depends on them.
 - **Outwork**: work suppliers do for this job.
 - **Bookings**, **Material issued**, **Stock received**, **Pallets**, and **Leftover stock**
-  once the job is closed.
+  once the job is closed, and **Reconciliations** once the job has been reconciled.
 
 ## The buttons
 
@@ -59,6 +59,7 @@ What you see depends on your permissions and the job's state.
 | Book production | Good, scrap and hours on a step | [Book production](book-production.md) |
 | Book to stock (Assemble kits on a kit) | Finished goods into stock | [Book to stock](book-to-stock.md) |
 | Edit job, Re-plan dates, Cancel job | Change the job | [Edit, re-plan or cancel](edit-replan-cancel-a-job.md) |
+| Reconcile job | Planned against actual, and put stock and cost right | [Reconcile a job](reconcile-job.md) |
 | Complete job / Close out / Reopen job | Finish or reopen it | [Complete a job](complete-a-job.md) |
 | Add step, step menu, the grip on a step | Change the route, or the order of its steps | [Change a job's route](change-a-job-route.md) |
 | Print labels / Print labels ahead | Pallet labels | [Pallet labels](pallet-labels.md) |

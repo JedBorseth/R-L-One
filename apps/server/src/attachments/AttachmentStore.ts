@@ -6,6 +6,7 @@ import {
   attachmentFileType,
   CurrentUser,
   canEditAttachments,
+  canUploadAttachments,
   canViewAttachments,
   Forbidden,
   NotFound,
@@ -227,12 +228,16 @@ export class AttachmentStore extends Context.Service<
       /** Fails with `Forbidden`, naming the first permission missing, unless the user may. */
       const allowed = Effect.fn("AttachmentStore.allowed")(function* (
         kind: AttachmentKind,
-        action: "view" | "edit",
+        action: "view" | "edit" | "upload",
       ) {
         const user = yield* CurrentUser;
         const can = (p: Parameters<typeof user.can>[0]) => user.can(p);
         const ok =
-          action === "view" ? canViewAttachments(kind, can) : canEditAttachments(kind, can);
+          action === "view"
+            ? canViewAttachments(kind, can)
+            : action === "upload"
+              ? canUploadAttachments(kind, can)
+              : canEditAttachments(kind, can);
         if (ok) return;
         const access = ATTACHMENT_KIND_ACCESS[kind];
         const needed = action === "view" ? access.view : [...access.view, access.edit];
@@ -302,7 +307,7 @@ export class AttachmentStore extends Context.Service<
       );
 
       const upload = Effect.fn("AttachmentStore.upload")(function* (input: AttachmentUpload) {
-        yield* allowed(input.kind, "edit");
+        yield* allowed(input.kind, "upload");
         const storage = yield* Effect.serviceOption(FileStorage);
         const fileName = cleanName(input.fileName);
         const type = attachmentFileType(fileName);

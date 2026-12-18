@@ -9,6 +9,7 @@ export * from "./BoardUse.ts";
 export * from "./Brief.ts";
 export * from "./CallOff.ts";
 export * from "./ChangeHistory.ts";
+export * from "./CloseOut.ts";
 export * from "./CollectionTrip.ts";
 export * from "./Comment.ts";
 export * from "./Common.ts";

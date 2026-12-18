@@ -54,6 +54,11 @@ export const CompanySettings = Schema.Struct({
    * issued with an overage"). 5 unless changed.
    */
   stockBoardOveragePct: Schema.Number,
+  /**
+   * How far a job's good and scrap may be from what its board should give, percent, before
+   * booking its last to stock or reconciling it asks why (`CloseOut.ts`). 5 unless changed.
+   */
+  yieldTolerancePct: Schema.Number,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
@@ -66,6 +71,10 @@ export const UpdateCompanySettingsPayload = Schema.Struct({
   revenuePerLabourHourTarget: Schema.optionalKey(Schema.NullOr(RevenueTarget)),
   /** Omitted keeps the percentage already saved. */
   stockBoardOveragePct: Schema.optionalKey(BoardOveragePct),
+  /** Omitted keeps the tolerance already saved. */
+  yieldTolerancePct: Schema.optionalKey(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
+  ),
 });
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 

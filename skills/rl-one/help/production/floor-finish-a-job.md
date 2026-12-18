@@ -17,7 +17,9 @@ job stays open and says "Finished on this machine."
 ## Steps
 
 - **Issue board**: give this job its board from stock. See [Issue board](issue-board.md).
-- **Book to stock**: put the finished boxes into stock on pallets. See
+- **Book to stock**: put the finished boxes into stock on pallets. The last of the job asks
+  for your initials on the last-off check, and a photo of it for a sample job or a new item
+  (**Add photo** uses the tablet's camera). If a check warns, say why. See
   [Book to stock](book-to-stock.md).
 - **Print labels**: print a label for each pallet. See [Pallet labels](pallet-labels.md).
 

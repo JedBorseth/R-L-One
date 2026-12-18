@@ -14,6 +14,7 @@ import {
   NotFound,
   type ProductionBooking,
   type ReverseMaterialIssueInput,
+  stockBookingWarnings,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -27,6 +28,7 @@ import { actorId } from "../shared/Actor.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { readJobCheckFacts } from "./checkFacts.ts";
 import { JOB_STOCK_UNIT_COST } from "./jobBoardCosting.ts";
 import { completeJob, reopenJob, startJob } from "./jobCompletion.ts";
 import { WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -46,6 +48,15 @@ import { requireNoTimer } from "./runningTimers.ts";
 import { listLimit } from "./WorksOrderRepo.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** How `issue` is called from inside RL One. */
+export interface IssueOptions {
+  /**
+   * Reconciling the job (`JobCloseOut`): board may still go to a job that is complete, as its
+   * finished goods may still be booked; a cancelled job is still refused.
+   */
+  readonly closingOut?: boolean;
+}
 
 /** The operation of a booking being corrected, and its crew. */
 const decodeCorrected = Schema.decodeUnknownEffect(
@@ -177,6 +188,7 @@ export class BookingService extends Context.Service<
     readonly list: (input: ListBookingsInput) => Effect.Effect<ReadonlyArray<ProductionBooking>>;
     readonly issue: (
       input: IssueMaterialInput,
+      options?: IssueOptions,
     ) => Effect.Effect<
       ReadonlyArray<MaterialIssue>,
       NotFound | InvalidState | InsufficientStock | ValidationFailed,
@@ -189,6 +201,24 @@ export class BookingService extends Context.Service<
       input: BookToStockInput,
     ) => Effect.Effect<
       JobReceipt,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
+    /**
+     * Books a change of good and scrap on an operation without a run behind it: what reconciling
+     * a job finds (`JobCloseOut`). No operator, no hours; it never completes or reopens the
+     * job. Refused when it would take the operation's totals below zero. Call inside a
+     * transaction.
+     */
+    readonly adjustOperation: (input: {
+      readonly operationId: number;
+      readonly goodQty: number;
+      readonly scrapQty: number;
+      readonly notes: string;
+      /** Who ran it: needed when nothing is booked on the step yet. */
+      readonly operatorCode?: string | undefined;
+    }) => Effect.Effect<
+      ProductionBooking,
       NotFound | InvalidState | ValidationFailed | UnknownReference,
       CurrentUser
     >;
@@ -578,7 +608,10 @@ export class BookingService extends Context.Service<
         `.pipe(Effect.flatMap(decodeBookings), Effect.orDie);
       });
 
-      const issue = Effect.fn("BookingService.issue")(function* (input: IssueMaterialInput) {
+      const issue = Effect.fn("BookingService.issue")(function* (
+        input: IssueMaterialInput,
+        options: IssueOptions = {},
+      ) {
         const ids = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
             // The first issue carries the key; the rest of one request carry "<key>#2", ...
@@ -600,7 +633,10 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeJobs));
           const [job] = jobs;
           if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
-          if (job.status === "complete" || job.status === "cancelled") {
+          if (
+            job.status === "cancelled" ||
+            (job.status === "complete" && options.closingOut !== true)
+          ) {
             return yield* jobState(job.woNo, `job is ${job.status}`);
           }
           if (
@@ -871,6 +907,24 @@ export class BookingService extends Context.Service<
               message: `pallet quantities add up to ${total}, not the quantity ${input.quantity}`,
             });
           }
+          // Close-out checks: only warnings, but each needs a reason (docs/departures.md).
+          let warnings: ReadonlyArray<string> = [];
+          if (input.final !== undefined) {
+            const read = yield* readJobCheckFacts(sql, job.woNo);
+            if (read) {
+              warnings = stockBookingWarnings(read.facts, {
+                quantity: input.quantity,
+                pallets: pallets.map((p) => p.quantity),
+                final: input.final,
+                lastOffInitials: input.lastOffInitials ?? "",
+              }).map((w) => w.message);
+            }
+            if (warnings.length > 0 && (input.reason?.trim() ?? "") === "") {
+              return yield* new ValidationFailed({
+                message: `Say why, or put it right: ${warnings.join(" ")}`,
+              });
+            }
+          }
 
           const inserted = yield* sql`
             INSERT INTO job_receipts ${sql.insert({
@@ -880,6 +934,9 @@ export class BookingService extends Context.Service<
               received_at: input.receivedAt ?? new Date(),
               notes: input.notes ?? "",
               reason: input.reason?.trim() ?? "",
+              final_booking: input.final === true,
+              last_off_initials: input.lastOffInitials?.trim().toUpperCase() ?? "",
+              check_warnings: warnings.join("\n"),
               idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}
@@ -910,7 +967,69 @@ export class BookingService extends Context.Service<
         return yield* readReceipt(id);
       });
 
+      const adjustOperation = Effect.fn("BookingService.adjustOperation")(function* (input: {
+        readonly operationId: number;
+        readonly goodQty: number;
+        readonly scrapQty: number;
+        readonly notes: string;
+        readonly operatorCode?: string | undefined;
+      }) {
+        const op = yield* lockTarget(input.operationId);
+        if (op.jobStatus === "cancelled") return yield* jobState(op.woNo, "job is cancelled");
+        if (op.isKit) {
+          return yield* jobState(op.woNo, "a kit job's steps are booked with assembleKits");
+        }
+        if (Math.abs(input.goodQty) <= EPSILON && Math.abs(input.scrapQty) <= EPSILON) {
+          return yield* new ValidationFailed({ message: "an adjustment needs a change" });
+        }
+        if (op.bookedQty + input.goodQty < -EPSILON) {
+          return yield* new ValidationFailed({
+            message: `the step has only ${op.bookedQty} good booked to take off`,
+          });
+        }
+        if (op.scrappedQty + input.scrapQty < -EPSILON) {
+          return yield* new ValidationFailed({
+            message: `the step has only ${op.scrappedQty} scrap booked to take off`,
+          });
+        }
+        const [latest] = yield* sql`
+          SELECT id FROM production_bookings WHERE job_operation_id = ${op.id}
+          ORDER BY booked_at DESC, id DESC LIMIT 1
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        // Every booking names who ran it (P5); one adjusting a booking carries its operator.
+        if (!latest && input.operatorCode === undefined) {
+          return yield* new ValidationFailed({
+            message: "nothing is booked on the step yet: say who ran it",
+          });
+        }
+        if (input.operatorCode !== undefined) {
+          yield* references.check("operatorCode", "operator", input.operatorCode);
+        }
+        const inserted = yield* sql`
+          INSERT INTO production_bookings ${sql.insert({
+            job_operation_id: op.id,
+            good_qty: input.goodQty,
+            scrap_qty: input.scrapQty,
+            notes: input.notes,
+            operator_code: input.operatorCode ?? null,
+            // Shown as a correction of the step's last booking, when it has one.
+            corrects_id: latest?.id ?? null,
+            created_by: yield* actorId,
+          })}
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        yield* sql`
+          UPDATE job_operations
+          SET booked_qty = booked_qty + ${input.goodQty},
+              scrapped_qty = scrapped_qty + ${input.scrapQty}
+          WHERE id = ${op.id}
+        `.pipe(Effect.orDie);
+        yield* markStarted(op.woNo).pipe(Effect.orDie);
+        return yield* readBooking(inserted[0]!.id);
+      });
+
       return BookingService.of({
+        adjustOperation,
         book,
         bookBatch,
         requireBookable,

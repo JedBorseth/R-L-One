@@ -35,6 +35,11 @@ export interface AttachmentKindAccess {
   readonly view: ReadonlyArray<Permission>;
   /** The permission needed to upload, rename, note and delete its files (with `view`). */
   readonly edit: Permission;
+  /**
+   * A permission that may only add files (with `view`), when someone without `edit` should:
+   * the shop floor adds the photo of a job's last-off.
+   */
+  readonly upload?: Permission;
 }
 
 /**
@@ -49,7 +54,12 @@ export const ATTACHMENT_KIND_ACCESS: { readonly [Kind in AttachmentKind]: Attach
   quote: { label: "quote", view: ["estimating.view", "contacts.view"], edit: "estimating.edit" },
   spec: { label: "item", view: ["estimating.view"], edit: "estimating.edit" },
   salesOrder: { label: "sales order", view: ["orders.view", "contacts.view"], edit: "orders.edit" },
-  job: { label: "job", view: ["production.view"], edit: "production.edit" },
+  job: {
+    label: "job",
+    view: ["production.view"],
+    edit: "production.edit",
+    upload: "production.book",
+  },
   purchaseOrder: { label: "purchase order", view: ["purchasing.view"], edit: "purchasing.edit" },
   supplier: { label: "supplier", view: ["purchasing.view"], edit: "purchasing.edit" },
   despatch: { label: "BOL", view: ["despatch.view", "contacts.view"], edit: "despatch.edit" },
@@ -66,6 +76,18 @@ export const canEditAttachments = (
   kind: AttachmentKind,
   can: (permission: Permission) => boolean,
 ): boolean => canViewAttachments(kind, can) && can(ATTACHMENT_KIND_ACCESS[kind].edit);
+
+/** True when someone holding `permissions` may add files to a record of `kind`. */
+export const canUploadAttachments = (
+  kind: AttachmentKind,
+  can: (permission: Permission) => boolean,
+): boolean => {
+  const { upload } = ATTACHMENT_KIND_ACCESS[kind];
+  return (
+    canEditAttachments(kind, can) ||
+    (upload !== undefined && canViewAttachments(kind, can) && can(upload))
+  );
+};
 
 /**
  * The largest file, in bytes (90 MB): under the 100 MB a request to a Worker may carry
