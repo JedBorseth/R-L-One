@@ -41,7 +41,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { containsSized } from "../customers/sqlHelpers.ts";
+import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { MADE_QTY } from "../production/rows.ts";
@@ -707,7 +707,7 @@ export class SpecRepo extends Context.Service<
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
                    OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
                    OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)}
-                   OR s.customer_code ILIKE ${`%${search}%`} OR c.name ILIKE ${`%${search}%`})`,
+                   OR ${customerMatches(sql, "s.customer_code", `%${search}%`)})`,
           paging.where ?? sql`true`,
         ]);
         const rows = yield* decodeSummaries(sql`
@@ -725,10 +725,14 @@ export class SpecRepo extends Context.Service<
         const dl = sql`abs(v.length_16ths - ${query.length16ths}::int)`;
         const dw = sql`abs(v.width_16ths - ${query.width16ths}::int)`;
         const dd = sql`abs(v.depth_16ths - ${query.depth16ths}::int)`;
+        // Each size within the tolerance, as a range on the column so an index can serve it.
+        const near = (column: string, size: number) =>
+          sql`${sql.literal(column)} BETWEEN ${size}::int - ${tolerance}::int
+                                       AND ${size}::int + ${tolerance}::int`;
         const where = sql.and([
-          sql`${dl} <= ${tolerance}::int`,
-          sql`${dw} <= ${tolerance}::int`,
-          sql`${dd} <= ${tolerance}::int`,
+          near("v.length_16ths", query.length16ths),
+          near("v.width_16ths", query.width16ths),
+          near("v.depth_16ths", query.depth16ths),
           query.includeArchived ? sql`true` : sql`NOT s.archived`,
           query.customerCode === undefined
             ? sql`true`

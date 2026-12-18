@@ -788,9 +788,12 @@ export class PurchasingRepo extends Context.Service<
           ...(input.outstandingOnly ? [sql`t.outstanding`] : []),
           ...(search
             ? [
+                // The supplier match on suppliers alone, once, not on every joined order row.
                 sql`(po.po_no::text ILIKE ${containsPattern(search)}
-                     OR po.supplier_code ILIKE ${containsPattern(search)}
-                     OR s.name ILIKE ${containsPattern(search)})`,
+                     OR po.supplier_code IN (
+                       SELECT ms.code FROM suppliers ms
+                       WHERE ms.code ILIKE ${containsPattern(search)}
+                          OR ms.name ILIKE ${containsPattern(search)}))`,
               ]
             : []),
           ...(paging.where ? [paging.where] : []),
