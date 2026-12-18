@@ -131,7 +131,8 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         <span className="text-muted-foreground">{l.description}</span>
       </span>
     ),
-    className: "max-w-xs truncate",
+    wrap: true,
+    className: "max-w-xs",
   },
   { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
   {

@@ -95,7 +95,7 @@ export function LineJobProgress({ lineId }: { readonly lineId: number }) {
   const jobs = useLineJobs(lineId);
   if (jobs.length === 0) return <span className="text-muted-foreground/50">—</span>;
   return (
-    <div className="flex min-w-[180px] flex-col gap-1.5 py-1.5 compact:gap-0.5 compact:py-0.5">
+    <div className="flex min-w-40 flex-col gap-1.5 py-1.5 compact:gap-0.5 compact:py-0.5">
       {jobs.map((job) => {
         const open = job.status === "open" || job.status === "in_progress";
         return (
@@ -104,7 +104,7 @@ export function LineJobProgress({ lineId }: { readonly lineId: number }) {
             className="flex flex-col gap-1 leading-tight compact:gap-0.5"
             data-testid={`line-job-${job.woNo}`}
           >
-            <span className="text-[13px] whitespace-nowrap">
+            <span className="max-w-56 text-[13px]">
               {jobs.length > 1 && <span className="text-muted-foreground">{jobLabel(job)} · </span>}
               {jobProgressText(job)}
             </span>
