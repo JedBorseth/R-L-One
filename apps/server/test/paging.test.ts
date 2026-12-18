@@ -235,6 +235,58 @@ layer(TestLive)("paged lists", (it) => {
     }),
   );
 
+  it.effect("finds orders, items, jobs and purchase orders by the account's name or code", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const tag = zz("N");
+      const customerCode = yield* fixtures.customer(zz("C"), { name: `${tag} Boxworks` });
+      const spec = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const { order } = yield* orders.createOrderFromSpec({
+        specNo: spec.specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      const job = yield* production.createStockWorksOrder({
+        partId,
+        quantity: 100,
+        dueOn: day("2033-03-01"),
+      });
+      const supplierCode = yield* fixtures.supplier();
+      yield* sql`UPDATE suppliers SET name = ${`${tag} Mill`} WHERE code = ${supplierCode}`;
+      const po = yield* purchasing.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "ZZ tape", quantity: 10, price: 4 }],
+      });
+
+      // Part of the name in any case, or part of the code.
+      for (const search of [`${tag.toLowerCase()} box`, customerCode.slice(2).toLowerCase()]) {
+        const found = yield* orders.pageSalesOrders({ search });
+        expect(found.rows.map((o) => o.orderNo)).toEqual([order.orderNo]);
+        const items = yield* specs.pageSpecs({ search });
+        expect(items.rows.map((s) => s.specNo)).toEqual([spec.specNo]);
+        const jobs = yield* production.pageWorksOrders({ search, limit: 500 });
+        expect(jobs.rows.map((j) => j.woNo)).toContain(job.woNo);
+      }
+      for (const search of [`${tag.toLowerCase()} mill`, supplierCode.slice(2).toLowerCase()]) {
+        const found = yield* purchasing.pagePurchaseOrders({ search });
+        expect(found.rows.map((p) => p.poNo)).toEqual([po.poNo]);
+      }
+
+      // A name the account does not have finds nothing.
+      const none = `${tag} Nowhere`;
+      expect((yield* orders.pageSalesOrders({ search: none })).rows).toEqual([]);
+      expect((yield* specs.pageSpecs({ search: none })).rows).toEqual([]);
+      expect((yield* production.pageWorksOrders({ search: none })).rows).toEqual([]);
+      expect((yield* purchasing.pagePurchaseOrders({ search: none })).rows).toEqual([]);
+    }),
+  );
+
   it.effect("pages specs, purchase orders and parts", () =>
     Effect.gen(function* () {
       const specs = yield* RpcTest.makeClient(SpecRpcs);

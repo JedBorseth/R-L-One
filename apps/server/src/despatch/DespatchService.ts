@@ -30,7 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
@@ -526,7 +526,7 @@ export class DespatchService extends Context.Service<
           ...(search
             ? [
                 sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}
-                     OR d.customer_code ILIKE ${pattern} OR c.name ILIKE ${pattern})`,
+                     OR ${customerMatches(sql, "d.customer_code", pattern)})`,
               ]
             : []),
           ...(paging.where ? [paging.where] : []),

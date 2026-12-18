@@ -37,7 +37,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { settleJobBoard } from "../production/jobBoard.ts";
@@ -545,7 +545,7 @@ export class SalesOrderRepo extends Context.Service<
           const pattern = containsPattern(input.search);
           where.push(
             sql`(so.order_no::text ILIKE ${pattern} OR so.customer_po ILIKE ${pattern}
-                 OR so.customer_code ILIKE ${pattern} OR so.customer_name ILIKE ${pattern})`,
+                 OR ${customerMatches(sql, "so.customer_code", pattern)})`,
           );
         }
         if (input.statuses?.length) where.push(sql`so.status IN ${sql.in(input.statuses)}`);
