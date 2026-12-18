@@ -92,7 +92,9 @@ test("the planning board flags short board, shows ten days, prints the work-to l
 
   await page.goto(`/planning?layout=calendar&week=${monday}`);
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
-  const card = page.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode} ${shownDate(later)}` });
+  const card = page.getByRole("button", {
+    name: `Job ${job.woNo} on ${job.machineCode} ${shownDate(later)}`,
+  });
   await expect(card).toHaveCount(0);
 
   await page.getByRole("checkbox", { name: "Ten days" }).check();
