@@ -22,21 +22,28 @@ const sampleColumns = (
   onEdit: ((sample: SpecSample) => void) | undefined,
   onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
-  { header: "Version", priority: 2, cell: (s) => s.versionNo, numeric: true },
+  {
+    header: "Sample",
+    cell: (s) => (
+      <span className="flex flex-col">
+        {s.sampleNo}
+        <span className="text-muted-foreground text-xs">v{s.versionNo}</span>
+      </span>
+    ),
+    numeric: true,
+  },
   // Who asked and who replied are blank for staff without contacts.view.
   {
-    header: "Requested",
-    cell: (s) => [date(s.requestedOn), s.requestedBy].filter(Boolean).join(" · "),
+    header: "Requested / due",
+    cell: (s) => (
+      <span className="flex flex-col">
+        {[date(s.requestedOn), s.requestedBy].filter(Boolean).join(" · ")}
+        <span className="text-muted-foreground text-xs">Due {date(s.dueOn)}</span>
+      </span>
+    ),
   },
-  { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  {
-    header: "Notes",
-    priority: 1,
-    cell: (s) => text(s.notes),
-    className: "max-w-xs whitespace-normal",
-  },
+  { header: "Notes", cell: (s) => text(s.notes), className: "max-w-xs whitespace-normal" },
   { header: "Making", cell: (s) => <SampleMaking sample={s} /> },
   { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
   {

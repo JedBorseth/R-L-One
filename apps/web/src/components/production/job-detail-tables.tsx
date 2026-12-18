@@ -117,17 +117,17 @@ const bookingColumns = bookingHelper.columns([
   bookingHelper.accessor("setupHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Setup" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Setup", align: "right" },
+    meta: { priority: 2, label: "Setup", align: "right" },
   }),
   bookingHelper.accessor("runHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Run" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Run", align: "right" },
+    meta: { priority: 2, label: "Run", align: "right" },
   }),
   bookingHelper.accessor("downHours", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Down" />,
     cell: (info) => hours(info.getValue()),
-    meta: { label: "Down", align: "right" },
+    meta: { priority: 2, label: "Down", align: "right" },
   }),
   bookingHelper.accessor(
     (r) =>
@@ -148,14 +148,14 @@ const bookingColumns = bookingHelper.columns([
           "—"
         );
       },
-      meta: { label: "Reasons" },
+      meta: { priority: 2, label: "Reasons" },
     },
   ),
   bookingHelper.accessor((r) => r.operatorCode ?? "", {
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
     cell: ({ row }) => <Operator {...row.original} />,
-    meta: { label: "Operator" },
+    meta: { priority: 1, label: "Operator" },
   }),
   bookingHelper.accessor((r) => r.crewSize ?? 0, {
     id: "crew",
@@ -172,7 +172,7 @@ const bookingColumns = bookingHelper.columns([
         </span>
       );
     },
-    meta: { label: "Crew" },
+    meta: { priority: 3, label: "Crew" },
   }),
   bookingHelper.accessor("notes", {
     header: "Notes",
