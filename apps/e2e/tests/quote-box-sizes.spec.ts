@@ -48,7 +48,10 @@ test("a box shows its sizes the other way round, and the sheet with its mill sco
   const sheet = page.getByText(/^Sheet [\d.]+ × [\d.]+ in/);
   await expect(sheet).toBeVisible();
   const text = (await sheet.textContent()) ?? "";
-  const m = text.match(/^Sheet ([\d.]+) × ([\d.]+) in\s*Mill scores ([\d.]+(?: – [\d.]+)+) in$/);
+  // The score editor's links ("· Edit scores…") follow the mill scores on the same line.
+  const m = text.match(
+    /^Sheet ([\d.]+) × ([\d.]+) in\s*Mill scores ([\d.]+(?: – [\d.]+)+) in(?: · .*)?$/,
+  );
   expect(m, text).not.toBeNull();
   const scores = (m?.[3] ?? "").split(" – ").map(Number);
   expect(scores).toHaveLength(3);
