@@ -62,13 +62,22 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
       ),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
-  { header: "Customer ref", cell: (l) => text(l.customerRef), className: "max-w-32 truncate" },
-  { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Shipped", cell: (l) => qty(l.despatchedQty), numeric: true },
+  {
+    header: "Customer ref",
+    priority: 3,
+    cell: (l) => text(l.customerRef),
+    className: "max-w-32 truncate",
+  },
+  { header: "Qty", priority: 2, cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Shipped", priority: 2, cell: (l) => qty(l.despatchedQty), numeric: true },
   { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
-  { header: "Value", cell: (l) => money(l.lineValue), numeric: true },
+  { header: "Value", priority: 2, cell: (l) => money(l.lineValue), numeric: true },
   { header: "Due", cell: (l) => date(l.nextDueOn) },
-  { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
+  {
+    header: "Job",
+    priority: 1,
+    cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
+  },
   { header: "Status", cell: (l) => <StatusBadge kind="order" status={l.status} /> },
 ];
 

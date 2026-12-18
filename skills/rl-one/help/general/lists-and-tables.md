@@ -36,7 +36,23 @@ it. An arrow shows which way it's sorted.
 
 ## Choose columns
 
-**View → Columns** shows or hides columns. Useful on a narrow screen.
+**View → Columns** shows or hides columns.
+
+## On a narrower screen
+
+Lists fit the screen instead of scrolling sideways. Long text, such as a description or a name,
+wraps onto a second line. When a list still doesn't fit (a laptop, or the sidebar open), it leaves
+out its least needed columns first, and brings them back when there is room again. Nothing is
+lost:
+
+- **View** says how many columns are hidden (**View 2 hidden**). Open it and tick a column to show
+  it again; it then stays, even if the list has to scroll sideways.
+- A table without a **View** button says under it what it left out, with **Show them**.
+- A report leaves columns out on screen only: printing and **Download CSV** keep every column.
+- Folding the sidebar, or a wider window, gives the list room for more columns.
+
+The planning board's days and the quoting rates' machine table still scroll sideways: they
+have more than fits a laptop, and their first column stays in view as they scroll.
 
 ## Scroll through a list
 

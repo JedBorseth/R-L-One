@@ -52,17 +52,17 @@ const columns: ReadonlyArray<StockReportColumn<MaterialStockLine>> = [
       </PartLink>
     ),
   },
-  { header: "Type", value: (l) => categoryLabels[l.category] },
+  { header: "Type", priority: 2, value: (l) => categoryLabels[l.category] },
   { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
-  { header: "Grade", value: (l) => l.grade },
-  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Grade", priority: 2, value: (l) => l.grade },
+  { header: "Unit", priority: 3, value: (l) => l.unitCode },
   { header: "Stock", value: (l) => l.physical, format: "qty" },
-  { header: "Allocated", value: (l) => l.allocated, format: "qty" },
+  { header: "Allocated", priority: 2, value: (l) => l.allocated, format: "qty" },
   { header: "Free", value: (l) => l.free, format: "qty" },
   { header: "On order", value: (l) => l.onOrder, format: "qty" },
-  { header: "Required", value: (l) => l.required, format: "qty" },
+  { header: "Required", priority: 2, value: (l) => l.required, format: "qty" },
   { header: "Available", value: (l) => l.available, format: "qty" },
-  { header: "Minimum", value: (l) => l.minStock, format: "qty" },
+  { header: "Minimum", priority: 2, value: (l) => l.minStock, format: "qty" },
 ];
 
 function MaterialStockPage() {

@@ -101,12 +101,12 @@ const columns = helper.columns([
   helper.accessor("quantity", {
     header: "Ordered",
     cell: (info) => formatNumber(info.getValue()),
-    meta: { label: "Ordered", align: "right" },
+    meta: { priority: 2, label: "Ordered", align: "right" },
   }),
   helper.accessor("receivedQty", {
     header: "Received",
     cell: (info) => formatNumber(info.getValue()),
-    meta: { label: "Received", align: "right" },
+    meta: { priority: 2, label: "Received", align: "right" },
   }),
   helper.accessor("outstandingQty", {
     header: "To come",
@@ -140,7 +140,7 @@ const columns = helper.columns([
     id: "jobDue",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Job due" />,
     cell: ({ row: { original: l } }) => <DueDate dueOn={l.job?.dueOn ?? null} stacked />,
-    meta: { label: "Job due" },
+    meta: { priority: 1, label: "Job due" },
   }),
   helper.accessor((l) => effectOf(l), {
     id: "plan",

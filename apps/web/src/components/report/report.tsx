@@ -1,5 +1,6 @@
 import { DownloadIcon } from "lucide-react";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo, useRef } from "react";
+import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import { PrintButton, PrintStyles } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,12 @@ export interface ReportColumn<T> {
   /** Totals: "sum" adds up `value`; a function works the total out from the rows. */
   readonly total?: "sum" | ((rows: ReadonlyArray<T>) => number | null);
   readonly className?: string;
+  /**
+   * How readily the column is left out on screen when the report is too wide: 3 first, then 2,
+   * then 1. A note under the report names what was left out and shows it again; printing and
+   * the CSV keep every column.
+   */
+  readonly priority?: 1 | 2 | 3;
 }
 
 export interface ReportGrouping<T> {
@@ -76,16 +83,21 @@ const show = <T,>(column: ReportColumn<T>, value: CsvValue | null): ReactNode =>
   return String(value);
 };
 
+/** A column left out to fit the screen: still printed. */
+const leftOutClass = "hidden print:table-cell";
+
 function TotalsRow<T>({
   columns,
   rows,
   label,
   className,
+  hidden,
 }: {
   readonly columns: ReadonlyArray<ReportColumn<T>>;
   readonly rows: ReadonlyArray<T>;
   readonly label: ReactNode;
   readonly className?: string;
+  readonly hidden: ReadonlySet<string>;
 }) {
   return (
     <TableRow className={cn("hover:bg-transparent font-medium", className)}>
@@ -94,7 +106,11 @@ function TotalsRow<T>({
         return (
           <TableCell
             key={column.header}
-            className={cn(column.numeric && "text-right tabular-nums", column.className)}
+            className={cn(
+              column.numeric && "text-right tabular-nums",
+              column.className,
+              hidden.has(column.header) && leftOutClass,
+            )}
           >
             {i === 0 ? label : total === null ? null : show(column, total)}
           </TableCell>
@@ -113,6 +129,7 @@ export function ReportTable<T>({
   empty = "Nothing to report for these dates.",
   label,
   rowProps,
+  scrollX,
 }: {
   readonly rows: ReadonlyArray<T>;
   readonly columns: ReadonlyArray<ReportColumn<T>>;
@@ -123,7 +140,22 @@ export function ReportTable<T>({
   readonly label: string;
   /** Extra props for a row: a highlight, a data attribute. */
   readonly rowProps?: (row: T) => { readonly className?: string };
+  /**
+   * The report may scroll sideways on purpose: its name on the list of such tables in
+   * apps/e2e/tests/no-sideways-scroll.spec.ts.
+   */
+  readonly scrollX?: string;
 }) {
+  const instance = useRef({});
+  const scroller = useRef<HTMLDivElement>(null);
+  const fit = useFitColumns(instance.current);
+  useFitToWidth(
+    instance.current,
+    scroller,
+    columns.map((column) => ({ id: column.header, priority: column.priority })),
+  );
+  const hidden = fit.hidden;
+  const leftOut = columns.filter((column) => hidden.has(column.header));
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", rows }];
     const byKey = new Map<string, Array<T>>();
@@ -143,14 +175,40 @@ export function ReportTable<T>({
     return <p className="text-muted-foreground py-6 text-center text-sm">{empty}</p>;
   }
   return (
-    <TableFrame>
+    <TableFrame
+      scrollerRef={scroller}
+      scrollX={scrollX}
+      footer={
+        leftOut.length > 0 && (
+          <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs print:hidden">
+            <span>
+              Left out to fit the screen (printed and in the CSV):{" "}
+              {leftOut.map((column) => column.header).join(", ")}
+            </span>
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() => fit.keep(leftOut.map((column) => column.header))}
+            >
+              Show them
+            </Button>
+          </p>
+        )
+      }
+    >
       <table aria-label={label} className="w-full caption-bottom text-sm print:text-[10px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => (
               <TableHead
                 key={column.header}
-                className={cn(column.numeric && "text-right", column.className)}
+                data-col={column.header}
+                className={cn(
+                  column.numeric && "text-right",
+                  column.className,
+                  hidden.has(column.header) && leftOutClass,
+                )}
               >
                 {column.header}
               </TableHead>
@@ -181,6 +239,7 @@ export function ReportTable<T>({
                         className={cn(
                           column.numeric && "text-right tabular-nums",
                           column.className,
+                          hidden.has(column.header) && leftOutClass,
                         )}
                       >
                         {column.cell ? column.cell(row) : show(column, column.value(row))}
@@ -194,6 +253,7 @@ export function ReportTable<T>({
                   columns={columns}
                   rows={group.rows}
                   label="Subtotal"
+                  hidden={hidden}
                   className="text-muted-foreground"
                 />
               )}
@@ -202,7 +262,7 @@ export function ReportTable<T>({
         </TableBody>
         {hasTotals && (
           <TableFooter>
-            <TotalsRow columns={columns} rows={rows} label="Total" />
+            <TotalsRow columns={columns} rows={rows} label="Total" hidden={hidden} />
           </TableFooter>
         )}
       </table>

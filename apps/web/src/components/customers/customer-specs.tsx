@@ -12,13 +12,13 @@ import { RlOneClient } from "@/rpc-client";
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
-  { header: "Customer ref", cell: (s) => text(s.customerRef) },
-  { header: "Description", cell: (s) => text(s.description) },
-  { header: "Style", cell: (s) => text(s.styleNo) },
+  { header: "Customer ref", priority: 2, cell: (s) => text(s.customerRef) },
+  { header: "Description", wrap: true, cell: (s) => text(s.description) },
+  { header: "Style", priority: 2, cell: (s) => text(s.styleNo) },
   { header: "Size (L × W × D)", cell: (s) => size(s.length16ths, s.width16ths, s.depth16ths) },
-  { header: "Grade", cell: (s) => text(s.grade) },
+  { header: "Grade", priority: 2, cell: (s) => text(s.grade) },
   { header: "Status", cell: (s) => <StatusBadge kind="spec" status={s.status} /> },
-  { header: "Potential / yr", cell: (s) => money(s.potentialValue), numeric: true },
+  { header: "Potential / yr", priority: 3, cell: (s) => money(s.potentialValue), numeric: true },
 ];
 
 /** The customer's specifications (Specifications By Customer, PCKe006). */

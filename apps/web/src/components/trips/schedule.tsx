@@ -189,6 +189,7 @@ export const scheduleColumns = (
   },
   {
     header: "Customer",
+    className: "min-w-40 whitespace-normal",
     value: (r) => r.customerName,
     cell: (r) => (
       <CustomerLink code={r.customerCode}>
@@ -196,12 +197,17 @@ export const scheduleColumns = (
       </CustomerLink>
     ),
   },
-  { header: "Deliver to", value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", ") },
-  { header: "Post code", value: (r) => r.postcode },
-  { header: "Zone", value: (r) => r.zoneCode ?? "" },
-  { header: "Customer PO", value: (r) => r.customerPo },
+  {
+    header: "Deliver to",
+    value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", "),
+    className: "min-w-40 whitespace-normal",
+  },
+  { header: "Post code", priority: 3, value: (r) => r.postcode },
+  { header: "Zone", priority: 2, value: (r) => r.zoneCode ?? "" },
+  { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
   {
     header: "Item",
+    priority: 1,
     value: (r) => r.partNo,
     cell: (r) => (
       <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
@@ -213,6 +219,7 @@ export const scheduleColumns = (
   { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
   {
     header: "Stock",
+    priority: 1,
     value: (r) => r.allocatedStock + r.freeStock,
     numeric: true,
     cell: (r) => (
@@ -221,9 +228,10 @@ export const scheduleColumns = (
       </span>
     ),
   },
-  { header: "Where", value: whereText, cell: (r) => <WhereCell row={r} /> },
+  { header: "Where", priority: 1, value: whereText, cell: (r) => <WhereCell row={r} /> },
   {
     header: "Flags",
+    priority: 2,
     value: (r) => [r.late ? "Late" : "", materialFlag(r) ?? ""].filter(Boolean).join(", "),
   },
   {

@@ -248,8 +248,13 @@ function Analysis({
       value: (r) => r.customerCode,
       cell: (r) => <CustomerLink code={r.customerCode} />,
     },
-    { header: "Customer name", value: (r) => r.customerName, className: "max-w-48 truncate" },
-    { header: "Customer PO", value: (r) => r.customerPo },
+    {
+      header: "Customer name",
+      priority: 1,
+      value: (r) => r.customerName,
+      className: "max-w-48 truncate",
+    },
+    { header: "Customer PO", priority: 2, value: (r) => r.customerPo },
     {
       header: "Item",
       value: (r) => r.partNo,
@@ -261,7 +266,7 @@ function Analysis({
       value: (r) => r.worksOrderNo,
       cell: (r) => (r.worksOrderNo ? <JobLink woNo={r.worksOrderNo} /> : "—"),
     },
-    { header: "Machine", value: (r) => r.machineCode ?? "" },
+    { header: "Machine", priority: 2, value: (r) => r.machineCode ?? "" },
     {
       header: "Due qty",
       value: (r) => r.quantity,
@@ -297,7 +302,7 @@ function Analysis({
           <TableRow className="hover:bg-transparent">
             <TableHead>{BY_LABEL[by]}</TableHead>
             {analysis.buckets.map((b, i) => (
-              <TableHead key={b.label} className="text-right">
+              <TableHead key={b.label} className="text-right whitespace-normal">
                 <button
                   type="button"
                   className={cn(
@@ -330,7 +335,7 @@ function Analysis({
               data-state={picked.key === g.key ? "selected" : undefined}
               className="break-inside-avoid"
             >
-              <TableCell className="max-w-72 truncate">
+              <TableCell className="max-w-56 truncate">
                 <button
                   type="button"
                   className="text-left hover:underline"

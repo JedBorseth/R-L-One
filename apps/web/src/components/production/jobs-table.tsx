@@ -153,7 +153,7 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    meta: { label: "Booked to stock" },
+    meta: { priority: 2, label: "Booked to stock" },
   }),
   columnHelper.accessor((row) => (row.jobSheetPrintedAt ? "Printed" : "Outstanding"), {
     id: "jobSheet",
@@ -169,7 +169,7 @@ const columns = columnHelper.columns([
       ) : (
         <span className="text-muted-foreground">—</span>
       ),
-    meta: { label: "Job sheet" },
+    meta: { priority: 2, label: "Job sheet" },
   }),
 ]);
 

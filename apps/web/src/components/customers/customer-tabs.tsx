@@ -161,6 +161,7 @@ const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
     cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+    meta: { label: "Date", priority: 2 },
   }),
   orderColumnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -171,7 +172,7 @@ const orderColumns = orderColumnHelper.columns([
   }),
   orderColumnHelper.accessor("lineCount", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
-    meta: { align: "right" },
+    meta: { label: "Lines", align: "right", priority: 3 },
     sortFn: "basic",
   }),
   orderColumnHelper.accessor("nextDueOn", {
@@ -193,7 +194,7 @@ const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
-    meta: { align: "right" },
+    meta: { label: "Value", align: "right", priority: 1 },
     sortFn: "basic",
   }),
 ]);
@@ -318,6 +319,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
         {invoiceTypeLabel[info.getValue()]}
       </span>
     ),
+    meta: { label: "Type", priority: 2 },
   }),
   invoiceColumnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -329,6 +331,7 @@ const invoiceColumns = invoiceColumnHelper.columns([
   invoiceColumnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) => info.getValue() || <Dash />,
+    meta: { label: "Customer PO", priority: 2 },
     enableSorting: false,
   }),
   invoiceColumnHelper.accessor("salesOrderNo", {
@@ -337,12 +340,13 @@ const invoiceColumns = invoiceColumnHelper.columns([
       const no = info.getValue();
       return no ? <OrderLink orderNo={no} /> : <Dash />;
     },
+    meta: { label: "Order", priority: 1 },
     sortFn: "basic",
   }),
   invoiceColumnHelper.accessor("goodsTotal", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,
     cell: (info) => <span className="text-muted-foreground">{formatMoney(info.getValue())}</span>,
-    meta: { align: "right" },
+    meta: { label: "Goods", align: "right", priority: 3 },
     sortFn: "basic",
   }),
   invoiceColumnHelper.accessor(

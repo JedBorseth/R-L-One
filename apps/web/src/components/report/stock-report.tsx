@@ -24,6 +24,8 @@ export interface StockReportColumn<T> {
   /** Add the column up in a total row. */
   readonly total?: boolean;
   readonly className?: string;
+  /** How readily it is left out on a narrow screen (`ReportColumn.priority`). */
+  readonly priority?: 1 | 2 | 3;
 }
 
 const numberFormats = {
@@ -50,6 +52,7 @@ const asReportColumn = <T,>(column: StockReportColumn<T>): ReportColumn<T> => {
       : {}),
     ...(column.total ? { total: "sum" as const } : {}),
     ...(column.className ? { className: column.className } : {}),
+    ...(column.priority ? { priority: column.priority } : {}),
   };
 };
 

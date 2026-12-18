@@ -89,9 +89,10 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     ),
   },
   { header: "Supplier", cell: (l) => <SupplierLink code={l.supplierCode} /> },
-  { header: "Zone", cell: (l) => text(l.zoneCode) },
+  { header: "Zone", priority: 1, cell: (l) => text(l.zoneCode) },
   {
     header: "Sales order",
+    priority: 2,
     cell: (l) =>
       l.linkedOrderNo === null ? (
         "—"
@@ -104,6 +105,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Customer",
+    priority: 2,
     cell: (l) =>
       l.customerCode ? (
         <span>
@@ -114,12 +116,13 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         "—"
       ),
   },
-  { header: "SO due", cell: (l) => date(l.linkedDueOn) },
+  { header: "SO due", priority: 3, cell: (l) => date(l.linkedDueOn) },
   {
     header: "PO status",
+    priority: 1,
     cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
   },
-  { header: "Customer PO", cell: (l) => text(l.customerPo) },
+  { header: "Customer PO", priority: 3, cell: (l) => text(l.customerPo) },
   {
     header: "Product",
     cell: (l) => (
@@ -131,8 +134,13 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     className: "max-w-xs truncate",
   },
   { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
-  { header: "Pallets", cell: (l) => (l.pallets === null ? "—" : l.pallets), numeric: true },
-  { header: "Area", cell: (l) => area(l.areaFt2), numeric: true },
+  {
+    header: "Pallets",
+    priority: 1,
+    cell: (l) => (l.pallets === null ? "—" : l.pallets),
+    numeric: true,
+  },
+  { header: "Area", priority: 2, cell: (l) => area(l.areaFt2), numeric: true },
 ];
 
 const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
@@ -408,7 +416,7 @@ function CollectionSchedulePage() {
         );
       },
     },
-    { header: "Trip date", cell: (l) => date(l.collectionTripDate) },
+    { header: "Trip date", priority: 2, cell: (l) => date(l.collectionTripDate) },
   ];
 
   const updateStatuses = async () => {

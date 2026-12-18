@@ -457,7 +457,7 @@ const historyColumns = lineHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
     ),
-    meta: { label: "Ordered" },
+    meta: { priority: 3, label: "Ordered" },
   }),
   lineHelper.accessor("versionNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ver." />,
@@ -466,7 +466,7 @@ const historyColumns = lineHelper.columns([
         {info.getValue() !== null ? `v${info.getValue()}` : "—"}
       </span>
     ),
-    meta: { label: "Version" },
+    meta: { priority: 2, label: "Version" },
   }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
@@ -487,7 +487,7 @@ const historyColumns = lineHelper.columns([
     id: "lineCost",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
     cell: (info) => formatMoney(info.getValue()),
-    meta: { label: "Cost", align: "right" },
+    meta: { priority: 1, label: "Cost", align: "right" },
   }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,

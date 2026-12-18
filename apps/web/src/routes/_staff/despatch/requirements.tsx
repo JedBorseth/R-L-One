@@ -185,10 +185,11 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Deliver to",
+      priority: 2,
       cell: (l) => <span className="block max-w-48 truncate">{deliverToLabel(l)}</span>,
     },
-    { header: "Post code", cell: (l) => l.postcode || "—" },
-    { header: "Customer ref", cell: (l) => l.customerRef || "—" },
+    { header: "Post code", priority: 3, cell: (l) => l.postcode || "—" },
+    { header: "Customer ref", priority: 3, cell: (l) => l.customerRef || "—" },
     {
       header: "Item",
       cell: (l) => (
@@ -200,6 +201,7 @@ function DeliveryRequirementsPage() {
     },
     {
       header: "Draft note",
+      priority: 2,
       cell: (l) =>
         l.draftNo === null ? (
           <span className="text-muted-foreground/60">—</span>
@@ -216,6 +218,7 @@ function DeliveryRequirementsPage() {
     { header: "Quantity", cell: (l) => qty(l.outstanding), numeric: true },
     {
       header: "Pallets",
+      priority: 1,
       cell: (l) => (l.palletsRequired === null ? "—" : l.palletsRequired),
       numeric: true,
     },
@@ -223,6 +226,7 @@ function DeliveryRequirementsPage() {
       ? [
           {
             header: "Value",
+            priority: 2 as const,
             cell: (l: DespatchableLine) => money(l.outstandingValue),
             numeric: true,
           },

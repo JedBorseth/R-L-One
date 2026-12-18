@@ -432,7 +432,7 @@ const receiptColumnsFor = (
               const cost = info.getValue();
               return cost === null ? "—" : formatMoney(cost);
             },
-            meta: { label: "Unit cost", align: "right" },
+            meta: { priority: 2, label: "Unit cost", align: "right" },
           }),
         ]
       : []),
@@ -440,13 +440,13 @@ const receiptColumnsFor = (
       id: "pallets",
       header: "Pallets",
       cell: (info) => (info.getValue() === 0 ? "—" : formatInteger(info.getValue())),
-      meta: { label: "Pallets", align: "right" },
+      meta: { priority: 1, label: "Pallets", align: "right" },
     }),
     receiptHelper.accessor((r) => r.operatorCode ?? "", {
       id: "crew",
       header: "Crew",
       cell: ({ row }) => <Operator {...row.original} />,
-      meta: { label: "Crew" },
+      meta: { priority: 2, label: "Crew" },
     }),
     receiptHelper.accessor("notes", {
       header: "Notes",

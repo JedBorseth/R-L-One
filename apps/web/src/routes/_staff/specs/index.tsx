@@ -145,7 +145,7 @@ const columns = columnHelper.columns([
         )}
       </div>
     ),
-    meta: { label: "Description" },
+    meta: { wrap: true, label: "Description" },
   }),
   columnHelper.accessor((row) => row.styleNo ?? "", {
     id: "style",
@@ -157,14 +157,14 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground/50">—</span>
       ),
     filterFn: "oneOf",
-    meta: { label: "Style", facet: {} },
+    meta: { priority: 2, label: "Style", facet: {} },
   }),
   columnHelper.accessor((row) => row.fluteCode ?? "", {
     id: "flute",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
     cell: (info) => <BoardCell grade={info.row.original.grade} flute={info.getValue()} />,
     filterFn: "oneOf",
-    meta: { label: "Flute", facet: {} },
+    meta: { priority: 2, label: "Flute", facet: {} },
   }),
   columnHelper.accessor((row) => row.length16ths * 1e6 + row.width16ths * 1e3 + row.depth16ths, {
     id: "size",
@@ -194,7 +194,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { label: "Blank size" },
+    meta: { priority: 3, label: "Blank size" },
   }),
   columnHelper.accessor("stock", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Stock" />,
@@ -205,7 +205,7 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground/50">—</span>
       ),
     enableGlobalFilter: false,
-    meta: { label: "Stock", align: "right" },
+    meta: { priority: 2, label: "Stock", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -230,7 +230,7 @@ const columns = columnHelper.columns([
       );
     },
     enableGlobalFilter: false,
-    meta: { label: "Potential value", align: "right" },
+    meta: { priority: 3, label: "Potential value", align: "right" },
   }),
   columnHelper.accessor((row) => row.createdAt.getTime(), {
     id: "created",
@@ -241,7 +241,7 @@ const columns = columnHelper.columns([
       </span>
     ),
     enableGlobalFilter: false,
-    meta: { label: "Created", align: "right" },
+    meta: { priority: 3, label: "Created", align: "right" },
   }),
 ]);
 

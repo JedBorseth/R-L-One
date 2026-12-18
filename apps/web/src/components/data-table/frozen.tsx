@@ -154,26 +154,45 @@ export function TableFrame({
   children,
   className,
   frameRef,
+  scrollerRef,
+  scrollX,
+  footer,
 }: {
   readonly children: ReactNode;
   readonly className?: string | undefined;
   readonly frameRef?: React.RefObject<HTMLDivElement | null>;
+  /** The box that scrolls sideways when the table is too wide. */
+  readonly scrollerRef?: React.RefObject<HTMLDivElement | null>;
+  /**
+   * The table may scroll sideways on purpose (a wide report): its name on the list of such
+   * tables in apps/e2e/tests/no-sideways-scroll.spec.ts. Its first column stays in view.
+   */
+  readonly scrollX?: string | undefined;
+  /** Under the table, outside the part that scrolls. */
+  readonly footer?: ReactNode;
 }) {
   const own = useRef<HTMLDivElement>(null);
   const frame = frameRef ?? own;
   const pinned = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const ownScroller = useRef<HTMLDivElement>(null);
+  const scroller = scrollerRef ?? ownScroller;
   useLayoutEffect(() => {
     if (!frame.current || !pinned.current || !scroller.current) return;
     if (!frame.current.matches(LIST_TABLE)) return;
     return keepHeadings(pinned.current, scroller.current);
-  }, [frame]);
+  }, [frame, scroller]);
   return (
     <div ref={frame} data-table-frame="" className={cn("relative w-full min-w-0", className)}>
       <div ref={pinned} data-pinned-head="" aria-hidden="true" hidden />
-      <div ref={scroller} data-slot="table-container" className="w-full overflow-x-auto">
+      <div
+        ref={scroller}
+        data-slot="table-container"
+        data-scroll-x={scrollX}
+        className="w-full overflow-x-auto"
+      >
         {children}
       </div>
+      {footer}
     </div>
   );
 }

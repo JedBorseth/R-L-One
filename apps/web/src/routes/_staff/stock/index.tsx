@@ -234,7 +234,7 @@ const columns = columnHelper.columns([
       );
     },
     filterFn: "oneOf",
-    meta: { label: "Customer", facet: {} },
+    meta: { priority: 2, label: "Customer", facet: {} },
   }),
   columnHelper.accessor("level", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -263,7 +263,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
     ),
-    meta: { label: "Allocated", align: "right" },
+    meta: { priority: 2, label: "Allocated", align: "right" },
   }),
   columnHelper.accessor("free", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Free" />,
@@ -279,7 +279,7 @@ const columns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
     ),
-    meta: { label: "Minimum", align: "right" },
+    meta: { priority: 2, label: "Minimum", align: "right" },
   }),
 ]);
 
@@ -291,13 +291,13 @@ const costColumns = columnHelper.columns([
     cell: (info) => (
       <span className="text-muted-foreground">{formatMoney(info.row.original.unitValue)}</span>
     ),
-    meta: { label: "Unit value", align: "right" },
+    meta: { priority: 3, label: "Unit value", align: "right" },
   }),
   columnHelper.accessor((r) => r.value ?? 0, {
     id: "value",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
     cell: (info) => <span className="font-medium">{formatMoney(info.row.original.value)}</span>,
-    meta: { label: "Value", align: "right" },
+    meta: { priority: 2, label: "Value", align: "right" },
   }),
 ]);
 

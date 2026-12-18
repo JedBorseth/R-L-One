@@ -643,7 +643,7 @@ const lineColumns = lineHelper.columns([
         <LinePriceNotes line={info.row.original} />
       </span>
     ),
-    meta: { label: "Price", align: "right" },
+    meta: { priority: 2, label: "Price", align: "right" },
   }),
   lineHelper.accessor("lineValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
@@ -657,7 +657,7 @@ const lineColumns = lineHelper.columns([
         {formatMoney(info.getValue())}
       </span>
     ),
-    meta: { label: "Value", align: "right" },
+    meta: { priority: 1, label: "Value", align: "right" },
   }),
   lineHelper.accessor("dueOn", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,

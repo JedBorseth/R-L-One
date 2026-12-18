@@ -108,7 +108,7 @@ const baseColumns = columnHelper.columns([
   columnHelper.accessor("supplierCode", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Account" />,
     cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
-    meta: { label: "Account" },
+    meta: { priority: 2, label: "Account" },
   }),
   columnHelper.accessor("type", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
@@ -163,7 +163,7 @@ const baseColumns = columnHelper.columns([
         formatInteger(lineCount)
       );
     },
-    meta: { label: "Lines", align: "right" },
+    meta: { priority: 3, label: "Lines", align: "right" },
   }),
   columnHelper.accessor((r) => r.totalValue ?? 0, {
     id: "totalValue",

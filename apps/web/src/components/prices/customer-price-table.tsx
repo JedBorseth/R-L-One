@@ -20,9 +20,10 @@ const customerColumn: Column<CustomerPrice> = {
 
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
-  { header: "Customer part", cell: (p) => text(p.customerPartNo) },
+  { header: "Customer part", priority: 2, cell: (p) => text(p.customerPartNo) },
   {
     header: "Deliver to",
+    priority: 2,
     cell: (p) =>
       p.deliveryAddressId === null ? (
         <span className="text-muted-foreground">Default</span>
@@ -30,8 +31,13 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
         deliverToLabel(p)
       ),
   },
-  { header: "Description", cell: (p) => text(p.description), className: "max-w-xs truncate" },
-  { header: "Currency", cell: (p) => p.currencyCode },
+  {
+    header: "Description",
+    priority: 1,
+    cell: (p) => text(p.description),
+    className: "max-w-xs truncate",
+  },
+  { header: "Currency", priority: 3, cell: (p) => p.currencyCode },
   {
     header: "Bands",
     cell: (p) =>
@@ -99,9 +105,10 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   { header: "Changed", cell: (c) => dateTime(c.changedAt) },
   { header: "Customer", cell: (c) => <CustomerLink code={c.customerCode} /> },
   { header: "Part", cell: (c) => c.partNo },
-  { header: "Customer part", cell: (c) => text(c.customerPartNo) },
+  { header: "Customer part", priority: 2, cell: (c) => text(c.customerPartNo) },
   {
     header: "Deliver to",
+    priority: 2,
     cell: (c) =>
       c.deliveryAddressNumber === null ? (
         <span className="text-muted-foreground">Default</span>
@@ -109,7 +116,7 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
         `#${c.deliveryAddressNumber}`
       ),
   },
-  { header: "From qty", cell: (c) => qty(c.fromQty), numeric: true },
+  { header: "From qty", priority: 1, cell: (c) => qty(c.fromQty), numeric: true },
   { header: "Old price", cell: (c) => price(c.oldPrice), numeric: true },
   { header: "New price", cell: (c) => price(c.newPrice), numeric: true },
   { header: "Reason", cell: (c) => text(c.reason), className: "max-w-xs whitespace-normal" },

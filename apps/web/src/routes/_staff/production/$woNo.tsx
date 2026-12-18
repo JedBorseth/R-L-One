@@ -624,7 +624,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         )}
       </Panel>
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 2xl:grid-cols-2">
         <Panel
           title="Material issued"
           description="Board and materials taken from stock for the job"

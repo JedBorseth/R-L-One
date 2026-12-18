@@ -63,6 +63,7 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
     },
     {
       header: "Supplier",
+      wrap: true,
       cell: (l) => (
         <span>
           <SupplierLink code={l.supplierCode} />{" "}
@@ -83,6 +84,7 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
     { header: "To come", cell: (l) => `${qty(l.outstandingQty)} ${l.unitCode}`, numeric: true },
     {
       header: "For",
+      priority: 2,
       cell: (l) =>
         l.customerCode ? (
           <span>
@@ -97,6 +99,7 @@ function columns(today: string): ReadonlyArray<Column<PurchaseOrderBookLine>> {
     },
     {
       header: "Acknowledged",
+      priority: 1,
       cell: (l) => (l.acknowledgedAt ? formatDate(l.acknowledgedAt) : "No"),
     },
   ];

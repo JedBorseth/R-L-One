@@ -71,6 +71,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Supplier",
+    wrap: true,
     cell: (l) => (
       <span>
         <SupplierLink code={l.supplierCode} />{" "}
@@ -78,15 +79,17 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
       </span>
     ),
   },
-  { header: "Buyer", cell: (l) => l.buyerCode ?? "—" },
-  { header: "Type", cell: (l) => label(l.poType) },
+  { header: "Buyer", priority: 3, cell: (l) => l.buyerCode ?? "—" },
+  { header: "Type", priority: 3, cell: (l) => label(l.poType) },
   {
     header: "Part",
+    priority: 1,
     cell: (l) => (l.partId ? <PartLink partId={l.partId}>{l.partNo ?? l.partId}</PartLink> : "—"),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   {
     header: "Customer / item",
+    priority: 1,
     cell: (l) =>
       l.customerCode || l.specNo !== null ? (
         <span className="space-x-1">
@@ -99,6 +102,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   {
     header: "Sales order",
+    priority: 2,
     cell: (l) =>
       l.linkedOrderNo === null ? (
         "—"
@@ -112,12 +116,16 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         </span>
       ),
   },
-  { header: "Ordered", cell: (l) => date(l.orderDate) },
+  { header: "Ordered", priority: 2, cell: (l) => date(l.orderDate) },
   { header: "Due", cell: (l) => date(l.dueOn) },
-  { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Received", cell: (l) => qty(l.receivedQty), numeric: true },
+  { header: "Qty", priority: 2, cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Received", priority: 1, cell: (l) => qty(l.receivedQty), numeric: true },
   { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
-  { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
+  {
+    header: "Job",
+    priority: 1,
+    cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—"),
+  },
 ];
 
 const statusColumn: Column<PurchaseOrderBookLine> = {
@@ -126,14 +134,15 @@ const statusColumn: Column<PurchaseOrderBookLine> = {
 };
 
 const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
-  { header: "Value", cell: (l) => money(l.value), numeric: true },
+  { header: "Value", priority: 2, cell: (l) => money(l.value), numeric: true },
   {
     header: "Expected",
+    priority: 1,
     cell: (l) => <ExpectedValueInput line={l} canEdit={canEdit} />,
     numeric: true,
   },
-  { header: "Received value", cell: (l) => money(l.receivedValue), numeric: true },
-  { header: "Invoiced value", cell: (l) => money(l.invoicedValue), numeric: true },
+  { header: "Received value", priority: 3, cell: (l) => money(l.receivedValue), numeric: true },
+  { header: "Invoiced value", priority: 3, cell: (l) => money(l.invoicedValue), numeric: true },
 ];
 
 /**
@@ -143,6 +152,7 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
 const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   {
     header: "Supplier invoice",
+    priority: 2,
     cell: (l) =>
       l.invoices.length === 0 ? (
         "—"
@@ -165,7 +175,7 @@ const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderB
         </span>
       ),
   },
-  { header: "Inv comp", cell: (l) => (l.invoiceComplete ? "Yes" : "") },
+  { header: "Inv comp", priority: 3, cell: (l) => (l.invoiceComplete ? "Yes" : "") },
 ];
 
 /** The order book's columns: values only for staff who see costs; entries for editors. */

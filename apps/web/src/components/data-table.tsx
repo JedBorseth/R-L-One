@@ -1,10 +1,12 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
+import { useFitColumns, useFitToWidth } from "@/components/data-table/fit";
 import { TableFrame } from "@/components/data-table/frozen";
 import {
   clickableRowClass,
   clickableRowProps,
   followLinkIn,
 } from "@/components/data-table/row-click";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -13,6 +15,14 @@ export interface Column<T> {
   /** Right-align numbers. */
   numeric?: boolean;
   className?: string;
+  /**
+   * How readily the column is left out when the table is too wide for the screen: 3 first,
+   * then 2, then 1. A note under the table names what was left out and shows it again. Leave it
+   * out for a column the screen is no use without.
+   */
+  priority?: 1 | 2 | 3;
+  /** Long text (a description, a name): wraps onto more lines rather than widen the table. */
+  wrap?: boolean;
 }
 
 const followFirstLink = followLinkIn("a[href]");
@@ -39,7 +49,7 @@ const groups = <T,>(rows: ReadonlyArray<T>, key: ((row: T) => string) | undefine
  */
 export function DataTable<T>({
   rows,
-  columns,
+  columns: all,
   rowKey,
   empty = "Nothing to show.",
   limit,
@@ -75,21 +85,57 @@ export function DataTable<T>({
     readonly label: (rows: ReadonlyArray<T>) => ReactNode;
   };
 }) {
+  const instance = useRef({});
+  const scroller = useRef<HTMLDivElement>(null);
+  const fit = useFitColumns(instance.current);
+  useFitToWidth(
+    instance.current,
+    scroller,
+    all.map((column, i) => ({ id: String(i), priority: column.priority })),
+  );
+  const shown = all.flatMap((column, i) => (fit.hidden.has(String(i)) ? [] : [{ column, i }]));
+  const columns = shown.map(({ column }) => column);
+  const leftOut = all.flatMap((_, i) => (fit.hidden.has(String(i)) ? [i] : []));
   if (rows.length === 0) {
     return <p className="text-muted-foreground py-10 text-center text-sm">{empty}</p>;
   }
   return (
     <div className="space-y-2">
-      <TableFrame>
+      <TableFrame
+        scrollerRef={scroller}
+        footer={
+          leftOut.length > 0 && (
+            <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 text-xs">
+              <span>
+                Left out to fit the screen:{" "}
+                {leftOut
+                  .map((i) => all[i]?.header)
+                  .filter((header) => typeof header === "string")
+                  .join(", ")}
+              </span>
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0 text-xs"
+                onClick={() => fit.keep(leftOut.map(String))}
+              >
+                Show them
+              </Button>
+            </p>
+          )
+        }
+      >
         <table className="w-full caption-bottom border-separate border-spacing-0 text-sm compact:text-[13px]">
           <thead>
             <tr>
               {columns.map((column, i) => (
                 <th
                   key={i}
+                  data-col={shown[i]?.i}
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-(--row-head-h) border-y px-(--row-px) text-left text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-(--row-px-edge) last:rounded-r-md last:border-r last:pr-(--row-px-edge)",
                     column.numeric && "text-right",
+                    column.wrap && "whitespace-normal",
                     column.className,
                   )}
                 >
@@ -136,6 +182,7 @@ export function DataTable<T>({
                           className={cn(
                             "border-border/70 h-(--row-h) border-b px-(--row-px) whitespace-nowrap first:pl-(--row-px-edge) last:pr-(--row-px-edge)",
                             column.numeric && "text-right tabular",
+                            column.wrap && "min-w-40 whitespace-normal",
                             column.className,
                           )}
                         >
