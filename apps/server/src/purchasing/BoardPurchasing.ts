@@ -80,6 +80,10 @@ const JobRow = Schema.Struct({
   depth16ths: Schema.Int,
   millScores16ths: Schema.Array(Schema.Int),
   crossScores16ths: Schema.Array(Schema.Int),
+  /** The sleeve's own blank and cross scores; 0 and empty when it is the outer's size. */
+  innerBlankWidth16ths: Schema.Int,
+  innerBlankLength16ths: Schema.Int,
+  innerCrossScores16ths: Schema.Array(Schema.Int),
   /** The job's board by grade and size, for a sleeve bought for it (else empty). */
   boardCover: Schema.Array(
     Schema.Struct({
@@ -232,7 +236,8 @@ const componentsOf = (job: JobRow): ReadonlyArray<ComponentNeed> => {
 
 /**
  * A laminated job's inner sleeve, when the item names the sleeve's grade and supplier: one
- * sheet a box, as tall as the outer's depth score and as long as its blank (`innerSleeveOf`),
+ * sheet a box, the sleeve's own blank when the item gives it one, else as tall as the outer's
+ * depth score and as long as its blank (`innerSleeveOf`),
  * as the job sheet and the job's board count it. Its cover is board of its grade at its sheet
  * size; when that is also the outer's first sheet (grade and size), the outer takes what it
  * needs first. `bySize` is the sleeve's cover at a sheet size, to take from the outer's.
@@ -267,7 +272,7 @@ const sleeveOf = (job: JobRow) => {
     fluteCode: job.innerFluteCode,
     preferredSupplierCode: job.innerSupplierCode,
     rotate: false,
-    noSize: `Item ${job.specNo}'s inner sleeve has no size: set the outer's mill and cross scores on the item to work out the sleeve's sheet.`,
+    noSize: `Item ${job.specNo}'s inner sleeve has no size: give it its own size on the item's Lamination panel, or set the outer's mill and cross scores to work out the sleeve's sheet.`,
     blankWidth16ths: deckle,
     blankLength16ths: chop,
     numberOutDeckle: 1,
@@ -528,6 +533,9 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(v.depth_16ths, 0) AS "depth16ths",
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
                  coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
+                 coalesce(v.inner_blank_width_16ths, 0) AS "innerBlankWidth16ths",
+                 coalesce(v.inner_blank_length_16ths, 0) AS "innerBlankLength16ths",
+                 coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths",
                  (CASE WHEN im.id IS NULL THEN '[]'::json ELSE ${boardCover} END) AS "boardCover",
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",

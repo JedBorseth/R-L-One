@@ -279,12 +279,24 @@ function InnerSleevePage({
               mm={scoresMm(cross)}
             />
             <Size label="Glue tab" inches={glueTab > 0 ? `${inchText(glueTab)}″` : "None"} />
+            {inner.ownSize ? (
+              <Size
+                label="Its own size, mirrored"
+                inches="Not the outer's blank: cut to this size, glue tab on the left"
+                wide
+              />
+            ) : (
+              <Size
+                label="Same as the outer, mirrored"
+                inches="Blank length and every cross score, glue tab on the left"
+                wide
+              />
+            )}
             <Size
-              label="Same as the outer, mirrored"
-              inches="Blank length and every cross score, glue tab on the left"
+              label="No flaps"
+              inches={inner.ownSize ? "Body only" : "Body only, as tall as the outer's depth"}
               wide
             />
-            <Size label="No flaps" inches="Body only, as tall as the outer's depth" wide />
           </dl>
         ) : null}
       </Box>

@@ -692,12 +692,16 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   /** Purchase orders on which a supplier makes or ships the job's goods (not its board). */
   supplierOrders: Schema.Array(JobSheetSupplierOrder),
   /**
-   * A laminated box's inner sleeve: its board. The sleeve's size and scores are the outer's
-   * (`innerSleeveOf`). Null when the spec has no inner sleeve.
+   * A laminated box's inner sleeve: its board, and its own blank and cross scores when the spec
+   * gives it a size of its own (0 and empty when it is the outer's size and scores:
+   * `innerSleeveOf`). Null when the spec has no inner sleeve.
    */
   innerSleeve: Schema.NullOr(
     Schema.Struct({
       board: Schema.NullOr(JobSheetBoard),
+      blankWidth16ths: Schema.Int,
+      blankLength16ths: Schema.Int,
+      crossScores16ths: Schema.Array(Schema.Int),
     }),
   ),
   /** Board and material issued to the job so far, net of returns. */

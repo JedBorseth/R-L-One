@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { innerSleeveOf, type SpecDetail } from "@rl-one/domain";
+import { innerSleeveHasOwnSize, innerSleeveOf, type SpecDetail } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Layers2Icon, PencilIcon } from "lucide-react";
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -30,12 +31,13 @@ import { supplierMaterialsAtom } from "@/rpc/estimating";
 import { productionKey } from "@/rpc/production";
 import { setSpecRouteMutation, specsKey, updateSpecVersionMutation } from "@/rpc/specs";
 import { partsOfKindAtom } from "@/rpc/stock";
+import { parseSixteenths, sixteenthsText } from "./spec-format";
 
 /**
- * A laminated box's inner sleeve: on or off, its board (sheets ordered for the job or a stock
- * sheet) and the route steps that make it. The sleeve keeps no size of its own: it is cut to
- * the spec's blank length and cross scores and is as tall as its depth score, so it always
- * lines up with the outer.
+ * A laminated box's inner sleeve: on or off, its size, its board (sheets ordered for the job or
+ * a stock sheet) and the route steps that make it. Unless it has a size of its own (a won
+ * quote's inner piece, or typed here), it is cut to the spec's blank length and cross scores
+ * and is as tall as its depth score, so it always lines up with the outer.
  */
 export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
   const [open, setOpen] = useState(false);
@@ -44,6 +46,7 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
     (spec.status === "pending" || spec.status === "unapproved");
   if (!spec.innerSleeve && !editable) return null;
   const sleeve = innerSleeveOf(spec);
+  const ownSize = innerSleeveHasOwnSize(spec);
   const steps = spec.route.filter((op) => op.piece === "inner");
   return (
     <Panel
@@ -69,7 +72,11 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
                     {sizeInches([sleeve.blankWidth16ths, sleeve.blankLength16ths])}
                   </span>
                   <div className="text-muted-foreground mt-0.5 text-xs tabular">
-                    Scored at {scoresInches(sleeve.crossScores16ths)}, the same as the outer
+                    {ownSize
+                      ? sleeve.crossScores16ths.length > 0
+                        ? `Its own size, scored at ${scoresInches(sleeve.crossScores16ths)}`
+                        : "Its own size, no scores"
+                      : `Scored at ${scoresInches(sleeve.crossScores16ths)}, the same as the outer`}
                   </div>
                 </>
               ) : (
@@ -100,7 +107,7 @@ export function SpecLamination({ spec }: { readonly spec: SpecDetail }) {
       ) : (
         <p className="text-muted-foreground text-sm">
           A laminated box has a sleeve glued to the back of its body, cut to the same blank and
-          scores.
+          scores or to a size of its own.
         </p>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
@@ -151,6 +158,9 @@ function LaminationForm({
   const setRoute = useAtomSet(setSpecRouteMutation, { mode: "promiseExit" });
   const options = useBoardOptions();
   const [on, setOn] = useState(true);
+  const [own, setOwn] = useState(innerSleeveHasOwnSize(spec));
+  const [height, setHeight] = useState(sixteenthsText(spec.innerBlankWidth16ths));
+  const [length, setLength] = useState(sixteenthsText(spec.innerBlankLength16ths));
   const [board, setBoard] = useState(
     boardValue(spec.innerSupplierMaterialId, spec.innerStockBoardPartId),
   );
@@ -165,12 +175,24 @@ function LaminationForm({
     setError(null);
     const keys = [specsKey, productionKey];
     const [kind, id] = board.split(":");
+    const ownHeight = on && own ? (parseSixteenths(height) ?? 0) : 0;
+    const ownLength = on && own ? (parseSixteenths(length) ?? 0) : 0;
+    if (on && own && !(ownHeight > 0 && ownLength > 0)) {
+      setSaving(false);
+      setError("Enter the sleeve's height and length in inches, or make it the outer's size.");
+      return;
+    }
+    // Its scores stay while its length does; a new length leaves it unscored.
+    const keepScores = ownLength > 0 && ownLength === spec.innerBlankLength16ths;
     const updated = await update({
       payload: {
         specNo: spec.specNo,
         innerSleeve: on,
         innerSupplierMaterialId: on && kind === "material" ? Number(id) : null,
         innerStockBoardPartId: on && kind === "part" ? Number(id) : null,
+        innerBlankWidth16ths: ownHeight,
+        innerBlankLength16ths: ownLength,
+        innerCrossScores16ths: keepScores ? spec.innerCrossScores16ths : [],
       },
       reactivityKeys: keys,
     });
@@ -222,7 +244,7 @@ function LaminationForm({
         <DialogTitle>Lamination</DialogTitle>
         <DialogDescription>
           The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
-          depth score, so it lines up with the outer. It has no size of its own to set.
+          depth score, so it lines up with the outer, unless you give it a size of its own.
         </DialogDescription>
       </DialogHeader>
       <div className="flex items-start gap-2.5">
@@ -233,6 +255,41 @@ function LaminationForm({
       </div>
       {on && (
         <>
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">Sleeve size</legend>
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="inner-own-size"
+                checked={own}
+                onCheckedChange={(c) => setOwn(c === true)}
+              />
+              <Label htmlFor="inner-own-size" className="font-normal">
+                Its own size, not the outer's
+              </Label>
+            </div>
+            {own && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="inner-height">Height (in)</Label>
+                  <Input
+                    id="inner-height"
+                    inputMode="decimal"
+                    value={height}
+                    onChange={(e) => setHeight(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="inner-length">Length (in)</Label>
+                  <Input
+                    id="inner-length"
+                    inputMode="decimal"
+                    value={length}
+                    onChange={(e) => setLength(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+          </fieldset>
           <div className="grid gap-2">
             <Label htmlFor="inner-board">Sleeve board</Label>
             <Select value={board} onValueChange={setBoard}>

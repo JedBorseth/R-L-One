@@ -257,9 +257,19 @@ export interface SpecDraft {
   };
   /**
    * A laminated box: an inner sleeve glued to the outer, cut to the outer's blank and cross
-   * scores (the spec keeps no separate size for it).
+   * scores unless it has a size of its own (`innerSize`).
    */
   readonly innerSleeve?: boolean;
+  /**
+   * The inner sleeve's own size, inches: its blank (height across the flutes × length) and the
+   * panels along it, glue tab first (none for a sleeve cut to a typed blank). Omitted when the
+   * sleeve is the outer's size, so it is cut to the outer's blank and scores.
+   */
+  readonly innerSize?: {
+    readonly blankWidthIn: number;
+    readonly blankLengthIn: number;
+    readonly crossIn: ReadonlyArray<number>;
+  };
   /**
    * What the quote says about the joint and how the box is closed, where it says anything:
    * flat work (pads, sheets, partitions, die-cut blanks) has no joint; a glued or stitched box

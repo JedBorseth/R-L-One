@@ -294,6 +294,17 @@ const gen = (r: Rng) => {
           glueTab: pick([1.625, 2]),
           print: print(),
           ...(typed ? { L: L + 0.5, W: W + 0.5, D: D + 0.25 } : {}),
+          // Some inners have a size of their own: a little smaller, or a blank of their own.
+          ...(w === "inner" && D > 10
+            ? {
+                ownSize: true,
+                L: L - 0.25,
+                W: W - 0.25,
+                D: D - 0.125,
+                blankW: Math.max(1, W - 1),
+                blankL: 2 * (L + W),
+              }
+            : {}),
         };
       };
       const byBlank = rnd() < 0.3;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { innerSleeveOf } from "../src/Lamination.ts";
+import { innerSleeveHasOwnSize, innerSleeveOf } from "../src/Lamination.ts";
 
 // A made-up 12 × 10 × 8 RSC outer, in sixteenths: flap 5 1/8, depth 8 1/4, flap 5 1/8 across;
 // glue tab 1 5/8 and panels 10 1/4, 12 1/4, 10 1/4, 12 1/8 around.
@@ -40,5 +40,41 @@ describe("innerSleeveOf", () => {
     expect(innerSleeveOf({ ...outer, millScores16ths: [] })).toBeNull();
     expect(innerSleeveOf({ ...outer, millScores16ths: [82, 0, 82] })).toBeNull();
     expect(innerSleeveOf({ ...outer, millScores16ths: [40, 82, 132, 82] })).toBeNull();
+  });
+});
+
+describe("a sleeve of its own size", () => {
+  it("takes the item's own blank and scores rather than the outer's", () => {
+    const own = {
+      ...outer,
+      innerBlankWidth16ths: 120,
+      innerBlankLength16ths: 26 + 160 + 192 + 160 + 190,
+      innerCrossScores16ths: [26, 160, 192, 160, 190],
+    };
+    expect(innerSleeveHasOwnSize(own)).toBe(true);
+    expect(innerSleeveOf(own)).toEqual({
+      blankWidth16ths: 120,
+      blankLength16ths: 728,
+      crossScores16ths: [26, 160, 192, 160, 190],
+    });
+    // Even with no outer scores to work one out from.
+    expect(innerSleeveOf({ ...own, millScores16ths: [], crossScores16ths: [] })).toEqual(
+      innerSleeveOf(own),
+    );
+  });
+
+  it("drops scores that do not add up to its length, and is the outer's size at 0", () => {
+    const own = { ...outer, innerBlankWidth16ths: 120, innerBlankLength16ths: 700 };
+    expect(innerSleeveOf({ ...own, innerCrossScores16ths: [26, 160] })?.crossScores16ths).toEqual(
+      [],
+    );
+    expect(innerSleeveOf(own)).toEqual({
+      blankWidth16ths: 120,
+      blankLength16ths: 700,
+      crossScores16ths: [],
+    });
+    const following = { ...outer, innerBlankWidth16ths: 0, innerBlankLength16ths: 0 };
+    expect(innerSleeveHasOwnSize(following)).toBe(false);
+    expect(innerSleeveOf(following)).toEqual(innerSleeveOf(outer));
   });
 });

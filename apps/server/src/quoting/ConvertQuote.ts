@@ -91,6 +91,22 @@ const scoreParts = (inches: ReadonlyArray<number>) => {
   return out.slice(0, 12);
 };
 
+/**
+ * A laminated quote's inner sleeve of its own size, for the item: its blank and cross scores
+ * in sixteenths, the scores placed as the outer's are so they add up to its length. Nothing
+ * when the sleeve is the outer's size (the item works it out from the outer's).
+ */
+const innerSizeOf = (size: SpecDraft["innerSize"]) => {
+  if (!size) return {};
+  const cross = scoreParts(size.crossIn);
+  const width = sixteenths(size.blankWidthIn);
+  const length =
+    cross.length > 0 ? cross.reduce((a, b) => a + b, 0) : sixteenths(size.blankLengthIn);
+  return width > 0 && length > 0
+    ? { innerBlankWidth16ths: width, innerBlankLength16ths: length, innerCrossScores16ths: cross }
+    : {};
+};
+
 /** How many blanks sit across the ordered sheet (its deckle) and along it (its chop). */
 export interface SheetPlacement {
   readonly across: number;
@@ -1040,6 +1056,7 @@ export class ConvertQuote extends Context.Service<
                   innerSleeve: true,
                   innerSupplierMaterialId: innerBoard.supplierMaterialId,
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
+                  ...innerSizeOf(draft.innerSize),
                 }
               : {}),
             jobNotes:

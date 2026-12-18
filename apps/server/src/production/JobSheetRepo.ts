@@ -100,6 +100,9 @@ const Facts = Schema.Struct({
   innerSleeve: Schema.Boolean,
   millScores16ths: Schema.Array(Schema.Int),
   crossScores16ths: Schema.Array(Schema.Int),
+  innerBlankWidth16ths: Schema.Int,
+  innerBlankLength16ths: Schema.Int,
+  innerCrossScores16ths: Schema.Array(Schema.Int),
 });
 const decodeFacts = Schema.decodeUnknownEffect(Facts);
 
@@ -259,7 +262,10 @@ export class JobSheetRepo extends Context.Service<
                  w.quantity::float8 AS quantity,
                  coalesce(v.inner_sleeve, false) AS "innerSleeve",
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
-                 coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths"
+                 coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
+                 coalesce(v.inner_blank_width_16ths, 0) AS "innerBlankWidth16ths",
+                 coalesce(v.inner_blank_length_16ths, 0) AS "innerBlankLength16ths",
+                 coalesce(v.inner_cross_scores_16ths, '{}') AS "innerCrossScores16ths"
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN styles st ON st.id = v.style_id
@@ -425,8 +431,8 @@ export class JobSheetRepo extends Context.Service<
           ]),
         });
 
-        // The sleeve is the outer's blank length and as tall as its depth: one per sheet
-        // when the sheets are bought for the job.
+        // The sleeve is its own size, or the outer's blank length and as tall as its depth:
+        // one per sheet when the sheets are bought for the job.
         const sleeve = innerSleeveOf(facts);
         const innerBoard = innerBoards[0];
         const innerDeckle = innerBoard?.deckle16ths ?? sleeve?.blankWidth16ths ?? 0;
@@ -523,6 +529,9 @@ export class JobSheetRepo extends Context.Service<
           supplierOrders,
           innerSleeve: facts.innerSleeve
             ? {
+                blankWidth16ths: facts.innerBlankWidth16ths,
+                blankLength16ths: facts.innerBlankLength16ths,
+                crossScores16ths: facts.innerCrossScores16ths,
                 board: innerBoard
                   ? {
                       source: innerBoard.source,
