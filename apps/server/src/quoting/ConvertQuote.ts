@@ -1,4 +1,5 @@
 import {
+  BoardCombination,
   type BoardSpec,
   ConversionBoard,
   type ConversionBoardChoice,
@@ -19,6 +20,7 @@ import {
   type SpecComponentInput,
   type SpecQtyBreakInput,
   type SpecRouteOpInput,
+  sameCombination,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -56,6 +58,8 @@ import { QuoteRepo } from "./QuoteRepo.ts";
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
+
+const isBoardCombination = Schema.is(BoardCombination);
 
 const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
@@ -939,6 +943,28 @@ export class ConvertQuote extends Context.Service<
                 scores: draft?.scores,
               });
           const glueFlap16ths = kitPieces ? 0 : sixteenths(draft?.glueFlapIn ?? 0);
+          // A linerboard combination typed on the quote goes on the item when its grade
+          // doesn't already have the same one, so the grade's own still reaches its other items.
+          const quotedCombination =
+            mainBoard.supplierMaterialId === null && mainBoard.stockBoardPartId === null
+              ? undefined
+              : (draft?.board?.combination ?? undefined);
+          const gradeCombination =
+            quotedCombination === undefined
+              ? null
+              : ((yield* sql<{ combination: unknown }>`
+                  SELECT m.board_combination AS combination FROM materials m
+                  WHERE m.id = coalesce(
+                    (SELECT sm.material_id FROM supplier_materials sm
+                     WHERE sm.id = ${mainBoard.supplierMaterialId}),
+                    (SELECT bp.material_id FROM parts bp WHERE bp.id = ${mainBoard.stockBoardPartId}))
+                `.pipe(Effect.orDie))[0]?.combination ?? null);
+          const boardCombination =
+            quotedCombination === undefined ||
+            (isBoardCombination(gradeCombination) &&
+              sameCombination(gradeCombination, quotedCombination))
+              ? undefined
+              : quotedCombination;
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             ...(row.itemNo === null
@@ -967,6 +993,7 @@ export class ConvertQuote extends Context.Service<
             ...(draft?.joint ? { joint: draft.joint } : {}),
             ...(draft?.closure ? { closure: draft.closure } : {}),
             ...mainBoard,
+            ...(boardCombination === undefined ? {} : { boardCombination }),
             printed,
             printMethod: printed ? (draft?.printMethod ?? null) : null,
             // The quote's ink names; one it leaves unnamed is `Colour n`, to name on the item.

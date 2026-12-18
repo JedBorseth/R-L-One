@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+import { BoardCombination } from "../BoardCombination.ts";
 import type {
   BoardSpec,
   CustomBoard,
@@ -315,13 +317,21 @@ export const normalizeCustomBoard = (raw: unknown): CustomBoard | null => {
   } as CustomBoard;
 };
 
+const isBoardCombination = Schema.is(BoardCombination);
+
 /**
- * `{ custom }` for a stored board, or nothing to spread: each quote type's `normalize` keeps
- * the typed board with it, and a board without one reads exactly as it did before.
+ * `{ custom, combination }` for a stored board, or nothing to spread: each quote type's
+ * `normalize` keeps the typed board and its linerboard combination with it, and a board
+ * without them reads exactly as it did before.
  */
-export const customBoardPart = (raw: unknown): { readonly custom?: CustomBoard } => {
-  const custom = normalizeCustomBoard((raw as { readonly custom?: unknown } | null)?.custom);
-  return custom ? { custom } : {};
+export const customBoardPart = (
+  raw: unknown,
+): { readonly custom?: CustomBoard; readonly combination?: BoardCombination } => {
+  const r = raw as { readonly custom?: unknown; readonly combination?: unknown } | null;
+  const custom = normalizeCustomBoard(r?.custom);
+  const stored = r?.combination;
+  const combination = isBoardCombination(stored) ? stored : undefined;
+  return { ...(custom ? { custom } : {}), ...(combination ? { combination } : {}) };
 };
 
 /** The board without its typed price: as the price books read it. */

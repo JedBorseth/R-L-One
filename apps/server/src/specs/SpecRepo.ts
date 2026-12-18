@@ -1,6 +1,7 @@
 import {
   type AiConversionInput,
   type CurrentUser,
+  cleanCombination,
   InvalidState,
   type IsoDate,
   ItemNo,
@@ -188,6 +189,7 @@ const designColumns = {
   sheetCustom: "sheet_custom",
   supplierMaterialId: "supplier_material_id",
   stockBoardPartId: "stock_board_part_id",
+  boardCombination: "board_combination",
   innerSleeve: "inner_sleeve",
   innerSupplierMaterialId: "inner_supplier_material_id",
   innerStockBoardPartId: "inner_stock_board_part_id",
@@ -563,6 +565,12 @@ export class SpecRepo extends Context.Service<
                    (SELECT nullif(t.location, '') FROM tooling t
                     WHERE t.kind = 'plate' AND t.condition <> 'retired'
                       AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateLocation",
+                   (SELECT m.board_combination FROM materials m
+                    WHERE m.id = coalesce(
+                      (SELECT sm.material_id FROM supplier_materials sm
+                       WHERE sm.id = v.supplier_material_id),
+                      (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id)))
+                     AS "gradeBoardCombination",
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -894,6 +902,10 @@ export class SpecRepo extends Context.Service<
 
       const designRow = (input: SpecDesignPatch) => {
         const row = toColumns(input, designColumns);
+        if (input.boardCombination !== undefined) {
+          const combination = cleanCombination(input.boardCombination);
+          row.board_combination = combination === null ? null : JSON.stringify(combination);
+        }
         if (input.colours !== undefined) row.colours = [...input.colours];
         if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
         if (input.crossScores16ths !== undefined) {

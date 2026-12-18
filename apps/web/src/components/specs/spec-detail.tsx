@@ -10,6 +10,7 @@ import type {
   SpecSummary,
   SpecVersionSummary,
 } from "@rl-one/domain";
+import { combinationText } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { itemColoursText } from "@rl-one/domain/quoting";
 import { PinIcon } from "lucide-react";
@@ -197,6 +198,7 @@ export function SpecFacts({
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
       <Fact label="Style">{summary?.styleNo ? <Code>{summary.styleNo}</Code> : <None />}</Fact>
       <Fact label="Board">{board || <None />}</Fact>
+      <CombinationFact spec={spec} />
       <Fact label="Joint">{jointLabel[spec.joint]}</Fact>
       <Fact label="Closure">{closureLabel[spec.closure]}</Fact>
       <Fact label="Glue flap">
@@ -287,6 +289,26 @@ export function SpecFacts({
         </Fact>
       )}
     </dl>
+  );
+}
+
+/**
+ * The board's linerboard combination, for production to check the board received against:
+ * the item's own, else its grade's. Nothing when neither has one.
+ */
+function CombinationFact({ spec }: { readonly spec: SpecDetail }) {
+  const combination = spec.boardCombination ?? spec.gradeBoardCombination;
+  if (combination === null) return null;
+  return (
+    <div className="col-span-2 min-w-0 sm:col-span-3">
+      <dt className="text-muted-foreground text-xs">
+        Linerboard combination{" "}
+        {spec.boardCombination !== null ? "(this item's own)" : "(from the board grade)"}
+      </dt>
+      <dd className="mt-0.5" title={combinationText(combination)}>
+        {combinationText(combination)}
+      </dd>
+    </div>
   );
 }
 

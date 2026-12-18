@@ -61,6 +61,8 @@ item's first component's line offers it.
 
 ## Good to know
 
+- Each PO line prints the board's [linerboard combination](../estimating/linerboard-combination.md)
+  under the grade and sheet size: the job item's own, else the grade's.
 - The proposal orders exactly the sheets the job needs (quantity ÷ number up), no waste
   allowance. The supplier is the item's board supplier, else the cheapest that sells the grade.
 - A job already partly covered is proposed again only once it is short by more than the
