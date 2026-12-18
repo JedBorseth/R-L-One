@@ -290,17 +290,30 @@ export class OrderPricing extends Context.Service<
               Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
             );
 
+      /**
+       * A foreign-currency account's own list in that currency, priced; null for a Canadian
+       * dollar sale or when it has none. It comes before any break: its prices were agreed in
+       * that currency, so a Canadian break converted today never undercuts them.
+       */
+      const ownListPrice = Effect.fn("OrderPricing.ownListPrice")(function* (
+        query: PriceQuery,
+        per: number,
+      ) {
+        const currency = query.currency;
+        if (!isForeign(currency) || query.partId === null) return null;
+        const own = yield* band({ ...query, partId: query.partId });
+        return own !== null && own.currencyCode === currency.code
+          ? pricedFrom(own, "band", per, query.quantity)
+          : null;
+      });
+
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        // A foreign-currency account's own list in that currency comes first: its prices were
-        // agreed in that currency, so a Canadian break converted today never undercuts them.
-        if (isForeign(query.currency) && query.partId !== null) {
-          const own = yield* band({ ...query, partId: query.partId });
-          if (own !== null && own.currencyCode === query.currency.code) {
-            return pricedFrom(own, "band", per, query.quantity);
-          }
-        }
-        return (yield* breakPrice(query, per, true)) ?? (yield* bandPrice(query, per));
+        return (
+          (yield* ownListPrice(query, per)) ??
+          (yield* breakPrice(query, per, true)) ??
+          (yield* bandPrice(query, per))
+        );
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
@@ -308,8 +321,9 @@ export class OrderPricing extends Context.Service<
         const fromBand = yield* bandPrice(query, per);
         const fromBreak = yield* breakPrice(query, per, false);
         const exact = fromBreak?.row.fromQuantity === query.quantity;
+        const own = yield* ownListPrice(query, per);
         return {
-          proposed: exact ? fromBreak : fromBand,
+          proposed: own ?? (exact ? fromBreak : fromBand),
           options: [fromBreak, fromBand].filter((o) => o !== null),
         };
       });
