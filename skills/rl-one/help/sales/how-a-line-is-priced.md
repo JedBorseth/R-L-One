@@ -52,6 +52,8 @@ $…") but never proposed. If you typed over the proposed price, **Back to $…*
   proposed price.
 - Without `prices.view`, the last-order note shows the order and quantity only.
 - Changing an order's delivery address later doesn't re-price its lines.
+- **US dollars**: for a customer on US dollars the price is in US dollars, at the order's
+  US$ selling divisor ([Orders in US dollars](orders-in-us-dollars.md)).
 
 ## Coming from the old system
 
@@ -65,3 +67,4 @@ line", "Minimum order value per quantity break").
 - [Enter a sales order](enter-a-sales-order.md)
 - [Customer prices](customer-prices.md)
 - [Set prices for a delivery address](deliver-to-prices.md)
+- [Orders in US dollars](orders-in-us-dollars.md)

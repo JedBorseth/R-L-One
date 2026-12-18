@@ -211,6 +211,10 @@ function DocumentBody({
     return d > 0 ? d : 1;
   };
   const usdSells = [...new Set(quotes.map(usdSellOf))];
+  const usdRateText =
+    usdSells.length === 1
+      ? String(usdSells[0])
+      : `each item's exchange rate (${usdSells.join(", ")})`;
   // Addresses, phone, email and attention are contact details (docs/auth.md); the server
   // blanks the quote's, and the copy leaves the customer's out, for staff without them.
   const access = useAccess();
@@ -420,7 +424,9 @@ function DocumentBody({
                 : []),
               ...(showUsd
                 ? [
-                    `US$ prices are for reference: the Canadian dollar price ÷ ${usdSells.length === 1 ? usdSells[0] : `each item's exchange rate (${usdSells.join(", ")})`}. Invoices follow your account's currency.`,
+                    customer?.currencyCode === "USD"
+                      ? `Your account is in US dollars: orders are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${usdRateText}).`
+                      : `US$ prices are for reference: the Canadian dollar price ÷ ${usdRateText}. Invoices follow your account's currency.`,
                   ]
                 : []),
             ]}

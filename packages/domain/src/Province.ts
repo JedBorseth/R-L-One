@@ -81,6 +81,27 @@ export const provinceCode = (text: string): string | null => {
   return provinceCodes[word] ?? provinceAliases[word] ?? null;
 };
 
+/** The country a province or state is in, "CA" or "US"; null when blank or not one we know. */
+export const countryOfRegion = (region: string): "CA" | "US" | null => {
+  const code = provinceCode(region);
+  return code === null ? null : canadian.has(code) ? "CA" : "US";
+};
+
+/**
+ * Why an account's province or state cannot go with its country ("WA is a US state: the
+ * country is US"); null when they agree, or either is blank or unknown. Addresses used to be
+ * saved as Canadian whatever their state, which taxed a US customer as Canadian.
+ */
+export const regionCountryMismatch = (region: string, country: string): string | null => {
+  const within = countryOfRegion(region);
+  const given = country.trim().toUpperCase();
+  if (within === null || given === "" || within === given) return null;
+  const code = provinceCode(region)!;
+  return within === "US"
+    ? `${code} is a US state: the country is US`
+    : `${code} is a Canadian province: the country is CA`;
+};
+
 /** The part of an address that decides its tax. */
 export interface TaxPlace {
   readonly region: string;

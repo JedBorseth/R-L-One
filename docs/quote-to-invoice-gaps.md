@@ -30,12 +30,12 @@ Fixed by these pull requests:
 | #171 spec fields | every spec field is shown on the spec page and set on its edit sheet: delivery address, contact, classification, price unit, trims, the ordered sheet and scores |
 | what is on order when a line or job changes | 3.9 for cancelled jobs (board freed, board on order cancelled or kept); 3.7 for back-to-back lines and in one action (amend and cancel change the PO line as confirmed, never one received on or locked); 5.6 for kit assembly |
 | customer returns | 5.10: a return on the BOL restocks (new labelled pallets at the despatched cost) or scraps each line, can reopen the order lines, and raises or links its credit note |
+| orders in US dollars | 6.3: a customer on US dollars is ordered and invoiced in US dollars. Each order keeps its currency and the US$ selling divisor of the day it was entered (Setup > Quoting rates, `usdSell`); its lines, charges, freight, invoices and credit notes stay at that rate ([sales.md](sales.md), "Orders in US dollars"). The customer form sets the country to US for a US state and suggests the zero-rated export tax code. |
 | paged staff lists | these lists no longer stop at 500 rows: the order book, customers, specs, purchase orders and despatch history page on the server as you scroll, with search, filters and sort on the server; outstanding PO lines, lines ready to ship and the stock screen's part list load every page. The Production list (4.3) already paged on the server. |
 
 Still open:
 
-- **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), US dollars (6.3),
-  tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
+- **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), tax by province, and the behaviour chosen for make-only lines (6.6, to check against the old system).
 - **Transport:** built apart from a pick list for a trip (5.8, [transport.md](transport.md)).
 - **Not built yet:** balances and statements (6.7).
 
@@ -171,7 +171,7 @@ batches, manual invoices, credit notes and marking as posted are built.
 | --- | --- | --- | --- |
 | 6.1 | Hurts | Every invoice is typed into QuickBooks again. There is no export. | An export or a direct link. See decision 1. |
 | 6.2 | Hurts | An invoice cannot be changed before it is issued. A wrong price needs a credit and a manual invoice. | Edit price, PO, tax and notes while it is pending. |
-| 6.3 | Hurts | Customers on US dollars are billed the Canadian number as US dollars. Quotes price in Canadian only. | A currency and rate on the order. Urgent only if you bill in US dollars. |
+| 6.3 | Hurts | Customers on US dollars are billed the Canadian number as US dollars. Quotes price in Canadian only. | A currency and rate on the order. **Done:** the order takes the customer's currency and the US$ selling divisor of the day; US$ prices come from the customer's US$ price list, else the quote's US$ price, else the Canadian price ÷ the divisor, and are fixed on the line ([sales.md](sales.md), "Orders in US dollars"). |
 | 6.4 | Hurts | One despatch for several orders gives an invoice with no PO and no order number. | PO and order number on each line. |
 | 6.5 | Hurts | Freight is never added automatically. **Built, off:** Setup > Freight can work a freight line out from the delivery code, the zone of the delivery post code or a cost per pallet, for accounts that tick Apply Delivery Charge; the shipper sees it on the despatch and can change or remove it ([transport.md](transport.md), "Freight"). It stays off until decision 2. | Pick the method. See decision 2. |
 | 6.6 | Hurts | "Make only" order lines, described as made without invoicing, are invoiced when shipped. | Ship them without an invoice line. |
@@ -219,7 +219,8 @@ buttons. It fails today, and each step gets it further.
 1. **QuickBooks** (A3, A4): what should RL One send, and should it read balances back?
 2. **Freight** (A14, D3): when is it charged, and how is it worked out? RL One can do each of
    the old system's ways, off until you pick one ([transport.md](transport.md), "The owner's choice").
-3. **US dollars**: do any customers get billed in US dollars?
+3. **US dollars**: answered 2026-12-18: yes. Customers on US dollars are ordered and invoiced in
+   US dollars at the manual US$ selling divisor, fixed when the line is entered.
 4. **Deliveries**: answered 2026-12-15: build trucks, trips and driver mode, following rl-erp ([transport.md](transport.md)).
 5. **Stock board** (U3, U4): answered 2026-12-14: stock sheets are re-ordered, and board
    bought for a job is reserved for it.
@@ -244,7 +245,7 @@ The codes are questions in the go-live questionnaire.
 | Completing a job (4.2, 4.7) | `WorksOrderRepo.ts` and `jobCompletion.ts` in `apps/server/src/production/` |
 | Production list (4.3) | `apps/web/src/rpc/production.ts`; `WorksOrderRepo.list` |
 | Cancelling a despatch (5.1, 5.2) | `DespatchService.cancel` |
-| Invoice header and currency (6.3, 6.4) | `DespatchService.create` |
+| Invoice header and currency (6.3, 6.4) | `DespatchService.create`; the order's currency and rate in `apps/server/src/sales/currency.ts` |
 | Dashboard queues | `attentionItems` in `apps/web/src/routes/_staff/index.tsx` |
 
 Server actions with no screen:

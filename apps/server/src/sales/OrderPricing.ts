@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { isForeign, piecePriceIn, type SaleCurrency } from "./currency.ts";
 
 /** A price as it stood on a date (`price_on`), and the price row it came from. */
 const PricedRow = Schema.Struct({
@@ -23,6 +24,11 @@ const PricedRow = Schema.Struct({
   addressId: Schema.NullOr(Schema.Int),
   addressNumber: Schema.NullOr(Schema.Int),
   addressName: Schema.NullOr(Schema.String),
+  /**
+   * The currency the prices are in: a break's is always CAD, a band's its price list's. A
+   * Canadian dollar row priced for a sale in another currency comes back converted, in it.
+   */
+  currencyCode: Schema.String,
 });
 export type PricedRow = typeof PricedRow.Type;
 const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
@@ -76,6 +82,23 @@ export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
 export const toPiecePrice = (price: number, per: number, quantity: number) =>
   round4(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per);
 
+/**
+ * A row in the sale's currency: as it is when already in it (or for a Canadian dollar sale,
+ * which takes every row as it is, as before orders had a currency), each price ÷ the rate
+ * when in Canadian dollars, else null (a price list in a third currency prices nothing).
+ */
+const inCurrency = (row: PricedRow, currency: SaleCurrency | undefined): PricedRow | null => {
+  if (!isForeign(currency) || row.currencyCode === currency.code) return row;
+  if (row.currencyCode !== "CAD") return null;
+  return {
+    ...row,
+    price: piecePriceIn(row.price, currency),
+    current: piecePriceIn(row.current, currency),
+    beforePrice: row.beforePrice === null ? null : piecePriceIn(row.beforePrice, currency),
+    currencyCode: currency.code,
+  };
+};
+
 /** A break or band (per piece) as a line's price per its unit. */
 const pricedFrom = (
   row: PricedRow,
@@ -112,6 +135,11 @@ export interface PriceQuery {
   readonly deliveryAddressId: number | null;
   /** The line's price unit: the price comes back per this unit. */
   readonly priceUnitCode: string;
+  /**
+   * The currency to price in and its rate: the order's, else the customer's at today's
+   * rate. Omitted (or CAD) prices as before currencies: every break and band as it is.
+   */
+  readonly currency?: SaleCurrency;
 }
 
 /**
@@ -205,7 +233,8 @@ export class OrderPricing extends Context.Service<
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
                  b.spec_version_id AS key, b.seq AS sub, b.quantity::float8 AS "fromQuantity",
-                 NULL::int AS "addressId", NULL::int AS "addressNumber", NULL AS "addressName"
+                 NULL::int AS "addressId", NULL::int AS "addressNumber", NULL AS "addressName",
+                 'CAD' AS "currencyCode"
           FROM spec_qty_breaks b
           CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
                                       coalesce(${asOf}::date, current_date)) p
@@ -215,13 +244,19 @@ export class OrderPricing extends Context.Service<
           ORDER BY b.quantity DESC, b.seq LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
 
-      const band = (query: PriceQuery & { readonly partId: number }) =>
-        sql`
+      const band = (query: PriceQuery & { readonly partId: number }) => {
+        // The customer's list in the sale's currency first. In another currency, else a
+        // Canadian dollar one (converted); a Canadian dollar sale (or one at no rate, from
+        // before orders had a currency) falls back to any list, as it always did.
+        const foreign = isForeign(query.currency) ? query.currency.code : null;
+        const own = query.currency?.code ?? null;
+        return sql`
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  (SELECT name FROM price_increases WHERE id = p.increase_id) AS "increaseName",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
                  cp.id AS key, b.from_qty AS sub, b.from_qty::float8 AS "fromQuantity",
-                 da.id AS "addressId", da.number AS "addressNumber", da.name AS "addressName"
+                 da.id AS "addressId", da.number AS "addressNumber", da.name AS "addressName",
+                 cp.currency_code AS "currencyCode"
           FROM customer_prices cp
           JOIN customer_price_bands b ON b.customer_price_id = cp.id
           LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
@@ -232,25 +267,53 @@ export class OrderPricing extends Context.Service<
             AND (cp.delivery_address_id IS NULL
                  OR cp.delivery_address_id = ${query.deliveryAddressId}::int)
             AND b.from_qty <= ${query.quantity} AND p.price > 0
-          ORDER BY cp.delivery_address_id IS NULL, b.from_qty DESC, cp.id LIMIT 1
+            ${foreign === null ? sql`` : sql`AND cp.currency_code IN (${foreign}, 'CAD')`}
+          ORDER BY cp.delivery_address_id IS NULL,
+                   ${own === null ? sql`` : sql`cp.currency_code <> ${own},`}
+                   b.from_qty DESC, cp.id
+          LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
+      };
 
       const bandPrice = (query: PriceQuery, per: number) =>
         query.partId === null
           ? Effect.succeed(null)
           : band({ ...query, partId: query.partId }).pipe(
+              Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
             );
       const breakPrice = (query: PriceQuery, per: number, exact: boolean) =>
         query.specVersionId === null
           ? Effect.succeed(null)
           : breakAt(query.specVersionId, query.quantity, query.asOf, exact).pipe(
+              Effect.map((row) => (row && inCurrency(row, query.currency)) ?? null),
               Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
             );
 
+      /**
+       * A foreign-currency account's own list in that currency, priced; null for a Canadian
+       * dollar sale or when it has none. It comes before any break: its prices were agreed in
+       * that currency, so a Canadian break converted today never undercuts them.
+       */
+      const ownListPrice = Effect.fn("OrderPricing.ownListPrice")(function* (
+        query: PriceQuery,
+        per: number,
+      ) {
+        const currency = query.currency;
+        if (!isForeign(currency) || query.partId === null) return null;
+        const own = yield* band({ ...query, partId: query.partId });
+        return own !== null && own.currencyCode === currency.code
+          ? pricedFrom(own, "band", per, query.quantity)
+          : null;
+      });
+
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
         const per = yield* perValue(query.priceUnitCode);
-        return (yield* breakPrice(query, per, true)) ?? (yield* bandPrice(query, per));
+        return (
+          (yield* ownListPrice(query, per)) ??
+          (yield* breakPrice(query, per, true)) ??
+          (yield* bandPrice(query, per))
+        );
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
@@ -258,8 +321,9 @@ export class OrderPricing extends Context.Service<
         const fromBand = yield* bandPrice(query, per);
         const fromBreak = yield* breakPrice(query, per, false);
         const exact = fromBreak?.row.fromQuantity === query.quantity;
+        const own = yield* ownListPrice(query, per);
         return {
-          proposed: exact ? fromBreak : fromBand,
+          proposed: own ?? (exact ? fromBreak : fromBand),
           options: [fromBreak, fromBand].filter((o) => o !== null),
         };
       });

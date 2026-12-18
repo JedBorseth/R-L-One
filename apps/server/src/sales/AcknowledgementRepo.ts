@@ -97,7 +97,7 @@ export class AcknowledgementRepo extends Context.Service<
                  ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
                    AS "deliveryAddress",
                  so.customer_po AS "customerPo", c.payment_terms AS "paymentTerms",
-                 c.currency_code AS "currencyCode",
+                 so.currency_code AS "currencyCode",
                  so.special_instructions AS "specialInstructions",
                  so.ack_sent_at AS "ackSentAt",
                  coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",

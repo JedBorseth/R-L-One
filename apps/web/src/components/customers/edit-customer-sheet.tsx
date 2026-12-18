@@ -2,7 +2,9 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type CreditStatus,
   type Customer,
+  countryOfRegion,
   type HomeOrExport,
+  regionCountryMismatch,
   UpdateCustomerInput,
 } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -42,7 +44,12 @@ import {
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
-import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
+import {
+  COUNTRY_OPTIONS,
+  exportTaxHint,
+  useCurrencyOptions,
+  useTaxCodeOptions,
+} from "./code-choices";
 import {
   creditStatuses,
   creditStatusMeta,
@@ -72,6 +79,7 @@ const EditCustomerForm = Schema.Struct({
   region: Schema.String.pipe(
     Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
   ),
+  country: Schema.String,
   postcode: Schema.String,
   phone: Schema.String,
   fax: Schema.String,
@@ -181,6 +189,7 @@ function EditCustomerFields({
       address: customer.addressLines.join("\n"),
       city: customer.city,
       region: customer.region,
+      country: customer.country as string,
       postcode: customer.postcode,
       phone: customer.phone,
       fax: customer.fax,
@@ -216,6 +225,7 @@ function EditCustomerFields({
           .filter(Boolean),
         city: value.city.trim(),
         region: value.region.trim().toUpperCase(),
+        country: value.country,
         postcode: value.postcode.trim().toUpperCase(),
         phone: value.phone.trim(),
         fax: value.fax.trim(),
@@ -328,13 +338,43 @@ function EditCustomerFields({
               />
             )}
           </form.AppField>
-          <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+          <div className="grid gap-4 sm:grid-cols-[1fr_7rem_9rem_8rem]">
             <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
-            <form.AppField name="region">
-              {(f) => <f.TextField label="Province" transform={(v) => v.toUpperCase()} />}
+            <form.AppField
+              name="region"
+              listeners={{
+                // A province or state is in its country: picking one sets it.
+                onChange: ({ value }) => {
+                  const country = countryOfRegion(value);
+                  if (country !== null) form.setFieldValue("country", country);
+                },
+              }}
+            >
+              {(f) => <f.TextField label="Province / state" transform={(v) => v.toUpperCase()} />}
             </form.AppField>
             <form.AppField name="postcode">
               {(f) => <f.TextField label="Postcode" transform={(v) => v.toUpperCase()} />}
+            </form.AppField>
+            <form.AppField
+              name="country"
+              validators={{
+                onChangeListenTo: ["region"],
+                onChange: ({ value, fieldApi }) =>
+                  regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ?? undefined,
+                onSubmit: ({ value, fieldApi }) =>
+                  regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ?? undefined,
+              }}
+            >
+              {(f) => (
+                <f.SelectField
+                  label="Country"
+                  options={
+                    COUNTRY_OPTIONS.some((o) => o.value === customer.country)
+                      ? COUNTRY_OPTIONS
+                      : [...COUNTRY_OPTIONS, { value: customer.country, label: customer.country }]
+                  }
+                />
+              )}
             </form.AppField>
           </div>
         </Section>
@@ -368,22 +408,37 @@ function EditCustomerFields({
           <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="taxCode">
               {(f) => (
-                <f.SelectField
-                  label="Tax code"
-                  placeholder="Not set"
-                  options={taxCodes.options}
-                  description={
-                    taxCodes.loaded && taxCodes.options.length === 0
-                      ? "No tax codes are set up yet: add them under Setup > Codes."
-                      : customer.taxCode === null
-                        ? "Not set: this customer's invoices can't be issued until it is. Pick a zero-rated code for an exempt customer."
-                        : "Invoices are taxed at this code, unless the delivery address has its own."
-                  }
-                />
+                <form.Subscribe selector={(state) => state.values.country}>
+                  {(country) => (
+                    <f.SelectField
+                      label="Tax code"
+                      placeholder="Not set"
+                      options={taxCodes.options}
+                      description={
+                        taxCodes.loaded && taxCodes.options.length === 0
+                          ? "No tax codes are set up yet: add them under Setup > Codes."
+                          : (exportTaxHint(taxCodes.options, f.state.value, country) ??
+                            (customer.taxCode === null
+                              ? "Not set: this customer's invoices can't be issued until it is. Pick a zero-rated code for an exempt customer."
+                              : "Invoices are taxed at this code, unless the delivery address has its own."))
+                      }
+                    />
+                  )}
+                </form.Subscribe>
               )}
             </form.AppField>
             <form.AppField name="currencyCode">
-              {(f) => <f.SelectField label="Currency" options={currencies} />}
+              {(f) => (
+                <f.SelectField
+                  label="Currency"
+                  options={currencies}
+                  description={
+                    f.state.value === customer.currencyCode
+                      ? "Orders keep the currency they were entered in."
+                      : "New orders take the new currency; orders already entered keep theirs."
+                  }
+                />
+              )}
             </form.AppField>
           </div>
         </Section>

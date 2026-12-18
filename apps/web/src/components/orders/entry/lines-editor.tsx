@@ -1,7 +1,7 @@
 import { PackagePlusIcon } from "lucide-react";
 import { EmptyMessage } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/lib/format";
+import { formatMoneyIn } from "@/lib/format";
 import { ChargesEditor } from "./charges-editor";
 import { ItemPicker } from "./item-picker";
 import { LineCard } from "./line-card";
@@ -11,6 +11,8 @@ import type { EntryLines } from "./use-entry-lines";
 export function LinesEditor({
   entry,
   customerCode,
+  currencyCode = "CAD",
+  orderNo,
   deliveryAddressId,
   orderDate,
   firstNumber = 1,
@@ -22,6 +24,10 @@ export function LinesEditor({
 }: {
   readonly entry: EntryLines;
   readonly customerCode: string;
+  /** The currency the order is in: the order's, else the customer's (docs/sales.md). */
+  readonly currencyCode?: string;
+  /** The saved order lines are added to: priced in its currency at its rate. */
+  readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
   /** The number the first new line will take. */
@@ -67,6 +73,7 @@ export function LinesEditor({
               line={line}
               number={firstNumber + i}
               customerCode={customerCode}
+              {...(orderNo === undefined ? {} : { orderNo })}
               deliveryAddressId={deliveryAddressId}
               orderDate={orderDate}
               problem={entry.problemOf(line)}
@@ -88,9 +95,20 @@ export function LinesEditor({
         )}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <Total label={`${count} line${count === 1 ? "" : "s"}`} value={entry.goods} />
-            {entry.chargesValue !== 0 && <Total label="Charges" value={entry.chargesValue} />}
-            <Total label="Total before tax" value={entry.goods + entry.chargesValue} strong />
+            <Total
+              label={`${count} line${count === 1 ? "" : "s"}`}
+              value={entry.goods}
+              currencyCode={currencyCode}
+            />
+            {entry.chargesValue !== 0 && (
+              <Total label="Charges" value={entry.chargesValue} currencyCode={currencyCode} />
+            )}
+            <Total
+              label="Total before tax"
+              value={entry.goods + entry.chargesValue}
+              currencyCode={currencyCode}
+              strong
+            />
           </dl>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
@@ -112,16 +130,20 @@ export function LinesEditor({
 function Total({
   label,
   value,
+  currencyCode,
   strong = false,
 }: {
   readonly label: string;
   readonly value: number;
+  readonly currencyCode: string;
   readonly strong?: boolean;
 }) {
   return (
     <div className="flex items-baseline gap-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-semibold tabular" : "tabular"}>{formatMoney(value)}</dd>
+      <dd className={strong ? "font-semibold tabular" : "tabular"}>
+        {formatMoneyIn(value, currencyCode)}
+      </dd>
     </div>
   );
 }

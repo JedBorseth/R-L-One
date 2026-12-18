@@ -9,6 +9,7 @@ import {
   CustomerNotFound,
   CustomerOnboarding,
   CustomerSummary,
+  countryOfRegion,
   type customerSorts,
   InvalidState,
   type ItemPrefixTaken,
@@ -18,6 +19,7 @@ import {
   ProspectChecksMissing,
   type RecordOnboardingCheckInput,
   type RenameCustomerInput,
+  regionCountryMismatch,
   type UnknownReference,
   type UpdateCustomerInput,
   ValidationFailed,
@@ -240,6 +242,27 @@ export class CustomerRepo extends Context.Service<
       const accountColumns = (input: AccountFields & { readonly [key: string]: unknown }) =>
         columnsOf(input, ["code", "shipTo", "buyer"]);
 
+      /**
+       * A province or state and the country it is in go together: a new account in a US state
+       * with no country given is in the US (not the CA default), and a state given with the
+       * other country is refused rather than taxed as the wrong one.
+       */
+      const placeCountry = (
+        input: { readonly region?: string | undefined; readonly country?: string | undefined },
+        creating: boolean,
+      ) => {
+        const region = input.region ?? "";
+        if (input.country === undefined) {
+          return Effect.succeed(
+            creating && countryOfRegion(region) === "US" ? { country: "US" } : {},
+          );
+        }
+        const mismatch = regionCountryMismatch(region, input.country);
+        return mismatch === null
+          ? Effect.succeed({})
+          : Effect.fail(new ValidationFailed({ message: mismatch }));
+      };
+
       const list = Effect.fn("CustomerRepo.list")(function* (input: ListCustomersInput) {
         const { limit, offset } = pageOf(input);
         const where = [];
@@ -346,7 +369,10 @@ export class CustomerRepo extends Context.Service<
         function* (input: CreateCustomerInput) {
           yield* checkCodes(input);
           const createdBy = yield* actorId;
-          const columns = accountColumns(input);
+          const columns: Record<string, unknown> = {
+            ...accountColumns(input),
+            ...(yield* placeCountry(input, true)),
+          };
           if (input.itemPrefix !== undefined) {
             columns.item_prefix = yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
           }
@@ -365,6 +391,7 @@ export class CustomerRepo extends Context.Service<
       const update = Effect.fn("CustomerRepo.update")(
         function* (input: UpdateCustomerInput) {
           yield* checkCodes(input);
+          yield* placeCountry(input, false);
           const columns = accountColumns(input);
           const itemPrefix =
             input.itemPrefix === undefined

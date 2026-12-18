@@ -46,6 +46,7 @@ import {
   formatMoneyCompact,
   formatMonth,
   formatPercent,
+  IN_CAD_NOTE,
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -170,7 +171,7 @@ export function OrdersTakenPanel({ today }: { readonly today: string }) {
   return (
     <Panel
       title="Orders taken"
-      description="Orders received, cancelled ones left out, and the open order book"
+      description={`Orders received, cancelled ones left out, and the open order book · ${IN_CAD_NOTE}`}
     >
       {AsyncResult.isFailure(result) ? (
         <PanelFailed />
@@ -283,7 +284,7 @@ export function NetSalesPanel({
     <Panel
       {...(className ? { className } : {})}
       title="Net sales"
-      description="Invoiced goods less credit notes, last 12 months"
+      description={`Invoiced goods less credit notes, last 12 months · ${IN_CAD_NOTE}`}
       action={
         sales && (
           <div className="text-right">
@@ -326,7 +327,7 @@ export function TopCustomersPanel({ today }: { readonly today: string }) {
   return (
     <Panel
       title="Top customers"
-      description="Net sales, last 12 months"
+      description={`Net sales, last 12 months · ${IN_CAD_NOTE}`}
       action={<ViewAll to="/customers" />}
     >
       {AsyncResult.isFailure(result) ? (
@@ -359,7 +360,7 @@ export function OrderIntakePanel({ today }: { readonly today: string }) {
   );
   if (!can("prices.view") || orders === null) return null;
   return (
-    <Panel title="Order intake" description="Value of orders received by month">
+    <Panel title="Order intake" description={`Value of orders received by month · ${IN_CAD_NOTE}`}>
       {AsyncResult.isFailure(result) ? (
         <PanelFailed />
       ) : !intake ? (

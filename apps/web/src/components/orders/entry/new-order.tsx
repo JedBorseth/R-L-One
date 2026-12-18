@@ -391,6 +391,7 @@ function OrderDetails({
       <LinesEditor
         entry={entry}
         customerCode={code}
+        currencyCode={customer?.currencyCode ?? "CAD"}
         deliveryAddressId={deliveryAddressId}
         orderDate={orderDate}
         blocked={blockedReason(customer, overridden)}

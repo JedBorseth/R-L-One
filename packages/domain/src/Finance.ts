@@ -138,7 +138,13 @@ export const InvoiceExportRow = Schema.Struct({
   periodNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.String,
   customerName: Schema.String,
+  /** The invoice's currency: every amount on the row is in it. */
   currencyCode: Schema.String,
+  /**
+   * Canadian dollars per one unit of `currencyCode`, the rate its order was entered at; null
+   * in Canadian dollars. QuickBooks takes it as the invoice's exchange rate.
+   */
+  exchangeRate: Schema.NullOr(Schema.Number),
   despatchNo: Schema.NullOr(RowId),
   creditedInvoiceNo: Schema.NullOr(RowId),
   narrative: Schema.String,

@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { amountIn, isForeign } from "../sales/currency.ts";
 import { References } from "../shared/References.ts";
 
 /**
@@ -102,6 +103,10 @@ const StoredDespatch = Schema.Struct({
 const decodeStored = Schema.decodeUnknownEffect(Schema.Array(StoredDespatch));
 
 const roundCents = (value: number) => Math.round(value * 100) / 100;
+/** The currency and rate of the orders a despatch ships (`SaleCurrency`). */
+const decodeCurrencies = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String, rate: Schema.NullOr(Schema.Number) })),
+);
 const money = (value: number) => value.toFixed(2);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-CA")} ${value === 1 ? one : many}`;
@@ -335,7 +340,8 @@ export class FreightService extends Context.Service<
         }
       });
 
-      const propose = Effect.fn("FreightService.propose")(function* (input: ProposalInput) {
+      /** Freight as the settings work it out, in Canadian dollars. */
+      const proposeCad = Effect.fn("FreightService.proposeCad")(function* (input: ProposalInput) {
         const current = yield* settings;
         const result = (line: WorkedFreight["line"], reason = ""): WorkedFreight => ({
           method: current.method,
@@ -478,6 +484,31 @@ export class FreightService extends Context.Service<
             });
           }
         }
+      });
+
+      /**
+       * The freight line in the currency of the orders shipped: the settings' Canadian dollar
+       * amount ÷ the order's rate for a US dollar order (docs/sales.md, "Orders in US dollars").
+       */
+      const propose = Effect.fn("FreightService.propose")(function* (input: ProposalInput) {
+        const worked = yield* proposeCad(input);
+        if (worked.line === null || input.lines.length === 0) return worked;
+        const [currency] = yield* sql`
+          SELECT so.currency_code AS code, so.exchange_rate::float8 AS rate
+          FROM sales_order_lines sol JOIN sales_orders so ON so.order_no = sol.order_no
+          WHERE sol.id IN ${sql.in(input.lines.map((l) => l.salesOrderLineId))}
+          ORDER BY so.order_no DESC LIMIT 1
+        `.pipe(Effect.flatMap(decodeCurrencies), Effect.orDie);
+        if (!isForeign(currency)) return worked;
+        const amount = amountIn(worked.line.amount, currency);
+        return {
+          ...worked,
+          line: {
+            ...worked.line,
+            amount,
+            basis: `${worked.line.basis} = C$${money(worked.line.amount)} ÷ ${currency.rate} = ${currency.code} ${money(amount)}`,
+          },
+        } satisfies WorkedFreight;
       });
 
       const applyToDespatch = Effect.fn("FreightService.applyToDespatch")(function* (

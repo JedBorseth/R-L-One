@@ -30,7 +30,7 @@ import {
 import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
-import { formatDue, formatInteger, formatMoney } from "@/lib/format";
+import { formatDue, formatExchangeRate, formatInteger, formatMoneyIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { orderLinePreviewQuery } from "@/rpc/order-entry";
 import { itemSize, StockItemBadge } from "./item-picker";
@@ -59,6 +59,7 @@ export function LineCard({
   line,
   number,
   customerCode,
+  orderNo,
   deliveryAddressId,
   orderDate,
   problem,
@@ -70,6 +71,8 @@ export function LineCard({
   readonly number: number;
   /** Who is ordering: a stock item is priced with their price list. */
   readonly customerCode: string;
+  /** The saved order the line is added to: priced in its currency at its rate. */
+  readonly orderNo?: number;
   readonly deliveryAddressId: number | null;
   readonly orderDate: string;
   readonly problem: string | null;
@@ -104,6 +107,7 @@ export function LineCard({
           ...(asked === undefined ? {} : { price: asked }),
           deliveryAddressId,
           ...(isDate(orderDate) ? { orderDate: orderDate as IsoDate } : {}),
+          ...(orderNo === undefined ? {} : { orderNo }),
         };
   const settled = useSettled(ask);
   const result = useAtomValue(settled === null ? notAsked : orderLinePreviewQuery(settled));
@@ -206,7 +210,12 @@ export function LineCard({
             onChange={(e) => change({ dueOn: e.target.value })}
           />
         </Labelled>
-        <Labelled label={`Price ${priceUnit(units, item.priceUnitCode)}`} id={`${id}-price`}>
+        <Labelled
+          label={`Price ${priceUnit(units, item.priceUnitCode)}${
+            shown && shown.currencyCode !== "CAD" ? ` (${shown.currencyCode})` : ""
+          }`}
+          id={`${id}-price`}
+        >
           <Input
             id={`${id}-price`}
             inputMode="decimal"
@@ -230,7 +239,7 @@ export function LineCard({
               !current && "opacity-50",
             )}
           >
-            {shown?.lineValue == null ? "—" : formatMoney(shown.lineValue)}
+            {shown?.lineValue == null ? "—" : formatMoneyIn(shown.lineValue, shown.currencyCode)}
           </output>
         </div>
       </div>
@@ -242,6 +251,13 @@ export function LineCard({
             option={option}
             rolledBackFrom={rolledBack?.name ?? null}
           />
+          {shown.currencyCode !== "CAD" && (
+            <span data-testid="line-currency">
+              In {shown.currencyCode}
+              {shown.exchangeRate !== null &&
+                `: Canadian prices converted at ${formatExchangeRate(shown.currencyCode, shown.exchangeRate)}`}
+            </span>
+          )}
           {line.priceText !== null && !rolledBack && shown.proposed && (
             <LinkButton onClick={() => change({ priceText: null, acceptBelowMinimum: false })}>
               Back to {unitPrice(shown.proposed.price, item.priceUnitCode)}

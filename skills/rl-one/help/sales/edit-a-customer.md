@@ -20,11 +20,14 @@ Sales → Customers → the account → **Edit** (top right). A side sheet opens
 1. Change what you need. The sheet is in sections:
    - **Account**: Name, Rep, and **Status** (Active or Inactive).
    - **Contact**: Phone, Fax and Email.
-   - **Billing address (bill-to)**: Street address (one line per row, up to 4), City, Province
-     (two letters, like ON) and Postcode. Invoices and quotes are addressed here; goods ship
+   - **Billing address (bill-to)**: Street address (one line per row, up to 4), City, Province /
+     state (two letters, like ON or WA), Country and Postcode. A US state sets the country to
+     US; a state with the wrong country is refused. Invoices and quotes are addressed here; goods ship
      here too unless the customer has a default delivery address.
    - **Credit and terms**: Credit status, Credit limit, Payment terms ("30 days net"), Tax number.
-   - **Tax and currency**: Tax code and Currency.
+   - **Tax and currency**: Tax code and Currency. A US account is pointed to the zero-rated
+     export code Z. A new currency applies to new orders; orders already entered keep theirs
+     ([Orders in US dollars](orders-in-us-dollars.md)).
    - **Trading**: Home or export, **Cash account**, **Apply delivery charge**, **PO number
      required**, and **House account** (Manager and Admin only, see below).
    - **Item numbers**: **Item letters (2 to 5)**, the start of the customer's item and quote

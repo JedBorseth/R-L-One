@@ -19,6 +19,7 @@ import {
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import {
+  ExchangeRate,
   OrderLineFlagsInput,
   PriceSource,
   SalesOrder,
@@ -127,6 +128,12 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
   versionNo: PositiveInt,
   quantity: Schema.Number,
   priceUnitCode: Code,
+  /**
+   * The currency the line is priced in: the order's, else the customer's. Prices and values
+   * here are in it; a Canadian dollar break or band is converted at `exchangeRate`.
+   */
+  currencyCode: Code,
+  exchangeRate: ExchangeRate,
   /** The part has no price list yet, so only the spec's breaks price it. */
   firstOrder: Schema.Boolean,
   /** The price the line takes unless another is given; null when one must be typed. */
@@ -160,6 +167,8 @@ export const PreviewOrderLineInput = Schema.Struct({
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Defaults to today. */
   orderDate: Schema.optionalKey(IsoDate),
+  /** The order the line is added to: priced in its currency at its rate. */
+  orderNo: Schema.optionalKey(PositiveInt),
 });
 export type PreviewOrderLineInput = typeof PreviewOrderLineInput.Type;
 
