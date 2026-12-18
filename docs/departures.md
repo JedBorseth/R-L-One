@@ -1259,8 +1259,11 @@ a separate, unused screen.
   their jobs book freely; jobs brought over from the old system are exempt, as their board was
   issued there.
 - Booking the job's last operation complete completes the job: ticked on the booking, or by
-  itself once its good quantity reaches the planned quantity. It does not touch the order line
-  or the stock, and finished stock can still be booked to stock on the complete job.
+  itself once its good quantity reaches the planned quantity. It does not touch the order line.
+  The office's booking dialog then books the finished stock in the same transaction
+  (`bookProductionToStock`, see "Booking finished goods to stock"); a booking made any other
+  way (`bookProduction`, the tablet, batch bookings) leaves the stock to Book to stock, and
+  finished stock can still be booked to stock on the complete job.
 - "Operation complete" starts ticked when the office books production, stops a run timer or
   enters a good quantity on a batch line; staff untick it for a partial run. The old system's
   completion is a tick made by hand, whatever the quantity. Until somebody sets the box it
@@ -1545,8 +1548,26 @@ customer `STOCK`.
 
 **RL One** books to stock as its own step (see "Routing holds machine steps only"), and:
 
-- Each pallet's quantity is entered, starting from full pallets of the spec's pallet quantity
-  and a part pallet for the rest (1,000 at 300 a pallet is 300, 300, 300 and 100).
+- Booking the last step complete in the office's booking dialog books the stock with it, as
+  the old system's Booking screen does on Update: the same dialog asks for the quantity to stock
+  (what is made and not in stock, this booking's good included), the pallet breakdown, the
+  warehouse and stock location and the pallet labels, and one **Book** books both in one
+  transaction (`bookProductionToStock`), or neither when the stock is refused. Unlike the old
+  system it is still a receipt of its own, not a BTS operation set to the step's total, and a
+  quantity of 0 leaves the stock for Book to stock. A sample's job and a kit's are not offered
+  it.
+- The pallet breakdown is a table of lines, as on the old screen: so many pallets at so many a
+  pallet, each with its line total, and a total that must match the quantity before anything is
+  booked. It starts from full pallets of the spec's pallet quantity and a part pallet for the
+  rest (1,000 at 300 a pallet is 3 × 300 and 1 × 100). The server is sent each pallet's
+  quantity, so the lines are only how it is typed.
+- The warehouse is chosen beside the stock location, starting at the default warehouse; a pallet
+  in the default warehouse is saved with none, as pallets made before it was asked for are.
+- "Material issue complete" on a booking says all the job's board has been used. The old system
+  ticks its Issue Material (ISM) operation; RL One has no such operation (see "Routing holds
+  machine steps only"), so the job is stamped (`works_orders.board_issue_completed_at`) and shows
+  no board still to issue ("issue complete"). It does not stop a later issue or touch board
+  held for the job.
 - Booking more than the job has made (its last operation's good quantity, less what is
   already in stock), or anything on a job with no route that has nothing booked or issued,
   needs a reason on the screen, which the receipt keeps. The server records it but does not
@@ -1575,8 +1596,11 @@ with their stock unbooked, 500 boxes booked to stock with nothing made, labels w
 split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
 untouched keeps the stock and its ledger in step without moving stock that has since gone
 elsewhere; amending, as the old system does, covers a miscount without taking the whole receipt
-back. Migrations `20261228134650_stock_receipt_reversal.sql`,
-`20270101060000_job_receipt_amendments.sql`; `StockReceipts`,
+back. Staff's printed instructions for the old Booking screen (2026-12-18) book the last step,
+its pallet breakdown table, warehouse, stock location and labels with one Update, and they want
+tables as the old system has them. Migrations `20261228134650_stock_receipt_reversal.sql`,
+`20270101060000_job_receipt_amendments.sql`, `20270201000000_board_issue_complete.sql`;
+`BookingService.bookAndStock`, `StockReceipts`,
 `WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
 `apps/web/src/components/floor/job-actions.tsx`.
 

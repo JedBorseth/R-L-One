@@ -147,18 +147,16 @@ test("issues board before booking, books with an operator and reason, and closes
   await expect(book.getByRole("button", { name: "Book" })).toBeDisabled();
   await book.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
-  await book.getByRole("button", { name: "Book" }).click();
 
-  // The good quantity reached the plan on the last operation, so the job is complete and
-  // its finished stock is asked for straight away.
-  const stock = page.getByRole("dialog");
-  await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
-  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
+  // The good quantity reaches the plan on the last operation, so booking it completes the job
+  // and puts its finished stock in with the same Book.
+  const stock = book.getByRole("region", { name: "Into stock" });
+  await expect(stock.getByRole("spinbutton", { name: "Quantity to stock" })).toHaveValue("100");
   // Six more than the machine made needs a reason.
-  await stock.getByRole("spinbutton", { name: "Quantity" }).fill("106");
+  await stock.getByRole("spinbutton", { name: "Quantity to stock" }).fill("106");
   await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ overs counted on the pallet");
-  await stock.getByRole("button", { name: "Book to stock" }).click();
-  await expect(stock).toBeHidden();
+  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
   const booking = page.getByRole("row").filter({ hasText: machineCode }).first();
   await expect(booking).toContainText("Waste: RL");

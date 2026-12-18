@@ -106,17 +106,18 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   const { name } = await operator(request, code);
   await openJob(page, woNo);
 
-  // Booking the whole quantity on the last step finishes the job and asks for its stock.
+  // Booking the whole quantity on the last step finishes the job and asks for its stock in
+  // the same dialog; 0 leaves it to be booked later.
   await page.getByRole("button", { name: "Book production" }).first().click();
   const book = page.getByRole("dialog");
   await book.getByRole("combobox", { name: "Operator" }).click();
   await page.getByRole("option", { name }).click();
   await book.getByRole("spinbutton", { name: "Good" }).fill("1000");
-  await book.getByRole("button", { name: "Book" }).click();
-  const prompt = page.getByRole("dialog");
-  await expect(prompt.getByRole("heading", { name: "Book to stock" })).toBeVisible();
-  await expect(prompt.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("1000");
-  await prompt.getByRole("button", { name: "Cancel" }).click();
+  const toStock = book.getByRole("spinbutton", { name: "Quantity to stock" });
+  await expect(toStock).toHaveValue("1000");
+  await toStock.fill("0");
+  await book.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(book).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
 
   // The finished job is on the list of jobs to book to stock.
@@ -128,17 +129,30 @@ test("lists a finished job to book to stock, prompts for it, and books uneven pa
   await expect(waiting).toContainText("1,000 made");
   await waiting.getByRole("button", { name: "Book to stock" }).click();
 
-  // 600 is two full pallets of 250 and one of 100; staff can make them what they really are.
+  // 600 is two full pallets of 250 and one of 100, as lines of the pallet breakdown; staff can
+  // make them what they really are.
   const stock = page.getByRole("dialog");
   await stock.getByRole("spinbutton", { name: "Quantity" }).fill("600");
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("250");
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 3" })).toHaveValue("100");
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 4" })).toHaveCount(0);
-  await stock.getByRole("spinbutton", { name: "Pallet 3" }).fill("90");
-  await expect(stock).toContainText("3 pallets · 590 of 600");
-  await stock.getByRole("button", { name: "Add pallet" }).click();
-  await expect(stock.getByRole("spinbutton", { name: "Pallet 4" })).toHaveValue("10");
+  const pallets = (line: number) =>
+    stock.getByRole("spinbutton", { name: `No. pallets, line ${line}`, exact: true });
+  const each = (line: number) =>
+    stock.getByRole("spinbutton", { name: `Qty per pallet, line ${line}`, exact: true });
+  await expect(pallets(1)).toHaveValue("2");
+  await expect(each(1)).toHaveValue("250");
+  await expect(pallets(2)).toHaveValue("1");
+  await expect(each(2)).toHaveValue("100");
+  await expect(pallets(3)).toHaveCount(0);
+  await each(2).fill("90");
+  const total = stock.getByTestId("pallet-total");
+  await expect(total).toContainText("3 pallets");
+  await expect(total).toContainText("590 of 600");
+  // Not booked until it adds up.
+  await stock.getByRole("button", { name: "Book to stock" }).click();
+  await expect(stock.getByRole("alert")).toContainText("The pallets add up to 590, not 600");
+  await stock.getByRole("button", { name: "Add line" }).click();
+  await expect(pallets(3)).toHaveValue("1");
+  await expect(each(3)).toHaveValue("10");
+  await expect(total).toContainText("600 of 600");
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock).toBeHidden();
   await expect(waiting).toContainText("400 made");
@@ -358,8 +372,12 @@ test.describe("at the tablet", () => {
     await finished.getByRole("button", { name: "Book to stock" }).click();
     const stock = page.getByRole("dialog");
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
-    await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("60");
-    await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("40");
+    await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 1" })).toHaveValue(
+      "60",
+    );
+    await expect(stock.getByRole("spinbutton", { name: "Qty per pallet, line 2" })).toHaveValue(
+      "40",
+    );
     // The last of the job: the close-out checks ask for a reason when something is off.
     await expect(stock.getByRole("checkbox", { name: /The last of the job/ })).toBeChecked();
     await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked on the floor");

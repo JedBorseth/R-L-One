@@ -1,6 +1,6 @@
 ---
 title: Book production in the office
-summary: Book good, scrap, hours, downtime and waste on a job's step from a PC, or book a hand-work crew.
+summary: Book good, scrap, hours, downtime and waste on a job's step from a PC, book the last step and its stock in one go, or book a hand-work crew.
 screens: ["/production/$woNo"]
 roles: [production, shopfloor, manager, admin]
 ---
@@ -25,7 +25,30 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 6. **Downtime reason** (optional).
 7. **Operation complete** is already ticked. Untick it for a partial run, when the rest is run
    later.
-8. **Notes** (optional), then **Book**.
+8. **Material issue complete**: tick it when all the board for the job has been used. The job
+   then shows no board still to issue ("issue complete"). Only on a job that needs board, until
+   it is ticked once.
+9. On the last step with **Operation complete** ticked, **Into stock** opens below (see next).
+10. **Notes** (optional), then **Book**.
+
+## Booking the last step into stock
+
+Booking the job's last step complete also puts the finished goods into stock, with the same
+**Book**, as the old system's Booking screen did on **Update**:
+
+1. **Quantity to stock**: starts at what is made and not yet in stock, this booking's good
+   included. Make it **0** to book the stock later with [Book to stock](book-to-stock.md).
+2. **Pallet breakdown**: a table of lines, each **No. pallets** × **Qty per pallet**, with its
+   line total. It starts at full pallets of the item's pallet quantity and a part pallet (1,000
+   at 300 a pallet is 3 × 300 and 1 × 100). Change a line, **Add line** or remove one; the total
+   row must match the quantity to stock, or nothing is booked.
+3. **The last of the job**, **Last-off checked by** and **Reason**, as in Book to stock.
+4. **Warehouse** (the default one is chosen) and **Stock location**.
+5. Tick **Print pallet labels** to open the labels for the pallets of the breakdown once it is
+   booked.
+
+**Book** then books the step and the stock together: if the stock can't be booked (the pallets
+don't add up, a check needs a reason), neither is.
 
 ## Good to know
 
@@ -42,8 +65,11 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
   the 1,000 planned. Untick if you are running the rest later." You can still book it complete.
 - With 0 good (time or scrap only) the box unticks itself, as nothing was finished. Once you set
   the box yourself it stays as you set it.
-- Booking the last step with **Operation complete** ticked completes the job, and Book to stock
-  opens next. Unticked, the step stays open even at its planned quantity.
+- Booking the last step with **Operation complete** ticked completes the job and books its
+  stock in the same dialog (a sample's job has no stock). Unticked, the step stays open even at
+  its planned quantity.
+- The operator is required, though the old system's instructions say it is not: the owner asked
+  that every booking name who ran it.
 - "A timer is running on … for this job": the step can't be completed while a tablet is still
   timing it (any step of the job, when it is the last one). Untick the box to book part of the
   run, or stop the timer.
@@ -54,8 +80,11 @@ On the job → **Book production**, or **Book** on a step of the route. Needs `p
 
 ## Coming from the old system
 
-Replaces Production Bookings (`PCKt003`). The operator is now required, and booking the last
-step no longer books to stock or closes the order line. **Operation complete** starts ticked.
+Replaces Production Bookings (`PCKt003`) and the job's **Booking** screen. The operator is now
+required, and booking the last step does not close the order line. **Operation complete** starts
+ticked. The pallet breakdown, **Material issue complete**, the warehouse and stock location and
+**Pallet label** are on the same dialog as on the old screen, and **Book** does what **Update**
+did.
 
 ## Related
 

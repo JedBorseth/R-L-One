@@ -1,10 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { JobOperation, ReferenceCode, WorksOrder } from "@rl-one/domain";
+import { useStore } from "@tanstack/react-form";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,19 @@ import {
 import { formatInteger, formatNumber } from "@/lib/format";
 import {
   bookProductionAtom,
+  bookProductionToStockAtom,
   downtimeReasonsAtom,
   operatorsAtom,
   productionKey,
   wasteReasonsAtom,
 } from "@/rpc/production";
+import { stockKey } from "@/rpc/stock";
+import {
+  palletCount,
+  StockBookingFields,
+  useStockBooked,
+  useStockBooking,
+} from "./book-to-stock-dialog";
 import { bookingWarning, bookingWarningText } from "./booking-warning";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
@@ -62,6 +71,7 @@ const BookFormSchema = Schema.Struct({
   wasteReasonCode: Schema.String,
   /** Undefined until somebody sets the box: it follows the good quantity. */
   completeOperation: Schema.UndefinedOr(Schema.Boolean),
+  materialIssueComplete: Schema.Boolean,
   goodQty: nonNegative("Enter the good quantity (0 for time only)"),
   scrapQty: Schema.UndefinedOr(nonNegative("Scrap can't be negative")),
   setupHours: optionalHours,
@@ -77,6 +87,7 @@ interface BookValues {
   downtimeReasonCode: string;
   wasteReasonCode: string;
   completeOperation: boolean | undefined;
+  materialIssueComplete: boolean;
   goodQty: number | undefined;
   scrapQty: number | undefined;
   setupHours: number | undefined;
@@ -97,16 +108,21 @@ export function BookProductionDialog({
   readonly operationId: number | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** After a booking that finishes the job's last operation: time to book it to stock. */
+  /**
+   * Given, the job's goods go to stock: booking its last operation complete books them to stock
+   * in the same Book (the old system's Booking screen). Called after a booking that finishes
+   * the last operation without them, which is then time to book them.
+   */
   readonly onLastStepFinished?: (() => void) | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-[600px]">
         {open && (
           <BookProductionForm
             job={job}
             operationId={operationId}
+            toStock={onLastStepFinished !== undefined}
             onDone={(finishedLast) => {
               onOpenChange(false);
               if (finishedLast) onLastStepFinished?.();
@@ -121,17 +137,26 @@ export function BookProductionDialog({
 function BookProductionForm({
   job,
   operationId,
+  toStock,
   onDone,
 }: {
   readonly job: WorksOrder;
   readonly operationId: number | null;
-  /** `finishedLast`: the booking finished the job's last operation with goods made. */
+  /** The job's goods go to stock: the last operation booked complete books them too. */
+  readonly toStock: boolean;
+  /**
+   * `finishedLast`: the booking finished the job's last operation with goods made and did not
+   * book them to stock.
+   */
   readonly onDone: (finishedLast?: boolean) => void;
 }) {
   const book = useAtomSet(bookProductionAtom, { mode: "promiseExit" });
+  const bookWithStock = useAtomSet(bookProductionToStockAtom, { mode: "promiseExit" });
+  const stockBooked = useStockBooked();
   const [serverError, setServerError] = useState<string | null>(null);
   // One key per dialog: a double submit or a retry after a timeout books once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [stockIdempotencyKey] = useState(() => crypto.randomUUID());
   const bookable = useMemo(() => job.operations.filter(isBookable), [job.operations]);
   const lastSeq = Math.max(...job.operations.map((o) => o.seq));
   const isLast = (op: JobOperation) => op.seq === lastSeq;
@@ -151,6 +176,7 @@ function BookProductionForm({
     downtimeReasonCode: NONE,
     wasteReasonCode: NONE,
     completeOperation: undefined,
+    materialIssueComplete: false,
     goodQty: undefined,
     scrapQty: undefined,
     setupHours: undefined,
@@ -171,30 +197,52 @@ function BookProductionForm({
         return;
       }
       const good = value.goodQty ?? 0;
-      const exit = await book({
-        payload: {
-          operationId: Number(value.operationId),
-          goodQty: good,
-          operatorCode: value.operatorCode,
-          idempotencyKey,
-          ...(op
-            ? completePayload(value.completeOperation, good, { ...op, last: isLast(op) })
-            : {}),
-          ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
-          ...(!crew && value.downHours && value.downtimeReasonCode !== NONE
-            ? { downtimeReasonCode: value.downtimeReasonCode }
-            : {}),
-          ...(value.scrapQty && value.wasteReasonCode !== NONE
-            ? { wasteReasonCode: value.wasteReasonCode }
-            : {}),
-          ...(value.scrapQty ? { scrapQty: value.scrapQty } : {}),
-          ...(!crew && value.setupHours ? { setupHours: value.setupHours } : {}),
-          ...(!crew && value.runHours ? { runHours: value.runHours } : {}),
-          ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
-          ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
-        },
-        reactivityKeys: [productionKey],
-      });
+      const { stock, show: withStock } = stockRef.current;
+      if (withStock && stock.qty > 0 && stock.problem !== null) {
+        setServerError(stock.problem);
+        return;
+      }
+      const booking = {
+        operationId: Number(value.operationId),
+        goodQty: good,
+        operatorCode: value.operatorCode,
+        idempotencyKey,
+        ...(value.materialIssueComplete ? { materialIssueComplete: true } : {}),
+        ...(op ? completePayload(value.completeOperation, good, { ...op, last: isLast(op) }) : {}),
+        ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
+        ...(!crew && value.downHours && value.downtimeReasonCode !== NONE
+          ? { downtimeReasonCode: value.downtimeReasonCode }
+          : {}),
+        ...(value.scrapQty && value.wasteReasonCode !== NONE
+          ? { wasteReasonCode: value.wasteReasonCode }
+          : {}),
+        ...(value.scrapQty ? { scrapQty: value.scrapQty } : {}),
+        ...(!crew && value.setupHours ? { setupHours: value.setupHours } : {}),
+        ...(!crew && value.runHours ? { runHours: value.runHours } : {}),
+        ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
+        ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
+      };
+      if (withStock && stock.qty > 0) {
+        // The last step and its goods into stock, in one transaction: both or neither.
+        const both = await bookWithStock({
+          payload: {
+            booking,
+            stock: { ...stock.payload(), idempotencyKey: stockIdempotencyKey },
+          },
+          reactivityKeys: [productionKey, stockKey],
+        });
+        if (Exit.isFailure(both)) {
+          setServerError(describeFailure(both));
+          return;
+        }
+        onDone(false);
+        stockBooked(stock, both.value.receipt.palletIds, {
+          title: `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"} and ${formatInteger(stock.qty)} to stock`,
+          description: `Job ${job.woNo} · ${palletCount(stock.split.quantities.length)}`,
+        });
+        return;
+      }
+      const exit = await book({ payload: booking, reactivityKeys: [productionKey] });
       if (Exit.isSuccess(exit)) {
         toast.success(
           `Booked ${formatInteger(good)} good on ${op?.machineCode ?? "the operation"}`,
@@ -205,12 +253,37 @@ function BookProductionForm({
           isLast(op) &&
           op.bookedQty + good > 0 &&
           isComplete(value.completeOperation, good);
-        onDone(finishedLast);
+        // Booked with nothing to stock on purpose: Book to stock waits for it on the job.
+        onDone(finishedLast && !withStock);
       } else {
         setServerError(describeFailure(exit));
       }
     },
   });
+
+  // The book-to-stock half: the last operation booked complete on a job whose goods go to
+  // stock books them in the same Book, as the old system's Booking screen does on Update.
+  const values = useStore(form.store, (s) => s.values);
+  const chosenOp = bookable.find((o) => String(o.id) === values.operationId);
+  const goodNow = values.goodQty ?? 0;
+  const showStock =
+    toStock &&
+    job.sample === null &&
+    chosenOp !== undefined &&
+    isLast(chosenOp) &&
+    chosenOp.bookedQty + goodNow > 0 &&
+    isComplete(values.completeOperation, goodNow);
+  const stock = useStockBooking(
+    job,
+    showStock
+      ? { madeNow: goodNow, scrapNow: values.scrapQty ?? 0, finishesLastStep: true }
+      : undefined,
+    toStock,
+  );
+  // Read when Book is pressed, so the submit sees the stock half as it is now.
+  const stockRef = useRef({ stock, show: showStock });
+  stockRef.current = { stock, show: showStock };
+  const boardToIssue = job.needsBoard && job.boardIssueCompletedAt === null;
 
   const handWorkOf = (id: string) => bookable.find((o) => String(o.id) === id)?.handWork ?? false;
 
@@ -424,6 +497,32 @@ function BookProductionForm({
               );
             }}
           </form.Subscribe>
+          {boardToIssue && (
+            <form.AppField name="materialIssueComplete">
+              {(f) => (
+                <f.CheckboxField
+                  label="Material issue complete"
+                  description="All the board for this job has been used: no more is to be issued, so none shows as still to issue."
+                />
+              )}
+            </form.AppField>
+          )}
+          {showStock && (
+            <section
+              aria-label="Into stock"
+              className="grid gap-4 rounded-lg border px-3 py-3"
+              data-testid="booking-stock"
+            >
+              <div>
+                <h3 className="text-sm font-medium">Into stock</h3>
+                <p className="text-muted-foreground text-xs">
+                  Book also puts the finished goods into stock on these pallets. Make the quantity 0
+                  to book them later with Book to stock.
+                </p>
+              </div>
+              <StockBookingFields stock={stock} quantityLabel="Quantity to stock" />
+            </section>
+          )}
           <form.AppField name="notes">
             {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
           </form.AppField>
