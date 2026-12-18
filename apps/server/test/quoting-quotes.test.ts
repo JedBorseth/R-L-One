@@ -2242,7 +2242,11 @@ layer(TestLayer)("quote RPCs", (it) => {
           .getInvoice({ invoiceNo })
           .pipe(
             Effect.map((i) =>
-              i.lines.filter((l) => l.isCharge).map((l) => [l.description, l.goodsValue]),
+              // The standard pallet is billed on every invoice for the pallets shipped; this
+              // test is about the one-time charges.
+              i.lines
+                .filter((l) => l.isCharge && l.description !== "Pallets")
+                .map((l) => [l.description, l.goodsValue]),
             ),
           );
       expect(yield* charged(first.invoiceNo!)).toEqual([["ZZ cutting die", 150]]);
