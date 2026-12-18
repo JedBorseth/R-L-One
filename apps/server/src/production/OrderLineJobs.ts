@@ -1,0 +1,71 @@
+import { type IsoDate, type JobSheet, NotFound, OrderLineJob } from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { BOARD_JOBS_FROM, boardState } from "../queues/boardSql.ts";
+import { JobSheetRepo } from "./JobSheetRepo.ts";
+import { MADE_QTY } from "./rows.ts";
+import { NEXT_PLACE } from "./stepSql.ts";
+
+const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(OrderLineJob));
+
+/**
+ * The jobs made for a sales order's lines, read from the order (`orders.view`): the order's
+ * Lines panel shows where each job has got, and opens its sheet without production access.
+ * A job belongs to the order when it is made for one of its lines, or is a component job of
+ * a kit job that is.
+ */
+export class OrderLineJobs extends Context.Service<
+  OrderLineJobs,
+  {
+    readonly list: (orderNo: number, asOf: IsoDate) => Effect.Effect<ReadonlyArray<OrderLineJob>>;
+    /** The job's sheet, if the job is the order's; NotFound otherwise, as for no job at all. */
+    readonly sheet: (orderNo: number, woNo: number) => Effect.Effect<JobSheet, NotFound>;
+  }
+>()("rl-one/production/OrderLineJobs") {
+  static readonly layer = Layer.effect(
+    OrderLineJobs,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const sheets = yield* JobSheetRepo;
+
+      const list = Effect.fn("OrderLineJobs.list")(function* (orderNo: number, asOf: IsoDate) {
+        return yield* sql`
+          SELECT w.wo_no AS "woNo", l.id AS "salesOrderLineId", w.kit_wo_no AS "kitWoNo",
+                 p.part_no AS "partNo", w.status, w.quantity::float8 AS quantity,
+                 w.due_on::text AS "dueOn", w.job_sheet_printed_at AS "jobSheetPrintedAt",
+                 nx.code AS "nextMachineCode",
+                 (SELECT nullif(m.description, '') FROM machines m WHERE m.code = nx.code)
+                   AS "nextMachineName",
+                 EXISTS (SELECT 1 FROM job_operations ro WHERE ro.wo_no = w.wo_no) AS "hasRoute",
+                 ${sql.literal(MADE_QTY)} AS "madeQty",
+                 coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)
+                   ::float8 AS "bookedToStockQty",
+                 ${sql.literal(boardState("today.d"))} AS "boardState",
+                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "boardDueOn"
+          FROM (SELECT ${asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
+          CROSS JOIN LATERAL (SELECT ${sql.literal(NEXT_PLACE)} AS code) nx
+          LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+          JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
+          WHERE l.order_no = ${orderNo}
+          ORDER BY l.line_no, w.kit_wo_no NULLS FIRST, w.wo_no
+        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+      });
+
+      const sheet = Effect.fn("OrderLineJobs.sheet")(function* (orderNo: number, woNo: number) {
+        const [row] = yield* sql`
+          SELECT 1 AS found FROM works_orders w
+          LEFT JOIN works_orders k ON k.wo_no = w.kit_wo_no
+          JOIN sales_order_lines l ON l.id = coalesce(w.sales_order_line_id, k.sales_order_line_id)
+          WHERE w.wo_no = ${woNo} AND l.order_no = ${orderNo}
+        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        return yield* sheets.get(woNo);
+      });
+
+      return { list, sheet };
+    }),
+  );
+}

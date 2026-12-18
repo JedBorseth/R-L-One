@@ -13,6 +13,8 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  ClipboardListIcon,
+  FactoryIcon,
   FileCheckIcon,
   FileTextIcon,
   HistoryIcon,
@@ -20,6 +22,7 @@ import {
   PackageIcon,
   PencilIcon,
   PlusIcon,
+  PrinterIcon,
   ReceiptTextIcon,
   SearchXIcon,
   TruckIcon,
@@ -62,6 +65,13 @@ import { chargesBillable, EditChargesDialog } from "@/components/orders/edit-cha
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
+import {
+  jobLabel,
+  LineJobProgress,
+  OrderJobSheetPanel,
+  OrderLineJobsProvider,
+  useLineJobs,
+} from "@/components/orders/line-jobs";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
@@ -74,6 +84,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -326,14 +338,13 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </Figure>
       </div>
 
-      <LinesPanel
-        lines={order.lines}
-        prices={prices}
-        actions={
-          (canCall("cancelOrderLine") || canCall("amendOrderLine") || canCall("raiseLineOrder")) &&
-          order.status !== "cancelled"
-        }
-      />
+      <OrderLineJobsProvider orderNo={order.orderNo}>
+        <LinesPanel
+          lines={order.lines}
+          prices={prices}
+          jobs={canCall("listOrderLineJobs") && order.lines.some((l) => l.worksOrderNo !== null)}
+        />
+      </OrderLineJobsProvider>
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
       <OrderKits orderNo={order.orderNo} />
       <OutworkPanel
@@ -575,6 +586,12 @@ const lineColumns = lineHelper.columns([
     },
     meta: { label: "Part" },
   }),
+  lineHelper.display({
+    id: "production",
+    header: () => "Production",
+    cell: (info) => <LineJobProgress lineId={info.row.original.id} />,
+    meta: { label: "Production" },
+  }),
   lineHelper.accessor("quantity", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
     cell: (info) => formatInteger(info.getValue()),
@@ -704,13 +721,13 @@ function OrderKits({ orderNo }: { readonly orderNo: number }) {
 function LinesPanel({
   lines,
   prices,
-  actions,
+  jobs,
 }: {
   readonly lines: ReadonlyArray<SalesOrderLine>;
   /** The user sees selling prices; without, the price and value columns are hidden. */
   readonly prices: boolean;
-  /** The user can cancel lines. */
-  readonly actions: boolean;
+  /** A line has a job the user may follow: shows the Production column. */
+  readonly jobs: boolean;
 }) {
   const table = useDataTable({
     data: lines,
@@ -718,7 +735,7 @@ function LinesPanel({
     pageSize: 200,
     getRowId: (l) => String(l.id),
     initialState: {
-      columnVisibility: { price: prices, lineValue: prices, actions },
+      columnVisibility: { price: prices, lineValue: prices, production: jobs },
     },
   });
   const [openId, setOpenId] = useState<number | null>(null);
@@ -730,7 +747,7 @@ function LinesPanel({
       <LineMenuContext.Provider value={{ openId, setOpenId }}>
         <DataTable
           table={table}
-          onRowClick={actions ? (row) => setOpenId(row.original.id) : undefined}
+          onRowClick={(row) => setOpenId(row.original.id)}
           emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
         />
       </LineMenuContext.Provider>
@@ -756,7 +773,20 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const mayDescribe = canCall("updateOrderLine");
   const [buying, setBuying] = useState(false);
   const canBuy = canCall("raiseLineOrder") && line.status === "open" && line.outstandingQty > 0;
+  const jobs = useLineJobs(line.id);
+  const [viewingSheet, setViewingSheet] = useState<number | null>(null);
+  const mayOpenJob = canCall("getWorksOrder");
+  const mayPrintSheet = canCall("markJobSheetPrinted");
   const menu = useContext(LineMenuContext);
+  const empty =
+    line.specNo === null &&
+    jobs.length === 0 &&
+    !canCall("amendOrderLine") &&
+    !mayDescribe &&
+    !canBuy &&
+    !canRollBack &&
+    !mayCancel;
+  if (empty) return null;
   return (
     <>
       <DropdownMenu
@@ -782,6 +812,34 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               </Link>
             </DropdownMenuItem>
           )}
+          {jobs.map((job) => (
+            <DropdownMenuGroupForJob key={job.woNo} label={jobs.length > 1 ? jobLabel(job) : null}>
+              {mayOpenJob && (
+                <DropdownMenuItem asChild>
+                  <Link to="/production/$woNo" params={{ woNo: String(job.woNo) }}>
+                    <FactoryIcon />
+                    Open job {job.woNo}
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setViewingSheet(job.woNo)}>
+                <ClipboardListIcon />
+                View job sheet
+              </DropdownMenuItem>
+              {mayPrintSheet && job.status !== "cancelled" && (
+                <DropdownMenuItem asChild>
+                  <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
+                    <PrinterIcon />
+                    {job.jobSheetPrintedAt === null ? "Print job sheet" : "Reprint job sheet"}
+                  </Link>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroupForJob>
+          ))}
+          {jobs.length > 0 &&
+            (canCall("amendOrderLine") || mayDescribe || canBuy || canRollBack || mayCancel) && (
+              <DropdownMenuSeparator />
+            )}
           {canCall("amendOrderLine") && (
             <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
               <PencilIcon />
@@ -853,6 +911,31 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
       {canRollBack && (
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
       )}
+      {jobs.length > 0 && (
+        <OrderJobSheetPanel
+          orderNo={line.orderNo}
+          woNo={viewingSheet}
+          onOpenChange={(open) => !open && setViewingSheet(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** A job's items in a line's menu, under the job's number when the line has several. */
+function DropdownMenuGroupForJob({
+  label,
+  children,
+}: {
+  readonly label: string | null;
+  readonly children: ReactNode;
+}) {
+  return (
+    <>
+      {label !== null && (
+        <DropdownMenuLabel className="text-muted-foreground text-xs">{label}</DropdownMenuLabel>
+      )}
+      {children}
     </>
   );
 }

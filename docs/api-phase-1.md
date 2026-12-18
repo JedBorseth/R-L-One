@@ -245,6 +245,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
+| `listOrderLineJobs` | The jobs made for a sales order's lines (kit components included): next machine, made quantity, job sheet printed, board state. Needs only `orders.view`. |
+| `getOrderJobSheet` | A job's sheet seen from its sales order, for a job made for one of its lines; needs only `orders.view` and records nothing. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `reorderJobOperations` | Put a job's steps in another order in one call; refused with `JobRouteChanged` when the steps are not the ones the caller saw. |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |

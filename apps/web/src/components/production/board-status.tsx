@@ -26,7 +26,7 @@ export const boardStateTone: Record<JobBoardState, Tone> = {
 };
 
 /** "Board due 12 Dec", "Board late (due 3 Dec)", "Board in, not issued". */
-export const boardStatusText = (status: JobBoardStatus): string => {
+export const boardStatusText = (status: Pick<JobBoardStatus, "state" | "dueOn">): string => {
   switch (status.state) {
     case "not_needed":
       return "No board needed";

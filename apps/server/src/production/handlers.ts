@@ -8,6 +8,7 @@ import { ProductionCalendar } from "./Calendar.ts";
 import { CrewRepo } from "./CrewRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
+import { OrderLineJobs } from "./OrderLineJobs.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { redactIssue, redactJobSheet, redactReceipt, redactWorksOrder } from "./redact.ts";
 import { StockReceipts } from "./StockReceipts.ts";
@@ -21,6 +22,7 @@ export const ProductionLive = Layer.mergeAll(
   CrewRepo.layer,
   PlanSuggestions.layer,
   StockReceipts.layer,
+  OrderLineJobs.layer.pipe(Layer.provide(JobSheetRepo.layer)),
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
@@ -32,6 +34,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const calendar = yield* ProductionCalendar;
     const suggestions = yield* PlanSuggestions;
     const stockReceipts = yield* StockReceipts;
+    const orderJobs = yield* OrderLineJobs;
     /** Blanks the costs the caller may not see (`redact.ts`). */
     const visible =
       <A>(redact: (user: StaffUser, value: A) => A) =>
@@ -52,6 +55,9 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       updateWorksOrder: (input) => job(jobs.update(input)),
       getJobSheet: ({ woNo }) => sheets.get(woNo).pipe(visible(redactJobSheet)),
       markJobSheetPrinted: ({ woNo }) => job(jobs.markPrinted(woNo)),
+      listOrderLineJobs: ({ orderNo, asOf }) => orderJobs.list(orderNo, asOf),
+      getOrderJobSheet: ({ orderNo, woNo }) =>
+        orderJobs.sheet(orderNo, woNo).pipe(visible(redactJobSheet)),
       addJobOperation: (input) => jobs.addOperation(input),
       updateJobOperation: (input) => jobs.updateOperation(input),
       deleteJobOperation: ({ operationId }) => jobs.deleteOperation(operationId),
