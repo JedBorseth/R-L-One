@@ -18,6 +18,7 @@ import {
   type Trip,
   type TripBoard,
   TripLine,
+  type TripPickup,
   type TripPlanResult,
   type TripSheet,
   TripSheetItem,
@@ -41,9 +42,11 @@ import type * as Statement from "effect/sql/Statement";
 import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { CollectionTripService, type TripPickupRow } from "./CollectionTripService.ts";
 import { estimatedPallets, SHIP_TO_ADDRESS, SHIP_TO_RESTRICTIONS } from "./planningSql.ts";
 import { DELIVERY_COLUMNS, DELIVERY_JOIN, DeliveryFields, deliveryOf } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
+import { arrange, readOrder, writeOrder } from "./tripOrder.ts";
 
 const TripRow = Schema.Struct({
   tripNo: Schema.Int,
@@ -237,25 +240,72 @@ const timingOf = (settings: TransportSettings) =>
       }
     : null;
 
-/** The trip with its stops in order, its load and, with the plant on the map, its clock. */
+/** A delivery stop with its place in the trip's order (`trip_stops.seq`). */
+type OrderedStop = { readonly stop: TripStop; readonly seq: number };
+
+/** Pallets a collection stop picks up. */
+const pickupPallets = (p: TripPickupRow) => p.collections.reduce((n, c) => n + c.pallets, 0);
+
+/**
+ * The trip with its stops in order, its load and, with the plant on the map, its clock.
+ * Collection stops take their place among the drops: on the clock when their supplier is on
+ * the map (else they add no time), and on the load from where they pick up.
+ */
 const buildTrip = (
   row: TripRow,
-  stops: ReadonlyArray<TripStop>,
+  ordered: ReadonlyArray<OrderedStop>,
   lines: ReadonlyArray<TripLine>,
+  pickupRows: ReadonlyArray<TripPickupRow>,
   settings: TransportSettings,
 ): Trip => {
+  const stops = ordered.map((o) => o.stop);
+  const items = [
+    ...ordered.map((o) => ({ seq: o.seq, stop: o.stop, pickup: null })),
+    ...pickupRows.map((p) => ({ seq: p.seq, stop: null, pickup: p })),
+  ].sort((a, b) => a.seq - b.seq || (a.stop ? -1 : 1));
   const timing = timingOf(settings);
   const startMin = minutesOfDay(row.departAt ?? settings.departAt);
-  const timeline = timing ? tripTimeline(stops.map(planStop), startMin, timing) : null;
-  const onTrip: Array<TripStopOnTrip> = stops.map((s, i) => {
+  const timeline = timing
+    ? tripTimeline(
+        items.map((it) =>
+          it.stop
+            ? planStop(it.stop)
+            : {
+                id: -it.pickup!.pickupId,
+                location: it.pickup!.location,
+                spots: 0,
+                weightLb: 0,
+                window: null,
+              },
+        ),
+        startMin,
+        timing,
+      )
+    : null;
+  const onTrip: Array<TripStopOnTrip> = [];
+  const pickups: Array<TripPickup> = [];
+  // Planned lines ride the whole trip: which drop they are for is not known yet.
+  let load = stops.reduce((n, s) => n + s.spots, 0) + lines.reduce((n, l) => n + l.pallets, 0);
+  let peak = load;
+  items.forEach((it, i) => {
     const t = timeline?.stops[i];
-    return {
-      ...s,
-      seq: i + 1,
-      arriveAt: t?.arriveMin == null ? null : timeOfDay(t.arriveMin),
-      legKm: t?.legKm ?? null,
-      lateMinutes: t?.lateMin ?? 0,
-    };
+    const arriveAt = t?.arriveMin == null ? null : timeOfDay(t.arriveMin);
+    if (it.stop) {
+      onTrip.push({
+        ...it.stop,
+        seq: onTrip.length + 1,
+        arriveAt,
+        legKm: t?.legKm ?? null,
+        lateMinutes: t?.lateMin ?? 0,
+      });
+      load -= it.stop.spots;
+    } else {
+      const { seq: _seq, ...p } = it.pickup!;
+      const pallets = pickupPallets(it.pickup!);
+      pickups.push({ ...p, afterStops: onTrip.length, pallets, arriveAt, legKm: t?.legKm ?? null });
+      load += pallets;
+      peak = Math.max(peak, load);
+    }
   });
   return {
     tripNo: row.tripNo,
@@ -272,12 +322,13 @@ const buildTrip = (
     notes: row.notes,
     stops: onTrip,
     lines,
-    spotsUsed: stops.reduce((n, s) => n + s.spots, 0) + lines.reduce((n, l) => n + l.pallets, 0),
+    pickups,
+    spotsUsed: peak,
     weightLb: Math.round(stops.reduce((n, s) => n + (s.weightLb ?? 0), 0) * 10) / 10,
     stopsWithoutWeight: stops.filter((s) => s.weightLb === null).length,
     restrictionProblems: restrictionProblems(row, stops, lines),
     estimate:
-      timeline && stops.length > 0
+      timeline && items.length > 0
         ? {
             leavesAt: timeOfDay(timeline.startMin),
             backAt: timeOfDay(timeline.endMin),
@@ -311,7 +362,7 @@ export class TripService extends Context.Service<
     readonly setStatus: (
       tripNo: number,
       status: TripStatus,
-    ) => Effect.Effect<Trip, NotFound | InvalidState>;
+    ) => Effect.Effect<Trip, NotFound | InvalidState, CurrentUser>;
     readonly setCalled: (
       tripNo: number,
       despatchNo: number,
@@ -334,6 +385,7 @@ export class TripService extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const sequences = yield* Sequences;
       const setup = yield* TransportSetupRepo;
+      const collections = yield* CollectionTripService;
 
       const tripRows = (where: Statement.Fragment, lock = false) =>
         sql`
@@ -344,7 +396,7 @@ export class TripService extends Context.Service<
 
       const stopsOf = (tripNos: ReadonlyArray<number>) =>
         tripNos.length === 0
-          ? Effect.succeed(new Map<number, Array<TripStop>>())
+          ? Effect.succeed(new Map<number, Array<OrderedStop>>())
           : sql`
               ${sql.literal(STOP_SELECT)}
               WHERE ts.trip_no IN ${sql.in(tripNos)}
@@ -353,10 +405,10 @@ export class TripService extends Context.Service<
               Effect.flatMap(decodeStops),
               Effect.orDie,
               Effect.map((rows) => {
-                const byTrip = new Map<number, Array<TripStop>>();
+                const byTrip = new Map<number, Array<OrderedStop>>();
                 for (const row of rows) {
                   const list = byTrip.get(row.tripNo!) ?? [];
-                  list.push(toStop(row));
+                  list.push({ stop: toStop(row), seq: row.seq! });
                   byTrip.set(row.tripNo!, list);
                 }
                 return byTrip;
@@ -388,12 +440,18 @@ export class TripService extends Context.Service<
         const tripNos = rows.map((r) => r.tripNo);
         // Independent reads: side by side rather than one round trip after another (inside a
         // write's transaction they queue on its connection, as before).
-        const [stops, lines, settings] = yield* Effect.all(
-          [stopsOf(tripNos), linesOf(tripNos), setup.settings],
+        const [stops, lines, pickups, settings] = yield* Effect.all(
+          [stopsOf(tripNos), linesOf(tripNos), collections.pickupsOf(tripNos), setup.settings],
           { concurrency: "unbounded" },
         );
         return rows.map((r) =>
-          buildTrip(r, stops.get(r.tripNo) ?? [], lines.get(r.tripNo) ?? [], settings),
+          buildTrip(
+            r,
+            stops.get(r.tripNo) ?? [],
+            lines.get(r.tripNo) ?? [],
+            pickups.get(r.tripNo) ?? [],
+            settings,
+          ),
         );
       });
 
@@ -447,12 +505,14 @@ export class TripService extends Context.Service<
       });
 
       /**
-       * Replace the trip's stops. Call-ahead ticks stay with their despatch. Runs inside the
-       * caller's transaction, with the trip locked.
+       * Replace the trip's stops, with its collection stops placed among them (`placed`, else
+       * after the stop each followed). Call-ahead ticks stay with their despatch. Runs inside
+       * the caller's transaction, with the trip locked.
        */
       const writeStops = Effect.fn("TripService.writeStops")(function* (
         tripNo: number,
         stops: SetTripStopsPayload["stops"],
+        placed?: SetTripStopsPayload["pickups"],
       ) {
         const nos = stops.map((s) => s.despatchNo);
         const twice = nos.find((no, i) => nos.indexOf(no) !== i);
@@ -475,6 +535,19 @@ export class TripService extends Context.Service<
           if (row.tripNo !== null && row.tripNo !== tripNo)
             return yield* tripState(tripNo, `BOL ${no} is on ${tripLabel(row.tripNo)}`);
         }
+        const current = yield* readOrder(sql, tripNo);
+        const pickupIds = current.flatMap((o) => (o.kind === "pickup" ? [o.pickupId] : []));
+        if (placed !== undefined) {
+          const given = placed.map((p) => p.pickupId);
+          if (
+            given.length !== pickupIds.length ||
+            new Set(given).size !== given.length ||
+            given.some((id) => !pickupIds.includes(id))
+          )
+            return yield* new ValidationFailed({
+              message: "Place every collection stop of the trip, each once",
+            });
+        }
         yield* sql`DELETE FROM trip_stops WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
         let seq = 0;
         for (const stop of stops) {
@@ -486,6 +559,7 @@ export class TripService extends Context.Service<
             VALUES (${tripNo}, ${++seq}, ${stop.despatchNo}, ${spots}, ${before.calledAt})
           `.pipe(Effect.orDie);
         }
+        if (pickupIds.length > 0) yield* writeOrder(sql, tripNo, arrange(current, nos, placed));
       });
 
       const touch = (tripNo: number) =>
@@ -577,7 +651,7 @@ export class TripService extends Context.Service<
                   row.tripNo,
                   "The trip has left: put it back to planned to change its stops",
                 );
-              yield* writeStops(input.tripNo, input.stops);
+              yield* writeStops(input.tripNo, input.stops, input.pickups);
               yield* touch(input.tripNo);
             }),
           )
@@ -595,6 +669,7 @@ export class TripService extends Context.Service<
         tripNo: number,
         status: TripStatus,
       ) {
+        const by = yield* actorId;
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
@@ -610,10 +685,20 @@ export class TripService extends Context.Service<
                 `.pipe(Effect.orDie);
                 if (Number(delivered?.n ?? 0) > 0)
                   return yield* tripState(tripNo, "Deliveries are recorded on it, so it stays out");
+                const [collected] = yield* sql`
+                  SELECT count(*)::int AS n FROM trip_collections
+                  WHERE trip_no = ${tripNo} AND collected_qty IS NOT NULL
+                `.pipe(Effect.orDie);
+                if (Number(collected?.n ?? 0) > 0)
+                  return yield* tripState(
+                    tripNo,
+                    "Collections are recorded on it, so it stays out",
+                  );
               }
               if (status === "dispatched" && row.status === "planned") {
                 const [stops] = yield* sql`
-                  SELECT count(*)::int AS n FROM trip_stops WHERE trip_no = ${tripNo}
+                  SELECT ((SELECT count(*) FROM trip_stops WHERE trip_no = ${tripNo})
+                          + (SELECT count(*) FROM trip_pickups WHERE trip_no = ${tripNo}))::int AS n
                 `.pipe(Effect.orDie);
                 if (Number(stops?.n ?? 0) === 0)
                   return yield* tripState(tripNo, "The trip has no stops");
@@ -631,10 +716,12 @@ export class TripService extends Context.Service<
               `.pipe(Effect.orDie);
               // Done: the order lines planned on it that did not ship go back to unplanned,
               // as OrderlineBOX's Complete releases items not despatched.
+              // Its collection stops' lines are collected, as a collection trip's are.
               if (status === "done") {
                 yield* sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`.pipe(
                   Effect.orDie,
                 );
+                yield* collections.finishCollections(tripNo, by);
               }
             }),
           )
@@ -704,17 +791,20 @@ export class TripService extends Context.Service<
         const fleet = trucks.filter((t) => t !== undefined);
         // Every truck is out collecting: nothing to plan with until one is named.
         if (fleet.length === 0 && collecting.length > 0)
-          return { trips: [], notPlanned: [], collecting };
+          return { trips: [], notPlanned: [], kept: [], collecting };
         if (fleet.length === 0)
           return yield* new ValidationFailed({ message: "Add a truck in Setup > Transport first" });
 
         const day = yield* board(input.date);
-        const planned = day.trips.filter((t) => t.status === "planned");
+        // A planned trip with a collection stop stays as it is: its truck goes on to the
+        // next trip when it is back, as one already out does.
+        const kept = day.trips.filter((t) => t.status === "planned" && t.pickups.length > 0);
+        const planned = day.trips.filter((t) => t.status === "planned" && t.pickups.length === 0);
         const stops: Array<TripStop> = [...day.waiting, ...planned.flatMap((t) => t.stops)];
         // A truck already out that day starts its next trip when it is back and reloaded.
         const freeAt: Record<string, number> = {};
         for (const trip of day.trips) {
-          if (trip.status === "planned" || !trip.estimate) continue;
+          if ((trip.status === "planned" && trip.pickups.length === 0) || !trip.estimate) continue;
           const back = minutesOfDay(trip.estimate.backAt) + timing.reloadMinutes;
           freeAt[trip.truckCode] = Math.max(freeAt[trip.truckCode] ?? 0, back);
         }
@@ -790,6 +880,7 @@ export class TripService extends Context.Service<
             tripNo: tripNos[i] ?? null,
           })),
           notPlanned: result.notPlanned.map((n) => ({ despatchNo: n.id, reason: n.reason })),
+          kept: kept.map((t) => t.tripNo),
           collecting,
         };
       });

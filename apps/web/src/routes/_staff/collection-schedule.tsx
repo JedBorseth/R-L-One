@@ -25,7 +25,9 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -42,6 +44,7 @@ import {
   setCollectionStatusesMutation,
 } from "@/rpc/collection-trips";
 import { purchasingKey } from "@/rpc/purchasing";
+import { tripListAtom, tripsKey } from "@/rpc/trips";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -49,7 +52,8 @@ import { RlOneClient } from "@/rpc-client";
  * order lines still to come in a due-date range, with the sales order line each is bought for,
  * its customer, due date and PO, and the pallets and area still to come. Each line has a
  * collection status (On order / Ready / Collected / Late) the schedule filters on and records
- * (`UpdateStatus`), and the collection trip it is planned on (PCKm031).
+ * (`UpdateStatus`), and the collection trip it is planned on (PCKm031), or the delivery trip
+ * collecting it at a collection stop among its drops (docs/transport.md, "Collection stops").
  */
 
 const LIMIT = 500;
@@ -155,6 +159,7 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       "Collection status",
       "Trip",
       "Trip date",
+      "Trip kind",
     ],
     rows.map((l) => [
       l.dueOn,
@@ -178,6 +183,11 @@ const csvOf = (rows: ReadonlyArray<PurchaseOrderBookLine>) =>
       COLLECTION_STATUS_LABELS[l.collectionStatus],
       l.collectionTripNo === null ? "" : tripLabel(l.collectionTripNo),
       l.collectionTripDate,
+      l.collectionTripKind === "delivery"
+        ? "Delivery trip"
+        : l.collectionTripKind === "collection"
+          ? "Collection trip"
+          : "",
     ]),
   );
 
@@ -264,6 +274,15 @@ function CollectionSchedulePage() {
     useAtomValue(collectionTripListAtom({ status: "planned" })),
     () => [],
   );
+  // Planned delivery trips take lines too, at a collection stop among their drops.
+  const plannedDeliveries = AsyncResult.getOrElse(
+    useAtomValue(tripListAtom({ status: "planned" })),
+    () => [],
+  );
+  const plannedNos = new Set([
+    ...plannedTrips.map((t) => t.tripNo),
+    ...plannedDeliveries.map((t) => t.tripNo),
+  ]);
 
   const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
     ...baseColumns,
@@ -306,7 +325,16 @@ function CollectionSchedulePage() {
       header: "Trip",
       cell: (l) => {
         const onTrip =
-          l.collectionTripNo === null ? null : (
+          l.collectionTripNo === null ? null : l.collectionTripKind === "delivery" ? (
+            <Link
+              to="/trips"
+              search={l.collectionTripDate ? { date: l.collectionTripDate } : {}}
+              className="hover:underline"
+              title="A collection stop on this delivery trip"
+            >
+              <span className="font-mono">{tripLabel(l.collectionTripNo)}</span> (delivery)
+            </Link>
+          ) : (
             <Link
               to="/trips/collections/$tripNo"
               params={{ tripNo: String(l.collectionTripNo) }}
@@ -318,8 +346,8 @@ function CollectionSchedulePage() {
         // A trip that collected part of the line leaves the rest to plan on another.
         const rest = l.collectionTripCollected && l.toCollectQty > 0;
         const free = l.collectionTripNo === null || rest;
-        const planned = free || plannedTrips.some((t) => t.tripNo === l.collectionTripNo);
-        if (!canPlan || !planned || (plannedTrips.length === 0 && free)) return onTrip ?? "—";
+        const planned = free || plannedNos.has(l.collectionTripNo!);
+        if (!canPlan || !planned || (plannedNos.size === 0 && free)) return onTrip ?? "—";
         const select = (
           <Select
             value={free ? NO_TRIP : String(l.collectionTripNo)}
@@ -329,7 +357,7 @@ function CollectionSchedulePage() {
                   tripNo: next === NO_TRIP ? null : Number(next),
                   poLineIds: [l.id],
                 },
-                reactivityKeys: collectionKeys,
+                reactivityKeys: [...collectionKeys, tripsKey],
               });
               if (Exit.isFailure(exit))
                 toast.error(describeExit(exit) ?? "Could not plan the line");
@@ -337,7 +365,7 @@ function CollectionSchedulePage() {
           >
             <SelectTrigger
               size="sm"
-              className="w-36"
+              className="w-44"
               aria-label={`Collection trip for PO ${l.poNo}/${l.lineNo}`}
             >
               <SelectValue />
@@ -346,11 +374,26 @@ function CollectionSchedulePage() {
               <SelectItem value={NO_TRIP}>
                 {rest ? "Rest not on a trip" : "Not on a trip"}
               </SelectItem>
-              {plannedTrips.map((t) => (
-                <SelectItem key={t.tripNo} value={String(t.tripNo)}>
-                  {tripLabel(t.tripNo)} · {date(t.tripDate)}
-                </SelectItem>
-              ))}
+              {plannedTrips.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Collection trips</SelectLabel>
+                  {plannedTrips.map((t) => (
+                    <SelectItem key={t.tripNo} value={String(t.tripNo)}>
+                      {tripLabel(t.tripNo)} · {date(t.tripDate)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
+              {plannedDeliveries.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Delivery trips (collection stop)</SelectLabel>
+                  {plannedDeliveries.map((t) => (
+                    <SelectItem key={t.tripNo} value={String(t.tripNo)}>
+                      {tripLabel(t.tripNo)} · {date(t.tripDate)} · {t.truckName}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
             </SelectContent>
           </Select>
         );

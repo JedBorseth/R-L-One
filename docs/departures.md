@@ -2496,7 +2496,8 @@ goods are received on goods-in as before, and the trip's page links to Receive b
 for each of its suppliers. A PO line is on at most one trip that has yet to collect it; the
 rest of a line collected in part goes on another trip, and each done trip keeps what it
 collected. A collection trip has no estimated times
-or Google Maps route: suppliers are not on the map. The collection statuses are the old system's
+or Google Maps route; a supplier's map position is used only by a collection stop on a
+delivery trip. The collection statuses are the old system's
 four, set by staff; Late is not worked out from the due date.
 
 Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
@@ -3031,6 +3032,19 @@ Why: RL's old Excel quote letters carry dated price columns, often with an incre
 have taken effect since the last price they were given. The quote-letter importer fills the
 table; there is no screen or RPC to edit it. Migration
 `20270109100000_spec_price_history.sql`; `apps/server/src/specs/priceHistory.ts`.
+
+## Delivery trips call at suppliers
+
+**The old system** keeps collections and deliveries apart: Collection Trips (`PCKm031`) are runs of
+their own, and a delivery trip only drops goods.
+
+**RL One** lets a delivery trip stop at a supplier on the way and bring PO lines back: a collection
+stop, placed among the drops, on the printouts and in driver mode, using the same collection
+records as a collection trip ([transport.md](transport.md#collection-stops)). Collection trips work
+as before.
+
+Why: despatch asked for it ("Can we add a collection stop to a delivery route"). A truck passing a supplier on a delivery run made a second trip, or
+the collection was arranged outside the system.
 
 ## Supplier on-time is a dashboard panel
 

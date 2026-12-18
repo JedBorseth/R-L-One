@@ -40,17 +40,28 @@ const pageOf = (input: { readonly limit?: number; readonly offset?: number }) =>
 
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
-/** The given fields of a patch as `snake_case` columns (field names map 1:1 to columns). */
+/**
+ * The given fields of a patch as `snake_case` columns (field names map 1:1 to columns), except
+ * a map `location`, stored as `latitude` and `longitude`.
+ */
 const columnsOf = (
   patch: { readonly [key: string]: unknown },
   omit: ReadonlyArray<string> = [],
 ): Record<string, unknown> => {
   const columns: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (value !== undefined && !omit.includes(key)) columns[snake(key)] = value;
+    if (value === undefined || omit.includes(key)) continue;
+    if (key === "location") {
+      const point = value as { readonly lat: number; readonly lng: number } | null;
+      columns.latitude = point?.lat ?? null;
+      columns.longitude = point?.lng ?? null;
+    } else columns[snake(key)] = value;
   }
   return columns;
 };
+
+const LOCATION = `CASE WHEN latitude IS NULL THEN NULL
+       ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8) END`;
 
 const notFound = (entity: string, key: string | number) =>
   new NotFound({ entity, key: String(key) });
@@ -109,7 +120,7 @@ export class SupplierRepo extends Context.Service<
 
       const selectSupplier = sql`
         SELECT code, name, address_lines AS "addressLines", city, region, country, postcode,
-               phone, fax, email,
+               ${sql.literal(LOCATION)} AS location, phone, fax, email,
                po_email AS "poEmail", currency_code AS "currencyCode", tax_code AS "taxCode",
                is_outworker AS "isOutworker", board_min_msf::float8 AS "boardMinMsf",
                board_small_order_premium::float8 AS "boardSmallOrderPremium",
@@ -135,7 +146,7 @@ export class SupplierRepo extends Context.Service<
       `;
       const selectAddress = sql`
         SELECT id, supplier_code AS "supplierCode", number, name, address_lines AS "addressLines",
-               city, region, country, postcode, phone, active
+               city, region, country, postcode, ${sql.literal(LOCATION)} AS location, phone, active
         FROM supplier_addresses
       `;
 

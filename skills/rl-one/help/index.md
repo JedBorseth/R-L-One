@@ -245,6 +245,7 @@ README: what the area is for, its screens and its words.
 - [Change delivery or freight on a BOL](despatch-finance/change-delivery-or-freight.md): Change how a BOL goes (method, window, freight terms, carrier) or its freight line after it is made.
 - [Close an accounting period (period end)](despatch-finance/close-a-period.md): Close the current period so invoices issued from now on go into the next one.
 - [Collect from a supplier in driver mode](despatch-finance/driver-collections.md): On a collection trip, mark each pick-up collected, or collected only in part, from the phone.
+- [Collection stop on a delivery trip](despatch-finance/collection-stops.md): Have a delivery trip call at a supplier on the way and bring purchase order lines back.
 - [Collection trips](despatch-finance/collection-trips.md): Runs on our own trucks to fetch purchase order lines from suppliers; list them and start one.
 - [Connect QuickBooks](despatch-finance/quickbooks.md): Link RL One to the company's QuickBooks Online books, check the link works, and disconnect it.
 - [Correct a pending invoice](despatch-finance/correct-a-pending-invoice.md): Change a To issue invoice's customer PO, notes, each line's price, tax code and PO, and the gaps between its lines before it is issued.

@@ -1,6 +1,7 @@
 import {
   deliveryWindowLabel,
   TRIP_STATUS_LABELS,
+  type TripPickup,
   type TripSheet,
   type TripSheetItem,
   tripLabel,
@@ -15,12 +16,31 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { formatDate, qty } from "@/lib/format";
+import { tripRows } from "./collection-stop";
 
 /**
  * A trip's two documents (OrderlineBOX's PCKm028 PickList and Print): the pick list, what to
  * load in the order it goes on the truck (the last drop first), and the drop list, the stops
- * in driving order for the driver. Each prints on one letter page.
+ * in driving order for the driver. Each prints on one letter page. Collection stops show in
+ * their place on both, marked PICK-UP, with what to collect.
  */
+
+/** What a collection stop picks up, one line per PO line. */
+function PickupLines({ pickup }: { readonly pickup: TripPickup }) {
+  return (
+    <>
+      {pickup.collections.map((c) => (
+        <div key={c.poLineId}>
+          PO {c.poNo}/{c.lineNo} · {c.partNo ? `${c.partNo} ` : ""}
+          {c.description} · {qty(c.tripQty)} {c.unitCode} · {c.pallets} pallet
+          {c.pallets === 1 ? "" : "s"}
+        </div>
+      ))}
+    </>
+  );
+}
+
+const PICKUP_MARK = "PICK-UP";
 
 export type TripDocumentKind = "pick" | "drop";
 
@@ -69,12 +89,19 @@ function Th({
 function Td({
   children,
   className,
+  colSpan,
 }: {
   readonly children?: ReactNode;
   readonly className?: string;
+  readonly colSpan?: number;
 }) {
   return (
-    <td className={`border-border border-b px-1 py-1 align-top ${className ?? ""}`}>{children}</td>
+    <td
+      colSpan={colSpan}
+      className={`border-border border-b px-1 py-1 align-top ${className ?? ""}`}
+    >
+      {children}
+    </td>
   );
 }
 
@@ -103,7 +130,28 @@ export function PickListDocument({ sheet }: { readonly sheet: TripSheet }) {
           </tr>
         </thead>
         <tbody>
-          {loadOrder.flatMap((stop, i) => {
+          {[...tripRows(trip)].reverse().flatMap((row) => {
+            if (row.kind === "pickup") {
+              const p = row.pickup;
+              // Not loaded here: keep room for it.
+              return [
+                <tr key={`pickup-${p.pickupId}`} className="break-inside-avoid">
+                  <Td />
+                  <Td className="font-semibold">{PICKUP_MARK}</Td>
+                  <Td colSpan={5}>
+                    Collected on the way,{" "}
+                    {p.afterStops === 0 ? "before the first drop" : `after drop ${p.afterStops}`}:{" "}
+                    {p.supplierName}. Leave room for {p.pallets} pallet{p.pallets === 1 ? "" : "s"}.
+                    <div className="text-muted-foreground">
+                      <PickupLines pickup={p} />
+                    </div>
+                  </Td>
+                  <Td />
+                </tr>,
+              ];
+            }
+            const stop = row.stop;
+            const i = loadOrder.indexOf(stop);
             const lines = items.filter((it) => it.despatchNo === stop.despatchNo);
             return lines.map((item, j) => (
               <tr
@@ -171,6 +219,8 @@ export function PickListDocument({ sheet }: { readonly sheet: TripSheet }) {
       <p className="mt-4 text-xs">
         {trip.stops.length} drop{trip.stops.length === 1 ? "" : "s"} · {pallets} pallet
         {pallets === 1 ? "" : "s"} · {qty(trip.weightLb)} lb
+        {trip.pickups.length > 0 &&
+          ` · ${trip.pickups.length} pick-up${trip.pickups.length === 1 ? "" : "s"} on the way`}
       </p>
       <div className="mt-6 grid grid-cols-2 gap-8 text-xs">
         <div className="border-foreground border-t pt-1">Picked by</div>
@@ -208,38 +258,62 @@ export function DropListDocument({ sheet }: { readonly sheet: TripSheet }) {
           </tr>
         </thead>
         <tbody>
-          {trip.stops.map((stop) => (
-            <tr key={stop.despatchNo} className="break-inside-avoid">
-              <Td className="tabular font-semibold">{stop.seq}</Td>
-              <Td className="tabular">{stop.arriveAt ?? "—"}</Td>
-              <Td>
-                <AddressBlock address={stop.deliverTo} />
-              </Td>
-              <Td>
-                {stop.deliveryWindow !== "any" && (
-                  <div>{deliveryWindowLabel(stop.deliveryWindow)}</div>
-                )}
-                {stop.callAhead && (
-                  <div>Call ahead{stop.callAheadNote ? `: ${stop.callAheadNote}` : ""}</div>
-                )}
-                {stop.restrictions.length > 0 && (
-                  <div>{stop.restrictions.map((r) => restrictionLabels[r]).join(", ")}</div>
-                )}
-                {stop.deliveryInstructions && (
-                  <div className="text-muted-foreground">{stop.deliveryInstructions}</div>
-                )}
-              </Td>
-              <Td>
-                {stop.customerPos.length > 0 && <div>PO {stop.customerPos.join(", ")}</div>}
-                <div>BOL {stop.despatchNo}</div>
-              </Td>
-              <Td className="tabular text-right">{stop.pallets}</Td>
-              <Td className="tabular text-right">
-                {stop.weightLb === null ? "—" : qty(stop.weightLb)}
-              </Td>
-              <Td />
-            </tr>
-          ))}
+          {tripRows(trip).map((row) => {
+            if (row.kind === "pickup") {
+              const p = row.pickup;
+              return (
+                <tr key={`pickup-${p.pickupId}`} className="break-inside-avoid">
+                  <Td className="font-semibold">{PICKUP_MARK}</Td>
+                  <Td className="tabular">{p.arriveAt ?? "not est."}</Td>
+                  <Td>
+                    <div className="font-semibold">Collect from {p.supplierName}</div>
+                    <AddressBlock address={p.collectFrom} />
+                  </Td>
+                  <Td>
+                    <PickupLines pickup={p} />
+                    {p.notes && <div className="text-muted-foreground">{p.notes}</div>}
+                  </Td>
+                  <Td />
+                  <Td className="tabular text-right">+{p.pallets}</Td>
+                  <Td />
+                  <Td />
+                </tr>
+              );
+            }
+            const stop = row.stop;
+            return (
+              <tr key={stop.despatchNo} className="break-inside-avoid">
+                <Td className="tabular font-semibold">{stop.seq}</Td>
+                <Td className="tabular">{stop.arriveAt ?? "—"}</Td>
+                <Td>
+                  <AddressBlock address={stop.deliverTo} />
+                </Td>
+                <Td>
+                  {stop.deliveryWindow !== "any" && (
+                    <div>{deliveryWindowLabel(stop.deliveryWindow)}</div>
+                  )}
+                  {stop.callAhead && (
+                    <div>Call ahead{stop.callAheadNote ? `: ${stop.callAheadNote}` : ""}</div>
+                  )}
+                  {stop.restrictions.length > 0 && (
+                    <div>{stop.restrictions.map((r) => restrictionLabels[r]).join(", ")}</div>
+                  )}
+                  {stop.deliveryInstructions && (
+                    <div className="text-muted-foreground">{stop.deliveryInstructions}</div>
+                  )}
+                </Td>
+                <Td>
+                  {stop.customerPos.length > 0 && <div>PO {stop.customerPos.join(", ")}</div>}
+                  <div>BOL {stop.despatchNo}</div>
+                </Td>
+                <Td className="tabular text-right">{stop.pallets}</Td>
+                <Td className="tabular text-right">
+                  {stop.weightLb === null ? "—" : qty(stop.weightLb)}
+                </Td>
+                <Td />
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {trip.lines.length > 0 && (
@@ -255,8 +329,10 @@ export function DropListDocument({ sheet }: { readonly sheet: TripSheet }) {
         </section>
       )}
       <p className="mt-4 text-xs">
-        {trip.stops.length} drop{trip.stops.length === 1 ? "" : "s"} · {trip.spotsUsed} pallet
-        spaces · {qty(trip.weightLb)} lb
+        {trip.stops.length} drop{trip.stops.length === 1 ? "" : "s"}
+        {trip.pickups.length > 0 &&
+          ` · ${trip.pickups.length} pick-up${trip.pickups.length === 1 ? "" : "s"}`}{" "}
+        · {trip.spotsUsed} pallet spaces · {qty(trip.weightLb)} lb
         {trip.notes && <> · {trip.notes}</>}
       </p>
     </PrintSheet>

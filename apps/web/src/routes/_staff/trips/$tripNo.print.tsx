@@ -111,7 +111,9 @@ function TripPrint({
         </>
       }
     >
-      {sheet.trip.stops.length === 0 && sheet.trip.lines.length === 0 ? (
+      {sheet.trip.stops.length === 0 &&
+      sheet.trip.lines.length === 0 &&
+      sheet.trip.pickups.length === 0 ? (
         <PrintNotice
           title="Nothing to print"
           reasons={[`${tripLabel(tripNo)} has no stops yet.`]}

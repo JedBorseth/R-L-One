@@ -37,6 +37,8 @@ Despatch and invoicing → **Trips**. Needs `despatch.view`; building trips need
   miss it), a **Call ahead** tick for when the customer was rung, the spots the stop takes, up
   and down arrows, and a button to take it off. "Not on the map" when the ship-to has no
   location.
+- **Collection stops**, marked as such among the stops, and **Add collection stop**
+  ([collection stop on a delivery trip](collection-stops.md)).
 - **Planned, not shipped yet (n)**: order lines planned on the trip, with **Despatch …** per
   customer ([despatch a trip's drops](despatch-a-trips-drops.md)).
 - **Open in Google Maps** (or one link per leg of up to nine stops), **Pick list**, **Drop
@@ -60,4 +62,5 @@ rather than zone.
 
 - [Build a trip](build-a-trip.md)
 - [Plan the day](plan-the-day.md)
+- [Collection stop on a delivery trip](collection-stops.md)
 - [Send out and finish a trip](trip-status.md)

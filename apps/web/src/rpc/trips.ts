@@ -15,6 +15,8 @@ export const setStopCalledMutation = RlOneClient.mutation("setStopCalled");
 export const deleteTripMutation = RlOneClient.mutation("deleteTrip");
 export const planTripsMutation = RlOneClient.mutation("planTrips");
 export const planOrderLinesMutation = RlOneClient.mutation("planOrderLines");
+export const saveTripPickupMutation = RlOneClient.mutation("saveTripPickup");
+export const removeTripPickupMutation = RlOneClient.mutation("removeTripPickup");
 
 export const tripListAtom = (input: ListTripsPayload) =>
   RlOneClient.query("listTrips", input, { reactivityKeys: [tripsKey] });

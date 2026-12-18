@@ -36,7 +36,9 @@ const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
 );
 const decodeCounts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ stops: Schema.Int, delivered: Schema.Int })),
+  Schema.Array(
+    Schema.Struct({ stops: Schema.Int, delivered: Schema.Int, uncollected: Schema.Int }),
+  ),
 );
 const decodeProofNames = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ fileName: Schema.String })),
@@ -217,14 +219,19 @@ export class DriverService extends Context.Service<
                 `.pipe(Effect.orDie, forgetOnError(kept));
               }
 
-              // The first delivery puts a trip on the road; the last brings it home.
+              // The first delivery puts a trip on the road; the last brings it home, once its
+              // collection stops are collected too.
               const [count] = yield* sql`
-                SELECT count(*)::int AS stops, count(sd.despatch_no)::int AS delivered
+                SELECT count(*)::int AS stops, count(sd.despatch_no)::int AS delivered,
+                       (SELECT count(*) FROM trip_collections tc
+                        WHERE tc.trip_no = ${input.tripNo} AND tc.collected_qty IS NULL)::int
+                         AS uncollected
                 FROM trip_stops ts
                 LEFT JOIN stop_deliveries sd ON sd.despatch_no = ts.despatch_no
                 WHERE ts.trip_no = ${input.tripNo}
               `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
-              const allDone = count !== undefined && count.delivered >= count.stops;
+              const allDone =
+                count !== undefined && count.delivered >= count.stops && count.uncollected === 0;
               yield* sql`
                 UPDATE trips
                 SET status = CASE WHEN ${allDone} THEN 'done'
@@ -260,10 +267,9 @@ export class DriverService extends Context.Service<
       ) {
         const [trip] = yield* sql`
           SELECT trip_no AS "tripNo", status, driver_code AS "driverCode"
-          FROM trips WHERE trip_no = ${tripNo} AND kind = 'collection'
+          FROM trips WHERE trip_no = ${tripNo}
         `.pipe(Effect.flatMap(decodeTripHeads), Effect.orDie);
-        if (!trip)
-          return yield* new NotFound({ entity: "Collection trip", key: tripLabel(tripNo) });
+        if (!trip) return yield* new NotFound({ entity: "Trip", key: tripLabel(tripNo) });
         yield* mayDrive(trip.driverCode);
         return yield* collections.confirm(tripNo, poLineId, collected, quantity);
       });
