@@ -100,6 +100,53 @@ for (const [typed, title] of [
   });
 }
 
+test("“save” saves nothing, at length", async ({ page }) => {
+  await page.goto("/");
+  await runFromMenu(page, "save", "Save");
+  const dialog = page.getByRole("dialog");
+  const onPage = (title: string) =>
+    expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  const press = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+
+  await onPage("Save");
+  await press("Save");
+  await press("Update");
+  await press("Save changes");
+
+  await onPage("Terms of save");
+  // Leaving early asks first.
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Keep editing" }).click();
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await dialog.getByRole("checkbox").click();
+  await press("Save");
+
+  await onPage("Save as");
+  await dialog.getByRole("radio", { name: "Very saved" }).click();
+  await press("Save");
+  await press("Update instead");
+  await press("Update");
+  await press("Keep my other save");
+  await dialog.getByRole("textbox", { name: "Type SAVE" }).fill("save");
+  await press("Save");
+  await press("Save update");
+  await press("Update save");
+  await press("Approve my save");
+  for (const left of [3, 2, 1]) await press(`Save (${left})`);
+  await onPage("Last one");
+  await press("Save");
+  await onPage("Last one, really");
+  await press("Save");
+
+  await onPage("Saved");
+  await expect(dialog).toContainText(
+    "Saved in 17 clicks. Nothing had changed, so nothing was saved.",
+  );
+  // Done, so Escape closes it without asking.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("offers nothing new to someone who can only look", async ({ browser }) => {
   const page = await pageAs(browser, ["readonly"]);
   try {

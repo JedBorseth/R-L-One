@@ -12,6 +12,7 @@ import {
   PanelLeftIcon,
   PartyPopperIcon,
   Rows4Icon,
+  SaveIcon,
   SunIcon,
 } from "lucide-react";
 import type { Celebration } from "@/lib/confetti";
@@ -26,6 +27,8 @@ type AppActionRun =
   | { readonly do: "notification-settings" }
   | { readonly do: "copy-link" }
   | { readonly do: "celebrate"; readonly celebration: Celebration }
+  /** The long way to save nothing (`save-marathon.tsx`). */
+  | { readonly do: "save" }
   /** `undefined` goes back to the admin's own access. */
   | { readonly do: "preview"; readonly role: Role | undefined }
   | { readonly do: "sign-out" };
@@ -126,6 +129,13 @@ export const appActionsFor = (
     run: { do: "celebrate", celebration: "boxes" },
     keywords: ["celebrate", "party", "fun", "cardboard", "box rain"],
     aliases: ["box rain", "rain boxes", "make it rain"],
+  },
+  {
+    title: "Save",
+    icon: SaveIcon,
+    run: { do: "save" },
+    keywords: ["update", "fun", "save changes"],
+    aliases: ["save changes"],
   },
   {
     title: "Sign out",

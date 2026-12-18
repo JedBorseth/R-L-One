@@ -35,7 +35,7 @@ under `apps/web/src/routes/_staff/`.
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.
   - Records come from the `globalSearch` RPC in the server's order, then the app's own actions
-    (`app-actions.ts`: copy link, sidebar, compact view, notification settings, theme, preview as a role, confetti and box rain, sign out). One of those
+    (`app-actions.ts`: copy link, sidebar, compact view, notification settings, theme, preview as a role, confetti and box rain, a joke Save that saves nothing in seventeen clicks (`save-marathon.tsx`), sign out). One of those
     typed in full ("logout") goes above the records instead; a partial match never does, or
     "sign" and Enter would sign out someone looking for Signature Foods.
     Typing highlights the first row, and results arriving later never move the highlight.
@@ -50,7 +50,7 @@ under `apps/web/src/routes/_staff/`.
     they go to it, from the menu, the sidebar or a link, but not when they press Back, reload or
     sign in on it; an action counts when run from the menu. A use halves in weight every two
     weeks, and one use alone isn't enough. The screen they are on is left out, and "Sign out",
-    the role previews, confetti and box rain never count. Once something is typed, use only orders
+    the role previews, confetti, box rain and Save never count. Once something is typed, use only orders
     equally good matches.
   - To add a kind of record: add it to `SEARCH_KINDS` and `SEARCH_KIND_PERMISSIONS` in
     `packages/domain/src/Search.ts`, then give it a heading, icon and page in
