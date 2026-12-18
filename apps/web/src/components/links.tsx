@@ -1,3 +1,4 @@
+import { tripLabel } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -184,6 +185,77 @@ export function StyleLink({ styleId, children }: { styleId: Key; children: React
   return (
     <Link to="/setup/styles/$styleId" params={{ styleId: String(styleId) }} className={linkClass}>
       {children}
+    </Link>
+  );
+}
+
+/**
+ * An item by its spec, at the version given, when the part has one; else the part's stock
+ * page. Record numbers for items go to the item page, never the stock page.
+ */
+export function ItemLink({
+  specNo,
+  versionNo,
+  partId,
+  children,
+}: {
+  specNo: Key | null;
+  versionNo?: Key | null;
+  partId?: Key | null;
+  children: ReactNode;
+}) {
+  if (specNo !== null) {
+    return (
+      <SpecLink specNo={specNo} versionNo={versionNo ?? null}>
+        {children}
+      </SpecLink>
+    );
+  }
+  if (partId != null) return <PartLink partId={partId}>{children}</PartLink>;
+  return <span className="font-mono">{children}</span>;
+}
+
+/**
+ * A delivery trip (RT-104): its day on the trips board, with the trip picked out. Trips have
+ * no page of their own; the day board is where one is planned and sent.
+ */
+export function TripLink({
+  tripNo,
+  tripDate,
+  children,
+}: {
+  tripNo: number;
+  tripDate: string | null;
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to="/trips"
+      search={{ ...(tripDate ? { date: tripDate } : {}), trip: tripNo }}
+      className={linkClass}
+    >
+      {children ?? tripLabel(tripNo)}
+    </Link>
+  );
+}
+
+/** A cutting die or print plate by its reference: the tooling list searched for it. */
+export function ToolingLink({
+  kind,
+  toolRef,
+  children,
+}: {
+  kind: "die" | "plate";
+  toolRef: string;
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to={kind === "die" ? "/tooling/dies" : "/tooling/plates"}
+      search={{ q: toolRef }}
+      className={linkClass}
+    >
+      {children ?? toolRef}
     </Link>
   );
 }

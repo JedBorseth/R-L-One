@@ -283,14 +283,46 @@ const revalidatingOnce = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, u
   return wrapper;
 };
 
+/**
+ * How long the client waits for more calls to send with the first. A screen asks for all
+ * its queries while it renders, which can take a few milliseconds when React yields to the
+ * browser, so they go to the server as one request: it checks the session once and runs
+ * them side by side, instead of once per query.
+ */
+const BATCH_WINDOW = "8 millis";
+/** The most calls sent in one request. */
+const BATCH_MAX = 32;
+
+/**
+ * Batched calls go as newline-delimited JSON, which the backend answers a line at a time
+ * as each call finishes (`apps/server/src/worker.ts`), so a slow report sent with quick
+ * lookups never holds them up. An answer line may be as large as a whole report.
+ */
+const batchedSerialization = Layer.succeed(RpcSerialization.RpcSerialization)(
+  RpcSerialization.makeNdjson({ maxBufferSize: 512 * 1024 * 1024 }),
+);
+
 const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
+  group: RlOneRpcs,
+  protocol: RpcClient.layerProtocolHttp({
+    url: "/rpc",
+    batch: { window: BATCH_WINDOW, maxSize: BATCH_MAX },
+  }).pipe(Layer.provide(FetchHttpClient.layer), Layer.provide(batchedSerialization)),
+  makeEffect: makeRlOneRpcClient,
+});
+
+/**
+ * The client for `transient` queries (the ⌘K search): each call goes at once, on its own,
+ * so nothing waits for a batch and a call nobody reads any more aborts its own request.
+ */
+class RlOneTransientClient extends AtomRpc.Service<RlOneTransientClient>()("RlOneTransientClient", {
   group: RlOneRpcs,
   protocol: RpcClient.layerProtocolHttp({ url: "/rpc" }).pipe(
     Layer.provide(FetchHttpClient.layer),
     Layer.provide(RpcSerialization.layerJson),
   ),
   makeEffect: makeRlOneRpcClient,
-});
+}) {}
 
 type Rpcs = RpcGroup.Rpcs<typeof RlOneRpcs>;
 
@@ -300,8 +332,8 @@ interface QueryOptions extends NonNullable<Parameters<typeof RlOneClientBase.que
 }
 
 /**
- * Reactive RPC client: `.query()` / `.mutation()` return atoms. Serialization
- * must match the backend (`RpcSerialization.layerJson`).
+ * Reactive RPC client: `.query()` / `.mutation()` return atoms. Calls made within a few
+ * milliseconds of each other go to the server in one request (`BATCH_WINDOW`).
  *
  * `RlOneClient.query(tag, payload, options)` can be called during render: atoms
  * are cached by a structurally equal key, so the same filters give the same
@@ -315,7 +347,7 @@ interface QueryOptions extends NonNullable<Parameters<typeof RlOneClientBase.que
  * as the ⌘K search for what is being typed. It is not kept, revalidated or refetched when the
  * database changes (`timeToLive` and `staleTime` are ignored): once nothing reads it, it is
  * dropped, and a call still in flight is interrupted, which aborts its fetch. Reading the same
- * query again asks the server again.
+ * query again asks the server again. It is never batched (`RlOneTransientClient`).
  */
 export class RlOneClient extends RlOneClientBase {
   static override readonly query = <Tag extends Rpc.Tag<Rpcs>>(
@@ -325,7 +357,7 @@ export class RlOneClient extends RlOneClientBase {
   ): AtomRpc.Query<Rpc.ExtractTag<Rpcs, Tag>> => {
     if (transient) {
       const { timeToLive: _ttl, staleTime: _stale, ...rest } = options;
-      return RlOneClientBase.query(tag, payload, rest);
+      return RlOneTransientClient.query(tag, payload, rest);
     }
     const source = RlOneClientBase.query(tag, payload, {
       ...options,

@@ -3,7 +3,7 @@ import { type ScheduleRow, TRIP_STATUS_LABELS, type Trip, tripLabel } from "@rl-
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
 import { RowCommentsButton } from "@/components/comments/comments-button";
-import { OrderLink } from "@/components/links";
+import { CustomerLink, ItemLink, JobLink, OrderLink, TripLink } from "@/components/links";
 import type { ReportColumn } from "@/components/report/report";
 import {
   Select,
@@ -62,15 +62,56 @@ export function TripPicker({
   /** Planned trips it can go on. */
   readonly trips: ReadonlyArray<Trip>;
 }) {
-  const plan = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const locked = row.tripNo !== null && row.tripStatus !== "planned";
   if (locked) {
     return (
       <span>
-        {tripText(row)} · {TRIP_STATUS_LABELS[row.tripStatus!]}
+        <TripCell row={row} /> · {TRIP_STATUS_LABELS[row.tripStatus!]}
       </span>
     );
   }
+  return (
+    <span className="inline-flex items-center gap-2">
+      <TripSelect row={row} trips={trips} />
+      {row.tripNo !== null && (
+        <TripLink tripNo={row.tripNo} tripDate={row.tripDate}>
+          <span className="sr-only">Open </span>
+          {tripLabel(row.tripNo)}
+        </TripLink>
+      )}
+    </span>
+  );
+}
+
+/** The row's trip as a link to its day on the trips board, with its date. */
+function TripCell({ row }: { readonly row: ScheduleRow }) {
+  if (row.tripNo === null) return null;
+  return (
+    <>
+      <TripLink tripNo={row.tripNo} tripDate={row.tripDate} />
+      {row.tripDate && ` ${formatDate(row.tripDate)}`}
+    </>
+  );
+}
+
+/** Where the job is, linked to the job when there is one. */
+function WhereCell({ row }: { readonly row: ScheduleRow }) {
+  if (row.worksOrderNo === null) return whereText(row);
+  return (
+    <span className="whitespace-nowrap">
+      <JobLink woNo={row.worksOrderNo} /> · {whereText(row)}
+    </span>
+  );
+}
+
+function TripSelect({
+  row,
+  trips,
+}: {
+  readonly row: ScheduleRow;
+  readonly trips: ReadonlyArray<Trip>;
+}) {
+  const plan = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   return (
     <Select
       value={row.tripNo === null ? NOT_PLANNED : String(row.tripNo)}
@@ -146,12 +187,28 @@ export const scheduleColumns = (
       </span>
     ),
   },
-  { header: "Customer", value: (r) => r.customerName },
+  {
+    header: "Customer",
+    value: (r) => r.customerName,
+    cell: (r) => (
+      <CustomerLink code={r.customerCode}>
+        <span className="font-sans">{r.customerName}</span>
+      </CustomerLink>
+    ),
+  },
   { header: "Deliver to", value: (r) => [r.deliverToName, r.city].filter(Boolean).join(", ") },
   { header: "Post code", value: (r) => r.postcode },
   { header: "Zone", value: (r) => r.zoneCode ?? "" },
   { header: "Customer PO", value: (r) => r.customerPo },
-  { header: "Item", value: (r) => r.partNo },
+  {
+    header: "Item",
+    value: (r) => r.partNo,
+    cell: (r) => (
+      <ItemLink specNo={r.specNo} versionNo={r.versionNo} partId={r.partId}>
+        {r.partNo}
+      </ItemLink>
+    ),
+  },
   { header: "Quantity", value: (r) => r.quantity, numeric: true, format: qty, total: "sum" },
   { header: "Pallets", value: (r) => r.pallets, numeric: true, total: "sum" },
   {
@@ -164,7 +221,7 @@ export const scheduleColumns = (
       </span>
     ),
   },
-  { header: "Where", value: whereText },
+  { header: "Where", value: whereText, cell: (r) => <WhereCell row={r} /> },
   {
     header: "Flags",
     value: (r) => [r.late ? "Late" : "", materialFlag(r) ?? ""].filter(Boolean).join(", "),
@@ -172,17 +229,15 @@ export const scheduleColumns = (
   {
     header: "Trip",
     value: tripText,
-    ...(trips
-      ? {
-          cell: (r: ScheduleRow) => (
-            <>
-              <span className="hidden print:inline">{tripText(r) || "—"}</span>
-              <span className="print:hidden">
-                <TripPicker row={r} trips={trips} />
-              </span>
-            </>
-          ),
-        }
-      : {}),
+    cell: trips
+      ? (r: ScheduleRow) => (
+          <>
+            <span className="hidden print:inline">{tripText(r) || "—"}</span>
+            <span className="print:hidden">
+              <TripPicker row={r} trips={trips} />
+            </span>
+          </>
+        )
+      : (r: ScheduleRow) => (r.tripNo === null ? "—" : <TripCell row={r} />),
   },
 ];

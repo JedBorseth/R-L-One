@@ -197,6 +197,7 @@ token rules.
 | `listStatusLinks` | An order's links, or a customer's links for all their open orders: who made each, when it expires, when it was last opened, whether it was revoked. |
 | `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day, and for a customer's link whether it takes quote and order requests; returns the token once. |
 | `revokeStatusLink` | Turn a link off for good. |
+| `replaceStatusLink` | For a lost link: revoke it and make a new one with the same scope and last day, in one step; returns the new token once. |
 | `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates, and whether the page takes requests. No prices, costs, notes or names. |
 
 ### Customer quote and order requests: `PortalRequestRpcs`, `CustomerRequestRpcs`

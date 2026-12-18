@@ -5,7 +5,7 @@ import { useId } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
+import { CustomerLink, DespatchLink, InvoiceLink, TripLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CustomerPicker } from "@/components/quotes/quote-header";
@@ -48,6 +48,10 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   { header: "Lines", cell: (d) => d.lineCount, numeric: true },
   { header: "Quantity", cell: (d) => qty(d.totalQuantity), numeric: true },
   { header: "Delivery", cell: (d) => deliveryMethodText(d.deliveryMethod, d.haulier) },
+  {
+    header: "Trip",
+    cell: (d) => (d.tripNo === null ? "—" : <TripLink tripNo={d.tripNo} tripDate={d.tripDate} />),
+  },
   {
     header: "Invoice",
     cell: (d) =>

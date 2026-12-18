@@ -10,6 +10,7 @@ import {
   type SupplierContact,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import type { AsyncResult as AsyncResultOf } from "effect/reactivity/AsyncResult";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import {
@@ -277,7 +278,7 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
   );
 }
 
-type Loaded<A> = AsyncResult.AsyncResult<A, unknown>;
+type Loaded<A> = AsyncResultOf<A, unknown>;
 
 function OrdersSummary({
   orders,

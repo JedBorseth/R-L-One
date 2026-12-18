@@ -42,6 +42,7 @@ import { RecordTabs, useOpenRecordTab } from "@/components/app/record-tabs";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
+import { QuoteCustomer } from "@/components/quotes/quote-customer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -765,7 +766,12 @@ export function QuoteEditor({
                 {run.description.title && run.description.title !== engine.title
                   ? ` · ${run.description.title}`
                   : ""}
-                {saved.customerName ? ` · ${saved.customerName}` : ""}
+                {saved.customerName && (
+                  <>
+                    {" · "}
+                    <QuoteCustomer quote={saved} />
+                  </>
+                )}
               </span>
             </p>
           </div>

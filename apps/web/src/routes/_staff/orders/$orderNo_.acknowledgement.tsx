@@ -138,7 +138,8 @@ function SendWithIt({ ack }: { readonly ack: OrderAcknowledgement }) {
       <ul className="mt-1 space-y-1">
         {ack.documents.map((d) => (
           <li key={`${d.reference}-${d.lineNos.join(",")}`}>
-            {d.url ? (
+            {/* A web link, as on the spec's Documents card; anything else is shown as text. */}
+            {d.url && /^https?:\/\//.test(d.url) ? (
               <a href={d.url} target="_blank" rel="noreferrer" className="font-medium underline">
                 {d.reference}
               </a>

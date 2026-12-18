@@ -14,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { IN_HOUSE } from "../production/outworkSql.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
-import { BOARD_JOBS_FROM, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
+import { BOARD_JOBS_FROM, BOARD_PO_NOS, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
 /**
  * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules, and
@@ -234,7 +234,8 @@ export class QueueRepo extends Context.Service<
           SELECT w.wo_no AS "woNo",
                  ${sql.literal(boardState("today.d"))} AS state,
                  CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
-                 b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty"
+                 b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty",
+                 ${sql.literal(BOARD_PO_NOS)} AS "poNos"
           FROM (SELECT ${input.asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
           WHERE ${
             input.woNo === undefined

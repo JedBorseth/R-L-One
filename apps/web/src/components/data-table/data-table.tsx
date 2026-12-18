@@ -25,7 +25,8 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef } from "react";
+import { preloadable } from "@/lib/preloadable";
 import { myPreferencesAtom } from "@/rpc/access";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
@@ -56,8 +57,22 @@ import {
   type TableSearch,
 } from "./url-state";
 
-// cmdk loads the first time a faceted filter opens, not with every table.
-const FacetedFilterMenu = lazy(() => import("./faceted-filter-menu"));
+// cmdk loads when a faceted filter is first pointed at or opened, not with every table.
+const FacetedFilterMenu = preloadable(
+  () => import("./faceted-filter-menu").then((m) => m.default),
+  () => (
+    <div className="space-y-2 p-2">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+    </div>
+  ),
+);
+const preloadFilterMenu = () => {
+  void FacetedFilterMenu.preload().catch(() => {
+    // Opening the filter tries again.
+  });
+};
 
 export type DataTableInstance<TData extends RowData> = ReactTable<DataTableFeatures, TData>;
 
@@ -637,6 +652,8 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
         <Button
           variant="outline"
           size="sm"
+          onPointerEnter={preloadFilterMenu}
+          onFocus={preloadFilterMenu}
           className="h-8 border-dashed"
           aria-label={
             selected.size > 0
@@ -671,24 +688,14 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-56 p-0" align="start">
-        <Suspense
-          fallback={
-            <div className="space-y-2 p-2">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-6 w-full" />
-              <Skeleton className="h-6 w-full" />
-            </div>
-          }
-        >
-          <FacetedFilterMenu
-            title={title}
-            choices={choices}
-            selected={selected}
-            counts={counted ? facets : undefined}
-            onToggle={toggle}
-            onClear={() => column.setFilterValue(undefined)}
-          />
-        </Suspense>
+        <FacetedFilterMenu
+          title={title}
+          choices={choices}
+          selected={selected}
+          counts={counted ? facets : undefined}
+          onToggle={toggle}
+          onClear={() => column.setFilterValue(undefined)}
+        />
       </PopoverContent>
     </Popover>
   );

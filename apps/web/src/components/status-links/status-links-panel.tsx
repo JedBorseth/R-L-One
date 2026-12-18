@@ -4,10 +4,18 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CheckIcon, CopyIcon, LinkIcon, PlusIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  LinkIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,6 +40,7 @@ import { useAccess } from "@/lib/access";
 import { addDays, dateTime, formatDate, todayIso } from "@/lib/format";
 import {
   createStatusLinkAtom,
+  replaceStatusLinkAtom,
   revokeStatusLinkAtom,
   statusLinksKey,
   statusLinksQuery,
@@ -42,7 +51,8 @@ import {
  * Customer status links for a sales order, or for all of a customer's open orders: a page
  * under `/s/` the customer opens without signing in (docs/auth.md). Staff create a link, copy
  * it into their own email, and revoke it when it should stop working. The full link is shown
- * once; only a hash of it is kept.
+ * once; only a hash of it is kept. A lost link is replaced: the old one is revoked and a new
+ * one shown, in one step.
  */
 
 const stateTone: Record<StatusLink["state"], Tone> = {
@@ -72,6 +82,7 @@ export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope })
       scope={scope}
       canCreate={canCall("createStatusLink")}
       canRevoke={canCall("revokeStatusLink")}
+      canReplace={canCall("replaceStatusLink")}
     />
   );
 }
@@ -80,10 +91,12 @@ function LinksPanel({
   scope,
   canCreate,
   canRevoke,
+  canReplace,
 }: {
   readonly scope: StatusLinkScope;
   readonly canCreate: boolean;
   readonly canRevoke: boolean;
+  readonly canReplace: boolean;
 }) {
   const result = useAtomValue(statusLinksQuery(scope));
   const [creating, setCreating] = useState(false);
@@ -121,7 +134,7 @@ function LinksPanel({
           ) : (
             <ul className="divide-border/70 -my-2 divide-y" aria-label="Status links">
               {links.map((link) => (
-                <LinkRow key={link.id} link={link} canRevoke={canRevoke} />
+                <LinkRow key={link.id} link={link} canRevoke={canRevoke} canReplace={canReplace} />
               ))}
             </ul>
           ),
@@ -132,27 +145,50 @@ function LinksPanel({
   );
 }
 
-function LinkRow({ link, canRevoke }: { readonly link: StatusLink; readonly canRevoke: boolean }) {
+function LinkRow({
+  link,
+  canRevoke,
+  canReplace,
+}: {
+  readonly link: StatusLink;
+  readonly canRevoke: boolean;
+  readonly canReplace: boolean;
+}) {
   const [revoking, setRevoking] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const active = link.state === "active";
   return (
     <li className="space-y-1 py-2.5 text-sm">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 items-center gap-2">
           <LinkIcon className="text-muted-foreground size-3.5 shrink-0" />
-          <span className="truncate font-mono text-[12.5px]">/s/{link.tokenHint}…</span>
+          <span className="shrink-0 font-mono text-[12.5px]">/s/{link.tokenHint}…</span>
           <StatusBadge tone={stateTone[link.state]}>{stateLabel[link.state]}</StatusBadge>
           {link.allowRequests && <StatusBadge tone="info">Takes requests</StatusBadge>}
         </span>
-        {link.state === "active" && canRevoke && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground h-7 text-xs"
-            onClick={() => setRevoking(true)}
-          >
-            Revoke
-          </Button>
-        )}
+        <span className="flex shrink-0 items-center gap-1">
+          {active && canReplace && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => setReplacing(true)}
+            >
+              <RefreshCwIcon />
+              Replace link
+            </Button>
+          )}
+          {active && canRevoke && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground h-7 text-xs"
+              onClick={() => setRevoking(true)}
+            >
+              Revoke
+            </Button>
+          )}
+        </span>
       </div>
       <p className="text-muted-foreground text-xs">
         Created {formatDate(link.createdAt)}
@@ -171,7 +207,14 @@ function LinkRow({ link, canRevoke }: { readonly link: StatusLink; readonly canR
           </>
         )}
       </p>
+      {active && canReplace && (
+        <p className="text-muted-foreground text-xs">
+          The full link is shown only when it is made. Lost it, or need to send it again? Replace
+          link gives you a new one to copy.
+        </p>
+      )}
       <RevokeDialog link={link} open={revoking} onOpenChange={setRevoking} />
+      <ReplaceDialog link={link} open={replacing} onOpenChange={setReplacing} />
     </li>
   );
 }
@@ -190,13 +233,11 @@ function CreateLinkDialog({
   const [allowRequests, setAllowRequests] = useState(false);
   const [pending, setPending] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) {
       setUrl(null);
-      setCopied(false);
       setAllowRequests(false);
     }
   };
@@ -226,17 +267,6 @@ function CreateLinkDialog({
             ? "It no longer exists."
             : undefined,
     });
-  };
-
-  const copy = async () => {
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      toast.success("Link copied");
-    } catch {
-      toast.error("Couldn't copy", { description: "Select the link and copy it by hand." });
-    }
   };
 
   return (
@@ -299,34 +329,139 @@ function CreateLinkDialog({
             </DialogFooter>
           </>
         ) : (
+          <NewLinkToCopy url={url} onDone={() => close(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The one moment the full link can be copied: after creating or replacing a link. RL One keeps
+ * only a hash of it, so it can't be shown again.
+ */
+function NewLinkToCopy({
+  url,
+  replaced = false,
+  onDone,
+}: {
+  readonly url: string;
+  readonly replaced?: boolean;
+  readonly onDone: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Couldn't copy", { description: "Select the link and copy it by hand." });
+    }
+  };
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Copy the link now</DialogTitle>
+        <DialogDescription>
+          {replaced
+            ? "The old link has stopped working. Paste this new one into your email to the customer."
+            : "Paste it into your email to the customer."}
+        </DialogDescription>
+      </DialogHeader>
+      <Alert role="note">
+        <TriangleAlertIcon />
+        <AlertTitle>This is the only time the full link is shown</AlertTitle>
+        <AlertDescription>
+          RL One keeps a scrambled copy that can't be turned back into the link. If it is lost
+          later, use Replace link on this panel to get a new one.
+        </AlertDescription>
+      </Alert>
+      <div className="flex gap-2">
+        <Input
+          readOnly
+          value={url}
+          aria-label="Status link"
+          className="font-mono text-xs"
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        <Button onClick={copy} className="shrink-0">
+          {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onDone}>
+          Done
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** Revokes a link and makes its successor in one step, then shows the new link to copy. */
+function ReplaceDialog({
+  link,
+  open,
+  onOpenChange,
+}: {
+  readonly link: StatusLink;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const replace = useAtomSet(replaceStatusLinkAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const close = (next: boolean) => {
+    onOpenChange(next);
+    if (!next) setUrl(null);
+  };
+  const confirm = async () => {
+    setPending(true);
+    const exit = await replace({ payload: { id: link.id }, reactivityKeys: [statusLinksKey] });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      setUrl(statusLinkUrl(exit.value.token));
+      return;
+    }
+    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    toast.error("Couldn't replace the link", {
+      description:
+        error?._tag === "InvalidState"
+          ? `The ${error.message}.`
+          : error?._tag === "NotFound"
+            ? "It no longer exists."
+            : "The server did not answer.",
+    });
+  };
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-lg">
+        {url === null ? (
           <>
             <DialogHeader>
-              <DialogTitle>Copy the link now</DialogTitle>
+              <DialogTitle>Replace this link?</DialogTitle>
               <DialogDescription>
-                Paste it into your email to the customer. It is shown only this once: RL One keeps a
-                scrambled copy that can't be turned back into the link. If it is lost, revoke it and
-                create another.
+                The old link, <span className="font-mono">/s/{link.tokenHint}…</span>, stops working
+                straight away: anyone who opens it, the customer included, will see that it is no
+                longer valid. You get a new link to copy and send them, which{" "}
+                {link.expiresOn
+                  ? `works until the same last day (${formatDate(link.expiresOn)})`
+                  : "never expires, like the old one"}
+                {link.allowRequests ? " and still takes requests" : ""}.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex gap-2">
-              <Input
-                readOnly
-                value={url}
-                aria-label="Status link"
-                className="font-mono text-xs"
-                onFocus={(e) => e.currentTarget.select()}
-              />
-              <Button onClick={copy} className="shrink-0">
-                {copied ? <CheckIcon /> : <CopyIcon />}
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => close(false)}>
-                Done
+              <Button variant="outline" onClick={() => close(false)} disabled={pending}>
+                Keep link
+              </Button>
+              <Button onClick={confirm} disabled={pending}>
+                {pending ? "Replacing…" : "Replace link"}
               </Button>
             </DialogFooter>
           </>
+        ) : (
+          <NewLinkToCopy url={url} replaced onDone={() => close(false)} />
         )}
       </DialogContent>
     </Dialog>
@@ -362,8 +497,8 @@ function RevokeDialog({
           <DialogTitle>Revoke this link?</DialogTitle>
           <DialogDescription>
             Anyone who opens <span className="font-mono">/s/{link.tokenHint}…</span> will see that
-            it is no longer valid. This can't be undone; create a new link if the customer still
-            needs one.
+            it is no longer valid. This can't be undone. If the customer still needs a link, use
+            Replace link instead.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

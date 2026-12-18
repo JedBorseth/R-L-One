@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { MoonIcon, Rows3Icon, Rows4Icon, SearchIcon, SunIcon } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, memo, type Ref, useEffect, useImperativeHandle, useState } from "react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,14 +15,18 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCompactView } from "@/lib/compact-view";
+import { preloadable } from "@/lib/preloadable";
 import { useTheme } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 import { NotificationBell } from "./notification-bell";
 import { NotificationSettingsDialog } from "./notification-settings";
 
-/** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search, notifications. */
-export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
+/**
+ * Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search, notifications.
+ * Memoised, like the sidebar: it redraws when the page changes, not every time the layout does.
+ */
+export const AppHeader = memo(function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
   const { crumbs, title } = useBreadcrumbs();
   useDocumentTitle(title);
 
@@ -55,6 +59,8 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
           variant="outline"
           size="sm"
           onClick={onSearch}
+          onPointerEnter={preloadCommandMenu}
+          onFocus={preloadCommandMenu}
           className="text-muted-foreground hidden h-8 w-56 justify-start gap-2 font-normal lg:flex"
         >
           <SearchIcon />
@@ -68,7 +74,7 @@ export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
       </div>
     </header>
   );
-}
+});
 
 function CompactViewSwitch() {
   const { compact, setCompact } = useCompactView();
@@ -109,59 +115,69 @@ function ThemeToggle() {
   );
 }
 
-const CommandMenuDialog = lazy(() => import("./command-menu"));
+const CommandMenuDialog = preloadable(() => import("./command-menu").then((m) => m.default));
 
-/** Starts loading the command menu once the browser is idle, so ⌘K opens it at once. */
-const preloadCommandMenu = () => {
-  const load = () => void import("./command-menu");
+/** Starts loading the command menu's chunk, if it hasn't yet. */
+export const preloadCommandMenu = () => {
+  void CommandMenuDialog.preload().catch(() => {
+    // Opening the menu tries again, and shows the error if it fails then.
+  });
+};
+
+/** Starts loading the command menu once the browser is idle. */
+const preloadWhenIdle = () => {
   if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(load, { timeout: 5000 });
+    const id = window.requestIdleCallback(preloadCommandMenu, { timeout: 5000 });
     return () => window.cancelIdleCallback(id);
   }
-  const id = window.setTimeout(load, 2000);
+  const id = window.setTimeout(preloadCommandMenu, 2000);
   return () => window.clearTimeout(id);
 };
 
+/** Opens the ⌘K menu from outside it (the sidebar and header buttons, the floor tablet). */
+export interface CommandMenuHandle {
+  readonly open: () => void;
+}
+
 /**
  * ⌘K / Ctrl+K: go to any staff screen, find a record or run an action. The dialog (and cmdk)
- * is its own chunk: it loads when the browser is idle or the menu first opens, whichever is first.
+ * is its own chunk. It loads when the browser is idle, or sooner when ⌘ or Ctrl goes down or
+ * the search button is pointed at; once it is in, the menu opens on the next frame.
+ *
+ * The menu keeps its open state to itself, and the layout opens it through `handle`: with the
+ * state in the layout, every open and close redrew the sidebar and header too (some two
+ * thousand components) before the menu could paint.
  */
 export function CommandMenu({
-  open,
-  onOpenChange,
+  handle,
   user,
   onSignOut,
 }: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly handle: Ref<CommandMenuHandle>;
   /** Only what this user's permissions open is listed. */
   readonly user: SessionUser;
   readonly onSignOut: () => void;
 }) {
-  const [mounted, setMounted] = useState(open);
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   if (open && !mounted) setMounted(true);
 
-  useEffect(preloadCommandMenu, []);
+  useImperativeHandle(handle, () => ({ open: () => setOpen(true) }), []);
+  useEffect(preloadWhenIdle, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+      if (event.key === "Meta" || event.key === "Control") preloadCommandMenu();
+      else if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        onOpenChange(!open);
+        setOpen((wasOpen) => !wasOpen);
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  }, []);
 
   return mounted ? (
-    <Suspense fallback={null}>
-      <CommandMenuDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        user={user}
-        onSignOut={onSignOut}
-      />
-    </Suspense>
+    <CommandMenuDialog open={open} onOpenChange={setOpen} user={user} onSignOut={onSignOut} />
   ) : null;
 }

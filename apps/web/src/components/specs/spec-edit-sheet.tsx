@@ -11,14 +11,16 @@ import type {
   StyleComponent,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
+import { QUOTE_ENGINES, type SpecBlankCalc, specBlankOf } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
+import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -41,7 +43,16 @@ import {
 import { unitCodesAtom } from "@/rpc/stock";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
-import { InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import {
+  BlankDrawing,
+  CalcState,
+  parseScoreRows,
+  partsOf,
+  ScoreListEditor,
+  scoreRows,
+  scoreRowsError,
+} from "./spec-scores-editor";
 
 const WholeNumber = (min: number, message: string) =>
   Schema.UndefinedOr(
@@ -51,22 +62,10 @@ const WholeNumber = (min: number, message: string) =>
     ),
   );
 
-/** Score parts typed as inches, separated by commas: "2 1/8, 18 5/16, 2 1/8". */
-const parseScores = (text: string): Array<number> | undefined => {
-  const parts = text
-    .split(/[,|–]/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const scores = parts.map((p) => parseSixteenths(p));
-  return scores.every((s): s is number => s !== undefined && s > 0) ? scores : undefined;
-};
-const scoresText = (scores: ReadonlyArray<number>) => scores.map(sixteenthsText).join(", ");
-const ScoresField = Schema.String.check(
-  Schema.makeFilter((v: string) => {
-    const scores = parseScores(v);
-    if (scores === undefined) return "Enter each part in inches, separated by commas";
-    return scores.length > 12 ? "At most 12 parts" : undefined;
-  }),
+/** Score parts typed as inches, one row each (`ScoreListEditor`). */
+const parseScores = (rows: ReadonlyArray<string>) => parseScoreRows(rows);
+const ScoresField = Schema.Array(Schema.String).check(
+  Schema.makeFilter((rows: ReadonlyArray<string>) => scoreRowsError(rows)),
 );
 
 /** What the sheet checks before it calls `updateSpecVersion` (the server checks again). */
@@ -94,6 +93,9 @@ const SpecDesignForm = Schema.Struct({
   sheetDeckle: InchesField,
   sheetChop: InchesField,
   sheetCustom: Schema.Boolean,
+  blankManual: Schema.NullOr(Schema.Boolean),
+  scoresManual: Schema.NullOr(Schema.Boolean),
+  sheetManual: Schema.NullOr(Schema.Boolean),
   millScores: ScoresField,
   crossScores: ScoresField,
   blank2Width: InchesField,
@@ -184,7 +186,33 @@ function SpecDesignFields({
   readonly onDone: () => void;
 }) {
   const update = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
-  const styles = AsyncResult.getOrElse(useAtomValue(stylesAtom({})), () => []);
+  const stylesResult = useAtomValue(stylesAtom({}));
+  const styles = AsyncResult.getOrElse(stylesResult, () => []);
+  // The quote's calculation (docs/quoting.md, "Costing a spec"): the blank and scores of the
+  // style and sizes, once the rates and the styles have loaded.
+  const setupResult = useQuotingSetup();
+  const ctx = useQuotingContextFor(
+    AsyncResult.isSuccess(setupResult) ? setupResult.value : undefined,
+  );
+  const calcReady = AsyncResult.isSuccess(setupResult) && AsyncResult.isSuccess(stylesResult);
+  const calcOf = (v: BlankInputs): SpecBlankCalc | null => {
+    if (!calcReady) return null;
+    const style = styles.find((st) => String(st.id) === v.styleId);
+    if (!style) return { blank: null, scores: null };
+    return specBlankOf(
+      {
+        blankLayout: style.blankLayout,
+        dimsMode: style.dimsMode,
+        fluteCode: style.fluteCode,
+        lengthIn: sixteenths(v.length) / 16,
+        widthIn: sixteenths(v.width) / 16,
+        depthIn: sixteenths(v.depth) / 16,
+        glueFlapIn: sixteenths(v.glueFlap) / 16,
+      },
+      QUOTE_ENGINES,
+      ctx,
+    );
+  };
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
   const customerCode = spec.customerCode as CustomerCode;
   const addresses = AsyncResult.getOrElse(
@@ -223,16 +251,19 @@ function SpecDesignFields({
       sheetDeckle: sixteenthsText(spec.sheetDeckle16ths),
       sheetChop: sixteenthsText(spec.sheetChop16ths),
       sheetCustom: spec.sheetCustom,
-      millScores: scoresText(spec.millScores16ths),
-      crossScores: scoresText(spec.crossScores16ths),
+      blankManual: spec.blankManual,
+      scoresManual: spec.scoresManual,
+      sheetManual: spec.sheetManual,
+      millScores: scoreRows(spec.millScores16ths),
+      crossScores: scoreRows(spec.crossScores16ths),
       blank2Width: sixteenthsText(spec.blank2Width16ths),
       blank2Length: sixteenthsText(spec.blank2Length16ths),
       numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
       numberOutChop2: spec.numberOutChop2 as number | undefined,
-      component2MillScores: scoresText(spec.component2MillScores16ths),
-      component2CrossScores: scoresText(spec.component2CrossScores16ths),
-      component3MillScores: scoresText(spec.component3MillScores16ths),
-      component3CrossScores: scoresText(spec.component3CrossScores16ths),
+      component2MillScores: scoreRows(spec.component2MillScores16ths),
+      component2CrossScores: scoreRows(spec.component2CrossScores16ths),
+      component3MillScores: scoreRows(spec.component3MillScores16ths),
+      component3CrossScores: scoreRows(spec.component3CrossScores16ths),
       boardSource: (spec.stockBoardPartId !== null
         ? "stock"
         : spec.supplierMaterialId !== null
@@ -357,6 +388,9 @@ function SpecDesignFields({
           sheetCustom: sheetDeckle > 0 && value.sheetCustom,
           millScores16ths: millScores,
           crossScores16ths: crossScores,
+          blankManual: value.blankManual,
+          scoresManual: value.scoresManual,
+          sheetManual: value.sheetManual,
           ...(count === null
             ? {}
             : {
@@ -576,13 +610,135 @@ function SpecDesignFields({
         </Section>
 
         <Section title="Blank">
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => (
+              <BlankSync
+                values={values}
+                calc={calcOf(values)}
+                set={(name, value) =>
+                  form.setFieldValue(name, value as never, { dontRunListeners: true })
+                }
+              />
+            )}
+          </form.Subscribe>
+          <form.Subscribe
+            selector={(st) =>
+              [
+                st.values.blankManual === true,
+                calcOf(st.values)?.blank != null,
+                st.values.blankWidth,
+                st.values.blankLength,
+                st.values.millScores,
+                st.values.crossScores,
+              ] as const
+            }
+          >
+            {([manual, available, width, length, mill, cross]) => (
+              <>
+                <CalcState
+                  what="Blank"
+                  manual={manual}
+                  available={available}
+                  note="Keyed: the style does not work the blank out from the sizes."
+                  onRecalculate={() =>
+                    form.setFieldValue("blankManual", false, { dontRunListeners: true })
+                  }
+                />
+                <BlankDrawing
+                  width16ths={sixteenths(width)}
+                  length16ths={sixteenths(length)}
+                  mill={partsOf(mill)}
+                  cross={partsOf(cross)}
+                />
+              </>
+            )}
+          </form.Subscribe>
           <div className="grid gap-4 sm:grid-cols-2">
-            <form.AppField name="blankWidth">
+            <form.AppField
+              name="blankWidth"
+              listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
+            >
               {(f) => <f.TextField label="Blank width (in)" />}
             </form.AppField>
-            <form.AppField name="blankLength">
+            <form.AppField
+              name="blankLength"
+              listeners={{ onChange: () => form.setFieldValue("blankManual", true) }}
+            >
               {(f) => <f.TextField label="Blank length (in)" />}
             </form.AppField>
+          </div>
+          <form.Subscribe
+            selector={(st) =>
+              [
+                st.values.scoresManual === true || st.values.blankManual === true,
+                st.values.blankManual === true,
+                calcOf(st.values)?.scores != null,
+              ] as const
+            }
+          >
+            {([manual, blankManual, available]) => (
+              <CalcState
+                what="Scores"
+                manual={manual}
+                available={available}
+                note="Keyed: the style does not work the scores out."
+                onRecalculate={() => {
+                  if (blankManual) {
+                    form.setFieldValue("blankManual", false, { dontRunListeners: true });
+                  }
+                  form.setFieldValue("scoresManual", false, { dontRunListeners: true });
+                }}
+              />
+            )}
+          </form.Subscribe>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <form.Field
+              name="millScores"
+              listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
+            >
+              {(f) => (
+                <form.Subscribe selector={(st) => st.values.blankWidth}>
+                  {(width) => (
+                    <ScoreListEditor
+                      id="mill-scores"
+                      label="Mill scores"
+                      description="Across the blank width, in order."
+                      rows={f.state.value}
+                      onChange={f.handleChange}
+                      blank16ths={sixteenths(width)}
+                      blankLabel="blank width"
+                      error={fieldError(f.state.meta.errors)}
+                    />
+                  )}
+                </form.Subscribe>
+              )}
+            </form.Field>
+            <form.Field
+              name="crossScores"
+              listeners={{ onChange: () => form.setFieldValue("scoresManual", true) }}
+            >
+              {(f) => (
+                <form.Subscribe selector={(st) => st.values.blankLength}>
+                  {(length) => (
+                    <ScoreListEditor
+                      id="cross-scores"
+                      label="Cross scores"
+                      description="Along the blank length, glue flap first."
+                      rows={f.state.value}
+                      onChange={f.handleChange}
+                      blank16ths={sixteenths(length)}
+                      blankLabel="blank length"
+                      error={fieldError(f.state.meta.errors)}
+                    />
+                  )}
+                </form.Subscribe>
+              )}
+            </form.Field>
+          </div>
+        </Section>
+
+        <Section title="Sheet">
+          <div className="grid gap-4 sm:grid-cols-2">
             <form.AppField name="numberOutDeckle">
               {(f) => <f.NumberField label="Number out across" min={1} step={1} />}
             </form.AppField>
@@ -595,36 +751,45 @@ function SpecDesignFields({
             <form.AppField name="trimChop">
               {(f) => <f.TextField label="Length trim (in)" />}
             </form.AppField>
-            <form.AppField name="sheetDeckle">
+          </div>
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => {
+              const calc = sheetCalcOf(values);
+              return (
+                <CalcState
+                  what="Ordered sheet"
+                  manual={values.sheetManual === true}
+                  available={calc.kind !== "none"}
+                  note="Worked out once the blank has a size."
+                  onRecalculate={() =>
+                    form.setFieldValue("sheetManual", false, { dontRunListeners: true })
+                  }
+                />
+              );
+            }}
+          </form.Subscribe>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField
+              name="sheetDeckle"
+              listeners={{ onChange: () => form.setFieldValue("sheetManual", true) }}
+            >
               {(f) => <f.TextField label="Ordered sheet width (in)" />}
             </form.AppField>
-            <form.AppField name="sheetChop">
+            <form.AppField
+              name="sheetChop"
+              listeners={{ onChange: () => form.setFieldValue("sheetManual", true) }}
+            >
               {(f) => <f.TextField label="Ordered sheet length (in)" />}
             </form.AppField>
           </div>
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => <SheetFollows values={values} />}
+          </form.Subscribe>
           <form.AppField name="sheetCustom">
             {(f) => (
               <f.CheckboxField
                 label="Custom sheet size"
                 description="The sheet bought for the job is cut to fit, not a stock size. Leave its sizes blank to use the stock board's."
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="millScores">
-            {(f) => (
-              <f.TextField
-                label="Mill scores (in)"
-                description="Across the blank width, in order, separated by commas. They add up to the blank width."
-                placeholder="2.125, 14.0625, 2.125"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="crossScores">
-            {(f) => (
-              <f.TextField
-                label="Cross scores (in)"
-                description="Along the blank length, glue flap first. They add up to the blank length."
-                placeholder="1.625, 12.125, 10.125, 12.125, 10"
               />
             )}
           </form.AppField>
@@ -662,41 +827,73 @@ function SpecDesignFields({
                           )}
                         </form.AppField>
                       </div>
-                      <form.AppField name="component2MillScores">
+                      <form.Field name="component2MillScores">
                         {(f) => (
-                          <f.TextField
-                            label="Component 2 mill scores (in)"
-                            description="Across its blank width, separated by commas."
-                          />
+                          <form.Subscribe selector={(st) => st.values.blank2Width}>
+                            {(blank) => (
+                              <ScoreListEditor
+                                id="component2MillScores"
+                                label="Component 2 mill scores"
+                                description="Across its blank width."
+                                rows={f.state.value}
+                                onChange={f.handleChange}
+                                blank16ths={sixteenths(blank)}
+                                blankLabel="blank width"
+                                error={fieldError(f.state.meta.errors)}
+                              />
+                            )}
+                          </form.Subscribe>
                         )}
-                      </form.AppField>
-                      <form.AppField name="component2CrossScores">
+                      </form.Field>
+                      <form.Field name="component2CrossScores">
                         {(f) => (
-                          <f.TextField
-                            label="Component 2 cross scores (in)"
-                            description="Along its blank length, separated by commas."
-                          />
+                          <form.Subscribe selector={(st) => st.values.blank2Length}>
+                            {(blank) => (
+                              <ScoreListEditor
+                                id="component2CrossScores"
+                                label="Component 2 cross scores"
+                                description="Along its blank length."
+                                rows={f.state.value}
+                                onChange={f.handleChange}
+                                blank16ths={sixteenths(blank)}
+                                blankLabel="blank length"
+                                error={fieldError(f.state.meta.errors)}
+                              />
+                            )}
+                          </form.Subscribe>
                         )}
-                      </form.AppField>
+                      </form.Field>
                     </Section>
                   ) : (
                     <Section key={n} title={title}>
-                      <form.AppField name="component3MillScores">
+                      <form.Field name="component3MillScores">
                         {(f) => (
-                          <f.TextField
-                            label="Component 3 mill scores (in)"
-                            description="Separated by commas."
+                          <ScoreListEditor
+                            id="component3MillScores"
+                            label="Component 3 mill scores"
+                            description="In order."
+                            rows={f.state.value}
+                            onChange={f.handleChange}
+                            blank16ths={0}
+                            blankLabel="blank"
+                            error={fieldError(f.state.meta.errors)}
                           />
                         )}
-                      </form.AppField>
-                      <form.AppField name="component3CrossScores">
+                      </form.Field>
+                      <form.Field name="component3CrossScores">
                         {(f) => (
-                          <f.TextField
-                            label="Component 3 cross scores (in)"
-                            description="Separated by commas."
+                          <ScoreListEditor
+                            id="component3CrossScores"
+                            label="Component 3 cross scores"
+                            description="In order."
+                            rows={f.state.value}
+                            onChange={f.handleChange}
+                            blank16ths={0}
+                            blankLabel="blank"
+                            error={fieldError(f.state.meta.errors)}
                           />
                         )}
-                      </form.AppField>
+                      </form.Field>
                     </Section>
                   );
                 })
@@ -936,4 +1133,169 @@ function LoadedComponents({
   const components = loaded ? result.value.components : [];
   useEffect(() => onCount(loaded ? components.length : null), [onCount, loaded, components.length]);
   return <>{render(components)}</>;
+}
+
+/** The first message of a field's errors (strings or Standard Schema issues). */
+const fieldError = (errors: ReadonlyArray<unknown>): string | undefined => {
+  for (const e of errors) {
+    if (typeof e === "string") return e;
+    if (e && typeof e === "object" && "message" in e) return String(e.message);
+  }
+  return undefined;
+};
+
+/** What the blank is worked out from. */
+interface BlankInputs {
+  readonly styleId: string;
+  readonly length: string;
+  readonly width: string;
+  readonly depth: string;
+  readonly glueFlap: string;
+}
+
+/** The form values the blank, scores and sheet are kept in step with. */
+interface BlankValues extends BlankInputs {
+  readonly blankWidth: string;
+  readonly blankLength: string;
+  readonly millScores: ReadonlyArray<string>;
+  readonly crossScores: ReadonlyArray<string>;
+  readonly numberOutDeckle: number | undefined;
+  readonly numberOutChop: number | undefined;
+  readonly trimDeckle: string;
+  readonly trimChop: string;
+  readonly sheetDeckle: string;
+  readonly sheetChop: string;
+  readonly boardSource: string;
+  readonly blankManual: boolean | null;
+  readonly scoresManual: boolean | null;
+  readonly sheetManual: boolean | null;
+}
+
+type Settable =
+  | "blankWidth"
+  | "blankLength"
+  | "millScores"
+  | "crossScores"
+  | "sheetDeckle"
+  | "sheetChop"
+  | "blankManual"
+  | "scoresManual"
+  | "sheetManual";
+
+/**
+ * The ordered sheet worked out as the job sheet does without one: the blank times the number
+ * out plus trim. An item cut from stock board runs on the stock board's sheet (its sizes left
+ * blank).
+ */
+type SheetCalc =
+  | { readonly kind: "stock" }
+  | { readonly kind: "blank"; readonly deckle16ths: number; readonly chop16ths: number }
+  | { readonly kind: "none" };
+
+const sheetCalcOf = (v: BlankValues): SheetCalc => {
+  if (v.boardSource === "stock") return { kind: "stock" };
+  const w = sixteenths(v.blankWidth);
+  const l = sixteenths(v.blankLength);
+  if (!(w > 0 && l > 0)) return { kind: "none" };
+  return {
+    kind: "blank",
+    deckle16ths: w * Math.max(1, v.numberOutDeckle ?? 1) + sixteenths(v.trimDeckle),
+    chop16ths: l * Math.max(1, v.numberOutChop ?? 1) + sixteenths(v.trimChop),
+  };
+};
+
+const sameScores = (rows: ReadonlyArray<string>, parts: ReadonlyArray<number>) => {
+  const typed = parseScores(rows);
+  return (
+    typed !== undefined && typed.length === parts.length && typed.every((p, i) => p === parts[i])
+  );
+};
+
+/**
+ * Keeps the blank, scores and ordered sheet in step with the box: each that is not typed over
+ * (its `…Manual` flag false) takes the calculation whenever the style, a size, the glue flap,
+ * the number out or the trim changes. A flag still null (saved before RL One kept it) is set
+ * from the stored value once the calculation can run: manual where it differs, so an existing
+ * item's blank is never changed without someone asking. An item with no blank yet takes it.
+ */
+function BlankSync({
+  values,
+  calc,
+  set,
+}: {
+  readonly values: BlankValues;
+  readonly calc: SpecBlankCalc | null;
+  readonly set: (name: Settable, value: unknown) => void;
+}) {
+  const sheet = sheetCalcOf(values);
+  const key = JSON.stringify([values, calc, sheet]);
+  // What the item had when the sheet opened: an item with no blank yet takes the calculation.
+  const initial = useRef(values);
+  const noBlank =
+    sixteenths(initial.current.blankWidth) === 0 && sixteenths(initial.current.blankLength) === 0;
+  const noScores =
+    initial.current.millScores.length === 0 && initial.current.crossScores.length === 0;
+  useEffect(() => {
+    if (calc === null) return;
+    const blank = calc.blank;
+    if (blank) {
+      const same =
+        sixteenths(values.blankWidth) === blank.width16ths &&
+        sixteenths(values.blankLength) === blank.length16ths;
+      if (values.blankManual === null) {
+        set("blankManual", !(same || noBlank));
+        return;
+      }
+      if (values.blankManual === false && !same) {
+        set("blankWidth", sixteenthsText(blank.width16ths));
+        set("blankLength", sixteenthsText(blank.length16ths));
+        return;
+      }
+    }
+    const scores = calc.scores;
+    if (scores) {
+      const same =
+        sameScores(values.millScores, scores.mill) && sameScores(values.crossScores, scores.cross);
+      if (values.scoresManual === null) {
+        set("scoresManual", !(same || (noBlank && noScores)));
+        return;
+      }
+      // Calculated scores add up to the calculated blank, so they wait while it is typed over.
+      if (values.scoresManual === false && values.blankManual !== true && !same) {
+        set("millScores", scores.mill.map(sixteenthsText));
+        set("crossScores", scores.cross.map(sixteenthsText));
+        return;
+      }
+    }
+    const deckle = sixteenths(values.sheetDeckle);
+    const chop = sixteenths(values.sheetChop);
+    // No sheet recorded: the job already runs on the worked-out one, so nothing is written.
+    const none = deckle === 0 && chop === 0;
+    if (sheet.kind === "none") return;
+    const want = sheet.kind === "blank" ? sheet : { deckle16ths: 0, chop16ths: 0 };
+    const same = none || (deckle === want.deckle16ths && chop === want.chop16ths);
+    if (values.sheetManual === null) {
+      set("sheetManual", !same);
+      return;
+    }
+    if (values.sheetManual === false && !same) {
+      set("sheetDeckle", sixteenthsText(want.deckle16ths));
+      set("sheetChop", sixteenthsText(want.chop16ths));
+    }
+  }, [key]);
+  return null;
+}
+
+/** With no ordered sheet recorded: the sheet the job runs on. */
+function SheetFollows({ values }: { readonly values: BlankValues }) {
+  const sheet = useMemo(() => sheetCalcOf(values), [values]);
+  if (sixteenths(values.sheetDeckle) > 0 || sixteenths(values.sheetChop) > 0) return null;
+  if (sheet.kind === "none") return null;
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="sheet-follows">
+      {sheet.kind === "stock"
+        ? "No sheet recorded: the job runs on the stock board's sheet."
+        : `No sheet recorded: the job runs on ${formatSixteenths(sheet.deckle16ths)} × ${formatSixteenths(sheet.chop16ths)}, the blank times the number out plus trim.`}
+    </p>
+  );
 }

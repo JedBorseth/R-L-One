@@ -302,7 +302,7 @@ function JobsWithoutBoardList() {
               Job <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
             </span>
             {j.salesOrderNo !== null && (
-              <OrderRef customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
+              <OrderRef link customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
             )}
             {j.customerCode && (
               <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
@@ -660,7 +660,12 @@ function ProposalCard({
                 </span>
               )}
               {p.salesOrderNo !== null && (
-                <OrderRef customerPo={p.customerPo} orderNo={p.salesOrderNo} lineNo={p.lineNo} />
+                <OrderRef
+                  link
+                  customerPo={p.customerPo}
+                  orderNo={p.salesOrderNo}
+                  lineNo={p.lineNo}
+                />
               )}
               {p.customerCode && (
                 <CustomerLink code={p.customerCode}>

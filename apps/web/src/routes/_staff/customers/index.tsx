@@ -1,10 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type CreditStatus,
-  type CustomerAccountType,
-  type CustomerSummary,
-  customerSorts,
-} from "@rl-one/domain";
+import type { CreditStatus, CustomerAccountType, CustomerSummary } from "@rl-one/domain";
+import { customerSorts } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, SparklesIcon, UserPlusIcon, UsersIcon } from "lucide-react";

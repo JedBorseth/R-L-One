@@ -28,7 +28,8 @@ changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
   weights, volume, stillages).
 - **Lines**: Line, Part, Description (charges marked), Customer PO, Order, Quantity, Price,
   Goods, Tax code, Tax and **Income account** (the account accounting keys the line to; never
-  printed: see [income accounts and charge items](income-accounts-and-charge-items.md)).
+  printed: see [income accounts and charge items](income-accounts-and-charge-items.md)). The
+  part opens the item at the version invoiced (a stock part opens its stock page).
 - **Amendments**: each change made after issue, with when, who, what, old and new value and
   the reason.
 - **Credit notes against this invoice**, **Returns it credits** and **Goods returned against

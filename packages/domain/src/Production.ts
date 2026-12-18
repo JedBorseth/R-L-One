@@ -460,6 +460,10 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * to its pallet). Completing the job by hand puts it back to free stock.
    */
   heldBoardQty: Schema.Number,
+  /** BOLs that shipped the job's order line, not cancelled, oldest first; none for a stock job. */
+  despatches: Schema.Array(
+    Schema.Struct({ despatchNo: Schema.Int, despatchDate: IsoDate, quantity: Schema.Number }),
+  ),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -957,6 +961,8 @@ const worksOrderFilters = {
   machineCode: Schema.optionalKey(JobMachineCode),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
+  /** Jobs making this item (any version), sample jobs included. */
+  specNo: Schema.optionalKey(ItemNo),
   /** Outstanding job sheets: `false`. */
   jobSheetPrinted: Schema.optionalKey(Schema.Boolean),
   /**

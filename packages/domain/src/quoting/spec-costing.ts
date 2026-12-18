@@ -7,7 +7,14 @@ import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
 import { inksOfItem } from "./types/boxes/print.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
-import type { BaseInputs, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "./types.ts";
+import type {
+  BaseInputs,
+  CalcColumn,
+  CalcResult,
+  QuoteEngine,
+  QuotingContext,
+  SpecDraft,
+} from "./types.ts";
 
 /**
  * Costing a spec made without a quote (OrderlineBOX PCKt001 costs every spec from its style,
@@ -303,3 +310,116 @@ export const costingQuantities = (inputs: BaseInputs): ReadonlyArray<number> =>
   inputs.columns.mode === "qty" ? inputs.columns.values : [];
 
 export type { BoxesInputs };
+
+// ---------------------------------------------------------------------------------------
+// Edit item: the blank and scores the quote would work out
+
+/** What an item's blank is worked out from: its style and sizes, inches. */
+export interface SpecBlankFacts {
+  readonly blankLayout: StyleBlankLayout | null;
+  readonly dimsMode: StyleDimsMode;
+  /** The style's flute. */
+  readonly fluteCode: string | null;
+  readonly lengthIn: number;
+  readonly widthIn: number;
+  readonly depthIn: number;
+  readonly glueFlapIn: number;
+}
+
+/**
+ * The blank and scores a quote for the same box works out, sixteenths. `blank` is null when
+ * the style's blank is keyed (a manual style, a pad, a die-cut piece or a style the engine has
+ * no layout for) or its sizes are missing; `scores` is null when the scores are keyed (the
+ * style says so, or the engine lays out none).
+ */
+export interface SpecBlankCalc {
+  readonly blank: { readonly width16ths: number; readonly length16ths: number } | null;
+  readonly scores: {
+    readonly mill: ReadonlyArray<number>;
+    readonly cross: ReadonlyArray<number>;
+  } | null;
+}
+
+const NO_BLANK: SpecBlankCalc = { blank: null, scores: null };
+
+/**
+ * The break the geometry is read at. The blank and scores do not depend on the quantity or
+ * the board's price, so no costing is run (an unpriced board would not stop the calculation).
+ */
+const GEOMETRY_COLUMN: CalcColumn = {
+  key: "q0",
+  label: "1,000",
+  qty: 1000,
+  sqft: null,
+  msf: null,
+  costPerPc: 0,
+  pricePerPc: 0,
+  total: 0,
+  marginPct: 0,
+  gpPct: 0,
+  labourHrs: 0,
+  values: {},
+  orderSheets: [],
+};
+
+/**
+ * Edit item's calculation: the item's style and sizes run through the box quote engine the
+ * way costing an item does (`seedSpecCosting`, then the engine's `toSpec`), so an item and a
+ * quote for the same box always agree on the blank and scores.
+ */
+export const specBlankOf = (
+  facts: SpecBlankFacts,
+  engines: Readonly<Record<QuoteTypeId, QuoteEngine<BaseInputs>>>,
+  ctx: QuotingContext,
+): SpecBlankCalc => {
+  const layout = facts.blankLayout;
+  if (facts.dimsMode === "manual" || layout === null || layout === "pad" || layout === "die_cut") {
+    return NO_BLANK;
+  }
+  if (!(facts.lengthIn > 0 && facts.widthIn > 0 && facts.depthIn > 0)) {
+    return NO_BLANK;
+  }
+  const seed = seedSpecCosting(
+    {
+      blankLayout: layout,
+      dimsMode: facts.dimsMode,
+      lengthIn: facts.lengthIn,
+      widthIn: facts.widthIn,
+      depthIn: facts.depthIn,
+      glueFlapIn: facts.glueFlapIn,
+      blankWidthIn: 0,
+      blankLengthIn: 0,
+      fluteCode: facts.fluteCode,
+      grade: null,
+      gradeFlute: null,
+      bookCode: null,
+      printed: false,
+      colours: 0,
+      dieRef: "",
+      numberUp: 1,
+      sheetWidthIn: 0,
+      sheetLengthIn: 0,
+      routeMachineCodes: [],
+      quantities: [1000],
+    },
+    engines,
+    ctx,
+  );
+  const engine = engines[seed.quoteType];
+  let geometry: SpecGeometry;
+  try {
+    geometry = geometryOfDraft(engine.toSpec(seed.inputs, GEOMETRY_COLUMN, ctx));
+  } catch {
+    return NO_BLANK;
+  }
+  if (!(geometry.blankWidth16ths > 0 && geometry.blankLength16ths > 0)) {
+    return NO_BLANK;
+  }
+  const scored =
+    facts.dimsMode === "calculated" &&
+    geometry.millScores16ths.length + geometry.crossScores16ths.length > 0;
+  return {
+    blank: { width16ths: geometry.blankWidth16ths, length16ths: geometry.blankLength16ths },
+    scores: scored ? { mill: geometry.millScores16ths, cross: geometry.crossScores16ths } : null,
+  };
+};

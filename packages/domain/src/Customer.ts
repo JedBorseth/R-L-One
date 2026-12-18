@@ -24,7 +24,7 @@ import {
 import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
-import { crmTaskStatuses } from "./literals.ts";
+import { crmTaskStatuses, customerSorts } from "./literals.ts";
 import { SpecStatus } from "./Spec.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
@@ -354,15 +354,7 @@ export const ListCustomersInput = Schema.Struct({
 export type ListCustomersInput = typeof ListCustomersInput.Type;
 
 /** The columns the customer list can be sorted by on the server. */
-export const customerSorts = [
-  "code",
-  "name",
-  "accountType",
-  "rep",
-  "city",
-  "status",
-  "createdAt",
-] as const;
+export { customerSorts };
 
 /**
  * One page of the customer list (`pageCustomers`), searched, filtered and sorted on the

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { BoardPricer } from "../../src/quoting/board.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
-import { type SpecCostingFacts, seedSpecCosting } from "../../src/quoting/spec-costing.ts";
+import {
+  geometryOfDraft,
+  type SpecCostingFacts,
+  seedSpecCosting,
+  specBlankOf,
+} from "../../src/quoting/spec-costing.ts";
 import { defaultBoxesRates } from "../../src/quoting/types/boxes/rates.ts";
 import type { QuotingContext } from "../../src/quoting/types.ts";
 
@@ -154,5 +159,58 @@ describe("seedSpecCosting margin", () => {
     // Nothing set: both start from the placeholder.
     const placeholder = defaultBoxesRates().gpPct;
     expect(gp({}, ctx)).toEqual({ spec: placeholder, quote: placeholder });
+  });
+});
+
+describe("specBlankOf", () => {
+  const box = {
+    blankLayout: "rsc" as const,
+    dimsMode: "calculated" as const,
+    fluteCode: "C",
+    lengthIn: 18,
+    widthIn: 12,
+    depthIn: 12,
+    glueFlapIn: 1.625,
+  };
+
+  it("works out the blank and scores a quote for the same box does", () => {
+    const calc = specBlankOf(box, QUOTE_ENGINES, ctx);
+    const seed = seedSpecCosting(
+      facts({ lengthIn: 18, widthIn: 12, depthIn: 12, glueFlapIn: 1.625 }),
+      QUOTE_ENGINES,
+      ctx,
+    );
+    const engine = QUOTE_ENGINES[seed.quoteType];
+    const column = { key: "q0", qty: 1000 } as Parameters<typeof engine.toSpec>[1];
+    const quoted = geometryOfDraft(engine.toSpec(seed.inputs, column, ctx));
+    expect(calc.blank).toEqual({
+      width16ths: quoted.blankWidth16ths,
+      length16ths: quoted.blankLength16ths,
+    });
+    expect(calc.scores).toEqual({ mill: quoted.millScores16ths, cross: quoted.crossScores16ths });
+    // C flute allowances: (12 + 3/8) + (12 + 3/16), and the glue flap plus four panels.
+    expect(calc.blank?.width16ths).toBe(393);
+    const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
+    expect(sum(calc.scores?.mill ?? [])).toBe(calc.blank?.width16ths);
+    expect(sum(calc.scores?.cross ?? [])).toBe(calc.blank?.length16ths);
+    expect(calc.scores?.cross[0]).toBe(26);
+  });
+
+  it("recalculates when a size or the glue flap changes", () => {
+    const a = specBlankOf(box, QUOTE_ENGINES, ctx);
+    const b = specBlankOf({ ...box, lengthIn: 20, glueFlapIn: 1.5 }, QUOTE_ENGINES, ctx);
+    expect((b.blank?.length16ths ?? 0) - (a.blank?.length16ths ?? 0)).toBe(4 * 16 - 2);
+  });
+
+  it("keys the scores when the style says so, and the blank of a manual style", () => {
+    const keyedScores = specBlankOf({ ...box, dimsMode: "manual_scores" }, QUOTE_ENGINES, ctx);
+    expect(keyedScores.blank).not.toBeNull();
+    expect(keyedScores.scores).toBeNull();
+    expect(specBlankOf({ ...box, dimsMode: "manual" }, QUOTE_ENGINES, ctx)).toEqual({
+      blank: null,
+      scores: null,
+    });
+    expect(specBlankOf({ ...box, blankLayout: "die_cut" }, QUOTE_ENGINES, ctx).blank).toBeNull();
+    expect(specBlankOf({ ...box, depthIn: 0 }, QUOTE_ENGINES, ctx).blank).toBeNull();
   });
 });

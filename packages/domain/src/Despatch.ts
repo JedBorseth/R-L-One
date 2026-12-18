@@ -24,6 +24,7 @@ import { CreditStatus } from "./Customer.ts";
 import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput, StopDelivery } from "./Delivery.ts";
 import { FreightLine, FreightLineInput } from "./Freight.ts";
 import { InvoiceStatus } from "./Invoice.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { despatchStatuses } from "./literals.ts";
 
 /**
@@ -266,6 +267,9 @@ export const DespatchLine = Schema.Struct({
   customerPo: Schema.String,
   partId: RowId,
   partNo: Schema.String,
+  /** The item (spec) and version the part is made to; null for a part with no spec. */
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(Schema.Int),
   /** The customer's own part number for the line. */
   customerRef: Schema.String,
   description: Schema.String,
@@ -320,6 +324,9 @@ export const DespatchSummary = Schema.Struct({
   blind: Schema.Boolean,
   /** When the signed proof of delivery was uploaded; null while there is none. */
   proofUploadedAt: Schema.NullOr(Schema.Date),
+  /** The delivery trip it is a stop on, and that trip's date; null when on none. */
+  tripNo: Schema.NullOr(Schema.Int),
+  tripDate: Schema.NullOr(IsoDate),
 });
 export type DespatchSummary = typeof DespatchSummary.Type;
 
