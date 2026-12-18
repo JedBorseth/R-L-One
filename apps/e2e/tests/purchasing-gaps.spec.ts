@@ -350,7 +350,8 @@ test("cancelling a job asks what to do with the board on order for it", async ({
   });
 
   await page.goto(`/production/${job.woNo}`);
-  await page.getByRole("button", { name: "Cancel job" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "More actions" }).click({ timeout: 30_000 });
+  await page.getByRole("menuitem", { name: "Cancel job" }).click();
   const dialog = page.getByRole("dialog", { name: `Cancel job ${job.woNo}?` });
   await dialog.getByRole("button", { name: "Cancel job", exact: true }).click();
   // Nothing is cancelled until the board on order is decided.

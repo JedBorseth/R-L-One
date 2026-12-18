@@ -21,7 +21,7 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   const { woNo } = await newJob(request);
   await page.goto(`/production/${woNo}`);
   await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: "Route" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Job status" })).toBeVisible();
   const plain = await background(page, "History");
   expect(await background(page, "Documents")).toBe(plain);
 
@@ -30,7 +30,7 @@ test("attaching a file to a job tints its Documents tab and counts it", async ({
   await tab(page, "Documents").click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}\\?tab=documents$`));
   await expect(page.getByText("No files yet")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Route" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Job status" })).toHaveCount(0);
   await page
     .getByLabel("Files to upload")
     .setInputFiles({ name: "zz-die.pdf", mimeType: "application/pdf", buffer: pdf });

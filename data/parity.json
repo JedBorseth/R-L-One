@@ -1419,6 +1419,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
+        "apps/e2e/tests/job-status.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/kits.spec.ts",

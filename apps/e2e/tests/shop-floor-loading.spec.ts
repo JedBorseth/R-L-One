@@ -54,7 +54,9 @@ test("lists a machine's outstanding jobs, late ones included, loaded once the sh
 
   // The job's route shows the same.
   await openJob(page, woNo);
-  await expect(page.getByText("1,000 loaded · bookable")).toBeVisible();
+  const step = page.getByRole("table", { name: "Job status" }).locator('tr[data-row="step"]');
+  await expect(step).toContainText("1,000");
+  await expect(step).toContainText("Bookable");
 });
 
 test("issues board against what the job needs, on a chosen date, and books pallets to a location", async ({

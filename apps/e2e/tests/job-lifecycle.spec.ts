@@ -187,7 +187,8 @@ test("edits a booking, returns board to stock and edits the job", async ({ page,
   await expect(issues).toContainText("-20 returned");
 
   // The customer wants 120, a day later, with a note for the floor.
-  await page.getByRole("button", { name: "Edit job" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit job" }).click();
   const job = page.getByRole("dialog");
   await expect(job.getByRole("heading", { name: "Edit job" })).toBeVisible();
   await expect(job.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");

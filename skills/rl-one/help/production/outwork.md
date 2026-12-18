@@ -12,7 +12,7 @@ item. RL One ties the purchase order to the job, so receiving the goods books th
 
 ## Where
 
-- On the job: the step's **…** menu → **Send to a supplier**, or **Raise PO** on a step already
+- On the job's **Job status** table: the step's **…** menu → **Send to a supplier**, or **Raise PO** on a step already
   marked as a supplier's.
 - The **Outwork** panel on the job, and on Planning (every open outwork job).
 

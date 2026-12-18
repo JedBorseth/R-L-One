@@ -160,7 +160,11 @@ test("issues board before booking, books with an operator and reason, and closes
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
-  const booking = page.getByRole("row").filter({ hasText: machineCode }).first();
+  const booking = page
+    .getByRole("row")
+    .filter({ hasText: machineCode })
+    .filter({ hasText: operator })
+    .first();
   await expect(booking).toContainText("Waste: RL");
   await expect(booking).toContainText(operator);
   await expect(page.getByRole("table").filter({ hasText: "106" }).first()).toBeVisible();

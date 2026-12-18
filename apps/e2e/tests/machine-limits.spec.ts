@@ -92,7 +92,7 @@ test("checks a machine's limits when a step moves and offers one the job fits", 
   const woNo = await newJob(request, press);
 
   await page.goto(`/production/${woNo}`);
-  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  const route = page.getByRole("table", { name: "Job status" });
   await route.getByRole("button", { name: `Change step 10 (${press})` }).click();
   await page.getByRole("menuitem", { name: "Change machine" }).click();
   const move = page.getByRole("dialog");
@@ -114,19 +114,21 @@ test("re-plans a job's dates and cancels it from the job screen", async ({ page,
 
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText("No date yet")).toBeVisible();
-  await page.getByRole("button", { name: "Re-plan dates" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Re-plan dates" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Start on").fill(businessDaysFromToday(5));
   await dialog.getByRole("button", { name: "Re-plan" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(`Job ${woNo} re-planned`)).toBeVisible();
-  await expect(page.getByText(/^Planned \w/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /on the planning board$/ }).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Cancel job" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel job" }).click();
   const confirm = page.getByRole("dialog", { name: `Cancel job ${woNo}?` });
   await confirm.getByRole("button", { name: "Cancel job" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText(`Job ${woNo} cancelled`)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancel job" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Re-plan dates" })).toHaveCount(0);
+  // Nothing left to edit, re-plan, reconcile or cancel.
+  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
 });

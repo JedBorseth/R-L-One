@@ -80,10 +80,11 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Route" })).toBeVisible();
-  const route = page.getByRole("list").filter({ hasText: "Material issued" });
-  await expect(route.getByText("Material issued", { exact: true })).toBeVisible();
-  await expect(route.getByText("In stock", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Job status" })).toBeVisible();
+  const status = page.getByRole("table", { name: "Job status" });
+  await expect(status.locator('tr[data-row="material"]')).toContainText("Material in");
+  await expect(status.locator('tr[data-row="step"]')).toHaveCount(1);
+  await expect(status.locator('tr[data-row="stock"]')).toContainText("Not yet");
 });
 
 test("books production, then to stock, and marks the job sheet printed", async ({
@@ -95,9 +96,14 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Mark sheet printed" }).click();
+  // Less used actions wait under More.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Mark sheet printed" }).click();
   await expect(page.getByText(/Printed .*\d/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit job" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Mark sheet printed" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Book production" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -122,8 +128,13 @@ test("books production, then to stock, and marks the job sheet printed", async (
 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("In progress");
-  const bookings = page.getByRole("table").first();
-  await expect(bookings.getByRole("row").filter({ hasText: machineCode })).toContainText("250");
+  // The booking (half an hour's run) is listed, and the step shows it booked.
+  await expect(
+    page.getByRole("row").filter({ hasText: "0.5h" }).filter({ hasNotText: "to go" }),
+  ).toContainText("250");
+  await expect(
+    page.getByRole("table", { name: "Job status" }).locator('tr[data-row="step"]'),
+  ).toContainText("250");
   await expect(page.getByText("No pallets yet")).toBeVisible();
 
   // What came off the machine goes to stock, split over two pallets.
@@ -194,7 +205,7 @@ test("routes a job to another machine: add, change and remove a step", async ({
   const { woNo, machineCode } = await newJob(request);
   const rotary = await createTestMachine(request, { description: "ZZ test rotary" });
   await page.goto(`/production/${woNo}`);
-  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  const route = page.getByRole("table", { name: "Job status" });
   await expect(route).toContainText(machineCode);
 
   // Add the rotary after the press.
@@ -237,9 +248,9 @@ test("puts a step added in the wrong place where it belongs", async ({ page, req
   const cutter = await createTestMachine(request, { description: "ZZ test cutter" });
   await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: gluer });
   await page.goto(`/production/${woNo}`);
-  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  const route = page.getByRole("table", { name: "Job status" });
   const step = (code: string) =>
-    route.getByRole("listitem").filter({ has: page.getByText(code, { exact: true }) });
+    route.locator('tr[data-row="step"]').filter({ has: page.getByText(code, { exact: true }) });
   /** The machines down the route, as the page shows them. */
   const order = async () => {
     const tops = await Promise.all(
@@ -312,7 +323,7 @@ test("explains a move when someone else changed the route", async ({ page, reque
   const second = await createTestMachine(request, { description: "ZZ test gluer" });
   await rpc(request, "addJobOperation", { woNo, seq: 20, machineCode: second });
   await page.goto(`/production/${woNo}`);
-  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  const route = page.getByRole("table", { name: "Job status" });
   await route.getByRole("button", { name: `Change step 20 (${second})` }).click();
   const up = page.getByRole("menuitem", { name: "Move up" });
   await expect(up).toBeVisible();
