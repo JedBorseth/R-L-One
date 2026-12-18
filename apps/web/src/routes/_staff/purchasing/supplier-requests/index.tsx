@@ -9,6 +9,12 @@ import { Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { SpecLink, SupplierLink } from "@/components/links";
+import {
+  blankItem,
+  type ItemDraft,
+  itemsToSend,
+  RequestItemsEditor,
+} from "@/components/purchasing/supplier-request-items";
 import { SupplierSelect } from "@/components/purchasing/supplier-select";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -36,7 +42,7 @@ import {
 
 /**
  * Supplier quote requests (OrderlineBOX Supplier Requests, `PCKp023`): asking a supplier to
- * price an item at some quantities. Open requests (not sent, or waiting on the reply) first;
+ * price one item, or a kit list of several (`PCKt001dk`), at some quantities. Open requests (not sent, or waiting on the reply) first;
  * each opens to its printable request, where it is marked sent and the reply entered.
  */
 
@@ -80,13 +86,19 @@ const columns: ReadonlyArray<Column<SupplierRequest>> = [
           </>
         )}
         <span className="text-muted-foreground">{r.description}</span>
+        {r.items.length > 1 && (
+          <span className="text-muted-foreground"> and {r.items.length - 1} more</span>
+        )}
       </span>
     ),
     className: "max-w-xs truncate",
   },
   {
     header: "Quantities",
-    cell: (r) => r.breaks.map((b) => qty(b.quantity)).join(" / "),
+    cell: (r) =>
+      r.items.length > 1
+        ? `${r.items.length} items`
+        : r.breaks.map((b) => qty(b.quantity)).join(" / "),
   },
   { header: "Reply by", cell: (r) => date(r.replyBy) },
   { header: "Sent", cell: (r) => (r.sentAt ? date(r.sentAt.toISOString().slice(0, 10)) : "—") },
@@ -105,7 +117,7 @@ function SupplierRequestsPage() {
     <Page>
       <PageHeader
         title="Supplier quote requests"
-        description="Ask a supplier to price an item at the quantities you need: print or copy the request, record how it went, and enter the prices that come back."
+        description="Ask a supplier to price an item, or a list of items, at the quantities you need: print or copy the request, record how it went, and enter the prices that come back."
         actions={
           canCall("createSupplierRequest") && (
             <Button onClick={() => setCreating(true)}>
@@ -162,38 +174,26 @@ function SupplierRequestsPage() {
   );
 }
 
-/** Up to eight quantities, as typed. */
-const MAX_BREAKS = 8;
-
 function NewRequestDialog({ onClose }: { readonly onClose: () => void }) {
   const id = useId();
   const navigate = useNavigate();
   const create = useAtomSet(createSupplierRequestAtom, { mode: "promiseExit" });
   const [supplierCode, setSupplierCode] = useState("");
-  const [specNo, setSpecNo] = useState("");
-  const [description, setDescription] = useState("");
-  const [quantities, setQuantities] = useState("");
+  const [items, setItems] = useState<Array<ItemDraft>>(() => [blankItem()]);
   const [replyBy, setReplyBy] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const breaks = quantities
-    .split(/[\s,/]+/)
-    .map((q) => Number(q.replace(/[^\d.]/g, "")))
-    .filter((q) => Number.isFinite(q) && q > 0);
   const submit = async () => {
     if (!supplierCode) return setError("Choose the supplier.");
-    if (breaks.length === 0) return setError("Enter at least one quantity.");
-    if (breaks.length > MAX_BREAKS) return setError(`Enter at most ${MAX_BREAKS} quantities.`);
-    if (!specNo.trim() && !description.trim()) return setError("Say what is to be priced.");
+    const checked = itemsToSend(items);
+    if ("error" in checked) return setError(checked.error);
     setBusy(true);
     setError(null);
     const exit = await create({
       payload: {
         supplierCode,
-        breaks: breaks.map((quantity) => ({ quantity })),
-        ...(specNo.trim() ? { specNo: specNo.trim().toUpperCase() } : {}),
-        ...(description.trim() ? { description: description.trim() } : {}),
+        items: checked.items,
         ...(replyBy ? { replyBy: replyBy as IsoDate } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       },
@@ -213,11 +213,12 @@ function NewRequestDialog({ onClose }: { readonly onClose: () => void }) {
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New quote request</DialogTitle>
           <DialogDescription>
-            What the supplier is to price, and at which quantities.
+            What the supplier is to price, and at which quantities. Add an item for each thing to
+            price on the same request.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -231,45 +232,15 @@ function NewRequestDialog({ onClose }: { readonly onClose: () => void }) {
             <Label htmlFor={`${id}-supplier`}>Supplier</Label>
             <SupplierSelect id={`${id}-supplier`} value={supplierCode} onChange={setSupplierCode} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-spec`}>Item number</Label>
-              <Input
-                id={`${id}-spec`}
-                placeholder="Optional"
-                value={specNo}
-                onChange={(e) => setSpecNo(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-description`}>Description</Label>
-              <Input
-                id={`${id}-description`}
-                placeholder="The item's own, if left blank"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-quantities`}>Quantities</Label>
-              <Input
-                id={`${id}-quantities`}
-                placeholder="1000, 5000, 10000"
-                value={quantities}
-                onChange={(e) => setQuantities(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-reply`}>Reply by</Label>
-              <Input
-                id={`${id}-reply`}
-                type="date"
-                value={replyBy}
-                onChange={(e) => setReplyBy(e.target.value)}
-              />
-            </div>
+          <RequestItemsEditor items={items} onChange={setItems} />
+          <div className="grid gap-1.5 sm:w-40">
+            <Label htmlFor={`${id}-reply`}>Reply by</Label>
+            <Input
+              id={`${id}-reply`}
+              type="date"
+              value={replyBy}
+              onChange={(e) => setReplyBy(e.target.value)}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-notes`}>Notes for the supplier</Label>

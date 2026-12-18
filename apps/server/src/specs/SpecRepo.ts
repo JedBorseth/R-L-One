@@ -197,6 +197,7 @@ const designColumns = {
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
   crossScores16ths: "cross_scores_16ths",
+  crossReverseScores: "cross_reverse_scores",
   blankManual: "blank_manual",
   scoresManual: "scores_manual",
   sheetManual: "sheet_manual",
@@ -838,7 +839,36 @@ export class SpecRepo extends Context.Service<
       /** Rules over the whole stored version, checked after a write (which then rolls back). */
       const checkStoredDesign = Effect.fn("SpecRepo.checkStoredDesign")(function* (
         versionId: number,
+        input: SpecDesignPatch,
       ) {
+        // Reverse scores are cross score lines. A write that names them must name lines the
+        // cross scores have; one that changes only the scores drops the lines no longer there.
+        if (input.crossReverseScores === undefined) {
+          yield* sql`
+            UPDATE spec_versions
+            SET cross_reverse_scores = ARRAY(
+              SELECT r FROM unnest(cross_reverse_scores) r
+              WHERE r < cardinality(cross_scores_16ths) ORDER BY r)
+            WHERE id = ${versionId}
+              AND EXISTS (SELECT 1 FROM unnest(cross_reverse_scores) r
+                          WHERE r >= cardinality(cross_scores_16ths))
+          `.pipe(Effect.orDie);
+        } else {
+          const [past] = yield* sql<{ line: number; lines: number }>`
+            SELECT r AS line, greatest(cardinality(cross_scores_16ths) - 1, 0) AS lines
+            FROM spec_versions, unnest(cross_reverse_scores) r
+            WHERE id = ${versionId} AND r >= cardinality(cross_scores_16ths)
+            ORDER BY r LIMIT 1
+          `.pipe(Effect.orDie);
+          if (past) {
+            return yield* new ValidationFailed({
+              message:
+                past.lines === 0
+                  ? "Reverse scores are cross score lines, and the item has no cross score lines"
+                  : `Reverse score line ${past.line} is past the item's ${past.lines} cross score lines`,
+            });
+          }
+        }
         const rows = yield* sql`
           SELECT 1 FROM spec_versions
           WHERE id = ${versionId}
@@ -914,6 +944,9 @@ export class SpecRepo extends Context.Service<
         if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
         if (input.crossScores16ths !== undefined) {
           row.cross_scores_16ths = [...input.crossScores16ths];
+        }
+        if (input.crossReverseScores !== undefined) {
+          row.cross_reverse_scores = [...new Set(input.crossReverseScores)].sort((a, b) => a - b);
         }
         for (const key of [
           "component2MillScores16ths",
@@ -1077,7 +1110,7 @@ export class SpecRepo extends Context.Service<
               RETURNING id
             `);
             const versionId = version!.id;
-            yield* checkStoredDesign(versionId);
+            yield* checkStoredDesign(versionId, input);
             if (input.route !== undefined) {
               yield* writeRoute(versionId, input.route);
             } else if (input.styleId != null) {
@@ -1138,7 +1171,7 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             yield* touch(found.versionId);
-            yield* checkStoredDesign(found.versionId);
+            yield* checkStoredDesign(found.versionId, input);
             return found.versionId;
           }),
         );

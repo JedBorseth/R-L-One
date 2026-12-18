@@ -710,9 +710,15 @@ export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStock
   unitCost: Schema.Number,
 }) {}
 
-/** A spec's component a board proposal is for: 1, or 2 for its second component's blank. */
-export const BoardComponent = Schema.Literals([1, 2]);
+/**
+ * A spec's component a board proposal is for: 1, 2 for its second component's blank, or
+ * `INNER_SLEEVE_COMPONENT` (3) for a laminated item's inner sleeve.
+ */
+export const BoardComponent = Schema.Literals([1, 2, 3]);
 export type BoardComponent = typeof BoardComponent.Type;
+
+/** The board proposal component of a laminated item's inner sleeve. */
+export const INNER_SLEEVE_COMPONENT = 3 as const;
 
 /**
  * A job that needs corrugated board sheets and is short of them, with the board PO line RL One
@@ -722,13 +728,18 @@ export type BoardComponent = typeof BoardComponent.Type;
  * one with some board is proposed as a top-up once it is short by more than the supplier's
  * tolerance. A job whose spec has a second component (OrderlineBOX `dimwidth2`, `nodecal2`)
  * has a second proposal for that component's sheet, on the spec's grade and supplier, with its
- * own cover: board of the second component's sheet size covers it, and only it.
+ * own cover: board of the second component's sheet size covers it, and only it. A laminated
+ * job whose inner sleeve is bought for it (the item names the sleeve's grade and supplier) has
+ * a proposal for the sleeve's sheets on that grade and supplier: one sheet a box, as tall as
+ * the outer's depth score and as long as its blank (`innerSleeveOf`), as the job sheet and the
+ * job's board count them. Board of the sleeve's grade covers it (of its sheet size only when
+ * that is also the outer's grade), and not the outer.
  */
 export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")({
   worksOrderNo: Schema.Int,
   /**
-   * The spec's component the sheets are for: 1, or 2 for the second component's blank. A job
-   * and its component identify the proposal.
+   * The spec's component the sheets are for: 1, 2 for the second component's blank, or 3 for
+   * a laminated item's inner sleeve. A job and its component identify the proposal.
    */
   component: BoardComponent,
   salesOrderNo: Schema.NullOr(Schema.Int),

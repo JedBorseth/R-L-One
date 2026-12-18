@@ -1638,16 +1638,20 @@ larger than the job's sheet; the check uses it. This changes only the check: the
 ordered, their count (no overs) and the job's cost stay the spec's, costed on rl-erp's model.
 A job needs a tool for each cross score line and a knife between each pair of blanks across,
 plus two for the trims on a machine that trims the deckle; the machine's most tools and most
-knives are checked against those. Reverse tools are not checked: specs do not record reverse
-scores.
+knives are checked against those. An item marks which of its cross score lines are reverse
+scores (scored from the other side of the board); each takes a reverse tool in place of a
+scoring tool, and the machine's most reverse tools is checked against them the same way, as a
+warning. OrderlineBOX keeps "Reverse Scores?" on the style, and RL One on the item's lines,
+because the count depends on which lines are reversed.
 
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
 change, and the kept list says which machine the planners turn to first. Counting tools from
 the spec's scores and blanks across, rather than a count typed on each spec, keeps them in step
 with the spec. Migrations `20261220170000_working_week.sql`,
-`20261230060000_machine_limits_and_day_classes.sql`, `20270101060010_machine_alternates.sql`;
-`jobMisfits`, `sheetOnMachine`, `toolingNeeds`, `keptAlternates`.
+`20261230060000_machine_limits_and_day_classes.sql`, `20270101060010_machine_alternates.sql`,
+`20270128000000_spec_reverse_scores.sql`; `jobMisfits`, `sheetOnMachine`, `toolingNeeds`,
+`keptAlternates`.
 
 ## Spec documents are links
 

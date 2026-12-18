@@ -318,7 +318,9 @@ const FIT_COLUMNS = `
   CASE WHEN v.blank_width_16ths > 0 AND v.blank_length_16ths > 0
        THEN v.blank_length_16ths * v.number_out_chop END AS "blanksLength16ths",
   greatest(coalesce(v.number_out_deckle, 1), 1) AS "numberOutDeckle",
-  greatest(coalesce(cardinality(v.cross_scores_16ths), 0) - 1, 0) AS "crossScoreLines"`;
+  greatest(coalesce(cardinality(v.cross_scores_16ths), 0) - 1, 0) AS "crossScoreLines",
+  (SELECT count(*) FROM unnest(v.cross_reverse_scores) r
+   WHERE r < cardinality(v.cross_scores_16ths))::int AS "reverseScoreLines"`;
 
 const ReorderRow = Schema.Struct({
   id: Schema.Int,

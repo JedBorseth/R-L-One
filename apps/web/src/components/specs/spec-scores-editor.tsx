@@ -18,7 +18,9 @@ import {
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { formatSixteenths, parseSixteenths, sixteenthsText } from "./spec-format";
 
@@ -155,6 +157,81 @@ export function ScoreListEditor({
           </p>
         )}
       </div>
+    </fieldset>
+  );
+}
+
+/** The reverse score lines that the cross score rows still have, in order. */
+export const reverseLinesWithin = (
+  lines: ReadonlyArray<number>,
+  rows: ReadonlyArray<string>,
+): Array<number> => {
+  const count = Math.max(0, rows.filter((r) => r.trim()).length - 1);
+  return [...new Set(lines)].filter((l) => l >= 1 && l <= count).sort((a, b) => a - b);
+};
+
+/**
+ * Which cross score lines are scored from the other side of the board (reverse scores): a tick
+ * for each line between two parts, counted from the glue flap end, with where it falls.
+ */
+export function ReverseScorePicker({
+  id,
+  rows,
+  lines,
+  onChange,
+  disabled,
+}: {
+  readonly id: string;
+  /** The cross score parts as typed. */
+  readonly rows: ReadonlyArray<string>;
+  readonly lines: ReadonlyArray<number>;
+  readonly onChange: (lines: Array<number>) => void;
+  readonly disabled?: boolean;
+}) {
+  const parts = rows.filter((r) => r.trim()).map((r) => parseSixteenths(r) ?? Number.NaN);
+  const count = Math.max(0, parts.length - 1);
+  const picked = new Set(reverseLinesWithin(lines, rows));
+  const toggle = (line: number, on: boolean) => {
+    const next = new Set(picked);
+    if (on) next.add(line);
+    else next.delete(line);
+    onChange([...next].sort((a, b) => a - b));
+  };
+  let at = 0;
+  return (
+    <fieldset className="grid gap-2" aria-labelledby={`${id}-label`}>
+      <span id={`${id}-label`} className="text-sm font-medium">
+        Reverse scores
+      </span>
+      {count === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          The cross scores have no score lines to reverse.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {Array.from({ length: count }, (_, i) => {
+            const line = i + 1;
+            at += parts[i] ?? 0;
+            const where = Number.isFinite(at) && at > 0 ? ` at ${formatSixteenths(at)}` : "";
+            return (
+              <div key={line} className="flex items-center gap-2">
+                <Checkbox
+                  id={`${id}-${line}`}
+                  checked={picked.has(line)}
+                  disabled={disabled}
+                  onCheckedChange={(v) => toggle(line, v === true)}
+                />
+                <Label htmlFor={`${id}-${line}`} className="font-normal">
+                  {`Line ${line}${where}`}
+                </Label>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Tick the cross score lines scored from the other side. Each takes a reverse scoring tool.
+      </p>
     </fieldset>
   );
 }

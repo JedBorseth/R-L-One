@@ -1,14 +1,16 @@
 ---
 title: Supplier quote requests
-summary: Ask a supplier to price an item at the quantities you need, record how it went, and enter their prices.
+summary: Ask a supplier to price an item, or a list of items, at the quantities you need, record how it went, and enter their prices.
 screens: ["/purchasing/supplier-requests", "/purchasing/supplier-requests/$requestNo"]
 roles: [purchasing, manager, admin, estimating]
 ---
 
 # Supplier quote requests
 
-Ask a supplier to price an item (bought-in work, a product) at up to eight quantities. RL One
-sends no email: print the request, save it as PDF, or copy the text into an email.
+Ask a supplier to price an item (bought-in work, a product) at up to eight quantities, or a
+list of up to twenty items on one request (a kit: a box, its inserts, its tape), each at its
+own quantities. RL One sends no email: print the request, save it as PDF, or copy the text into
+an email.
 
 ## Where
 
@@ -20,29 +22,38 @@ replies need `purchasing.edit`.
 1. Click **New request**.
 2. Choose the **Supplier**. Give an **Item number** (optional) and/or a **Description** (the
    item's own if left blank).
-3. **Quantities**: one to eight, like `1000, 5000, 10000`. Optional **Reply by** and **Notes
-   for the supplier**.
-4. Click **Make request**. Open it from the list.
-5. **Print** it, or **Copy text** and paste it into an email.
-6. Click **Mark as sent** and say **How** it went and to whom.
-7. When the supplier replies, enter the price for each quantity, **Replied on** and a **Note**,
-   and click **Save reply**.
+3. **Quantities**: one to eight, like `1000, 5000, 10000`.
+4. To ask for more items on the same request, click **Add item** and fill in its item number
+   or description and its quantities. **Remove** takes an item off.
+5. Optional **Reply by** and **Notes for the supplier**.
+6. Click **Make request**. Open it from the list.
+7. **Print** it, or **Copy text** and paste it into an email. Both list every item, numbered,
+   with its quantities.
+8. Click **Mark as sent** and say **How** it went and to whom.
+9. When the supplier replies, enter the price for each quantity (grouped by item on a list of
+   items), **Replied on** and a **Note**, and click **Save reply**. Leave a price blank if they
+   did not quote it.
 
 ## The list
 
 Open requests (not sent, or waiting on a reply) show first. Filter by **Supplier**; tick
 **Include replied and cancelled** for the rest. Columns: **Request**, **Status** (draft, sent,
-replied, cancelled), **Supplier**, **Item**, **Quantities**, **Reply by**, **Sent**.
+replied, cancelled), **Supplier**, **Item** (the first item, and how many more), **Quantities**
+(or how many items), **Reply by**, **Sent**.
 
 ## Good to know
 
-- A request can be changed (**Edit**) only until it is sent.
+- A request can be changed (**Edit**) only until it is sent: its items, their quantities, the
+  reply-by date and the notes.
+- The quantity numbers (**#**) run through the whole request, so a supplier can quote "#3"
+  without naming the item.
 - **Cancel request** keeps it, marked cancelled: tell the supplier if it has gone to them.
 - **Mark as sent again** records a resend.
 
 ## Coming from the old system
 
-Replaces Supplier Requests (`PCKp023`) and Outstanding Supplier Quotes (`PCKp026`).
+Replaces Supplier Requests (`PCKp023`) and Outstanding Supplier Quotes (`PCKp026`). The list of
+items is the old request's kit list (`PCKt001dk`).
 
 ## Related
 

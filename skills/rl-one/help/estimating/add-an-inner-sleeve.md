@@ -32,8 +32,9 @@ pending or unapproved.
 - The job sheet prints two pages: the outer, with the sleeve hatched on the back of its body,
   then the sleeve flat with its board and steps, drawn mirrored as it lies on the outer.
 - A laminated quote converts with the sleeve already on, priced on the board the quote used.
-- Board to order proposes only the outer's board for now, though the job's board figures count
-  the sleeve's sheets: order the sleeve's board by hand.
+- When the sleeve's board is a mill grade, [Board to order](../purchasing-stock/board-to-order.md)
+  proposes it on its own **Inner sleeve** line (one sheet a box) beside the outer's, and
+  "Order the board now" on the order raises both. A sleeve on a stock sheet is cut from stock.
 
 ## Coming from the old system
 

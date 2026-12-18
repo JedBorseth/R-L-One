@@ -7,6 +7,7 @@ import {
   boardLineValue,
   boardMsf,
   boardOrderHints,
+  INNER_SLEEVE_COMPONENT,
   IsoDate,
   inchesText,
   type JobWithoutBoard,
@@ -116,12 +117,25 @@ interface Draft {
   readonly dueOn: string;
 }
 
-/** A proposal's key: its job, and its component (a spec's second component has its own). */
+/**
+ * A proposal's key: its job, and its component (a spec's second component and a laminated
+ * item's inner sleeve have their own).
+ */
 const keyOf = (p: BoardProposal) => `${p.worksOrderNo}/${p.component}`;
 
-/** How a proposal is named in labels: "job 123", or "job 123 component 2". */
-const nameOf = (p: BoardProposal) =>
-  p.component === 1 ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} component ${p.component}`;
+/** The component a proposal is for, as its badge says: null for the first. */
+const componentLabel = (p: BoardProposal) =>
+  p.component === 1
+    ? null
+    : p.component === INNER_SLEEVE_COMPONENT
+      ? "Inner sleeve"
+      : `Component ${p.component}`;
+
+/** How a proposal is named in labels: "job 123", "job 123 component 2", "job 123 inner sleeve". */
+const nameOf = (p: BoardProposal) => {
+  const label = componentLabel(p);
+  return label === null ? `job ${p.worksOrderNo}` : `job ${p.worksOrderNo} ${label.toLowerCase()}`;
+};
 
 const draftOf = (p: BoardProposal): Draft => ({
   ticked: false,
@@ -136,7 +150,7 @@ function BoardToOrderPage() {
     <Page>
       <PageHeader
         title="Board to order"
-        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
+        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). An item with a second component gets a second line for that component's sheet, and a laminated item whose inner sleeve is bought for the job gets a line for the sleeve's sheets. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
       <DueRangeFilter />
       <ClientOnly fallback={<LoadingState />}>
@@ -627,9 +641,16 @@ function ProposalCard({
         })
       : [];
   const job = p.worksOrderNo;
-  // Labels and test ids name the component when it is the second: "job 123 component 2".
+  // Labels and test ids name the component when it is not the first: "job 123 component 2",
+  // "job 123 inner sleeve" (test ids 123-2, 123-sleeve).
   const name = nameOf(p);
-  const tag = p.component === 1 ? `${job}` : `${job}-${p.component}`;
+  const tag =
+    p.component === 1
+      ? `${job}`
+      : p.component === INNER_SLEEVE_COMPONENT
+        ? `${job}-sleeve`
+        : `${job}-${p.component}`;
+  const badge = componentLabel(p);
   const id = useId();
   const canUseStock = useAccess().canCall("useStockBoardForJob");
   const [usingStock, setUsingStock] = useState(false);
@@ -649,9 +670,9 @@ function ProposalCard({
               <span className="font-semibold">
                 Job <JobLink woNo={job}>{job}</JobLink>
               </span>
-              {p.component !== 1 && (
+              {badge !== null && (
                 <span className="bg-muted text-foreground rounded px-1.5 text-xs font-medium">
-                  Component {p.component}
+                  {badge}
                 </span>
               )}
               {covered(p) > 0 && (
