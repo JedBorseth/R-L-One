@@ -90,8 +90,13 @@ export const quotesHandlers = Effect.gen(function* () {
       }),
     updateQuotingSettings: ({ settings }) =>
       Effect.gen(function* () {
-        const s = yield* setup.updateSettings(settings);
-        return redactQuotingSetup(yield* CurrentUser, s);
+        const user = yield* CurrentUser;
+        // Staff who can't see prices were sent the pallet prices blank: theirs say nothing.
+        const { palletPrices, ...rest } = settings;
+        const s = yield* setup.updateSettings(
+          palletPrices === undefined || user.can("prices.view") ? settings : rest,
+        );
+        return redactQuotingSetup(user, s);
       }),
     latestFxRate: () => fx.latest(),
     refreshFxRate: () =>

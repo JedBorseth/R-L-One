@@ -44,15 +44,16 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   await page.getByRole("textbox", { name: "Customer's name for it" }).fill("ZZ-PART-9");
   await page.getByRole("combobox", { name: "Ship to" }).click();
   await page.getByRole("option", { name: /ZZ Warehouse/ }).click();
-  const panel = await openMore(page, "Terms and customer's copy");
+  const panel = await openMore(page, "Customer's copy");
   await panel.getByRole("textbox", { name: "Our ref (item #)" }).fill("ZZ200200.001");
   await panel.getByRole("combobox", { name: "Join" }).click();
-  await page.getByRole("option", { name: "Stitch", exact: true }).click();
+  await page.getByRole("option", { name: "Stitched", exact: true }).click();
   await panel.getByRole("textbox", { name: "Printed" }).fill("2 colours");
   await panel.getByRole("combobox", { name: "Price per" }).click();
   await page.getByRole("option", { name: "per M (1,000)" }).click();
   await panel.getByRole("textbox", { name: "Attention" }).fill("ZZ Pat Buyer");
-  await panel.getByRole("textbox", { name: "Approved by" }).fill("ZZ Lee Estimator");
+  // Customers send a PO: no approval line, so nothing to name on it (quote-pallet-charge.spec.ts).
+  await expect(panel.getByRole("textbox", { name: "Approved by" })).toHaveCount(0);
   await sendTick(page, hidden!.quantity.toLocaleString("en-CA")).uncheck();
   await panel
     .getByRole("textbox", { name: "Note to the customer (top of the copy)" })
@@ -81,7 +82,7 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
   const table = doc.getByRole("table");
   await expect(table).toContainText("ZZ200200.001");
   await expect(table).toContainText("ZZ-PART-9");
-  await expect(table).toContainText("Stitch");
+  await expect(table).toContainText("Stitched");
   await expect(table).toContainText("2 colours");
   // The hidden break is left off; the rest print per thousand.
   await expect(
@@ -94,8 +95,7 @@ test("the customer's copy carries bill to, ship to, refs, the chosen breaks per 
     await expect(row).toContainText(per(b.unitPrice * 1000));
     await expect(row).toContainText("per M");
   }
-  await expect(doc).toContainText("Approved by:");
-  await expect(doc).toContainText("ZZ Lee Estimator");
+  await expect(doc).not.toContainText("Approved by:");
   await expect(doc).toContainText("ZZ bundles of 25");
   await expect(doc.getByText(/cost|margin/i)).toHaveCount(0);
 });

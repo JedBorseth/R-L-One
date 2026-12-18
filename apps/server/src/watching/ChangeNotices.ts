@@ -9,6 +9,7 @@ import {
   type NewNotification,
   NotificationRepo,
 } from "../notifications/NotificationRepo.ts";
+import { canOpen } from "../notifications/recipients.ts";
 import { findRecords, RECORD_PAGES, type RecordRef } from "../shared/recordNames.ts";
 import { WatchRepo } from "./WatchRepo.ts";
 
@@ -56,6 +57,23 @@ const RECORD_CHANGES: { readonly [Kind in CommentKind]: Readonly<Record<string, 
   supplier: {},
 };
 
+/**
+ * What happens in the plant to an order someone watches, told of the order itself: one of its
+ * jobs or BOLs changed (`note_order_change`, migration `20270116400000`).
+ */
+const ORDER_CHANGES: Readonly<
+  Record<string, { readonly by: CommentKind; readonly say: (key: string) => string }>
+> = {
+  job_started: { by: "job", say: (key) => `Job ${key} started` },
+  job_complete: { by: "job", say: (key) => `Job ${key} completed` },
+  shipped: { by: "despatch", say: (key) => `Shipped on BOL ${key}` },
+  delivered: { by: "despatch", say: (key) => `Delivered: BOL ${key}` },
+  short: { by: "despatch", say: (key) => `Delivered short: BOL ${key}` },
+  damaged: { by: "despatch", say: (key) => `Delivered damaged: BOL ${key}` },
+  refused: { by: "despatch", say: (key) => `Refused at the door: BOL ${key}` },
+  despatch_cancelled: { by: "despatch", say: (key) => `BOL ${key} cancelled: it did not ship` },
+};
+
 /** Which record leads a notification about several, most telling first. */
 const LEADS: ReadonlyArray<CommentKind> = [
   "quote",
@@ -76,15 +94,26 @@ const NAMED = 4;
 interface Change {
   readonly kind: CommentKind;
   readonly record: RecordRef;
-  /** "Won", "Cancelled". */
+  /** "Won", "Cancelled", "Job 1001 started". */
   readonly what: string;
+  /** An order's change that is about one of its jobs or BOLs: "job:1001". */
+  readonly about?: string;
 }
 
 const decodeNoted = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ noted: Schema.NullOr(Schema.String) })),
 );
+/** The record, what changed, and for an order in the plant, the job or BOL it is about. */
 const decodeChange = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Tuple([CommentKind, Schema.String, Schema.String])),
+  Schema.fromJsonString(
+    Schema.Tuple([
+      CommentKind,
+      Schema.String,
+      Schema.String,
+      Schema.optionalKey(CommentKind),
+      Schema.optionalKey(Schema.String),
+    ]),
+  ),
 );
 const decodeUsers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ userId: Schema.String })),
@@ -102,35 +131,42 @@ const named = (changes: ReadonlyArray<Change>) => {
 /**
  * One notification for everything one call changed among the records someone watches: the
  * record itself when there is one, else the one that leads with the rest named after it
- * ("Cancelled. Also Job 12: Cancelled"), or how many of them there are ("8 quotes").
+ * ("Cancelled. Also Job 12: Cancelled"), or how many of them there are ("8 quotes"). An order
+ * says all that happened to it ("Shipped on BOL 34. Complete: nothing left to despatch").
  */
 const describeChanges = (
   changes: ReadonlyArray<Change>,
 ): Pick<NewNotification, "recordKind" | "recordKey" | "recordLabel" | "path" | "excerpt"> => {
   const sorted = [...changes].sort((a, b) => LEADS.indexOf(a.kind) - LEADS.indexOf(b.kind));
   const first = sorted[0]!;
-  const leading = sorted.filter((c) => c.kind === first.kind);
+  const leading = new Set(sorted.filter((c) => c.kind === first.kind).map((c) => c.record.key))
+    .size;
   const byWhat = (list: ReadonlyArray<Change>) =>
     [...new Set(list.map((c) => c.what))]
       .map((what) => `${named(list.filter((c) => c.what === what))}: ${what}`)
       .join("; ");
-  if (leading.length > 1) {
+  if (leading > 1) {
     const { plural, path } = RECORD_PAGES[first.kind];
     return {
       recordKind: first.kind,
       recordKey: first.record.key,
-      recordLabel: `${leading.length} ${plural}`,
+      recordLabel: `${leading} ${plural}`,
       path,
       excerpt: excerptOf(byWhat(sorted)),
     };
   }
-  const rest = sorted.slice(1);
+  const own = sorted.filter((c) => c.kind === first.kind);
+  const rest = sorted.filter((c) => c.kind !== first.kind);
+  // What happened to the order's jobs and BOLs, then what that made of the order.
+  const said = [...own.filter((c) => c.about), ...own.filter((c) => !c.about)]
+    .map((c) => c.what)
+    .join(". ");
   return {
     recordKind: first.kind,
     recordKey: first.record.key,
     recordLabel: first.record.label,
     path: first.record.path,
-    excerpt: excerptOf(rest.length === 0 ? first.what : `${first.what}. Also ${byWhat(rest)}`),
+    excerpt: excerptOf(rest.length === 0 ? said : `${said}. Also ${byWhat(rest)}`),
   };
 };
 
@@ -164,7 +200,13 @@ export class ChangeNotices extends Context.Service<
         // A record changed twice in one go (a job started and completed by one booking) is told
         // as it ended up.
         const last = new Map(
-          lines.map(([kind, key, code]) => [`${kind}:${key}`, { kind, key, code }]),
+          lines.map(([kind, key, code, by, byKey]) => {
+            const about = by === undefined ? undefined : `${by}:${byKey}`;
+            return [
+              `${kind}:${key} ${about ?? ""}`,
+              { kind, key, code, ...(about === undefined ? {} : { about, aboutKey: byKey }) },
+            ];
+          }),
         );
         const byUser = new Map<string, Array<Change>>();
         for (const kind of COMMENT_KINDS) {
@@ -172,27 +214,34 @@ export class ChangeNotices extends Context.Service<
           const keys = mine.map((c) => c.key);
           const records = yield* findRecords(sql, kind, keys);
           const watchers = yield* watches.watchersOf(kind, keys);
-          for (const { key, code } of mine) {
+          for (const { key, code, about, aboutKey } of mine) {
             const record = records.get(key);
-            const what = RECORD_CHANGES[kind][code];
+            const inPlant = about === undefined ? undefined : ORDER_CHANGES[code];
+            const what = inPlant ? inPlant.say(aboutKey ?? "") : RECORD_CHANGES[kind][code];
             if (record === undefined || what === undefined) continue;
             for (const person of watchers.get(key) ?? []) {
-              if (person.id === user.id) continue;
-              byUser.set(person.id, [...(byUser.get(person.id) ?? []), { kind, record, what }]);
+              if (person.id === user.id || (inPlant && !canOpen(inPlant.by, person))) continue;
+              byUser.set(person.id, [
+                ...(byUser.get(person.id) ?? []),
+                { kind, record, what, ...(about === undefined ? {} : { about }) },
+              ]);
             }
           }
         }
         const out: Array<NewNotification> = [];
-        for (const [userId, changes] of byUser) {
+        for (const [userId, all] of byUser) {
+          // Someone who watches an order and its job hears of the job from the order alone.
+          const told = new Set(all.flatMap((c) => c.about ?? []));
+          const changes = all.filter((c) => c.about || !told.has(`${c.kind}:${c.record.key}`));
           const notice = describeChanges(changes);
           // Sending a quote someone else wrote gives them its follow-up, which tells them
           // already. Everything one transaction writes has its time.
-          const told = yield* sql`
+          const already = yield* sql`
             SELECT user_id AS "userId" FROM notifications
             WHERE user_id = ${userId} AND record_kind = ${notice.recordKind}
               AND record_key = ${notice.recordKey} AND created_at = now()
           `.pipe(Effect.flatMap(decodeUsers));
-          if (told.length > 0) continue;
+          if (already.length > 0) continue;
           out.push({
             ...notice,
             userId,

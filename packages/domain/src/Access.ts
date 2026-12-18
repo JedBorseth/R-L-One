@@ -90,7 +90,7 @@ export const withinAccessHours = (hours: AccessHours | null, now: Date): boolean
 /**
  * A user's preferences and limits (OrderlineBOX `UTLm001`), set by an admin on Setup › Users
  * and roles: the stock location screens start from, whether a document opens the print dialog
- * as soon as it is ready, and the hours they may sign in.
+ * as soon as it is ready, the rep they are, and the hours they may sign in.
  */
 /** How many rows a user's lists can load at a time. */
 export const LIST_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -131,7 +131,7 @@ export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPrefe
   defaultLocationCode: Schema.NullOr(Code),
   /**
    * The sales rep (`rep` code) this person is: their orders and customers are the ones whose
-   * customer has this rep. Null when they aren't one.
+   * customer has this rep ("My customers" on the lists). Null when they aren't one.
    */
   repCode: Schema.NullOr(Code),
   /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */

@@ -40,7 +40,7 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
 7. Set the prices. **Gross profit, all breaks** sets every quantity; type a **Margin** to set just
    one, or type its **Price each**. Each follows the other. Under the minimum, the margin is red.
 8. Untick **Send** on any quantity the customer shouldn't get.
-9. Under **More**, open **Notes** for a note to the customer and **Terms and customer's copy** for
+9. Under **More**, open **Notes** for a note to the customer and **Customer's copy** for
    what else the copy says. If the customer gave requirements, put them on the **Customer
    requirements** tab.
 10. **Save** (⌘S / Ctrl+S).

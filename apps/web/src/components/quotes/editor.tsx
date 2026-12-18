@@ -90,6 +90,8 @@ import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
 import { type MoreSection, MoreSections } from "./editor/more-sections";
+import { OneTimeFields } from "./editor/one-time-fields";
+import { PalletPriceField } from "./editor/pallet-price";
 import { PricePanel, type RememberedColumns } from "./editor/price-panel";
 import { PriceStrip } from "./editor/price-strip";
 import { Alternatives, NearBreaks, Warnings } from "./editor/result-panels";
@@ -466,6 +468,7 @@ export function QuoteEditor({
     draft.copy.specialInstructions,
   ].some((t) => t.trim() !== "");
   const perPallet = run.result.pallet?.perPallet ?? 0;
+  const extraCharges = draft.inputs.oneTimeCharges?.length ?? 0;
   const more: ReadonlyArray<MoreSection> = [
     ...(Shipping
       ? [
@@ -477,9 +480,28 @@ export function QuoteEditor({
           },
         ]
       : []),
+    // A custom quote has its tooling in its own form.
+    ...(quoteType === "custom"
+      ? []
+      : [
+          {
+            key: "tooling",
+            title: "Tooling",
+            says: extraCharges > 0 ? String(extraCharges) : undefined,
+            filled: extraCharges > 0,
+            content: (
+              <OneTimeFields
+                quoteType={quoteType}
+                inputs={draft.inputs}
+                onChange={setInputs}
+                readOnly={readOnly}
+              />
+            ),
+          },
+        ]),
     {
       key: "copy",
-      title: "Terms and customer's copy",
+      title: "Customer's copy",
       says: `${draft.header.validDays} days`,
       filled: copyFilled,
       content: (
@@ -492,6 +514,7 @@ export function QuoteEditor({
             (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
           )}
           printedDefault={printedText(run.description)}
+          approvalLine={ctx.settings.printApprovalLine}
           readOnly={readOnly}
         />
       ),
@@ -592,7 +615,18 @@ export function QuoteEditor({
             }),
           )
         }
-        pricing={<Pricing {...form} />}
+        pricing={
+          <>
+            <Pricing {...form} />
+            {seePrices && (
+              <PalletPriceField
+                options={ctx.settings.palletPrices}
+                value={draft.copy.palletPrice}
+                onChange={(palletPrice) => setCopy({ palletPrice })}
+              />
+            )}
+          </>
+        }
       >
         <div className="space-y-2.5 px-3 py-2 compact:space-y-2">
           <Warnings warnings={run.result.warnings} />
@@ -602,6 +636,7 @@ export function QuoteEditor({
             showCosts={seeCosts}
             quoteDate={draft.header.quoteDate}
             validDays={draft.header.validDays}
+            palletPrice={draft.copy.palletPrice}
             onCompareBoard={boardPrices ? () => openTab("costing") : undefined}
             onEditShipping={Shipping ? () => showMore("shipping") : undefined}
             onEditTerms={() => showMore("copy")}

@@ -6,6 +6,7 @@ import {
   AccountCode,
   AlreadyExists,
   Code,
+  FollowFilters,
   InsufficientStock,
   InvalidState,
   IsoDate,
@@ -285,6 +286,8 @@ const WorksOrderSummaryFields = {
   issuedQty: Schema.Number,
   /** A kit component's job: the kit job it makes the component for. */
   kitWoNo: Schema.NullOr(Schema.Int),
+  /** A kit component's job: the sales order the kit is for; null for a kit made for stock. */
+  kitOrderNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
 };
 
@@ -966,6 +969,7 @@ const worksOrderFilters = {
   search: Schema.optionalKey(Schema.String),
   /** Latest due date first; default is earliest due first. */
   newestFirst: Schema.optionalKey(Schema.Boolean),
+  ...FollowFilters,
 };
 export const ListWorksOrdersInput = Schema.Struct({ ...worksOrderFilters, ...Paging });
 export type ListWorksOrdersInput = typeof ListWorksOrdersInput.Type;

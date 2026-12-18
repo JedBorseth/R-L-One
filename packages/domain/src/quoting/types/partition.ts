@@ -14,6 +14,7 @@ import {
   type SheetLine,
   sheetOrder,
 } from "../common.ts";
+import { oneTimeCharge } from "../one-time.ts";
 import type {
   Alternative,
   BaseInputs,
@@ -113,6 +114,8 @@ export interface PartitionInputs extends BaseInputs {
   readonly stripDiff: number;
   /** A new cutting die, one-time $ (0 = existing die). */
   readonly dieCost: number;
+  /** The new die's cost is still to be confirmed. */
+  readonly dieToConfirm?: true;
   /** Unticked = shipped knocked down. */
   readonly assembly: boolean;
   readonly sheet: {
@@ -883,8 +886,9 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
     const dc = num(I.dieCost);
     summary.push({
       label: "Cutting die",
-      value:
-        dc > 0
+      value: I.dieToConfirm
+        ? "to be confirmed, billed separately"
+        : dc > 0
           ? `${money(dc)} one-time, billed separately`
           : "enter the die cost (or 0 for an existing die)",
     });
@@ -919,13 +923,14 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
   );
 
   const oneTime: Array<OneTimeCharge> = [];
-  if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
-    oneTime.push({
-      key: "die",
-      label: "Cutting die (one-time)",
-      amount: num(I.dieCost),
-      kind: "die",
-    });
+  if (on.rotary || on.flatbed) {
+    oneTime.push(
+      ...oneTimeCharge(
+        { key: "die", label: "Cutting die (one-time)", kind: "die" },
+        num(I.dieCost),
+        I.dieToConfirm,
+      ),
+    );
   }
 
   const result: CalcResult = {
@@ -1153,6 +1158,7 @@ const partitionNormalize = (raw: unknown, ctx: QuotingContext): PartitionInputs 
     strip: bool(raw.strip, d.strip),
     stripDiff: Math.max(1, Math.min(3, Math.round(numIn(raw.stripDiff, d.stripDiff)))),
     dieCost: Math.max(0, numIn(raw.dieCost, d.dieCost)),
+    ...(raw.dieToConfirm === true ? { dieToConfirm: true as const } : {}),
     assembly: bool(raw.assembly, d.assembly),
     sheet: {
       mode,
@@ -1348,7 +1354,9 @@ const partitionToSpec = (
             }`;
           });
   if (!I.assembly) layTxt.push("Ship knocked down (unassembled)");
-  if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
+  if ((on.rotary || on.flatbed) && I.dieToConfirm) {
+    layTxt.push("Die: new die needed");
+  } else if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
     layTxt.push(`Die: new die needed (quoted ${money(num(I.dieCost))})`);
   }
   // Round 22: chipboard sheets come off rolls, ordered by width and weight.

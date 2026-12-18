@@ -44,6 +44,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { ToConfirm, withToConfirm } from "../to-confirm.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { PricingField } from "./pricing.tsx";
 
@@ -783,6 +784,7 @@ function ToolingSection({ inputs, set }: SectionProps) {
               label="Cost"
               prefix="$"
               min={0}
+              disabled={t.billing === "separate" && t.toConfirm === true}
               value={t.cost}
               onChange={(cost) => setTooling(replace(inputs.tooling, i, { cost: cost ?? 0 }))}
             />
@@ -792,6 +794,16 @@ function ToolingSection({ inputs, set }: SectionProps) {
               options={BILLING}
               onChange={(billing) => setTooling(replace(inputs.tooling, i, { billing }))}
             />
+            {t.billing === "separate" && (
+              <ToConfirm
+                what={t.desc || `Tooling ${i + 1}`}
+                className="col-span-full"
+                checked={t.toConfirm === true}
+                onChange={(on) =>
+                  setTooling(inputs.tooling.map((x, j) => (j === i ? withToConfirm(x, on) : x)))
+                }
+              />
+            )}
           </FieldGrid>
         </LineItem>
       ))}

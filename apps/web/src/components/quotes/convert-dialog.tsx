@@ -61,6 +61,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { palletPriceText } from "@/lib/pallet-charge";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
@@ -225,6 +226,8 @@ function ConvertForm({
   const [boardPicked, setBoard] = useState<string | null | undefined>(undefined);
   const [stylePicked, setStyle] = useState<number | null | undefined>(undefined);
   const [palletPicked, setPallet] = useState<string | undefined>(undefined);
+  // Amounts for charges quoted "to be confirmed", by key; blank leaves one uncharged.
+  const [confirmed, setConfirmed] = useState<Readonly<Record<string, string>>>({});
   const [diePicked, setDie] = useState<string | undefined>(undefined);
   const [addressPicked, setAddress] = useState<number | null | undefined>(undefined);
   // A kitted quote's components (1.4); a piece's or the inner sleeve's board (1.5).
@@ -277,6 +280,7 @@ function ConvertForm({
     die: useId(),
     address: useId(),
     inner: useId(),
+    charge: useId(),
   };
 
   const making = supply === "make";
@@ -375,6 +379,14 @@ function ConvertForm({
       toast.error("List the kit's components to raise its order");
       return;
     }
+    const amounts = Object.entries(confirmed).flatMap(([key, text]) => {
+      const clean = text.replace(/[$,\s]/g, "");
+      return clean === "" ? [] : [[key, Number(clean)] as const];
+    });
+    if (amounts.some(([, amount]) => !(Number.isFinite(amount) && amount >= 0))) {
+      toast.error("Type the confirmed charges as amounts, or leave them blank");
+      return;
+    }
     const allChosen = chosen.size === breaks.length;
     const palletQty = pallet.trim() === "" ? 0 : Number(pallet);
     const payload: ConvertQuoteInput = {
@@ -403,6 +415,7 @@ function ConvertForm({
           }),
       ...(AsyncResult.isSuccess(addressesResult) ? { deliveryAddressId: addressId } : {}),
       ...(making ? {} : { boughtIn: supply }),
+      ...(amounts.length > 0 ? { confirmedCharges: Object.fromEntries(amounts) } : {}),
       ...(withOrder && orderBreak
         ? {
             order: {
@@ -644,6 +657,12 @@ function ConvertForm({
                 value={pallet}
                 onChange={(e) => setPallet(e.target.value.replace(/[^\d]/g, ""))}
               />
+              {quote.copy.palletPrice !== null && (
+                <p className="text-muted-foreground text-xs">
+                  The item takes the quote's price per pallet:{" "}
+                  {palletPriceText(quote.copy.palletPrice)}.
+                </p>
+              )}
             </div>
           )}
           {making && preview?.dieCut && (
@@ -738,6 +757,33 @@ function ConvertForm({
                 </p>
               )
             )}
+          </fieldset>
+        )}
+        {preview !== null && preview.unconfirmedCharges.length > 0 && (
+          <fieldset className="grid gap-2 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">Charges to be confirmed</legend>
+            <p className="text-muted-foreground text-xs">
+              Quoted without an amount. Type what each costs the customer, or leave it blank: it is
+              not charged until someone adds it to the order's charges.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {preview.unconfirmedCharges.map((c) => (
+                <div key={c.key} className="grid gap-1.5">
+                  <Label htmlFor={`${ids.charge}-${c.key}`}>{c.label} ($)</Label>
+                  <Input
+                    id={`${ids.charge}-${c.key}`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="Not charged yet"
+                    value={confirmed[c.key] ?? ""}
+                    onChange={(e) => {
+                      const { value } = e.target;
+                      setConfirmed((now) => ({ ...now, [c.key]: value }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
           </fieldset>
         )}
         {unrouted.length > 0 && preview !== null && (

@@ -23,9 +23,10 @@ import {
   Segmented,
 } from "@/components/quotes/fields";
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
-import { PrintedText, QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
+import { PrintedTerms, PrintedText, QUOTE_TERMS_ANCHOR } from "@/components/quotes/quote-terms";
 import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { date, dateTime, formatDayMonth, formatMoney } from "@/lib/format";
 import { useHoldLiveUpdates } from "@/lib/live-updates";
@@ -72,6 +74,7 @@ export function QuotingSettingsCard({
   readonly readOnly?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
+  const seesPrices = useAccess().can("prices.view");
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const fxAutoId = useId();
@@ -91,9 +94,10 @@ export function QuotingSettingsCard({
 
   const onSave = async () => {
     setSaving(true);
+    const cleaned = withCleanNames(draft);
     // Only the settings changed here: the rest keep following the defaults until set.
     const changed = Object.fromEntries(
-      Object.entries(draft).filter(
+      Object.entries(cleaned).filter(
         ([k, v]) => JSON.stringify(v) !== JSON.stringify(value[k as keyof QuotingSettingsValue]),
       ),
     );
@@ -279,12 +283,34 @@ export function QuotingSettingsCard({
               min={0}
             />
           </FieldGrid>
+          <div className="space-y-2">
+            <SettingSwitch
+              label="Print an approval line"
+              hint="A line for the customer to sign. Off when they send a PO instead."
+              checked={draft.printApprovalLine}
+              onChange={(v) => set("printApprovalLine", v)}
+            />
+            <SettingSwitch
+              label="Print “Prices are valid until …” with the terms"
+              hint="Turn it off when your terms already say how long prices hold. The date still prints at the top."
+              checked={draft.printValidUntil}
+              onChange={(v) => set("printValidUntil", v)}
+            />
+          </div>
           <QuoteHint>
             The closing and terms printed on the quote are below, under Quote terms.
           </QuoteHint>
         </QuoteSection>
 
+        {seesPrices && (
+          <PalletPricesSection
+            value={draft.palletPrices}
+            onChange={(v) => set("palletPrices", v)}
+          />
+        )}
+
         <QuoteTermsSection
+          printValidUntil={draft.printValidUntil}
           closing={draft.closing}
           terms={draft.terms}
           validDays={draft.defaultValidDays}
@@ -383,12 +409,14 @@ export function QuotingSettingsCard({
  * the cursor in the terms.
  */
 function QuoteTermsSection({
+  printValidUntil,
   closing,
   terms,
   validDays,
   onClosing,
   onTerms,
 }: {
+  readonly printValidUntil: boolean;
   readonly closing: string;
   readonly terms: string;
   readonly validDays: number;
@@ -439,20 +467,22 @@ function QuoteTermsSection({
             <QuoteHint>
               Each line prints on a line of its own and a blank line starts a new paragraph, so
               paste the terms as they should read. A line starting with its own number or dash (1.
-              or -) keeps it, with the text lined up after it. The quote adds “Prices are valid
-              until …” after the terms by itself. Long terms run onto a second page.
+              -, or •) keeps it, with the text lined up after it. A first line on its own with
+              “terms” in it replaces the Terms heading.{" "}
+              {printValidUntil &&
+                "The quote adds “Prices are valid until …” after the terms by itself, before a closing line of thanks. "}
+              Long terms run onto a second page.
             </QuoteHint>
           </div>
           <div className="grid content-start gap-1.5">
             <span className="text-muted-foreground text-xs font-medium">How it prints</span>
             <div className="bg-background ring-border/60 rounded-lg p-4 ring-1">
               {closing.trim() !== "" && <PrintedText text={closing} className="mb-4 text-sm" />}
-              <div className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase">
-                Terms
-              </div>
-              <PrintedText
+              <PrintedTerms
                 text={terms}
-                extra={[`Prices are valid until ${validUntilExample(validDays)}.`]}
+                extra={
+                  printValidUntil ? [`Prices are valid until ${validUntilExample(validDays)}.`] : []
+                }
                 className="text-muted-foreground text-xs"
               />
             </div>
@@ -471,6 +501,128 @@ const validUntilExample = (days: number) => {
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
   );
 };
+
+/** Pallet prices with their names trimmed, and rows with neither a name nor a price dropped. */
+const withCleanNames = (settings: QuotingSettingsValue): QuotingSettingsValue => ({
+  ...settings,
+  palletPrices: settings.palletPrices
+    .map((o) => ({ ...o, name: o.name.trim() }))
+    .filter((o) => o.name !== "" || o.price !== null),
+});
+
+/** A switch with what it does under it. */
+function SettingSwitch({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  readonly label: string;
+  readonly hint: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2.5">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+      <div>
+        <label htmlFor={id} className="text-sm">
+          {label}
+        </label>
+        <p className="text-muted-foreground text-xs">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The most pallet prices the settings hold. */
+const MAX_PALLET_PRICES = 12;
+
+/**
+ * What RL charges for a pallet: a short list of names and prices, one of them where a new quote
+ * starts. A quote can also give pallets free or take another price.
+ */
+function PalletPricesSection({
+  value,
+  onChange,
+}: {
+  readonly value: QuotingSettingsValue["palletPrices"];
+  readonly onChange: (next: QuotingSettingsValue["palletPrices"]) => void;
+}) {
+  const group = useId();
+  const change = (i: number, patch: Partial<(typeof value)[number]>) =>
+    onChange(value.map((o, j) => (j === i ? { ...o, ...patch } : o)));
+  return (
+    <QuoteSection title="Pallet prices">
+      <ul aria-label="Pallet prices" className="space-y-2">
+        {value.map((o, i) => {
+          const what = o.name.trim() || `pallet price ${i + 1}`;
+          return (
+            // A row is its place in the list: its name is typed here.
+            <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Input
+                aria-label={`Name of pallet price ${i + 1}`}
+                autoComplete="off"
+                maxLength={40}
+                placeholder="Name"
+                className="h-9 min-w-32 flex-1"
+                value={o.name}
+                onChange={(e) => change(i, { name: e.target.value })}
+              />
+              <NumberInput
+                aria-label={`Price of ${what}`}
+                prefix="$"
+                min={0}
+                allowBlank
+                placeholder="not set"
+                className="w-28"
+                value={o.price}
+                onChange={(price) => change(i, { price })}
+              />
+              <label className="inline-flex items-center gap-1.5 text-sm">
+                <input
+                  type="radio"
+                  name={group}
+                  aria-label={`New quotes start at ${what}`}
+                  className="accent-foreground size-4"
+                  checked={o.isDefault}
+                  onChange={() => onChange(value.map((x, j) => ({ ...x, isDefault: j === i })))}
+                />
+                Default
+              </label>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Remove ${what}`}
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+              >
+                <XIcon />
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {value.length < MAX_PALLET_PRICES && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange([...value, { name: "", price: null, isDefault: value.length === 0 }])
+          }
+        >
+          <PlusIcon />
+          Add a pallet price
+        </Button>
+      )}
+      <QuoteHint>
+        What each pallet costs the customer, charged beside the goods. A new quote starts at the
+        default; while that has no price, new quotes have no pallet charge. The price then stays
+        with the item: changing it here changes no quote, item or order already made.
+      </QuoteHint>
+    </QuoteSection>
+  );
+}
 
 /** The CRM task type of the follow-up raised when a quote is sent. */
 function FollowUpTaskType({

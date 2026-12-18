@@ -25,11 +25,9 @@ export const tripSheetAtom = (tripNo: number) =>
 export const deliveryScheduleAtom = (input: DeliverySchedulePayload) =>
   RlOneClient.query("deliverySchedule", input, { reactivityKeys: [tripsKey] });
 
-export const deliveryScheduleByDayAtom = (from: string) =>
-  RlOneClient.query(
-    "deliveryScheduleByDay",
-    { from: from as IsoDate },
-    {
-      reactivityKeys: [tripsKey],
-    },
-  );
+export const deliveryScheduleByDayAtom = (
+  input: Parameters<typeof RlOneClient.query<"deliveryScheduleByDay">>[1],
+) =>
+  RlOneClient.query("deliveryScheduleByDay", input, {
+    reactivityKeys: [tripsKey],
+  });

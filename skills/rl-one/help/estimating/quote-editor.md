@@ -77,7 +77,8 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     colour.
   - **Add a colour** adds a row, up to 6 (4 on a laminated box); **×** removes one. The number of
     rows is the number of colours priced.
-  - **Ink coverage** and **Plates (one-time)** are under the list. Plates are billed once; custom
+  - **Ink coverage** and **Plates (one-time)** are under the list. Plates are billed once; tick
+    **To be confirmed** when their cost isn't known yet, and the quote prints that instead. Custom
     ink is spread over the run and shows as **Custom ink set-up** in the price table.
   - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
@@ -89,8 +90,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     this job's pallet and stack height, and a picture of one layer.
-  - **Terms and customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
-    ref, Join, Printed, Attention, Approved by and notes
+  - **Tooling** (not on a custom quote, which has its own tooling list): charges
+    billed once that the quote has no field for. Add **Cutting die**, **Printing plates** or
+    **Tooling**, type its amount, or tick **To be confirmed**.
+  - **Customer's copy**: Quote date, Valid for, Price per, Show delivered price, Our
+    ref, Join, Printed, Attention and notes
     ([Customer's copy](quote-customers-copy.md)).
   - **Notes**: for the customer (on the quote), and internal (never shown to the customer).
 
@@ -112,6 +116,11 @@ On the right, always in view. One row per quantity:
   - Enter goes to the next row down.
 - The margin **for all breaks** is under the rows (a markup on sheeter quotes). Changing it clears
   each quantity's own margin, not typed prices. Margins under the minimum are red.
+- **Each pallet** is what a pallet costs the customer: one of the prices on Quoting rates
+  (Standard, Oversize…), **Free**, **Another price** or **No pallet charge**. A new quote starts at
+  the default. It is charged on its own: never in the price each, the margin or the total.
+  **Pallet charge** below says how many pallets each quantity takes and what they come to. The
+  price goes to the item when the quote is converted. Needs `prices.view`.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells).

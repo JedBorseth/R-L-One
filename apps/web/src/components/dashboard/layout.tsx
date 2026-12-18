@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Panel } from "@/components/app/page";
+import { FollowedOrdersPanel } from "@/components/dashboard/followed-orders";
 import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
 import { OrderStagesPanel } from "@/components/dashboard/order-stages";
 import {
@@ -123,6 +124,13 @@ export const PANELS: Record<PanelId, PanelDefinition> = {
     size: "full",
     allowed: ({ canCall }) => canCall("pageSalesOrders"),
     render: ({ today }) => <MyOrdersPanel today={today} />,
+  },
+  followedOrders: {
+    label: "Orders I'm following",
+    description: "The orders you starred, each from the customer's PO to delivery",
+    size: "full",
+    allowed: ({ canCall }) => canCall("listFollowedLines"),
+    render: ({ today }) => <FollowedOrdersPanel today={today} />,
   },
   quoteFollowUps: {
     label: "Quote follow-ups",

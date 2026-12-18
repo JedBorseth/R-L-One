@@ -20,6 +20,7 @@ Up to 200 lines:
 
 | Column | What it is |
 | --- | --- |
+| Star | Click to follow the line's order, again to stop ([Follow orders](follow-orders.md)). |
 | PO / order | The customer's PO, our order number and line number; click to open the order. |
 | Customer | The account. |
 | Item | The item (with its version), or the part. |
@@ -37,6 +38,8 @@ Up to 200 lines:
 - **Status**: Open, Complete, Cancelled.
 - **Due from** / **Due to**.
 - **Ordered from** / **Ordered to**.
+- **Rep**: one rep's customers, or **My customers**.
+- **Starred only**: lines of the orders you starred.
 - **Outstanding only**: on by default; untick to list every line.
 - **Converted quotes only**: lines that came from a quote converted to an order.
 
@@ -55,5 +58,6 @@ enquiries.
 
 ## Related
 
+- [Follow orders to delivery](follow-orders.md)
 - [Sales orders](sales-orders.md)
 - [A sales order](sales-order-record.md)

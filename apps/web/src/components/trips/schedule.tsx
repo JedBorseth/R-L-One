@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StarButton } from "@/components/watching/stars";
 import { describeExit } from "@/lib/errors";
 import { formatDate, qty } from "@/lib/format";
 import { planOrderLinesMutation, tripsKey } from "@/rpc/trips";
@@ -127,7 +128,7 @@ export function OrderCommentsButton({
 
 /**
  * The schedule's columns; the trip column picks a trip when `trips` is given, and the order
- * column has a comment button when `comments` gives each order's comment count.
+ * column has a star and a comment button when `comments` gives each order's comment count.
  */
 export const scheduleColumns = (
   trips: ReadonlyArray<Trip> | null,
@@ -139,6 +140,7 @@ export const scheduleColumns = (
     value: orderText,
     cell: (r) => (
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        {comments && <StarButton row={{ orderNo: r.orderNo }} name={`order ${r.orderNo}`} />}
         <OrderLink orderNo={r.orderNo}>{orderText(r)}</OrderLink>
         {comments && <OrderCommentsButton row={r} count={comments(r.orderNo)} />}
       </span>

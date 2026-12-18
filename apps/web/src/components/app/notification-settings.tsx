@@ -11,9 +11,10 @@ import {
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { EyeIcon, XIcon } from "lucide-react";
+import { StarIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useMyRepCode } from "@/components/customers/rep-label";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,7 +55,7 @@ const KINDS: { readonly [Kind in NotificationKind]: { label: string; hint: strin
   },
   change: {
     label: "Changes to records you watch",
-    hint: "A quote sent, approved, won or lost; an order confirmed, cancelled or complete; a job started or done; an item approved; and the like.",
+    hint: "A quote sent, approved, won or lost; an order confirmed, made, shipped, delivered or cancelled; a job started or done; an item approved; and the like.",
   },
   assigned: { label: "Follow-ups given to you", hint: "Someone else gives you a CRM task." },
   due: { label: "Follow-ups due", hint: "A reminder each working morning." },
@@ -104,6 +105,7 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
   // What was clicked shows at once, and goes back if it could not be saved.
   const [clicked, setClicked] = useState<NotificationSettingsPatch>({});
   const settings: NotificationSettings = { ...saved, ...clicked };
+  const linked = !!useMyRepCode();
 
   const change = async (patch: NotificationSettingsPatch) => {
     const before = clicked;
@@ -176,6 +178,14 @@ function SettingsForm({ saved }: { readonly saved: NotificationSettings }) {
           checked={settings.autoWatchComment}
           onChange={(autoWatchComment) => void change({ autoWatchComment })}
         />
+        {linked && (
+          <AutoWatch
+            id="auto-watch-customers"
+            label="Get a new sales order from one of my customers"
+            checked={settings.autoWatchCustomers}
+            onChange={(autoWatchCustomers) => void change({ autoWatchCustomers })}
+          />
+        )}
         <p className="text-muted-foreground text-xs">
           A record you stopped watching stays stopped until you watch it again yourself.
         </p>
@@ -222,11 +232,11 @@ function WatchingList() {
       {({ records, total }) =>
         records.length === 0 ? (
           <div className="text-muted-foreground flex flex-col items-center gap-1 rounded-md border border-dashed px-4 py-8 text-center text-sm">
-            <EyeIcon className="size-5" />
+            <StarIcon className="size-5" />
             <p className="text-foreground font-medium">You aren't watching anything</p>
             <p className="text-xs">
-              Click Watch beside a record's tabs or comments to hear about its new comments and key
-              changes.
+              Click Watch beside a record's tabs or comments, or the star on an order in a list, to
+              hear about its new comments and key changes.
             </p>
           </div>
         ) : (

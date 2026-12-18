@@ -1,6 +1,6 @@
 ---
 title: Charges on an order
-summary: Add or correct the extra charges billed with an order (plates, dies, pallets, freight), once or with every despatch.
+summary: Add or correct the extra charges billed with an order (plates, dies, freight), once or with every despatch, and see what its pallets will cost.
 screens: ["/orders/$orderNo", "/orders/new"]
 roles: [sales, manager, admin]
 ---
@@ -16,6 +16,18 @@ Charges are amounts billed beside the goods: print plates, cutting dies, pallets
 - On a saved order: Sales → Sales orders → the order → **Charges** panel → **Edit charges**.
 
 Needs `orders.edit` and `prices.view` (Sales / CSR, Manager, Admin).
+
+## Pallets
+
+When the line's item has a price per pallet, the panel shows **Pallets, line 1 (estimate)**: the
+whole pallets the line's quantity takes × the price. It is an estimate. Each despatch's invoice
+bills the pallets that really shipped, as its own **Pallets** line, so don't add a pallet charge
+by hand as well: it would bill twice. With no quantity per pallet on the item, only the price shows.
+
+The line keeps the price it was entered with. To change it, click the line, choose **Edit PO,
+reference or description…** and type **Price per pallet** (needs `orders.edit` and
+`prices.edit`: Manager, Admin). 0 is free; blank is no pallet
+charge.
 
 ## Steps
 

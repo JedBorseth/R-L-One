@@ -6,13 +6,45 @@ import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderRef } from "@/components/links";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  StarButton,
+  type StarRow,
+  starHeader,
+  starredRowProps,
+  useStarred,
+} from "@/components/watching/stars";
 import { formatDate, formatInteger } from "@/lib/format";
 import { SampleBadge } from "./job-sample";
 import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
 const columnHelper = createDataTableColumns<WorksOrderSummary>();
 
+/** A job stars the order it is made for (a kit's component job, the kit's); a stock job, itself. */
+const starRow = (job: WorksOrderSummary): StarRow => ({
+  orderNo: job.orderNo ?? job.kitOrderNo,
+  jobNo: job.woNo,
+});
+
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "star",
+    header: () => starHeader,
+    cell: ({ row }) => {
+      const record = starRow(row.original);
+      return (
+        <StarButton
+          row={record}
+          name={
+            record.orderNo === null
+              ? `job ${row.original.woNo}`
+              : `order ${record.orderNo}, job ${row.original.woNo}`
+          }
+        />
+      );
+    },
+    enableHiding: false,
+    meta: { cellClassName: "w-9 pr-0" },
+  }),
   columnHelper.accessor("woNo", {
     header: "Job",
     cell: (info) => <Code>{info.getValue()}</Code>,
@@ -214,6 +246,7 @@ export function JobsTable({
   readonly picking?: JobPicking;
 }) {
   const navigate = useNavigate();
+  const starred = useStarred();
   const table = useDataTable({
     data: rows,
     columns: picking ? [pickColumn(picking), ...columns] : columns,
@@ -223,6 +256,7 @@ export function JobsTable({
   return (
     <DataTable
       table={table}
+      rowProps={(job) => starredRowProps(starred(starRow(job)))}
       onRowClick={(row) =>
         navigate({ to: "/production/$woNo", params: { woNo: String(row.original.woNo) } })
       }

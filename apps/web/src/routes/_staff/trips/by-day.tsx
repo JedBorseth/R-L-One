@@ -1,4 +1,4 @@
-import type { ScheduleDay, ScheduleRow } from "@rl-one/domain";
+import type { IsoDate, ScheduleDay, ScheduleRow } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCommentCounts } from "@/components/comments/comments-button";
 import { ListHead } from "@/components/data-table/frozen";
@@ -15,13 +15,15 @@ import {
 } from "@/components/trips/schedule";
 import { TripsNav } from "@/components/trips/trips-nav";
 import { Badge } from "@/components/ui/badge";
+import { FollowFilterFields, followPayload, RepName } from "@/components/watching/follow-filters";
+import { StarButton } from "@/components/watching/stars";
 import { formatDate, qty, todayIso } from "@/lib/format";
 import { postCodeRowProps } from "@/lib/post-code-colours";
-import { searchParams, string } from "@/lib/search-params";
+import { followSearch, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { deliveryScheduleByDayAtom } from "@/rpc/trips";
 
-const byDaySearch = searchParams({ from: string });
+const byDaySearch = searchParams({ from: string, ...followSearch });
 
 export const Route = createFileRoute("/_staff/trips/by-day")({
   validateSearch: byDaySearch,
@@ -39,6 +41,8 @@ function ByDayPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const from = search.from ?? todayIso();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
   return (
     <Page
       title="Delivery schedule by day"
@@ -54,19 +58,22 @@ function ByDayPage() {
       <ReportParameters
         facts={[
           ["From", formatDate(from)],
+          ["Rep", <RepName key="rep" rep={search.rep} />],
+          ...(search.starred ? ([["Starred", "Only"]] as const) : []),
           ["Printed", formatDate(todayIso())],
         ]}
       />
       <ListHead className="print:hidden">
         <FilterBar>
-          <DateFilter
-            label="From"
-            value={from}
-            onChange={(v) => navigate({ search: (prev) => ({ ...prev, from: v }), replace: true })}
-          />
+          <DateFilter label="From" value={from} onChange={(v) => setSearch({ from: v })} />
+          <FollowFilterFields search={search} onChange={setSearch} />
         </FilterBar>
       </ListHead>
-      <QueryView atom={deliveryScheduleByDayAtom(from)}>{(days) => <Days days={days} />}</QueryView>
+      <QueryView
+        atom={deliveryScheduleByDayAtom({ from: from as IsoDate, ...followPayload(search) })}
+      >
+        {(days) => <Days days={days} />}
+      </QueryView>
     </Page>
   );
 }
@@ -135,6 +142,11 @@ function DayRow({ row, comments }: { readonly row: ScheduleRow; readonly comment
       data-covered={row.covered ? "true" : undefined}
     >
       <td className="py-1 pr-2 tabular whitespace-nowrap">
+        <StarButton
+          row={{ orderNo: row.orderNo }}
+          name={`order ${row.orderNo}`}
+          className="mr-1 align-middle"
+        />
         {orderText(row)}
         <OrderCommentsButton row={row} count={comments} />
       </td>

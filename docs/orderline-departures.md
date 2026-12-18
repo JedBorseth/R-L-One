@@ -582,10 +582,26 @@ none. Converting without an order puts them on the spec
 only.
 
 Why: the owner asked for plates and dies to be invoiced from the quote (rl-erp CONTRACT-10
-round 22), and keying them in again was how they got missed. `ConvertQuote.ts`.
+round 22), and keying them in again was how they got missed. `ConvertQuote.ts`. A charge quoted
+"to be confirmed" is charged only at the amount typed when converting; left blank, it is not.
 
 When a quote was converted without an order, order entry fills in those charges on the spec's
 first order, where staff can change or remove them; after that order they are not offered again.
+
+## Pallets are charged from the item, by the pallets shipped
+
+**OrderlineBOX** has no price per pallet. Staff type a recurring extra charge on each order
+(`PCKt014x`), and it bills the same sum with every despatch however many pallets went.
+
+**RL One** keeps a price per pallet on the item (`spec_versions.pallet_price`; null for none, 0
+for free). The quote starts it, each order line copies it when it is entered, the order and its
+acknowledgement show an estimate, and each despatch's invoice bills that price times the pallets
+the despatch really used, as a charge line of its own. Staff can correct the count while the
+invoice is pending. A charge typed on the order still works and still bills as typed.
+
+Why: sales feedback (December 2026). The price depends on the item, not the customer, and the
+number of pallets is only known once the goods ship. docs/quoting.md, "The pallet charge";
+migration `20270116500000_pallet_charge.sql`.
 
 ## Planning board
 
@@ -2286,7 +2302,8 @@ keeps no record of what changed.
 
 **RL One** corrects a pending invoice or manual invoice freely ("Edit" on the invoice,
 `updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
-customer PO and notes, and each line's price, tax code and PO. The invoice date is set when it
+customer PO and notes, each line's price, tax code and PO, and a charge's quantity (how many
+pallets). The invoice date is set when it
 is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
 `amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025` and
 each line's quantity, which OrderlineBOX only shows, and a reason is required: every changed
@@ -3049,3 +3066,17 @@ twice. `apps/web/src/routes/_staff/stock/locations.tsx`.
   when it is transferred to the site or when the customer reports using it (and then how use is
   recorded) is for the owner; until then a customer location's stock is invoiced only through a
   despatch that picks its pallets by hand.
+
+## Orders are followed, not looked up
+
+**OrderlineBOX** shows where an order is on the screens of each department: the order, Job Status
+(`PCKt024`), the delivery schedule (`PCKe014`) and the despatches, each searched in turn. A rep
+is a code on the account, tied to no user, and the order, job and despatch lists are everyone's.
+
+**RL One** lets each person star an order in any of those lists. The star follows it everywhere, the
+dashboard shows its lines from PO to delivery, and they are told when it is made, shipped and
+delivered. An admin can link a user to a rep code, and every one of those lists can then be narrowed
+to "My customers", or to any rep's ([sales.md](sales.md#following-orders)).
+
+Why: sales feedback. A rep answers for a few customers' orders, and looked each one up in four
+places to say when it would arrive.

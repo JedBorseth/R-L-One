@@ -602,7 +602,7 @@ export function BoxShipping({ inputs, onChange, ctx, result, readOnly }: BoxForm
         help={
           <p>
             Blank takes the worked-out quantity, and the rates' pallet and stack height. What you
-            type is for this job only.
+            type is for this job only. What a pallet costs the customer is under the prices.
           </p>
         }
       >

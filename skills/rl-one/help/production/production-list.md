@@ -23,6 +23,9 @@ Production → **Production**. Needs `production.view`.
 - A search box: type a job number, order, customer, or part.
 - A **Show** list: Outstanding (the default, earliest due first), Job sheets to print, To book to
   stock, Late, Open, In progress, Complete, Cancelled, All jobs.
+- **Rep** (one rep's customers, or **My customers**) and **Starred only**
+  ([Follow orders to delivery](../sales/follow-orders.md)).
+- A **star** at the start of each row, to follow the job's order; on a stock job, the job itself.
 - The table: job, customer (with "For stock" or **Sample 1** when there is no order), item, quantity, status, next machine, how much is
   booked to stock, and whether the job sheet is printed.
 - Buttons: **Production plan**, **Planning board**, and **New stock job** (if you can raise jobs).
@@ -55,5 +58,6 @@ order number × 100 + line; jobs brought over keep their old numbers.
 
 ## Related
 
+- [Follow orders to delivery](../sales/follow-orders.md)
 - [A job's page](job-page.md)
 - [Raise a stock job](raise-a-stock-job.md)

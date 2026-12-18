@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
+  FollowFilters,
   InsufficientStock,
   InvalidState,
   IsoDate,
@@ -142,6 +143,7 @@ export const ListDespatchableLinesPayload = Schema.Struct({
    * note (despatch not confirmed), false only rows on none (despatch note not printed).
    */
   onDraft: Schema.optionalKey(Schema.Boolean),
+  ...FollowFilters,
   ...Paging,
 });
 export type ListDespatchableLinesPayload = typeof ListDespatchableLinesPayload.Type;

@@ -7,7 +7,7 @@ roles: [admin]
 
 # User preferences
 
-"Where their screens start from, and when they may use RL One."
+"Where their screens start from, whose customers are theirs, and when they may use RL One."
 
 ## Where
 
@@ -18,8 +18,9 @@ Setup → **Users and roles** → Users tab → **Preferences** on the person's 
 1. Set what they need:
    - **Default stock location**: where booking to stock and stock adjustments start.
    - **Sales rep**: which rep this person is. Sales orders and the Sales dashboard's **My orders
-     this week** then open on the orders of customers with this rep. Leave it at **None** for
-     staff who aren't reps.
+     this week** then open on the orders of customers with this rep, and those customers are **My
+     customers** on the other lists ([Follow orders to delivery](../sales/follow-orders.md)). Leave
+     it at **None** for staff who aren't reps. Two people can share a rep.
    - **Rows to load at a time**: how many rows a list shows at first, and adds each time they
      scroll near its end (10, 25, 50, 100, or "Standard (50)"). The longest lists (orders,
      customers, items) always load 100.
@@ -40,7 +41,7 @@ Setup → **Users and roles** → Users tab → **Preferences** on the person's 
 
 The same settings were on OrderlineBOX's Users screen (`UTLm001`): default stock location,
 max search results, "view prints immediately" and restricted access hours. Its sales coordinator
-setting isn't in RL One: an account has a rep only.
+setting isn't in RL One: an account has a rep only. Linking a person to a rep is new.
 
 ## Related
 

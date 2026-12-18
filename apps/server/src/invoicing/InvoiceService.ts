@@ -1479,9 +1479,10 @@ export class InvoiceService extends Context.Service<
 
       /**
        * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
-       * each line's price, tax code, PO and gap above it. A changed price works the goods out
+       * each line's price, tax code, PO and gap above it, and a charge's quantity (how many
+       * pallets). A changed price or quantity works the goods out
        * again as when the line was raised (price unit, plussage and discount; a charge is its
-       * price), and a changed price or tax code the tax, then the totals. A credit note is
+       * quantity times its price), and a changed price or tax code the tax, then the totals. A credit note is
        * voided and raised again instead: its values are capped by what is left to credit.
        */
       const updatePending = Effect.fn("InvoiceService.updatePending")(
@@ -1529,14 +1530,19 @@ export class InvoiceService extends Context.Service<
                   });
                 }
                 seen.add(line.id);
+                if (change.quantity !== undefined && !line.isCharge) {
+                  return yield* new ValidationFailed({
+                    message: `Line ${line.lineNo} bills what was despatched: only a charge's quantity can change here`,
+                  });
+                }
                 const newCode = change.taxCode !== undefined && change.taxCode !== line.taxCode;
                 const rate = newCode ? yield* store.requireTaxRate(change.taxCode!) : null;
-                // Goods are worked out again only when the price changed, and tax only when
-                // the goods or the tax code did: a PO or a gap alone leaves the line's values
+                // Goods are worked out again only when the price (or a charge's quantity) changed,
+                // and tax only when the goods or the tax code did: a PO or a gap alone leaves the line's values
                 // as raised (an imported line's goods may not come from its price and unit).
                 yield* sql`
                   UPDATE invoice_lines l
-                  SET price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
+                  SET quantity = v.quantity, price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
                       customer_po = v.customer_po, space_before = v.space_before,
                       income_account = v.income_account,
                       goods_value = v.goods,
@@ -1544,7 +1550,7 @@ export class InvoiceService extends Context.Service<
                                        THEN round(v.goods * v.rate / 100, 2)
                                        ELSE l.tax_value END
                   FROM (
-                    SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po, x.space_before,
+                    SELECT x.id, x.quantity, x.price, x.tax_code, x.rate, x.customer_po, x.space_before,
                            x.income_account, x.repriced,
                            CASE WHEN NOT x.repriced THEN x.goods_value
                                 WHEN x.is_charge THEN round(x.quantity * x.price, 2)
@@ -1553,11 +1559,15 @@ export class InvoiceService extends Context.Service<
                                            * (1 - x.discount_pct / 100), 2)
                            END AS goods
                     FROM (
-                      SELECT id, quantity, price_unit_code, is_charge, plussage_pct,
+                      SELECT id, coalesce(${change.quantity ?? null}::numeric(14, 2), quantity)
+                               AS quantity,
+                             price_unit_code, is_charge, plussage_pct,
                              discount_pct, goods_value,
                              round(coalesce(${change.price ?? null}::numeric, price), 4) AS price,
                              round(coalesce(${change.price ?? null}::numeric, price), 4)
-                               IS DISTINCT FROM price AS repriced,
+                               IS DISTINCT FROM price
+                               OR coalesce(${change.quantity ?? null}::numeric(14, 2), quantity)
+                                  <> quantity AS repriced,
                              coalesce(${change.taxCode ?? null}::text, tax_code) AS tax_code,
                              coalesce(${rate}::numeric, tax_rate_pct) AS rate,
                              coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)

@@ -42,6 +42,12 @@ export const itemNo: Parser<string> = (value) => {
   return typeof text === "string" && isItemNo(text) ? text : undefined;
 };
 
+/** A code (a rep's). One that is all digits arrives from the URL as a number. */
+export const code: Parser<string> = (value) => {
+  const text = typeof value === "number" ? String(value) : value;
+  return typeof text === "string" && text !== "" ? text : undefined;
+};
+
 /** One of `values`. */
 export const literal =
   <const L extends string>(values: ReadonlyArray<L>): Parser<L> =>
@@ -49,6 +55,9 @@ export const literal =
     typeof value === "string" && (values as ReadonlyArray<string>).includes(value)
       ? (value as L)
       : undefined;
+
+/** The Rep and Starred only filters of a list (`components/watching/follow-filters.tsx`). */
+export const followSearch = { rep: code, starred: boolean } as const;
 
 /**
  * The open tab of a record page (`components/app/record-tabs.tsx`), `?tab=documents`; left out

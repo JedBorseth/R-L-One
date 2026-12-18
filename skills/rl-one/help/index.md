@@ -19,7 +19,7 @@ README: what the area is for, its screens and its words.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
 - [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
-- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, quote figures, quote follow-ups, ready to send, lead times).
+- [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
 - [Day one: Admin and managers](general/day-one-admin.md): For admins, managers and read-only users, the Overview dashboard, every role's dashboard, and the admin jobs (users, roles, setup and company details).
 - [Day one: Driver](general/day-one-driver.md): For drivers, signing in on your phone and using driver mode for your own trips and deliveries.
@@ -54,7 +54,7 @@ README: what the area is for, its screens and its words.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
 - [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
-- [Your preferences](general/your-preferences.md): Theme, dashboard panels and notifications you set yourself; default stock location, rows to load at a time and print immediately, which an admin sets for you.
+- [Your preferences](general/your-preferences.md): Theme, dashboard panels and notifications you set yourself; default stock location, sales rep, rows to load at a time and print immediately, which an admin sets for you.
 
 ## Sales and CRM
 
@@ -69,7 +69,7 @@ README: what the area is for, its screens and its words.
 - [Cancel an order line](sales/cancel-an-order-line.md): Stop making and shipping one line of an order, with its job, and decide what happens to board or a PO bought for it.
 - [Change a customer's prices](sales/change-customer-prices.md): Edit the price bands of a customer's price list for a part, with the reason kept in the price history.
 - [Change an order's PO, delivery or line details](sales/change-order-details.md): Correct the customer's PO, where an order is delivered and its special instructions, or a line's own PO, delivery reference, description and flags.
-- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, pallets, freight), once or with every despatch.
+- [Charges on an order](sales/order-charges.md): Add or correct the extra charges billed with an order (plates, dies, freight), once or with every despatch, and see what its pallets will cost.
 - [Convert a prospect to a customer](sales/convert-a-prospect.md): Record the new customer form and credit application, then turn a prospect into a trading customer when its first purchase order arrives.
 - [CRM tasks](sales/crm-tasks.md): Follow-ups on accounts and items, most urgent first, and the unapproved items you created.
 - [Customer prices](sales/customer-prices.md): Every customer's price lists (price bands per part, default and deliver-to) and the latest price changes with their reasons.
@@ -77,6 +77,7 @@ README: what the area is for, its screens and its words.
 - [Customers](sales/customers.md): The list of trading accounts and prospects, with address, rep and headline numbers, and which are on stop.
 - [Edit a customer's details](sales/edit-a-customer.md): Change an account's billing address, credit and terms, tax code, trading flags, item letters, delivery terms, standing instructions and notes, make it inactive, or make it the house account for stock items.
 - [Enter a sales order](sales/enter-a-sales-order.md): Take a customer's order for one or more items, each line with its own quantity, due date, price and job, and save it all at once.
+- [Follow orders to delivery](sales/follow-orders.md): Star the orders you care about, see each one go from the customer's PO to delivery on your dashboard, hear when it is made and shipped, and narrow the order, production and despatch lists to one rep's customers.
 - [Handle a customer request](sales/handle-a-customer-request.md): Turn a customer's quote request into a quote, or their repeat-order request into an order, or decline it with a reply they see on their status page.
 - [How an order line is priced](sales/how-a-line-is-priced.md): Where an order line's proposed price comes from (quoted break, customer price list, typed), the minimum order value, and the last order with the increases since.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
@@ -119,7 +120,7 @@ README: what the area is for, its screens and its words.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
 - [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.
-- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
+- [Quoting rates and settings](estimating/quoting-rates.md): The settings every quote shares (wages, exchange rate from the Bank of Canada, overs, validity, minimum order, pallet prices, the closing and terms printed on quotes, follow-up, approval) and each quote type's rate table (machines, margins, flute allowances).
 - [Recost items](estimating/recost-items.md): Cost many items again from today's price books, quoting rates and exchange rate, preview the before and after, and apply with a reason.
 - [Request a sample, make it and record the reply](estimating/request-a-sample.md): Log a sample request against an item, raise the job that makes it, change it while it is pending, and record whether the customer approved or rejected it.
 - [Requote](estimating/requote.md): Make a new version of a sent, won or lost quote to change its prices or design, keeping the original as sent.

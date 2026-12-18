@@ -19,6 +19,8 @@ import {
   type PageDespatchesPayload,
   PrintedAddress,
   ProofContentType,
+  palletsToBill,
+  palletTotal,
   type SetDespatchDeliveryPayload,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -37,6 +39,7 @@ import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { keysetPage, type ListPageOf, type SortKey } from "../shared/Paging.ts";
@@ -189,6 +192,8 @@ const OrderLineRow = Schema.Struct({
   price: Schema.Number,
   priceUnitCode: Schema.String,
   costPrice: Schema.Number,
+  /** What each pallet costs the customer; null for no pallet charge. */
+  palletPrice: Schema.NullOr(Schema.Number),
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
@@ -215,6 +220,8 @@ interface ShippedLine {
   /** Of `quantity`, what a manual invoice billed ahead: the despatch invoice leaves it off. */
   readonly billedAhead: number;
   readonly callOff: typeof OpenCallOff.Type | null;
+  /** Pallets typed for the line; null when nobody typed any. */
+  readonly palletCount: number | null;
 }
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
@@ -296,7 +303,7 @@ export class DespatchService extends Context.Service<
   DespatchService,
   {
     readonly listDespatchable: (
-      input: ListDespatchableLinesPayload,
+      input: ListDespatchableLinesPayload & Followed,
     ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
     readonly create: (
       input: CreateDespatchPayload,
@@ -339,8 +346,9 @@ export class DespatchService extends Context.Service<
       const invoices = yield* InvoiceStore;
       const freight = yield* FreightService;
 
-      const listDespatchable = (input: ListDespatchableLinesPayload) => {
+      const listDespatchable = (input: ListDespatchableLinesPayload & Followed) => {
         const filters = [
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
           sql`sol.status = 'open'`,
           ...(input.customerCode === undefined
             ? []
@@ -698,11 +706,47 @@ export class DespatchService extends Context.Service<
       );
 
       /**
+       * What a despatch's pallets cost the customer (docs/quoting.md, "The pallet charge"): the
+       * pallets each line really went on (`palletsToBill`) at its order line's price, one row per
+       * order and price. Free lines, lines with no pallet charge and "make only" lines, which
+       * are not invoiced, bill none.
+       */
+      const palletCharges = Effect.fn("DespatchService.palletCharges")(function* (input: {
+        readonly shipped: ReadonlyArray<ShippedLine>;
+        readonly palletCount: number | null;
+      }) {
+        if (!input.shipped.some((s) => (s.line.palletPrice ?? 0) > 0)) return [];
+        const stock = yield* sql<{ lineId: number; palletId: number }>`
+          SELECT despatch_line_id AS "lineId", pallet_id AS "palletId" FROM despatch_pallets
+          WHERE despatch_line_id IN ${sql.in(input.shipped.map((s) => s.despatchLineId))}
+        `.pipe(Effect.orDie);
+        const counts = palletsToBill(
+          input.shipped.map((s) => ({
+            palletCount: s.palletCount,
+            stockPallets: stock.filter((p) => p.lineId === s.despatchLineId).map((p) => p.palletId),
+            price: s.line.orderType === "works_only" ? null : s.line.palletPrice,
+          })),
+          input.palletCount,
+        );
+        const rows = new Map<string, { orderNo: number; price: number; count: number }>();
+        for (const [i, { line }] of input.shipped.entries()) {
+          const count = counts[i]!;
+          if (count <= 0 || line.palletPrice === null) continue;
+          const key = `${line.orderNo}/${line.palletPrice}`;
+          const row = rows.get(key);
+          if (row) row.count += count;
+          else rows.set(key, { orderNo: line.orderNo, price: line.palletPrice, count });
+        }
+        return [...rows.values()].sort((a, b) => a.orderNo - b.orderNo || a.price - b.price);
+      });
+
+      /**
        * The despatch's invoice, with the same number: one line per despatch line, each with
-       * its order and PO, then the charges of the orders billed. "Make only" lines
+       * its order and PO, then the pallets each order's lines went on (`palletCharges`), then the
+       * charges of the orders billed. "Make only" lines
        * (`works_only`) are made without invoicing: they ship with no invoice line, and a
        * despatch with nothing to bill raises no invoice. What a manual invoice billed ahead is
-       * left off: a line billed ahead in full has no invoice line (docs/orderline-departures.md,
+       * left off: a line billed ahead in full has no invoice line, though its pallets are billed (docs/orderline-departures.md,
        * "Manual invoices from an open order").
        */
       const raiseInvoice = Effect.fn("DespatchService.raiseInvoice")(function* (input: {
@@ -714,6 +758,8 @@ export class DespatchService extends Context.Service<
         readonly invoiceDate: string;
         readonly narrative: string;
         readonly shipped: ReadonlyArray<ShippedLine>;
+        /** The consignment's pallets, as the BOL totals them; null when not recorded. */
+        readonly palletCount: number | null;
         readonly lotBilled: ReadonlySet<number>;
       }) {
         const sold = input.shipped.filter((s) => s.line.orderType !== "works_only");
@@ -728,7 +774,10 @@ export class DespatchService extends Context.Service<
           ORDER BY order_no, id
           FOR UPDATE
         `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
-        if (billed.length === 0 && charges.length === 0) return;
+        // The pallets go on the despatch's invoice even when a manual invoice billed the goods
+        // ahead: it billed what was ordered, not what this load went on.
+        const pallets = yield* palletCharges(input);
+        if (billed.length === 0 && charges.length === 0 && pallets.length === 0) return;
 
         // The header names the order and its PO when there is only one order, else the PO
         // every line shares, if any; each line names its own order and PO either way.
@@ -778,6 +827,23 @@ export class DespatchService extends Context.Service<
             taxRatePct,
             costPrice: line.costPrice,
             isCharge: false,
+          });
+        }
+        for (const pallet of pallets) {
+          yield* invoices.insertLine({
+            invoiceId,
+            lineNo: ++lineNo,
+            salesOrderNo: pallet.orderNo,
+            customerPo: orderPo.get(pallet.orderNo) ?? "",
+            description: "Pallets",
+            quantity: pallet.count,
+            price: pallet.price,
+            priceUnitCode: "EAC",
+            goodsValue: palletTotal(pallet.count, pallet.price),
+            taxCode: input.taxCode,
+            taxRatePct,
+            costPrice: 0,
+            isCharge: true,
           });
         }
         for (const charge of charges) {
@@ -914,7 +980,8 @@ export class DespatchService extends Context.Service<
                        sol.quantity::float8 AS quantity,
                        sol.despatched_qty::float8 AS "despatchedQty",
                        sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
-                       sol.cost_price::float8 AS "costPrice", sol.status,
+                       sol.cost_price::float8 AS "costPrice",
+                       sol.pallet_price::float8 AS "palletPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
                        so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty"
                 FROM sales_order_lines sol
@@ -1218,6 +1285,7 @@ export class DespatchService extends Context.Service<
                   quantity: request.quantity,
                   billedAhead,
                   callOff,
+                  palletCount: request.palletCount ?? null,
                 });
               }
 
@@ -1244,6 +1312,7 @@ export class DespatchService extends Context.Service<
                 invoiceDate: head!.despatchDate,
                 narrative: input.narrative ?? "",
                 shipped,
+                palletCount,
                 lotBilled,
               });
               // Freight as given, or what the freight settings give (docs/transport.md).

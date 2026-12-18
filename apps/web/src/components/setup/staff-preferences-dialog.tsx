@@ -114,11 +114,13 @@ function CodeChoice({
         <SelectContent>
           <SelectItem value={NONE}>None</SelectItem>
           {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
-          {codes.map((c) => (
-            <SelectItem key={c.code} value={c.code}>
-              {c.description ? `${c.code} · ${c.description}` : c.code}
-            </SelectItem>
-          ))}
+          {codes
+            .filter((c) => c.active || c.code === value)
+            .map((c) => (
+              <SelectItem key={c.code} value={c.code}>
+                {c.description ? `${c.code} · ${c.description}` : c.code}
+              </SelectItem>
+            ))}
         </SelectContent>
       </Select>
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
@@ -181,10 +183,10 @@ function PreferencesForm({
       <DialogHeader>
         <DialogTitle>Preferences for {who}</DialogTitle>
         <DialogDescription>
-          Where their screens start from, and when they may use RL One.
+          Where their screens start from, whose customers are theirs, and when they may use RL One.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <CodeChoice
           id="pref-location"
           label="Default stock location"
@@ -198,7 +200,7 @@ function PreferencesForm({
           atom={repsAtom}
           value={rep}
           onChange={setRep}
-          hint="Sales orders and the Sales dashboard open on the orders of customers with this rep."
+          hint="Sales orders and the Sales dashboard open on the orders of customers with this rep, who are “My customers” on the other lists."
         />
         <div className="grid gap-2">
           <Label htmlFor="pref-page-size">Rows to load at a time</Label>

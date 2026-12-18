@@ -478,6 +478,11 @@ const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 /** A change to one line of a pending invoice; omitted fields stay as they are. */
 export const PendingInvoiceLineChange = Schema.Struct({
   invoiceLineId: RowId,
+  /**
+   * A charge's quantity, such as the number of pallets. Refused on a line of goods, which bills
+   * what was despatched.
+   */
+  quantity: Schema.optionalKey(NonNegative),
   /** Per the line's price unit; the goods and tax are worked out again. */
   price: Schema.optionalKey(NonNegative),
   /** The line's tax code; its rate is read from the code. */
@@ -492,8 +497,8 @@ export type PendingInvoiceLineChange = typeof PendingInvoiceLineChange.Type;
 
 /**
  * Correct a pending (not yet issued) invoice or manual invoice: the customer's PO and notes
- * on the header, and each line's price, tax code, PO, income account and the gap printed above
- * it. The totals are worked out again.
+ * on the header, each line's price, tax code, PO, income account and the gap printed above it,
+ * and a charge's quantity (the pallets). The totals are worked out again.
  * Once issued, an invoice is corrected only by a credit note.
  */
 export const UpdatePendingInvoicePayload = Schema.Struct({

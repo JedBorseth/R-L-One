@@ -17,6 +17,7 @@ import { BoardPurchasing } from "../purchasing/BoardPurchasing.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { BoughtInPurchasing } from "../queues/BoughtInPurchasing.ts";
 import { QueueRepo } from "../queues/QueueRepo.ts";
+import { forViewer } from "../shared/followFilters.ts";
 import { offsetPage } from "../shared/Paging.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
@@ -97,19 +98,26 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
     const acknowledgements = yield* AcknowledgementRepo;
     return {
       listSalesOrders: (input) => orders.list(input).pipe(visible(each(redactOrderSummary))),
-      pageSalesOrders: (input) => orders.page(input).pipe(visible(eachRow(redactOrderSummary))),
-      listOrderLines: (input) => orders.listLines(input).pipe(visible(each(redactOrderLine))),
+      pageSalesOrders: (input) =>
+        forViewer(input, orders.page).pipe(visible(eachRow(redactOrderSummary))),
+      listOrderLines: (input) =>
+        forViewer(input, orders.listLines).pipe(visible(each(redactOrderLine))),
       pageOrderLines: (input) =>
-        offsetPage(orders.listLines, input).pipe(visible(eachRow(redactOrderLine))),
+        forViewer(input, (mine) => offsetPage(orders.listLines, mine)).pipe(
+          visible(eachRow(redactOrderLine)),
+        ),
       getSalesOrder: ({ orderNo }) => orders.get(orderNo).pipe(visible(redactOrder)),
       createOrderFromSpec: (input) => orders.createFromSpec(input).pipe(visible(redactLineCreated)),
       addOrderLine: (input) => orders.addLine(input).pipe(visible(redactLineCreated)),
       updateSalesOrder: (input) => orders.updateOrder(input).pipe(visible(redactOrder)),
-      /** Typing a price changes a selling price, so it also needs `prices.edit`. */
+      /** Typing a price, or a price per pallet, changes a selling price: `prices.edit` too. */
       updateOrderLine: (input) =>
         Effect.gen(function* () {
           const user = yield* CurrentUser;
-          if (input.price !== undefined && !user.can("prices.edit")) {
+          if (
+            (input.price !== undefined || input.palletPrice !== undefined) &&
+            !user.can("prices.edit")
+          ) {
             return yield* new Forbidden({ permission: "prices.edit" });
           }
           return yield* orders.updateLine(input);

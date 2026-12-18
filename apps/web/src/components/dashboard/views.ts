@@ -29,6 +29,7 @@ export const PANEL_IDS = [
   "shortcuts",
   "morning",
   "myOrders",
+  "followedOrders",
   "quoteFollowUps",
   "readyToSend",
   "leadTimes",
@@ -118,6 +119,7 @@ export const DASHBOARDS: Record<DashboardId, DashboardDefinition> = {
     panels: [
       "queues",
       "myOrders",
+      "followedOrders",
       "quoteFollowUps",
       "readyToSend",
       "quoteFigures",

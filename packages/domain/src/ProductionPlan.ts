@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, IsoDate, Paging, ValidationFailed } from "./Common.ts";
+import { AccountCode, FollowFilters, IsoDate, Paging, ValidationFailed } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { JobBoard } from "./JobBoard.ts";
 import { WorksOrderStatus } from "./Production.ts";
@@ -29,6 +29,7 @@ export const ProductionPlanInput = Schema.Struct({
   board: Schema.optionalKey(ProductionPlanBoardFilter),
   /** Completed jobs too (default: open and in progress only). */
   includeComplete: Schema.optionalKey(Schema.Boolean),
+  ...FollowFilters,
   ...Paging,
 });
 export type ProductionPlanInput = typeof ProductionPlanInput.Type;

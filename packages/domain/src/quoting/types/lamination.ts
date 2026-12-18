@@ -14,6 +14,7 @@ import {
   num,
   numOr,
 } from "../common.ts";
+import { oneTimeCharge } from "../one-time.ts";
 import type {
   BaseInputs,
   CalcColumn,
@@ -513,16 +514,21 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     value: `${num(L.crew)} people × ${money(num(L.ratePerPerson))}/hr · set-up ${num(L.setupMin)} min · ${intText(num(L.speed))} pcs/hr · glue ${money(num(L.adhesivePerMSF))}/MSF on ${fixed(glueSqft, 3)} sq ft · spoilage ${num(L.spoilPct)}%`,
   });
   const oneTime: Array<OneTimeCharge> = [];
-  const plates = [...outer.result.oneTime, ...inner.result.oneTime]
-    .filter((x) => x.kind === "plates")
-    .reduce((a, x) => a + x.amount, 0);
-  if (plates > 0) {
+  const pieces = [...outer.result.oneTime, ...inner.result.oneTime].filter(
+    (x) => x.kind === "plates",
+  );
+  const plates = oneTimeCharge(
+    { key: "plates", label: "Printing plates", kind: "plates" },
+    pieces.reduce((a, x) => a + x.amount, 0),
+    pieces.some((x) => x.toConfirm),
+  );
+  for (const p of plates) {
     summary.push({
       label: "Printing plates",
-      value: `${money(plates)} one-time, billed separately`,
+      value: `${p.toConfirm ? "to be confirmed" : `${money(p.amount)} one-time`}, billed separately`,
     });
-    oneTime.push({ key: "plates", label: "Printing plates", amount: plates, kind: "plates" });
   }
+  oneTime.push(...plates);
   return {
     columns,
     rows,

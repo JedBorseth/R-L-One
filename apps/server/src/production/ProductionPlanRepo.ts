@@ -9,8 +9,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { type Followed, followFilters, forViewer } from "../shared/followFilters.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
-import { JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
+import { JOB_ORDER_NO, JOB_SAMPLE_JSON, WORKS_ORDER_FROM } from "./rows.ts";
 import { NEXT_PLACE } from "./stepSql.ts";
 
 /**
@@ -27,7 +28,7 @@ export class ProductionPlanRepo extends Context.Service<
   ProductionPlanRepo,
   {
     readonly plan: (
-      input: ProductionPlanInput,
+      input: ProductionPlanInput & Followed,
     ) => Effect.Effect<ReadonlyArray<ProductionPlanRow>, ValidationFailed>;
   }
 >()("rl-one/production/ProductionPlanRepo") {
@@ -36,7 +37,9 @@ export class ProductionPlanRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const plan = Effect.fn("ProductionPlanRepo.plan")(function* (input: ProductionPlanInput) {
+      const plan = Effect.fn("ProductionPlanRepo.plan")(function* (
+        input: ProductionPlanInput & Followed,
+      ) {
         if (input.dueFrom !== undefined && input.dueFrom > input.dueTo) {
           return yield* new ValidationFailed({ message: "`dueTo` is before `dueFrom`" });
         }
@@ -45,6 +48,11 @@ export class ProductionPlanRepo extends Context.Service<
           input.includeComplete
             ? sql`w.status <> 'cancelled'`
             : sql`w.status IN ('open', 'in_progress')`,
+          ...followFilters(sql, input, {
+            customer: "c.code",
+            order: JOB_ORDER_NO,
+            job: "w.wo_no",
+          }),
         ];
         if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
         if (input.customerCode !== undefined) where.push(sql`c.code = ${input.customerCode}`);
@@ -93,6 +101,6 @@ export class ProductionPlanRepo extends Context.Service<
 export const ProductionPlanHandlers = ProductionPlanRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ProductionPlanRepo;
-    return { productionPlan: (input) => repo.plan(input) };
+    return { productionPlan: (input) => forViewer(input, repo.plan) };
   }),
 ).pipe(Layer.provide(ProductionPlanRepo.layer));

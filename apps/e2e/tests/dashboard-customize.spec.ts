@@ -33,6 +33,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     // send, and the lead times. (This rep has no rep code: "Orders this week" is everyone's.)
     for (const panel of [
       "Orders this week",
+      "Orders I'm following",
       "Quote follow-ups",
       "Ready to send",
       "Lead times",
@@ -54,7 +55,7 @@ test("a sales rep hides, adds and moves panels, and goes back to the default", a
     await dialog.getByRole("checkbox", { name: /^Orders taken/ }).click();
     await dialog.getByRole("checkbox", { name: /^Production load/ }).click();
     // Lead times to just under Waiting on you.
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await dialog.getByRole("button", { name: "Move Lead times up" }).click();
     }
     await expect(dialog.getByRole("button", { name: "Move Waiting on you up" })).toBeDisabled();

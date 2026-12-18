@@ -223,6 +223,36 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, FinanceHandler
       }),
     );
 
+    it.effect("still bills the pallets a load went on when its goods were billed ahead", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+        const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+        const o = yield* order();
+        yield* sql`UPDATE sales_order_lines SET pallet_price = 12 WHERE id = ${o.lineId}`.pipe(
+          Effect.orDie,
+        );
+        yield* invoices.createManualInvoice({
+          customerCode: o.customerCode,
+          salesOrderNo: o.orderNo,
+          lines: [
+            { description: "", quantity: 1000, salesOrderLineId: o.lineId },
+            { description: "", quantity: 1, salesOrderChargeId: o.chargeId },
+          ],
+        });
+
+        // The goods and the charge are billed; the pallets they ship on are not, until they do.
+        const shipped = yield* despatches.createDespatch({
+          customerCode: o.customerCode,
+          lines: [{ salesOrderLineId: o.lineId, quantity: 1000, palletCount: 3 }],
+        });
+        const bill = yield* invoices.getInvoice({ invoiceNo: shipped.invoiceNo! });
+        expect(bill.lines).toMatchObject([
+          { description: "Pallets", quantity: 3, price: 12, goodsValue: 36, isCharge: true },
+        ]);
+      }),
+    );
+
     it.effect("voids a manual invoice to release what it billed, but not once it shipped", () =>
       Effect.gen(function* () {
         const invoices = yield* RpcTest.makeClient(InvoiceRpcs);

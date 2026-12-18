@@ -32,7 +32,7 @@ test("a rep gives the customer's name for the item on a new quote, then finds an
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ shipper");
   // The customer's copy fields don't ask for it twice.
-  const copyPanel = await openMore(page, "Terms and customer's copy");
+  const copyPanel = await openMore(page, "Customer's copy");
   await expect(copyPanel.getByRole("textbox", { name: /Your ref/ })).toHaveCount(0);
 
   // The quotes list shows it under the title and finds the quote by it.

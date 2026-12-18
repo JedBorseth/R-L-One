@@ -1,7 +1,8 @@
 import type { BoardSpec } from "../../../Quote.ts";
 import { customBoardPart, defaultBoardSpec } from "../../board.ts";
 import { clamp, clone, normalizeColumns, normalizeGpByCol, num, numOr } from "../../common.ts";
-import type { ColumnsInput, QuotingContext } from "../../types.ts";
+import { toConfirmIf } from "../../one-time.ts";
+import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts";
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
 import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
@@ -90,8 +91,10 @@ export interface BoxesInputs {
   readonly dcPrinted: boolean;
   /** Flatbed hand stripping difficulty 0-4. */
   readonly stripDiff: number;
-  /** One-time die cost, or the customer's existing die (no charge). */
-  readonly die: { readonly cost: number; readonly existingId: string };
+  /** One-time die cost (or still to be confirmed), or the customer's existing die (no charge). */
+  readonly die: { readonly cost: number; readonly existingId: string; readonly toConfirm?: true };
+  /** More one-time charges, which every quote type takes (`withOneTimeCharges`). */
+  readonly oneTimeCharges?: ReadonlyArray<OneTimeInput>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -380,6 +383,7 @@ export const normalizeBoxes = (
     die: {
       cost: Math.max(0, n(die.cost, d.die.cost)),
       existingId: typeof die.existingId === "string" ? die.existingId.trim() : "",
+      ...toConfirmIf(die.toConfirm),
     },
   };
   return applyStyle(inputs, R);

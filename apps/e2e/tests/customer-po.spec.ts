@@ -17,7 +17,9 @@ test("the customer's PO comes first wherever an order shows", async ({ page, req
   await expect(page.getByRole("link", { name: ref })).toHaveAttribute("href", `/orders/${orderNo}`);
 
   await page.goto(`/order-lines?customer=${code}`);
-  await expect(page.getByRole("columnheader").first()).toHaveText("PO / order");
+  // Only the star comes before it.
+  await expect(page.getByRole("columnheader").nth(0)).toHaveText("Starred");
+  await expect(page.getByRole("columnheader").nth(1)).toHaveText("PO / order");
   await page.getByRole("link", { name: ref }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
 

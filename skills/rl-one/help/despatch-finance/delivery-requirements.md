@@ -27,6 +27,9 @@ Filters: **Customer**, **Due from**, **Due to**, and **Report**:
 - **Despatch note not printed**: lines on no open draft note.
 - **Despatch not confirmed**: lines on an open draft, with its number in Draft note.
 
+**Rep** and **Starred only** narrow it to one rep's customers or the orders you starred; the star on
+a row follows its order ([Follow orders to delivery](../sales/follow-orders.md)).
+
 The **Despatch** button goes to the [Despatch screen](despatch-screen.md).
 
 ## Reschedule lines

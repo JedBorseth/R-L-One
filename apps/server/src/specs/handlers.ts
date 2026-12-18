@@ -108,6 +108,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
         }).pipe(visible),
       setSpecMinOrderValues: ({ minimums, ...ref }) =>
         visible(specs.setMinOrderValues(ref, minimums)),
+      setSpecPalletPrice: ({ palletPrice, ...ref }) =>
+        visible(specs.setPalletPrice(ref, palletPrice)),
       setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
       setSpecCharges: ({ charges, ...ref }) => visible(specs.setCharges(ref, charges)),
       /**

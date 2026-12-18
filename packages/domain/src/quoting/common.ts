@@ -103,6 +103,13 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   followUpDays: 5,
   secondFollowUpDays: 10,
   followUpTaskType: "T1",
+  // Named, with no prices: staff type what RL charges.
+  palletPrices: [
+    { name: "Standard", price: null, isDefault: true },
+    { name: "Oversize", price: null, isDefault: false },
+  ],
+  printApprovalLine: false,
+  printValidUntil: true,
 };
 
 /** A deep copy of plain JSON data. */

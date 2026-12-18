@@ -127,6 +127,8 @@ export class AcknowledgementRepo extends Context.Service<
                       ELSE 'per ' || to_char(un.per, 'FM999,999,990') END AS "priceUnitText",
                  round(priced_value(l.quantity, l.price, l.price_unit_code), 2)::float8
                    AS "lineValue",
+                 l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
+                 l.order_type AS "orderType",
                  l.due_on::text AS "dueOn"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no

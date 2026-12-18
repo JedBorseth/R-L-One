@@ -157,7 +157,7 @@ built from the same panels, with the work that role acts on first:
 | Dashboard | For | Waiting on you | Then |
 | --- | --- | --- | --- |
 | Overview | Admin, Manager, Read-only | every hand-off from quote to invoice | morning numbers, orders by stage, supplier on-time, late, orders taken, sales, load, needs attention, recent orders |
-| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | my orders this week (with each one's production stage), quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
+| Sales | Sales / CSR | customer requests, my follow-ups due, quotes out, quotes and items to approve, orders to acknowledge, board decisions sent back | my orders this week (with each one's production stage), orders I'm following, quote follow-ups due, quotes ready to send, quote figures, orders taken, late, lead times, order intake, late orders and accounts on stop, recent orders |
 | Quoting | Quoting | quotes to approve, customer requests, items to approve, samples pending, quotes out | quote figures, orders taken, order intake, recent orders |
 | Production | Production / Planning | plan arrears, board decisions to make (if given `purchasing.decide`), jobs with no route, board to issue, jobs to book to stock, lines ready to ship | morning numbers, orders by stage, late, production load, parts below minimum, needs attention |
 | Shop floor | Shop floor | board to issue, jobs to book to stock | shortcuts to the machine tablet, bookings, planning board and jobs; late jobs, production load, morning numbers |
@@ -188,7 +188,9 @@ built from the same panels, with the work that role acts on first:
 Compact view is another choice each person makes for themselves (`staff_preferences.compact_view`,
 `setCompactView`, which any signed-in user may call for themselves; [ui.md](ui.md#compact-view)), and so is what
 each person is notified about (`staff_preferences.notifications`, `setNotificationSettings`;
-[notifications.md](notifications.md#settings)).
+[notifications.md](notifications.md#settings)). Which rep someone is (`staff_preferences.rep_code`) is an
+admin's to set, on Setup › Users and roles: it decides what "My customers" means for them
+([sales.md](sales.md#following-orders)) and gives them no permission.
 
 How it is enforced:
 

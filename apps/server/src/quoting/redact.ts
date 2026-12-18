@@ -49,10 +49,18 @@ const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The stored CalcResult as `sight` allows: whole with costs, its one-time charges with prices. */
+/**
+ * The stored CalcResult as `sight` allows: whole with costs; with prices, its one-time charges
+ * and how it packs on pallets, which the customer's copy prints.
+ */
 const redactResults = (results: unknown, sight: Sight): unknown => {
   if (sight.costs && sight.prices) return results;
-  if (sight.prices && isRecord(results)) return { oneTime: results.oneTime ?? [] };
+  if (sight.prices && isRecord(results)) {
+    return {
+      oneTime: results.oneTime ?? [],
+      ...(results.pallet === undefined ? {} : { pallet: results.pallet }),
+    };
+  }
   return null;
 };
 
@@ -100,11 +108,11 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
 /**
  * A quote as `user` may see it: the break fields as in a summary, the inputs and results
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
- * one-time charges without `costs.view`, and manual prices and the prices each send and
+ * one-time charges and pallet without `costs.view`, and manual prices and the prices each send and
  * version went out at only with `prices.view`. Who each send went to (customer emails)
  * needs `contacts.view`, as do phone numbers and emails in its notes, and the customer's
  * copy's ship-to address and attention (and phone numbers and emails in its note and special
- * instructions). `canApprove` also needs `quotes.approve`.
+ * instructions). The price per pallet needs `prices.view`. `canApprove` also needs `quotes.approve`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
@@ -140,15 +148,18 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     notesDoc: contacts
       ? q.notesDoc
       : q.notesDoc.map((b) => ({ ...b, text: withoutContacts(b.text) })),
-    copy: contacts
-      ? q.copy
-      : new QuoteCopy({
-          ...q.copy,
-          shipToAddressId: null,
-          attention: "",
-          note: withoutContacts(q.copy.note),
-          specialInstructions: withoutContacts(q.copy.specialInstructions),
-        }),
+    copy: new QuoteCopy({
+      ...q.copy,
+      palletPrice: sight.prices ? q.copy.palletPrice : null,
+      ...(contacts
+        ? {}
+        : {
+            shipToAddressId: null,
+            attention: "",
+            note: withoutContacts(q.copy.note),
+            specialInstructions: withoutContacts(q.copy.specialInstructions),
+          }),
+    }),
     canApprove,
   });
 };
@@ -160,13 +171,21 @@ export const redactConvertResult = (user: StaffUser, r: ConvertQuoteResult): Con
  * The quoting setup as `user` may see it. The rate tables, price books and costing settings
  * are costs, which the engine also needs: staff who neither see costs nor see the workings
  * get no rate tables or books, the engine's defaults for the costing settings, and no Bank of
- * Canada rate (it is the buying FX).
+ * Canada rate (it is the buying FX). Pallet prices are selling prices (`prices.view`).
  */
 export const redactQuotingSetup = (user: StaffUser, setup: QuotingSetup): QuotingSetup => {
-  if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) return setup;
+  const settings = user.can("prices.view")
+    ? setup.settings
+    : {
+        ...setup.settings,
+        palletPrices: setup.settings.palletPrices.map((o) => ({ ...o, price: null })),
+      };
+  if (user.can("costs.view") || seesQuoteWorkings((p) => user.can(p))) {
+    return new QuotingSetup({ ...setup, settings });
+  }
   return new QuotingSetup({
     settings: {
-      ...setup.settings,
+      ...settings,
       benefits: DEFAULT_SETTINGS.benefits,
       fxUSDCAD: DEFAULT_SETTINGS.fxUSDCAD,
       overheadPct: DEFAULT_SETTINGS.overheadPct,

@@ -1,6 +1,7 @@
 import { type CalcResult, inchesText, intText, type OrderSheet } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { addDays, formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { PalletChargeText } from "./pallet-price";
 
 /**
  * The facts under the prices: the blank, the sheet to order, the board's price, the pallet,
@@ -42,6 +43,7 @@ export function QuoteFacts({
   showCosts,
   quoteDate,
   validDays,
+  palletPrice = null,
   onCompareBoard,
   onEditShipping,
   onEditTerms,
@@ -51,6 +53,8 @@ export function QuoteFacts({
   readonly showCosts: boolean;
   readonly quoteDate: string;
   readonly validDays: number;
+  /** What each pallet costs the customer; null for no pallet charge, which says nothing. */
+  readonly palletPrice?: number | null | undefined;
   /** Opens every supplier's prices, where there are any to see. */
   readonly onCompareBoard?: (() => void) | undefined;
   readonly onEditShipping?: (() => void) | undefined;
@@ -95,14 +99,19 @@ export function QuoteFacts({
             : ""}
         </Fact>
       )}
+      {showPrices && palletPrice !== null && (
+        <Fact label="Pallet charge">
+          <PalletChargeText result={result} price={palletPrice} />
+        </Fact>
+      )}
       {once.length > 0 && (
         <Fact label="Billed once">
           {once.map((c) => (
             <span key={c.key} className="block">
-              {c.label} {formatMoney(c.amount)}
+              {c.label} {c.toConfirm ? "to be confirmed" : formatMoney(c.amount)}
             </span>
           ))}
-          {once.length > 1 && (
+          {once.filter((c) => !c.toConfirm).length > 1 && (
             <span className="block font-medium">
               Total {formatMoney(once.reduce((a, c) => a + c.amount, 0))}
             </span>

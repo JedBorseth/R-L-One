@@ -45,6 +45,7 @@ import { KitJobs } from "../production/KitJobs.ts";
 import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { BILLED_AHEAD_LEFT } from "../shared/BilledAhead.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { HOUSE_SPEC, isHouseAccount } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
@@ -101,6 +102,7 @@ const LINE_COLUMNS = `
   l.v_on_flats AS "vOnFlats",
   (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
     AS "belowMinAcceptedBy",
+  l.pallet_price::float8 AS "palletPrice", nullif(v.pallet_qty, 0) AS "palletQty",
   l.created_at AS "createdAt"`;
 
 /**
@@ -342,9 +344,11 @@ export class SalesOrderRepo extends Context.Service<
   SalesOrderRepo,
   {
     readonly list: (input: ListSalesOrdersInput) => Effect.Effect<ReadonlyArray<SalesOrderSummary>>;
-    readonly page: (input: PageSalesOrdersInput) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
+    readonly page: (
+      input: PageSalesOrdersInput & Followed,
+    ) => Effect.Effect<ListPageOf<SalesOrderSummary>>;
     readonly listLines: (
-      input: ListOrderLinesInput,
+      input: ListOrderLinesInput & Followed,
     ) => Effect.Effect<ReadonlyArray<SalesOrderLine>>;
     readonly get: (orderNo: number) => Effect.Effect<SalesOrder, NotFound>;
     readonly createFromSpec: (
@@ -530,8 +534,13 @@ export class SalesOrderRepo extends Context.Service<
         );
       });
 
-      const page = Effect.fn("SalesOrderRepo.page")(function* (input: PageSalesOrdersInput) {
+      const page = Effect.fn("SalesOrderRepo.page")(function* (
+        input: PageSalesOrdersInput & Followed,
+      ) {
         const where = orderFilters(input);
+        where.push(
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "so.order_no" }),
+        );
         if (input.search?.trim()) {
           const pattern = containsPattern(input.search);
           where.push(
@@ -569,9 +578,11 @@ export class SalesOrderRepo extends Context.Service<
       });
 
       const listLines = Effect.fn("SalesOrderRepo.listLines")(function* (
-        input: ListOrderLinesInput,
+        input: ListOrderLinesInput & Followed,
       ) {
-        const where = [];
+        const where = [
+          ...followFilters(sql, input, { customer: "so.customer_code", order: "l.order_no" }),
+        ];
         if (input.customerCode !== undefined) {
           where.push(sql`so.customer_code = ${input.customerCode}`);
         }
@@ -736,6 +747,10 @@ export class SalesOrderRepo extends Context.Service<
             message: `an order holds at most ${MAX_LINES} lines`,
           });
         }
+        const [item] = yield* sql<{ palletPrice: number | null }>`
+          SELECT pallet_price::float8 AS "palletPrice" FROM spec_versions
+          WHERE id = ${input.specVersionId}
+        `.pipe(Effect.orDie);
         const inserted = yield* sql`
           INSERT INTO sales_order_lines ${sql.insert({
             order_no: input.orderNo,
@@ -759,6 +774,8 @@ export class SalesOrderRepo extends Context.Service<
             exact_qty: input.flags.exactQty,
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
+            // The item's price per pallet as it is now: later changes to the item leave it be.
+            pallet_price: item?.palletPrice ?? null,
             created_by: yield* actorId,
           })}
           RETURNING id
@@ -1250,6 +1267,7 @@ export class SalesOrderRepo extends Context.Service<
             patch.disposable_pallets = input.disposablePallets;
           }
           if (input.vOnFlats !== undefined) patch.v_on_flats = input.vOnFlats;
+          if (input.palletPrice !== undefined) patch.pallet_price = input.palletPrice;
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${current.id}`;
           }

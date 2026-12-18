@@ -62,6 +62,8 @@ view setup can look; only Admin and Manager can add, change, retire or restore, 
 - **Stock inks**: the description is the ink's name as it should read on a quote (`Black`). They
   are suggested when a quote's colours are named. The list starts empty.
 - **Delivery codes** and **Zones**: a delivery price and what it's per.
+- **Reps**: their **Email** and **Phone**, printed with their name on a quote so the customer knows
+  who to ask. Both optional.
 - **Reps, Operators, Buyers**: the description is the person's name; it
   suggests staff names as you type.
 - **Operators**: below the list, **Operator accounts** link each operator to a Microsoft 365

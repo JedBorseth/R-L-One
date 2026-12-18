@@ -31,6 +31,7 @@ import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
+import { PalletPriceDialog } from "@/components/specs/pallet-price-dialog";
 import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import {
   QtyBreaks,
@@ -147,6 +148,7 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const navigate = useNavigate({ from: Route.fullPath });
   const [minimums, setMinimums] = useState(false);
+  const [palletPrice, setPalletPrice] = useState(false);
   const [editing, setEditing] = useState<"breaks" | "route" | "charges" | null>(null);
   const { can, canCall } = useAccess();
   const seesPrices = can("prices.view");
@@ -161,6 +163,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     if (!open) setEditing(null);
   };
   const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
+  const canSetPalletPrice = seesPrices && !spec.archived && canCall("setSpecPalletPrice");
   // Only an approved or live spec can be ordered (go-live questionnaire Q5).
   const orderable =
     canCall("enterSalesOrder") &&
@@ -260,8 +263,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <Panel title="Design">
             <div className="space-y-5">
               <SpecSize spec={spec} />
-              <SpecFacts spec={spec} summary={summary} />
+              <SpecFacts
+                spec={spec}
+                summary={summary}
+                onEditPalletPrice={canSetPalletPrice ? () => setPalletPrice(true) : undefined}
+              />
             </div>
+            {canSetPalletPrice && (
+              <PalletPriceDialog spec={spec} open={palletPrice} onOpenChange={setPalletPrice} />
+            )}
           </Panel>
           <Panel
             title={can("prices.view") ? "Price breaks" : "Quantity breaks"}

@@ -195,6 +195,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   margin_pct: "Margin %",
   overs_pct: "Overs %",
   total_cost_per_1000: "Cost per 1000",
+  pallet_price: "Price per pallet",
 };
 
 const sentence = (words: string): string => {

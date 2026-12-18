@@ -18,6 +18,7 @@ import { Code } from "@/components/app/page";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { palletPriceText } from "@/lib/pallet-charge";
 import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
@@ -175,10 +176,14 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
 export function SpecFacts({
   spec,
   summary,
+  onEditPalletPrice,
 }: {
   readonly spec: SpecDetail;
   readonly summary?: SpecSummary | undefined;
+  /** Changes the price per pallet, for staff who may. */
+  readonly onEditPalletPrice?: (() => void) | undefined;
 }) {
+  const seesPrices = useAccess().can("prices.view");
   const board = summary
     ? [summary.fluteCode, gradeWithoutFlute(summary.grade, summary.fluteCode)]
         .filter(Boolean)
@@ -220,6 +225,25 @@ export function SpecFacts({
           <None />
         )}
       </Fact>
+      {seesPrices && (
+        <Fact label="Price per pallet">
+          {spec.palletPrice === null ? (
+            <None>No pallet charge</None>
+          ) : (
+            palletPriceText(spec.palletPrice)
+          )}
+          {onEditPalletPrice && (
+            <button
+              type="button"
+              aria-label="Edit price per pallet"
+              onClick={onEditPalletPrice}
+              className="text-info-ink relative ml-2 font-medium after:absolute after:-inset-2 hover:underline"
+            >
+              Edit
+            </button>
+          )}
+        </Fact>
+      )}
       <Fact label="Bundles">
         {spec.bundled && spec.bundleQty > 0 ? `${formatInteger(spec.bundleQty)} each` : <None />}
       </Fact>

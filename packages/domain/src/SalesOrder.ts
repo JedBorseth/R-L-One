@@ -5,6 +5,7 @@ import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
+  FollowFilters,
   InvalidState,
   IsoDate,
   ListPage,
@@ -22,6 +23,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { orderStages, salesOrderStatuses } from "./literals.ts";
+import { PalletPrice } from "./PalletCharge.ts";
 
 /** `OrderStage` (Summary.ts, which can't be imported here without a cycle). */
 const OrderStage = Schema.Literals(orderStages);
@@ -241,6 +243,14 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   /** The break's minimum order value when the line is below it and someone accepted that. */
   belowMinOrderValue: Schema.NullOr(Schema.Number),
   belowMinAcceptedBy: Schema.NullOr(Schema.String),
+  /**
+   * What each pallet costs the customer, CAD: the item's price when the line was entered, or as
+   * changed here since. 0 for free, null for no pallet charge and without `prices.view`. The
+   * order shows an estimate (`palletEstimate`); each despatch's invoice bills its own pallets.
+   */
+  palletPrice: PalletPrice,
+  /** Pieces per pallet on the line's item; null when it has none. */
+  palletQty: Schema.NullOr(Schema.Int),
   ...OrderLineFlags,
   createdAt: Schema.Date,
 }) {}
@@ -454,6 +464,10 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   /** "each", "per 1,000", "lot": how the price reads. */
   priceUnitText: Schema.String,
   lineValue: Schema.NullOr(Schema.Number),
+  /** Price per pallet and pieces per pallet, for the estimate (`SalesOrderLine`). */
+  palletPrice: PalletPrice,
+  palletQty: Schema.NullOr(Schema.Int),
+  orderType: SalesOrderType,
   dueOn: IsoDate,
 }) {}
 
@@ -502,7 +516,7 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   documents: Schema.Array(AcknowledgementSpecDocument),
   /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
   charges: Schema.Array(SalesOrderCharge),
-  /** Lines plus one-time charges; taxes are extra. */
+  /** Lines plus one-time charges; taxes are extra, and so are the pallets, an estimate. */
   total: Schema.NullOr(Schema.Number),
   /** Quantities may run this % over or under (quoting settings). */
   overUnderPct: Schema.Number,
@@ -547,6 +561,7 @@ export const PageSalesOrdersInput = Schema.Struct({
   statuses: Schema.optionalKey(Schema.Array(SalesOrderStatus)),
   /** Any of these acknowledgement states. */
   acknowledgements: Schema.optionalKey(Schema.Array(AcknowledgementState)),
+  ...FollowFilters,
   /** Customers with any of these sales reps; "" stands for customers with none. */
   repCodes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Open orders with an open line due on or before this day (overdue ones included). */
@@ -578,6 +593,7 @@ export const ListOrderLinesInput = Schema.Struct({
    * and the first order line of an item made from a quote converted without an order.
    */
   convertedQuotesOnly: Schema.optionalKey(Schema.Boolean),
+  ...FollowFilters,
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
@@ -683,6 +699,8 @@ export const UpdateOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Take the new quantity or price although the line is below its minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
+  /** The price per pallet (needs `prices.edit`); despatches already invoiced keep theirs. */
+  palletPrice: Schema.optionalKey(PalletPrice),
   ...OrderLineFlagsInput,
 });
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;

@@ -55,6 +55,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { containsSized } from "../customers/sqlHelpers.ts";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
+import { type Followed, followFilters } from "../shared/followFilters.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -86,6 +87,7 @@ import {
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
   JOB_BOARD_PART,
+  JOB_ORDER_NO,
   JOB_SAMPLE_JSON,
   JOB_SAMPLE_NOTES,
   LABOUR_COST,
@@ -425,7 +427,9 @@ const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(WorksOrderCounts));
 export class WorksOrderRepo extends Context.Service<
   WorksOrderRepo,
   {
-    readonly list: (input: ListWorksOrdersInput) => Effect.Effect<ReadonlyArray<WorksOrderSummary>>;
+    readonly list: (
+      input: ListWorksOrdersInput & Followed,
+    ) => Effect.Effect<ReadonlyArray<WorksOrderSummary>>;
     readonly counts: (asOf: IsoDate) => Effect.Effect<WorksOrderCounts>;
     readonly get: (woNo: number) => Effect.Effect<WorksOrder, NotFound>;
     readonly operation: (id: number) => Effect.Effect<JobOperation, NotFound>;
@@ -561,8 +565,16 @@ export class WorksOrderRepo extends Context.Service<
         }).pipe(Effect.orDie);
       });
 
-      const list = Effect.fn("WorksOrderRepo.list")(function* (input: ListWorksOrdersInput) {
-        const where = [];
+      const list = Effect.fn("WorksOrderRepo.list")(function* (
+        input: ListWorksOrdersInput & Followed,
+      ) {
+        const where = [
+          ...followFilters(sql, input, {
+            customer: "c.code",
+            order: JOB_ORDER_NO,
+            job: "w.wo_no",
+          }),
+        ];
         if (input.status !== undefined) where.push(sql`w.status = ${input.status}`);
         if (input.outstandingOnly) where.push(sql`w.status IN ('open', 'in_progress')`);
         if (input.customerCode !== undefined) where.push(sql`c.code = ${input.customerCode}`);

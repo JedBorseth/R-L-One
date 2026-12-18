@@ -39,14 +39,15 @@ import {
 
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
- * customer's PO and notes, each line's price, tax code and PO, and the blank gap printed above
- * a line (layout only, it changes no value). An issued invoice is
+ * customer's PO and notes, each line's price, tax code and PO, a charge's quantity (how many
+ * pallets), and the blank gap printed above a line (layout only, it changes no value). An issued invoice is
  * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
 export const canEditInvoice = (invoice: InvoiceDetail) =>
   invoice.type !== "credit_note" && invoice.status === "pending";
 
 interface LineDraft {
+  quantity: string;
   price: string;
   taxCode: string;
   customerPo: string;
@@ -101,6 +102,7 @@ function EditInvoiceForm({
       invoice.lines.map((l) => [
         l.id,
         {
+          quantity: String(l.quantity),
           price: l.price === null ? "" : String(l.price),
           taxCode: l.taxCode ?? NO_TAX,
           customerPo: l.customerPo,
@@ -122,10 +124,12 @@ function EditInvoiceForm({
   /** The line's goods and tax as the server will work them out. */
   const lineValue = (line: InvoiceLine, draft: LineDraft) => {
     const price = Number(draft.price);
+    const quantity = Number(draft.quantity);
     if (draft.price.trim() === "" || !Number.isFinite(price)) return null;
+    if (draft.quantity.trim() === "" || !Number.isFinite(quantity)) return null;
     const perValue = per.get(line.priceUnitCode) ?? 1;
     const priced = line.isCharge
-      ? line.quantity * price
+      ? quantity * price
       : (perValue === 0 ? price : (line.quantity / perValue) * price) *
         (1 + line.plussagePct / 100) *
         (1 - line.discountPct / 100);
@@ -155,8 +159,14 @@ function EditInvoiceForm({
         setError(`Line ${line.lineNo} needs a price of 0 or more.`);
         return;
       }
+      const quantity = Number(draft.quantity);
+      if (draft.quantity.trim() === "" || !Number.isFinite(quantity) || quantity < 0) {
+        setError(`Line ${line.lineNo} needs a quantity of 0 or more.`);
+        return;
+      }
       const change = {
         invoiceLineId: line.id,
+        ...(line.isCharge && quantity !== line.quantity ? { quantity } : {}),
         ...(price !== line.price ? { price } : {}),
         ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
           ? { taxCode: draft.taxCode }
@@ -282,7 +292,21 @@ function EditInvoiceForm({
                     />
                   </td>
                   <td className="text-muted-foreground text-right tabular">
-                    {formatNumber(line.quantity)}
+                    {/* Goods bill what was despatched; a charge (the pallets) can be recounted. */}
+                    {line.isCharge ? (
+                      <Input
+                        aria-label={`Quantity, line ${line.lineNo}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        className="text-foreground ml-auto h-8 w-20 text-right tabular"
+                        value={draft.quantity}
+                        onChange={(e) => setLine(line.id, { quantity: e.target.value })}
+                      />
+                    ) : (
+                      formatNumber(line.quantity)
+                    )}
                   </td>
                   <td>
                     <Input

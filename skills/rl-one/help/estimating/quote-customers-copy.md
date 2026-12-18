@@ -9,7 +9,9 @@ roles: [sales, estimating, manager, admin]
 
 The printed quote on letter paper: our logo with RL Packaging's name, address, phone and email
 under it (from Setup → [Company](../general/company-details.md)), bill-to and ship-to, an
-account block (date, quote number, account, phone, email, rep, valid until), then each item with its prices by quantity, the
+account block (date, quote number, account, the customer's phone and email, valid until), **Your
+contact at RL Packaging** (the customer's rep, with their phone and email), then each item with
+its prices by quantity, the
 closing and the terms. Save it as a PDF to email from your own mailbox.
 
 ## Where
@@ -30,21 +32,23 @@ Printed (blank prints the colours the quote prints with, e.g. "1 colour" or "2 c
 PMS 186 red", or PLAIN for plain
 board, so it always agrees with the description); one row per quantity ticked to **Send**, with
 unit price and total;
-one-time charges as "lot" rows. No costs or margins ever print, and nor does the sheet we order
-from the board supplier or how many come out of it (those stay on the quote's **Sheets to
-order**).
+what each pallet costs (**Pallets (extra)**, with how many pallets each quantity takes when that
+is known, or "Pallets included" when they are free); and one-time charges as "lot" rows, with "To
+be confirmed" in place of an amount for one whose cost isn't known yet. No costs or margins ever
+print, and nor does the sheet we order from the board supplier or how many come out of it (those
+stay on the quote's **Sheets to order**).
 
 Set on the quote and saved with it. **Send**, **Customer's name for it** and **Ship to** are in
-view on the Quote tab; the rest is under **More** → **Terms and customer's copy**:
+view on the Quote tab; the rest is under **More** → **Customer's copy**:
 
 | Field | Does |
 | --- | --- |
 | Our ref (item #) | Our reference above; blank prints the quote number. |
-| Join, Printed | As printed for the product. Printed shows what blank prints, from the quote's print. |
+| Join, Printed | Join is Glued, Stitched or Unglued (an older quote keeps what it had). Printed shows what blank prints, from the quote's print. |
 | Price per | each, or per M (prints the unit price × 1,000). |
 | Ship to | One of the customer's delivery addresses; blank uses their default delivery address. |
 | Attention | Blank prints the quote's contact. |
-| Approved by | The name on the signature line; blank leaves a line to sign. |
+| Approved by | Only when the quoting settings print an approval line: the name on it; blank leaves a line to sign. |
 | Send (beside each quantity) | Untick a quantity to leave it off the copy. |
 | Show delivered price | Offered when the quote prices freight: adds the price delivered. |
 | Note to the customer (top of the copy) | A line at the top. |
@@ -73,13 +77,15 @@ customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
   customer, or (several quotes) is for different customers. The screen says which. One document
   holds up to 20 quotes.
 - Once sent, the copy stays as sent: a reprint matches what the customer got. Requote to change it.
+- The rep's phone and email come from their code on Setup → **Code tables** → Reps. Blank ones
+  print nothing.
 - Staff without `contacts.view` get no addresses, phone, email or attention on it.
 
 ## The closing and terms
 
-After the items and the **Approved by** line, the copy prints the **closing** (a line inviting
-questions and the sign-off), then **Terms**, then "Prices are valid until *date*". Both come from
-Setup → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
+After the items the copy prints the **closing** (a line inviting questions and the sign-off), then
+**Terms**, with "Prices are valid until *date*" after them unless that is turned off. A closing
+line of thanks stays last. Both come from Setup → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
 line of its own, in one column, never split; a blank line starts a new paragraph. Long terms run
 onto a second page.
 

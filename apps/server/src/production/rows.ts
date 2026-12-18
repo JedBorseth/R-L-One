@@ -243,6 +243,13 @@ export const MADE_QTY = `coalesce((
     SELECT mo.booked_qty FROM job_operations mo WHERE mo.wo_no = w.wo_no
     ORDER BY mo.seq DESC LIMIT 1), 0)::float8`;
 
+/** A kit component's job `w`: the sales order its kit is for. Null for any other job. */
+const KIT_ORDER_NO = `
+  CASE WHEN w.kit_wo_no IS NOT NULL THEN job_order_no(NULL, w.kit_wo_no) END`;
+
+/** The sales order job `w` is made for (with `WORKS_ORDER_JOINS`); null for a stock job. */
+export const JOB_ORDER_NO = `coalesce(l.order_no, ${KIT_ORDER_NO})`;
+
 /** The sample job `w` makes, as JSON (domain `JobSample`); null for every other job. */
 export const JOB_SAMPLE_JSON = `(
   SELECT json_build_object('id', jsa.id, 'sampleNo', jsa.sample_no)
@@ -272,7 +279,7 @@ export const WORKS_ORDER_COLUMNS = `
   coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", ${JOB_SAMPLE_JSON} AS sample,
-  w.created_at AS "createdAt", w.job_notes AS "jobNotes",
+  ${KIT_ORDER_NO} AS "kitOrderNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements"`;
 
 /** Joins from `works_orders w` to its part, spec, order line and customer. */

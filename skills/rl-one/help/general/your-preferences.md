@@ -1,6 +1,6 @@
 ---
 title: Your preferences
-summary: Theme, dashboard panels and notifications you set yourself; default stock location, rows to load at a time and print immediately, which an admin sets for you.
+summary: Theme, dashboard panels and notifications you set yourself; default stock location, sales rep, rows to load at a time and print immediately, which an admin sets for you.
 screens: []
 roles: [admin, manager, sales, estimating, production, shopfloor, purchasing, accounts, readonly, driver]
 ---
@@ -30,6 +30,7 @@ Ask an admin to change them.
 | Preference | What it does |
 | --- | --- |
 | Default stock location | Where the location starts when you book a job to stock or adjust stock or pallets. Without one, the default cost centre's location is used, then the screen's own default. |
+| Sales rep | Which rep you are, so lists and your dashboard can show **My customers** ([Follow orders](../sales/follow-orders.md)). |
 | Rows to load at a time | How many rows a list shows at first and adds as you scroll (10, 25, 50 or 100; 50 if not set). The longest lists, such as orders and customers, always load 100. |
 | Print immediately | Opens the print dialog as soon as a document is ready, without clicking Print. |
 | Restricted access hours | The hours you may use RL One ([Access hours](access-hours.md)). |

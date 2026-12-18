@@ -140,6 +140,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
+| `setSpecPalletPrice` | What each pallet costs the customer (0 for free, null for no pallet charge), in place at any status; orders already entered keep theirs. |
 | `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
@@ -665,6 +666,7 @@ the counts stay.
 | `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
 | `supplierOnTime` | Purchase order lines received on or before their due date, this month and last, for every supplier (worst first) or one: lines received, share on time, overdue, average days late and average days from ordering to the last delivery. What counts is on `SupplierDeliveries` in `packages/domain/src/Summary.ts`. |
 | `ordersByStage` | Open sales orders waiting for materials, waiting for production, in production, ready to ship and part shipped, each order once, for everyone or one customer. The rules are on `OrdersByStage`. |
+| `listFollowedLines` | The order lines the user starred (through the order, its job or its item), or those of the customers of the rep they are linked to, each with how far it has got from PO to delivery. No prices ([sales.md](sales.md#following-orders)). |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
@@ -735,8 +737,9 @@ kind of record.
 
 | RPC | What |
 | --- | --- |
-| `getRecordWatch` | Whether the user watches a record, and who else does. |
+| `getRecordWatch` | Whether the user watches a record, and who else does; for a job, its sales order if they watch that. |
 | `setRecordWatch` | Watches a record, or stops; stopping is remembered, so watching automatically never starts it again. |
+| `listStars` | The sales orders and jobs the user watches: the stars on every list, in one call. |
 | `listWatchedRecords` | What the user watches and may open, the latest 200, and how many there are. |
 
 ### Queues: `QueueRpcs`
@@ -831,7 +834,7 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `listExpectedStaff`, `setExpectedStaffRoles` | Roles for people who have not signed in yet, by work email, given to them at their first sign-in. Refused for someone who has signed in. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
-| `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, print immediately) and restricted access hours. Refuses restricting your own hours. |
+| `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, print immediately, the rep they are) and restricted access hours. Refuses restricting your own hours. |
 | `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
 | `setMyDashboard` | The signed-in user chooses the panels, in order, on one of their own dashboards; null resets it to the role's default. |
 | `setCompactView` | The signed-in user turns compact view on or off for themselves. |

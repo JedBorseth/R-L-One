@@ -39,7 +39,10 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 
 - **Design**: the size (L × W × D in inches, and the blank), style, board, joint, closure, glue
   flap, die, print, pallet, bundles, hand holes, packing, classification, price unit, deliver
-  to, contact, customer ref, alt ref and supply.
+  to, contact, customer ref, alt ref and supply. **Price per pallet** (`prices.view`) is what each
+  pallet costs the customer, charged beside the goods; **Edit** changes it at any status
+  (`prices.edit`: Quoting, Manager, Admin). 0 is free; blank is no pallet charge. New orders take
+  it; orders already entered keep theirs. New versions and copies keep it.
 - **Price breaks** (Quantity breaks without `prices.view`): quantity, cost / 1,000 and markup
   (with `costs.view`), price, minimum order. A pin marks a fixed price a recost keeps.
   **Edit** and **Minimums** ([Set prices](set-item-prices.md)). Under it, the last order and any

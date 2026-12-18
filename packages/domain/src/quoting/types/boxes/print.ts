@@ -1,4 +1,5 @@
 import { clamp, num, numOr } from "../../common.ts";
+import { toConfirmIf } from "../../one-time.ts";
 
 /**
  * What a quote prints (box quotes, and the outer of a laminated box): how many colours, which
@@ -28,6 +29,8 @@ export interface BoxPrint {
   readonly coverage: number;
   /** Plates, one-time $. */
   readonly plateCost: number;
+  /** The plates' cost is still to be confirmed; `plateCost` is not billed meanwhile. */
+  readonly toConfirm?: true;
   /**
    * Which colours, in order. Left out when nothing is said about them, as on every quote saved
    * with only a count, so such a quote reads and compares exactly as it was saved.
@@ -74,6 +77,7 @@ export const normalizePrint = (raw: unknown, d: BoxPrint): BoxPrint => {
     colours: countOf(o.colours, d.colours),
     coverage: clamp(numOr(o.coverage, d.coverage), 0, 100),
     plateCost: Math.max(0, numOr(o.plateCost, d.plateCost)),
+    ...toConfirmIf(o.toConfirm),
   };
   if (!Array.isArray(o.inks)) return base;
   const inks = o.inks

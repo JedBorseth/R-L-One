@@ -34,6 +34,7 @@ Beside them:
 - **Whose orders**: **My orders** (the orders of customers whose rep you are), **All reps**, one
   rep, or **No rep**. A sales rep opens on My orders; everyone else on All reps. You are a rep
   when an admin sets your **Sales rep** in [User preferences](../general/user-preferences.md).
+- **Starred only**: just the orders you starred ([Follow orders to delivery](follow-orders.md)).
 - A date range for when orders were placed: Today, This week, This month, Last 30 days, Last 90
   days, Last 12 months, Any time.
 
@@ -42,6 +43,7 @@ To check a rep's week: **Due this week**, then pick the rep (or My orders), and 
 
 | Column | What it is |
 | --- | --- |
+| Star | Click to follow the order, again to stop. Starred rows are highlighted. |
 | Customer PO | The customer's PO number, with our order number beside it. |
 | Order | Our order number. |
 | Customer | The account. |
@@ -82,5 +84,6 @@ Replaces the order list of Sales Order (`PCKt014`). RL One leads with the custom
 
 ## Related
 
+- [Follow orders to delivery](follow-orders.md)
 - [Order lines](order-lines.md)
 - [Enter a sales order](enter-a-sales-order.md)

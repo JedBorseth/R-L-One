@@ -26,6 +26,7 @@ import { MachineCode } from "./Estimating.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { LastOrder } from "./LastOrder.ts";
 import { specSampleMakings, specSampleStatuses } from "./literals.ts";
+import { PalletPrice } from "./PalletCharge.ts";
 import { LastPriced, SpecPriceHistoryRow } from "./SpecPriceHistory.ts";
 
 export { SPEC_SIZE_TOLERANCE_16THS } from "./literals.ts";
@@ -340,6 +341,11 @@ const SpecVersionFields = {
    */
   aiConversion: Schema.NullOr(AiConversion),
   ...SpecDesignFields,
+  /**
+   * What each pallet costs the customer, CAD, billed on its own: 0 for free, null for no pallet
+   * charge, and for callers without `prices.view`. New orders take it (`setSpecPalletPrice`).
+   */
+  palletPrice: PalletPrice,
   versionReason: Schema.String,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
@@ -790,6 +796,15 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Sets a version's price per pallet (null for no pallet charge, 0 for free), in place at any
+   * status like the minimum order values. Orders already entered keep the price they took.
+   */
+  Rpc.make("setSpecPalletPrice", {
+    payload: { ...SpecRef, palletPrice: PalletPrice },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("setSpecRoute", {
     payload: { ...SpecRef, route: Schema.Array(SpecRouteOpInput) },

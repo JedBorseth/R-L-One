@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { AccountCode, IsoDate } from "./Common.ts";
+import { AccountCode, IsoDate, RowId } from "./Common.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
 import { orderStages } from "./literals.ts";
 import { WorksOrderStatus } from "./Production.ts";
@@ -418,6 +418,104 @@ export const OrdersByStage = Schema.Struct({
 });
 export type OrdersByStage = typeof OrdersByStage.Type;
 
+// ---------------------------------------------------------------------------
+// Following orders
+
+/**
+ * How far one order line has got: the stages of `ORDER_STAGES`, by the same rules, then
+ * `shipped` (all of it has left) and `delivered` (the driver recorded it at the door, or its
+ * signed proof of delivery is in).
+ */
+export const LINE_STAGES = [...ORDER_STAGES, "shipped", "delivered"] as const;
+export const LineStage = Schema.Literals(LINE_STAGES);
+export type LineStage = typeof LineStage.Type;
+
+/** The steps an order line goes through, from the customer's PO to delivery. */
+export const TRACKING_STEPS = [
+  "po_received",
+  "materials",
+  "production",
+  "ready_to_ship",
+  "shipped",
+  "delivered",
+] as const;
+export type TrackingStep = (typeof TRACKING_STEPS)[number];
+
+/** The step a line at `stage` is on: those before it are done. */
+export const TRACKING_STEP_OF: Record<LineStage, TrackingStep> = {
+  waiting_materials: "materials",
+  waiting_production: "production",
+  in_production: "production",
+  ready_to_ship: "ready_to_ship",
+  part_shipped: "shipped",
+  shipped: "shipped",
+  delivered: "delivered",
+};
+
+/** How many days a line stays on "Orders I'm following" once delivered (or shipped, with no delivery recorded). */
+export const FOLLOWED_LINE_DAYS = 7;
+
+/** The most lines `listFollowedLines` gives. */
+export const MAX_FOLLOWED_LINES = 50;
+
+/** Why a line is on the list: what the signed-in user watches. All false for "My customers". */
+export const FollowedThrough = Schema.Struct({
+  order: Schema.Boolean,
+  /** The line's job, or a job making a component of it. */
+  jobNos: Schema.Array(RowId),
+  /** The item, by its number. */
+  itemNo: Schema.NullOr(Schema.String),
+});
+
+export const FollowedLine = Schema.Struct({
+  salesOrderLineId: RowId,
+  orderNo: RowId,
+  lineNo: RowId,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  /** The line's customer PO, or the order's; "" until the customer sends one. */
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  /** Its next delivery still owed, else its due date. */
+  dueOn: IsoDate,
+  /** Due before `asOf`, and not all shipped. */
+  late: Schema.Boolean,
+  stage: LineStage,
+  /** When it last shipped; null before. */
+  shippedOn: Schema.NullOr(IsoDate),
+  /** When the last of it was delivered; null until all of it is. */
+  deliveredOn: Schema.NullOr(IsoDate),
+  /** The worst of what drivers recorded for it: short, damaged, refused. Null when all is well. */
+  deliveryProblem: Schema.NullOr(Schema.Literals(["short", "damaged", "refused"])),
+  through: FollowedThrough,
+});
+export type FollowedLine = typeof FollowedLine.Type;
+
+export const ListFollowedLinesInput = Schema.Struct({
+  /** "Today" for late lines and those delivered (the caller's business date). */
+  asOf: IsoDate,
+  /**
+   * `starred`: lines whose order, job or item the signed-in user watches. `my_customers`: every
+   * open line of the customers of the rep they are linked to.
+   */
+  show: Schema.Literals(["starred", "my_customers"]),
+  limit: Schema.optionalKey(
+    Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_FOLLOWED_LINES }))),
+  ),
+});
+export type ListFollowedLinesInput = typeof ListFollowedLinesInput.Type;
+
+export const FollowedLines = Schema.Struct({
+  /** Still to ship first, the earliest due first; then the latest shipped. */
+  lines: Schema.Array(FollowedLine),
+  /** How many there are in all. */
+  total: Schema.Int,
+});
+export type FollowedLines = typeof FollowedLines.Type;
+
 export class SummaryRpcs extends RpcGroup.make(
   /** The dashboard's daily figures in one call. */
   Rpc.make("dashboardSummary", {
@@ -438,6 +536,14 @@ export class SummaryRpcs extends RpcGroup.make(
   Rpc.make("ordersByStage", {
     payload: OrdersByStageInput,
     success: OrdersByStage,
+  }),
+  /**
+   * The order lines someone follows, from the customer's PO to delivery. A line leaves
+   * `FOLLOWED_LINE_DAYS` after it was delivered.
+   */
+  Rpc.make("listFollowedLines", {
+    payload: ListFollowedLinesInput,
+    success: FollowedLines,
   }),
   /** Order intake by month and the state of the open order book. */
   Rpc.make("orderBookSummary", {

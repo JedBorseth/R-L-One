@@ -40,6 +40,7 @@ import {
   TextInput,
 } from "../fields.tsx";
 import { StockSheetsCard } from "../stock-sheets-card.tsx";
+import { ToConfirm } from "../to-confirm.tsx";
 import { BoardAndPrice } from "./board-and-price.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 import { GpField, PricingField } from "./pricing.tsx";
@@ -481,9 +482,18 @@ export function PartitionForm({
                 value={I.dieCost}
                 prefix="$"
                 min={0}
+                disabled={I.dieToConfirm === true}
                 onChange={(v) => set({ dieCost: v ?? 0 })}
               />
             </span>
+            <ToConfirm
+              what="New die"
+              checked={I.dieToConfirm === true}
+              onChange={(on) => {
+                const { dieToConfirm: _, ...rest } = I;
+                onChange(on ? { ...rest, dieToConfirm: true } : rest);
+              }}
+            />
             <CheckChip
               checked={I.strip}
               onChange={(strip) => set({ strip })}

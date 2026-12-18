@@ -136,6 +136,7 @@ export class PreferencesRepo extends Context.Service<
           yield* checkCode("defaultLocationCode", "location", input.defaultLocationCode);
           const before = yield* read(input.userId);
           const repCode = input.repCode === undefined ? before.repCode : input.repCode;
+          // A code since retired stays with whoever has it until an admin picks another.
           if (repCode !== before.repCode) yield* checkCode("repCode", "rep", repCode);
           const hours = input.accessHours;
           const sameHours =

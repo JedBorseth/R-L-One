@@ -1,0 +1,466 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  DespatchRpcs,
+  InvoiceRpcs,
+  type IsoDate,
+  QuoteRpcs,
+  type QuoteTypeId,
+  SalesOrderRpcs,
+  SpecRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { QuoteHandlers } from "../src/quoting/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { StockLedger } from "../src/shared/index.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
+import { asRoles, fixtures, rolledBack, testLayer, zz } from "./support.ts";
+
+/**
+ * The pallet charge from quote to invoice (docs/quoting.md, "The pallet charge"), and the
+ * one-time charges quoted to be confirmed. Made-up ZZ data and amounts.
+ *
+ * `quoting-quotes.test.ts` runs these after its own, as it does the conversions: both depend on
+ * the shared quoting settings. Only the tests that change the pallet prices roll back, so no
+ * other file sees them; the long ones commit, as a transaction held open would keep every other
+ * file waiting for the next order, BOL or invoice number.
+ */
+
+const TestLive = testLayer(
+  Layer.mergeAll(
+    QuoteHandlers,
+    SpecHandlers,
+    SalesOrderHandlers,
+    DespatchHandlers,
+    InvoiceHandlers,
+  ),
+);
+
+const dueOn = "2027-02-01" as IsoDate;
+
+const clients = Effect.gen(function* () {
+  return {
+    quotes: yield* RpcTest.makeClient(QuoteRpcs),
+    specs: yield* RpcTest.makeClient(SpecRpcs),
+    orders: yield* RpcTest.makeClient(SalesOrderRpcs),
+    despatches: yield* RpcTest.makeClient(DespatchRpcs),
+    invoices: yield* RpcTest.makeClient(InvoiceRpcs),
+  };
+});
+
+/** No approval, and the pallet prices given, inside the caller's rolled-back transaction. */
+const settings = (
+  palletPrices: ReadonlyArray<{ name: string; price: number | null; isDefault: boolean }>,
+) =>
+  Effect.gen(function* () {
+    const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+    yield* quotes.updateQuotingSettings({
+      settings: { palletPrices, approval: { required: "off" } },
+    });
+  });
+
+const STANDARD = { name: "Standard", price: 11, isDefault: true };
+const OVERSIZE = { name: "Oversize", price: 30, isDefault: false };
+
+/** A taxed customer, so its invoices can issue. */
+const customer = Effect.gen(function* () {
+  const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+  return yield* fixtures.customer(zz("C"), { taxCode });
+});
+
+/** An approved item of `customerCode`: `palletQty` a pallet at `palletPrice`. */
+const item = (customerCode: string, palletPrice: number | null, palletQty = 100) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const spec = yield* fixtures.spec(customerCode);
+    yield* sql`
+      UPDATE spec_versions SET pallet_qty = ${palletQty}, pallet_price = ${palletPrice}::numeric
+      WHERE id = ${spec.specVersionId}
+    `.pipe(Effect.orDie);
+    return { ...spec, specNo: spec.specNo as never };
+  });
+
+/** Stock pallets of `quantity` each for a part, free to ship. */
+const stock = (partId: number, quantities: ReadonlyArray<number>) =>
+  Effect.gen(function* () {
+    const ledger = yield* StockLedger;
+    const ids: Array<number> = [];
+    for (const quantity of quantities) {
+      ids.push(
+        yield* ledger.receive({
+          type: "production_receipt",
+          partId,
+          quantity,
+          unitCost: 0.4,
+          reference: "ZZ stock",
+        }),
+      );
+    }
+    return ids;
+  });
+
+const slotted: QuoteTypeId = "slotted";
+
+export const palletChargeSuite = () =>
+  layer(TestLive)("the pallet charge", (it) => {
+    it.effect("starts a new quote at the default price, and leaves older quotes without one", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const { quotes } = yield* clients;
+        const customerCode = (yield* customer) as never;
+
+        // Shipped with no amounts: a new quote has no pallet charge until someone types one.
+        yield* settings([{ ...STANDARD, price: null }]);
+        const before = yield* quotes.createQuote({ quoteType: slotted, customerCode });
+        expect(before.copy.palletPrice).toBeNull();
+
+        yield* settings([STANDARD, OVERSIZE]);
+        const quote = yield* quotes.createQuote({ quoteType: slotted, customerCode });
+        expect(quote.copy.palletPrice).toBe(11);
+        const free = yield* quotes.saveQuote({ quoteNo: quote.quoteNo, copy: { palletPrice: 0 } });
+        expect(free.copy.palletPrice).toBe(0);
+        const typed = yield* quotes.saveQuote({
+          quoteNo: quote.quoteNo,
+          copy: { palletPrice: 17.5 },
+        });
+        expect(typed.copy.palletPrice).toBe(17.5);
+        // Never in the price: the breaks are what they were.
+        expect(typed.breaks).toEqual(quote.breaks);
+        expect(typed.results).toEqual(quote.results);
+
+        // A quote from before the charge: reopened, saved, sent and requoted, it gains none.
+        const old = yield* quotes.saveQuote({ quoteNo: before.quoteNo, title: "ZZ old" });
+        expect(old.copy.palletPrice).toBeNull();
+        expect(old.breaks).toEqual(before.breaks);
+        yield* sql`UPDATE quotes SET status = 'sent', sent_at = now() WHERE quote_no = ${old.quoteNo}`;
+        const requoted = yield* quotes.requoteQuote({
+          quoteNo: old.quoteNo,
+          reason: "pricing",
+          prices: "as_sent",
+        });
+        expect(requoted.copy.palletPrice).toBeNull();
+        expect(requoted.breaks.map((b) => b.unitPrice)).toEqual(old.breaks.map((b) => b.unitPrice));
+
+        // A copy and a requote of one that has it start at its own price.
+        const copy = yield* quotes.duplicateQuote({ quoteNo: typed.quoteNo });
+        expect(copy.copy.palletPrice).toBe(17.5);
+
+        // It is a price: staff without prices.view get neither it nor the list.
+        const hidden = yield* quotes
+          .getQuote({ quoteNo: typed.quoteNo })
+          .pipe(asRoles(["production"]));
+        expect(hidden.copy.palletPrice).toBeNull();
+        const setup = yield* quotes.getQuotingSetup().pipe(asRoles(["production"]));
+        expect(setup.settings.palletPrices.map((p) => [p.name, p.price])).toEqual([
+          ["Standard", null],
+          ["Oversize", null],
+        ]);
+      }).pipe(rolledBack),
+    );
+
+    it.effect("refuses two defaults and two prices of one name", () =>
+      Effect.gen(function* () {
+        const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+        for (const palletPrices of [
+          [STANDARD, { ...OVERSIZE, isDefault: true }],
+          [STANDARD, { ...OVERSIZE, name: "standard" }],
+        ]) {
+          const error = yield* Effect.flip(
+            quotes.updateQuotingSettings({ settings: { palletPrices } }),
+          );
+          expect(error._tag).toBe("ValidationFailed");
+        }
+      }).pipe(rolledBack),
+    );
+
+    it.effect(
+      "goes from the quote to the item, the order and each despatch's invoice",
+      () =>
+        Effect.gen(function* () {
+          const { quotes, specs, orders, despatches, invoices } = yield* clients;
+          const customerCode = (yield* customer) as never;
+          const created = yield* quotes.createQuote({ quoteType: slotted, customerCode });
+          yield* quotes.saveQuote({
+            quoteNo: created.quoteNo,
+            inputs: {
+              ...(created.inputs as object),
+              msfOverride: 100,
+              print: { colours: 1, coverage: 20, plateCost: 80, toConfirm: true },
+              oneTimeCharges: [
+                { label: "ZZ tooling", amount: 0, toConfirm: true },
+                { label: "Cutting die", amount: 45 },
+              ],
+              columns: { mode: "qty", values: [1000, 2000] },
+            },
+            copy: { palletPrice: 30 },
+          });
+
+          const preview = yield* quotes.previewQuoteConversion({ quoteNo: created.quoteNo });
+          expect(preview.unconfirmedCharges).toEqual([
+            { key: "plates", label: "Printing plates" },
+            { key: "extra0", label: "ZZ tooling" },
+          ]);
+          const won = yield* quotes.convertQuote({
+            quoteNo: created.quoteNo,
+            boughtIn: "receive_to_stock",
+            palletQty: 300,
+            confirmedCharges: { plates: 95 },
+            order: { breakSeq: 1, quantity: 1000, requiredDate: dueOn },
+          });
+          const spec = yield* specs.getSpec({ specNo: won.specNo });
+          expect(spec.palletPrice).toBe(30);
+          expect(spec.palletQty).toBe(300);
+          // The plates were priced on converting; the tooling nobody priced is not charged.
+          expect(spec.charges.map((c) => [c.description, c.price])).toEqual([
+            ["Printing plates", 95],
+            ["Cutting die", 45],
+          ]);
+          expect(spec.jobNotes).toContain("Quoted to be confirmed, not charged yet: ZZ tooling");
+
+          const order = yield* orders.getSalesOrder({ orderNo: won.salesOrderNo! });
+          expect(order.lines[0]).toMatchObject({ palletPrice: 30, palletQty: 300 });
+          // Its own line on the invoice: never a one-time order charge too, which would bill twice.
+          expect(order.charges.map((c) => c.description)).toEqual([
+            "Printing plates",
+            "Cutting die",
+          ]);
+          const ack = yield* orders.getOrderAcknowledgement({ orderNo: order.orderNo });
+          expect(ack.lines[0]).toMatchObject({ palletPrice: 30, palletQty: 300, quantity: 1000 });
+          // An estimate: the total is the goods and the one-time charges.
+          expect(ack.total).toBeCloseTo((ack.lines[0]!.lineValue ?? 0) + 140, 2);
+
+          // The item's price changes for later orders; this one keeps its own.
+          yield* specs.setSpecPalletPrice({ specNo: won.specNo, palletPrice: 40 });
+          const line = order.lines[0]!;
+          const same = yield* orders.getSalesOrder({ orderNo: order.orderNo });
+          expect(same.lines[0]?.palletPrice).toBe(30);
+
+          // Two part shipments, each billed its own pallets.
+          yield* stock(line.partId, [400, 400, 400]);
+          const first = yield* despatches.createDespatch({
+            customerCode,
+            lines: [{ salesOrderLineId: line.id, quantity: 600 }],
+          });
+          const firstInvoice = yield* invoices.getInvoice({ invoiceNo: first.invoiceNo! });
+          const palletLines = (i: typeof firstInvoice) =>
+            i.lines.filter((l) => l.description === "Pallets");
+          expect(palletLines(firstInvoice)).toMatchObject([
+            {
+              quantity: 2,
+              price: 30,
+              goodsValue: 60,
+              taxValue: 3,
+              isCharge: true,
+              orderNo: order.orderNo,
+              salesOrderChargeId: null,
+            },
+          ]);
+          expect(firstInvoice.chargesTotal).toBe(60 + 140);
+
+          const second = yield* despatches.createDespatch({
+            customerCode,
+            lines: [{ salesOrderLineId: line.id, quantity: 400, palletCount: 3 }],
+          });
+          const secondInvoice = yield* invoices.getInvoice({ invoiceNo: second.invoiceNo! });
+          expect(palletLines(secondInvoice)).toMatchObject([{ quantity: 3, goodsValue: 90 }]);
+          expect(secondInvoice.chargesTotal).toBe(90);
+
+          // Staff correct the count while it is pending; a goods line's quantity stays shipped.
+          const pallets = palletLines(secondInvoice)[0]!;
+          const corrected = yield* invoices.updatePendingInvoice({
+            invoiceNo: secondInvoice.invoiceNo,
+            lines: [{ invoiceLineId: pallets.id, quantity: 1 }],
+          });
+          expect(palletLines(corrected)).toMatchObject([
+            { quantity: 1, price: 30, goodsValue: 30, taxValue: 1.5 },
+          ]);
+          expect(corrected.chargesTotal).toBe(30);
+          expect(corrected.goodsTotal).toBeCloseTo(secondInvoice.goodsTotal! - 60, 2);
+          const refused = yield* Effect.flip(
+            invoices.updatePendingInvoice({
+              invoiceNo: secondInvoice.invoiceNo,
+              lines: [{ invoiceLineId: secondInvoice.lines[0]!.id, quantity: 1 }],
+            }),
+          );
+          expect(refused._tag).toBe("ValidationFailed");
+
+          // Cancelled, its invoice is void and the next despatch bills the pallets it uses.
+          yield* despatches.cancelDespatch({ despatchNo: second.despatchNo, reason: "ZZ wrong" });
+          const voided = yield* invoices.getInvoice({ invoiceNo: secondInvoice.invoiceNo });
+          expect(voided.status).toBe("void");
+          const again = yield* despatches.createDespatch({
+            customerCode,
+            lines: [{ salesOrderLineId: line.id, quantity: 400, palletCount: 2 }],
+          });
+          const againInvoice = yield* invoices.getInvoice({ invoiceNo: again.invoiceNo! });
+          expect(palletLines(againInvoice)).toMatchObject([{ quantity: 2, goodsValue: 60 }]);
+
+          // Credited like any charge.
+          yield* invoices.issueInvoices({ invoiceNos: [againInvoice.invoiceNo] });
+          const credit = yield* invoices.createCreditNote({
+            invoiceNo: againInvoice.invoiceNo,
+            narrative: "ZZ one pallet back",
+            lines: [{ invoiceLineId: palletLines(againInvoice)[0]!.id, quantity: 1 }],
+          });
+          expect(credit.lines).toMatchObject([
+            { description: "Pallets", quantity: 1, goodsValue: 30, isCharge: true },
+          ]);
+        }),
+      60_000,
+    );
+
+    it.effect("is kept by new versions and copies, and by a requote that says nothing of it", () =>
+      Effect.gen(function* () {
+        const { quotes, specs } = yield* clients;
+        const customerCode = yield* customer;
+        const { specNo } = yield* item(customerCode, 25);
+        const next = yield* specs.raiseSpecVersion({ specNo, versionReason: "ZZ" });
+        expect(next.palletPrice).toBe(25);
+        const copy = yield* specs.cloneSpec({ specNo });
+        expect(copy.palletPrice).toBe(25);
+        // An edit of the design leaves it alone.
+        const edited = yield* specs.updateSpecVersion({ specNo: copy.specNo, description: "ZZ" });
+        expect(edited.palletPrice).toBe(25);
+
+        const hidden = yield* specs.getSpec({ specNo }).pipe(asRoles(["production"]));
+        expect(hidden.palletPrice).toBeNull();
+        const refused = yield* Effect.flip(
+          specs.setSpecPalletPrice({ specNo, palletPrice: 1 }).pipe(asRoles(["production"])),
+        );
+        expect(refused._tag).toBe("Forbidden");
+
+        // Quoted with no charge, then the item was given one: its requote keeps the item's.
+        const quote = yield* quotes.createQuote({
+          quoteType: slotted,
+          customerCode: customerCode as never,
+        });
+        yield* quotes.saveQuote({
+          quoteNo: quote.quoteNo,
+          inputs: { ...(quote.inputs as object), msfOverride: 100 },
+          copy: { palletPrice: null },
+        });
+        const won = yield* quotes.convertQuote({
+          quoteNo: quote.quoteNo,
+          boughtIn: "receive_to_stock",
+        });
+        yield* specs.setSpecPalletPrice({ specNo: won.specNo, palletPrice: 14 });
+        const requote = yield* quotes.requoteQuote({
+          quoteNo: quote.quoteNo,
+          reason: "pricing",
+          prices: "today",
+        });
+        expect(requote.copy.palletPrice).toBeNull();
+        const again = yield* quotes.convertQuote({
+          quoteNo: requote.quoteNo,
+          boughtIn: "receive_to_stock",
+        });
+        expect(again.specNo).toBe(won.specNo);
+        expect((yield* specs.getSpec({ specNo: won.specNo })).palletPrice).toBe(14);
+      }),
+    );
+
+    it.effect("bills no charge for items without one, free pallets, or lines not invoiced", () =>
+      Effect.gen(function* () {
+        const { orders, despatches, invoices } = yield* clients;
+        const customerCode = yield* customer;
+        for (const palletPrice of [null, 0]) {
+          const { specNo } = yield* item(customerCode, palletPrice);
+          const { line } = yield* orders.createOrderFromSpec({ specNo, quantity: 500, dueOn });
+          expect(line.palletPrice).toBe(palletPrice);
+          yield* stock(line.partId, [500]);
+          const despatch = yield* despatches.createDespatch({
+            customerCode: customerCode as never,
+            lines: [{ salesOrderLineId: line.id, quantity: 500, palletCount: 5 }],
+          });
+          const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
+          expect(invoice.lines).toHaveLength(1);
+        }
+        const { specNo } = yield* item(customerCode, 11);
+        const { line } = yield* orders.createOrderFromSpec({
+          specNo,
+          quantity: 500,
+          dueOn,
+          orderType: "works_only",
+        });
+        yield* stock(line.partId, [500]);
+        const despatch = yield* despatches.createDespatch({
+          customerCode: customerCode as never,
+          lines: [{ salesOrderLineId: line.id, quantity: 500, palletCount: 5 }],
+        });
+        expect(despatch.invoiceNo).toBeNull();
+      }),
+    );
+
+    it.effect("bills a pallet several lines share once, and each order's pallets on its own", () =>
+      Effect.gen(function* () {
+        const { orders, despatches, invoices } = yield* clients;
+        const customerCode = yield* customer;
+        const small = yield* item(customerCode, 11);
+        const large = yield* item(customerCode, 30);
+        const one = yield* orders.createOrderFromSpec({
+          specNo: small.specNo,
+          quantity: 500,
+          dueOn,
+        });
+        const two = yield* orders.createOrderFromSpec({
+          specNo: large.specNo,
+          quantity: 500,
+          dueOn,
+          orderNo: one.order.orderNo,
+        });
+        // Another order at the first item's price.
+        const three = yield* orders.createOrderFromSpec({
+          specNo: small.specNo,
+          quantity: 500,
+          dueOn,
+        });
+        yield* stock(one.line.partId, [1000]);
+        yield* stock(two.line.partId, [500]);
+        // 2 + 2 + 1 pallets by line, but the load went on 4: two lines share one.
+        const despatch = yield* despatches.createDespatch({
+          customerCode: customerCode as never,
+          palletCount: 4,
+          lines: [
+            { salesOrderLineId: one.line.id, quantity: 500, palletCount: 2 },
+            { salesOrderLineId: two.line.id, quantity: 500, palletCount: 2 },
+            { salesOrderLineId: three.line.id, quantity: 500, palletCount: 1 },
+          ],
+        });
+        const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
+        const pallets = invoice.lines.filter((l) => l.isCharge);
+        expect(pallets.reduce((n, l) => n + l.quantity, 0)).toBe(4);
+        expect(pallets.map((l) => [l.orderNo, l.quantity, l.price])).toEqual([
+          [one.order.orderNo, 2, 11],
+          [one.order.orderNo, 2, 30],
+        ]);
+        // The charges stand apart from the goods, with one gap above the first.
+        expect(pallets.map((l) => l.spaceBefore)).toEqual([true, false]);
+      }),
+    );
+
+    it.effect("can be changed on the line, which marks a sent acknowledgement out of date", () =>
+      Effect.gen(function* () {
+        const { orders } = yield* clients;
+        const customerCode = yield* customer;
+        const { specNo } = yield* item(customerCode, 11);
+        const { order, line } = yield* orders.createOrderFromSpec({ specNo, quantity: 500, dueOn });
+        yield* orders.markOrderAcknowledgementSent({ orderNo: order.orderNo });
+        expect((yield* orders.getSalesOrder({ orderNo: order.orderNo })).ackChangedSinceSent).toBe(
+          false,
+        );
+        const changed = yield* orders.updateOrderLine({ lineId: line.id, palletPrice: 18 });
+        expect(changed.palletPrice).toBe(18);
+        expect((yield* orders.getSalesOrder({ orderNo: order.orderNo })).ackChangedSinceSent).toBe(
+          true,
+        );
+        const refused = yield* Effect.flip(
+          orders.updateOrderLine({ lineId: line.id, palletPrice: 1 }).pipe(asRoles(["production"])),
+        );
+        expect(refused._tag).toBe("Forbidden");
+      }),
+    );
+  });

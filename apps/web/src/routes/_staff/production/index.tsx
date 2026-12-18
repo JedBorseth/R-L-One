@@ -6,7 +6,7 @@ import { type JobListView, JobsSkeleton, JobsView } from "@/components/productio
 import { NewStockJobDialog } from "@/components/production/new-stock-job-dialog";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { boolean, followSearch, literal, searchParams, string } from "@/lib/search-params";
 
 /**
  * `list` picks which jobs show (outstanding by default) and `q` searches them, both on the
@@ -27,6 +27,7 @@ const productionSearch = searchParams({
   q: string,
   late: boolean,
   view: string,
+  ...followSearch,
 });
 
 export const Route = createFileRoute("/_staff/production/")({
@@ -49,6 +50,7 @@ function ProductionPage() {
   const state = {
     view: search.list ?? (search.late ? "late" : "outstanding"),
     search: search.q ?? "",
+    follow: { rep: search.rep, starred: search.starred },
   } as const;
   return (
     <Page>
@@ -89,6 +91,8 @@ function ProductionPage() {
               search: {
                 ...(next.view === "outstanding" ? {} : { list: next.view }),
                 ...(next.search ? { q: next.search } : {}),
+                ...(next.follow.rep ? { rep: next.follow.rep } : {}),
+                ...(next.follow.starred ? { starred: true } : {}),
               },
               replace: true,
             });

@@ -317,6 +317,7 @@ export function DataTable<TData extends RowData>({
   linkColumn,
   onRowClick,
   canClickRow,
+  rowProps,
   emptyState,
   className,
   dense,
@@ -335,6 +336,8 @@ export function DataTable<TData extends RowData>({
   readonly onRowClick?: ((row: Row<DataTableFeatures, TData>) => void) | undefined;
   /** Which rows `onRowClick` opens, when not every one does. */
   readonly canClickRow?: ((row: TData) => boolean) | undefined;
+  /** Extra props for a row: a highlight, a data attribute. */
+  readonly rowProps?: ((row: TData) => { readonly className?: string }) | undefined;
   readonly emptyState?: ReactNode;
   readonly className?: string;
   readonly dense?: boolean;
@@ -412,10 +415,12 @@ export function DataTable<TData extends RowData>({
                   ? onRowClick
                   : undefined;
               const clickable = link !== undefined || opens !== undefined;
+              const { className: rowClass, ...extra } = rowProps?.(row.original) ?? {};
               const lines = subRows?.(row.original) ?? [];
               const main = (
                 <tr
                   key={row.id}
+                  {...extra}
                   data-open={lines.length > 0 ? "" : undefined}
                   {...(link
                     ? { onClick: followRowLink, onAuxClick: followRowLink }
@@ -427,6 +432,7 @@ export function DataTable<TData extends RowData>({
                     lines.length > 0 && "bg-brand-soft font-medium hover:bg-brand-soft",
                     clickable && "cursor-pointer",
                     opens && !link && clickableRowClass,
+                    rowClass,
                   )}
                 >
                   {row.getVisibleCells().map((cell) => (

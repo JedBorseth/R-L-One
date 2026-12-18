@@ -56,6 +56,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { StarredOnly } from "@/components/watching/follow-filters";
+import { StarButton, starHeader, starredRowProps, useStarred } from "@/components/watching/stars";
 import { useAccess } from "@/lib/access";
 import {
   addDays,
@@ -138,6 +140,8 @@ type RepChoice = "mine" | "all" | "none" | (string & {});
 const REP_PARAM = /^(mine|all|none|[A-Z0-9][A-Z0-9_.-]{0,19})$/;
 
 interface OrdersSearch extends TableSearch {
+  /** Only the orders the signed-in user starred. */
+  readonly starred?: boolean;
   readonly view?: View;
   readonly range?: Range;
   readonly rep?: RepChoice;
@@ -146,6 +150,7 @@ interface OrdersSearch extends TableSearch {
 export const Route = createFileRoute("/_staff/orders/")({
   validateSearch: (search: Record<string, unknown>): OrdersSearch => ({
     ...tableSearch(search),
+    ...(search.starred === true ? { starred: true } : {}),
     ...(views.includes(search.view as View) && search.view !== "open"
       ? { view: search.view as View }
       : {}),
@@ -351,6 +356,15 @@ function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState 
 const columnHelper = createDataTableColumns<SalesOrderSummary>();
 
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "star",
+    header: () => starHeader,
+    cell: ({ row }) => (
+      <StarButton row={{ orderNo: row.original.orderNo }} name={`order ${row.original.orderNo}`} />
+    ),
+    enableHiding: false,
+    meta: { cellClassName: "w-9 pr-0" },
+  }),
   columnHelper.accessor("customerPo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
     cell: (info) =>
@@ -515,6 +529,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
       ...(repCodes ? { repCodes } : {}),
       ...(stage ? { stages: stage as ReadonlyArray<OrderStage> } : {}),
       ...(range === "all" ? {} : rangeDates(range, today)),
+      ...(search.starred ? { starredOnly: true } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(status ? { statuses: status as ReadonlyArray<SalesOrderStatus> } : {}),
       ...(acknowledgement
@@ -524,7 +539,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
         ? { sort: query.sort as { by: (typeof salesOrderSorts)[number]; desc: boolean } }
         : {}),
     };
-  }, [view, range, query, repCodes]);
+  }, [view, range, query, repCodes, search.starred]);
 
   const prices = useAccess().can("prices.view");
   const list = useInfiniteList("pageSalesOrders", payload, orderBookPaging);
@@ -537,7 +552,9 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
     getRowId: (r) => String(r.orderNo),
     initialState: { columnVisibility: { orderValue: prices, outstandingValue: prices } },
   });
-  const filtered = query.search !== undefined || Object.keys(query.filters).length > 0;
+  const starred = useStarred();
+  const filtered =
+    query.search !== undefined || Object.keys(query.filters).length > 0 || search.starred === true;
 
   const setView = (next: string) =>
     navigate({
@@ -598,6 +615,15 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
                 <SelectItem value="none">No rep</SelectItem>
               </SelectContent>
             </Select>
+            <StarredOnly
+              starred={search.starred === true}
+              onChange={(starred) =>
+                navigate({
+                  search: ({ starred: _, ...s }) => (starred ? { ...s, starred } : s),
+                  replace: true,
+                })
+              }
+            />
             <Select value={range} onValueChange={setRange}>
               <SelectTrigger size="sm" className="h-8 w-[9.5rem]" aria-label="Order date range">
                 <SelectValue />
@@ -635,6 +661,7 @@ function OrderBookOf({ myRep }: { readonly myRep: string | null }) {
             <DataTable
               table={table}
               linkColumn="orderNo"
+              rowProps={(row) => starredRowProps(starred({ orderNo: row.orderNo }))}
               getRowLink={(row) => ({
                 to: "/orders/$orderNo",
                 params: { orderNo: String(row.orderNo) },
