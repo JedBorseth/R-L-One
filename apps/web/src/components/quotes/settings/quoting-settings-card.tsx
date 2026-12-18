@@ -2,11 +2,12 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   type Benefits,
   type FxRate,
+  MAX_FX_BUFFER_PCT,
   type QuotingSettingsValue,
   STAFF_EMAIL_DOMAIN,
   StaffEmail,
 } from "@rl-one/domain";
-import { BENEFIT_LABELS, benefitsTotal, round } from "@rl-one/domain/quoting";
+import { BENEFIT_LABELS, benefitsTotal, bufferedFxRate, round } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -134,6 +135,9 @@ export function QuotingSettingsCard({
   const bankLine = fx
     ? `Bank of Canada rate for ${date(fx.rateDate)} · updated ${dateTime(fx.fetchedAt)}`
     : "No Bank of Canada rate fetched yet.";
+  // While following the bank, the buying rate is its latest rate plus the buffer: worked out
+  // here as the server will on save.
+  const buying = draft.fxAuto && fx ? bufferedFxRate(fx.rate, draft.fxBufferPct) : draft.fxUSDCAD;
 
   return (
     <Panel
@@ -201,13 +205,37 @@ export function QuotingSettingsCard({
               </Button>
             )}
           </div>
+          {/* The bank's rate, the buffer and the buying rate they make (before the first
+              fetch the rate's hint says there is none). */}
+          {draft.fxAuto && fx && (
+            <p className="text-sm tabular-nums">
+              Bank of Canada {showRate(fx.rate)} ({formatDayMonth(fx.rateDate)})
+              {draft.fxBufferPct > 0 && ` + ${draft.fxBufferPct}% buffer`} ={" "}
+              <span className="font-semibold">{showRate(buying)}</span> buying rate
+            </p>
+          )}
           <FieldGrid cols={2}>
             <NumberInput
               label="FX US$ → CA$"
               hint={draft.fxAuto ? bankLine : "CA$ per US$ when buying from a US$ price book"}
-              value={draft.fxAuto ? (fx?.rate ?? draft.fxUSDCAD) : draft.fxUSDCAD}
+              value={buying}
               onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
               disabled={draft.fxAuto}
+            />
+            <NumberInput
+              label="Buffer on the bank's rate"
+              hint={
+                draft.fxAuto
+                  ? "Added to the bank's rate: RL never buys US$ at the bank's own rate"
+                  : "Applies while following the Bank of Canada"
+              }
+              value={draft.fxBufferPct}
+              onChange={(v) =>
+                v !== null && v >= 0 && v <= MAX_FX_BUFFER_PCT && set("fxBufferPct", v)
+              }
+              suffix="%"
+              min={0}
+              disabled={!draft.fxAuto}
             />
             <NumberInput
               label="US$ selling divisor"
@@ -245,8 +273,10 @@ export function QuotingSettingsCard({
           </FieldGrid>
           <QuoteHint>
             {draft.fxAuto
-              ? "The buying rate follows the Bank of Canada's daily US dollar rate, checked every business day. The selling divisor is always set by hand."
-              : "The buying rate is set by hand. Turn on the Bank of Canada rate to have it follow the bank's daily US dollar rate."}
+              ? "The buying rate follows the Bank of Canada's daily US dollar rate plus the buffer, checked every business day. The selling divisor is always set by hand."
+              : "The buying rate is set by hand. Turn on the Bank of Canada rate to have it follow the bank's daily US dollar rate."}{" "}
+            A new quote starts with these rates and keeps them; the person quoting can change either
+            on the quote.
           </QuoteHint>
         </QuoteSection>
 

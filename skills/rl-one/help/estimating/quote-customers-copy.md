@@ -55,7 +55,8 @@ view on the Quote tab; the rest is under **More** → **Customer's copy**:
 | Special instructions | Printed with the terms. |
 
 On the print screen, **Show US$ prices** adds a US$ column (ticked to start for a US$
-customer): the CAD price ÷ the US$ selling divisor from the quoting settings.
+customer): the CAD price ÷ the quote's own US$ selling divisor (shown under the prices in the
+quote editor; it starts as the one in the quoting settings and stays with the quote).
 
 ## Steps
 

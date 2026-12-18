@@ -514,7 +514,7 @@ export class ConvertQuote extends Context.Service<
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
         const quote = yield* quotes.get(quoteNo);
-        const ctx = yield* quotes.context();
+        const ctx = yield* quotes.context(quote);
         const quoteType = quote.quoteType as QuoteTypeId;
         const first = quote.breaks.find((b) => b.quantity > 0) ?? quote.breaks[0];
         const a = yield* analyse(
@@ -701,7 +701,7 @@ export class ConvertQuote extends Context.Service<
           }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
-          const ctx = yield* quotes.context();
+          const ctx = yield* quotes.context(row);
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);

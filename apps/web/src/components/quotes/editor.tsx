@@ -5,9 +5,12 @@ import {
   type BaseInputs,
   type ColumnsInput,
   overrideKey,
+  type QuoteRates,
   type QuotingContext,
   quoteEngine,
   runQuote,
+  setupRates,
+  withQuoteRates,
 } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -87,6 +90,7 @@ import {
 } from "./editor/breaks";
 import { CostingTab } from "./editor/costing-tab";
 import { changesOf, changesPricing, draftOf, type QuoteDraft, withBreaks } from "./editor/draft";
+import { ExchangeRatesField } from "./editor/exchange-rates";
 import { QuoteFacts } from "./editor/facts";
 import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
@@ -120,11 +124,12 @@ import { FollowUpNote, WinRatingSelect } from "./win-rating";
  */
 export function QuoteEditor({
   quote,
-  ctx,
+  ctx: setupCtx,
   viewer,
 }: {
   /** The saved quote, as the server last returned it. */
   readonly quote: Quote;
+  /** Setup's context: the editor prices at the quote's own exchange rates over it. */
   readonly ctx: QuotingContext;
   /** The signed-in staff member: whether they wrote the quote or approve quotes. */
   readonly viewer?: { readonly id: string; readonly email: string } | undefined;
@@ -134,8 +139,17 @@ export function QuoteEditor({
 
   // The saved quote this draft is based on, and the draft itself.
   const [saved, setSaved] = useState(quote);
-  const baseline = useMemo(() => draftOf(saved, ctx), [saved, ctx]);
+  const baseline = useMemo(() => draftOf(saved, setupCtx), [saved, setupCtx]);
   const [draft, setDraft] = useState<QuoteDraft>(baseline);
+  // Everything below prices at the quote's own exchange rates (docs/quoting.md, "A quote's own
+  // exchange rates").
+  const ctx = useMemo(() => withQuoteRates(setupCtx, draft.rates), [setupCtx, draft.rates]);
+  /** The saved quote's rates when they are not Setup's: a requote or copy may keep them. */
+  const ownRates =
+    baseline.rates.fxUSDCAD !== setupCtx.settings.fxUSDCAD ||
+    baseline.rates.usdSell !== setupCtx.settings.usdSell
+      ? baseline.rates
+      : null;
   /** A newer version someone else saved while this one had unsaved changes. */
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -193,10 +207,10 @@ export function QuoteEditor({
       const keep = opts?.sentDraft ? draftRef.current !== opts.sentDraft : dirtyRef.current;
       if (!keep) {
         dirtyRef.current = false;
-        setDraft(draftOf(q, ctx));
+        setDraft(draftOf(q, setupCtx));
       }
     },
-    [ctx],
+    [setupCtx],
   );
 
   // The server's copy changed (a refetch after any quote mutation).
@@ -209,11 +223,11 @@ export function QuoteEditor({
     if (theirs < ours) return;
     if (theirs === ours || !dirtyRef.current) {
       setSaved(quote);
-      if (!dirtyRef.current) setDraft(draftOf(quote, ctx));
+      if (!dirtyRef.current) setDraft(draftOf(quote, setupCtx));
     } else {
       setConflict(quote);
     }
-  }, [quote, saved, ctx]);
+  }, [quote, saved, setupCtx]);
 
   const edit = (fn: (d: QuoteDraft) => QuoteDraft) => {
     if (!readOnly) setDraft(fn);
@@ -337,10 +351,13 @@ export function QuoteEditor({
     if (await ensureSaved()) setDialog(which);
   };
 
-  const duplicate = async () => {
+  const duplicate = async (keepRates: boolean) => {
     if (!(await ensureSaved())) return;
     setBusy("duplicate");
-    const exit = await duplicateQuote({ payload: { quoteNo }, reactivityKeys: [quotesKey] });
+    const exit = await duplicateQuote({
+      payload: { quoteNo, ...(keepRates ? { keepRates } : {}) },
+      reactivityKeys: [quotesKey],
+    });
     setBusy(null);
     if (Exit.isSuccess(exit)) {
       toast.success(`Copied to quote ${exit.value.reference}`);
@@ -626,6 +643,14 @@ export function QuoteEditor({
                 onChange={(palletPrice) => setCopy({ palletPrice })}
               />
             )}
+            {seePrices && (
+              <ExchangeRatesField
+                value={draft.rates}
+                setup={setupRates(setupCtx.settings)}
+                readOnly={readOnly}
+                onChange={(patch) => edit((d) => ({ ...d, rates: { ...d.rates, ...patch } }))}
+              />
+            )}
           </>
         }
       >
@@ -791,6 +816,7 @@ export function QuoteEditor({
               onConvert={() => openDialog("convert")}
               onPrint={print}
               onDuplicate={duplicate}
+              ownRates={ownRates}
               onDelete={() => setDialog("delete")}
             />
           </div>
@@ -837,7 +863,7 @@ export function QuoteEditor({
             variant="outline"
             onClick={() => {
               setSaved(conflict);
-              setDraft(draftOf(conflict, ctx));
+              setDraft(draftOf(conflict, setupCtx));
               setConflict(null);
             }}
           >
@@ -994,6 +1020,7 @@ export function QuoteEditor({
         quote={saved}
         open={dialog === "requote"}
         withIncrease={requoteWithIncrease}
+        rates={ownRates}
         onOpenChange={(o) => setDialog(o ? "requote" : null)}
         onDone={(q) => void onRequoted(q)}
       />
@@ -1051,6 +1078,7 @@ function EditorActions({
   onConvert,
   onPrint,
   onDuplicate,
+  ownRates,
   onDelete,
 }: {
   readonly quote: Quote;
@@ -1068,7 +1096,10 @@ function EditorActions({
   readonly onLost: () => void;
   readonly onConvert: () => void;
   readonly onPrint: () => void;
-  readonly onDuplicate: () => void;
+  /** Copies the quote: at Setup's exchange rates, or keeping its own. */
+  readonly onDuplicate: (keepRates: boolean) => void;
+  /** The saved quote's exchange rates when they are not Setup's; null when they are. */
+  readonly ownRates: QuoteRates | null;
   readonly onDelete: () => void;
 }) {
   const access = useAccess();
@@ -1165,9 +1196,15 @@ function EditorActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {canDuplicate && (
-              <DropdownMenuItem onSelect={onDuplicate}>
+              <DropdownMenuItem onSelect={() => onDuplicate(false)}>
                 <CopyIcon />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {canDuplicate && ownRates !== null && (
+              <DropdownMenuItem onSelect={() => onDuplicate(true)}>
+                <CopyIcon />
+                Duplicate at this quote's exchange rates
               </DropdownMenuItem>
             )}
             {canSend && s === "sent" && (
