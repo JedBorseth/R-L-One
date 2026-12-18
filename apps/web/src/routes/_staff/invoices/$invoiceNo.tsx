@@ -14,7 +14,7 @@ import {
   shipmentFacts,
 } from "@/components/invoices/invoice-meta";
 import { InvoiceTaxWarning } from "@/components/invoices/invoice-tax-warning";
-import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import { CustomerLink, DespatchLink, InvoiceLink, ItemLink, OrderLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -36,7 +36,14 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
   { header: "Line", cell: (l) => l.lineNo, numeric: true },
   {
     header: "Part",
-    cell: (l) => (l.partId && l.partNo ? <PartLink partId={l.partId}>{l.partNo}</PartLink> : "—"),
+    cell: (l) =>
+      l.partNo ? (
+        <ItemLink specNo={l.specNo} versionNo={l.versionNo} partId={l.partId}>
+          {l.partNo}
+        </ItemLink>
+      ) : (
+        "—"
+      ),
   },
   {
     header: "Description",

@@ -13,7 +13,7 @@ import {
   SearchIcon,
   SunIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -64,7 +64,11 @@ import {
 } from "./nav-pins";
 import { showNotificationSettings } from "./notification-settings-store";
 
-export function AppSidebar({
+/**
+ * Memoised, like the header: it redraws when the page or its own state changes, not every
+ * time the staff layout around it does.
+ */
+export const AppSidebar = memo(function AppSidebar({
   user,
   onSearch,
   onSignOut,
@@ -239,7 +243,7 @@ export function AppSidebar({
       <SidebarRail />
     </Sidebar>
   );
-}
+});
 
 function NavGroup({
   section,

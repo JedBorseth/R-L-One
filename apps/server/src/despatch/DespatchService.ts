@@ -30,7 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { containsPattern } from "../customers/sqlHelpers.ts";
+import { containsPattern, customerMatches } from "../customers/sqlHelpers.ts";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { FreightService } from "../freight/FreightService.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
@@ -66,13 +66,16 @@ const SUMMARY_COLUMNS = `
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
   i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
-  pr.uploaded_at AS "proofUploadedAt"`;
+  pr.uploaded_at AS "proofUploadedAt",
+  ts.trip_no AS "tripNo", tr.trip_date::text AS "tripDate"`;
 
 const SUMMARY_FROM = `
   despatch_notes d
   JOIN customers c ON c.code = d.customer_code
   LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
   LEFT JOIN despatch_proofs pr ON pr.despatch_no = d.despatch_no
+  LEFT JOIN trip_stops ts ON ts.despatch_no = d.despatch_no
+  LEFT JOIN trips tr ON tr.trip_no = ts.trip_no
   LEFT JOIN LATERAL (
     SELECT sum(quantity) AS qty, count(*) AS lines
     FROM despatch_lines WHERE despatch_no = d.despatch_no
@@ -102,6 +105,8 @@ const LINE_SELECT = `
          sol.line_no AS "lineNo", wo.wo_no AS "woNo",
          coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
          dl.part_id AS "partId", p.part_no AS "partNo",
+         (SELECT s.item_no FROM specs s WHERE s.id = v.spec_id) AS "specNo",
+         v.version_no AS "versionNo",
          coalesce(v.customer_ref, '') AS "customerRef",
          coalesce(nullif(sol.description, ''), p.description) AS description,
          sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
@@ -521,7 +526,7 @@ export class DespatchService extends Context.Service<
           ...(search
             ? [
                 sql`(d.despatch_no::text ILIKE ${pattern} OR i.invoice_no::text ILIKE ${pattern}
-                     OR d.customer_code ILIKE ${pattern} OR c.name ILIKE ${pattern})`,
+                     OR ${customerMatches(sql, "d.customer_code", pattern)})`,
               ]
             : []),
           ...(paging.where ? [paging.where] : []),

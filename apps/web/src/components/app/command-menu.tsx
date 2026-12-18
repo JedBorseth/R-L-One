@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { LoaderCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -186,7 +186,7 @@ interface CreateRequest {
  *   finish. Otherwise one could take the highlight from the first record. One typed in full
  *   ("logout") is certain, so it goes with the "New …" actions.
  */
-function CommandMenuBody({
+const CommandMenuBody = memo(function CommandMenuBody({
   user,
   onClose,
   onCreate,
@@ -424,7 +424,7 @@ function CommandMenuBody({
       </div>
     </>
   );
-}
+});
 
 /**
  * The ⌘K dialog: go to any staff screen, find a record by number, name or reference, start a
@@ -446,6 +446,13 @@ export default function CommandMenuDialog({
   const [creating, setCreating] = useState<CreateRequest | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Stable, so the memoised list doesn't redraw every row while the dialog animates closed.
+  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  const create = useCallback((request: CreateRequest) => {
+    setCreating(request);
+    setCreateOpen(true);
+  }, []);
+  const save = useCallback(() => setSaving(true), []);
   return (
     <>
       <CommandDialog
@@ -460,12 +467,9 @@ export default function CommandMenuDialog({
       >
         <CommandMenuBody
           user={user}
-          onClose={() => onOpenChange(false)}
-          onCreate={(request) => {
-            setCreating(request);
-            setCreateOpen(true);
-          }}
-          onSave={() => setSaving(true)}
+          onClose={close}
+          onCreate={create}
+          onSave={save}
           onSignOut={onSignOut}
         />
       </CommandDialog>

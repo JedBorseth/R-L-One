@@ -25,7 +25,7 @@ draft from a worked example and opens it.
 
 ## The header
 
-The quote number, its status (Draft, Sent, Won, Lost) and approval badges, "Expired" with the
+The quote number, the customer (a link to their page), its status (Draft, Sent, Won, Lost) and approval badges, "Expired" with the
 date once past its validity, the **Win chance** picker (draft and sent quotes), and "Unsaved
 changes" while there are some. It stays in view as you scroll; on a narrow screen so does a strip
 of the prices (needs `prices.view`): press one to go to where prices are set.

@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import { CollectionStatus } from "./CollectionTrip.ts";
 import {
   AccountCode,
@@ -229,6 +230,12 @@ const purchaseOrderLineFields = {
   /** Bought-in lines: how many come in a pack, and the supplier's own part reference. */
   packSize: Schema.NullOr(Schema.Number),
   supplierRef: Schema.String,
+  /**
+   * Board lines: the linerboard combination the mill is to make the sheets from, printed on the
+   * PO. The item's own when the line is for a job whose item has one for this grade, else the
+   * board grade's; null when neither has one, and on every other line.
+   */
+  boardCombination: Schema.NullOr(BoardCombination),
 };
 
 export class PurchaseOrderLine extends Schema.Class<PurchaseOrderLine>("PurchaseOrderLine")(
@@ -986,6 +993,8 @@ const purchaseOrderLineFilters = {
   category: Schema.optionalKey(PurchaseOrderCategory),
   partId: Schema.optionalKey(RowId),
   worksOrderNo: Schema.optionalKey(Schema.Int),
+  /** Lines bought for this sales order: for a line or job of it, or on a PO raised for it. */
+  salesOrderNo: Schema.optionalKey(Schema.Int),
   status: Schema.optionalKey(PurchaseOrderLineStatus),
   /** Only open and part-received lines. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),

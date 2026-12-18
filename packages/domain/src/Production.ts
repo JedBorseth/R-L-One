@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -460,6 +461,10 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * to its pallet). Completing the job by hand puts it back to free stock.
    */
   heldBoardQty: Schema.Number,
+  /** BOLs that shipped the job's order line, not cancelled, oldest first; none for a stock job. */
+  despatches: Schema.Array(
+    Schema.Struct({ despatchNo: Schema.Int, despatchDate: IsoDate, quantity: Schema.Number }),
+  ),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -519,6 +524,11 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
    * to order and the board PO count for the same sheets.
    */
   msf: Schema.Number,
+  /**
+   * The linerboard combination to check the board received against: the item's own, else the
+   * grade's; null when neither has one.
+   */
+  boardCombination: Schema.NullOr(BoardCombination),
 }) {}
 
 /** A purchase order line raised for the job (its board). */
@@ -957,6 +967,8 @@ const worksOrderFilters = {
   machineCode: Schema.optionalKey(JobMachineCode),
   dueFrom: Schema.optionalKey(IsoDate),
   dueTo: Schema.optionalKey(IsoDate),
+  /** Jobs making this item (any version), sample jobs included. */
+  specNo: Schema.optionalKey(ItemNo),
   /** Outstanding job sheets: `false`. */
   jobSheetPrinted: Schema.optionalKey(Schema.Boolean),
   /**

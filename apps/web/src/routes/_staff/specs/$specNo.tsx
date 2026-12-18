@@ -45,6 +45,7 @@ import { SpecDocuments } from "@/components/specs/spec-documents";
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import { SpecJobs } from "@/components/specs/spec-jobs";
 import { SpecLamination } from "@/components/specs/spec-lamination";
 import {
   QtyBreaksDialog,
@@ -310,6 +311,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             <RollNeedsPanel source={{ specNo: spec.specNo }} />
           )}
           {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
+          <SpecJobs specNo={spec.specNo} />
         </div>
         <div className="min-w-0 space-y-6">
           {editable && <SpecReadinessPanel checks={checks} />}
@@ -503,7 +505,6 @@ const lineCost = (l: SalesOrderLine) =>
 const HISTORY_ROWS = 10;
 
 function OrderHistory({ specNo }: { readonly specNo: string }) {
-  const navigate = useNavigate();
   const access = useAccess();
   const showMoney = access.can("prices.view");
   const showCost = access.can("costs.view");
@@ -544,12 +545,11 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
             <DataTable
               table={table}
               dense
-              onRowClick={(row) =>
-                navigate({
-                  to: "/orders/$orderNo",
-                  params: { orderNo: String(row.original.orderNo) },
-                })
-              }
+              linkColumn="orderNo"
+              getRowLink={(row) => ({
+                to: "/orders/$orderNo",
+                params: { orderNo: String(row.orderNo) },
+              })}
               emptyState={
                 <EmptyMessage
                   icon={HistoryIcon}

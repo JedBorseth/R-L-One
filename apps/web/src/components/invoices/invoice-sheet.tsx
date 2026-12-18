@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage } from "@/components/app/page";
+import { DespatchLink, ItemLink, OrderLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -190,13 +191,17 @@ function InvoiceView({
             <Fact label="Customer PO">{invoice.customerPo || <Muted>None</Muted>}</Fact>
             <Fact label="Sales order">
               {invoice.salesOrderNo !== null ? (
-                <Code>{invoice.salesOrderNo}</Code>
+                <OrderLink orderNo={invoice.salesOrderNo} />
               ) : (
                 <Muted>—</Muted>
               )}
             </Fact>
             <Fact label="BOL">
-              {invoice.despatchNo !== null ? <Code>{invoice.despatchNo}</Code> : <Muted>—</Muted>}
+              {invoice.despatchNo !== null ? (
+                <DespatchLink despatchNo={invoice.despatchNo} />
+              ) : (
+                <Muted>—</Muted>
+              )}
             </Fact>
             {credit && (
               <Fact label="Goods back">{invoice.returnGoods ? "Returned" : "Not returned"}</Fact>
@@ -331,7 +336,15 @@ function Lines({
                   <div className="font-medium">{line.description || "—"}</div>
                   <div className="text-muted-foreground mt-0.5 flex items-center gap-2 text-xs">
                     {line.partNo && (
-                      <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
+                      <span className="text-[11.5px]">
+                        <ItemLink
+                          specNo={line.specNo}
+                          versionNo={line.versionNo}
+                          partId={line.partId}
+                        >
+                          {line.partNo}
+                        </ItemLink>
+                      </span>
                     )}
                     {line.isCharge && <span>Charge</span>}
                     {lineAdjustments(line) && <span>{lineAdjustments(line)}</span>}

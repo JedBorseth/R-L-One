@@ -18,7 +18,9 @@ Production → **Production**, then press a job. Or type the job number in the s
 
 - **Header**: job number, status (Open, In progress, Complete, Cancelled), a board badge
   ("Board to order", "Board due 12 Dec", "Board late", "Board in, not issued", "Board issued"…),
-  the customer and item. A job that makes a sample is marked **Sample 1** (its number on the item).
+  each board PO for the job (**Board PO 123**, a link to the PO), and the customer and item:
+  the customer opens their page and the item number opens the item at the version the job was
+  made to. A job that makes a sample is marked **Sample 1** (its number on the item).
 - **Notices**: what needs doing before the job can go on, such as board not issued yet. A
   sample's job shows the request's notes, and **See the request** opens Samples.
 - **Running now**: any tablet timer on this job.
@@ -29,11 +31,11 @@ Production → **Production**, then press a job. Or type the job number in the s
 On **Details**:
 
 - **Facts**: Quantity, Booked to stock (with a bar), Due, Order (or "Stock job" or
-  "Sample 1"), Job sheet
+  "Sample 1"; once the order line has shipped, **Shipped on BOL 123** links each BOL), Job sheet
   (printed or "To print").
 - **Route**: material issued at the top, each step in order, then stock received. Each step
   shows its machine, state (Complete, Running, Planned, Not planned, Outwork), planned day and
-  how much is booked. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
+  how much is booked. The planned day is a link to that week on the planning board. A lock means the planned day is locked. On a job of several steps, **▶ 2/3
   Current step** marks the one to run now and "3/3 After step 2, ZZM1" the ones that wait.
 - **Board needed**: each board the job runs on (the box, a second component, a laminated box's
   inner sleeve) with its sheet size, the sheets the quantity needs (no overs) and their MSF,
@@ -53,6 +55,7 @@ What you see depends on your permissions and the job's state.
 
 | Button | What it does | Page |
 | --- | --- | --- |
+| Open spec | Opens the item at the version the job was made to | [An item's page](../estimating/item-page.md) |
 | Print job sheet / Reprint job sheet | Opens the docket to print | [Print job sheets](print-job-sheets.md) |
 | Mark sheet printed | Records the sheet as printed without printing | [Print job sheets](print-job-sheets.md) |
 | Issue material | Board from stock to the job | [Issue board](issue-board.md) |

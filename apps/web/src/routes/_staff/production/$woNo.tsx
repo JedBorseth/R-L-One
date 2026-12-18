@@ -40,7 +40,7 @@ import { toast } from "sonner";
 import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
-import { OrderRef } from "@/components/links";
+import { CustomerLink, DespatchLink, OrderRef, SpecLink } from "@/components/links";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobBoardBadge } from "@/components/production/board-status";
@@ -313,12 +313,38 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
         description={
           <>
-            {job.customerName ?? "Stock job"} · <span className="font-mono">{job.partNo}</span>
+            {job.customerCode !== null && canCall("getCustomer") ? (
+              <CustomerLink code={job.customerCode}>
+                <span className="font-sans">{job.customerName ?? job.customerCode}</span>
+              </CustomerLink>
+            ) : (
+              (job.customerName ?? "Stock job")
+            )}{" "}
+            ·{" "}
+            {job.specNo !== null && canCall("getSpec") ? (
+              <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
+                {job.partNo}
+              </SpecLink>
+            ) : (
+              <span className="font-mono">{job.partNo}</span>
+            )}
             {job.description ? ` · ${job.description}` : ""}
           </>
         }
         actions={
           <>
+            {job.specNo !== null && canCall("getSpec") && (
+              <Button variant="outline" asChild>
+                <Link
+                  to="/specs/$specNo"
+                  params={{ specNo: job.specNo }}
+                  search={job.versionNo === null ? {} : { v: job.versionNo }}
+                >
+                  <FileTextIcon />
+                  Open spec
+                </Link>
+              </Button>
+            )}
             {job.status !== "cancelled" && (
               <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
                 <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
@@ -916,6 +942,21 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
         )}
         {job.customerCode && (
           <div className="text-muted-foreground mt-0.5 font-mono text-xs">{job.customerCode}</div>
+        )}
+        {job.despatches.length > 0 && (
+          <div className="text-muted-foreground mt-0.5 text-xs" data-testid="job-despatches">
+            Shipped on{" "}
+            {job.despatches.map((d, i) => (
+              <span key={d.despatchNo}>
+                {i > 0 && ", "}
+                {canCall("getDespatch") ? (
+                  <DespatchLink despatchNo={d.despatchNo}>BOL {d.despatchNo}</DespatchLink>
+                ) : (
+                  `BOL ${d.despatchNo}`
+                )}
+              </span>
+            ))}
+          </div>
         )}
       </Fact>
       <Fact label="Job sheet" className="col-span-2 sm:col-span-1">

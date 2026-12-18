@@ -39,6 +39,31 @@ Admin).
 8. **Notes**: what was damaged or short, or why the board was swapped.
 9. Press **Issue**.
 
+## A sample's board
+
+A sample is nearly always cut from a sheet already in the building, not from board ordered for
+the item, so on a job marked **Sample 1** the dialog chooses its board as
+[Board decisions](../purchasing-stock/decide-where-board-comes-from.md) chooses stock sheets:
+
+1. On top, **Sheet the sample needs**: how many off, the item's board (grade and flute), the
+   item's sheet and number up, the blank, the blanks and the sheets needed, issued and to issue.
+   If the item's board is ordered for its jobs, it says so.
+2. Underneath, every stock sheet with free sheets, best use of the sheet first, with the same
+   filters as Board decisions: **Grade**, **Flute**, **Liner**, **Item's board only**, **Blank
+   fits** (ticked to start with) and **Enough free stock**. Each row shows the sheet, its board
+   (and how it differs from the item's), free sheets, blanks up, % used, the sheets the sample
+   takes and, if you can see costs, what they cost.
+3. Pick a sheet: it becomes the board line below, with the sheets filled in. The item's own stock
+   sheet, if it names one with stock, is picked to start with. **Add board** adds another line
+   for the picker to fill; board held for the job is still a quick pick.
+4. Enter the **Sheets**, then issue as for any job. A sheet that isn't the item's board is a
+   substitute, and the sample's job is costed with it.
+
+**Not in stock?** Under the list, **Send for board decision** (Sales / CSR, Purchasing, Manager,
+Admin) sends the job to purchasing, who order its board. On the tablet it says to ask the office.
+If a decision is already open, it says so. A sample whose item has no blank size gets the usual
+dialog.
+
 ## Return board to stock
 
 On the job, under **Material issued**, press **Return** on the issue. Enter the sheets

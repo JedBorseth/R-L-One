@@ -214,6 +214,16 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lineCount: 2,
         invoiceStatus: "pending",
       });
+      // Found on the despatch list by part of the customer's code or name.
+      const sql = yield* SqlClient.SqlClient;
+      const tag = zz("N");
+      yield* sql`UPDATE customers SET name = ${`${tag} Cartons`} WHERE code = ${customerCode}`;
+      for (const search of [customerCode.slice(2).toLowerCase(), `${tag.toLowerCase()} cart`]) {
+        const found = yield* client.pageDespatches({ search, limit: 500 });
+        expect(found.rows.map((d) => d.despatchNo)).toEqual([despatch.despatchNo]);
+      }
+      expect((yield* client.pageDespatches({ search: `${tag} Nowhere` })).rows).toEqual([]);
+      yield* sql`UPDATE customers SET name = 'Test Customer' WHERE code = ${customerCode}`;
       // Job pallet first, then the oldest free pallet.
       expect(despatch.lines[0]!.pallets).toEqual([
         { palletId: jobPallet, quantity: 600 },

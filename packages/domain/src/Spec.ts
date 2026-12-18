@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   Code,
@@ -124,6 +125,11 @@ const SpecDesignFields = {
   /** Or board from stock: a `parts` row of kind board. */
   stockBoardPartId: Schema.NullOr(RowId),
   /**
+   * The item's own linerboard combination, for a special board: wins over its board grade's
+   * on board purchase orders and the job sheet. Null: the grade's (`gradeBoardCombination`).
+   */
+  boardCombination: Schema.NullOr(BoardCombination),
+  /**
    * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
    * of its own; it is always the outer's blank length and cross scores, as tall as the
    * outer's depth (`innerSleeveOf`), so the two line up.
@@ -142,6 +148,15 @@ const SpecDesignFields = {
   millScores16ths: Scores,
   /** Cross (second-way, slotter) scores along the blank length, as `millScores16ths`. */
   crossScores16ths: Scores,
+  /**
+   * Staff typed over the blank, the scores or the ordered sheet (with its number out and
+   * trim) that Edit item works out from the style and sizes (`specBlankOf`), so a change to
+   * the box does not recalculate it. Null: saved before RL One kept this; the value counts
+   * as manual where it differs from the calculation.
+   */
+  blankManual: Schema.NullOr(Schema.Boolean),
+  scoresManual: Schema.NullOr(Schema.Boolean),
+  sheetManual: Schema.NullOr(Schema.Boolean),
   /**
    * The second component's blank and number out, for a style of two or more components
    * (OrderlineBOX `dimwidth2`, `dimlength2`, `nodecal2`): 0 and 1 when none is recorded. The
@@ -382,6 +397,11 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   dieLocation: Schema.NullOr(Schema.String),
   /** Where the plate named by `printRef` is kept; null if not recorded. */
   plateLocation: Schema.NullOr(Schema.String),
+  /**
+   * The linerboard combination of the item's board grade (the mill grade's, or the stock
+   * board's grade), shown when the item has none of its own; null when the grade has none.
+   */
+  gradeBoardCombination: Schema.NullOr(BoardCombination),
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),

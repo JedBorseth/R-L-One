@@ -21,6 +21,16 @@ export const containsSized = (sql: SqlClient.SqlClient, column: string, text: st
     sizeSpellings(text.trim()).map((t) => sql`${sql.literal(column)} ILIKE ${containsPattern(t)}`),
   );
 
+/**
+ * Whether `column` (a name, never input) holds the code of a customer whose code or name matches
+ * the ILIKE `pattern`; a null code never matches. Searching customers on their own, rather than
+ * `c.code ILIKE … OR c.name ILIKE …` on a joined row, lets the customers trigram index find
+ * them once instead of testing every row of the list.
+ */
+export const customerMatches = (sql: SqlClient.SqlClient, column: string, pattern: string) =>
+  sql`${sql.literal(column)} IN (SELECT mc.code FROM customers mc
+                                 WHERE mc.code ILIKE ${pattern} OR mc.name ILIKE ${pattern})`;
+
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 /**

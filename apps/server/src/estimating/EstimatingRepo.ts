@@ -3,6 +3,7 @@ import {
   AlreadyExists,
   ApplyMachineStandardsResult,
   BOARD_TESTS,
+  type BoardCombination,
   boardGradeName,
   boardTestOfName,
   boardTestOptionLabel,
@@ -13,6 +14,7 @@ import {
   type CreateMachineInput,
   type CreateMaterialInput,
   type CreateStyleInput,
+  cleanCombination,
   Flute,
   InvalidState,
   type IsoDate,
@@ -120,6 +122,15 @@ const styleRow = (input: Omit<UpdateStyleInput, "id">): Record<string, unknown> 
     row.dims_mode = input.manualDimensions ? "manual" : "calculated";
   }
   return row;
+};
+
+/** The grade's linerboard combination as stored: JSON, or null when blank or cleared. */
+const combinationColumn = (input: {
+  readonly boardCombination?: BoardCombination | null;
+}): Record<string, unknown> => {
+  if (input.boardCombination === undefined) return {};
+  const combination = cleanCombination(input.boardCombination);
+  return { board_combination: combination === null ? null : JSON.stringify(combination) };
 };
 
 const materialColumns = {
@@ -601,7 +612,8 @@ export class EstimatingRepo extends Context.Service<
 
       const materialSelect = sql`
         SELECT id, grade, flute_code AS "fluteCode", board_type AS "boardType", description,
-               lbs_per_msf::float8 AS "lbsPerMsf", ect, burst_lbs AS "burstLbs", active
+               lbs_per_msf::float8 AS "lbsPerMsf", ect, burst_lbs AS "burstLbs",
+               board_combination AS "boardCombination", active
         FROM materials
       `;
 
@@ -639,8 +651,8 @@ export class EstimatingRepo extends Context.Service<
         // A test left out is read from the grade's name: "ECT 32 C" is 32 ECT.
         const named = boardTestOfName(input.grade);
         const [row] = yield* decodeIds(sql`
-          INSERT INTO materials ${sql.insert(
-            toColumns(
+          INSERT INTO materials ${sql.insert({
+            ...toColumns(
               {
                 ...input,
                 ect: input.ect === undefined ? named.ect : input.ect,
@@ -648,7 +660,8 @@ export class EstimatingRepo extends Context.Service<
               },
               materialColumns,
             ),
-          )} RETURNING id
+            ...combinationColumn(input),
+          })} RETURNING id
         `);
         return yield* getMaterial(row!.id);
       });
@@ -689,7 +702,7 @@ export class EstimatingRepo extends Context.Service<
         if (input.grade !== undefined && (yield* gradeTaken(input.grade, input.id))) {
           return yield* new AlreadyExists({ entity: "Material", key: input.grade });
         }
-        const patch = toColumns(input, materialColumns);
+        const patch = { ...toColumns(input, materialColumns), ...combinationColumn(input) };
         if (Object.keys(patch).length > 0) {
           yield* sql`UPDATE materials SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
             Effect.orDie,

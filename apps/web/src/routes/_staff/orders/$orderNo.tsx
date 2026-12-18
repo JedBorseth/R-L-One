@@ -17,6 +17,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   MoreHorizontalIcon,
+  PackageIcon,
   PencilIcon,
   PlusIcon,
   ReceiptTextIcon,
@@ -45,7 +46,14 @@ import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/dat
 import { createDataTableColumns } from "@/components/data-table/features";
 import { ReturnCredit } from "@/components/despatch/customer-returns";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
-import { CustomerReturnLink } from "@/components/links";
+import {
+  CustomerReturnLink,
+  DespatchLink,
+  InvoiceLink,
+  JobLink,
+  PurchaseOrderLink,
+  TripLink,
+} from "@/components/links";
 import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
@@ -59,6 +67,7 @@ import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
+import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -90,6 +99,7 @@ import { queryIf } from "@/rpc/allowed";
 import { customerReturnsAtom } from "@/rpc/customer-returns";
 import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
+import { orderPurchaseLinesAtom } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
   validateSearch: searchParams(recordTab),
@@ -337,6 +347,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <RelatedPanel order={order} />
+          <OrderPurchasesPanel orderNo={order.orderNo} />
         </div>
         <div className="space-y-6">
           <Panel title="Details">
@@ -1053,7 +1064,9 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
         description="BOLs that shipped a line of this order"
         action={
           <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-            <Link to="/despatch">All despatches</Link>
+            <Link to="/despatches" search={{ order: order.orderNo }}>
+              All despatches
+            </Link>
           </Button>
         }
       >
@@ -1068,7 +1081,7 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
             ) : (
               <ul className="divide-border/70 -my-2 divide-y">
                 {rows.map((d) => (
-                  <DespatchRow key={d.despatchNo} despatch={d} />
+                  <DespatchRow key={d.despatchNo} despatch={d} invoices={invoices} />
                 ))}
               </ul>
             ),
@@ -1078,6 +1091,55 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
       <OrderReturnsPanel orderNo={order.orderNo} />
       {invoices && <InvoicesPanel order={order} />}
     </>
+  );
+}
+
+/**
+ * Purchase orders bought for this order: board for its jobs and bought-in items for its lines,
+ * each linked to its PO. Nothing when there are none, or for staff who can't see purchasing.
+ */
+function OrderPurchasesPanel({ orderNo }: { readonly orderNo: number }) {
+  const { canCall } = useAccess();
+  const result = useAtomValue(
+    queryIf(canCall("listPurchaseOrderLines"), () => orderPurchaseLinesAtom(orderNo)),
+  );
+  const lines = AsyncResult.isSuccess(result) ? (result.value ?? []) : [];
+  if (lines.length === 0) return null;
+  return (
+    <Panel
+      title="Purchase orders"
+      description="Board and bought-in items ordered from suppliers for this order"
+    >
+      <ul className="divide-border/70 -my-2 divide-y" data-testid="order-purchase-lines">
+        {lines.map((l) => (
+          <li key={l.id} className="flex items-center gap-4 py-2.5 text-sm compact:py-1">
+            <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+              <PackageIcon className="size-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2">
+                <PurchaseOrderLink poNo={l.poNo}>PO {l.poNo}</PurchaseOrderLink>
+                <span className="text-muted-foreground text-xs">
+                  {l.supplierName} · line {l.lineNo}
+                  {l.linkedOrderLineNo !== null && ` · for line ${l.linkedOrderLineNo}`}
+                  {l.worksOrderNo !== null && (
+                    <>
+                      {" "}
+                      · Job <JobLink woNo={l.worksOrderNo} />
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="text-muted-foreground mt-0.5 truncate text-xs">
+                {formatNumber(l.quantity)} × {l.description || l.partNo || "—"}
+                {l.dueOn && ` · due ${formatDate(l.dueOn)}`}
+              </div>
+            </div>
+            <PoLineStatusBadge status={l.status} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -1143,7 +1205,9 @@ function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
       description="Invoices and credit notes raised for this order"
       action={
         <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-          <Link to="/invoices">All invoices</Link>
+          <Link to="/invoices" search={{ order: order.orderNo }}>
+            All invoices
+          </Link>
         </Button>
       }
     >
@@ -1168,7 +1232,14 @@ function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
   );
 }
 
-function DespatchRow({ despatch }: { readonly despatch: DespatchSummary }) {
+function DespatchRow({
+  despatch,
+  invoices,
+}: {
+  readonly despatch: DespatchSummary;
+  /** The viewer may open invoices. */
+  readonly invoices: boolean;
+}) {
   return (
     <li className="flex items-center gap-4 py-2.5 text-sm compact:py-1">
       <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
@@ -1176,13 +1247,25 @@ function DespatchRow({ despatch }: { readonly despatch: DespatchSummary }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <Code>{despatch.despatchNo}</Code>
+          <DespatchLink despatchNo={despatch.despatchNo}>BOL {despatch.despatchNo}</DespatchLink>
           {despatch.status === "cancelled" && <StatusBadge tone="neutral">Cancelled</StatusBadge>}
         </div>
         <div className="text-muted-foreground mt-0.5 truncate text-xs">
           {formatDate(despatch.despatchDate)} · {formatInteger(despatch.totalQuantity)} pcs on{" "}
           {despatch.lineCount} line{despatch.lineCount === 1 ? "" : "s"}
           {despatch.haulier && <> · {despatch.haulier}</>}
+          {despatch.tripNo !== null && (
+            <>
+              {" "}
+              · <TripLink tripNo={despatch.tripNo} tripDate={despatch.tripDate} />
+            </>
+          )}
+          {despatch.invoiceNo !== null && invoices && (
+            <>
+              {" "}
+              · Invoice <InvoiceLink invoiceNo={despatch.invoiceNo} />
+            </>
+          )}
         </div>
       </div>
       {despatch.invoiceTotal !== null && (
@@ -1206,7 +1289,7 @@ function InvoiceRow({ invoice }: { readonly invoice: InvoiceSummary }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <Code>{invoice.invoiceNo}</Code>
+          <InvoiceLink invoiceNo={invoice.invoiceNo} />
           {credit && <span className="text-muted-foreground text-xs">Credit note</span>}
         </div>
         <div className="text-muted-foreground mt-0.5 text-xs">

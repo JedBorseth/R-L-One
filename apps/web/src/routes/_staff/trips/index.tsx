@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDate, todayIso } from "@/lib/format";
-import { searchParams, string } from "@/lib/search-params";
+import { number, searchParams, string } from "@/lib/search-params";
 import { transportSettingsAtom } from "@/rpc/transport";
 import { setTripStopsMutation, tripBoardAtom, tripsKey } from "@/rpc/trips";
 
@@ -35,6 +35,8 @@ const tripsSearch = searchParams({
     const s = string(value);
     return s && ISO.test(s) ? s : undefined;
   },
+  /** The trip a link opened the day for: picked out and scrolled to. */
+  trip: number,
 });
 
 export const Route = createFileRoute("/_staff/trips/")({
@@ -58,7 +60,13 @@ function TripsPage() {
   });
 
   const goTo = (next: string) =>
-    navigate({ search: (prev) => ({ ...prev, date: next === todayIso() ? undefined : next }) });
+    navigate({
+      search: (prev) => ({
+        ...prev,
+        date: next === todayIso() ? undefined : next,
+        trip: undefined,
+      }),
+    });
 
   return (
     <Page
@@ -121,6 +129,7 @@ function TripsPage() {
         {(data) => (
           <BoardView
             board={data}
+            picked={search.trip}
             canEdit={canEdit}
             onEdit={(trip) => setTarget({ kind: "edit", trip })}
             onNewWith={(despatchNo) => setTarget({ kind: "new", date, despatchNos: [despatchNo] })}
@@ -133,11 +142,13 @@ function TripsPage() {
 
 function BoardView({
   board,
+  picked,
   canEdit,
   onEdit,
   onNewWith,
 }: {
   readonly board: TripBoard;
+  readonly picked: number | undefined;
   readonly canEdit: boolean;
   readonly onEdit: (trip: Trip) => void;
   readonly onNewWith: (despatchNo: number) => void;
@@ -232,6 +243,7 @@ function BoardView({
             <TripCard
               key={trip.tripNo}
               trip={trip}
+              picked={trip.tripNo === picked}
               plant={settings?.plantLocation ?? null}
               canEdit={canEdit}
               onEdit={() => onEdit(trip)}

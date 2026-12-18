@@ -14,8 +14,14 @@ import { sessionUserFor, staffUserHeaderValue } from "./auth.ts";
  * Requests without a session are still forwarded: the backend refuses staff calls, and
  * customer RPCs (order-status links) don't need a user. A request without a session cookie
  * is forwarded straight away, without building Better Auth. Bodies are streamed, not read.
+ *
+ * A call that changes something must come from RL One's own pages (`fromAnotherSite`), so
+ * another site can't make a signed-in browser send one.
  */
 export const forwardToBackend = async (request: Request): Promise<Response> => {
+  if (request.method !== "GET" && request.method !== "HEAD" && fromAnotherSite(request)) {
+    return new Response("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
+  }
   const headers = new Headers(request.headers);
   headers.delete(STAFF_USER_HEADER);
   headers.delete(CALLER_HEADER);
@@ -23,5 +29,36 @@ export const forwardToBackend = async (request: Request): Promise<Response> => {
 
   const user = await sessionUserFor(request.headers);
   if (user) headers.set(STAFF_USER_HEADER, staffUserHeaderValue(user));
-  return env.BACKEND.fetch(new Request(request, { headers }));
+  return compressible(await env.BACKEND.fetch(new Request(request, { headers })));
+};
+
+/**
+ * Batched RPC answers (`rpc-client.ts`) stream as newline-delimited JSON, a type Cloudflare
+ * doesn't compress, though they are as large as plain JSON answers. So they go out labelled
+ * as JSON, which it does compress; the browser's client reads them in the format it asked for.
+ */
+const compressible = (response: Response): Response => {
+  if (!response.headers.get("content-type")?.startsWith("application/x-ndjson")) return response;
+  const headers = new Headers(response.headers);
+  headers.set("content-type", "application/json");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};
+
+/**
+ * Whether a browser sent `request` from a page that isn't RL One's: by `Sec-Fetch-Site`, or
+ * by `Origin` from a browser that doesn't send it. The session cookie is `SameSite=Lax`, which
+ * already keeps it off posts from other sites, but not off those from another address on the
+ * same site (another `*.workers.dev` Worker of the same account). Requests a browser page
+ * didn't make (tests, scripts) carry neither header and are let through: they hold no one
+ * else's cookie.
+ */
+export const fromAnotherSite = (request: Request): boolean => {
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site !== "same-origin" && site !== "none";
+  const origin = request.headers.get("origin");
+  return origin !== null && origin !== new URL(request.url).origin;
 };

@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/app/brand";
 import { BrandPanel } from "@/components/app/brand-panel";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { safeRedirect } from "@/lib/safe-redirect";
 import { searchParams, string } from "@/lib/search-params";
 import { clearCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { getSessionUser, getSignInOptions } from "@/server/session";
@@ -14,10 +15,6 @@ const signInSearch = searchParams({
   /** Set by Better Auth when Microsoft sign-in fails or is refused. */
   error: string,
 });
-
-/** Only same-site paths, so a crafted link can't bounce a user to another site. */
-const safeRedirect = (target: string | undefined) =>
-  target?.startsWith("/") && !target.startsWith("//") ? target : "/";
 
 export const Route = createFileRoute("/sign-in")({
   validateSearch: signInSearch,

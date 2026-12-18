@@ -51,7 +51,9 @@ Scores are the fold lines pressed into the blank.
   They add up to the blank length.
 
 RL One works both out from the style, size and flute. A style with **Calculated blank, manual
-scores** or **Manual blank and scores** leaves them for you to key on the item.
+scores** or **Manual blank and scores** leaves them for you to key on the item. On **Edit**, they
+follow the box as you change it unless you type over them
+([Item page](item-page.md#the-blank-scores-and-sheet-follow-the-box)).
 
 ## Sheets and number up
 

@@ -4,6 +4,7 @@ import {
   HOME_CURRENCY,
   LB_PER_TON,
   type PurchaseOrder,
+  type PurchaseOrderBookLine,
   type PurchaseOrderLine,
   perTonToPerMsf,
 } from "@rl-one/domain";
@@ -29,6 +30,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { RecordTabs } from "@/components/app/record-tabs";
+import { CustomerLink, OrderLink, SpecLink } from "@/components/links";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import {
@@ -69,7 +71,12 @@ import { useAccess } from "@/lib/access";
 import { dateTime, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { recordTab, searchParams } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
-import { goodsReceiptAtom, goodsReceiptsAtom, purchaseOrderAtom } from "@/rpc/purchasing";
+import {
+  goodsReceiptAtom,
+  goodsReceiptsAtom,
+  purchaseOrderAtom,
+  purchaseOrderBookLinesAtom,
+} from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/purchasing/$poNo")({
   validateSearch: searchParams(recordTab),
@@ -503,7 +510,7 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         )}
         {order.salesOrderNo !== null && (
           <Row label="Sales order">
-            <Code>{order.salesOrderNo}</Code>
+            <OrderLink orderNo={order.salesOrderNo} />
           </Row>
         )}
         <Row label="Ordered">{formatDate(order.orderDate)}</Row>
@@ -549,6 +556,41 @@ function Row({ label, children }: { readonly label: string; readonly children: R
   );
 }
 
+/**
+ * Who each line is bought for: the sales order line and customer it goes to (its own, its
+ * job's, or the PO's sales order), and the item. From the order book's view of the PO's lines.
+ */
+function useLinesFor(poNo: number): ReadonlyMap<number, PurchaseOrderBookLine> {
+  const result = useAtomValue(purchaseOrderBookLinesAtom(poNo));
+  return AsyncResult.isSuccess(result)
+    ? new Map(result.value.map((l) => [l.id, l]))
+    : new Map<number, PurchaseOrderBookLine>();
+}
+
+function LineFor({ line }: { readonly line: PurchaseOrderBookLine | undefined }) {
+  if (line === undefined) return null;
+  return (
+    <>
+      {line.linkedOrderNo !== null && (
+        <span className="whitespace-nowrap">
+          For{" "}
+          <OrderLink orderNo={line.linkedOrderNo}>
+            {line.linkedOrderLineNo === null
+              ? `order ${line.linkedOrderNo}`
+              : `order ${line.linkedOrderNo}/${line.linkedOrderLineNo}`}
+          </OrderLink>
+        </span>
+      )}
+      {line.customerCode !== null && (
+        <CustomerLink code={line.customerCode}>
+          <span className="font-sans">{line.customerName ?? line.customerCode}</span>
+        </CustomerLink>
+      )}
+      {line.specNo !== null && <SpecLink specNo={line.specNo} versionNo={line.specVersionNo} />}
+    </>
+  );
+}
+
 function LinesTable({
   order,
   canEditLines,
@@ -570,6 +612,7 @@ function LinesTable({
   /** The line of each open supplier follow-up. */
   readonly openFollowUps: ReadonlyArray<number>;
 }) {
+  const forWhom = useLinesFor(order.poNo);
   if (lines.length === 0) {
     return (
       <EmptyMessage
@@ -627,6 +670,7 @@ function LinesTable({
                         {line.jobOperationSeq !== null && `, step ${line.jobOperationSeq}`}
                       </Link>
                     )}
+                    <LineFor line={forWhom.get(line.id)} />
                     {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
                     {line.supplierRef && <span>Ref {line.supplierRef}</span>}
                     {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}

@@ -294,6 +294,27 @@ Why: office feedback was that stopping a quote to set up a board was the worst p
 and most such boards are quoted once and never made. `BoardSpec.custom`, `BoardList`;
 [quoting.md](quoting.md#a-board-that-isnt-listed).
 
+## Linerboard combination: on the grade, or the item's own
+
+**The old system** keeps a board make-up on the material (`PCKm001a`: liners 1-4, mediums 1-3,
+flutes 1-3, each with its weight), shared by everything made of that material. A special board
+on one item ends up described in the item's description or notes ("Board combo based on
+sample: 56-23-5…"), which the mill never sees on the purchase order.
+
+**RL One** keeps the make-up on the board grade too: one row per ply, outside liner first, with
+its basis weight (lb per 1000 ft²) and paper, each medium's flute, and a free-text line. An item
+can also carry its own for a special board, which wins over its grade's: it travels with every
+new version, copy and reorder of the item, and a quote's typed board carries one through its
+requotes into the item. Every board purchase order line prints the combination under the grade
+and sheet size (the job item's own when the line is for that item's grade, else the grade's),
+whichever way the PO was raised, and so do the job sheet and the item page. Like any design
+change, an item's own combination on an approved or ordered version needs a new version.
+
+Why: staff asked for it (special boards are hard to describe by a grade name alone), and a
+grade named by its ECT (`ECT 61 BC`) is shared by boards of different make-ups, so one record per
+grade can't hold a special board's. Migration `20270122100000_board_combination.sql`;
+`BoardCombination.ts`, `PurchasingRepo` (`boardCombinationOfLine`), `JobSheetRepo`.
+
 ## The buying exchange rate follows the Bank of Canada
 
 **The old system** keeps an exchange rate on each spec (`exchrate`), which costs foreign-supplier
@@ -2187,6 +2208,26 @@ Why: the owner decided (2026-12-15) that box styles follow FEFCO with RL One's a
 with the glue tab on the smaller width panel ("Slotted blanks" above); one geometry for quotes
 and specs keeps a spec's blank equal to the quote's. Migration
 `20261230040000_styles_flutes_spec_costing.sql`; `seedSpecCosting`, `SpecCostingRepo.fillNew`.
+
+## Edit item recalculates the blank unless it is typed over
+
+**The old system** works a specification's blank out again when staff press `Dimensions`, and
+its costing screen has `UpdateComponents` ("Update Blank Sizes - Are You Sure?") to override the
+blank sizes and `UpdateScores` / `ResetScores` for the scores
+([01-sales-estimating.md](functional/01-sales-estimating.md) 2.7, 3). Scores are typed as text.
+
+**RL One** works the blank, scores and ordered sheet out again on Edit item whenever the style,
+a size, the glue flap, the number out or the trim changes, on the quote engine (`specBlankOf`,
+so an item and a quote for the same box agree). A value staff type over is kept and flagged
+manual (`spec_versions.blank_manual`, `scores_manual`, `sheet_manual`), with Recalculate. A
+flag is NULL on versions saved before RL One kept it: Edit item shows such a value as manual
+where it differs from the calculation, and saves the flag. An item with no ordered sheet keeps
+none (the job sheet already works it out from the blank). Scores are a row each.
+
+Why: staff asked (Trello, Edit item) for the blank never to be left out of step with the box by
+accident, without losing a blank they set on purpose. Existing items keep their stored blanks:
+this release changes none of them by itself. Migration
+`20270122000000_spec_calc_overrides.sql`.
 
 ## Specs are costed on the quote engine
 

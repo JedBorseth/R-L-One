@@ -145,7 +145,8 @@ const mcpOAuthPlugins = (baseURL: string) => {
     validateRedirectUri: (uri, _registered, matches) => matches && isAllowedOAuthRedirect(uri),
     resources: [{ identifier: resource, name: "RL One" }],
     clientRegistrationDefaultResources: [resource],
-    // Better Auth is built per request on Workers; seed the resource once per isolate.
+    // A Worker may build Better Auth more than once (`authFor` in `auth.ts`); seed the
+    // resource once per isolate.
     resourceSeedScope: "process",
   };
   return [
@@ -264,6 +265,10 @@ export const authOptions = ({
       },
     },
   },
+  // Off, as it always was in effect: Better Auth counts in the memory of one Worker isolate
+  // (the website keeps one instance per isolate, `auth.ts`), so limits would be uneven, and
+  // staff share one office address. Sign-in is Microsoft's, which limits its own attempts.
+  rateLimit: { enabled: false },
   advanced: {
     database: {
       generateId: () => crypto.randomUUID(),

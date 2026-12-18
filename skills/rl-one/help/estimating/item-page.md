@@ -58,6 +58,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
   shows the dates, quantities and sources only.
 - **Kit components** ([Make an item a kit](make-a-kit.md)).
 - **Order history**: every order line for the item (needs `orders.view`), click to open the order.
+- **Jobs**: the item's latest 20 jobs, sample jobs included, each with its order (or Sample or
+  Stock job), the version it was made to, quantity, due date and status (needs `production.view`).
 - **Before approval**: the readiness checklist, while the item can still change.
 - **Potential value**: estimated value of the item's business a year (`prices.view` to see,
   `prices.edit` to set).
@@ -65,7 +67,8 @@ Under the header are the item's tabs, **Details**, **Documents**, **Comments**, 
 - **Lamination** ([Add an inner sleeve](add-an-inner-sleeve.md)).
 - **Costing**: costed on the quote engine or not, with **Cost it** / **Recost**
   ([Cost an item](cost-an-item.md)).
-- **Tooling**: the die and plates and where they are kept. Changing a location needs
+- **Tooling**: the die and plates and where they are kept; a die or plate number opens it on
+  the Dies or Plates list. Changing a location needs
   `production.edit`.
 - **Samples**: sample requests and the customer's replies, with **New sample**
   ([Request a sample](request-a-sample.md)).
@@ -88,14 +91,63 @@ Sections: **Product** (Description, **Customer's name for it**: the customer ref
 customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL and invoice; Alt
 ref, Classification, Selling price unit),
 **Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
-Joint, Closure, Glue flap), **Blank** (Blank width and length, Number out across and along, Width
-and Length trim, Ordered sheet width and length, Custom sheet size, Mill scores, Cross scores,
-and further components' blanks and scores), **Board** (Board from: No board yet, A mill, or Stock
-sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
+Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
+scores, Mill scores, Cross scores), **Sheet** (Number out across and along, Width and Length
+trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
+**Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
+board grade's, or the item's own for a special board, see
+[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
 cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
 type `18.3125` or `18 5/16`. See [Box sizes, blanks and scores](box-geometry.md).
+
+### The blank, scores and sheet follow the box
+
+For a style that works its blank out (its dimensions mode is calculated, with a FEFCO blank
+layout), changing the **style and flute**, **Length**, **Width**, **Depth** or **Glue flap**
+works the **blank** and the **scores** out again, exactly as a quote for the same box does.
+The **ordered sheet**, when the item has one, follows the blank too: the blank times the number
+out plus trim (an item cut from stock board has none: it runs on the stock board's sheet).
+Changing the number out or the trim works it out again.
+
+Each of the three shows **Calculated** or **Manual**:
+
+- Type over the blank, a score or the ordered sheet and it turns **Manual**: later changes to
+  the box leave it as you typed it. **Recalculate** puts the worked-out value back.
+- While the blank is typed over, the scores wait too (they add up to the worked-out blank).
+- An item saved before RL One worked this out keeps its blank: where it differs from the
+  calculation it opens as **Manual**, with **Recalculate** offered. Nothing changes unless you
+  press it.
+- Manual or calculated is saved with the item, so it opens the same next time.
+- A style whose blank or scores are keyed (manual dimensions, pads, die cut) says so, and you
+  type them.
+
+### Production sheet
+
+Under **Sheet**, **Production sheet** plans the sheet this item's jobs run on, with what RL One
+works out from it: the **sheet**, the **number up** (across × along), the **trim** left at
+each edge, the **waste** (the share of the sheet not used by blanks) and the **sheets** a
+quantity needs (**Sheets for**, starting at the first price break; no overs added).
+
+- **Run on a stock sheet size** (needs Purchasing view): pick a stock board sheet with free
+  stock. Each shows how many blanks fit, least waste first. Picking one sets the ordered sheet to
+  that size, the number out across and along, and the trim, and clears **Custom sheet size**.
+- Type an ordered sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
+- Change **Number out across** or **along** to run a different number up. On a worked-out
+  sheet the sheet follows; on a sheet you set, RL One warns when the blanks no longer fit.
+
+Picking or typing a sheet marks the ordered sheet **Manual**. The job sheet, **Board to
+order**, board decisions and issuing material all use this sheet and number up. A board
+decision that puts one job onto stock sheets still overrides it for that job.
+
+### Scores
+
+Each score is its own row: **Add score** adds one, the bin deletes one, and the handle drags it
+into place (or Alt + arrow up or down on the handle). Each row shows where its score line falls.
+Above the list, the running total shows against the blank width (mill scores) or length (cross
+scores): **adds up**, or how much it is short or over. Save refuses scores that do not add up
+to the blank. The drawing of the blank shows the score lines to scale.
 
 ## Good to know
 

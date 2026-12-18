@@ -1,6 +1,7 @@
 import {
   type AiConversionInput,
   type CurrentUser,
+  cleanCombination,
   InvalidState,
   type IsoDate,
   ItemNo,
@@ -40,7 +41,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-import { containsSized } from "../customers/sqlHelpers.ts";
+import { containsSized, customerMatches } from "../customers/sqlHelpers.ts";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { MADE_QTY } from "../production/rows.ts";
@@ -188,6 +189,7 @@ const designColumns = {
   sheetCustom: "sheet_custom",
   supplierMaterialId: "supplier_material_id",
   stockBoardPartId: "stock_board_part_id",
+  boardCombination: "board_combination",
   innerSleeve: "inner_sleeve",
   innerSupplierMaterialId: "inner_supplier_material_id",
   innerStockBoardPartId: "inner_stock_board_part_id",
@@ -195,6 +197,9 @@ const designColumns = {
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
   crossScores16ths: "cross_scores_16ths",
+  blankManual: "blank_manual",
+  scoresManual: "scores_manual",
+  sheetManual: "sheet_manual",
   blank2Width16ths: "blank2_width_16ths",
   blank2Length16ths: "blank2_length_16ths",
   numberOutDeckle2: "number_out_deckle2",
@@ -560,6 +565,12 @@ export class SpecRepo extends Context.Service<
                    (SELECT nullif(t.location, '') FROM tooling t
                     WHERE t.kind = 'plate' AND t.condition <> 'retired'
                       AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateLocation",
+                   (SELECT m.board_combination FROM materials m
+                    WHERE m.id = coalesce(
+                      (SELECT sm.material_id FROM supplier_materials sm
+                       WHERE sm.id = v.supplier_material_id),
+                      (SELECT bp.material_id FROM parts bp WHERE bp.id = v.stock_board_part_id)))
+                     AS "gradeBoardCombination",
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -696,7 +707,7 @@ export class SpecRepo extends Context.Service<
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
                    OR s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
                    OR v.alt_ref ILIKE ${`%${search}%`} OR ${containsSized(sql, "v.description", search)}
-                   OR s.customer_code ILIKE ${`%${search}%`} OR c.name ILIKE ${`%${search}%`})`,
+                   OR ${customerMatches(sql, "s.customer_code", `%${search}%`)})`,
           paging.where ?? sql`true`,
         ]);
         const rows = yield* decodeSummaries(sql`
@@ -714,10 +725,14 @@ export class SpecRepo extends Context.Service<
         const dl = sql`abs(v.length_16ths - ${query.length16ths}::int)`;
         const dw = sql`abs(v.width_16ths - ${query.width16ths}::int)`;
         const dd = sql`abs(v.depth_16ths - ${query.depth16ths}::int)`;
+        // Each size within the tolerance, as a range on the column so an index can serve it.
+        const near = (column: string, size: number) =>
+          sql`${sql.literal(column)} BETWEEN ${size}::int - ${tolerance}::int
+                                       AND ${size}::int + ${tolerance}::int`;
         const where = sql.and([
-          sql`${dl} <= ${tolerance}::int`,
-          sql`${dw} <= ${tolerance}::int`,
-          sql`${dd} <= ${tolerance}::int`,
+          near("v.length_16ths", query.length16ths),
+          near("v.width_16ths", query.width16ths),
+          near("v.depth_16ths", query.depth16ths),
           query.includeArchived ? sql`true` : sql`NOT s.archived`,
           query.customerCode === undefined
             ? sql`true`
@@ -891,6 +906,10 @@ export class SpecRepo extends Context.Service<
 
       const designRow = (input: SpecDesignPatch) => {
         const row = toColumns(input, designColumns);
+        if (input.boardCombination !== undefined) {
+          const combination = cleanCombination(input.boardCombination);
+          row.board_combination = combination === null ? null : JSON.stringify(combination);
+        }
         if (input.colours !== undefined) row.colours = [...input.colours];
         if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
         if (input.crossScores16ths !== undefined) {

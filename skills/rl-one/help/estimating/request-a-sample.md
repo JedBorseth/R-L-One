@@ -34,7 +34,10 @@ To correct a pending request, click **Change** on its row, edit and **Save chang
    quantity, due on its due date, on the item's route, and says its number.
 2. The row now shows **Being made** with the job: press its number to open it. It says how many
    are made and which machine is next.
-3. Production plans it, prints its job sheet, gets its board and books it like any job. It is
+3. Production plans it, prints its job sheet, gets its board and books it like any job. Its
+   board is usually a stock sheet already in the building: **Issue material** on the job shows
+   the sheet the sample needs and the stock sheets that fit, as Board decisions does
+   ([Issue board](../production/issue-board.md#a-samples-board)). It is
    marked **Sample 1** (its number on the item), with the request's notes, wherever they see it.
 4. When the last step is booked complete, the row says **Made**.
 

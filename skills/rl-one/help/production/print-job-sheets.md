@@ -69,3 +69,4 @@ the floor's Excel docket workbooks are no longer needed.
 
 - [The Production list](production-list.md)
 - [Issue board to a job](issue-board.md)
+- [Linerboard combination](../estimating/linerboard-combination.md): printed in the Board box

@@ -24,6 +24,8 @@ Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
 4. Type the **Price per MSF** the supplier gave, in CA$ or US$. It is the whole price: include any
    upgrades and set-up.
 5. **Good until** is optional: the last day the price holds.
+   **+ Linerboard combination** (optional) records what the mill makes it from: each liner and
+   medium, its weight and paper, and the flutes ([Linerboard combination](linerboard-combination.md)).
 6. Choose who it is for:
    - **Use it on this quote only**: the usual choice.
    - **Also add it to the board list for everyone**: every quote can pick it, and items and
@@ -39,7 +41,8 @@ Needs `estimating.edit` (Sales / CSR, Quoting, Manager, Admin).
   the listed board** uses that instead. A supplier's board can't be added to the list twice.
 - After the **Good until** date the quote shows a warning to check the price with the supplier.
   You can still send it.
-- **Requote** and **Duplicate** keep the board and its price.
+- **Requote** and **Duplicate** keep the board, its price and its linerboard combination. The
+  quote's board card shows the combination; **Remove** takes it off.
 - While a quote is on such a board, **Your $/MSF** is hidden: the board has its own price.
 - Adding for everyone makes three things at once: the grade on [Board grades](board-grades.md),
   the supplier's price there, and a line in the supplier's [price book](board-price-books.md)
