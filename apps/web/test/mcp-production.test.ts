@@ -47,15 +47,20 @@ const customer = async () => {
   return code;
 };
 
-/** Two crew, 1,000 blanks an hour, 30 minutes' setup. */
-const machine = async (operationCode: string | null = null) => {
+/**
+ * Two crew, 1,000 blanks an hour, 30 minutes' setup. A machine code is at most six characters,
+ * so "ZZ" and four random ones sometimes land on a test machine already there: draw again.
+ */
+const machine = async (operationCode: string | null = null): Promise<string> => {
   const code = `ZZ${zz().slice(4, 8)}`;
-  machines.push(code);
-  await pool.query(
+  const inserted = await pool.query(
     `INSERT INTO machines (code, description, operators, run_speed, setup_minutes, operation_code)
-     VALUES ($1, 'ZZ MCP machine', 2, 1000, 30, $2)`,
+     VALUES ($1, 'ZZ MCP machine', 2, 1000, 30, $2)
+     ON CONFLICT (code) DO NOTHING`,
     [code, operationCode],
   );
+  if (inserted.rowCount === 0) return machine(operationCode);
+  machines.push(code);
   return code;
 };
 

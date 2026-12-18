@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 155 | 97% |
 | Has a screen | 155 | 97% |
 | Browser-tested | 155 | 97% |
-| Done | 119 | 75% |
+| Done | 120 | 75% |
 
 Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 
@@ -92,7 +92,7 @@ Plans: `phase-1` 152, `later` 7, `open` 0, `wont-build` 33.
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 29 | The job sheet prints from the browser; no PDF is stored with the job. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 20 |  |
 | `PCKt011` | Issue Material | `phase-1` | `done` | 3 |  |
-| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 10 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
+| `PCKt003` | Production Bookings | `phase-1` | `done` | 10 |  |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 5 |  |
 | `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |

@@ -59,6 +59,8 @@ Planning, Manager, Admin) record the print.
 - A reprint keeps the first print date and says "Reprint".
 - **Mark sheet printed** on the job records the print without printing (for a sheet printed
   another way).
+- Until a job's sheet is marked printed, booking it (in the office, in batch bookings or on the
+  tablet) shows the warning "Job sheet not printed: book anyway?". It still books.
 - Cancelled jobs are left out of a batch.
 - The tablet can open a job by scanning the barcode on its sheet.
 - If a band says "Die ref not on the item" or "Location not recorded", fix it on the item or in

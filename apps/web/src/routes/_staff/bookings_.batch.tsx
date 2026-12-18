@@ -10,6 +10,11 @@ import { toast } from "sonner";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { JobLink } from "@/components/links";
 import {
+  type BookingWarning,
+  bookingWarning,
+  bookingWarningText,
+} from "@/components/production/booking-warning";
+import {
   type ChosenComplete,
   completePayload,
   isComplete,
@@ -67,6 +72,8 @@ interface Line {
   readonly bookedQty: number;
   /** The job's last step: completing it completes the job. */
   readonly last: boolean;
+  /** Why the old system would refuse it (PCKt003): warned on the line, booked anyway. */
+  readonly warning: BookingWarning | null;
   readonly good: string;
   readonly scrap: string;
   readonly setup: string;
@@ -140,20 +147,20 @@ function BatchBookingsPage() {
       toast.error(`Couldn't read ${code}'s jobs`, { description: describeExit(exit) ?? undefined });
       return;
     }
+    // Every outstanding job, those the old system would refuse too: they are warned on the line.
     const added = addLines(
-      exit.value
-        .filter((j) => j.bookable)
-        .map((j) => ({
-          operationId: j.operationId,
-          woNo: j.woNo,
-          seq: j.seq,
-          machineCode: j.machineCode,
-          item: [j.partNo, j.customerName].filter(Boolean).join(" · "),
-          remainingQty: j.remainingQty,
-          plannedQty: j.plannedQty,
-          bookedQty: j.bookedQty,
-          last: j.step !== undefined && j.step.no === j.step.of,
-        })),
+      exit.value.map((j) => ({
+        operationId: j.operationId,
+        woNo: j.woNo,
+        seq: j.seq,
+        machineCode: j.machineCode,
+        item: [j.partNo, j.customerName].filter(Boolean).join(" · "),
+        remainingQty: j.remainingQty,
+        plannedQty: j.plannedQty,
+        bookedQty: j.bookedQty,
+        last: j.step !== undefined && j.step.no === j.step.of,
+        warning: bookingWarning(j.jobSheetPrinted, j.loadedQty),
+      })),
     );
     toast.success(
       added === 0
@@ -188,6 +195,7 @@ function BatchBookingsPage() {
           plannedQty: o.plannedQty,
           bookedQty: o.bookedQty,
           last: o.seq === lastSeq,
+          warning: bookingWarning(job.jobSheetPrintedAt !== null, o.loadedQty),
         })),
     );
     if (added === 0) toast.info(`Job ${woNo} has no open steps to add`);
@@ -353,6 +361,12 @@ function BatchBookingsPage() {
               : "Quantities and hours must be numbers, 0 or more."}
           </p>
         )}
+        {filled.some((l) => l.warning) && (
+          <p role="status" className="text-warning-ink mb-3 text-sm">
+            Some lines are on a job whose sheet has not been printed, or a step nothing has reached
+            yet. They are booked with the rest when you press Book.
+          </p>
+        )}
         {lines.length > 0 && (
           <Table aria-label="Batch lines">
             <TableHeader>
@@ -403,6 +417,15 @@ function BatchBookingsPage() {
                       {l.error && (
                         <span role="alert" className="text-critical-ink block text-xs">
                           {l.error}
+                        </span>
+                      )}
+                      {l.warning && (
+                        <span
+                          role="status"
+                          data-testid="booking-warning"
+                          className="text-warning-ink block text-xs font-medium whitespace-normal"
+                        >
+                          {bookingWarningText(l.warning)}
                         </span>
                       )}
                       {short && (
