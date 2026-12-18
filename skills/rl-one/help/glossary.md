@@ -116,7 +116,7 @@ People who used the old system may use its words. RL One says:
 - **Job** (works order): one run of one item for an order line or for stock.
 - **Job board / mill board**: see **Custom sheets**.
 - **Job sheet / docket**: the printed sheet the floor works from.
-- **Lead time**: days added to today to propose a due date.
+- **Lead time**: days added to the order date (sales) or today (purchase) to propose a due date.
 - **Live updates**: screens refresh by themselves when anyone changes something.
 - **Load check**: a trip's pallets and weight against its truck's limits.
 - **Location / warehouse**: where a pallet sits, and the group of locations.

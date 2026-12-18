@@ -89,40 +89,39 @@ function OrderForm({
   readonly onEntered: (order: SalesOrder) => void;
 }) {
   const id = useId();
-  const entry = useEntryLines();
   const [orderDate, setOrderDate] = useState(todayIso());
+  const entry = useEntryLines(orderDate);
+  const customerField = (
+    <div title={entry.lines.length > 0 ? "Remove the lines to pick another customer" : undefined}>
+      <Labelled label="Customer" id={`${id}-customer`} className="w-60">
+        <CustomerPicker
+          id={`${id}-customer`}
+          value={code}
+          onChange={onCode}
+          allowNone={false}
+          buyersOnly
+          placeholder="Pick a customer"
+          disabled={entry.lines.length > 0}
+        />
+      </Labelled>
+    </div>
+  );
   return (
     <Page>
       <PageHeader eyebrow="Sales orders" title="New order" />
-      <Panel title="Customer">
-        <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Labelled
-            label="Customer"
-            id={`${id}-customer`}
-            hint={entry.lines.length > 0 ? "Remove the lines to pick another customer." : undefined}
-          >
-            <CustomerPicker
-              id={`${id}-customer`}
-              value={code}
-              onChange={onCode}
-              allowNone={false}
-              buyersOnly
-              placeholder="Pick a customer"
-              disabled={entry.lines.length > 0}
-            />
-          </Labelled>
-          {code && <AccountFacts code={code} onConverted={(c) => onCode(c.code)} />}
-        </div>
-      </Panel>
-      {code && (
+      {code ? (
         <OrderDetails
           code={code}
+          customerField={customerField}
+          onConverted={(c) => onCode(c.code)}
           specNo={specNo}
           entry={entry}
           orderDate={orderDate}
           onOrderDate={setOrderDate}
           onEntered={onEntered}
         />
+      ) : (
+        <Panel className="max-w-4xl">{customerField}</Panel>
       )}
     </Page>
   );
@@ -167,11 +166,11 @@ function AccountFacts({
       </p>
     );
   }
-  if (!customer) return <Skeleton className="h-14 w-full" />;
+  if (!customer) return <Skeleton className="h-6 w-64" />;
   const prospect = customer.accountType === "prospect";
   const stopped = customer.creditStatus === "on_stop";
   return (
-    <div className="grid gap-2 text-sm" data-testid="account-facts">
+    <div className="grid min-w-0 max-w-md gap-1.5 text-sm" data-testid="account-facts">
       <div className="flex flex-wrap items-center gap-2">
         {prospect && <AccountTypeBadge type="prospect" />}
         <CreditStatusBadge status={customer.creditStatus} />
@@ -205,7 +204,7 @@ function AccountFacts({
           customer's record.
         </p>
       )}
-      <StandingInstructionsNote text={customer.deliveryInstructions} />
+      <StandingInstructionsNote text={customer.deliveryInstructions} compact />
       {prospect && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground">
@@ -220,6 +219,8 @@ function AccountFacts({
 
 function OrderDetails({
   code,
+  customerField,
+  onConverted,
   specNo,
   entry,
   orderDate,
@@ -227,6 +228,9 @@ function OrderDetails({
   onEntered,
 }: {
   readonly code: string;
+  /** The customer picker, first in the header. */
+  readonly customerField: ReactNode;
+  readonly onConverted: (customer: Customer) => void;
   readonly specNo: string | undefined;
   readonly entry: ReturnType<typeof useEntryLines>;
   readonly orderDate: string;
@@ -296,17 +300,19 @@ function OrderDetails({
   return (
     <form
       noValidate
-      className="grid gap-6"
+      className="grid max-w-4xl gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (!pending) void save();
       }}
     >
-      <Panel title="Order">
-        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Panel contentClassName="grid gap-2">
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+          {customerField}
           <Labelled
             label="Customer PO"
             id={`${id}-po`}
+            className="w-36"
             hint={
               poMissing && !poWarned
                 ? `${customer?.name} needs a PO number on every order.`
@@ -320,37 +326,27 @@ function OrderDetails({
               onChange={(e) => setCustomerPo(e.target.value)}
               autoComplete="off"
               maxLength={60}
-              placeholder={customer?.poRequired ? "Required by this customer" : "From their order"}
+              placeholder={customer?.poRequired ? "Required" : "From their order"}
               aria-invalid={(poMissing && poWarned) || undefined}
             />
-            {poMissing && poWarned && (
-              <p role="alert" className="text-warning-ink flex gap-1.5 text-xs">
-                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                No PO number: {customer?.name} asks for one on every order. Enter it, or press Enter
-                order again to save without it.
-              </p>
-            )}
           </Labelled>
           <Labelled
             label="Order date"
             id={`${id}-date`}
-            hint={isDate(orderDate) ? "Prices are as of this date" : "Pick the order date"}
+            className="w-36"
+            hint={isDate(orderDate) ? undefined : "Pick the order date"}
           >
             <Input
               id={`${id}-date`}
               type="date"
               value={orderDate}
+              title="Prices are as of this date, and new lines are due from it"
               aria-invalid={!isDate(orderDate)}
               onChange={(e) => onOrderDate(e.target.value)}
             />
           </Labelled>
-          <Labelled
-            label="Deliver to"
-            id={`${id}-address`}
-            className="sm:col-span-2"
-            hint="An address with its own price list is priced from that list."
-          >
-            <div className="flex gap-2">
+          <Labelled label="Deliver to" id={`${id}-address`} className="w-64">
+            <div className="flex gap-1.5">
               <div className="min-w-0 flex-1">
                 <DeliveryAddressSelect
                   id={`${id}-address`}
@@ -363,9 +359,15 @@ function OrderDetails({
                 <DeliveryAddressDialog
                   customerCode={code as CustomerCode}
                   trigger={
-                    <Button type="button" variant="outline" className="shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-(--control-h) shrink-0"
+                      aria-label="New address"
+                      title="New address"
+                    >
                       <MapPinPlusIcon />
-                      New address
                     </Button>
                   }
                   onSaved={(address) => setPicked(address.id)}
@@ -373,14 +375,25 @@ function OrderDetails({
               )}
             </div>
           </Labelled>
+        </div>
+        {poMissing && poWarned && (
+          <p role="alert" className="text-warning-ink flex gap-1.5 text-xs">
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            No PO number: {customer?.name} asks for one on every order. Enter it, or press Enter
+            order again to save without it.
+          </p>
+        )}
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+          <AccountFacts code={code} onConverted={onConverted} />
           <Labelled
             label="Special instructions"
             id={`${id}-instructions`}
-            className="sm:col-span-2 lg:col-span-4"
+            className="min-w-56 flex-1"
           >
             <Textarea
               id={`${id}-instructions`}
-              rows={2}
+              rows={1}
+              className="min-h-(--control-h) py-1"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
             />

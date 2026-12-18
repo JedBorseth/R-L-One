@@ -52,21 +52,30 @@ export function NewSpecButton({ customerCode }: { readonly customerCode?: string
 /**
  * Creates a pending spec, for `customerCode` or a customer to pick, and opens it. It asks for
  * what identifies the box; the spec page takes the rest (board, route, prices). A style
- * brings its standard route.
+ * brings its standard route. With `onCreated` it stays where it is (order entry) and hands
+ * the new item's number back instead.
  */
 export function NewSpecDialog({
   open,
   onOpenChange,
   customerCode,
+  onCreated,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly customerCode?: string | undefined;
+  readonly onCreated?: ((specNo: string) => void) | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        {open && <NewSpecForm customerCode={customerCode} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <NewSpecForm
+            customerCode={customerCode}
+            onCreated={onCreated}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -74,9 +83,11 @@ export function NewSpecDialog({
 
 function NewSpecForm({
   customerCode: fixedCustomer,
+  onCreated,
   onDone,
 }: {
   readonly customerCode?: string | undefined;
+  readonly onCreated?: ((specNo: string) => void) | undefined;
   readonly onDone: () => void;
 }) {
   const navigate = useNavigate();
@@ -115,10 +126,14 @@ function NewSpecForm({
     });
     setPending(false);
     if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    toast.success(`Item ${exit.value.specNo} created`, {
-      description: "Pending: add its board, route and prices.",
+    const specNo = String(exit.value.specNo);
+    toast.success(`Item ${specNo} created`, {
+      description: onCreated
+        ? "Pending: approve it to put it on an order."
+        : "Pending: add its board, route and prices.",
     });
     onDone();
+    if (onCreated) return onCreated(specNo);
     void navigate({
       to: "/specs/$specNo",
       params: { specNo: String(exit.value.specNo) },
@@ -132,6 +147,8 @@ function NewSpecForm({
       className="grid gap-5"
       onSubmit={(e) => {
         e.preventDefault();
+        // The dialog may sit inside another form (order entry): this submit is its own.
+        e.stopPropagation();
         void submit();
       }}
     >

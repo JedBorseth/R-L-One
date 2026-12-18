@@ -1,10 +1,14 @@
-import { PackagePlusIcon } from "lucide-react";
-import { EmptyMessage } from "@/components/app/page";
+import { Link } from "@tanstack/react-router";
+import { ExternalLinkIcon, PackagePlusIcon } from "lucide-react";
+import { useState } from "react";
+import { Code } from "@/components/app/page";
+import { NewSpecDialog } from "@/components/specs/new-spec-dialog";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { formatMoneyIn } from "@/lib/format";
 import { ChargesEditor } from "./charges-editor";
 import { ItemPicker } from "./item-picker";
-import { LineCard } from "./line-card";
+import { LINE_COLUMNS, LineCard } from "./line-card";
 import type { EntryLines } from "./use-entry-lines";
 
 /** The lines, charges, totals and save button both order entry screens share. */
@@ -42,52 +46,91 @@ export function LinesEditor({
 }) {
   const used = new Set([...taken, ...entry.lines.map((l) => l.item.partNo)]);
   const count = entry.lines.length;
-  const picker = (
-    <ItemPicker customerCode={customerCode} taken={used} onPick={(item) => entry.add(item)} />
-  );
+  /** Items made here this visit: pending, so they can't go on an order until approved. */
+  const [created, setCreated] = useState<ReadonlyArray<string>>([]);
   return (
     <>
-      <section aria-label="Lines" className="grid gap-3">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold">Lines</h2>
-            <p className="text-muted-foreground text-[13px]">
-              Each line has its own job, due date, deliveries and invoices.
-            </p>
+      <section aria-label="Lines" className="bg-card shadow-card min-w-0 rounded-xl">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-(--panel-p) py-1.5">
+          <h2 className="text-sm font-semibold">Lines</h2>
+          <div className="flex gap-2">
+            <NewItemButton
+              customerCode={customerCode}
+              onCreated={(specNo) => setCreated((prev) => [...prev, specNo])}
+            />
+            <ItemPicker
+              customerCode={customerCode}
+              taken={used}
+              onPick={(item) => entry.add(item)}
+            />
           </div>
-          {count > 0 && picker}
+        </div>
+        <div
+          aria-hidden
+          className={`text-muted-foreground hidden gap-x-3 border-y px-(--panel-p) py-1 text-xs font-medium lg:grid ${LINE_COLUMNS}`}
+        >
+          <span>#</span>
+          <span>Item</span>
+          <span>Quantity</span>
+          <span>Due date</span>
+          <span>Price</span>
+          <span className="text-right">Value</span>
+          <span />
         </div>
         {count === 0 ? (
-          <div className="bg-card shadow-card rounded-xl">
-            <EmptyMessage
-              icon={PackagePlusIcon}
-              title="No lines yet"
-              description="Add a line for each approved or live item the customer is ordering."
-              action={picker}
-            />
-          </div>
+          <p className="text-muted-foreground flex items-center gap-2 border-t px-(--panel-p) py-2 text-sm lg:border-t-0">
+            <PackagePlusIcon className="size-4 shrink-0" aria-hidden />
+            No lines yet: add the customer's approved or live items.
+          </p>
         ) : (
-          entry.lines.map((line, i) => (
-            <LineCard
-              key={line.key}
-              line={line}
-              number={firstNumber + i}
-              customerCode={customerCode}
-              {...(orderNo === undefined ? {} : { orderNo })}
-              deliveryAddressId={deliveryAddressId}
-              orderDate={orderDate}
-              problem={entry.problemOf(line)}
-              onChange={entry.update}
-              onRemove={entry.remove}
-              onPriced={entry.priced}
-            />
-          ))
+          <div className="divide-y border-t lg:border-t-0">
+            {entry.lines.map((line, i) => (
+              <LineCard
+                key={line.key}
+                line={line}
+                number={firstNumber + i}
+                customerCode={customerCode}
+                {...(orderNo === undefined ? {} : { orderNo })}
+                deliveryAddressId={deliveryAddressId}
+                orderDate={orderDate}
+                problem={entry.problemOf(line)}
+                onChange={entry.update}
+                onRemove={entry.remove}
+                onPriced={entry.priced}
+              />
+            ))}
+          </div>
+        )}
+        {created.length > 0 && (
+          <ul className="grid gap-1 border-t px-(--panel-p) py-2 text-xs" data-testid="new-items">
+            {created.map((specNo) => (
+              <li
+                key={specNo}
+                className="text-muted-foreground flex flex-wrap items-center gap-x-2"
+              >
+                <span>
+                  Item <Code>{specNo}</Code> created, pending: add its board, route and prices and
+                  approve it, then add it with Add line.
+                </span>
+                <Link
+                  to="/specs/$specNo"
+                  params={{ specNo }}
+                  search={{}}
+                  target="_blank"
+                  className="text-brand inline-flex items-center gap-1 underline-offset-4 hover:underline"
+                >
+                  Open item {specNo}
+                  <ExternalLinkIcon className="size-3" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
       <ChargesEditor entry={entry} />
 
-      <div className="bg-card/95 shadow-card sticky bottom-4 z-10 grid gap-3 rounded-xl border px-5 py-3.5 backdrop-blur">
+      <div className="bg-card/95 shadow-card sticky bottom-3 z-10 grid gap-2 rounded-xl border px-(--panel-p) py-1.5 backdrop-blur">
         {(entry.error ?? blocked) && (
           <p role="alert" className="text-destructive text-sm">
             {entry.error ?? blocked}
@@ -123,6 +166,35 @@ export function LinesEditor({
           </div>
         </div>
       </div>
+    </>
+  );
+}
+
+/**
+ * "New item": makes a pending item for the customer without leaving the order. It goes on an
+ * order once it is approved (docs/departures.md, "Only approved and live specs are ordered").
+ */
+function NewItemButton({
+  customerCode,
+  onCreated,
+}: {
+  readonly customerCode: string;
+  readonly onCreated: (specNo: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!useAccess().canCall("createSpec")) return null;
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <PackagePlusIcon />
+        New item
+      </Button>
+      <NewSpecDialog
+        open={open}
+        onOpenChange={setOpen}
+        customerCode={customerCode}
+        onCreated={onCreated}
+      />
     </>
   );
 }

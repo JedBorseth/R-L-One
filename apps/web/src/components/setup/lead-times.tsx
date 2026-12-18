@@ -15,9 +15,9 @@ import { describeExit } from "@/lib/errors";
 import { leadTimesAtom, leadTimesKey, setLeadTimesMutation } from "@/rpc/setup";
 
 /**
- * Lead times (OrderlineBOX PCKs014), kept with the system parameters: days added to today to
- * propose a new sales order line's due date, and a purchase order line's when none is given.
- * 0 proposes nothing.
+ * Lead times (OrderlineBOX PCKs014), kept with the system parameters: days added to the order
+ * date to propose a new sales order line's due date (0: the order date), and to today for a
+ * purchase order line's when none is given (0 proposes nothing).
  */
 export function LeadTimesForm() {
   return (

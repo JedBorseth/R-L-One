@@ -68,9 +68,29 @@ export function StandingInstructionsPanel({
   );
 }
 
-/** The customer's standing instructions as a note on an order, or nothing when there are none. */
-export function StandingInstructionsNote({ text }: { readonly text: string }) {
+/**
+ * The customer's standing instructions as a note on an order, or nothing when there are none.
+ * `compact` puts them on one line with a short label (order entry).
+ */
+export function StandingInstructionsNote({
+  text,
+  compact = false,
+}: {
+  readonly text: string;
+  readonly compact?: boolean;
+}) {
   if (!text.trim()) return null;
+  if (compact) {
+    return (
+      <p className="flex gap-1.5 text-sm" data-testid="standing-instructions">
+        <ClipboardListIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 whitespace-pre-line">
+          <span className="text-muted-foreground">Standing instructions: </span>
+          {text.trim()}
+        </span>
+      </p>
+    );
+  }
   return (
     <div
       className="bg-muted/60 flex gap-2.5 rounded-lg px-3 py-2.5 text-sm"

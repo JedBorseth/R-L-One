@@ -3394,3 +3394,17 @@ the whole order, so existing board POs are priced exactly as before, and Board t
 board keeps counting each line's area; suggestions round up to a bundle only once one is set.
 Migration `20270123000000_stock_board_cover.sql`; `StockBoardPurchasing`,
 `apps/web/src/components/stock/stock-board-review.tsx`.
+
+## A new order line is due from the order date
+
+**The old system** proposes a new sales order line's due date as today plus the sales lead time
+(`PCKs014`), and with a lead time of 0 proposes none.
+
+**RL One** proposes the order date plus the sales lead time, so with 0 the line is due on the
+order date, and the proposal follows the order date until staff type a due date of their own.
+Lines added to a saved order start from today. Order entry can also make a new
+(Pending) item for the customer without leaving the order; it still goes on an order only once
+approved (see "Only approved and live specs are ordered").
+
+Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
+order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.

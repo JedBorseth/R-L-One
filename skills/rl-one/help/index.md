@@ -37,7 +37,7 @@ README: what the area is for, its screens and its words.
 - [Getting more access](general/getting-access.md): Who to ask for a role or a screen you can't open, and what to tell them.
 - [Give someone a role](general/give-someone-a-role.md): Let a new member of staff into RL One, or change what someone can do, by ticking their roles.
 - [Keyboard shortcuts](general/keyboard-shortcuts.md): The keys that work across RL One (⌘K, ⌘B, opening list rows, saving a quote, pickers and barcode scanners).
-- [Lead times](general/lead-times.md): Set the days added to today to propose a due date for a new sales order line and for a purchase order line entered without one.
+- [Lead times](general/lead-times.md): Set the days added to the order date to propose a new sales order line's due date, and to today for a purchase order line entered without one.
 - [Lists and tables](general/lists-and-tables.md): Search, filter, sort, scroll through and open rows in any list; the search box and headings stay in view, and the address keeps your view for Back and shared links.
 - [No access, page not found and error screens](general/error-screens.md): What "You don't have access to this screen", "Page not found", "Something went wrong" and the other problem screens mean, and what to do.
 - [Operator accounts](general/operator-accounts.md): Link each machine operator code to the operator's own Microsoft 365 account, so the shop floor tablet books their timers to them.
