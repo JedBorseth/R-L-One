@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   Code,
@@ -123,6 +124,11 @@ const SpecDesignFields = {
   supplierMaterialId: Schema.NullOr(RowId),
   /** Or board from stock: a `parts` row of kind board. */
   stockBoardPartId: Schema.NullOr(RowId),
+  /**
+   * The item's own linerboard combination, for a special board: wins over its board grade's
+   * on board purchase orders and the job sheet. Null: the grade's (`gradeBoardCombination`).
+   */
+  boardCombination: Schema.NullOr(BoardCombination),
   /**
    * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
    * of its own; it is always the outer's blank length and cross scores, as tall as the
@@ -391,6 +397,11 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   dieLocation: Schema.NullOr(Schema.String),
   /** Where the plate named by `printRef` is kept; null if not recorded. */
   plateLocation: Schema.NullOr(Schema.String),
+  /**
+   * The linerboard combination of the item's board grade (the mill grade's, or the stock
+   * board's grade), shown when the item has none of its own; null when the grade has none.
+   */
+  gradeBoardCombination: Schema.NullOr(BoardCombination),
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),

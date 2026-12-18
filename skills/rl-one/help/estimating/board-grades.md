@@ -27,6 +27,7 @@ Filters: **Search** (grade or description), **Flute**, **Include inactive**.
 | Test | ECT (lb/in) or Mullen burst (lb/in²). |
 | Board type | The kind of board. |
 | Description | Free text. |
+| Linerboard combination | What the mill makes it from, printed on its board POs ([Linerboard combination](linerboard-combination.md)). |
 | lbs / MSF | Weight per 1,000 sq ft. |
 | Status | Live or inactive. |
 
@@ -69,4 +70,5 @@ Replaces Material Prices (`PCKm001`) and Adjust Material Prices (`PCKm011`), whi
 ## Related
 
 - [Add a board grade](add-a-board-grade.md)
+- [Linerboard combination](linerboard-combination.md)
 - [Board price books](board-price-books.md)

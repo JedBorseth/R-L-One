@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -332,6 +333,8 @@ export class Material extends Schema.Class<Material>("Material")({
   ect: Schema.NullOr(Schema.Int),
   /** Mullen burst test, lb/in² ("200#"); null when the grade is not burst-rated or not known. */
   burstLbs: Schema.NullOr(Schema.Int),
+  /** What the mill makes it from: liners, mediums and flutes; null when none is entered. */
+  boardCombination: Schema.NullOr(BoardCombination),
   active: Schema.Boolean,
 }) {}
 
@@ -354,6 +357,8 @@ const MaterialPatchFields = {
   ect: Schema.optionalKey(Schema.NullOr(EctValue)),
   /** Null clears it. On create, omitted: read from the grade's name ("200# C" is 200). */
   burstLbs: Schema.optionalKey(Schema.NullOr(BurstValue)),
+  /** Null (or a blank one) clears it. */
+  boardCombination: Schema.optionalKey(Schema.NullOr(BoardCombination)),
   active: Schema.optionalKey(Schema.Boolean),
 };
 

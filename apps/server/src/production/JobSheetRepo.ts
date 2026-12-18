@@ -1,4 +1,5 @@
 import {
+  BoardCombination,
   blanksOnSheet,
   boardMsf,
   type DocketType,
@@ -111,6 +112,7 @@ const BoardRow = Schema.Struct({
   supplierName: Schema.NullOr(Schema.String),
   deckle16ths: Schema.NullOr(Schema.Int),
   chop16ths: Schema.NullOr(Schema.Int),
+  boardCombination: Schema.NullOr(BoardCombination),
 });
 const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
 
@@ -123,6 +125,7 @@ const StockDecisionRow = Schema.Struct({
   chop16ths: Schema.Int,
   sheets: Schema.Int,
   numberUp: Schema.NullOr(Schema.Int),
+  boardCombination: Schema.NullOr(BoardCombination),
 });
 const decodeStockDecision = Schema.decodeUnknownEffect(Schema.Array(StockDecisionRow));
 
@@ -292,18 +295,22 @@ export class JobSheetRepo extends Context.Service<
           const material = sql.literal(
             inner ? "inner_supplier_material_id" : "supplier_material_id",
           );
+          // The item's own linerboard combination is for its outer board, not the sleeve's.
+          const own = sql.literal(inner ? "NULL::jsonb" : "v.board_combination");
           return versionId === null
             ? Effect.succeed([])
             : sql`
                 SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode",
                        bp.part_no AS "partNo", NULL AS "supplierCode", NULL AS "supplierName",
-                       bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths"
+                       bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
+                       coalesce(${own}, bm.board_combination) AS "boardCombination"
                 FROM spec_versions v
                 JOIN parts bp ON bp.id = v.${part}
                 JOIN materials bm ON bm.id = bp.material_id
                 WHERE v.id = ${versionId}
                 UNION ALL
-                SELECT 'mill', m.grade, m.flute_code, NULL, su.code, su.name, NULL, NULL
+                SELECT 'mill', m.grade, m.flute_code, NULL, su.code, su.name, NULL, NULL,
+                       coalesce(${own}, m.board_combination)
                 FROM spec_versions v
                 JOIN supplier_materials sm ON sm.id = v.${material}
                 JOIN materials m ON m.id = sm.material_id
@@ -316,7 +323,16 @@ export class JobSheetRepo extends Context.Service<
         const [stockDecision] = yield* sql`
           SELECT bm.grade, bm.flute_code AS "fluteCode", bp.part_no AS "partNo",
                  bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths",
-                 d.sheets, d.number_up AS "numberUp"
+                 d.sheets, d.number_up AS "numberUp",
+                 -- The item's own combination when the sheet is of its grade.
+                 coalesce((SELECT v.board_combination FROM spec_versions v
+                           WHERE v.id = ${versionId}::int
+                             AND bp.material_id = coalesce(
+                               (SELECT sm.material_id FROM supplier_materials sm
+                                WHERE sm.id = v.supplier_material_id),
+                               (SELECT sbp.material_id FROM parts sbp
+                                WHERE sbp.id = v.stock_board_part_id))),
+                          bm.board_combination) AS "boardCombination"
           FROM board_decisions d
           JOIN parts bp ON bp.id = d.stock_part_id
           JOIN materials bm ON bm.id = bp.material_id
@@ -483,6 +499,7 @@ export class JobSheetRepo extends Context.Service<
                 sheetFt2: Math.round(decidedFt2 * 1000) / 1000,
                 totalFt2: Math.round(decidedFt2 * stockDecision.sheets * 10) / 10,
                 msf: msfOf(stockDecision.sheets, decidedFt2),
+                boardCombination: stockDecision.boardCombination,
               }
             : board
               ? {
@@ -499,6 +516,7 @@ export class JobSheetRepo extends Context.Service<
                   sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
                   totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
                   msf: msfOf(sheetsRequired, sheetFt2),
+                  boardCombination: board.boardCombination,
                 }
               : null,
           boardOrders,
@@ -520,6 +538,7 @@ export class JobSheetRepo extends Context.Service<
                       sheetFt2: Math.round(innerFt2 * 1000) / 1000,
                       totalFt2: Math.round(innerFt2 * innerSheets * 10) / 10,
                       msf: msfOf(innerSheets, innerFt2),
+                      boardCombination: innerBoard.boardCombination,
                     }
                   : null,
               }

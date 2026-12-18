@@ -71,6 +71,8 @@ On **Ready to process**:
 
 - An order: click **Raise board PO**. The PO is raised for the job, as from Board to order. It
   is refused if the job's board is already covered by then, so it is never ordered twice.
+  It prints the item's [linerboard combination](../estimating/linerboard-combination.md), as
+  every board PO does.
 - Stock sheets: click **Process and print job sheet**. The job sheet prints with the stock
   sheet, its size, number up and sheets. **Print job sheet** reprints it later.
 

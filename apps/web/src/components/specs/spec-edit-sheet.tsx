@@ -41,6 +41,11 @@ import {
   updateSpecVersionMutation,
 } from "@/rpc/specs";
 import { unitCodesAtom } from "@/rpc/stock";
+import {
+  combinationPatch,
+  SpecBoardCombination,
+  type SpecCombinationValue,
+} from "./spec-board-combination";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
@@ -223,6 +228,10 @@ function SpecDesignFields({
   const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const [formError, setFormError] = useState<string | null>(null);
+  const [combination, setCombination] = useState<SpecCombinationValue>({
+    own: spec.boardCombination !== null,
+    combination: spec.boardCombination,
+  });
   /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
   const componentCount = useRef<number | null>(null);
 
@@ -408,6 +417,7 @@ function SpecDesignFields({
                   : [],
               }),
           ...board,
+          ...combinationPatch(combination),
           printed: value.printed,
           printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
           printRef: value.printRef.trim(),
@@ -913,14 +923,32 @@ function SpecDesignFields({
             }
           >
             {([source, supplierMaterialId, stockBoardPartId]) => (
-              <SpecBoardPicker
-                value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
-                onChange={(next) => {
-                  form.setFieldValue("boardSource", next.source);
-                  form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
-                  form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
-                }}
-              />
+              <>
+                <SpecBoardPicker
+                  value={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                  onChange={(next) => {
+                    form.setFieldValue("boardSource", next.source);
+                    form.setFieldValue("supplierMaterialId", next.supplierMaterialId);
+                    form.setFieldValue("stockBoardPartId", next.stockBoardPartId);
+                  }}
+                />
+                <SpecBoardCombination
+                  board={{ source: source as BoardSource, supplierMaterialId, stockBoardPartId }}
+                  savedBoard={{
+                    source:
+                      spec.stockBoardPartId !== null
+                        ? "stock"
+                        : spec.supplierMaterialId !== null
+                          ? "mill"
+                          : "none",
+                    supplierMaterialId: spec.supplierMaterialId,
+                    stockBoardPartId: spec.stockBoardPartId,
+                  }}
+                  savedGradeCombination={spec.gradeBoardCombination}
+                  value={combination}
+                  onChange={setCombination}
+                />
+              </>
             )}
           </form.Subscribe>
         </Section>
