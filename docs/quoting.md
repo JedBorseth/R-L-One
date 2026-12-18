@@ -227,6 +227,19 @@ between scores, in inches, edited on the book's **Sheet limits** tab. The pricer
 quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
 refuses. The score limits are kept for reference: the board spec carries no scores to check.
 
+**Flutes (departs from rl-erp).** A book prices a grade by wall: the supplier's single-wall
+price holds for B, C, E or any single-wall flute, and the double-wall price for any double-wall
+flute. A row's `flutes` only choose between rows: when some row lists the picked flute, that
+flute prices from it; otherwise rows that name no flutes, then every row of the wall. rl-erp
+refused a flute the grade didn't list ("lists 32 ECT in B/C flute only") and warned "confirm E
+flute is available"; staff found both wrong, so neither is said. A supplier that charges more
+for a flute has it as data: an adder with `on: "flute"` and `flutes` is added to every board in
+those flutes (not on a quoted row), any adder with `flutes` applies only to them, and a %
+surcharge can name flutes too. The picker has no "Any" flute: a board starts in
+`DEFAULT_BOARD_FLUTE` (C single wall, BC double wall), or the first flute the books name for the
+wall; a spec stored with `flute: null` still prices, and the picker shows the default until the
+board is next changed.
+
 **Unpriced board (departs from rl-erp).** rl-erp costed a board no book could price at $0 with a
 warning, so the quote went out with the board left out of its cost and a normal-looking
 margin. In RL One a price of $0 is no price: the pricer never takes a $0 grade cell, white top
@@ -695,8 +708,8 @@ rounds 11 and 22):
   then keeps the blank as it sits (its width is the side across the deckle). A blank with
   corrugator scores never turns.
 - **The ordered sheet** (`toSpec().orderedSheet`) is stored on the spec: its size
-  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (no-trim, or set by
-  hand) or a stock size. The job sheet, the works order and board to order take the sheet size
+  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (a custom sheet cut to fit,
+  or set by hand) or a stock size. The job sheet, the works order and board to order take the sheet size
   from it before the stock board's size or the blank times the number out.
 - **No overs.** The job sheet's sheets needed, and board to order, stay ⌈quantity ÷ number
   out⌉: RL does not normally order extra board, so the quote's overs % (rl-erp adds it to the

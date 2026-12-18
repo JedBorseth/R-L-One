@@ -22,6 +22,7 @@ import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
   HAND_WORK,
+  LOADED_QTY,
   NEEDS_BOARD,
   REMAINING_QTY,
   WORKS_ORDER_JOINS,
@@ -86,6 +87,7 @@ const FLOOR_JOB_COLUMNS = `
   NOT EXISTS (SELECT 1 FROM job_operations n WHERE n.wo_no = o.wo_no AND n.seq > o.seq)
     AS "lastOperation",
   (${NEEDS_BOARD} AND ${BOARD_ISSUED} <= 0) AS "boardMissing",
+  w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted", ${LOADED_QTY} AS "loadedQty",
   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "kitJob",
   ${HAND_WORK} AS "handWork",
   ${MANUAL_TIME()} AS "manualTime",

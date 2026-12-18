@@ -1,9 +1,15 @@
 import type { FloorJob } from "@rl-one/domain";
+import { TriangleAlertIcon } from "lucide-react";
 import {
   boardStateTone,
   boardStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
+import {
+  bookingWarning,
+  bookingWarningShort,
+  bookingWarningText,
+} from "@/components/production/booking-warning";
 import { sampleText } from "@/components/production/job-sample";
 import { StepIcon, stepChip } from "@/components/production/job-step";
 import { shownStep, stepSentence } from "@/components/production/job-step-text";
@@ -37,11 +43,15 @@ export function StepBadge({ job, className }: { readonly job: FloorJob; classNam
 export function JobFlags({ job, today }: { readonly job: FloorJob; readonly today: string }) {
   // Where its board is, while that needs watching (to order, due, late, in).
   const board = useBoardStatus(job.woNo);
+  const warning = floorBookingWarning(job);
   return (
     <span className="flex flex-wrap items-center gap-2 empty:hidden">
       {job.sample && <Flag tone="info">{sampleText(job.sample)}</Flag>}
       <StepBadge job={job} />
       {job.boardMissing && <Flag tone="critical">No board issued</Flag>}
+      {warning && (
+        <Flag tone="warning">{bookingWarningShort(warning, job.previousMachineCode)}</Flag>
+      )}
       {board && board.state !== "issued" && (
         <Flag tone={boardStateTone[board.state]}>{boardStatusText(board)}</Flag>
       )}
@@ -68,3 +78,41 @@ export const blockedBy = (job: FloorJob, canIssue: boolean): string | null =>
         : job.manualTime
           ? "Time on this step is entered by hand, not timed. The office books it on the job's page."
           : null;
+
+/**
+ * Why the old system would refuse a booking on the job's step (PCKt003): its sheet is not
+ * printed, or nothing has reached the step. The tablet warns and books anyway.
+ */
+export const floorBookingWarning = (job: FloorJob) =>
+  bookingWarning(job.jobSheetPrinted, job.loadedQty);
+
+/**
+ * The warning beside the controls that start or stop a timer on the job: one short line, so the
+ * big buttons keep their room on a small tablet. Nothing when the step is fine to book.
+ */
+export function BookingWarningNote({
+  job,
+  what,
+  className,
+}: {
+  readonly job: FloorJob | null;
+  /** What pressing the button does: "start" or "book". */
+  readonly what: string;
+  className?: string;
+}) {
+  const warning = job === null ? null : floorBookingWarning(job);
+  if (warning === null) return null;
+  return (
+    <p
+      role="status"
+      data-testid="booking-warning"
+      className={cn(
+        "bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-1.5 text-base font-medium",
+        className,
+      )}
+    >
+      <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <span>{bookingWarningText(warning, what)}</span>
+    </p>
+  );
+}

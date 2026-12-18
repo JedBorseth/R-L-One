@@ -30,7 +30,8 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    in light italic under each one. To type outside sizes instead, set **Sizes are** to **Outside
    (OD)**: the box keeps its size, and the inside sizes show under them. Beside **Extra scores**
    are the **Sheet** to order (the blank) and its **Mill scores**.
-4. Choose the **Board**: **Wall**, **Flute**, **Grade**, **Liner** and any **Upgrades**. Leave
+4. Choose the **Board**: **Wall**, **Flute** (C for single wall and BC for double wall unless you
+   pick another), **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:
    **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo

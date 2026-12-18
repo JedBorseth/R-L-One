@@ -67,6 +67,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   it** (machines, extras, gluing difficulty; point at one to see its cost) and **Sheets** (what is
   ordered, Overs, and the stock sheet small runs are cut from). Other types have their own. See
   [Box sizes, blanks and scores](box-geometry.md).
+- **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
+  fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
+  Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
+  the sheet and number up; partitions say **Type in sheets to order**). When the other sheet is
+  cheaper it shows under **Another way to make it**.
 - **Print colours** (when **Jumbo printing** is ticked, a die cut is **Printed on the** rotary or
   Jumbo, or a laminated box's outer is on Jumbo printing): a row per colour.
   - Type its name (`Black`, `PMS 186 red`). Your stock inks are suggested as you type; they are
@@ -87,7 +92,11 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     unnamed colours as it was priced with; its prices don't change.
 - **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
   book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
-  price books don't have ([how](use-a-board-that-isnt-listed.md)). **Your $/MSF** prices the board
+  price books don't have ([how](use-a-board-that-isnt-listed.md)). A board always has a flute:
+  a new board starts in C (single wall) or BC (double wall), and changing the wall picks that
+  wall's. A quote saved without a flute opens showing the default, kept once you change the
+  board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
+  has one. **Your $/MSF** prices the board
   yourself when no book can.
 - **More**: parts most quotes leave alone. Click one to open it.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),

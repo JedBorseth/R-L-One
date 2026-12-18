@@ -2003,7 +2003,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         sheetsRequired: 36,
       });
 
-      // The same pads on the custom no-trim sheet, 44 × 77.
+      // The same pads on the custom sheet, 44 × 77.
       const custom = yield* convert("pad", {
         L: 11,
         W: 11,

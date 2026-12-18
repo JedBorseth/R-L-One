@@ -107,7 +107,7 @@ export interface BoxesRates {
   readonly dcMargin: number;
   /** Die cut: hand stripping $ per piece per difficulty level (flatbed). */
   readonly stripPerPc: number;
-  /** Pads and die cut: one-time $ for ordering a custom no-trim sheet, spread over the run. */
+  /** Pads and die cut: one-time $ for ordering a custom sheet (no trim), spread over the run. */
   readonly padCustomSetup: number;
   /** RL One machine for the hand-stripping step (RL One only; rl-erp used a work centre). */
   readonly stripMachineCode: string | null;

@@ -3,7 +3,7 @@ import type { JobOperation, ReferenceCode, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
+import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
@@ -24,6 +24,7 @@ import {
   productionKey,
   wasteReasonsAtom,
 } from "@/rpc/production";
+import { bookingWarning, bookingWarningText } from "./booking-warning";
 import { completePayload, isComplete, shortOfPlan } from "./operation-complete";
 import { describeFailure } from "./status";
 
@@ -272,15 +273,28 @@ function BookProductionForm({
                     </span>{" "}
                     loaded
                   </span>
-                  {/* OrderlineBOX would refuse this booking; RL One shows it and books it. */}
-                  {!op.bookable && (
-                    <span role="status" className="text-warning-ink w-full">
-                      {job.jobSheetPrintedAt === null
-                        ? "The job sheet has not been printed."
-                        : "Nothing has reached this step from the one before it yet."}
-                    </span>
-                  )}
                 </div>
+              );
+            }}
+          </form.Subscribe>
+          <form.Subscribe selector={(s) => s.values.operationId}>
+            {(id) => {
+              // The old system refuses this booking (PCKt003); RL One warns and books it.
+              const op = bookable.find((o) => String(o.id) === id);
+              const warning = op
+                ? bookingWarning(job.jobSheetPrintedAt !== null, op.loadedQty)
+                : null;
+              return (
+                warning && (
+                  <p
+                    role="status"
+                    data-testid="booking-warning"
+                    className="bg-warning-soft text-warning-ink -mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium"
+                  >
+                    <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>{bookingWarningText(warning)} Pressing Book still books it.</span>
+                  </p>
+                )
               );
             }}
           </form.Subscribe>
