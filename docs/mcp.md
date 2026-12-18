@@ -201,6 +201,7 @@ Each area's tools are in their own file under `apps/web/src/server/mcp/tools/`.
 | **Stock** (`stock.ts`) | | |
 | `pageParts`, `listPallets`, `locationStock`, `listStockMovements` | `stock.view` | parts with on hand, held and free; pallets; where stock is; the stock audit |
 | `minimumStockList`, `listStockBoard` | `stock.view` | parts and stock sheets due a re-order |
+| `reviewStockBoardOrder` | `stock.view` (money needs `costs.view`) | a stock sheet order worked out: MSF, price tier and next break, weeks of cover, the suggestion from usage, the supplier's minimum |
 | `customerStockStatus` | `stock.view` | one customer's stock against their orders |
 | **Despatch** (`despatch.ts`) | | |
 | `deliverySchedule` | `despatch.view` | deliveries due (seven days by default), with stock, job and trip |
@@ -237,6 +238,7 @@ They need `rlone:write`.
 | `setPurchaseOrderLineAcknowledged` | `purchasing.edit` | records or clears the supplier's acknowledgement |
 | `clearPurchaseFollowUp` | `purchasing.edit` | clears a supplier follow-up; can't be undone |
 | `setPartMinimums` | `updatePart` (`stock.edit`), `only` the levels | a part's minimum and re-order level |
+| `setStockBoardSettings` | `stock.edit` | a stock sheet size's minimum, re-order level, weeks of cover to order and at most, and sheets per bundle |
 | `rescheduleDeliveries` | `despatch.edit` | due dates of order lines (their live jobs follow) or call-off instalments |
 | `planOrderLines` | `despatch.edit` | puts order lines on a planned trip, or takes them off |
 | `createTrip` / `updateTrip` / `setTripStops` | `despatch.edit` | adds a trip; its truck, driver, time or notes; its stops and their order |

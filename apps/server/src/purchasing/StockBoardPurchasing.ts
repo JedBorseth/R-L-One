@@ -1,20 +1,31 @@
 import {
   BoardPriceBandRow,
   BoardSupplierOption,
+  bandPrice,
   boardQuote,
   type CurrentUser,
+  coverSettings,
   InvalidState,
   type IsoDate,
   type NewPurchaseOrderLine,
-  type NotFound,
+  NotFound,
   type PurchaseOrder,
+  reviewStockBoardOrder,
   StockBoardLine,
+  type StockBoardOrderReview,
   type StockBoardReorderLine,
+  type StockBoardReviewLine,
+  type StockOrderSupplierTerms,
   sheetFt2Of,
+  sheetsPerWeek,
   stockBoardLevel,
   stockBoardReorderSheets,
+  suggestedLevels,
+  suggestedOrderSheets,
   type UnknownReference,
+  USAGE_BASIS_WEEKS,
   ValidationFailed,
+  weeksOfCover,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,6 +44,20 @@ export interface ListStockBoardInput {
 export interface RaiseStockBoardInput {
   readonly lines: ReadonlyArray<StockBoardReorderLine>;
   readonly notes?: string;
+}
+
+export interface ReviewStockBoardInput {
+  readonly lines: ReadonlyArray<StockBoardReviewLine>;
+  readonly poNo?: number;
+}
+
+export interface StockBoardSettingsInput {
+  readonly partId: number;
+  readonly minStock?: number;
+  readonly reorderLevel?: number;
+  readonly coverWeeks?: number | null;
+  readonly maxCoverWeeks?: number | null;
+  readonly orderMultiple?: number | null;
 }
 
 const PartRow = Schema.Struct({
@@ -57,20 +82,47 @@ const PartRow = Schema.Struct({
   sheetCost: Schema.Number,
   lastSupplierCode: Schema.NullOr(Schema.String),
   lastOrderedOn: Schema.NullOr(Schema.String),
+  lastPricePerMsf: Schema.NullOr(Schema.Number),
+  used4: Schema.Number,
+  used13: Schema.Number,
+  used52: Schema.Number,
+  ownCoverWeeks: Schema.NullOr(Schema.Number),
+  ownMaxCoverWeeks: Schema.NullOr(Schema.Number),
+  orderMultiple: Schema.NullOr(Schema.Int),
+});
+const SupplierTermsRow = Schema.Struct({
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  minMsf: Schema.Number,
+  smallOrderPremium: Schema.NullOr(Schema.Number),
+  breaksPerOrder: Schema.Boolean,
+  leadDays: Schema.NullOr(Schema.Number),
+  coverWeeks: Schema.NullOr(Schema.Number),
+  maxCoverWeeks: Schema.NullOr(Schema.Number),
 });
 const SupplierRow = Schema.Struct({
   materialId: Schema.Int,
-  supplierCode: Schema.String,
-  supplierName: Schema.String,
   supplierRef: Schema.String,
   currencyCode: Schema.String,
-  minMsf: Schema.Number,
-  smallOrderPremium: Schema.NullOr(Schema.Number),
   tolerancePct: Schema.Number,
   bands: Schema.Array(BoardPriceBandRow),
+  ...SupplierTermsRow.fields,
 });
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(PartRow));
 const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
+const decodeTerms = Schema.decodeUnknownEffect(Schema.Array(SupplierTermsRow));
+const Context0 = Schema.Struct({ companyLeadDays: Schema.Number, historyWeeks: Schema.Number });
+const decodeContext = Schema.decodeUnknownEffect(Schema.Array(Context0));
+const PoRow = Schema.Struct({ supplierCode: Schema.String, otherFt2: Schema.Number });
+const decodePo = Schema.decodeUnknownEffect(Schema.Array(PoRow));
+
+/** The supplier columns the re-order terms come from, as `su`. */
+const TERMS = `su.code AS "supplierCode", su.name AS "supplierName",
+  su.board_min_msf::float8 AS "minMsf",
+  su.board_small_order_premium::float8 AS "smallOrderPremium",
+  su.board_breaks_per_order AS "breaksPerOrder", su.board_lead_days AS "leadDays",
+  su.board_cover_weeks::float8 AS "coverWeeks",
+  su.board_max_cover_weeks::float8 AS "maxCoverWeeks"`;
 
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
@@ -95,6 +147,14 @@ export class StockBoardPurchasing extends Context.Service<
       NotFound | UnknownReference | InvalidState | ValidationFailed,
       CurrentUser
     >;
+    /** Reviews sheets being ordered; orders nothing. Money only when `showMoney`. */
+    readonly review: (
+      input: ReviewStockBoardInput,
+      showMoney: boolean,
+    ) => Effect.Effect<StockBoardOrderReview, NotFound | ValidationFailed>;
+    readonly setSettings: (
+      input: StockBoardSettingsInput,
+    ) => Effect.Effect<StockBoardLine, NotFound | ValidationFailed>;
   }
 >()("rl-one/purchasing/StockBoardPurchasing") {
   static readonly layer = Layer.effect(
@@ -102,6 +162,30 @@ export class StockBoardPurchasing extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const purchasing = yield* PurchasingRepo;
+
+      /**
+       * The company's purchase lead time, and the weeks of board issue history RL One has:
+       * usage over a window longer than that is averaged over the history instead.
+       */
+      const loadContext = sql`
+        SELECT coalesce((SELECT purchase_lead_days FROM system_parameters), 0)::float8
+                 AS "companyLeadDays",
+               coalesce(extract(epoch FROM now() - (SELECT min(issued_at) FROM material_issues))
+                          / 604800, 0)::float8 AS "historyWeeks"
+      `.pipe(
+        Effect.flatMap(decodeContext),
+        Effect.map((rows) => rows[0] ?? { companyLeadDays: 0, historyWeeks: 0 }),
+        Effect.orDie,
+      );
+
+      /** Board terms of the suppliers named, whether or not they sell the grade. */
+      const supplierTerms = (codes: ReadonlyArray<string>) =>
+        codes.length === 0
+          ? Effect.succeed([] as ReadonlyArray<StockOrderSupplierTerms>)
+          : sql`SELECT ${sql.literal(TERMS)} FROM suppliers su WHERE su.code IN ${sql.in(codes)}`.pipe(
+              Effect.flatMap(decodeTerms),
+              Effect.orDie,
+            );
 
       const build = Effect.fn("StockBoardPurchasing.build")(function* (
         input: ListStockBoardInput & { readonly partIds?: ReadonlyArray<number> },
@@ -127,7 +211,13 @@ export class StockBoardPurchasing extends Context.Service<
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  p.sheet_cost::float8 AS "sheetCost",
                  last.supplier_code AS "lastSupplierCode",
-                 last.order_date::text AS "lastOrderedOn"
+                 last.order_date::text AS "lastOrderedOn",
+                 last.price_per_msf AS "lastPricePerMsf",
+                 u.used4::float8 AS used4, u.used13::float8 AS used13,
+                 u.used52::float8 AS used52,
+                 p.cover_weeks::float8 AS "ownCoverWeeks",
+                 p.max_cover_weeks::float8 AS "ownMaxCoverWeeks",
+                 p.order_multiple AS "orderMultiple"
           FROM parts p
           JOIN materials m ON m.id = p.material_id
           ${partFigures(sql)}
@@ -138,12 +228,23 @@ export class StockBoardPurchasing extends Context.Service<
               AND ol.works_order_no IS NULL
           ) so
           LEFT JOIN LATERAL (
-            SELECT po.supplier_code, po.order_date
+            SELECT po.supplier_code, po.order_date,
+                   CASE WHEN ol.price_basis = 'per_msf' THEN ol.price::float8 END AS price_per_msf
             FROM purchase_order_lines ol JOIN purchase_orders po ON po.po_no = ol.po_no
             WHERE ol.part_id = p.id AND ol.status <> 'cancelled'
             ORDER BY po.order_date DESC, po.po_no DESC
             LIMIT 1
           ) last ON true
+          -- Usage: sheets issued to jobs, less any returned (a reversal is a negative issue).
+          CROSS JOIN LATERAL (
+            SELECT coalesce(sum(i.quantity)
+                     FILTER (WHERE i.issued_at >= now() - interval '4 weeks'), 0) AS used4,
+                   coalesce(sum(i.quantity)
+                     FILTER (WHERE i.issued_at >= now() - interval '13 weeks'), 0) AS used13,
+                   coalesce(sum(i.quantity), 0) AS used52
+            FROM material_issues i
+            WHERE i.part_id = p.id AND i.issued_at >= now() - interval '52 weeks'
+          ) u
           WHERE ${sql.and(where)}
           ORDER BY m.grade, p.deckle_16ths, p.chop_16ths, p.id
         `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
@@ -151,10 +252,8 @@ export class StockBoardPurchasing extends Context.Service<
 
         const materialIds = [...new Set(parts.map((p) => p.materialId))];
         const suppliers = yield* sql`
-          SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
-                 su.name AS "supplierName", sm.supplier_ref AS "supplierRef",
-                 sm.currency_code AS "currencyCode", su.board_min_msf::float8 AS "minMsf",
-                 su.board_small_order_premium::float8 AS "smallOrderPremium",
+          SELECT sm.material_id AS "materialId", ${sql.literal(TERMS)},
+                 sm.supplier_ref AS "supplierRef", sm.currency_code AS "currencyCode",
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  coalesce((SELECT json_agg(json_build_object(
                              'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
@@ -165,6 +264,7 @@ export class StockBoardPurchasing extends Context.Service<
           WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
           ORDER BY su.name
         `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+        const { companyLeadDays, historyWeeks } = yield* loadContext;
 
         const lines = parts.map((p) => {
           const available = p.onHand - p.allocated + p.onOrder;
@@ -182,6 +282,15 @@ export class StockBoardPurchasing extends Context.Service<
             .filter((o) => o.value !== null)
             .sort((a, b) => a.value! - b.value!)[0];
           const chosen = last ?? cheapest ?? priced[0];
+          const usage = {
+            sheetsPerWeek4: sheetsPerWeek(p.used4, 4, historyWeeks),
+            sheetsPerWeek13: sheetsPerWeek(p.used13, USAGE_BASIS_WEEKS, historyWeeks),
+            sheetsPerWeek52: sheetsPerWeek(p.used52, 52, historyWeeks),
+            historyWeeks: Math.round(Math.min(52, historyWeeks) * 10) / 10,
+          };
+          const weeklySheets = usage.sheetsPerWeek13;
+          const settings = coverSettings(p, chosen?.terms, companyLeadDays);
+          const levels = suggestedLevels(weeklySheets, settings);
           return new StockBoardLine({
             partId: p.partId,
             partNo: p.partNo,
@@ -224,6 +333,22 @@ export class StockBoardPurchasing extends Context.Service<
             ),
             supplierCode: chosen?.terms.supplierCode ?? null,
             lastOrderedOn: (p.lastOrderedOn as IsoDate | null) ?? null,
+            lastPricePerMsf: p.lastPricePerMsf,
+            usage: { ...usage, weeklySheets, weeksOfCover: weeksOfCover(available, weeklySheets) },
+            ownCoverWeeks: p.ownCoverWeeks,
+            ownMaxCoverWeeks: p.ownMaxCoverWeeks,
+            orderMultiple: p.orderMultiple,
+            leadDays: settings.leadDays,
+            coverWeeks: settings.coverWeeks,
+            maxCoverWeeks: settings.maxCoverWeeks,
+            suggestedSheets: suggestedOrderSheets({
+              weeklySheets,
+              available,
+              settings,
+              orderMultiple: p.orderMultiple,
+            }),
+            suggestedMinStock: levels?.minStock ?? null,
+            suggestedReorderLevel: levels?.reorderLevel ?? null,
           });
         });
         return input.toReorderOnly ? lines.filter((l) => l.level !== "ok") : lines;
@@ -246,6 +371,21 @@ export class StockBoardPurchasing extends Context.Service<
           const current = new Map((yield* build({ partIds })).map((l) => [l.partId, l]));
 
           const groups = new Map<string, Array<NewPurchaseOrderLine>>();
+          // A supplier whose breaks count the whole order prices each line at the order's area.
+          const orderFt2 = new Map<string, number>();
+          for (const line of input.lines) {
+            const size = current.get(line.partId);
+            if (!size) continue;
+            orderFt2.set(
+              line.supplierCode,
+              (orderFt2.get(line.supplierCode) ?? 0) + line.quantity * size.sheetFt2,
+            );
+          }
+          const perOrder = new Set(
+            (yield* supplierTerms(input.lines.map((l) => l.supplierCode)))
+              .filter((t) => t.breaksPerOrder)
+              .map((t) => t.supplierCode),
+          );
           for (const line of input.lines) {
             const size = current.get(line.partId);
             if (!size) {
@@ -271,7 +411,10 @@ export class StockBoardPurchasing extends Context.Service<
               });
             }
             const pricePerMsf =
-              line.pricePerMsf ?? boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf;
+              line.pricePerMsf ??
+              (perOrder.has(line.supplierCode)
+                ? bandPrice(option.bands, orderFt2.get(line.supplierCode) ?? 0)
+                : boardQuote(option, line.quantity, size.sheetFt2).pricePerMsf);
             if (pricePerMsf === null) {
               return yield* new ValidationFailed({
                 message: `${option.supplierName} has no price for ${size.grade}: enter a price per MSF`,
@@ -307,7 +450,96 @@ export class StockBoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return StockBoardPurchasing.of({ list, raise });
+      const review = Effect.fn("StockBoardPurchasing.review")(function* (
+        input: ReviewStockBoardInput,
+        showMoney: boolean,
+      ) {
+        const partIds = [...new Set(input.lines.map((l) => l.partId))];
+        const sizes = new Map(
+          (partIds.length > 0 ? yield* build({ partIds }) : []).map((l) => [l.partId, l]),
+        );
+        for (const id of partIds) {
+          if (!sizes.has(id))
+            return yield* new NotFound({ entity: "Board sheet size", key: String(id) });
+        }
+        const otherFt2: Record<string, number> = {};
+        if (input.poNo !== undefined) {
+          const [po] = yield* sql`
+            SELECT po.supplier_code AS "supplierCode",
+                   coalesce((SELECT sum(l.quantity * l.sheet_ft2) FROM purchase_order_lines l
+                             WHERE l.po_no = po.po_no AND l.price_basis = 'per_msf'
+                               AND l.status <> 'cancelled'), 0)::float8 AS "otherFt2"
+            FROM purchase_orders po WHERE po.po_no = ${input.poNo}
+          `.pipe(Effect.flatMap(decodePo), Effect.orDie);
+          if (!po) return yield* new NotFound({ entity: "PurchaseOrder", key: String(input.poNo) });
+          const elsewhere = input.lines.find((l) => l.supplierCode !== po.supplierCode);
+          if (elsewhere) {
+            return yield* new ValidationFailed({
+              message: `PO ${input.poNo} is to ${po.supplierCode}, not ${elsewhere.supplierCode}`,
+            });
+          }
+          otherFt2[po.supplierCode] = po.otherFt2;
+        }
+        const codes = [...new Set(input.lines.map((l) => l.supplierCode))];
+        const terms = yield* supplierTerms(codes);
+        for (const code of codes) {
+          if (!terms.some((t) => t.supplierCode === code)) {
+            return yield* new NotFound({ entity: "Supplier", key: code });
+          }
+        }
+        const { companyLeadDays } = yield* loadContext;
+        return reviewStockBoardOrder({
+          lines: input.lines.map((l) => {
+            const size = sizes.get(l.partId)!;
+            return {
+              partId: l.partId,
+              supplierCode: l.supplierCode,
+              sheets: l.quantity,
+              sheetFt2: size.sheetFt2,
+              pricePerMsf: l.pricePerMsf ?? null,
+              bands: size.suppliers.find((s) => s.supplierCode === l.supplierCode)?.bands ?? [],
+              available: size.available,
+              weeklySheets: size.usage.weeklySheets,
+              reorderSheets: size.reorderSheets,
+              ownCoverWeeks: size.ownCoverWeeks,
+              ownMaxCoverWeeks: size.ownMaxCoverWeeks,
+              orderMultiple: size.orderMultiple,
+            };
+          }),
+          suppliers: terms,
+          otherFt2,
+          companyLeadDays,
+          showMoney,
+        });
+      });
+
+      const setSettings = Effect.fn("StockBoardPurchasing.setSettings")(
+        function* (input: StockBoardSettingsInput) {
+          const patch: Record<string, unknown> = {};
+          if (input.minStock !== undefined) patch.min_stock = input.minStock;
+          if (input.reorderLevel !== undefined) patch.reorder_level = input.reorderLevel;
+          if (input.coverWeeks !== undefined) patch.cover_weeks = input.coverWeeks;
+          if (input.maxCoverWeeks !== undefined) patch.max_cover_weeks = input.maxCoverWeeks;
+          if (input.orderMultiple !== undefined) patch.order_multiple = input.orderMultiple;
+          const [found] = yield* sql`
+            SELECT id FROM parts
+            WHERE id = ${input.partId} AND kind = 'board' AND deckle_16ths > 0 AND chop_16ths > 0
+            FOR UPDATE
+          `;
+          if (!found) {
+            return yield* new NotFound({ entity: "Board sheet size", key: String(input.partId) });
+          }
+          if (Object.keys(patch).length > 0) {
+            yield* sql`UPDATE parts SET ${sql.update(patch)} WHERE id = ${input.partId}`;
+          }
+          const [line] = yield* build({ partIds: [input.partId] });
+          return line!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return StockBoardPurchasing.of({ list, raise, review, setSettings });
     }),
   );
 }

@@ -500,6 +500,10 @@ export const RPC_PERMISSIONS = {
   minimumStockList: "stock.view",
   listStockBoard: "stock.view",
   raiseStockBoardPurchaseOrders: "purchasing.edit",
+  // Reviewing an order orders nothing; its money is blanked without `costs.view`.
+  reviewStockBoardOrder: "stock.view",
+  // A size's minimum, re-order level and cover settings, as editing the part sets the first two.
+  setStockBoardSettings: "stock.edit",
   locationStock: "stock.view",
   customerLocationStock: "stock.view",
   locatedStock: "stock.view",
