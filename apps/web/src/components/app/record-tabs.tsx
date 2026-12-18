@@ -200,17 +200,17 @@ export function RecordTabs({
       <div className="flex items-center gap-2 border-b">
         <div
           ref={row}
-          className="-ml-1 min-w-0 flex-1 scroll-mt-16 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] sm:overflow-visible sm:compact:overflow-x-auto"
+          className="-ml-1 min-w-0 flex-1 scroll-mt-16 overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] sm:regular:overflow-visible"
         >
           {/*
             Every tab in view: on a phone the row scrolls, wider it wraps onto another line. In
-            compact view it stays one row, as on a phone, so a record such as a quote keeps to
-            one screen.
+            compact view it stays one row as it was, as on a phone, so a record such as a quote
+            keeps to one screen.
           */}
           <TabsList
             variant="line"
             aria-label="Parts of this record"
-            className="h-11 gap-1 p-0 py-1 compact:h-9 sm:h-auto! sm:flex-wrap sm:justify-start sm:gap-y-2 sm:*:h-9! sm:compact:*:h-7! sm:compact:flex-nowrap"
+            className="h-11 gap-1 p-0 py-1 compact:h-9 sm:regular:h-auto! sm:regular:flex-wrap sm:regular:justify-start sm:regular:gap-y-2 sm:regular:*:h-9!"
           >
             {all.map((tab) => (
               <RecordTabTrigger key={tab.value} tab={tab} />

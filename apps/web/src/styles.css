@@ -31,6 +31,9 @@
   }
 }
 
+/* The regular density: what compact view (above) leaves as it is. */
+@custom-variant regular (&:where(html:not([data-density="compact"]) *));
+
 /* The shop-floor tablet on its side: the controls stand beside the job instead of under it. */
 @custom-variant wide (@media (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
 @custom-variant upright (@media not all and (min-width: 56rem) and (min-aspect-ratio: 11 / 10));

@@ -339,23 +339,7 @@ const measure = (page: Page, exceptions: ReadonlyArray<string>) =>
       if (style.visibility === "hidden") continue;
       const name = el.getAttribute("data-scroll-x");
       if (name && allowed.includes(name)) continue;
-      // DEBUG (temporary): each column's width and what keeps it from shrinking.
-      const row = el.querySelector("tbody tr");
-      const cols = row
-        ? [...row.children]
-            .map((c, i) => {
-              const th = el.querySelectorAll("thead th")[i];
-              const cs = getComputedStyle(c);
-              return `${th?.textContent?.trim().slice(0, 14) ?? i}=${Math.round(c.getBoundingClientRect().width)}(${cs.whiteSpace},min ${cs.minWidth},${c.getAttribute("data-col") ?? ""})`;
-            })
-            .join(" ")
-        : "";
-      const fit = el.getAttribute("data-fit") ?? "-";
-      const tight = el.hasAttribute("data-fit-tight");
-      out.push({
-        what: `${label(el)} DEBUG fit=${fit} tight=${tight} room=${el.clientWidth} cols ${cols}`,
-        by,
-      });
+      out.push({ what: label(el), by });
     }
     return out;
   }, exceptions);
