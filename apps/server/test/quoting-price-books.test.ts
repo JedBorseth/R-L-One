@@ -350,6 +350,48 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     ),
   );
 
+  it.effect("gives a grade the board's linerboard combination, and never overwrites one", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* client;
+        const sql = yield* SqlClient.SqlClient;
+        const ect = yield* freeEct;
+        const plies = (outside: number) => [
+          { weightLbs: outside, paper: "kraft" as const, flute: null },
+          { weightLbs: 23, paper: null, flute: "B" },
+          { weightLbs: 35, paper: null, flute: null },
+          { weightLbs: 23, paper: null, flute: "C" },
+          { weightLbs: 56, paper: "kraft" as const, flute: null },
+        ];
+        const combination = (outside: number) => ({
+          wall: "double" as const,
+          plies: plies(outside),
+          note: "",
+        });
+        const makeUp = (materialId: number) =>
+          sql<{ outside: number | null }>`
+            SELECT (board_combination->'plies'->0->>'weightLbs')::int AS outside
+            FROM materials WHERE id = ${materialId}`.pipe(
+            Effect.map((rows) => rows[0]?.outside ?? null),
+            Effect.orDie,
+          );
+        // A board without a make-up adds a grade without one; the next board with one gives it.
+        const first = yield* rpc.addBoard(boardOf(yield* fixtures.supplier(), ect));
+        expect(yield* makeUp(first.materialId)).toBeNull();
+        const second = yield* rpc.addBoard(
+          boardOf(yield* fixtures.supplier(), ect, { combination: combination(56) }),
+        );
+        expect(second.materialId).toBe(first.materialId);
+        expect(yield* makeUp(first.materialId)).toBe(56);
+        // A third, with another make-up, leaves the grade's as it is.
+        yield* rpc.addBoard(
+          boardOf(yield* fixtures.supplier(), ect, { combination: combination(69) }),
+        );
+        expect(yield* makeUp(first.materialId)).toBe(56);
+      }),
+    ),
+  );
+
   it.effect("adds nothing at all when any part of it is refused", () =>
     rolledBack(
       Effect.gen(function* () {

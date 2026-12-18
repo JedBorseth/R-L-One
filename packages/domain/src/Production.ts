@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -523,6 +524,11 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
    * to order and the board PO count for the same sheets.
    */
   msf: Schema.Number,
+  /**
+   * The linerboard combination to check the board received against: the item's own, else the
+   * grade's; null when neither has one.
+   */
+  boardCombination: Schema.NullOr(BoardCombination),
 }) {}
 
 /** A purchase order line raised for the job (its board). */

@@ -8,6 +8,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ListPlusIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { combinationLine } from "@/components/estimating/board-combination";
 import { MaterialDialog } from "@/components/estimating/material-dialog";
 import { StandardGradesDialog } from "@/components/estimating/standard-grades-dialog";
 import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
@@ -127,6 +128,14 @@ function MaterialsPage() {
     { header: "Test", cell: (m) => text(boardTestLabel(m)) },
     { header: "Board type", cell: (m) => boardTypeLabels[m.boardType] },
     { header: "Description", cell: (m) => text(m.description) },
+    {
+      header: "Linerboard combination",
+      cell: (m) => (
+        <span className="block max-w-80 truncate" title={combinationLine(m.boardCombination)}>
+          {text(combinationLine(m.boardCombination))}
+        </span>
+      ),
+    },
     { header: "lbs / MSF", cell: (m) => qty(m.lbsPerMsf), numeric: true },
     { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
     {

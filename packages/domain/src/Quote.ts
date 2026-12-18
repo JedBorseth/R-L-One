@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { AiConversion, AiConversionInput } from "./AiConversion.ts";
 import { Authentication, Forbidden } from "./Auth.ts";
+import { BoardCombination } from "./BoardCombination.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -278,6 +279,11 @@ export const BoardSpec = Schema.Struct({
   supplier: Schema.String,
   /** A board the books don't list, with its typed price: the books and `supplier` are not read. */
   custom: Schema.optionalKey(CustomBoard),
+  /**
+   * The linerboard combination typed for this board ("Add a board that isn't listed"). Pricing
+   * never reads it; converting the quote gives it to the item when its grade has another.
+   */
+  combination: Schema.optionalKey(BoardCombination),
 });
 export type BoardSpec = typeof BoardSpec.Type;
 
@@ -293,6 +299,8 @@ export const AddBoardInput = Schema.Struct({
   /** Defaults to CAD. Must be the currency of the supplier's price book, when it has one. */
   currency: Schema.optionalKey(Currency),
   goodUntil: Schema.optionalKey(IsoDate),
+  /** The board's linerboard combination: a new grade takes it, as does a grade without one. */
+  combination: Schema.optionalKey(BoardCombination),
   /**
    * Make only what is missing and leave a price already listed as it is, instead of refusing a
    * board the supplier's book lists (converting a quote needs the grade, not a new price).

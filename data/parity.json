@@ -60,9 +60,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/materials.spec.ts",
-        "apps/e2e/tests/price-changes.spec.ts"
+        "apps/e2e/tests/price-changes.spec.ts",
+        "apps/e2e/tests/board-combination.spec.ts"
       ],
-      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who, when and why (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them."
+      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who, when and why (Setup › Supplier price changes, Price history). Each grade keeps its ECT and Mullen burst test, shown wherever a grade is picked; Add standard grades adds rl-erp's price-book grades (20 to 62 ECT and 125# to 275# single wall, 42 to 82 ECT and 200# to 400# double wall) in a flute, named as the old system's names them. Each grade also keeps its board make-up (the old system's PCKm001a: liners, mediums and flutes, each ply's weight and paper, plus free text) as its linerboard combination; an item can carry its own for a special board, and every board PO, the job sheet and the item page print it (docs/departures.md, Linerboard combination)."
     },
     "PCKm011": {
       "area": "estimating",
@@ -901,9 +902,10 @@
       "screens": [
         "apps/web/src/routes/_staff/samples.tsx"
       ],
-      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\").",
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x). From the list, the item picker offers items not approved yet until staff tick Include approved items; a spec's page takes a sample at any status. Make sample raises the job that makes it, for an item at any status, and the list shows how far that job has got (docs/departures.md, \"Samples are made on a job of their own\"). Owner, 2026-12-18: issuing a sample's board looks like Board decisions' stock choice, as a sample is nearly always cut from a sheet in the building: the sheet it needs on top, then the same stock board picker on the same list (listStockBoardSheets), with Send for board decision for board not in stock.",
       "e2e": [
-        "apps/e2e/tests/samples.spec.ts"
+        "apps/e2e/tests/samples.spec.ts",
+        "apps/e2e/tests/sample-board.spec.ts"
       ]
     },
     "PCKe002": {
@@ -1490,6 +1492,7 @@
         "apps/e2e/tests/job-board-costing.spec.ts",
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
+        "apps/e2e/tests/sample-board.spec.ts",
         "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with. Owner, 2026-12-16: issue by board, not pallet (\"it all one stock\"), sizes in inches, several boards in one issue, and a substitute that does something. The dialog takes lines of board and sheets; the server takes them off the job's own pallets first, then free pallets oldest first (docs/departures.md, \"Board is issued from its stock as one\"). Board other than the spec's goes as a substitute, marked on its line. The board issued costs the job: its finished stock goes in at the cost price adjusted by what the board issued cost a sheet against the planned cost, shown on the job page (docs/departures.md, \"Board issued costs the job\"). Mike, 2026-12-17: stock board is issued with 5% more sheets than needed by default (Setup > Company), added once over part issues, with a choice of none, the standard or up to 10% that the job remembers; every board shows its number out and % of the sheet used; board bought for the job gets none (docs/departures.md, \"Stock board is issued with an overage\")."

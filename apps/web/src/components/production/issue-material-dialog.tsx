@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { boardSizeOf, describePartNo, sheetSizeText } from "@/lib/units";
@@ -36,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { issueMaterialAtom, jobPalletsQuery, productionKey } from "@/rpc/production";
 import { partsOfKindAtom, stockKey } from "@/rpc/stock";
+import { SampleBoardChooser, SampleBoardNotInStock } from "./sample-board-chooser";
 import { describeFailure } from "./status";
 
 const nonNegative = (message: string) =>
@@ -157,7 +159,12 @@ export function IssueMaterialDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
+      <DialogContent
+        className={cn(
+          "max-h-[90vh] overflow-y-auto",
+          job.sample === null ? "sm:max-w-[640px]" : "sm:max-w-3xl",
+        )}
+      >
         {open && <IssueMaterialForm job={job} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -342,6 +349,7 @@ function IssueMaterialForm({
   readonly onDone: () => void;
 }) {
   const issue = useAtomSet(issueMaterialAtom, { mode: "promiseExit" });
+  const { canCall } = useAccess();
   const [serverError, setServerError] = useState<string | null>(null);
   // Stock board goes out with the job's overage (Setup > Company's until someone chooses).
   const standardPct = job.stockBoardOveragePct;
@@ -377,7 +385,10 @@ function IssueMaterialForm({
   // Once stock has loaded, the first line starts as the job's board (or the board held for
   // it), with what is still to issue up to what there is.
   const touched = useRef(false);
+  // A sample's stock sheet picker waits for this line, so its own first pick doesn't race it.
+  const [started, setStarted] = useState(false);
   useEffect(() => {
+    if (loaded) setStarted(true);
     if (touched.current || !loaded || choices === null) return;
     touched.current = true;
     const first =
@@ -532,6 +543,28 @@ function IssueMaterialForm({
   });
 
   const canChoose = choices !== null;
+  // A sample is cut from a stock sheet, chosen as Board decisions chooses one: the sheet it
+  // needs on top, the stock sheets that fit underneath. The picker sets the last line not yet
+  // issued; "Add board" adds another.
+  const sampleChooser =
+    job.sample !== null &&
+    canChoose &&
+    !!job.boardLayout?.blankWidth16ths &&
+    !!job.boardLayout.blankLength16ths &&
+    canCall("listStockBoardSheets");
+  const pickerLine = [...lines].reverse().find((l) => !issued.has(l.key));
+  const chooseSheet = (partId: number) => {
+    if (pickerLine === undefined) {
+      touched.current = true;
+      setLines((current) => [...current, newLine(partId, suggest(partId, stillToIssue()))]);
+    } else {
+      edit(pickerLine.key, {
+        partId,
+        quantity: suggest(partId, stillToIssue(pickerLine.key)),
+        typed: false,
+      });
+    }
+  };
   // Every board line takes all there is of it and the job still wants more.
   const shortOfStock =
     lines.length > 0 &&
@@ -542,7 +575,8 @@ function IssueMaterialForm({
       ? stillToIssue()
       : 0;
   const quickPicks = (choices ?? [])
-    .filter((c) => c.isJobBoard || c.held > 0 || sameSize(job, c))
+    // The sample's picker lists free stock sheets; board held for the job stays a quick pick.
+    .filter((c) => (sampleChooser ? c.held > 0 : c.isJobBoard || c.held > 0 || sameSize(job, c)))
     .filter((c) => c.available > 0 || lines.some((l) => l.partId === c.id))
     .slice(0, 8);
   const pickable = (choices ?? []).map((c) => {
@@ -576,11 +610,25 @@ function IssueMaterialForm({
       </DialogHeader>
 
       <div className="grid gap-4">
-        <BoardRequirement
-          job={job}
-          overagePct={overagePct}
-          className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs"
-        />
+        {!sampleChooser && (
+          <BoardRequirement
+            job={job}
+            overagePct={overagePct}
+            className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs"
+          />
+        )}
+        {sampleChooser &&
+          (started ? (
+            <SampleBoardChooser
+              job={job}
+              value={pickerLine?.partId ?? null}
+              onChoose={(use) => chooseSheet(use.sheet.partId)}
+              requirement={<BoardRequirement job={job} overagePct={overagePct} />}
+              footer={<SampleBoardNotInStock woNo={job.woNo} />}
+            />
+          ) : (
+            <Skeleton className="h-64 rounded-lg" />
+          ))}
 
         {standardPct !== null && need && (
           <div className="grid gap-1.5">

@@ -94,8 +94,9 @@ ref, Classification, Selling price unit),
 Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
 scores, Mill scores, Cross scores), **Sheet** (Number out across and along, Width and Length
 trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
-**Board** (Board from: No board yet, A mill, or Stock
-sheets), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
+**Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
+board grade's, or the item's own for a special board, see
+[Linerboard combination](linerboard-combination.md)), **Print and die** (Printed, Print method, Plate / artwork ref, Colours up to 5, Die
 cut, Die number, Hand holes), **Packing** (Pallet type, Quantity per pallet, Fixed pallet
 quantity, Bundled, Quantity per bundle, Labels per pallet, Straps, Max pallet height, Overhang
 allowed, Shrink wrap, Shroud), **Supply** (Bought in, Delivered) and **Notes**. Sizes are inches;
