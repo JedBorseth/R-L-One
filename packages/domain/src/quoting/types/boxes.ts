@@ -44,7 +44,7 @@ import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
  */
 
 export type { BoxGeometry } from "./boxes/calc.ts";
-export { boxGeometry } from "./boxes/calc.ts";
+export { boxGeometry, scoreText as boxScoreText } from "./boxes/calc.ts";
 export {
   BOX_STYLES,
   BOX_TYPES,

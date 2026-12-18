@@ -5,6 +5,7 @@ import {
   boxesRates,
   boxGeometry,
   boxMachineCost,
+  boxScoreText,
   boxStockPieces,
   type CalcResult,
   defaultBoxesRates,
@@ -130,17 +131,67 @@ export function Allowances({
   );
 }
 
-/** "Inside … · outside …", as worked out from the sizes typed. */
-export function SizesHint({
-  result,
+/** A box size typed one way round, shown the other: the outside size under an inside one. */
+export interface ConvertedSizes {
+  readonly word: "Inside" | "Outside";
+  readonly L: number;
+  readonly W: number;
+  readonly D: number;
+}
+
+/**
+ * The sizes typed, the other way round: outside sizes when they are typed as inside (ID), inside
+ * ones when typed as outside (OD). Null when the style has no allowances to convert with.
+ */
+export const convertedSizes = (inputs: BoxesInputs, ctx: QuotingContext): ConvertedSizes | null => {
+  const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
+  if (!g.dims) return null;
+  return inputs.dimsAre === "OD"
+    ? { word: "Inside", ...g.dims.id }
+    : { word: "Outside", ...g.dims.od };
+};
+
+/** A converted size in light italic under its input, lined up with the number typed. */
+export function ConvertedSize({
+  word,
+  dimension,
+  inches,
+}: {
+  readonly word: ConvertedSizes["word"];
+  readonly dimension: "length" | "width" | "depth";
+  readonly inches: number;
+}) {
+  return (
+    <span
+      className="block pr-6 text-right font-light italic tabular-nums"
+      title={`${word} ${dimension}`}
+    >
+      <span className="sr-only">
+        {word} {dimension}{" "}
+      </span>
+      {inchesText(inches)}
+    </span>
+  );
+}
+
+/**
+ * The sheet to order (the blank) and its mill scores, as the calculation works them out for the
+ * sheet order. "Blank" when the sheet ordered is another size or several up.
+ */
+export function SheetAndScores({
+  inputs,
+  ctx,
   className,
 }: {
-  readonly result: CalcResult;
+  readonly inputs: BoxesInputs;
+  readonly ctx: QuotingContext;
   readonly className?: string | undefined;
 }) {
-  const inside = summary(result, "Inside (ID)");
-  const outside = summary(result, "Outside (OD)");
-  if (!inside || !outside) return null;
+  const g = boxGeometry(inputs, ratesFor(ctx), ctx.settings, "");
+  const sl = g.scores;
+  const w = sl ? sl.width : g.blank.w;
+  const l = sl ? sl.length : g.blank.l;
+  if (!(w > 0 && l > 0)) return null;
   return (
     <p
       className={cn(
@@ -148,9 +199,19 @@ export function SizesHint({
         className,
       )}
     >
-      Inside <b className="text-foreground font-medium">{inside}</b>
-      <br />
-      Outside <b className="text-foreground font-medium">{outside}</b>
+      {g.customSheet ? "Blank" : "Sheet"}{" "}
+      <b className="text-foreground font-medium">
+        {inchesText(w)} × {inchesText(l)} in
+      </b>
+      {sl && (
+        <>
+          <br />
+          Mill scores{" "}
+          <b className="text-foreground font-medium">
+            {sl.corrugator.length > 0 ? `${boxScoreText(sl)} in` : "none"}
+          </b>
+        </>
+      )}
     </p>
   );
 }
