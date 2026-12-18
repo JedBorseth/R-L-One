@@ -799,6 +799,16 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   (`padSheet` = stock, that size). Other box styles order that sheet at its number up
   (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
   it (`sheet` = stock, that size).
+- **Board used** is 100% − trim, shown beside the trim on each sheet.
+- **Picking Stock sheet opens the list** (Trello, staff, December 2026: "if stock sheet is
+  picked make a pop up showing our stock list with the %board used … the default for this
+  section should be custom sheet"). On pads, die cut and corrugated partitions, clicking
+  **Stock sheet** under **Cut from** opens the same list as the card, every sheet, in a popup
+  (`StockSheetDialog`); **Use** there does what the card's Use does and closes it, and **Type a
+  size instead** closes it leaving the typed stock size. **Choose from stock…** beside the stock
+  size opens it again. New pad and die cut quotes start on **Custom sheet** (`boxDefaults`), and
+  a partition switched to corrugated does too (chipboard's stock mode is the roll); saved quotes
+  keep the sheet they were saved with.
 
 ### Pallets and trucks
 
