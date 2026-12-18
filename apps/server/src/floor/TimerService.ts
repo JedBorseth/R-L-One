@@ -247,13 +247,10 @@ export class TimerService extends Context.Service<
         const operatorCode = yield* resolveOperator(input.operatorCode);
         yield* references.check("downtimeReasonCode", "downtime_reason", input.downtimeReasonCode);
         const id = yield* Effect.gen(function* () {
-          // Starts on a machine queue up here, so two tablets cannot both start one.
-          const machines = yield* sql`
-            SELECT code FROM machines WHERE code = ${input.machineCode} FOR NO KEY UPDATE
-          `;
-          if (machines.length === 0) {
-            return yield* new NotFound({ entity: "Machine", key: input.machineCode });
-          }
+          // A planning line is one machine on the floor (the Jumbo's three sizes). Starts on
+          // it queue up on the line's own row, so two tablets cannot both start one.
+          const line = yield* floor.line(input.machineCode);
+          yield* sql`SELECT code FROM machines WHERE code = ${line.code} FOR NO KEY UPDATE`;
           yield* bookings.requireBookable(input.operationId);
           const [step] = yield* sql`
             SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
@@ -266,7 +263,7 @@ export class TimerService extends Context.Service<
             FROM job_operations o WHERE o.id = ${input.operationId}
           `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
           // Several timers run on a machine only while every one is on a multi-op step.
-          const running = yield* floor.runningOn(input.machineCode);
+          const running = yield* floor.runningOn(line);
           const same = running.find((t) => t.operationId === input.operationId);
           const state = (t: ProductionTimer) => (t.pausedAt === null ? "running" : "paused");
           if (same) {
@@ -279,18 +276,18 @@ export class TimerService extends Context.Service<
           if (blocking) {
             return yield* timerState(
               blocking.id,
-              `a timer is already ${state(blocking)} on ${input.machineCode} for job ${blocking.woNo} (${blocking.operatorName})${
+              `a timer is already ${state(blocking)} on ${line.code} for job ${blocking.woNo} (${blocking.operatorName})${
                 blocking.multiOp && !step!.multiOp
                   ? `; only multi-op steps are timed beside it`
                   : ""
               }`,
             );
           }
-          if (step!.machineCode !== input.machineCode) {
+          if (!line.machines.some((m) => m.code === step!.machineCode)) {
             return yield* new InvalidState({
               entity: "JobOperation",
               key: String(input.operationId),
-              message: `that step runs on ${step!.machineCode}, not ${input.machineCode}`,
+              message: `that step runs on ${step!.machineCode}, not ${line.code}`,
             });
           }
           if (step!.kitJob) {
@@ -314,8 +311,9 @@ export class TimerService extends Context.Service<
               message: `time on ${step!.operationCode} operations is entered by hand on the job's page, not timed`,
             });
           }
+          // Timed on the step's own machine, so its hours cost at that machine's rates.
           return yield* insertTimer({
-            machineCode: input.machineCode,
+            machineCode: step!.machineCode,
             operationId: input.operationId,
             kind: input.kind,
             operatorCode,
@@ -345,7 +343,9 @@ export class TimerService extends Context.Service<
               timer.operationId,
               timer.bookingId,
             );
-            const running = yield* floor.runningOn(timer.machineCode);
+            const running = yield* floor.runningOn(
+              yield* Effect.orDie(floor.line(timer.machineCode)),
+            );
             return {
               booking,
               nextId: running.find((t) => t.operationId === timer.operationId)?.id ?? null,

@@ -1,7 +1,9 @@
 import {
+  BUSINESS_TIME_ZONE,
   businessDate,
   FloorJob,
   FloorMachine,
+  FloorOutput,
   InvalidState,
   NotFound,
   ProductionTimer,
@@ -27,8 +29,11 @@ import { heldSecondsOn, netSecondsOf, pausedSecondsOf } from "./timerSql.ts";
 
 const decodeTimers = Schema.decodeUnknownEffect(Schema.Array(ProductionTimer));
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(FloorJob));
-const decodeMachines = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, description: Schema.String })),
+const decodeOutput = Schema.decodeUnknownEffect(Schema.Array(FloorOutput));
+const decodeLine = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ code: Schema.String, description: Schema.String, head: Schema.Boolean }),
+  ),
 );
 const decodeSteps = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -57,6 +62,8 @@ const FLOOR_JOB_COLUMNS = `
   o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
   o.setup_minutes AS "setupMinutes", o.run_speed::float8 AS "runSpeed",
   ${BOARD_JOB_COLUMNS},
+  CASE WHEN coalesce(v.die_cut, false) THEN coalesce(v.die_ref, '') ELSE '' END AS "dieRef",
+  coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
   w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
   NOT EXISTS (SELECT 1 FROM job_operations n WHERE n.wo_no = o.wo_no AND n.seq > o.seq)
     AS "lastOperation",
@@ -68,6 +75,18 @@ const FLOOR_JOB_COLUMNS = `
   ${heldSecondsOn("o", "setup")} AS "heldSetupSeconds",
   ${heldSecondsOn("o", "run")} AS "heldRunSeconds",
   ${JOB_BOARD_JSON} AS board`;
+
+/**
+ * The machines one tablet looks after: a planning line (the machine the board shows and the
+ * ones it carries, such as the Jumbo's small, medium and large) is one machine on the floor.
+ */
+export interface FloorLine {
+  /** The line's own machine. */
+  readonly code: string;
+  readonly description: string;
+  /** Every machine on the line, the line's own first. */
+  readonly machines: ReadonlyArray<{ readonly code: string; readonly description: string }>;
+}
 
 /** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
 export class FloorRepo extends Context.Service<
@@ -82,8 +101,10 @@ export class FloorRepo extends Context.Service<
     readonly timer: (id: number) => Effect.Effect<ProductionTimer, NotFound>;
     /** Every timer on a machine, paused ones included, oldest first. */
     readonly running: Effect.Effect<ReadonlyArray<ProductionTimer>>;
-    /** The timers on one machine, paused ones included, oldest first. */
-    readonly runningOn: (machineCode: string) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
+    /** The machines of a machine's planning line, its own first; NotFound for no machine. */
+    readonly line: (machineCode: string) => Effect.Effect<FloorLine, NotFound>;
+    /** The timers on the machines of one line, paused ones included, oldest first. */
+    readonly runningOn: (line: FloorLine) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
   }
 >()("rl-one/floor/FloorRepo") {
   static readonly layer = Layer.effect(
@@ -130,42 +151,68 @@ export class FloorRepo extends Context.Service<
           ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
 
-      const findMachine = Effect.fn("FloorRepo.findMachine")(function* (code: string) {
-        const [machine] =
-          yield* sql`SELECT code, description FROM machines WHERE code = ${code}`.pipe(
-            Effect.flatMap(decodeMachines),
-            Effect.orDie,
-          );
-        if (!machine) return yield* new NotFound({ entity: "Machine", key: code });
-        return machine;
+      const line = Effect.fn("FloorRepo.line")(function* (code: string) {
+        // One level, as the planning board draws it: a machine is on its resource's line.
+        const rows = yield* sql`
+          SELECT m.code, m.description, m.code = r.resource AS head
+          FROM (SELECT coalesce(planning_resource_code, code) AS resource
+                FROM machines WHERE code = ${code}) r
+          JOIN machines m ON coalesce(m.planning_resource_code, m.code) = r.resource
+          ORDER BY m.code = r.resource DESC, m.planning_seq NULLS LAST, m.code
+        `.pipe(Effect.flatMap(decodeLine), Effect.orDie);
+        const head = rows.find((r) => r.head);
+        if (!head) return yield* new NotFound({ entity: "Machine", key: code });
+        return {
+          code: head.code,
+          description: head.description,
+          machines: rows.map(({ code, description }) => ({ code, description })),
+        } satisfies FloorLine;
       });
 
-      const runningOn = (machineCode: string) =>
-        timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code = ${machineCode}`]));
+      const codesOf = (found: FloorLine) => sql.in(found.machines.map((m) => m.code));
+
+      const runningOn = (found: FloorLine) =>
+        timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code IN ${codesOf(found)}`]));
 
       const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
         const today = businessDate();
         // One round of queries: the timed jobs are found by the running timers' operations,
         // not by waiting for the timers first.
-        const [found, running, timed, planned] = yield* Effect.all(
+        const found = yield* line(code);
+        const [running, timed, planned, [output]] = yield* Effect.all(
           [
-            findMachine(code),
-            runningOn(code),
+            runningOn(found),
             jobs(
               sql.and([
                 sql`o.id IN (SELECT job_operation_id FROM production_timers
-                             WHERE machine_code = ${code} AND stopped_at IS NULL)`,
+                             WHERE machine_code IN ${codesOf(found)} AND stopped_at IS NULL)`,
               ]),
             ),
             jobs(
               sql.and([
-                sql`o.machine_code = ${code}`,
+                sql`o.machine_code IN ${codesOf(found)}`,
                 sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
                 sql`o.completed_at IS NULL`,
                 sql`w.status IN ('open', 'in_progress')`,
                 sql.literal(IN_HOUSE),
               ]),
             ),
+            sql`
+              SELECT coalesce(sum(b.good_qty), 0)::float8 AS "goodQty",
+                     coalesce(sum(b.scrap_qty), 0)::float8 AS "scrapQty",
+                     coalesce(sum(b.setup_hours), 0)::float8 AS "setupHours",
+                     coalesce(sum(b.run_hours), 0)::float8 AS "runHours",
+                     coalesce(sum(b.down_hours), 0)::float8 AS "downHours",
+                     count(DISTINCT o.wo_no)::int AS jobs,
+                     (SELECT count(*) FROM job_operations f
+                      WHERE f.machine_code IN ${codesOf(found)}
+                        AND (f.completed_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}
+                     )::int AS finished
+              FROM production_bookings b
+              JOIN job_operations o ON o.id = b.job_operation_id
+              WHERE o.machine_code IN ${codesOf(found)}
+                AND (b.booked_at AT TIME ZONE ${BUSINESS_TIME_ZONE})::date = ${today}
+            `.pipe(Effect.flatMap(decodeOutput), Effect.orDie),
           ],
           { concurrency: "unbounded" },
         );
@@ -176,6 +223,7 @@ export class FloorRepo extends Context.Service<
         return new FloorMachine({
           machineCode: found.code,
           machineDescription: found.description,
+          machines: found.machines,
           today,
           timer,
           timedJob: timer === null ? null : (timedJobs[0] ?? null),
@@ -183,11 +231,14 @@ export class FloorRepo extends Context.Service<
           timedJobs,
           jobs: planned.filter((j) => j.plannedOn! <= today),
           upcoming: planned.filter((j) => j.plannedOn! > today),
+          output: output!,
         });
       });
 
       const job = Effect.fn("FloorRepo.job")(function* (machineCode: string, woNo: number) {
-        yield* findMachine(machineCode);
+        const found = yield* line(machineCode);
+        const onLine = (code: string) => found.machines.some((m) => m.code === code);
+        const name = found.code;
         const steps = yield* sql`
           SELECT o.id, o.machine_code AS "machineCode", o.completed_at IS NOT NULL AS complete,
                  w.status AS "jobStatus", o.outside_process_code IS NOT NULL AS outside,
@@ -209,16 +260,16 @@ export class FloorRepo extends Context.Service<
         }
         // A supplier's steps keep the machine they were routed to, but do not run on it.
         const ours = steps.filter((s) => !s.outside);
-        const here = ours.filter((s) => s.machineCode === machineCode);
+        const here = ours.filter((s) => onLine(s.machineCode));
         const next = here.find((s) => !s.complete);
         if (next) return (yield* jobs(sql.and([sql`o.id = ${next.id}`])))[0]!;
-        if (here.length > 0) return yield* refuse(`job ${woNo} is finished on ${machineCode}`);
-        if (steps.some((s) => s.outside && !s.complete && s.machineCode === machineCode)) {
+        if (here.length > 0) return yield* refuse(`job ${woNo} is finished on ${name}`);
+        if (steps.some((s) => s.outside && !s.complete && onLine(s.machineCode))) {
           return yield* refuse(`a supplier does that step of job ${woNo}`);
         }
         const elsewhere = [...new Set(ours.filter((s) => !s.complete).map((s) => s.machineCode))];
         return yield* refuse(
-          `job ${woNo} does not run on ${machineCode}${
+          `job ${woNo} does not run on ${name}${
             elsewhere.length > 0 ? `; it is routed to ${elsewhere.join(", ")}` : ""
           }`,
         );
@@ -235,6 +286,7 @@ export class FloorRepo extends Context.Service<
         job,
         timer,
         running: timers(sql.and([sql`t.stopped_at IS NULL`])),
+        line,
         runningOn,
       });
     }),

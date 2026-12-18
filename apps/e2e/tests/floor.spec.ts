@@ -199,6 +199,67 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   expect(done.bookings.map((b) => b.downtimeReasonCode)).toContain("FORKLIFT");
 });
 
+test("a machine with sizes is one tablet, and search opens on it", async ({ page, request }) => {
+  // The Jumbo: the line's own machine carries another size.
+  const head = await floorJob(request);
+  const size = await floorJob(request);
+  await rpc(request, "updateMachine", {
+    code: size.machineCode,
+    planningResourceCode: head.machineCode,
+  });
+
+  // A tablet left on the carried size opens the line, with the jobs of both.
+  await page.goto(`/floor?machine=${size.machineCode}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(head.machineCode);
+  await expect(page.locator("header")).toContainText(`With ${size.machineCode}`);
+  const list = toRun(page);
+  await expect(list.getByRole("button")).toHaveCount(2);
+  await expect(list.getByRole("button").filter({ hasText: String(size.woNo) })).toContainText(
+    size.machineCode,
+  );
+  await expect(page.getByRole("region", { name: "Booked today" })).toContainText("Made");
+
+  // The office's search, by its button and by Ctrl+K.
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("dialog");
+  await expect(search.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeHidden();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // One job is timed at a time on the line, on its own machine.
+  const timer = await rpc<Timer>(request, "startTimer", {
+    machineCode: head.machineCode,
+    operationId: size.operationId,
+    kind: "setup",
+    operatorCode: size.operatorCode,
+  });
+  expect(timer.machineCode).toBe(size.machineCode);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Running timer" })).toContainText(
+    String(size.woNo),
+  );
+  await expect(
+    rpc(request, "startTimer", {
+      machineCode: head.machineCode,
+      operationId: head.operationId,
+      kind: "setup",
+      operatorCode: head.operatorCode,
+    }),
+  ).rejects.toThrow(/already running/);
+
+  // The machine picker lists the line once.
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("menuitem", { name: "Change machine" }).click();
+  const tile = page.getByRole("button", { name: size.machineCode });
+  await expect(tile).toHaveCount(1);
+  await expect(tile).toContainText(head.machineCode);
+  await expect(tile).toContainText("This tablet");
+  await rpc(request, "discardTimer", { timerId: timer.id });
+});
+
 test("books counts while the run keeps going, and looks ahead at another job", async ({
   page,
   request,

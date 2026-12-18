@@ -9,8 +9,12 @@ roles: [shopfloor, production, manager, admin]
 
 ## Find the job
 
-The left side shows **Jobs**: today's work for this machine in run order. Late work is first.
-The next two weeks are underneath, by day.
+The left side shows today's jobs for this machine in run order, with how many there are and
+how much is left to run. Late work is first. The next two weeks are underneath, by day.
+
+Each job shows the customer, the item, how many to run and about how long, when it is due, the
+sheet size, the board and where it is, the die, the plate and its colours, and the first line
+of its notes. On a machine with sizes (the Jumbo), a blue tag says which size it runs on.
 
 A job that runs on several machines says which step yours is:
 

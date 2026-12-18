@@ -120,6 +120,12 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   step: Schema.optionalKey(JobStep),
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
+  /** The die the item is cut with; empty when it is not die-cut or names none. */
+  dieRef: Schema.String,
+  /** The print plate; empty when it names none. */
+  printRef: Schema.String,
+  /** Its print colours, in print order. */
+  colours: Schema.Array(Schema.String),
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
   /** Finishing it completes the job. */
@@ -147,10 +153,38 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}
 
-/** What a machine's tablet shows. */
+/** One of the machines a tablet looks after. */
+export const FloorLineMachine = Schema.Struct({
+  code: Schema.String,
+  description: Schema.String,
+});
+export type FloorLineMachine = typeof FloorLineMachine.Type;
+
+/** What the machines of a tablet booked today, by every operator and the office. */
+export const FloorOutput = Schema.Struct({
+  goodQty: Schema.Number,
+  scrapQty: Schema.Number,
+  setupHours: Schema.Number,
+  runHours: Schema.Number,
+  downHours: Schema.Number,
+  /** Jobs something was booked on. */
+  jobs: Schema.Int,
+  /** Steps finished. */
+  finished: Schema.Int,
+});
+export type FloorOutput = typeof FloorOutput.Type;
+
+/**
+ * What a machine's tablet shows. A tablet looks after a planning line: the machine the
+ * planning board shows and the ones it carries (the Jumbo's small, medium and large), whose
+ * jobs it lists together and of which one is timed at a time.
+ */
 export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
+  /** The line's own machine, whichever of its machines was asked for. */
   machineCode: Schema.String,
   machineDescription: Schema.String,
+  /** Every machine on the line, its own first; just the one for a machine on its own. */
+  machines: Schema.Array(FloorLineMachine),
   today: IsoDate,
   /** The timer running on the machine; the one started first when several run. */
   timer: Schema.NullOr(ProductionTimer),
@@ -167,6 +201,8 @@ export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
   jobs: Schema.Array(FloorJob),
   /** The same for the next two weeks, so the machine can look ahead or start early. */
   upcoming: Schema.Array(FloorJob),
+  /** What was booked on the line today. */
+  output: FloorOutput,
 }) {}
 
 /** The operator the signed-in account is linked to; nulls when it is linked to none. */
