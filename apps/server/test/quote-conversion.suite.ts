@@ -614,7 +614,7 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "a US$ account's order is priced at the quote's US$ price, at the divisor of the day",
+      "a US$ account's order is priced at the quote's US$ price, at the quote's own divisor",
       () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
@@ -624,13 +624,18 @@ export const quoteConversionSuite = () =>
           const grade = freshGrade();
           const mill = yield* fixtures.supplier();
           const book = yield* priceBook(grade, mill);
+          // The quote is priced, and keeps its rates, while Setup's divisor is 1.25.
+          yield* sql`
+            UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
+          `;
           const { quote, customerCode } = yield* quoteFor("slotted", (d) => ({
             ...(d as object),
             board: quoteBoard(grade, book),
           }));
           yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
+          // Setup's divisor moves before the order: the order still takes the quote's.
           yield* sql`
-            UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
+            UPDATE quoting_settings SET value = value || '{"usdSell": 1.4}'::jsonb WHERE id = 1
           `;
           const result = yield* quotes.convertQuote({
             quoteNo: quote.quoteNo,

@@ -115,7 +115,8 @@ US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank o
 (`fxUSDCAD`), which only costs US$ board.
 
 - **The order keeps its currency and rate.** A new order takes the account's currency and, for
-  US dollars, the divisor of the day (`sales_orders.currency_code`, `exchange_rate`). Both are
+  US dollars, the divisor of the day, or the quote's own divisor when the order comes from
+  converting a quote (`sales_orders.currency_code`, `exchange_rate`). Both are
   fixed for the life of the order: lines added later, amendments, charges and freight use the
   order's rate, and changing the divisor or the account's currency changes no order already
   entered. Orders from before this (no rate) are left as they were.

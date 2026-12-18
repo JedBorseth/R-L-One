@@ -40,7 +40,7 @@ Buttons, each only when it applies and your role allows it:
 | **Lost** | Marks it lost with a reason ([Mark a quote lost](mark-a-quote-lost.md)). |
 | **Requote** | New version of a sent, won or lost quote ([Requote](requote.md)). |
 | **Print** | The [customer's copy](quote-customers-copy.md). Needs `prices.view`. |
-| **⋯** More actions | **Duplicate** (a copy as a new quote and number), **Log another send** (sent quotes), **Delete draft** (a draft never sent or converted; can't be undone). |
+| **⋯** More actions | **Duplicate** (a copy as a new quote and number, at the quoting settings' exchange rates; **Duplicate at this quote's exchange rates** keeps the quote's own, offered when they differ), **Log another send** (sent quotes), **Delete draft** (a draft never sent or converted; can't be undone). |
 
 Send, Convert to order and Print are greyed with a tooltip while the quote needs approval
 ("Needs approval first") or was converted by AI and not checked.
@@ -121,6 +121,8 @@ On the right, always in view. One row per quantity:
   the default. It is charged on its own: never in the price each, the margin or the total.
   **Pallet charge** below says how many pallets each quantity takes and what they come to. The
   price goes to the item when the quote is converted. Needs `prices.view`.
+- **US$ buying rate** and **US$ selling divisor**: the quote's own exchange rates (see
+  [Exchange rates](#exchange-rates)). Need `prices.view`.
 - **No board price** under a quantity: no price book prices the board there, so its cost leaves the
   board out. It can't be sent, marked won or converted until you type **Your $/MSF** (or pick a
   board a book sells).
@@ -129,6 +131,24 @@ Below them: warnings; the blank, the sheet to order, the board's price (**Compar
 supplier's), the pallet, what is billed once (plates, dies) and the terms, with **Edit** where they
 can change; a quantity worth adding when one sits just under a cheaper board tier; and **Another
 way to make it** when it is cheaper (**Use** switches to it).
+
+## Exchange rates
+
+Under the prices, each quote shows the two exchange rates it is priced with:
+
+- **US$ buying rate**: CA$ per US$ for board from a US$ price book. A higher rate makes US$
+  board dearer, and the prices follow as you type.
+- **US$ selling divisor**: the customer's US$ price is the CA$ price ÷ this, on the customer's
+  copy (**Show US$ prices**).
+
+A new quote starts with the rates on [Quoting rates](quoting-rates.md) and keeps them: opening,
+printing or sending the quote later gives the same numbers even after those rates, or the Bank
+of Canada's, have changed. Type either to change it for this quote only, then **Save**. A rate
+that isn't the quoting settings' says **Changed from Setup's** with the settings' rate beside it;
+**Use Setup's** takes that rate again. Changing a rate after approval needs approving again, like
+any price change. Once sent, the rates stay as sent; a [requote](requote.md) or **Duplicate**
+starts from the quoting settings' rates unless you keep the quote's. A quote made before quotes
+kept their rates follows the quoting settings until you type one.
 
 ## Board and costing tab
 

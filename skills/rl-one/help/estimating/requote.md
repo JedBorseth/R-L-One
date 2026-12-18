@@ -27,9 +27,12 @@ edit it) or on a quote already replaced by a requote (open the newest version).
    - **The prices sent plus the price increase since** (only when a customer price increase has
      taken effect since the quote): raises each price by that increase.
    - **Today's costs**: reprices on today's board prices, labour and rates.
-4. Add **Detail** if useful (what they asked for, a competitor's price…).
-5. Click **Make new version**. The new draft opens.
-6. Change it, save, get it approved if needed, and [send it](send-a-quote.md).
+4. The new version takes today's exchange rates from the quoting settings. When this quote's
+   own rates differ, tick **Keep this quote's exchange rates** to keep them instead
+   ([Exchange rates](quote-editor.md#exchange-rates)).
+5. Add **Detail** if useful (what they asked for, a competitor's price…).
+6. Click **Make new version**. The new draft opens.
+7. Change it, save, get it approved if needed, and [send it](send-a-quote.md).
 
 ## Good to know
 

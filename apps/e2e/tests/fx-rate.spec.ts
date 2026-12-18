@@ -58,8 +58,11 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await openRates(page);
   const follow = page.getByRole("switch", { name: "Follow the Bank of Canada daily rate" });
   const rate = page.getByRole("textbox", { name: "FX US$ → CA$" });
+  const buffer = page.getByRole("textbox", { name: "Buffer on the bank's rate" });
   await expect(follow).toBeChecked();
   await expect(rate).toBeDisabled();
+  // The cushion on the bank's rate applies only while following it.
+  await expect(buffer).toBeEnabled();
   await expect(page.getByRole("button", { name: "Check now" })).toBeVisible();
   if (fx === null) {
     await expect(page.getByText("No Bank of Canada rate fetched yet.")).toBeVisible();
@@ -72,6 +75,7 @@ test("the buying exchange rate follows the Bank of Canada until it is turned off
   await follow.click();
   await expect(follow).not.toBeChecked();
   await expect(rate).toBeEnabled();
+  await expect(buffer).toBeDisabled();
   await rate.fill("1.2345");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Quoting settings saved")).toBeVisible();

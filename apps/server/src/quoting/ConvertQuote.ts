@@ -51,7 +51,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { KitRepo } from "../kits/KitRepo.ts";
-import { amountIn, orderCurrency, piecePriceIn, saleCurrencyFor } from "../sales/currency.ts";
+import {
+  amountIn,
+  isForeign,
+  orderCurrency,
+  piecePriceIn,
+  saleCurrencyFor,
+} from "../sales/currency.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
@@ -518,7 +524,7 @@ export class ConvertQuote extends Context.Service<
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
         const quote = yield* quotes.get(quoteNo);
-        const ctx = yield* quotes.context();
+        const ctx = yield* quotes.context(quote);
         const quoteType = quote.quoteType as QuoteTypeId;
         const first = quote.breaks.find((b) => b.quantity > 0) ?? quote.breaks[0];
         const a = yield* analyse(
@@ -705,7 +711,7 @@ export class ConvertQuote extends Context.Service<
           }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
-          const ctx = yield* quotes.context();
+          const ctx = yield* quotes.context(row);
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
@@ -1100,13 +1106,18 @@ export class ConvertQuote extends Context.Service<
               SELECT (current_date + ${ctx.settings.leadTimeDays}::int)::text AS day
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             // The order is in the customer's currency: for one on US dollars, the US$ price
-            // the quote showed (its Canadian dollar unit price ÷ the US$ selling divisor,
-            // rounded as the customer's copy rounds it). docs/sales.md, "Orders in US dollars".
+            // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
+            // divisor, rounded as the customer's copy rounds it), and the order keeps that
+            // divisor. docs/sales.md, "Orders in US dollars".
             const [account] = yield* sql`
               SELECT currency_code AS "currencyCode" FROM customers
               WHERE code = ${row.customerCode}
             `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie);
-            const currency = yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD");
+            const todays = yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD");
+            const currency =
+              isForeign(todays) && ctx.settings.usdSell > 0
+                ? { ...todays, rate: ctx.settings.usdSell }
+                : todays;
             const created = yield* orders
               .createFromSpec({
                 ...specRef,
@@ -1124,6 +1135,12 @@ export class ConvertQuote extends Context.Service<
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
+            if (isForeign(currency)) {
+              yield* sql`
+                UPDATE sales_orders SET exchange_rate = ${currency.rate}
+                WHERE order_no = ${orderNo} AND currency_code = ${currency.code}
+              `.pipe(Effect.orDie);
+            }
             const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on

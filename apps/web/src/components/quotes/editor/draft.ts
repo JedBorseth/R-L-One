@@ -8,9 +8,12 @@ import type {
 } from "@rl-one/domain";
 import {
   type BaseInputs,
+  type QuoteRates,
   type QuotingContext,
   quoteEngine,
+  ratesOfQuote,
   runQuote,
+  withQuoteRates,
 } from "@rl-one/domain/quoting";
 import type { QuoteHeaderValue } from "../quote-header";
 import { hiddenQuantitiesOf, unsentKeys } from "./breaks";
@@ -23,6 +26,11 @@ export interface QuoteDraft {
   readonly header: QuoteHeaderValue;
   readonly inputs: BaseInputs;
   readonly priceOverrides: Readonly<Record<string, number>>;
+  /**
+   * The exchange rates the quote is priced with: its own, saved with it, or Setup's for a
+   * quote saved before quotes kept them.
+   */
+  readonly rates: QuoteRates;
   readonly notesDoc: ReadonlyArray<QuoteNoteBlock>;
   readonly customerNotes: string;
   readonly internalNotes: string;
@@ -52,30 +60,37 @@ const normalizeInputs = (
   }
 };
 
-/** The draft of a saved quote, its inputs read by the engine's `normalize`. */
-export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => ({
-  unsent:
-    q.copy.hiddenQuantities.length === 0
-      ? []
-      : unsentKeys(
-          q.copy.hiddenQuantities,
-          q.breaks.map((b) => b.quantity),
-          runQuote(q.quoteType, q.inputs, ctx).result.columns,
-        ),
-  header: {
-    customerCode: q.customerCode,
-    contactId: q.contactId,
-    title: q.title,
-    quoteDate: q.quoteDate,
-    validDays: q.validDays,
-  },
-  inputs: normalizeInputs(q.quoteType, q.inputs, ctx),
-  priceOverrides: q.priceOverrides,
-  notesDoc: q.notesDoc,
-  customerNotes: q.customerNotes,
-  internalNotes: q.internalNotes,
-  copy: { ...q.copy },
-});
+/**
+ * The draft of a saved quote, its inputs read by the engine's `normalize`. `ctx` is Setup's
+ * context: the draft carries the quote's own rates.
+ */
+export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => {
+  const rates = ratesOfQuote(q, ctx.settings);
+  return {
+    unsent:
+      q.copy.hiddenQuantities.length === 0
+        ? []
+        : unsentKeys(
+            q.copy.hiddenQuantities,
+            q.breaks.map((b) => b.quantity),
+            runQuote(q.quoteType, q.inputs, withQuoteRates(ctx, rates)).result.columns,
+          ),
+    header: {
+      customerCode: q.customerCode,
+      contactId: q.contactId,
+      title: q.title,
+      quoteDate: q.quoteDate,
+      validDays: q.validDays,
+    },
+    inputs: normalizeInputs(q.quoteType, q.inputs, ctx),
+    priceOverrides: q.priceOverrides,
+    rates,
+    notesDoc: q.notesDoc,
+    customerNotes: q.customerNotes,
+    internalNotes: q.internalNotes,
+    copy: { ...q.copy },
+  };
+};
 
 /** JSON with object keys sorted, so two equal values compare equal whatever their key order. */
 export const stableJson = (v: unknown): string =>
@@ -108,6 +123,8 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   ) {
     out.priceOverrides = d.priceOverrides;
   }
+  if (d.rates.fxUSDCAD !== saved.rates.fxUSDCAD) out.fxUSDCAD = d.rates.fxUSDCAD;
+  if (d.rates.usdSell !== saved.rates.usdSell) out.usdSell = d.rates.usdSell;
   if (d.notesDoc !== saved.notesDoc && stableJson(d.notesDoc) !== stableJson(saved.notesDoc)) {
     out.notesDoc = d.notesDoc;
   }
@@ -123,9 +140,12 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   return out;
 };
 
-/** Whether the changes touch what an approval covers (inputs and prices). */
+/** Whether the changes touch what an approval covers (inputs, prices and exchange rates). */
 export const changesPricing = (c: Changes) =>
-  c.inputs !== undefined || c.priceOverrides !== undefined;
+  c.inputs !== undefined ||
+  c.priceOverrides !== undefined ||
+  c.fxUSDCAD !== undefined ||
+  c.usdSell !== undefined;
 
 /**
  * `d` with its inputs, its Send ticks or both changed, and the quantities the customer's copy

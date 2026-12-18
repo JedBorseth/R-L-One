@@ -7,7 +7,12 @@ import {
   ValidationFailed,
 } from "@rl-one/domain";
 import type { QuotingContext } from "@rl-one/domain/quoting";
-import { DEFAULT_SETTINGS, makeQuotingContext, quotingSettings } from "@rl-one/domain/quoting";
+import {
+  bufferedFxRate,
+  DEFAULT_SETTINGS,
+  makeQuotingContext,
+  quotingSettings,
+} from "@rl-one/domain/quoting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -212,14 +217,16 @@ export class QuotingSetupRepo extends Context.Service<
                 message: `The second follow-up must come after the first: more than ${first} working days, or 0 for none`,
               });
             }
-            // While the buying FX follows the Bank of Canada, it is the latest saved rate
-            // whatever the patch says (the settings form sends its whole draft), and turning
-            // `fxAuto` on applies that rate at once. Before the first fetch it stays as it was.
+            // While the buying FX follows the Bank of Canada, it is the latest saved rate plus
+            // the buffer whatever the patch says (the settings form sends its whole draft), and
+            // turning `fxAuto` on or changing the buffer applies it at once. Before the first
+            // fetch it stays as it was.
             if (merged.fxAuto === true) {
               const fx = yield* latestFxRate(sql);
               if (fx !== null) {
-                merged.fxUSDCAD = fx.rate;
-                stored.fxUSDCAD = fx.rate;
+                const rate = bufferedFxRate(fx.rate, merged.fxBufferPct as number);
+                merged.fxUSDCAD = rate;
+                stored.fxUSDCAD = rate;
               } else {
                 merged.fxUSDCAD = currentSettings.fxUSDCAD;
                 if ("fxUSDCAD" in rawSettings) stored.fxUSDCAD = rawSettings.fxUSDCAD;

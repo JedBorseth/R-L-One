@@ -20,7 +20,8 @@ rate, which is only for buying US$ board.
 
 ## What happens
 
-- **A new order** for a USD account is in US dollars at today's divisor. The order shows
+- **A new order** for a USD account is in US dollars at today's divisor; an order made by
+  converting a quote takes the quote's own divisor instead. The order shows
   **In USD** beside its status, and Details shows **Currency**: "USD at C$1.32 = US$1".
 - **Each line's price** comes from, in order:
   1. the customer's price list in US dollars, as it is;

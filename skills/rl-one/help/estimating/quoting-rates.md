@@ -23,7 +23,7 @@ Shared by every quote type; new prices use them as soon as you click **Save sett
 | Group | Fields |
 | --- | --- |
 | Benefits on wages | Added to every wage rate to give the burdened labour cost per hour. |
-| Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
+| Currency and costing | **Follow the Bank of Canada daily rate** (see below), **FX US$ → CA$** (CA$ per US$ when buying from a US$ price book), **Buffer on the bank's rate** (a % added to the bank's rate; see below), **US$ selling divisor** (CA$ price ÷ this = the US$ price on a quote, and on orders for customers on US dollars, which keep the divisor of the day they were entered: [Orders in US dollars](../sales/orders-in-us-dollars.md); always typed in, with the bank's latest rate shown under it for reference; a quote can use its own), **Overhead** (on labour, custom quotes), **Overs** (extra sheets; RL uses 0), **Near break** (offer a quantity within this % of a cheaper board tier). |
 | Customer's quote | **Valid for**, **Lead time**, **Over or under** (how far quantities may run over or under an order, printed on acknowledgements), **Minimum order value** (each quantity break is billed at least this; 0 = none), **Print an approval line** (off: customers send a PO instead), **Print "Prices are valid until …" with the terms** (turn it off when your terms already say so). |
 | Pallet prices | What each pallet costs the customer, by name (Standard, Oversize…), with the **Default** a new quote starts at. Up to 12. While the default has no price, new quotes have no pallet charge. Changing one here changes no quote, item or order already made. Needs `prices.view`. |
 | Quote terms | **Closing (printed above the terms)** and **Terms**: see below. |
@@ -55,15 +55,27 @@ A copy already printed is a printout: saving new terms changes every copy printe
 ## The exchange rate from the Bank of Canada
 
 With **Follow the Bank of Canada daily rate** on (the default), **FX US$ → CA$** is the Bank of
-Canada's daily US dollar rate: RL One fetches it every business day and the field can't be typed
-in. Under it, "Bank of Canada rate for *date* · updated *date and time*" says which day's rate
-it is and when RL One last fetched it ("No Bank of Canada rate fetched yet." before the first).
+Canada's daily US dollar rate plus the **Buffer on the bank's rate**: RL One fetches the bank's
+rate every business day and the field can't be typed in. RL never buys US dollars at the bank's
+own rate, so the buffer adds a cushion: with 2%, the bank's 1.4449 becomes a buying rate of
+1.4738. 0 (the default) uses the bank's rate exactly; the buffer can be 0 to 20%. A line above
+the fields shows the sum, for example "Bank of Canada 1.4449 (Dec 17) + 2% buffer = **1.4738**
+buying rate". Under the rate, "Bank of Canada rate for *date* · updated *date and time*" says
+which day's rate it is and when RL One last fetched it ("No Bank of Canada rate fetched yet."
+before the first). A new buffer applies as soon as you save.
 **Check now** fetches the latest rate straight away (save or discard your changes first); if the
 bank can't be reached, a message says so and the rate stays as it was.
 
-Turn the switch off and **Save settings** to type in your own rate; it then stays as typed. Turning
-it back on and saving puts the bank's latest rate back. The **US$ selling divisor** never follows
-the bank: it is your selling rate, set by hand.
+Turn the switch off and **Save settings** to type in your own rate; it then stays as typed and
+the buffer does nothing. Turning it back on and saving puts the bank's latest rate plus the
+buffer back. The **US$ selling divisor** never follows the bank: it is your selling rate, set by
+hand.
+
+These two rates are where a new quote **starts**. Each quote saves the rates it was priced with
+and keeps them, so a quote prices the same when it is opened, printed or sent later, even after
+the rates here change; the person quoting can change either on the quote itself
+([The quote editor](quote-editor.md#exchange-rates)). Item costing without a quote uses the
+rates here.
 
 ## Rate tables
 
@@ -91,6 +103,7 @@ The box table holds:
 - New US$ purchase orders fill in their exchange rate from the same Bank of Canada rate
   ([Raise a purchase order](../purchasing-stock/raise-a-purchase-order.md)).
 
+- Changing the exchange rates here changes no quote already made: each keeps its own.
 - Saved quotes keep their prices until recalculated; items keep theirs until
   [recosted](recost-items.md).
 - Machine rates on Setup › Machines are for planning and stock valuation; quotes and items cost
