@@ -13,7 +13,7 @@ proposes nothing)."
 
 ## Where
 
-Setup → **Document numbers**, the **Lead times** section under the series. (Search ⌘K for "lead
+Setup → Company and access → **Document numbers**, the **Lead times** section under the series. (Search ⌘K for "lead
 times".) Admin and Manager can change them; anyone can see them.
 
 ## Steps

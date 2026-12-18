@@ -12,7 +12,7 @@ system, but never lowered, so numbers are never reused."
 
 ## Where
 
-Setup → **Document numbers**. Anyone who can view setup can look; Admin and Manager can raise a
+Setup → Company and access → **Document numbers**. Anyone who can view setup can look; Admin and Manager can raise a
 series. The same screen holds [Lead times](lead-times.md).
 
 ## The series

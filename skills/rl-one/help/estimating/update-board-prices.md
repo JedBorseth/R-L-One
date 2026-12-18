@@ -12,7 +12,7 @@ costing use it. Needs `setup.edit` (Manager, Admin).
 
 ## A new list from an existing supplier
 
-1. Setup → **Board prices**, click the supplier's book.
+1. Setup → Board and styles → **Board prices**, click the supplier's book.
 2. In Excel, select the price block: grade names in the first column, one column per tier in the
    same order as the book. Copy it.
 3. In the book, **Paste new prices**, paste into the box, and set the **New effective date**.

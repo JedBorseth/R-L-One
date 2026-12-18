@@ -11,7 +11,7 @@ Where the machines lost time: down hours by reason and by machine, biggest first
 
 ## Where
 
-Reports → **Downtime**. Needs `production.view`.
+Reports → Production reports → **Downtime**. Needs `production.view`.
 
 ## Steps
 

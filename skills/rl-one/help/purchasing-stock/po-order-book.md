@@ -11,7 +11,7 @@ Every purchase order line: the order book, what is still outstanding and what to
 
 ## Where
 
-Purchasing → **PO order book**. Needs `purchasing.view`. Ticking Ack needs `purchasing.edit`;
+Purchasing → Tracking → **PO order book**. Needs `purchasing.view`. Ticking Ack needs `purchasing.edit`;
 typing an expected value needs `costs.view` too.
 
 ## Filters

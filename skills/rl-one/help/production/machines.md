@@ -13,7 +13,7 @@ use them.
 
 ## Where
 
-Setup → **Machines**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
+Setup → Machines and rates → **Machines**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
 Hourly rates show only to staff with `costs.view`.
 
 ## Steps: add or change a machine

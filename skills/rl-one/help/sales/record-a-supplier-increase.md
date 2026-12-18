@@ -13,7 +13,7 @@ check of the customer increase you raise in answer.
 
 ## Where
 
-Sales → **Price increases** → **Supplier increase**. Needs `prices.edit` (Quoting, Manager,
+Sales → Pricing → **Price increases** → **Supplier increase**. Needs `prices.edit` (Quoting, Manager,
 Admin); picking the price book needs `costs.view`.
 
 ## Steps
@@ -45,7 +45,7 @@ Admin); picking the price book needs `costs.view`.
 
 - A supplier increase changes no customer's price. Raise those with a
   [customer increase](run-a-customer-price-increase.md).
-- The book itself is kept under Setup → **Board prices** ([Board prices](../estimating/update-board-prices.md)).
+- The book itself is kept under Setup → Board and styles → **Board prices** ([Board prices](../estimating/update-board-prices.md)).
 
 ## Coming from the old system
 

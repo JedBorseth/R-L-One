@@ -11,7 +11,7 @@ roles: [admin]
 
 ## Where
 
-Setup → **Users and roles** → Users tab → **Preferences** on the person's row. Admins only.
+Setup → Company and access → **Users and roles** → Users tab → **Preferences** on the person's row. Admins only.
 
 ## Steps
 

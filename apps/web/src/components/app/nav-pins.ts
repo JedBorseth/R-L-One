@@ -45,8 +45,8 @@ export const pinnable = ({ to }: Pick<NavItem, "to">): boolean =>
   !navSections.some((s) => s.label === PINNED_SECTION && s.items.some((i) => i.to === to));
 
 /**
- * The sidebar's `sections` with each pinned screen moved out of its own group to just after
- * the dashboard, in pin order. A pin for a screen that isn't in `sections` (one this user
+ * The sidebar's `sections` with each pinned screen moved out of its own section (and
+ * sub-group) to just after the dashboard, in pin order. A pin for a screen that isn't in `sections` (one this user
  * can't open, or that has since gone) is left out; a group left empty drops out.
  */
 export const withPins = (
@@ -56,9 +56,12 @@ export const withPins = (
   const top = sections.find((s) => s.label === PINNED_SECTION);
   if (top === undefined) return sections;
   const candidates = sections.flatMap((s) => (s === top ? [] : s.items));
-  const pinned = pins.flatMap((to) => candidates.filter((item) => item.to === to));
+  // Out of its sub-group too: at the top, each pinned screen is listed on its own.
+  const pinned = pins.flatMap((to) =>
+    candidates.filter((item) => item.to === to).map(({ group: _, ...item }) => item),
+  );
   if (pinned.length === 0) return sections;
-  const isPinned = (item: NavItem) => pinned.includes(item);
+  const isPinned = (item: NavItem) => pinned.some((pin) => pin.to === item.to);
   return sections
     .map((section) =>
       section === top

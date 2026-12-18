@@ -12,7 +12,7 @@ hides while there is nothing to order.
 
 ## Where
 
-Purchasing → **Board to order**, scroll down. Opening the page needs `costs.view`; raising
+Purchasing → Board orders → **Board to order**, scroll down. Opening the page needs `costs.view`; raising
 needs `purchasing.edit`.
 
 ## Bought-in order lines

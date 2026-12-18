@@ -12,7 +12,7 @@ code is in, which the delivery schedules use.
 
 ## Where
 
-Setup → **Freight**. Needs `setup.view`; `setup.edit` (Manager, Admin) to change. Costs are
+Setup → Delivery → **Freight**. Needs `setup.view`; `setup.edit` (Manager, Admin) to change. Costs are
 blank without `prices.view`.
 
 ## Freight on shipments

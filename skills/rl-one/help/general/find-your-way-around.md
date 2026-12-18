@@ -20,8 +20,26 @@ and the screen itself in the middle.
 - **Fold a section** by clicking its heading; click again to open it. Your browser remembers
   which you folded. **Setup** starts folded, because it is opened rarely. A folded section still
   shows the screen you are on. Overview never folds.
+- **Sub-groups.** In the longer sections, the screens used every day are listed first and the
+  rest sit in sub-groups with an arrow, such as Reports → **Stock reports** or Purchasing →
+  **Board orders**. Sub-groups start folded: click one to open it, and your browser remembers it
+  open. A folded sub-group still shows the screen you are on. If your roles open only one screen
+  of a sub-group, that screen is listed on its own.
+
+  | Section | Sub-groups |
+  | --- | --- |
+  | Sales | Pricing |
+  | Production | Tooling |
+  | Purchasing | Board orders, Tracking |
+  | Delivery and invoicing | Shipping lists, Trucks and drivers |
+  | Reports | Order reports, Purchase reports, Production reports, Stock reports |
+  | Setup | Company and access, Board and styles, Machines and rates, Delivery |
+
+  Not sure where a screen is? Press ⌘K and type its name: the [command menu](command-menu.md)
+  finds every screen, folded or not.
 - **Hide the sidebar** with the button at the left of the top bar, or ⌘B (Ctrl+B). It shrinks
-  to a strip of icons; hover an icon for its name.
+  to a strip of icons; hover an icon for its name. A sub-group's icon opens a menu of its
+  screens.
 - **Your name** at the bottom opens the user menu: **Theme** (Light, Dark or System),
   **Compact view**, **Preview as role** (admins only, see [Preview as a role](preview-as-a-role.md)) and
   **Sign out**.

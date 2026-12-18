@@ -11,7 +11,7 @@ Disable someone who has left, or whose access must stop now.
 
 ## Where
 
-Setup → **Users and roles** → Users tab. Admins only.
+Setup → Company and access → **Users and roles** → Users tab. Admins only.
 
 ## Steps
 

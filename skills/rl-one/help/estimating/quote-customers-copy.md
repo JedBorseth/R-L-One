@@ -81,7 +81,7 @@ quote editor; it starts as the one in the quoting settings and stays with the qu
   customer, or (several quotes) is for different customers. The screen says which. One document
   holds up to 20 quotes.
 - Once sent, the copy stays as sent: a reprint matches what the customer got. Requote to change it.
-- The rep's phone and email come from their code on Setup → **Code tables** → Reps. Blank ones
+- The rep's phone and email come from their code on Setup → Company and access → **Code tables** → Reps. Blank ones
   print nothing.
 - Staff without `contacts.view` get no addresses, phone, email or attention on it.
 
@@ -89,7 +89,7 @@ quote editor; it starts as the one in the quoting settings and stays with the qu
 
 After the items the copy prints the **closing** (a line inviting questions and the sign-off), then
 **Terms**, with "Prices are valid until *date*" after them unless that is turned off. A closing
-line of thanks stays last. Both come from Setup → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
+line of thanks stays last. Both come from Setup → Machines and rates → **Quoting rates** → **Quote terms**, and print exactly as typed there: each line on a
 line of its own, in one column, never split; a blank line starts a new paragraph. Long terms run
 onto a second page.
 

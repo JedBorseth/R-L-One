@@ -11,7 +11,7 @@ Prints the day's board POs in one go instead of opening each one.
 
 ## Where
 
-Purchasing → **Print board orders**. Needs `purchasing.view`; **Mark N printed** needs
+Purchasing → Board orders → **Print board orders**. Needs `purchasing.view`; **Mark N printed** needs
 `purchasing.edit`.
 
 ## Steps

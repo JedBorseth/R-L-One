@@ -12,7 +12,7 @@ scrap.
 
 ## Where
 
-Reports → **Production report**. Needs `production.view`.
+Reports → Production reports → **Production report**. Needs `production.view`.
 
 ## Steps
 

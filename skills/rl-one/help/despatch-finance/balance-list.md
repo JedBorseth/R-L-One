@@ -12,7 +12,7 @@ owed on each line. Nothing is saved.
 
 ## Where
 
-Delivery and invoicing → **Balance list**. Needs `despatch.view`.
+Delivery and invoicing → Shipping lists → **Balance list**. Needs `despatch.view`.
 
 ## Steps
 

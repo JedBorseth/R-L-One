@@ -12,7 +12,7 @@ boxes). It uses the same trucks, drivers and RT- numbers as delivery trips.
 
 ## Where
 
-Delivery and invoicing → **Collection trips**. Needs `despatch.view`; making trips needs
+Delivery and invoicing → Trucks and drivers → **Collection trips**. Needs `despatch.view`; making trips needs
 `despatch.edit`.
 
 ## The list

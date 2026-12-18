@@ -12,7 +12,7 @@ count them.
 
 ## Where
 
-Delivery and invoicing → **Delivery schedule**, the row's **Trip** column. Needs
+Delivery and invoicing → Trucks and drivers → **Delivery schedule**, the row's **Trip** column. Needs
 `despatch.edit`.
 
 ## Steps

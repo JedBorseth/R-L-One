@@ -91,6 +91,18 @@ export interface NavItem {
   readonly requires?: Permission;
   /** Only for the real RL One: left out on staging, so nobody uses it there by mistake. */
   readonly hiddenOnStaging?: boolean;
+  /**
+   * The folding sub-group of its section the sidebar lists it under. Without one it is listed
+   * on its own, above the section's sub-groups: keep that for the screens used every day.
+   */
+  readonly group?: NavGroup;
+}
+
+/** A folding sub-group inside a sidebar section, such as Reports › Stock reports. */
+export interface NavGroup {
+  readonly label: string;
+  /** Stands for the sub-group when the sidebar is shrunk to icons. */
+  readonly icon: LucideIcon;
 }
 
 export interface NavSection {
@@ -100,10 +112,56 @@ export interface NavSection {
   readonly startsFolded?: boolean;
 }
 
+/** One line of a sidebar section: a screen, or a sub-group of screens that folds. */
+export type NavRow =
+  | { readonly _tag: "Item"; readonly item: NavItem }
+  | { readonly _tag: "Group"; readonly group: NavGroup; readonly items: ReadonlyArray<NavItem> };
+
+/**
+ * The lines a section's `items` make in the sidebar: the screens without a sub-group first, in
+ * order, then the sub-groups, in the order of their first screens. A sub-group holding one
+ * screen (all a role opens, or all a folded section shows) is just that screen.
+ */
+export const navRows = (items: ReadonlyArray<NavItem>): ReadonlyArray<NavRow> => {
+  const groups = new Map<string, { group: NavGroup; items: Array<NavItem> }>();
+  for (const item of items) {
+    if (item.group === undefined) continue;
+    const found = groups.get(item.group.label);
+    if (found) found.items.push(item);
+    else groups.set(item.group.label, { group: item.group, items: [item] });
+  }
+  return [
+    ...items.flatMap((item) => (item.group === undefined ? [{ _tag: "Item" as const, item }] : [])),
+    ...[...groups.values()].map(({ group, items: grouped }) =>
+      grouped.length === 1 && grouped[0] !== undefined
+        ? { _tag: "Item" as const, item: grouped[0] }
+        : { _tag: "Group" as const, group, items: grouped },
+    ),
+  ];
+};
+
+// The sidebar's sub-groups. Labels are unique within a section: a folded sub-group is
+// remembered by its section and label.
+const pricing: NavGroup = { label: "Pricing", icon: TagsIcon };
+const tooling: NavGroup = { label: "Tooling", icon: ScissorsIcon };
+const boardOrders: NavGroup = { label: "Board orders", icon: LayersIcon };
+const poTracking: NavGroup = { label: "Tracking", icon: PhoneCallIcon };
+const shippingLists: NavGroup = { label: "Shipping lists", icon: ListChecksIcon };
+const trucking: NavGroup = { label: "Trucks and drivers", icon: RouteIcon };
+const orderReports: NavGroup = { label: "Order reports", icon: ListTodoIcon };
+const purchaseReports: NavGroup = { label: "Purchase reports", icon: FileClockIcon };
+const productionReports: NavGroup = { label: "Production reports", icon: GaugeIcon };
+const stockReports: NavGroup = { label: "Stock reports", icon: PackageSearchIcon };
+const companySetup: NavGroup = { label: "Company and access", icon: Building2Icon };
+const boardSetup: NavGroup = { label: "Board and styles", icon: WavesIcon };
+const plantSetup: NavGroup = { label: "Machines and rates", icon: FactoryIcon };
+const deliverySetup: NavGroup = { label: "Delivery", icon: TruckIcon };
+
 /**
  * Every staff screen, grouped by area. The sidebar, the breadcrumbs and the
  * command palette all read this, and apps/e2e/tests/navigation.spec.ts opens every entry:
- * a new screen gets an entry here and a line there.
+ * a new screen gets an entry here and a line there. In a long section, screens used less
+ * often go in a sub-group (`group`), which starts folded.
  */
 export const navSections: ReadonlyArray<NavSection> = [
   {
@@ -157,16 +215,10 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: ShapesIcon,
         keywords: ["dimensions"],
       },
-      {
-        title: "Recost items",
-        to: "/specs/recost",
-        requires: "costs.view",
-        icon: RefreshCwIcon,
-        keywords: ["spec rate change", "recost specs", "exchange rate", "costing"],
-      },
       { title: "Samples", to: "/samples", requires: "estimating.view", icon: FlaskConicalIcon },
       {
         title: "Customer prices",
+        group: pricing,
         to: "/prices",
         requires: "prices.view",
         icon: TagsIcon,
@@ -174,10 +226,19 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Price increases",
+        group: pricing,
         to: "/price-increases",
         requires: "prices.view",
         icon: TrendingUpIcon,
         keywords: ["selling prices", "global change", "supplier increase"],
+      },
+      {
+        title: "Recost items",
+        group: pricing,
+        to: "/specs/recost",
+        requires: "costs.view",
+        icon: RefreshCwIcon,
+        keywords: ["spec rate change", "recost specs", "exchange rate", "costing"],
       },
       {
         title: "Sales orders",
@@ -250,6 +311,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Dies",
+        group: tooling,
         to: "/tooling/dies",
         requires: "production.view",
         icon: ScissorsIcon,
@@ -257,6 +319,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Printing plates",
+        group: tooling,
         to: "/tooling/plates",
         requires: "production.view",
         icon: DiamondIcon,
@@ -284,6 +347,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Board to order",
+        group: boardOrders,
         to: "/board-to-order",
         requires: "costs.view",
         icon: LayersIcon,
@@ -291,6 +355,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Board decisions",
+        group: boardOrders,
         to: "/board-decisions",
         requires: "purchasing.view",
         icon: SplitIcon,
@@ -298,6 +363,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "PO order book",
+        group: poTracking,
         to: "/po-lines",
         requires: "purchasing.view",
         icon: ClipboardListIcon,
@@ -319,6 +385,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Collection schedule",
+        group: poTracking,
         to: "/collection-schedule",
         requires: "purchasing.view",
         icon: CalendarDaysIcon,
@@ -326,6 +393,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "PO chase list",
+        group: poTracking,
         to: "/purchasing/chase",
         requires: "purchasing.view",
         icon: PhoneCallIcon,
@@ -333,6 +401,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Print board orders",
+        group: boardOrders,
         to: "/purchasing/print",
         requires: "purchasing.view",
         icon: PrinterIcon,
@@ -347,6 +416,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Delete board orders",
+        group: boardOrders,
         to: "/purchasing/delete-board-orders",
         requires: "purchasing.view",
         icon: Trash2Icon,
@@ -450,6 +520,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Delivery requirements",
+        group: shippingLists,
         to: "/despatch/requirements",
         requires: "despatch.view",
         icon: CalendarCheckIcon,
@@ -457,6 +528,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Balance list",
+        group: shippingLists,
         to: "/despatch/balance-list",
         requires: "despatch.view",
         icon: ListChecksIcon,
@@ -464,6 +536,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Shipping history",
+        group: shippingLists,
         to: "/despatch/history",
         requires: "despatch.view",
         icon: FileClockIcon,
@@ -471,6 +544,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Trips",
+        group: trucking,
         to: "/trips",
         requires: "despatch.view",
         icon: RouteIcon,
@@ -478,6 +552,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Delivery schedule",
+        group: trucking,
         to: "/trips/schedule",
         requires: "despatch.view",
         icon: CalendarRangeIcon,
@@ -485,6 +560,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Collection trips",
+        group: trucking,
         to: "/trips/collections",
         requires: "despatch.view",
         icon: TruckIcon,
@@ -492,6 +568,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Driver mode",
+        group: trucking,
         to: "/driver",
         requires: "deliveries.drive",
         icon: SmartphoneIcon,
@@ -553,6 +630,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Outstanding orders",
+        group: orderReports,
         to: "/reports/outstanding-orders",
         requires: "orders.view",
         icon: ListTodoIcon,
@@ -560,6 +638,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Outstanding by customer",
+        group: orderReports,
         to: "/reports/outstanding-orders-by-customer",
         requires: "orders.view",
         icon: BookUserIcon,
@@ -567,6 +646,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Orders due",
+        group: orderReports,
         to: "/reports/orders-due",
         requires: "orders.view",
         icon: CalendarClockIcon,
@@ -574,6 +654,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Outstanding purchase orders",
+        group: purchaseReports,
         to: "/reports/outstanding-purchase-orders",
         requires: "purchasing.view",
         icon: FileClockIcon,
@@ -581,6 +662,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Purchase orders by supplier",
+        group: purchaseReports,
         to: "/reports/purchase-orders-by-supplier",
         requires: "purchasing.view",
         icon: StoreIcon,
@@ -588,6 +670,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Unallocated purchase receipts",
+        group: purchaseReports,
         to: "/reports/unallocated-purchase-receipts",
         requires: "costs.view",
         icon: FileClockIcon,
@@ -595,6 +678,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Supplier returns",
+        group: purchaseReports,
         to: "/reports/supplier-returns",
         requires: "purchasing.view",
         icon: Undo2Icon,
@@ -602,6 +686,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Production report",
+        group: productionReports,
         to: "/reports/production",
         requires: "production.view",
         icon: ClipboardListIcon,
@@ -609,6 +694,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Production efficiency",
+        group: productionReports,
         to: "/reports/production-efficiency",
         requires: "production.view",
         icon: GaugeIcon,
@@ -616,6 +702,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Downtime",
+        group: productionReports,
         to: "/reports/downtime",
         requires: "production.view",
         icon: TimerOffIcon,
@@ -623,6 +710,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "OEE by machine",
+        group: productionReports,
         to: "/reports/oee",
         requires: "production.view",
         icon: ActivityIcon,
@@ -630,6 +718,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Waste",
+        group: productionReports,
         to: "/reports/waste",
         requires: "production.view",
         icon: Trash2Icon,
@@ -637,6 +726,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Production valuation",
+        group: productionReports,
         to: "/reports/production-valuation",
         requires: "costs.view",
         icon: BanknoteIcon,
@@ -644,6 +734,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Material stock list",
+        group: stockReports,
         to: "/reports/material-stock",
         requires: "stock.view",
         icon: PackageSearchIcon,
@@ -651,6 +742,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Material stock valuation",
+        group: stockReports,
         to: "/reports/material-stock-valuation",
         requires: "costs.view",
         icon: CoinsIcon,
@@ -658,6 +750,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Finished stock valuation",
+        group: stockReports,
         to: "/reports/finished-stock-valuation",
         requires: "costs.view",
         icon: BadgeDollarSignIcon,
@@ -665,6 +758,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Minimum stock list",
+        group: stockReports,
         to: "/reports/minimum-stock",
         requires: "stock.view",
         icon: TriangleAlertIcon,
@@ -672,6 +766,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Customer stock status",
+        group: stockReports,
         to: "/reports/customer-stock-status",
         requires: "stock.view",
         icon: UserRoundCheckIcon,
@@ -679,6 +774,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Customer stock retention",
+        group: stockReports,
         to: "/reports/customer-stock-retention",
         requires: "stock.view",
         icon: HourglassIcon,
@@ -692,6 +788,7 @@ export const navSections: ReadonlyArray<NavSection> = [
     items: [
       {
         title: "Code tables",
+        group: companySetup,
         to: "/setup/codes",
         requires: "setup.view",
         icon: CogIcon,
@@ -699,6 +796,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Company",
+        group: companySetup,
         to: "/setup/company",
         requires: "setup.view",
         icon: Building2Icon,
@@ -706,15 +804,29 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Document numbers",
+        group: companySetup,
         to: "/setup/sequences",
         requires: "setup.view",
         icon: HashIcon,
         keywords: ["lead times", "system parameters"],
       },
-      { title: "Flutes", to: "/setup/flutes", requires: "setup.view", icon: WavesIcon },
-      { title: "Styles", to: "/setup/styles", requires: "setup.view", icon: ShapesIcon },
+      {
+        title: "Flutes",
+        group: boardSetup,
+        to: "/setup/flutes",
+        requires: "setup.view",
+        icon: WavesIcon,
+      },
+      {
+        title: "Styles",
+        group: boardSetup,
+        to: "/setup/styles",
+        requires: "setup.view",
+        icon: ShapesIcon,
+      },
       {
         title: "Board grades",
+        group: boardSetup,
         to: "/setup/materials",
         requires: "setup.view",
         icon: LayersIcon,
@@ -722,6 +834,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Board prices",
+        group: boardSetup,
         to: "/setup/board-prices",
         requires: "costs.view",
         icon: ReceiptIcon,
@@ -729,6 +842,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Supplier price changes",
+        group: boardSetup,
         to: "/setup/supplier-prices",
         requires: "costs.view",
         icon: PercentIcon,
@@ -736,14 +850,22 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Quoting rates",
+        group: plantSetup,
         to: "/setup/quoting-rates",
         requires: "setup.view",
         icon: GaugeIcon,
         keywords: ["machine rates", "wages", "margins", "quoting settings", "estimating"],
       },
-      { title: "Machines", to: "/setup/machines", requires: "setup.view", icon: FactoryIcon },
+      {
+        title: "Machines",
+        group: plantSetup,
+        to: "/setup/machines",
+        requires: "setup.view",
+        icon: FactoryIcon,
+      },
       {
         title: "Transport",
+        group: deliverySetup,
         to: "/setup/transport",
         requires: "setup.view",
         icon: TruckIcon,
@@ -751,6 +873,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Freight",
+        group: deliverySetup,
         to: "/setup/freight",
         requires: "setup.view",
         icon: ReceiptIcon,
@@ -758,6 +881,7 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "QuickBooks",
+        group: companySetup,
         to: "/setup/quickbooks",
         requires: "setup.view",
         icon: LandmarkIcon,
@@ -765,12 +889,14 @@ export const navSections: ReadonlyArray<NavSection> = [
       },
       {
         title: "Production calendar",
+        group: plantSetup,
         to: "/setup/calendar",
         requires: "setup.view",
         icon: CalendarDaysIcon,
       },
       {
         title: "Users and roles",
+        group: companySetup,
         to: "/setup/users",
         requires: "users.manage",
         icon: ShieldCheckIcon,

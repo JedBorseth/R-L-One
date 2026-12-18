@@ -12,7 +12,7 @@ and later.
 
 ## Where
 
-Reports → **Orders due**. Needs `orders.view`. Value needs `prices.view`.
+Reports → Order reports → **Orders due**. Needs `orders.view`. Value needs `prices.view`.
 
 ## Steps
 

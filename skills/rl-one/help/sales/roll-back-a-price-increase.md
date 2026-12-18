@@ -24,7 +24,7 @@ Needs `prices.edit` (Quoting, Manager, Admin).
 
 ## Several orders at once
 
-1. Open the increase (Sales → **Price increases** → the customer increase).
+1. Open the increase (Sales → Pricing → **Price increases** → the customer increase).
 2. Under **Orders at the new prices** (order lines dated on or after its effective date), tick
    the lines to roll back.
 3. Press **Roll back (n)**, give the reason and confirm.

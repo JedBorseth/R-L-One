@@ -11,7 +11,7 @@ How much was scrapped, where and why.
 
 ## Where
 
-Reports → **Waste**. Needs `production.view`.
+Reports → Production reports → **Waste**. Needs `production.view`.
 
 ## Steps
 

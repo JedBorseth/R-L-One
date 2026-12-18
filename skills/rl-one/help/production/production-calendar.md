@@ -12,7 +12,7 @@ dates and the reports use it.
 
 ## Where
 
-Setup → **Production calendar**. Needs `setup.view` to open; `production.edit` (Production /
+Setup → Machines and rates → **Production calendar**. Needs `setup.view` to open; `production.edit` (Production /
 Planning, Manager, Admin) to change.
 
 ## The working week

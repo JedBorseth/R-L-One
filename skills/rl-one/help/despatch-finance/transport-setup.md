@@ -11,7 +11,7 @@ What the trip screens plan with: the trucks, the drivers and how long things tak
 
 ## Where
 
-Setup → **Transport**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
+Setup → Delivery → **Transport**. Needs `setup.view` to look; `setup.edit` (Manager, Admin) to change.
 **Include retired** shows retired trucks and drivers too.
 
 ## Trucks

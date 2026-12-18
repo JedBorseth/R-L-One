@@ -12,7 +12,7 @@ of use.
 
 ## Where
 
-Sales → **Customer prices**, or the customer's record → **Prices** tab. Click the list's row, or
+Sales → Pricing → **Customer prices**, or the customer's record → **Prices** tab. Click the list's row, or
 its **Edit prices** button. Needs `prices.edit` (Quoting, Manager, Admin). Sales / CSR can
 see prices but not change them.
 

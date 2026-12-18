@@ -12,7 +12,7 @@ go?" and to check on-time delivery (OTIF).
 
 ## Where
 
-Delivery and invoicing → **Shipping history**. Needs `despatch.view`.
+Delivery and invoicing → Shipping lists → **Shipping history**. Needs `despatch.view`.
 
 ## What's on it
 

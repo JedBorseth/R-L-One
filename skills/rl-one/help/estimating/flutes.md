@@ -12,7 +12,7 @@ glue flap and tells partitions and stacking how thick the board is.
 
 ## Where
 
-Setup → **Flutes** (Setup starts folded in the sidebar). Needs `setup.view` to look;
+Setup → Board and styles → **Flutes** (Setup starts folded in the sidebar). Needs `setup.view` to look;
 **New flute** and **Edit** need `setup.edit` (Manager, Admin).
 
 ## What it shows

@@ -12,7 +12,7 @@ downtime reasons, stock locations and so on. "Codes are never deleted: retire th
 
 ## Where
 
-Setup → **Code tables** (Setup starts folded in the sidebar: click its heading). Anyone who can
+Setup → Company and access → **Code tables** (Setup starts folded in the sidebar: click its heading). Anyone who can
 view setup can look; only Admin and Manager can add, change, retire or restore, except
 **Income accounts** and **Charge items**, which Accounts can keep too.
 
