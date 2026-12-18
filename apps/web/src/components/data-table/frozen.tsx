@@ -166,7 +166,7 @@ export function TableFrame({
   readonly scrollerRef?: React.RefObject<HTMLDivElement | null>;
   /**
    * The table may scroll sideways on purpose (a wide report): its name on the list of such
-   * tables in apps/e2e/tests/no-sideways-scroll.spec.ts. Its first column stays in view.
+   * tables in apps/e2e/tests/sideways.ts. Its first column stays in view.
    */
   readonly scrollX?: string | undefined;
   /** Under the table, outside the part that scrolls. */

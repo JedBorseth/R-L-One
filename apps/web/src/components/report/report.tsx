@@ -142,7 +142,7 @@ export function ReportTable<T>({
   readonly rowProps?: (row: T) => { readonly className?: string };
   /**
    * The report may scroll sideways on purpose: its name on the list of such tables in
-   * apps/e2e/tests/no-sideways-scroll.spec.ts.
+   * apps/e2e/tests/sideways.ts.
    */
   readonly scrollX?: string;
 }) {
