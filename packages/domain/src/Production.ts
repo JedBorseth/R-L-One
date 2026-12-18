@@ -383,6 +383,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   numberOutDeckle: PositiveInt,
   /** Cross (slotter) score lines on the blank, for the tools a machine sets; 0 when none. */
   crossScoreLines: NonNegativeInt,
+  /** Of those, the lines scored from the other side, for the reverse tools it sets; 0 when none. */
+  reverseScoreLines: NonNegativeInt,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
   /** The sample request's notes, as they are now; empty for a job that makes no sample. */

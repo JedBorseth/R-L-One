@@ -92,7 +92,7 @@ customer calls it (BOX32), printed as "Your ref" on their acknowledgement, BOL a
 ref, Classification, Selling price unit),
 **Customer** (Deliver to, Contact), **Style and size** (Style and flute, Length, Width, Depth,
 Joint, Closure, Glue flap), **Blank** (Blank width and length, a drawing of the blank with its
-scores, Mill scores, Cross scores), **Sheet** (Number out across and along, Width and Length
+scores, Mill scores, Cross scores, Reverse scores), **Sheet** (Number out across and along, Width and Length
 trim, Ordered sheet width and length, Custom sheet size), further components' blanks and scores,
 **Board** (Board from: No board yet, A mill, or Stock sheets; **Linerboard combination**: the
 board grade's, or the item's own for a special board, see
@@ -148,6 +148,13 @@ into place (or Alt + arrow up or down on the handle). Each row shows where its s
 Above the list, the running total shows against the blank width (mill scores) or length (cross
 scores): **adds up**, or how much it is short or over. Save refuses scores that do not add up
 to the blank. The drawing of the blank shows the score lines to scale.
+
+**Reverse scores**, under the cross scores, has a tick for each cross score line (Line 1 is
+the one nearest the glue flap, with where it falls). Tick the lines scored from the other side
+of the board. Each takes a reverse scoring tool on the slotter, and a job's route warns when its
+machine takes fewer reverse tools ([Machines](../production/machines.md)). Removing cross
+scores drops the ticks on lines that are no longer there. The item page lists them as
+"Reverse scores: lines 1, 3".
 
 ## Good to know
 

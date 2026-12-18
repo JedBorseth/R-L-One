@@ -680,10 +680,10 @@ function MachineFormBody({
             </form.AppField>
           </div>
           <p className="text-muted-foreground text-xs">
-            Blank is no limit. A job needs a scoring tool for each cross score line, and a knife for
-            each slit across the width (between its blanks, and both edges when the machine trims);
-            its route warns when it needs more. Reverse tools are kept, not checked: items do not
-            record reverse scores.
+            Blank is no limit. A job needs a scoring tool for each cross score line, a reverse tool
+            instead for each line its item marks as a reverse score, and a knife for each slit
+            across the width (between its blanks, and both edges when the machine trims); its route
+            warns when it needs more.
           </p>
         </FieldSet>
 

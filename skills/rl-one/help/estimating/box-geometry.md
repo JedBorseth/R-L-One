@@ -49,6 +49,8 @@ Scores are the fold lines pressed into the blank.
   (`2.125, 14.0625, 2.125`). They add up to the blank width.
 - **Cross scores** run along the blank length, glue flap first: the glue tab, then each panel.
   They add up to the blank length.
+- **Reverse scores** are cross score lines scored from the other side of the board. You tick
+  them on the item; each needs a reverse scoring tool.
 
 RL One works both out from the style, size and flute. A style with **Calculated blank, manual
 scores** or **Manual blank and scores** leaves them for you to key on the item. On **Edit**, they
