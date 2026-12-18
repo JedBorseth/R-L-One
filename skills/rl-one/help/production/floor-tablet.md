@@ -9,6 +9,12 @@ roles: [shopfloor, production, manager, admin]
 
 Each machine has a tablet. It shows the machine's jobs and a clock for setup, run and downtime.
 
+A machine with several sizes is **one** tablet. The Jumbo's small, medium and large (JSP, JMP,
+JLP) are all on the JSP tablet, and the AOPACK's large, small and the slitter (AOL, AOS, SLI)
+on the AOL tablet. It lists the jobs of every size together, says which size each job runs on,
+and times one job at a time across them. Which machines share a tablet follows their planning
+line (Setup → Machines, **Planning line**).
+
 ## Where
 
 Production → **Shop floor**. To open it you need `production.view`. To start timers you need
@@ -18,7 +24,8 @@ Production → **Shop floor**. To open it you need `production.view`. To start t
 
 1. Sign in with your Microsoft 365 account.
 2. Open **Shop floor**.
-3. "Which machine is this tablet at?" Press your machine. The tablet remembers it.
+3. "Which machine is this tablet at?" Press your machine. The tablet remembers it. A machine
+   with sizes shows once, with the others under it ("With JMP, JLP").
 
 ## Say who is running the machine
 
@@ -29,6 +36,17 @@ Production → **Shop floor**. To open it you need `production.view`. To start t
 4. On a shared tablet, leave it unticked. Pick your name each shift.
 
 If your name is not there, ask the office to add you (Setup → Code tables → Operators).
+
+## The top of the screen
+
+- The machine, and the other sizes on its tablet.
+- The time and the day.
+- **Search** (or Ctrl+K on a keyboard): find any job, order, customer or item, or go to any
+  screen, as in the office. Opening one leaves the tablet screen; come back with **Shop floor**.
+
+With no job open, the right side shows **Booked today** (made, scrap, steps finished, and the
+setup, run and downtime booked on this machine today by anyone) and **Coming up** (the next
+days' jobs).
 
 ## The Menu
 

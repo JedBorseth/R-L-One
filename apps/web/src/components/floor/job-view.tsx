@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   BUSINESS_TIME_ZONE,
   type FloorJob,
+  type FloorLineMachine,
   type JobSheet,
   type JobSheetOperation,
 } from "@rl-one/domain";
@@ -44,12 +45,15 @@ import { bigButton, card, FloorDialog, pressCard } from "./touch";
 export function JobView({
   job,
   today,
+  size,
   runningWoNo,
   onBack,
   onShowRunning,
 }: {
   readonly job: FloorJob;
   readonly today: string;
+  /** Which of the line's machines it runs on, on a line of several (the Jumbo's sizes). */
+  readonly size: FloorLineMachine | null;
   /** Another job's timer is running, so this one is only being looked at. */
   readonly runningWoNo: number | null;
   readonly onBack: () => void;
@@ -91,8 +95,16 @@ export function JobView({
             <ArrowLeftIcon className="size-7" />
           </Button>
           <div className="min-w-0 flex-1">
-            <h2 className="text-3xl font-semibold tracking-[-0.02em]">
-              Job <span className="font-mono">{job.woNo}</span>
+            <h2 className="flex flex-wrap items-center gap-x-3 text-3xl font-semibold tracking-[-0.02em]">
+              <span>
+                Job <span className="font-mono">{job.woNo}</span>
+              </span>
+              {size && (
+                <span className="bg-info-soft text-info-ink rounded-lg px-2.5 py-0.5 text-lg font-medium tracking-normal">
+                  On <span className="font-mono">{size.code}</span>
+                  {size.description && <> · {size.description}</>}
+                </span>
+              )}
             </h2>
             <p className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</p>
             <p className="text-muted-foreground text-lg">

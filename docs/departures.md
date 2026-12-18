@@ -1317,6 +1317,16 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   weeks' under their days. A job is picked by touch, by number, or by scanning the bar code on
   its job sheet with a scanner that types. Each job in the list says where its board is while
   that needs watching. A job with nothing left to run here opens for its board, stock and labels.
+- A planning line is one machine on the floor: the machine the planning board shows and the
+  ones it carries (the Jumbo's JSP with JMP and JLP; the AOPACK's AOL with AOS and SLI) share
+  one tablet, as they share a line on the board, a work-to list and a crew. It lists the jobs
+  of every machine on the line, tagged with the machine each runs on, and times one at a time
+  across them (multi-op steps aside). A timer stays on its step's own machine, so its hours
+  cost at that machine's rates. A tablet set to a carried machine opens its line.
+- The job list shows what an operator sets up from (sheet, board and where it is, die, plate
+  and colours, the first line of the notes, time left at the route's speed), and with no job
+  open the controls show what the line booked today and the next days' work. ⌘K search
+  works on the tablet as in the office.
 - An open job shows what its job sheet does: sizes and the drawing, board (sheets needed,
   issued, held and where, still to come on which PO), inks and tooling, packing, notes, the
   route with the machine's step marked, and what was booked here. The clock and its buttons stay

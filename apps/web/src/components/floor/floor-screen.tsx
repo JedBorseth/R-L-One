@@ -1,10 +1,16 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { FloorJob, FloorMachine, TimerKind } from "@rl-one/domain";
+import {
+  BUSINESS_TIME_ZONE,
+  type FloorJob,
+  type FloorMachine,
+  type TimerKind,
+} from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { UserIcon, WifiOffIcon } from "lucide-react";
+import { SearchIcon, UserIcon, WifiOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useOpenSearch } from "@/components/app/open-search";
 import { EmptyMessage } from "@/components/app/page";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
@@ -26,13 +32,14 @@ import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperato
 import { FinishedJob } from "./finished-job";
 import { FloorMenu } from "./floor-menu";
 import { IdleRail } from "./idle-rail";
-import { JobQueue } from "./job-queue";
+import { JobQueue, lineSize } from "./job-queue";
 import { JobView } from "./job-view";
 import { lastKnown, usePolling, useScanner, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { OperatorDialog } from "./operator-dialog";
 import { RunningRail } from "./running-rail";
 import { DowntimeDialog } from "./timer-dialogs";
+import { ComingUpCard, TodayCard } from "./today-card";
 import { Alert, bigButton } from "./touch";
 
 /** How often a tablet asks for its plan and timer: the office changes both. */
@@ -93,8 +100,15 @@ function MachineScreen({
   usePolling(atom, POLL_MS);
   const result = useAtomValue(atom);
   const known = lastKnown(result);
+  const line = known?.value ?? null;
   const operator = useOperator(account);
   const { canCall } = useAccess();
+  const openSearch = useOpenSearch();
+  // A machine carried by another (the Jumbo's medium) opens its line: remember the line.
+  const lineCode = line?.machineCode;
+  useEffect(() => {
+    if (lineCode !== undefined && lineCode !== machineCode) rememberMachine(lineCode);
+  }, [lineCode, machineCode]);
 
   return (
     <main
@@ -102,13 +116,39 @@ function MachineScreen({
       className="flex h-dvh touch-manipulation flex-col overflow-hidden overscroll-none select-none"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <h1 className="font-mono text-3xl font-semibold">{machineCode}</h1>
-          <span className="text-muted-foreground truncate text-lg">
-            {known?.value.machineDescription}
-          </span>
+        <div className="flex min-w-0 items-center gap-3">
+          <h1 className="font-mono text-3xl font-semibold">{line?.machineCode ?? machineCode}</h1>
+          <div className="min-w-0 leading-tight">
+            <p className="text-muted-foreground truncate text-lg">{line?.machineDescription}</p>
+            {/* The other machines on the line, whose jobs are listed here too. */}
+            {line && line.machines.length > 1 && (
+              <p className="text-muted-foreground truncate text-base">
+                With{" "}
+                {line.machines.slice(1).map((m, i) => (
+                  <span key={m.code}>
+                    {i > 0 && ", "}
+                    <span className="text-foreground font-mono font-medium">{m.code}</span>
+                    {m.description && ` ${m.description}`}
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <WallClock />
+          {openSearch && (
+            <Button
+              variant="outline"
+              className={cn(bigButton, "bg-card h-14 px-4")}
+              aria-label="Search"
+              title="Search (Ctrl+K)"
+              onClick={openSearch}
+            >
+              <SearchIcon />
+              <span className="max-lg:hidden">Search</span>
+            </Button>
+          )}
           {/* A running timer says whose it is, and picking somebody else would not change it. */}
           {operator.linked ? (
             <span className="flex h-14 items-center gap-2 px-3 text-lg font-medium">
@@ -166,6 +206,33 @@ function MachineScreen({
         onPicked={operator.picked}
       />
     </main>
+  );
+}
+
+const clockFormat = new Intl.DateTimeFormat("en-CA", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: BUSINESS_TIME_ZONE,
+});
+const dateFormat = new Intl.DateTimeFormat("en-CA", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: BUSINESS_TIME_ZONE,
+});
+
+/** The time and day, for a tablet that is the nearest clock. */
+function WallClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <p className="max-md:hidden px-2 text-right leading-tight">
+      <span className="block text-xl font-semibold tabular">{clockFormat.format(now)}</span>
+      <span className="text-muted-foreground block text-base">{dateFormat.format(now)}</span>
+    </p>
   );
 }
 
@@ -382,6 +449,7 @@ function MachineBody({
               key={job.operationId}
               job={job}
               today={machine.today}
+              size={lineSize(machine)(job)}
               runningWoNo={
                 timer && timer.operationId !== job.operationId && !startsBeside ? timer.woNo : null
               }
@@ -424,6 +492,12 @@ function MachineBody({
           <IdleRail
             job={job}
             nextJob={machine.jobs[0] ?? machine.upcoming[0] ?? null}
+            summary={
+              <>
+                <TodayCard machine={machine} />
+                <ComingUpCard machine={machine} />
+              </>
+            }
             disabled={busy || locked || !operator.ready}
             starting={busy || locked ? starting : null}
             onOpen={openJob}

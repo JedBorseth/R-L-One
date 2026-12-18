@@ -1,6 +1,6 @@
-import type { FloorJob, FloorMachine } from "@rl-one/domain";
-import { ChevronRightIcon, KeyboardIcon, ScanBarcodeIcon } from "lucide-react";
-import { useState } from "react";
+import type { FloorJob, FloorLineMachine, FloorMachine } from "@rl-one/domain";
+import { ChevronRightIcon, KeyboardIcon, ScanBarcodeIcon, StickyNoteIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { sheetText } from "@/components/planning/model";
 import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { shownStep } from "@/components/production/job-step-text";
@@ -28,19 +28,33 @@ export function JobQueue({
   const { timer, timedJob, today } = machine;
   const now = machine.jobs.filter((j) => j.operationId !== timer?.operationId);
   const later = machine.upcoming.filter((j) => j.operationId !== timer?.operationId);
+  const sizeOf = lineSize(machine);
+  const left = workLeft(now);
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-[-0.02em]">Jobs</h2>
-          <p className="text-muted-foreground flex items-center gap-2 text-base">
-            <ScanBarcodeIcon className="size-5 shrink-0" />
-            Press a job, or scan its job sheet
+          <h2 className="text-2xl font-semibold tracking-[-0.02em]">
+            {now.length === 0
+              ? "Nothing left for today"
+              : `${now.length} ${now.length === 1 ? "job" : "jobs"} for today`}
+          </h2>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-base">
+            {now.length > 0 && (
+              <span className="text-foreground font-medium tabular">
+                {formatInteger(left.qty)} to run
+                {left.minutes > 0 && <> · about {minutesText(left.minutes)}</>}
+              </span>
+            )}
+            <span className="flex items-center gap-1.5">
+              <ScanBarcodeIcon className="size-5 shrink-0" />
+              Press a job, or scan its job sheet
+            </span>
           </p>
         </div>
         <Button
           variant="outline"
-          className={cn(bigButton, "bg-card shrink-0 px-5")}
+          className={cn(bigButton, "bg-card h-14 shrink-0 px-5")}
           onClick={() => setFinding(true)}
         >
           <KeyboardIcon />
@@ -55,33 +69,40 @@ export function JobQueue({
           className={cn(
             pressCard,
             kindSolid[timer.kind],
-            "active:opacity-90 flex w-full items-center gap-4 p-5 active:bg-current/0",
+            "active:opacity-90 flex w-full items-center gap-4 px-5 py-3 active:bg-current/0",
           )}
         >
           <span className="min-w-0 flex-1">
             <span className="block text-base font-medium opacity-85">
               On the machine · {timerLabel(timer)}
+              {sizeOf(timedJob) && <> · {sizeOf(timedJob)!.code}</>}
             </span>
             <span className="block truncate text-2xl font-semibold">
               <span className="font-mono">{timer.woNo}</span>
               {timer.customerName && <> · {timer.customerName}</>}
             </span>
           </span>
+          <span className="shrink-0 text-right">
+            <span className="block text-2xl font-semibold tabular">
+              {formatInteger(timedJob.remainingQty)}
+            </span>
+            <span className="block text-base opacity-85">to run</span>
+          </span>
           <ChevronRightIcon className="size-8 shrink-0 opacity-80" />
         </button>
       )}
 
-      <section aria-label="To run now" className="space-y-3">
+      <section aria-label="To run now" className="space-y-2">
         {now.length > 0 ? (
-          <ol className="grid gap-3">
+          <ol className="grid gap-2">
             {now.map((job, i) => (
               <li key={job.operationId}>
-                <JobCard job={job} today={today} place={i + 1} onOpen={onOpen} />
+                <JobCard job={job} today={today} place={i + 1} size={sizeOf(job)} onOpen={onOpen} />
               </li>
             ))}
           </ol>
         ) : (
-          <p className={cn(card, "text-muted-foreground p-6 text-lg")}>
+          <p className={cn(card, "text-muted-foreground p-5 text-lg")}>
             {timer ? "Nothing else is planned" : "Nothing is planned"} on this machine for today.
             {later.length > 0 ? " The next jobs are below." : " Scan a job sheet to work on a job."}
           </p>
@@ -89,12 +110,18 @@ export function JobQueue({
       </section>
 
       {byDay(later).map(([day, jobs]) => (
-        <section key={day} aria-label={dayHeading(day, today)} className="space-y-3">
-          <h3 className="text-muted-foreground text-lg font-semibold">{dayHeading(day, today)}</h3>
-          <ol className="grid gap-3">
+        <section key={day} aria-label={dayHeading(day, today)} className="space-y-2">
+          <h3 className="text-muted-foreground flex items-baseline justify-between gap-3 pt-2 text-lg font-semibold">
+            {dayHeading(day, today)}
+            <span className="text-base font-normal tabular">
+              {jobs.length} {jobs.length === 1 ? "job" : "jobs"}
+              {workLeft(jobs).minutes > 0 && <> · about {minutesText(workLeft(jobs).minutes)}</>}
+            </span>
+          </h3>
+          <ol className="grid gap-2">
             {jobs.map((job) => (
               <li key={job.operationId}>
-                <JobCard job={job} today={today} onOpen={onOpen} />
+                <JobCard job={job} today={today} size={sizeOf(job)} onOpen={onOpen} />
               </li>
             ))}
           </ol>
@@ -106,7 +133,30 @@ export function JobQueue({
   );
 }
 
-const byDay = (jobs: ReadonlyArray<FloorJob>) => {
+/**
+ * Which of the line's machines a job runs on (the Jumbo's small, medium or large); null on a
+ * machine on its own.
+ */
+export const lineSize = (machine: FloorMachine) => (job: FloorJob) =>
+  machine.machines.length > 1
+    ? (machine.machines.find((m) => m.code === job.machineCode) ?? {
+        code: job.machineCode,
+        description: "",
+      })
+    : null;
+
+/** Minutes a step still needs: its setup unless one was booked, and its run at speed. */
+export const minutesLeft = (job: FloorJob) =>
+  job.runSpeed > 0
+    ? (job.setupHours > 0 ? 0 : job.setupMinutes) + (job.remainingQty / job.runSpeed) * 60
+    : null;
+
+export const workLeft = (jobs: ReadonlyArray<FloorJob>) => ({
+  qty: jobs.reduce((sum, j) => sum + j.remainingQty, 0),
+  minutes: jobs.reduce((sum, j) => sum + (minutesLeft(j) ?? 0), 0),
+});
+
+export const byDay = (jobs: ReadonlyArray<FloorJob>) => {
   const days = new Map<string, Array<FloorJob>>();
   for (const job of jobs) {
     const day = job.plannedOn!;
@@ -122,26 +172,68 @@ const weekday = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
 });
 
-const dayHeading = (iso: string, today: string) =>
+export const dayHeading = (iso: string, today: string) =>
   daysBetween(today, iso) === 1 ? "Tomorrow" : weekday.format(new Date(`${iso}T00:00:00Z`));
+
+/** A label and its value, in one line of a job's facts. */
+function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className="text-muted-foreground">{label} </span>
+      <span className="text-foreground font-medium">{children}</span>
+    </span>
+  );
+}
+
+/** What a machine is set up with for a job: its sheet, board, die and print. */
+export function JobFacts({ job, className }: { readonly job: FloorJob; className?: string }) {
+  const board = job.board && job.board.state !== "not_needed" ? job.board : null;
+  return (
+    <span
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-0.5 text-base empty:hidden",
+        className,
+      )}
+    >
+      {job.sheetWidth16ths !== null && job.sheetLength16ths !== null && (
+        <Fact label="Sheet">
+          {sheetText({ width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths })}
+        </Fact>
+      )}
+      {board && (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <BoardStockFlag board={board} className="size-5" />
+          <Fact label="Board">{boardSummaryText(board)}</Fact>
+        </span>
+      )}
+      {job.dieRef && <Fact label="Die">{job.dieRef}</Fact>}
+      {(job.printRef || job.colours.length > 0) && (
+        <Fact label={job.printRef ? "Plate" : "Print"}>
+          {[job.printRef, job.colours.join(", ")].filter(Boolean).join(" · ")}
+        </Fact>
+      )}
+    </span>
+  );
+}
 
 function JobCard({
   job,
   today,
   place,
+  size,
   onOpen,
 }: {
   readonly job: FloorJob;
   readonly today: string;
   /** Its turn today; a later day's job has none. */
   readonly place?: number;
+  /** Which of the line's machines it runs on, on a line of several. */
+  readonly size: FloorLineMachine | null;
   readonly onOpen: (job: FloorJob) => void;
 }) {
   const tone = dueTone(job.jobDueOn, job.jobStatus, today);
-  const minutes =
-    job.runSpeed > 0
-      ? (job.setupHours > 0 ? 0 : job.setupMinutes) + (job.remainingQty / job.runSpeed) * 60
-      : null;
+  const minutes = minutesLeft(job);
+  const note = [job.specialRequirements, job.jobNotes].map((n) => n.trim()).find(Boolean);
   // Its job has an earlier step to run first: drawn back, and still opened by a press.
   const waits = shownStep(job.step)?.state === "later";
   return (
@@ -150,7 +242,7 @@ function JobCard({
       onClick={() => onOpen(job)}
       className={cn(
         pressCard,
-        "flex w-full items-stretch gap-4 p-4 pr-3",
+        "flex w-full items-stretch gap-3 p-3 pr-2",
         waits &&
           "bg-muted/50 outline-muted-foreground/50 shadow-none outline-2 outline-dashed -outline-offset-2",
       )}
@@ -158,7 +250,7 @@ function JobCard({
       {place !== undefined && (
         <span
           className={cn(
-            "flex w-14 shrink-0 items-center justify-center rounded-xl text-2xl font-semibold tabular",
+            "flex w-11 shrink-0 items-center justify-center rounded-xl text-xl font-semibold tabular",
             place === 1 && !waits ? "bg-primary text-primary-foreground" : "bg-muted",
           )}
         >
@@ -169,31 +261,45 @@ function JobCard({
         <span className="flex flex-wrap items-baseline gap-x-3">
           <span className="font-mono text-2xl font-semibold">{job.woNo}</span>
           <span className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</span>
+          {size && (
+            <span
+              className="bg-info-soft text-info-ink self-center rounded-md px-2 py-0.5 text-base font-medium"
+              title={size.description}
+            >
+              <span className="font-mono">{size.code}</span>
+              {size.description && <> · {size.description}</>}
+            </span>
+          )}
         </span>
         <span className="text-muted-foreground block truncate text-base">
           <span className="text-foreground font-mono">{job.partNo}</span>
           {job.description && <> · {job.description}</>}
-          {job.sheetWidth16ths !== null && job.sheetLength16ths !== null && (
+          {job.bookedQty > 0 && (
             <>
-              {" · sheet "}
-              {sheetText({ width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths })}
+              {" · "}
+              <span className="text-foreground">
+                {formatInteger(job.bookedQty)} of {formatInteger(job.plannedQty)} done
+              </span>
             </>
           )}
         </span>
-        {job.board && job.board.state !== "not_needed" && (
-          <span className="text-muted-foreground flex items-center gap-2 truncate text-base">
-            <BoardStockFlag board={job.board} className="size-5" />
-            <span className="truncate">Board {boardSummaryText(job.board)}</span>
+        <JobFacts job={job} />
+        {note && (
+          <span className="text-warning-ink flex items-center gap-1.5 text-base font-medium">
+            <StickyNoteIcon className="size-5 shrink-0" />
+            <span className="truncate">{note}</span>
           </span>
         )}
         <JobFlags job={job} today={today} />
       </span>
-      <span className="shrink-0 text-right">
-        <span className="block text-2xl font-semibold tabular">
-          {formatInteger(job.remainingQty)}
-        </span>
-        <span className="text-muted-foreground block text-base">
-          {minutes === null ? "to run" : `about ${minutesText(minutes)}`}
+      <span className="flex shrink-0 flex-col items-end justify-between text-right">
+        <span>
+          <span className="block text-2xl leading-tight font-semibold tabular">
+            {formatInteger(job.remainingQty)}
+          </span>
+          <span className="text-muted-foreground block text-base">
+            {minutes === null ? "to run" : `about ${minutesText(minutes)}`}
+          </span>
         </span>
         <span
           className={cn(

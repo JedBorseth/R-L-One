@@ -24,12 +24,18 @@ export function MachinePicker({
 }) {
   const machines = useAtomValue(machinesAtom);
   const timers = lastKnown(useAtomValue(runningTimersAtom))?.value ?? [];
-  // Hand work is booked by crew, not timed, so it has no tablet.
-  const timed = AsyncResult.isSuccess(machines)
-    ? machines.value
-        .filter((m) => !isHandWork(m.capabilities))
-        .sort((a, b) => Number(b.code === current) - Number(a.code === current))
-    : [];
+  // A planning line is one machine on the floor: the Jumbo's small, medium and large share a
+  // tablet. Hand work is booked by crew, not timed, so it has no tablet.
+  const all = AsyncResult.isSuccess(machines) ? machines.value : [];
+  const lineOf = (code: string) => all.find((m) => m.code === code)?.planningResourceCode ?? code;
+  const here = current === null ? null : lineOf(current);
+  const timed = all
+    .filter((m) => m.planningResourceCode === null && !isHandWork(m.capabilities))
+    .map((m) => ({
+      ...m,
+      carries: all.filter((c) => c.planningResourceCode === m.code).map((c) => c.code),
+    }))
+    .sort((a, b) => Number(b.code === here) - Number(a.code === here));
   return (
     <main
       data-floor
@@ -62,7 +68,7 @@ export function MachinePicker({
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
           {timed.map((machine) => {
-            const timer = timers.find((t) => t.machineCode === machine.code);
+            const timer = timers.find((t) => lineOf(t.machineCode) === machine.code);
             return (
               <button
                 key={machine.code}
@@ -71,17 +77,22 @@ export function MachinePicker({
                 className={cn(
                   pressCard,
                   "flex min-h-40 flex-col items-start justify-between gap-3 p-5",
-                  machine.code === current && "ring-primary ring-2",
+                  machine.code === here && "ring-primary ring-2",
                 )}
               >
                 <span>
-                  {machine.code === current && (
+                  {machine.code === here && (
                     <span className="text-muted-foreground block text-base font-medium">
                       This tablet
                     </span>
                   )}
                   <span className="block font-mono text-3xl font-semibold">{machine.code}</span>
-                  <span className="text-muted-foreground text-lg">{machine.description}</span>
+                  <span className="text-muted-foreground block text-lg">{machine.description}</span>
+                  {machine.carries.length > 0 && (
+                    <span className="text-muted-foreground block text-base">
+                      With <span className="font-mono">{machine.carries.join(", ")}</span>
+                    </span>
+                  )}
                 </span>
                 {timer && (
                   <span

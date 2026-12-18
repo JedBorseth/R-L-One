@@ -1,5 +1,6 @@
 import type { FloorJob, TimerKind } from "@rl-one/domain";
 import { ArrowRightIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { stepSentence, stepWaits } from "@/components/production/job-step-text";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -14,6 +15,7 @@ import { bigButton, ControlButton, card } from "./touch";
 export function IdleRail({
   job,
   nextJob,
+  summary,
   disabled,
   starting,
   onOpen,
@@ -21,6 +23,8 @@ export function IdleRail({
 }: {
   /** The job open beside the controls. */
   readonly job: FloorJob | null;
+  /** How the machine's day is going, under the controls while no job is open. */
+  readonly summary?: ReactNode;
   readonly nextJob: FloorJob | null;
   readonly disabled: boolean;
   /** The timer asked for, until it shows. */
@@ -32,12 +36,12 @@ export function IdleRail({
   if (job === null) {
     return (
       <Rail>
-        <section
-          aria-label="Machine"
-          className={cn(card, "flex flex-1 flex-col justify-center gap-5 p-6")}
-        >
+        <section aria-label="Machine" className={cn(card, "flex flex-col gap-4 p-5")}>
           <div>
-            <h2 className="text-3xl font-semibold tracking-[-0.02em]">No timer is running</h2>
+            <h2 className="flex items-center gap-2.5 text-2xl font-semibold tracking-[-0.02em]">
+              <span className="bg-muted-foreground/50 size-3 rounded-full" aria-hidden />
+              No timer is running
+            </h2>
             <p className="text-muted-foreground mt-1 text-lg">
               {nextJob ? "Open a job to start its setup or run." : "Scan a job sheet to start."}
             </p>
@@ -47,9 +51,14 @@ export function IdleRail({
               className={cn(bigButton, "h-auto min-h-20 justify-between py-3 text-left")}
               onClick={() => onOpen(nextJob)}
             >
-              <span>
+              <span className="min-w-0">
                 <span className="block text-base font-normal opacity-80">Next job</span>
-                <span className="block font-mono text-2xl">{nextJob.woNo}</span>
+                <span className="block truncate text-2xl">
+                  <span className="font-mono">{nextJob.woNo}</span>
+                  {nextJob.customerName && (
+                    <span className="text-xl font-medium"> · {nextJob.customerName}</span>
+                  )}
+                </span>
                 {nextJob.step?.state === "later" && (
                   <span className="block text-base font-normal">{stepSentence(nextJob.step)}</span>
                 )}
@@ -58,6 +67,8 @@ export function IdleRail({
             </Button>
           )}
         </section>
+        {/* Upright, the controls lie across the bottom: no room for the day there. */}
+        {summary && <div className="contents upright:hidden">{summary}</div>}
       </Rail>
     );
   }

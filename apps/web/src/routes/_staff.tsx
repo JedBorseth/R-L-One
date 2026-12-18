@@ -1,10 +1,11 @@
 import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
+import { OpenSearchContext } from "@/components/app/open-search";
 import { usePwa } from "@/components/app/use-pwa";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -69,6 +70,7 @@ function StaffShell() {
   setCachedSessionUser(user);
   const signOut = useSignOut();
   const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
   useLiveUpdates(user.status === "active");
@@ -85,7 +87,22 @@ function StaffShell() {
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
 
   // A machine's tablet shows its jobs and clock on the whole screen; so does a driver's phone.
-  if ((pathname === "/floor" || pathname === "/driver") && allowed) {
+  // The tablet keeps ⌘K, and its own button for it.
+  if (pathname === "/floor" && allowed) {
+    return (
+      <OpenSearchContext.Provider value={openSearch}>
+        {user.previewRole && <PreviewBanner role={user.previewRole} />}
+        <Outlet />
+        <CommandMenu
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          user={user}
+          onSignOut={signOut}
+        />
+      </OpenSearchContext.Provider>
+    );
+  }
+  if (pathname === "/driver" && allowed) {
     return (
       <>
         {user.previewRole && <PreviewBanner role={user.previewRole} />}

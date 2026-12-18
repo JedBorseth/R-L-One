@@ -286,6 +286,60 @@ layer(
     }).pipe(Effect.orDie),
   );
 
+  it.effect("looks after a planning line as one machine, timing one of its jobs at a time", () =>
+    Effect.gen(function* () {
+      // The Jumbo: the line's own machine carries another size.
+      const [head, size] = [yield* fixtures.machine(), yield* fixtures.machine()];
+      const a = yield* newJob({ machines: [head, yield* fixtures.machine()] });
+      const b = yield* newJob({ machines: [size, yield* fixtures.machine()] });
+      yield* a.sql`UPDATE machines SET planning_resource_code = ${head} WHERE code = ${size}`;
+      yield* plan(a.op(head), today, 2);
+      yield* plan(b.op(size), today, 1);
+      const { floor, operatorCode } = a;
+
+      // Either size opens the line.
+      const line = yield* floor.floorMachine({ machineCode: size });
+      expect(line.machineCode).toBe(head);
+      expect(line.machines.map((m) => m.code)).toEqual([head, size]);
+      expect(line.jobs.map((j) => [j.woNo, j.machineCode])).toEqual([
+        [b.woNo, size],
+        [a.woNo, head],
+      ]);
+      expect((yield* floor.floorJob({ machineCode: head, woNo: b.woNo })).machineCode).toBe(size);
+
+      // Timed on the step's own machine, and nothing else on the line beside it.
+      const timer = yield* floor.startTimer({
+        machineCode: head,
+        operationId: b.op(size),
+        kind: "setup",
+        operatorCode,
+      });
+      expect(timer.machineCode).toBe(size);
+      const busy = yield* floor
+        .startTimer({ machineCode: head, operationId: a.op(head), kind: "run", operatorCode })
+        .pipe(Effect.flip);
+      expect(busy).toMatchObject({ _tag: "InvalidState" });
+      expect(busy).toHaveProperty("message", expect.stringContaining(`already running on ${head}`));
+      expect((yield* floor.floorMachine({ machineCode: head })).timer?.id).toBe(timer.id);
+
+      // What the line made today counts every size.
+      yield* b.backdate(timer.id, 30);
+      yield* floor.stopTimer({ timerId: timer.id, next: { kind: "run" } });
+      const run = (yield* floor.floorMachine({ machineCode: head })).timer!;
+      yield* b.backdate(run.id, 60);
+      yield* floor.stopTimer({ timerId: run.id, goodQty: 400, scrapQty: 5 });
+      expect((yield* floor.floorMachine({ machineCode: size })).output).toEqual({
+        goodQty: 400,
+        scrapQty: 5,
+        setupHours: 0.5,
+        runHours: 1,
+        downHours: 0,
+        jobs: 1,
+        finished: 0,
+      });
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("completes the job with the last step, once nothing else is being timed on it", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, reload, backdate } =
