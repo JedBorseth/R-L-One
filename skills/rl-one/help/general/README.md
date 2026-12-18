@@ -53,6 +53,7 @@ sidebar, see [Roles and permissions](roles-and-permissions.md).
 - [Printing](printing.md)
 - [Your preferences](your-preferences.md)
 - [No access, not found and error screens](error-screens.md)
+- [What RL One records about how it's used](usage-analytics.md)
 
 ## Access
 

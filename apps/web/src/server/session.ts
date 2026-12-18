@@ -6,13 +6,24 @@ import { type SessionUser as AuthSessionUser, microsoftConfig, sessionUserFor } 
 export type SessionUser = AuthSessionUser & {
   /** Whether this is the staging deploy, which leaves out connecting Claude (docs/mcp.md). */
   readonly staging: boolean;
+  /**
+   * The PostHog project key when this deploy records usage (production only,
+   * docs/analytics.md); absent elsewhere, and then the browser loads no analytics at all.
+   */
+  readonly analyticsKey?: string;
 };
 
 /** The signed-in user, or `null`. Route guards call this on every navigation. */
 export const getSessionUser = createServerFn({ method: "GET" }).handler(
   async (): Promise<SessionUser | null> => {
     const user = await sessionUserFor(getRequestHeaders());
-    return user && { ...user, staging: env.STAGE === "staging" };
+    return (
+      user && {
+        ...user,
+        staging: env.STAGE === "staging",
+        ...(env.POSTHOG_KEY && { analyticsKey: env.POSTHOG_KEY }),
+      }
+    );
   },
 );
 

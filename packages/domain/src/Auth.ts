@@ -42,6 +42,13 @@ export const staffUserWithRoles = (
  */
 export const STAFF_USER_HEADER = "x-rl-one-user";
 
+/**
+ * Set to `claude` on calls the website's MCP endpoint makes for Claude, so usage analytics can
+ * tell them from the screens' (docs/analytics.md). The `/rpc` proxy drops any copy the browser
+ * sends.
+ */
+export const CALLER_HEADER = "x-rl-one-via";
+
 /** Every RPC that needs a signed-in user fails with this when there is none. */
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}) {}
 

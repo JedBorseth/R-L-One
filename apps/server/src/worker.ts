@@ -17,6 +17,7 @@ import { QuickBooksApp, quickBooksAppFromConfig } from "./quickbooks/QuickBooksA
 import { QuickBooksRepo } from "./quickbooks/QuickBooksRepo.ts";
 import { isQuickBooksRoute, quickBooksRoutes } from "./quickbooks/routes.ts";
 import { FxRateRepo } from "./quoting/FxRateRepo.ts";
+import { Analytics, analyticsFromConfig } from "./shared/Analytics.ts";
 import { Background } from "./shared/afterCommit.ts";
 
 /**
@@ -63,6 +64,8 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
     const bucket = yield* Cloudflare.R2.ReadWriteBucket(yield* Files);
     // The Intuit app's keys: read here, in init, so a deploy binds them to the worker.
     const quickBooksApp = yield* quickBooksAppFromConfig;
+    // Usage analytics (docs/analytics.md): PostHog on production, the one deploy with a key.
+    const analytics = yield* analyticsFromConfig;
 
     // Build every handler group, service and the SqlClient once per isolate,
     // not on every request: the returned Effect runs for each request, and an
@@ -140,6 +143,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
       const rpc = yield* RpcServer.toHttpEffect(RlOneRpcs).pipe(
         Effect.provideService(FileStorage, files),
         Effect.provideService(Background, background),
+        analytics ? Effect.provideService(Analytics, analytics) : (effect) => effect,
       );
       return Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;

@@ -174,6 +174,7 @@ server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 
 | `QUICKBOOKS_CLIENT_SECRET` | secret (or environment secret per stage) | the Intuit app's client secret, which also encrypts the saved QuickBooks tokens; Setup > QuickBooks says "Not set up" until it is set |
 | `ADMIN_EMAILS` | variable (or environment variable per stage) | comma-separated staff emails that are always admins ([auth.md](auth.md)); without it nobody can give roles on a fresh deploy |
 | `TEST_SIGN_IN_SECRET` | environment secret (`staging` only) | lets the browser tests sign in on staging; ignored on `prod` |
+| `POSTHOG_KEY` | variable | the PostHog project key usage analytics go to ([analytics.md](analytics.md)); the Deploy workflow passes it for `prod` only |
 
 Deploy state lives in the Cloudflare account, in Alchemy's `alchemy-state-store` Worker (its
 token is kept in Secrets Store), so CI and every machine share it. `pnpm dev` and `pnpm e2e`

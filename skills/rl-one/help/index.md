@@ -52,6 +52,7 @@ README: what the area is for, its screens and its words.
 - [Users and roles](general/users-and-roles.md): The admin screen listing everyone who has signed in, with their roles and status, and the Roles and Activity tabs.
 - [Waiting for access, disabled, or outside your hours](general/waiting-for-access.md): The three pages you see instead of RL One when you have no role yet, are disabled, or are outside your access hours.
 - [Waiting on you](general/waiting-on-you.md): The dashboard's work queues, what each count means, and the list each one opens.
+- [What RL One records about how it's used](general/usage-analytics.md): The live RL One records which screens staff open, what they click and save, and replays of sessions with every word hidden, to find what to improve.
 - [Who sees prices, costs and contact details](general/prices-costs-and-contact-details.md): Selling prices, costs and customer contact details are each hidden from roles that don't need them, on screens, exports, History, prints and Claude.
 - [Your dashboard](general/dashboard.md): The home page each role opens on, the tabs for people with several roles, the buttons at the top, and Customize to choose your own panels.
 - [Your preferences](general/your-preferences.md): Theme, dashboard panels and notifications you set yourself; default stock location, sales rep, rows to load at a time and print immediately, which an admin sets for you.

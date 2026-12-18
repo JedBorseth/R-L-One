@@ -49,6 +49,8 @@ jobs:
       ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
       # Staging only: lets the deployed browser tests sign in.
       TEST_SIGN_IN_SECRET: ${{ secrets.TEST_SIGN_IN_SECRET }}
+      # Production only: the PostHog project key usage analytics go to (docs/analytics.md).
+      POSTHOG_KEY: ${{ inputs.stage == 'prod' && vars.POSTHOG_KEY || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
