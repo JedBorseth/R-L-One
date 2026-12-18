@@ -91,7 +91,10 @@ under `apps/web/src/routes/_staff/`.
 
 ## Compact view
 
-Each person can turn on **Compact view** (top bar, user menu or ⌘K) to fit more on the screen.
+Office screens are dense by default: **Compact view** is on for everyone unless they turn it off
+(top bar, user menu or ⌘K). Staff prefer the table-like OrderlineBOX screens, so in compact view
+every table cell is ruled off, panels have square-ish corners, and an empty list is one line.
+A missing cookie (a new computer) renders compact.
 `lib/compact-view.tsx` keeps it in `staff_preferences.compact_view`, mirrors it in a cookie so the
 page renders that way from the start, and puts `data-density="compact"` on `<html>` while an
 office screen shows. The shop-floor and driver screens never get it, and printed documents

@@ -89,7 +89,10 @@ export function Panel({
   return (
     <section
       data-slot="panel"
-      className={cn("bg-card text-card-foreground shadow-card min-w-0 rounded-xl", className)}
+      className={cn(
+        "bg-card text-card-foreground shadow-card min-w-0 rounded-xl compact:rounded-md",
+        className,
+      )}
     >
       {(title || action) && (
         <div className="flex items-start justify-between gap-4 px-(--panel-p) pt-(--panel-head-pt) compact:items-center">
@@ -153,7 +156,7 @@ export function StatCard({
   return (
     <section
       className={cn(
-        "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5 compact:flex-row compact:flex-wrap compact:content-start compact:items-baseline compact:gap-x-2 compact:gap-y-0.5 compact:px-3 compact:py-2",
+        "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5 compact:rounded-md compact:flex-row compact:flex-wrap compact:content-start compact:items-baseline compact:gap-x-2 compact:gap-y-0.5 compact:px-3 compact:py-2",
         className,
       )}
     >
@@ -255,15 +258,19 @@ export function EmptyMessage({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center compact:py-6">
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center compact:flex-row compact:flex-wrap compact:gap-x-3 compact:gap-y-1 compact:px-3 compact:py-2">
       {Icon && (
-        <div className="bg-muted text-muted-foreground mb-1 flex size-10 items-center justify-center rounded-lg">
+        <div className="bg-muted text-muted-foreground mb-1 flex size-10 items-center justify-center rounded-lg compact:hidden">
           <Icon className="size-5" />
         </div>
       )}
-      <p className="text-sm font-medium">{title}</p>
-      {description && <p className="text-muted-foreground max-w-sm text-sm">{description}</p>}
-      {action && <div className="mt-2">{action}</div>}
+      <p className="text-sm font-medium compact:text-[13px]">{title}</p>
+      {description && (
+        <p className="text-muted-foreground max-w-sm text-sm compact:max-w-none compact:text-xs">
+          {description}
+        </p>
+      )}
+      {action && <div className="mt-2 compact:mt-0">{action}</div>}
     </div>
   );
 }

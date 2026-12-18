@@ -1,8 +1,11 @@
 import {
+  type ClientRect,
   type CollisionDetection,
+  type DroppableContainer,
   type KeyboardCoordinateGetter,
   pointerWithin,
   rectIntersection,
+  type UniqueIdentifier,
 } from "@dnd-kit/core";
 import type { PlanItem } from "./model";
 
@@ -49,15 +52,59 @@ const rank = (drop: DropData["kind"] | undefined) =>
   drop === "before" || drop === "lane-before" ? 0 : 1;
 
 /**
+ * The part of each target that shows. A lane or day scrolled out of the board's sideways strip
+ * is still measured at full size, under the drawer or past the board's edge: it must not catch
+ * a card the person is holding over something else, nor start the strip scrolling.
+ */
+const shownRects = (
+  rects: ReadonlyMap<UniqueIdentifier, ClientRect>,
+  containers: ReadonlyArray<DroppableContainer>,
+) => {
+  const strips = new Map<Element, DOMRect>();
+  const shown = new Map<UniqueIdentifier, ClientRect>();
+  for (const container of containers) {
+    const rect = rects.get(container.id);
+    if (!rect) continue;
+    const strip = container.node.current?.closest("[data-scroll-x]");
+    if (!strip) {
+      shown.set(container.id, rect);
+      continue;
+    }
+    let clip = strips.get(strip);
+    if (!clip) {
+      clip = strip.getBoundingClientRect();
+      strips.set(strip, clip);
+    }
+    const left = Math.max(rect.left, clip.left);
+    const right = Math.min(rect.right, clip.right);
+    const top = Math.max(rect.top, clip.top);
+    const bottom = Math.min(rect.bottom, clip.bottom);
+    if (right <= left || bottom <= top) continue;
+    shown.set(container.id, {
+      left,
+      right,
+      top,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+    });
+  }
+  return shown;
+};
+
+/**
  * Pointer first (what is under the cursor), the dragged card's box for the keyboard; only
- * targets that accept what is dragged, and a card in a cell before the cell itself.
+ * targets that accept what is dragged and show on screen, and a card in a cell before the
+ * cell itself.
  */
 export const planningCollisions: CollisionDetection = (args) => {
   const dragKind = (args.active.data.current as DragData | undefined)?.kind;
-  const droppableContainers = args.droppableContainers.filter((c) =>
+  const accepted = args.droppableContainers.filter((c) =>
     accepts(dragKind, (c.data.current as DropData | undefined)?.kind),
   );
-  const scoped = { ...args, droppableContainers };
+  const droppableRects = shownRects(args.droppableRects, accepted);
+  const droppableContainers = accepted.filter((c) => droppableRects.has(c.id));
+  const scoped = { ...args, droppableContainers, droppableRects };
   const hits = args.pointerCoordinates ? pointerWithin(scoped) : [];
   const found = hits.length > 0 ? hits : rectIntersection(scoped);
   const kindOf = (id: string | number) =>

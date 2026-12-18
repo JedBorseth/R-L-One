@@ -103,7 +103,7 @@ README: what the area is for, its screens and its words.
 - [Quoting and items](estimating/README.md): Quotes, items (specs), samples and the board and quoting setup behind them; what each page covers and the words used.
 - [Add a board grade](estimating/add-a-board-grade.md): Add a board grade (one or the standard set for a flute) and the supplier prices that go with it.
 - [Add a style](estimating/add-a-style.md): Add a new box style, or copy one to another flute or number, and give it a standard route.
-- [Add an inner sleeve (laminated box)](estimating/add-an-inner-sleeve.md): Turn an item into a laminated box with an inner sleeve cut to its blank and scores, pick the sleeve's board and the steps that make it.
+- [Add an inner sleeve (laminated box)](estimating/add-an-inner-sleeve.md): Turn an item into a laminated box with an inner sleeve cut to its blank and scores or to a size of its own, pick the sleeve's board and the steps that make it.
 - [Approve an item](estimating/approve-an-item.md): Work through an item's Before approval checklist and approve it so it can be ordered; the Items to approve queue.
 - [Board grades and supplier prices](estimating/board-grades.md): The board grades RL One knows, with their test, flute and weight, and what each supplier charges for them in area bands for purchasing.
 - [Board price books](estimating/board-price-books.md): Each board supplier's price list as printed (grades by order-size tier, adders, surcharges, set-ups), which quotes and item costing price board from; with history and a price check.
@@ -121,7 +121,7 @@ README: what the area is for, its screens and its words.
 - [Linerboard combination](estimating/linerboard-combination.md): Tell the mill exactly what a board is made of (each liner and medium, its weight and paper, and the flutes), once on the board grade or on one item for a special board; every board purchase order, the job sheet and the item print it.
 - [Make an item a kit](estimating/make-a-kit.md): List the items and bought-in parts that go into one kit, so ordering the kit makes or buys each component.
 - [Mark a quote lost](estimating/mark-a-quote-lost.md): Record that the customer said no, with a lost reason, so win/loss figures stay honest.
-- [Quote a laminated box or sheet](estimating/quote-a-laminated-box.md): Price a laminated box from its outer's size or by its blank (octagons), or a laminated sheet of several layers.
+- [Quote a laminated box or sheet](estimating/quote-a-laminated-box.md): Price a laminated box from its outer's and inner's own sizes or by their blanks (octagons), or a laminated sheet of several layers.
 - [Quote a new box](estimating/quote-a-new-box.md): Start a quote, enter the box size, board and print, set the quantities and check the prices.
 - [Quote editor](estimating/quote-editor.md): The quote screen: the inputs, quantities and prices side by side, setting a margin or a price, which prices are sent, the cost breakdown and board prices, documents, requirements, comments, history and every action.
 - [Quotes list](estimating/quotes-list.md): Every quote with its smallest quantity, price, margin and status; + opens its other prices; low margins are flagged; tabs for yours, approvals, drafts, sent, won and lost; tick several of one customer's to print them together.

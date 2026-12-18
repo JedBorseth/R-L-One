@@ -193,6 +193,9 @@ const designColumns = {
   innerSleeve: "inner_sleeve",
   innerSupplierMaterialId: "inner_supplier_material_id",
   innerStockBoardPartId: "inner_stock_board_part_id",
+  innerBlankWidth16ths: "inner_blank_width_16ths",
+  innerBlankLength16ths: "inner_blank_length_16ths",
+  innerCrossScores16ths: "inner_cross_scores_16ths",
   blankWidth16ths: "blank_width_16ths",
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
@@ -884,11 +887,20 @@ export class SpecRepo extends Context.Service<
           innerSleeve: boolean;
           material: number | null;
           part: number | null;
+          ownWidth: number;
+          ownLength: number;
         }>`
           SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
-                 inner_stock_board_part_id AS part
+                 inner_stock_board_part_id AS part,
+                 inner_blank_width_16ths AS "ownWidth", inner_blank_length_16ths AS "ownLength"
           FROM spec_versions WHERE id = ${versionId}
         `.pipe(Effect.orDie);
+        if (inner && inner.ownWidth > 0 !== inner.ownLength > 0) {
+          return yield* new ValidationFailed({
+            message:
+              "The inner sleeve's own size needs both its height and its length, or neither to make it the outer's size",
+          });
+        }
         if (inner && inner.material !== null && inner.part !== null) {
           return yield* new ValidationFailed({
             message:
@@ -954,6 +966,7 @@ export class SpecRepo extends Context.Service<
           "component2CrossScores16ths",
           "component3MillScores16ths",
           "component3CrossScores16ths",
+          "innerCrossScores16ths",
         ] as const) {
           const scores = input[key];
           if (scores !== undefined) row[designColumns[key]] = [...scores];

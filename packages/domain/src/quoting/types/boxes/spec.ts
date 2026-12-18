@@ -229,8 +229,13 @@ export const boxesToSpec = (
         : `Slotter panels: ${sl.panels.map(inchesText).join(" | ")} in (${sl.panelsAre})`,
     );
   }
+  const setByHand = g.blank.manual;
   notes.push(
-    `Blank ${inchesText(g.blank.w)} × ${inchesText(g.blank.l)} in · ${g.sqftBlank.toFixed(3)} sq ft${
+    `Blank ${inchesText(g.blank.w)} × ${inchesText(g.blank.l)} in${
+      setByHand
+        ? ` (set by hand on the quote; calculated ${inchesText(setByHand.w)} × ${inchesText(setByHand.l)})`
+        : ""
+    } · ${g.sqftBlank.toFixed(3)} sq ft${
       useSmall && g.smallLine
         ? ` · small run on ${inchesText(g.smallLine.sheetW)} × ${inchesText(g.smallLine.sheetL)} sheet, ${g.smallLine.up} per sheet`
         : ""
@@ -302,6 +307,7 @@ export const boxesToSpec = (
     depthIn: d.dims?.depth ?? 0,
     blankWidthIn: g.blank.w,
     blankLengthIn: g.blank.l,
+    ...(g.blank.manual ? { blankManual: true } : {}),
     numberUp: g.orderLine.up,
     ...(laidOut && lay
       ? { layout: { across: lay.cols, along: lay.rows, turned: lay.turned } }

@@ -36,7 +36,7 @@ const DEFAULTS = new StaffPreferences({
   listPageSize: null,
   accessHours: null,
   dashboards: [],
-  compactView: false,
+  compactView: true,
 });
 
 /**

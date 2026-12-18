@@ -135,11 +135,18 @@ const SpecDesignFields = {
    */
   boardCombination: Schema.NullOr(BoardCombination),
   /**
-   * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
-   * of its own; it is always the outer's blank length and cross scores, as tall as the
-   * outer's depth (`innerSleeveOf`), so the two line up.
+   * A laminated box: an inner sleeve glued to the back of the body. Unless it has a size of its
+   * own (below), it is the outer's blank length and cross scores, as tall as the outer's depth
+   * (`innerSleeveOf`), so the two line up.
    */
   innerSleeve: Schema.Boolean,
+  /**
+   * The sleeve's own blank, sixteenths: height (across the flutes) × length, and its cross
+   * scores along it, glue tab first (empty when none). 0 when the sleeve is the outer's size.
+   */
+  innerBlankWidth16ths: Sixteenths,
+  innerBlankLength16ths: Sixteenths,
+  innerCrossScores16ths: Scores,
   /** The sleeve's board, bought for the job (a grade from one supplier)... */
   innerSupplierMaterialId: Schema.NullOr(RowId),
   /** ...or cut from a stock sheet. */

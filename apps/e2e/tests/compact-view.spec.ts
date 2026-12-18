@@ -4,15 +4,16 @@ import { openCommandMenu } from "./command-menu.ts";
 import { newCustomer, rpc } from "./quotes-helpers.ts";
 
 /**
- * Compact view: each person turns it on for themselves, rows get shorter, it is still on after
- * a reload and on another computer, and the shop-floor screen ignores it. Made-up ZZ data only.
+ * Compact view: on for everyone to start with; each person turns it off or on for themselves,
+ * rows get shorter, the choice holds after a reload and on another computer, and the shop-floor
+ * screen ignores it. Made-up ZZ data only.
  */
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 
-/** A user of this test's own, so nobody else's screens change under them. */
+/** A user of this test's own, so nobody else's screens change under them. Starts roomy. */
 const signInFresh = async (page: Page, who: string) => {
   await signIn(page.request, `zz-e2e-compact-${who}@rlpackaging.ca`, ["admin"]);
-  // A retry starts from the default.
+  // Off, so the test sees it go on; a retry starts from the same place.
   await rpc(page.request, "setCompactView", { compact: false });
 };
 
@@ -33,9 +34,9 @@ test("compact view makes rows shorter and stays on, here and on another computer
   const list = `/customers?q=${code}`;
 
   await page.goto(list);
-  const roomy = await rowHeight(page);
-  expect(roomy).toBeGreaterThanOrEqual(40);
-  await expect(toggle(page)).not.toBeChecked();
+  // This browser has no cookie yet, so it renders compact until the kept "off" arrives.
+  await expect(toggle(page)).not.toBeChecked({ timeout: 20_000 });
+  await expect.poll(() => rowHeight(page)).toBeGreaterThanOrEqual(40);
 
   const saved = page.waitForResponse(
     (r) => r.url().includes("/rpc") && (r.request().postData() ?? "").includes("setCompactView"),
@@ -94,4 +95,12 @@ test("the Ctrl-K menu and the user menu turn it on and off; the shop floor ignor
   await item.click();
   await expect(toggle(page)).not.toBeChecked();
   await expect(page.locator("html")).not.toHaveAttribute("data-density", "compact");
+});
+
+test("someone who never chose starts in compact view", async ({ page }) => {
+  // A new address each run: nothing kept for them yet.
+  await signIn(page.request, `zz-e2e-compact-new-${Date.now()}@rlpackaging.ca`, ["admin"]);
+  await page.goto("/customers");
+  await expect(toggle(page)).toBeChecked({ timeout: 20_000 });
+  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });

@@ -68,7 +68,7 @@ export function PartPicker({
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
         <Command>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>

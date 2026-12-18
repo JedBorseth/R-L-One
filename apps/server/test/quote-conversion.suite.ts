@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import {
+  innerSleeveOf,
   KitRpcs,
   ProductionRpcs,
   PurchasingRpcs,
@@ -1108,6 +1109,52 @@ export const quoteConversionSuite = () =>
           expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([640, 768]);
           expect(spec.innerSleeve).toBe(true);
           expect(spec.innerSupplierMaterialId).toBe(board.supplierMaterialIds[0]);
+          // No scores to cut the sleeve to: it keeps the blank it was quoted on.
+          expect([spec.innerBlankWidth16ths, spec.innerBlankLength16ths]).toEqual([640, 768]);
+          expect(spec.innerCrossScores16ths).toEqual([]);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a laminated quote's inner of its own size converts with the sleeve's own blank and panels",
+      () =>
+        Effect.gen(function* () {
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          yield* material(`${grade} C`, [mill]);
+          const b = quoteBoard(grade, book);
+          const { quote } = yield* quoteFor("lamination", (d) => {
+            const i = withBoard(d as Record<string, unknown>, b) as Record<string, unknown>;
+            const inner = i.inner as Record<string, unknown>;
+            // The outer is the box inside, 12 × 10 × 8; the sleeve 11 × 9 × 7, a 1.5" tab.
+            return {
+              ...i,
+              L: 12,
+              W: 10,
+              D: 8,
+              inner: { ...inner, ownSize: true, L: 11, W: 9, D: 7, glueTab: 1.5 },
+            };
+          });
+          const result = yield* quotes.convertQuote({ quoteNo: quote.quoteNo });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          expect(spec.innerSleeve).toBe(true);
+          // As tall as its own depth, around its own panels; the outer's blank is its own.
+          expect(spec.innerBlankWidth16ths).toBe(7 * 16);
+          expect(spec.innerCrossScores16ths[0]).toBe(24);
+          expect(spec.innerCrossScores16ths).toHaveLength(5);
+          expect(spec.innerCrossScores16ths.reduce((a, x) => a + x, 0)).toBe(
+            spec.innerBlankLength16ths,
+          );
+          expect(spec.innerBlankLength16ths).toBeLessThan(spec.blankLength16ths);
+          expect(innerSleeveOf(spec)).toEqual({
+            blankWidth16ths: spec.innerBlankWidth16ths,
+            blankLength16ths: spec.innerBlankLength16ths,
+            crossScores16ths: spec.innerCrossScores16ths,
+          });
         }).pipe(withQuoting({})),
       60_000,
     );

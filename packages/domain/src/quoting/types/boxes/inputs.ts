@@ -6,7 +6,12 @@ import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts"
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
 import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
-import { type BoxScoreOverride, readScoreOverride } from "./score-override.ts";
+import {
+  type BoxBlankOverride,
+  type BoxScoreOverride,
+  readBlankOverride,
+  readScoreOverride,
+} from "./score-override.ts";
 
 /**
  * The box quote types' inputs. One shape for every box type (they share rl-erp's boxpad
@@ -93,6 +98,11 @@ export interface BoxesInputs {
    * when they follow the sizes (and on quotes saved before RL One had it).
    */
   readonly scoreOverride?: BoxScoreOverride;
+  /**
+   * The blank's size set by hand in the score editor (Change sheet size), in place of the
+   * worked-out one; absent when it follows the sizes (and on quotes saved before RL One had it).
+   */
+  readonly blankOverride?: BoxBlankOverride;
   /** Pads: count & band. */
   readonly band: boolean;
   /** Pads and die cut: the sheet the pieces are cut from. */
@@ -335,6 +345,12 @@ const scoreOverrideOf = (raw: unknown): { readonly scoreOverride?: BoxScoreOverr
   return scoreOverride ? { scoreOverride } : {};
 };
 
+/** A saved blank size set by hand, when it decodes; none otherwise (the blank follows the sizes). */
+const blankOverrideOf = (raw: unknown): { readonly blankOverride?: BoxBlankOverride } => {
+  const blankOverride = readBlankOverride(raw);
+  return blankOverride ? { blankOverride } : {};
+};
+
 /** Tolerant read: anything missing or invalid takes the style's default. */
 export const normalizeBoxes = (
   style: BoxStyleId,
@@ -398,6 +414,7 @@ export const normalizeBoxes = (
     extras: flags(o.extras, d.extras),
     scoreNote: typeof o.scoreNote === "string" ? o.scoreNote : d.scoreNote,
     ...scoreOverrideOf(o.scoreOverride),
+    ...blankOverrideOf(o.blankOverride),
     band: o.band === true,
     padSheet: {
       mode: oneOf(ps.mode, ["stock", "custom", "manual"] as const, d.padSheet.mode),
