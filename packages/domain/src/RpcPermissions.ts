@@ -351,6 +351,7 @@ export const RPC_PERMISSIONS = {
   correctBooking: "production.book",
   listBookings: "production.view",
   bookToStock: "production.book",
+  bookProductionToStock: "production.book",
   // Taking a receipt back out is booking to stock undone.
   reverseJobReceipt: "production.book",
   amendJobReceipt: "production.book",

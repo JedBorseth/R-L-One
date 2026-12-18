@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type CheckWarning, stockBookingWarnings, type WorksOrder } from "@rl-one/domain";
+import {
+  type BookToStockInput,
+  type CheckWarning,
+  JobCheckFacts,
+  stockBookingWarnings,
+  type WorksOrder,
+} from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -17,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,16 +40,17 @@ import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { bookToStockAtom, productionKey } from "@/rpc/production";
-import { locationCodesAtom, stockKey } from "@/rpc/stock";
+import { locationCodesAtom, stockKey, warehouseCodesAtom } from "@/rpc/stock";
 import { CheckWarnings, LastOffCheck } from "./last-off-check";
-import { PalletQuantities, usePalletSplit } from "./pallet-quantities";
+import { PalletQuantities, type PalletSplit, usePalletSplit } from "./pallet-quantities";
 import { describeFailure } from "./status";
 
 /**
  * Why booking `quantity` more needs a reason: more than the job has made, or nothing made or
- * issued on a job with no route. Null when it needs none.
+ * issued on a job with no route. Null when it needs none. `madeNow` is good being booked off
+ * the last step in the same booking.
  */
-export const stockWarning = (job: WorksOrder, quantity: number): string | null => {
+export const stockWarning = (job: WorksOrder, quantity: number, madeNow = 0): string | null => {
   if (quantity <= 0) return null;
   if (job.operations.length === 0) {
     const issued = job.materialIssues.reduce((sum, i) => sum + i.quantity, 0);
@@ -51,11 +58,12 @@ export const stockWarning = (job: WorksOrder, quantity: number): string | null =
       ? "Nothing has been booked or issued on this job."
       : null;
   }
-  const waiting = job.madeQty - job.bookedToStockQty;
+  const made = job.madeQty + madeNow;
+  const waiting = made - job.bookedToStockQty;
   if (quantity <= waiting) return null;
-  return job.madeQty <= 0
+  return made <= 0
     ? "Nothing has been booked off the last machine yet."
-    : `That is ${formatInteger(quantity - Math.max(waiting, 0))} more than the job has made (${formatInteger(job.madeQty)} made, ${formatInteger(job.bookedToStockQty)} already in stock).`;
+    : `That is ${formatInteger(quantity - Math.max(waiting, 0))} more than the job has made (${formatInteger(made)} made, ${formatInteger(job.bookedToStockQty)} already in stock).`;
 };
 
 /**
@@ -104,7 +112,7 @@ export function BookToStockDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("sm:max-w-[520px]", className)}>
+      <DialogContent className={cn("sm:max-w-[560px]", className)}>
         {open && <BookToStockFields job={job} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -124,26 +132,89 @@ const readPrintLabels = () => {
   }
 };
 
-function BookToStockFields({
-  job,
-  onDone,
-}: {
+/** A booking that is still to happen, counted as if it had: the stock goes in after it. */
+export interface StockBookingContext {
+  /** Good booked off the last step in the same booking. */
+  readonly madeNow: number;
+  /** Scrap booked in the same booking. */
+  readonly scrapNow: number;
+  /** The same booking completes the job's last step. */
+  readonly finishesLastStep: boolean;
+}
+
+const NOTHING_NOW: StockBookingContext = { madeNow: 0, scrapNow: 0, finishesLastStep: false };
+
+/** The facts the close-out checks read, as they will be once `now` is booked. */
+const factsAfter = (facts: JobCheckFacts, now: StockBookingContext): JobCheckFacts =>
+  now.madeNow === 0 && now.scrapNow === 0 && !now.finishesLastStep
+    ? facts
+    : new JobCheckFacts({
+        ...facts,
+        madeQty: facts.madeQty + now.madeNow,
+        scrapQty: facts.scrapQty + now.scrapNow,
+        lastStepDone: facts.lastStepDone || now.finishesLastStep,
+      });
+
+/**
+ * A booking of finished goods to stock, as typed: the quantity, its pallet breakdown, the
+ * warehouse and stock location, labels, and the close-out checks. Shared by Book to stock and
+ * the booking dialog, which books a last step and its stock in one go.
+ */
+export interface StockBooking {
   readonly job: WorksOrder;
-  readonly onDone: () => void;
-}) {
-  const bookToStock = useAtomSet(bookToStockAtom, { mode: "promiseExit" });
-  const navigate = useNavigate();
-  // One key per dialog: a double submit or a retry after a timeout receives once.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const waiting = Math.max(0, job.madeQty - job.bookedToStockQty);
-  const [quantity, setQuantity] = useState(waiting > 0 ? String(waiting) : "");
-  const [notes, setNotes] = useState("");
+  readonly quantityText: string;
+  readonly setQuantity: (text: string) => void;
+  readonly qty: number;
+  readonly split: PalletSplit;
+  readonly warehouseCode: string;
+  readonly setWarehouseCode: (code: string) => void;
+  readonly defaultWarehouse: string | undefined;
+  readonly locationCode: string;
+  readonly setLocationCode: (code: string) => void;
+  readonly printLabels: boolean;
+  readonly setPrintLabels: (on: boolean) => void;
+  readonly facts: JobCheckFacts | null;
+  readonly final: boolean;
+  readonly setFinal: (final: boolean) => void;
+  readonly initials: string;
+  readonly setInitials: (initials: string) => void;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly warnings: ReadonlyArray<CheckWarning>;
+  /** Why it can't be booked as it is; null when it can. */
+  readonly problem: string | null;
+  /** What the server is sent, less the idempotency key and notes. */
+  readonly payload: () => Omit<BookToStockInput, "idempotencyKey" | "notes">;
+}
+
+/**
+ * The state of a stock booking on `job`. The quantity starts at what the job has made and not
+ * booked to stock (with `now`'s good), and follows it until someone types their own.
+ */
+export function useStockBooking(
+  job: WorksOrder,
+  now: StockBookingContext = NOTHING_NOW,
+  /** False while the stock half is not wanted: its checks are not read. */
+  enabled = true,
+): StockBooking {
+  const waiting = Math.max(0, job.madeQty + now.madeNow - job.bookedToStockQty);
+  const [ownQuantity, setOwnQuantity] = useState<string | null>(null);
+  // Opened straight after a booking, the job may still be refetching: until someone types a
+  // quantity, it follows what is waiting.
+  const quantityText = ownQuantity ?? (waiting > 0 ? String(waiting) : "");
   const [reason, setReason] = useState("");
   // Starts at the user's default location, else the default cost centre's; empty is the main
   // warehouse (WHSE). Null until someone picks one.
   const defaultLocation = useDefaultLocation();
   const [chosenLocation, setLocationCode] = useState<string | null>(null);
   const locationCode = chosenLocation ?? defaultLocation ?? "";
+  // The default warehouse until someone picks another; pallets left without one are in it.
+  const warehouses = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
+  const defaultWarehouse = warehouses.find(
+    (w) => w.active && w.attributes.isDefault === true,
+  )?.code;
+  const [chosenWarehouse, setWarehouseCode] = useState<string | null>(null);
+  const warehouseCode = chosenWarehouse ?? defaultWarehouse ?? "";
   // Kept per browser: a station that labels pallets as they come off keeps it ticked.
   const [printLabels, setPrintLabelsState] = useState(readPrintLabels);
   const setPrintLabels = (on: boolean) => {
@@ -154,26 +225,17 @@ function BookToStockFields({
       // Storage blocked: the choice lasts for this dialog only.
     }
   };
-  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
-  // Opened straight after a booking, the job may still be refetching: until someone types a
-  // quantity, it follows what is waiting.
-  const [ownQuantity, setOwnQuantity] = useState(false);
-  useEffect(() => {
-    if (ownQuantity || waiting <= 0) return;
-    setQuantity(String(waiting));
-  }, [waiting]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // Close-out checks (docs/departures.md): without what they read, the booking goes unchecked.
   const { canCall } = useAccess();
   const factsResult = useAtomValue(
-    queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(job.woNo)),
+    queryIf(enabled && canCall("jobCheckFacts"), () => jobCheckFactsQuery(job.woNo)),
   );
-  const facts = AsyncResult.getOrElse(factsResult, () => null);
+  const readFacts = AsyncResult.getOrElse(factsResult, () => null);
+  const facts = readFacts === null ? null : factsAfter(readFacts, now);
   const [ownFinal, setFinal] = useState<boolean | null>(null);
   const [initials, setInitials] = useState("");
 
-  const qty = toNumber(quantity);
+  const qty = toNumber(quantityText);
   // Pallets follow the quantity until someone types one of their own.
   const split = usePalletSplit(qty, job.palletQty);
   // The last of the job when it takes all that was made, and the run is over: its last step is
@@ -182,9 +244,9 @@ function BookToStockFields({
     ownFinal ??
     (facts !== null &&
       qty > 0 &&
-      qty >= job.madeQty - job.bookedToStockQty &&
-      (facts.lastStepDone || job.madeQty >= job.quantity));
-  const made = stockWarning(job, qty);
+      qty >= waiting &&
+      (facts.lastStepDone || job.madeQty + now.madeNow >= job.quantity));
+  const made = stockWarning(job, qty, now.madeNow);
   const warnings: ReadonlyArray<CheckWarning> = [
     ...(made === null ? [] : [{ kind: "over" as const, message: made }]),
     ...(facts === null || qty <= 0
@@ -196,42 +258,224 @@ function BookToStockFields({
           lastOffInitials: initials,
         })),
   ];
-  const ready = split.valid && (warnings.length === 0 || reason.trim() !== "");
+  const problem =
+    split.problem ??
+    (warnings.length > 0 && reason.trim() === "" ? "Say why this stock is going in." : null);
 
-  const changeQuantity = (text: string) => {
-    setOwnQuantity(true);
-    setQuantity(text);
+  return {
+    job,
+    quantityText,
+    setQuantity: setOwnQuantity,
+    qty,
+    split,
+    warehouseCode,
+    setWarehouseCode,
+    defaultWarehouse,
+    locationCode,
+    setLocationCode,
+    printLabels,
+    setPrintLabels,
+    facts: readFacts,
+    final,
+    setFinal,
+    initials,
+    setInitials,
+    reason,
+    setReason,
+    warnings,
+    problem,
+    payload: () => ({
+      woNo: job.woNo,
+      quantity: qty,
+      pallets: split.quantities.map((q) => ({
+        quantity: q,
+        ...(job.palletTypeCode ? { palletTypeCode: job.palletTypeCode } : {}),
+      })),
+      ...(warnings.length > 0 ? { reason: reason.trim() } : {}),
+      ...(locationCode ? { locationCode } : {}),
+      // The default warehouse is left unsaid: a pallet with none is in it.
+      ...(warehouseCode && warehouseCode !== defaultWarehouse ? { warehouseCode } : {}),
+      ...(readFacts !== null
+        ? { final, ...(final && initials.trim() ? { lastOffInitials: initials.trim() } : {}) }
+        : {}),
+    }),
   };
+}
+
+/**
+ * After a stock booking: says so, and opens its pallet labels when "Print pallet labels" is
+ * ticked (else offers them on the toast).
+ */
+export function useStockBooked() {
+  const navigate = useNavigate();
+  return (
+    stock: StockBooking,
+    palletIds: ReadonlyArray<number>,
+    message: { readonly title: string; readonly description: string },
+  ) => {
+    const toLabels = () =>
+      void navigate({
+        to: "/production/$woNo/labels",
+        params: { woNo: String(stock.job.woNo) },
+        search: { pallets: palletIds.join(",") },
+      });
+    toast.success(message.title, {
+      description: message.description,
+      ...(stock.printLabels ? {} : { action: { label: "Print labels", onClick: toLabels } }),
+    });
+    if (stock.printLabels) toLabels();
+  };
+}
+
+/** "1 pallet", "4 pallets". */
+export const palletCount = (n: number) => `${formatInteger(n)} ${n === 1 ? "pallet" : "pallets"}`;
+
+/**
+ * The fields of a stock booking, in the old system's order: quantity, pallet breakdown, the
+ * last-of-the-job checks, warehouse, stock location and pallet labels.
+ */
+export function StockBookingFields({
+  stock,
+  quantityLabel = "Quantity",
+  autoFocus = false,
+}: {
+  readonly stock: StockBooking;
+  readonly quantityLabel?: string;
+  readonly autoFocus?: boolean;
+}) {
+  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  const warehouses = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []).filter(
+    (w) => w.active || w.code === stock.warehouseCode,
+  );
+  const { facts } = stock;
+  return (
+    <>
+      <Field>
+        <FieldLabel htmlFor="stock-quantity">{quantityLabel}</FieldLabel>
+        <Input
+          id="stock-quantity"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step="1"
+          className="w-40 tabular"
+          autoFocus={autoFocus}
+          value={stock.quantityText}
+          onChange={(e) => stock.setQuantity(e.target.value)}
+        />
+      </Field>
+
+      {stock.qty > 0 && <PalletQuantities split={stock.split} />}
+
+      {facts !== null && stock.qty > 0 && (
+        <Label className="text-sm font-normal">
+          <Checkbox checked={stock.final} onCheckedChange={(v) => stock.setFinal(v === true)} />
+          The last of the job: nothing more is coming off the machine
+        </Label>
+      )}
+      {facts !== null && stock.qty > 0 && stock.final && (
+        <LastOffCheck
+          facts={facts}
+          initials={stock.initials}
+          onInitials={stock.setInitials}
+          idPrefix="stock"
+        />
+      )}
+
+      <CheckWarnings
+        warnings={stock.warnings}
+        reason={stock.reason}
+        onReason={stock.setReason}
+        id="stock-reason"
+        placeholder="Why is this going into stock as it is?"
+      />
+
+      <div className="flex flex-wrap items-end gap-4">
+        {warehouses.length > 0 && (
+          <Field className="w-48">
+            <FieldLabel htmlFor="stock-warehouse">Warehouse</FieldLabel>
+            <Select value={stock.warehouseCode} onValueChange={stock.setWarehouseCode}>
+              <SelectTrigger id="stock-warehouse" className="w-full">
+                <SelectValue placeholder="Default warehouse" />
+              </SelectTrigger>
+              <SelectContent>
+                {warehouses.map((w) => (
+                  <SelectItem key={w.code} value={w.code}>
+                    {w.description || w.code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        {locations.length > 0 && (
+          <Field className="w-48">
+            <FieldLabel htmlFor="stock-location">Stock location</FieldLabel>
+            <Select value={stock.locationCode} onValueChange={stock.setLocationCode}>
+              <SelectTrigger id="stock-location" className="w-full">
+                <SelectValue placeholder="Main warehouse" />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map((l) => (
+                  <SelectItem key={l.code} value={l.code}>
+                    {l.description || l.code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <Label className="pb-2 text-sm font-normal">
+          <Checkbox
+            checked={stock.printLabels}
+            onCheckedChange={(v) => stock.setPrintLabels(v === true)}
+          />
+          Print pallet labels
+        </Label>
+      </div>
+      {stock.printLabels && stock.qty > 0 && (
+        <FieldDescription className="-mt-3">
+          Labels open for the {palletCount(stock.split.quantities.length)} of the breakdown once it
+          is booked.
+        </FieldDescription>
+      )}
+    </>
+  );
+}
+
+function BookToStockFields({
+  job,
+  onDone,
+}: {
+  readonly job: WorksOrder;
+  readonly onDone: () => void;
+}) {
+  const bookToStock = useAtomSet(bookToStockAtom, { mode: "promiseExit" });
+  const booked = useStockBooked();
+  // One key per dialog: a double submit or a retry after a timeout receives once.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const stock = useStockBooking(job);
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A fixed problem clears its message.
+  useEffect(() => {
+    if (stock.problem === null) setError(null);
+  }, [stock.problem]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!ready) {
-      setError(
-        !split.balanced
-          ? `The pallets add up to ${formatInteger(split.total)}, not ${formatInteger(qty)}.`
-          : warnings.length > 0 && reason.trim() === ""
-            ? "Say why this stock is going in."
-            : "Enter the quantity and what is on each pallet.",
-      );
+    if (stock.problem !== null) {
+      setError(stock.problem);
       return;
     }
     setBusy(true);
     setError(null);
     const exit = await bookToStock({
       payload: {
-        woNo: job.woNo,
-        quantity: qty,
-        pallets: split.quantities.map((q) => ({
-          quantity: q,
-          ...(job.palletTypeCode ? { palletTypeCode: job.palletTypeCode } : {}),
-        })),
+        ...stock.payload(),
         idempotencyKey,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
-        ...(warnings.length > 0 ? { reason: reason.trim() } : {}),
-        ...(locationCode ? { locationCode } : {}),
-        ...(facts !== null
-          ? { final, ...(final && initials.trim() ? { lastOffInitials: initials.trim() } : {}) }
-          : {}),
       },
       reactivityKeys: [productionKey, stockKey],
     });
@@ -240,18 +484,11 @@ function BookToStockFields({
       setError(describeFailure(exit));
       return;
     }
-    const toLabels = () =>
-      void navigate({
-        to: "/production/$woNo/labels",
-        params: { woNo: String(job.woNo) },
-        search: { pallets: exit.value.palletIds.join(",") },
-      });
-    toast.success(`Booked ${formatInteger(qty)} to stock`, {
-      description: `Job ${job.woNo} · ${split.pallets.length} ${split.pallets.length === 1 ? "pallet" : "pallets"}`,
-      ...(printLabels ? {} : { action: { label: "Print labels", onClick: toLabels } }),
-    });
     onDone();
-    if (printLabels) toLabels();
+    booked(stock, exit.value.palletIds, {
+      title: `Booked ${formatInteger(stock.qty)} to stock`,
+      description: `Job ${job.woNo} · ${palletCount(stock.split.quantities.length)}`,
+    });
   };
 
   return (
@@ -288,64 +525,7 @@ function BookToStockFields({
         )}
       </div>
 
-      <Field>
-        <FieldLabel htmlFor="stock-quantity">Quantity</FieldLabel>
-        <Input
-          id="stock-quantity"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step="1"
-          className="tabular"
-          autoFocus
-          value={quantity}
-          onChange={(e) => changeQuantity(e.target.value)}
-        />
-      </Field>
-
-      <PalletQuantities split={split} />
-
-      {facts !== null && (
-        <Label className="text-sm font-normal">
-          <Checkbox checked={final} onCheckedChange={(v) => setFinal(v === true)} />
-          The last of the job: nothing more is coming off the machine
-        </Label>
-      )}
-      {facts !== null && final && (
-        <LastOffCheck facts={facts} initials={initials} onInitials={setInitials} idPrefix="stock" />
-      )}
-
-      <CheckWarnings
-        warnings={warnings}
-        reason={reason}
-        onReason={setReason}
-        id="stock-reason"
-        placeholder="Why is this going into stock as it is?"
-      />
-
-      <div className="flex flex-wrap items-end gap-4">
-        {locations.length > 0 && (
-          <Field className="w-56">
-            <FieldLabel htmlFor="stock-location">Location</FieldLabel>
-            <Select value={locationCode} onValueChange={setLocationCode}>
-              <SelectTrigger id="stock-location" className="w-full">
-                <SelectValue placeholder="Main warehouse" />
-              </SelectTrigger>
-              <SelectContent>
-                {locations.map((l) => (
-                  <SelectItem key={l.code} value={l.code}>
-                    {l.description || l.code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-        <Label className="pb-2 text-sm font-normal">
-          <Checkbox checked={printLabels} onCheckedChange={(v) => setPrintLabels(v === true)} />
-          Print pallet labels
-        </Label>
-      </div>
+      <StockBookingFields stock={stock} autoFocus />
 
       <Field>
         <FieldLabel htmlFor="stock-notes">Notes</FieldLabel>

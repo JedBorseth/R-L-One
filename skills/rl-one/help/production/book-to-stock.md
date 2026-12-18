@@ -19,9 +19,10 @@ tablet: **Book to stock**. Production → Show **To book to stock** lists every 
 ## Steps
 
 1. **Quantity**: starts at what is waiting (made and not yet in stock).
-2. **What goes on each pallet**: starts as full pallets of the item's pallet quantity and a part
-   pallet for the rest (1,000 at 300 a pallet is 300, 300, 300, 100). Change any pallet, add or
-   remove pallets. They must add up to the quantity.
+2. **Pallet breakdown**: a table of lines, each **No. pallets** × **Qty per pallet** with its
+   line total. It starts as full pallets of the item's pallet quantity and a part pallet for the
+   rest (1,000 at 300 a pallet is 3 × 300 and 1 × 100). Change a line, **Add line** or remove
+   one. The total row must match the quantity, or nothing is booked.
 3. **The last of the job**: ticked when you book all that was made and the run is over. Untick
    it if more is coming off the machine. The last booking is checked (below).
 4. **Last-off checked by**: on the last booking, the initials of whoever checked the last box
@@ -29,7 +30,8 @@ tablet: **Book to stock**. Production → Show **To book to stock** lists every 
    **Add photo** and take a picture of it; it is kept in the job's Documents.
 5. **Reason**: asked when a check warns (below), or when you book more than the job has made.
    Kept with the receipt and shown on the job's History.
-6. **Location**: where the pallets go (blank is the main warehouse).
+6. **Warehouse** (the default one is chosen) and **Stock location**: where the pallets go (a
+   blank location is the main warehouse).
 7. Tick **Print pallet labels** to go straight to the labels. The tick is remembered on this
    computer.
 8. **Notes** (optional), then **Book to stock**.
@@ -68,7 +70,8 @@ Under **Stock received** on the job:
 ## Good to know
 
 - Board must have been issued to the job (unless the item needs none).
-- Booking the last step's good opens Book to stock for you.
+- Booking the last step complete in [Book production](book-production.md) books its stock in
+  the same dialog, with the same fields. Use Book to stock for what was left for later.
 - Booking more than was made is allowed, with a reason; it is not refused.
 - A kit job shows **Assemble kits** instead: the crew's kits use up the components and go to
   stock.
@@ -78,8 +81,8 @@ Under **Stock received** on the job:
 
 ## Coming from the old system
 
-Replaces the BTS (book to stock) pseudo-operation. Booking the last step no longer books stock
-by itself, and booking stock twice now asks for a reason.
+Replaces the BTS (book to stock) pseudo-operation. Booking the last step complete books the
+stock in the same dialog, and booking more than was made asks for a reason.
 
 ## Related
 

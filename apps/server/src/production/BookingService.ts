@@ -2,6 +2,7 @@ import {
   BatchBookingResult,
   type BookProductionBatchInput,
   type BookProductionInput,
+  type BookProductionToStockInput,
   type BookToStockInput,
   type CorrectBookingInput,
   type CurrentUser,
@@ -13,6 +14,7 @@ import {
   type MaterialIssue,
   NotFound,
   type ProductionBooking,
+  ProductionToStock,
   type ReverseMaterialIssueInput,
   stockBookingWarnings,
   type UnknownReference,
@@ -201,6 +203,17 @@ export class BookingService extends Context.Service<
       input: BookToStockInput,
     ) => Effect.Effect<
       JobReceipt,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
+    /**
+     * `book` and then `bookToStock`, in one transaction: a refused stock booking takes the
+     * production booking back with it.
+     */
+    readonly bookAndStock: (
+      input: BookProductionToStockInput,
+    ) => Effect.Effect<
+      ProductionToStock,
       NotFound | InvalidState | ValidationFailed | UnknownReference,
       CurrentUser
     >;
@@ -440,6 +453,14 @@ export class BookingService extends Context.Service<
             WHERE id = ${op.id}
           `;
           yield* markStarted(op.woNo);
+          if (input.materialIssueComplete === true) {
+            // All its board is used: none shows as still to issue (the old system's
+            // "Material issue complete").
+            yield* sql`
+              UPDATE works_orders SET board_issue_completed_at = now()
+              WHERE wo_no = ${op.woNo} AND board_issue_completed_at IS NULL
+            `;
+          }
           // Booking the last operation complete completes the job (questionnaire P8).
           const completes =
             input.completeOperation ??
@@ -901,6 +922,7 @@ export class BookingService extends Context.Service<
             );
           }
           yield* references.check("locationCode", "location", input.locationCode);
+          yield* references.check("warehouseCode", "warehouse", input.warehouseCode);
           const total = pallets.reduce((sum, pallet) => sum + pallet.quantity, 0);
           if (Math.abs(total - input.quantity) > EPSILON) {
             return yield* new ValidationFailed({
@@ -953,6 +975,7 @@ export class BookingService extends Context.Service<
               worksOrderNo: job.allocates ? job.woNo : null,
               palletTypeCode: pallet.palletTypeCode ?? null,
               locationCode: input.locationCode,
+              warehouseCode: input.warehouseCode ?? null,
               sourceJobReceiptId: receiptId,
               reference: receiptReference(job.woNo, receiptId),
             });
@@ -965,6 +988,21 @@ export class BookingService extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
         );
         return yield* readReceipt(id);
+      });
+
+      const bookAndStock = Effect.fn("BookingService.bookAndStock")(function* (
+        input: BookProductionToStockInput,
+      ) {
+        return yield* Effect.gen(function* () {
+          const booking = yield* book(input.booking);
+          if (booking.woNo !== input.stock.woNo) {
+            return yield* new ValidationFailed({
+              message: `the booking is on job ${booking.woNo}, not job ${input.stock.woNo}`,
+            });
+          }
+          const receipt = yield* bookToStock(input.stock);
+          return new ProductionToStock({ booking, receipt });
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
       const adjustOperation = Effect.fn("BookingService.adjustOperation")(function* (input: {
@@ -1038,6 +1076,7 @@ export class BookingService extends Context.Service<
         issue,
         reverseIssue,
         bookToStock,
+        bookAndStock,
       });
     }),
   );

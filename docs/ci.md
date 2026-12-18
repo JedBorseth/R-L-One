@@ -164,14 +164,16 @@ server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 
 
 | Stage | Address | Zone |
 | --- | --- | --- |
-| production | `https://rl-one.com` (`www.rl-one.com` redirects to it) | `rl-one.com` |
+| production | `https://rl-one.com` (`www.rl-one.com` and `rlp.sheetplant.com` redirect to it) | `rl-one.com`, `sheetplant.com` |
 | staging | `https://staging.rl-one.com` | `rl-one.com` |
 
-`infra/domains.ts` sets them. Both domains are registered at GoDaddy, with their nameservers
-pointed at Cloudflare, so their DNS is managed in the Cloudflare account; `sheetplant.com` is
-there too, not yet used. A deploy attaches each hostname to the website Worker as a Cloudflare
-custom domain, which makes its DNS record and certificate, and the `www` redirect as a rule in
-the zone. The deploy fails if the zone is missing from the account or the API token can't edit it.
+`infra/domains.ts` sets them. `rl-one.com` and `sheetplant.com` are registered at GoDaddy,
+with their nameservers pointed at Cloudflare, so their DNS is managed in the Cloudflare account.
+A deploy attaches each hostname to the website Worker as a Cloudflare custom domain, which makes
+its DNS record and certificate, and each redirect as a rule in its zone. It fails if a zone is
+missing from the account, if the API token can't edit it, or if a hostname already has an A,
+AAAA or CNAME record (Cloudflare copies GoDaddy's parking records in when a zone is added):
+delete the record and deploy again.
 
 The Worker's URL, and so `BETTER_AUTH_URL`, is the domain. The `workers.dev` addresses still
 answer, but `apps/web/src/start.ts` redirects every request there (308) to the domain, so
@@ -183,7 +185,7 @@ and the Neon branch's Realtime allowed origins ([live-updates.md](live-updates.m
 
 | Name | Kind | Used for |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` zone: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
+| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive, Workers R2 Storage and Secrets Store (edit), Account Settings (read); on the `rl-one.com` and `sheetplant.com` zones: Zone (read), DNS, Workers Routes and Single Redirect (edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
 | `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |

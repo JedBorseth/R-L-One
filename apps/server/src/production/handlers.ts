@@ -1,4 +1,4 @@
-import { CurrentUser, ProductionRpcs, type StaffUser } from "@rl-one/domain";
+import { CurrentUser, ProductionRpcs, ProductionToStock, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { forViewer } from "../shared/followFilters.ts";
@@ -103,6 +103,15 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
         }),
       reverseMaterialIssue: (input) => issue(bookings.reverseIssue(input)),
       bookToStock: (input) => receipt(bookings.bookToStock(input)),
+      bookProductionToStock: (input) =>
+        Effect.gen(function* () {
+          const done = yield* bookings.bookAndStock(input);
+          const user = yield* CurrentUser;
+          return new ProductionToStock({
+            booking: done.booking,
+            receipt: redactReceipt(user, done.receipt),
+          });
+        }),
       reverseJobReceipt: (input) => receipt(stockReceipts.reverse(input)),
       amendJobReceipt: (input) => receipt(stockReceipts.amend(input)),
       completeOperation: (input) => jobs.completeOperation(input),
