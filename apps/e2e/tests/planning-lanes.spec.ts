@@ -1,0 +1,143 @@
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { testCode } from "./test-codes.ts";
+
+test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1100 } });
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+/** A ZZ customer's job with one step on `machineCode`, unplanned (in the drawer). */
+async function newJob(request: APIRequestContext, machineCode: string) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Lanes ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ lanes carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(20) },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  return woNo;
+}
+
+/**
+ * Drags with the mouse in small steps, once the board has settled. The target is scrolled into
+ * view first: with many machines its lane is off to the side of the board.
+ */
+async function drag(page: Page, source: Locator, target: Locator) {
+  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await target.scrollIntoViewIfNeeded();
+  await source.scrollIntoViewIfNeeded();
+  const from = await source.boundingBox();
+  if (!from) throw new Error("drag source is not visible");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  const to = await target.boundingBox();
+  if (!to) throw new Error("drop target is not visible");
+  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 24), { steps: 12 });
+  await page.mouse.up();
+}
+
+/** Cards in a lane, top to bottom, as job numbers. */
+const jobsIn = async (lane: Locator) =>
+  (await lane
+    .locator('[data-operation] > [aria-roledescription="draggable"]')
+    .evaluateAll((els) =>
+      els.map((el) => /Job (\d+)/.exec(el.getAttribute("aria-label") ?? "")?.[1] ?? ""),
+    )) as ReadonlyArray<string>;
+
+test("plans jobs in a machine's lane, asking for the day", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const machineCode = await createTestMachine(request, { description: "ZZ lanes press" });
+  const first = await newJob(request, machineCode);
+  const second = await newJob(request, machineCode);
+  const day = businessDaysFromToday(3);
+  const later = businessDaysFromToday(5);
+
+  // The lanes are the planning page's default layout.
+  await page.goto("/planning");
+  await expect(page.getByRole("radio", { name: "Lanes" })).toHaveAttribute("aria-checked", "true");
+  const lane = page.locator(`section[data-lane="${machineCode}"]`);
+  await expect(lane).toBeVisible();
+  await expect(lane.getByText("Nothing planned. Drop a job here.")).toBeVisible();
+  const drawer = page.getByRole("complementary", { name: "Planning drawer" });
+  const search = drawer.getByRole("textbox", { name: "Search unscheduled" });
+
+  // Dropped in the lane: the day is asked for.
+  await search.fill(String(first));
+  await drag(page, drawer.getByRole("button", { name: `Unscheduled job ${first}` }), lane);
+  const dialog = page.getByRole("dialog", { name: `Plan job ${first} on ${machineCode}` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Day").fill(day);
+  await dialog.getByRole("button", { name: /^Plan on / }).click();
+  await expect(page.getByText(`Job ${first} planned on ${machineCode}`)).toBeVisible();
+  await expect.poll(() => jobsIn(lane)).toEqual([String(first)]);
+
+  // Dropped on a card: its day is suggested, and it runs before that card.
+  await search.fill(String(second));
+  await drag(
+    page,
+    drawer.getByRole("button", { name: `Unscheduled job ${second}` }),
+    lane.getByRole("button", { name: `Job ${first} on ${machineCode}`, exact: false }),
+  );
+  const again = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
+  await expect(again.getByLabel("Day")).toHaveValue(day);
+  await again.getByRole("button", { name: /^Plan on / }).click();
+  await expect.poll(() => jobsIn(lane)).toEqual([String(second), String(first)]);
+
+  // A card's menu changes its day; the lane stays in day order.
+  await lane.getByRole("button", { name: `Job ${second} on ${machineCode}`, exact: false }).hover();
+  await lane.getByRole("button", { name: `Actions: job ${second}` }).click();
+  await page.getByRole("menuitem", { name: "Change day…" }).click();
+  const change = page.getByRole("dialog", { name: `Plan job ${second} on ${machineCode}` });
+  await change.getByLabel("Day").fill(later);
+  await change.getByRole("button", { name: /^Plan on / }).click();
+  await expect.poll(() => jobsIn(lane)).toEqual([String(first), String(second)]);
+  await expect(lane.locator("[data-lane-day]")).toHaveCount(2);
+
+  // Saved: the plan survives a reload, and the calendar shows the same.
+  await page.reload();
+  await expect
+    .poll(() => jobsIn(page.locator(`section[data-lane="${machineCode}"]`)))
+    .toEqual([String(first), String(second)]);
+  await page.getByRole("radio", { name: "Calendar" }).click();
+  await expect(page).toHaveURL(/layout=calendar/);
+  await expect(page.getByRole("heading", { name: /^Week of / })).toBeVisible();
+});

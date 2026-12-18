@@ -6,6 +6,7 @@ import type { ColumnsInput, OneTimeInput, QuotingContext } from "../../types.ts"
 import { BOX_STYLES, DIE_CUTTERS, FLAP_STYLES, isDw, padLayout } from "./geometry.ts";
 import { type BoxPrint, normalizePrint } from "./print.ts";
 import { BOXES_RATES_KEY, type BoxesRates, boxesRates } from "./rates.ts";
+import { type BoxScoreOverride, readScoreOverride } from "./score-override.ts";
 
 /**
  * The box quote types' inputs. One shape for every box type (they share rl-erp's boxpad
@@ -87,6 +88,11 @@ export interface BoxesInputs {
   readonly extras: Readonly<Record<string, boolean>>;
   /** Extra scores / slots: a note for the sheet order, no charge. */
   readonly scoreNote: string;
+  /**
+   * Scores set by hand in the quote's score editor, in place of the worked-out ones; absent
+   * when they follow the sizes (and on quotes saved before RL One had it).
+   */
+  readonly scoreOverride?: BoxScoreOverride;
   /** Pads: count & band. */
   readonly band: boolean;
   /** Pads and die cut: the sheet the pieces are cut from. */
@@ -323,6 +329,12 @@ export const applyStyle = (o: BoxesInputs, R: BoxesRates): BoxesInputs => {
   return x;
 };
 
+/** A saved score override, when it decodes; none otherwise (the scores follow the sizes). */
+const scoreOverrideOf = (raw: unknown): { readonly scoreOverride?: BoxScoreOverride } => {
+  const scoreOverride = readScoreOverride(raw);
+  return scoreOverride ? { scoreOverride } : {};
+};
+
 /** Tolerant read: anything missing or invalid takes the style's default. */
 export const normalizeBoxes = (
   style: BoxStyleId,
@@ -385,6 +397,7 @@ export const normalizeBoxes = (
     print: normalizePrint(o.print, d.print),
     extras: flags(o.extras, d.extras),
     scoreNote: typeof o.scoreNote === "string" ? o.scoreNote : d.scoreNote,
+    ...scoreOverrideOf(o.scoreOverride),
     band: o.band === true,
     padSheet: {
       mode: oneOf(ps.mode, ["stock", "custom", "manual"] as const, d.padSheet.mode),

@@ -12,10 +12,12 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
+  CalendarDaysIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
   FlaskConicalIcon,
+  KanbanIcon,
   PrinterIcon,
   SunriseIcon,
   TriangleAlertIcon,
@@ -30,18 +32,24 @@ import { FloorNoticesButton } from "@/components/planning/floor-notices";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
 import { isMonday, mondayOf } from "@/components/planning/model";
 import { OnOrderCount, OnOrderView } from "@/components/planning/on-order";
-import { type HiddenWork, PlanningWorkspace } from "@/components/planning/workspace";
+import {
+  type HiddenWork,
+  type PlanningLayout,
+  PlanningWorkspace,
+} from "@/components/planning/workspace";
 import { BoardStatusProvider } from "@/components/production/board-status";
 import { RunningTimers } from "@/components/production/running-timers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
 import { downloadCsv } from "@/lib/csv";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDayMonth, todayIso } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
   applyPlanMovesAtom,
@@ -67,6 +75,8 @@ const planningSearch = searchParams({
   view: literal(["on-order"]),
   /** Jobs waiting for stock on order are left off the board. */
   hideWaiting: boolean,
+  /** `calendar`: machines by days, a week at a time; omitted = the lanes (a column per machine). */
+  layout: literal(["calendar"]),
 });
 
 export const Route = createFileRoute("/_staff/planning")({
@@ -76,6 +86,8 @@ export const Route = createFileRoute("/_staff/planning")({
 
 /** How far back the current week looks for operations still not done ("Behind"). */
 const LOOKBACK_DAYS = 28;
+/** How far the lanes look: back as far as the calendar, ahead to the most one fetch covers (92 days). */
+const LANES_AHEAD_DAYS = 92 - LOOKBACK_DAYS;
 
 const noCrew: ReadonlyArray<CrewAssignment> = [];
 const noOperators: ReadonlyArray<ReferenceCode> = [];
@@ -161,12 +173,17 @@ function PlanningView() {
   const navigate = Route.useNavigate();
   const today = todayIso();
   const thisWeek = mondayOf(today);
-  const weekOf = search.week && isMonday(search.week) ? search.week : thisWeek;
+  const layout: PlanningLayout = search.layout ?? "lanes";
+  const lanes = layout === "lanes";
+  // The lanes aren't a week: they show this week's crew and totals.
+  const weekOf = !lanes && search.week && isMonday(search.week) ? search.week : thisWeek;
   const showAll = search.all === true;
-  const weeks = search.ten === true ? 2 : 1;
+  const weeks = !lanes && search.ten === true ? 2 : 1;
 
-  const from = (weekOf <= today ? addDays(weekOf, -LOOKBACK_DAYS) : weekOf) as IsoDate;
-  const to = addDays(weekOf, 7 * weeks - 1) as IsoDate;
+  const from = (
+    lanes || weekOf <= today ? addDays(lanes ? today : weekOf, -LOOKBACK_DAYS) : weekOf
+  ) as IsoDate;
+  const to = (lanes ? addDays(today, LANES_AHEAD_DAYS) : addDays(weekOf, 7 * weeks - 1)) as IsoDate;
   const scheduleResult = useAtomValue(machineScheduleQuery(from, to));
   const machinesResult = useAtomValue(machinesAtom);
   const unplannedResult = useAtomValue(unplannedOperationsAtom);
@@ -240,6 +257,29 @@ function PlanningView() {
 
   const toolbar = (
     <div className="contents">
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        aria-label="Layout"
+        value={layout}
+        onValueChange={(next) =>
+          next &&
+          void navigate({
+            search: (prev) => ({ ...prev, layout: next === "calendar" ? "calendar" : undefined }),
+            replace: true,
+          })
+        }
+      >
+        <ToggleGroupItem value="lanes" className="h-8 px-2.5 text-xs">
+          <KanbanIcon />
+          Lanes
+        </ToggleGroupItem>
+        <ToggleGroupItem value="calendar" className="h-8 px-2.5 text-xs">
+          <CalendarDaysIcon />
+          Calendar
+        </ToggleGroupItem>
+      </ToggleGroup>
       <label
         htmlFor="planning-all-machines"
         className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
@@ -258,7 +298,10 @@ function PlanningView() {
       </label>
       <label
         htmlFor="planning-ten-days"
-        className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+        className={cn(
+          "text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex",
+          lanes && "sm:hidden",
+        )}
       >
         <Checkbox
           id="planning-ten-days"
@@ -318,16 +361,17 @@ function PlanningView() {
           if (!AsyncResult.isSuccess(scheduleResult) || !AsyncResult.isSuccess(machinesResult)) {
             return;
           }
+          const first = lanes ? from : weekOf;
           downloadCsv(
-            `planning-${weekOf}-to-${to}.csv`,
-            boardCsv(scheduleResult.value, machinesResult.value, weekOf, to),
+            `planning-${first}-to-${to}.csv`,
+            boardCsv(scheduleResult.value, machinesResult.value, first, to),
           );
         }}
       >
         <DownloadIcon />
         CSV
       </Button>
-      <div className="flex items-center gap-1">
+      <div className={cn("flex items-center gap-1", lanes && "hidden")}>
         <Button
           variant="outline"
           size="icon"
@@ -431,6 +475,7 @@ function PlanningView() {
         operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
         showAllMachines={showAll}
         weeks={weeks}
+        layout={layout}
         hiddenJobs={hiddenJobs}
         notice={
           hideWaiting
@@ -456,9 +501,11 @@ function PlanningView() {
         }
         toolbar={
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-muted-foreground hidden text-xs xl:inline">
-              {formatDayMonth(weekOf)} – {formatDayMonth(to)}
-            </span>
+            {!lanes && (
+              <span className="text-muted-foreground hidden text-xs xl:inline">
+                {formatDayMonth(weekOf)} – {formatDayMonth(to)}
+              </span>
+            )}
             {toolbar}
           </div>
         }

@@ -1347,7 +1347,8 @@
       "e2e": [
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/production-plan.spec.ts",
-        "apps/e2e/tests/job-steps.spec.ts"
+        "apps/e2e/tests/job-steps.spec.ts",
+        "apps/e2e/tests/planning-lanes.spec.ts"
       ],
       "notes": "The planning board shows one row per planning resource with the machines it carries; there is no separate read-only machine view."
     },
@@ -2248,7 +2249,8 @@
         "apps/e2e/tests/production-batch.spec.ts",
         "apps/e2e/tests/planning-morning.spec.ts",
         "apps/e2e/tests/planning-on-order.spec.ts",
-        "apps/e2e/tests/job-steps.spec.ts"
+        "apps/e2e/tests/job-steps.spec.ts",
+        "apps/e2e/tests/planning-lanes.spec.ts"
       ],
       "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. A new job (sales order line, quote conversion, stock job, kit component) is planned on its suggestions as it is made, and a step added to a planned job on its own (owner decision 2026-12-16); a route built step by step on a job that had none waits for the planner to accept it, and imported jobs keep the old system's dates. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (PCKt020c) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Arrears lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears). Daily tasks (/planning/morning) is RL One's own printable sheet of who does what on a day (owner request 2026-12-18, after the paper sheet): each employee, their machines and each machine's run order with a note, beside jobs to keep on track (behind, planned late or due by the day), temp labour and empty \"Don't forget to do\" lines. It is filled from the last sheet kept (whoever was taken off stays off), the week's crew, each operator's usual machine (usualMachines) and the day's plan; every line is free text and machines drag between lines. It is kept on the server per day (dailyTasks, saveDailyTasks, clearDailyTasks) and never changes the plan or the crew. The On order tab (stockOnOrder) is RL One's own (team request 2026-12-16): stock on purchase orders that has not all come in, the job each line is for and the jobs planned to run before it is due; Hide jobs waiting for stock on the board's toolbar leaves those jobs' cards off, with their hours still counted. On a job of several steps every card, the work-to list, the morning sheet, the CSV and Arrears say which step it is and whether it is the current one or waits for another, worked out by the server (JobStep; docs/departures.md, \"Current and later steps\")."
     },
@@ -2361,6 +2363,7 @@
         "apps/e2e/tests/quote-ink-colours.spec.ts",
         "apps/e2e/tests/quote-exchange-rates.spec.ts",
         "apps/e2e/tests/quote-box-sizes.spec.ts",
+        "apps/e2e/tests/quote-score-editor.spec.ts",
         "apps/e2e/tests/quote-laminated.spec.ts"
       ],
       "gaps": [

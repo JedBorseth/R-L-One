@@ -87,7 +87,7 @@ test("the shop floor books jobs but can't change the route or the plan", async (
     await expect(page.getByRole("heading", { name: "Production bookings" })).toBeVisible();
 
     // The board is there to read: no dragging, crew picker or crew copying.
-    await page.goto(`/planning?week=${nextMonday()}&all=true`);
+    await page.goto(`/planning?layout=calendar&week=${nextMonday()}&all=true`);
     await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
     const drawer = page.getByRole("complementary", { name: "Planning drawer" });
     await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));

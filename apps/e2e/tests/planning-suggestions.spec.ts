@@ -59,7 +59,7 @@ test("suggests a day for an unplanned job and plans it from the drawer", async (
   const machineCode = await newMachine(request);
   const woNo = await newJob(request, machineCode);
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
@@ -90,7 +90,7 @@ test("warns when a job's sheet does not fit its machine and names one it fits", 
   const big = await newMachine(request, { planningResourceCode: small });
   const woNo = await newJob(request, small);
 
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));
   await expect(drawer.getByText(`Sheet doesn't fit ${small} · fits ${big}`)).toBeVisible();
@@ -154,7 +154,7 @@ test("plans a new job from its item's route on the suggested days", async ({ pag
   await expect(page.getByRole("button", { name: "Plan on suggested days" })).toHaveCount(0);
 
   // Not waiting in the planning drawer.
-  await page.goto("/planning");
+  await page.goto("/planning?layout=calendar");
   await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("textbox", { name: "Search unscheduled" }).fill(String(woNo));

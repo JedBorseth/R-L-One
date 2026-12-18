@@ -18,13 +18,19 @@ Production → **Planning**. Needs `production.edit` (Production / Planning, Man
 ## Steps
 
 1. Open the **Drawer** → **Unscheduled**. Search by job, customer or part, or pick a **Machine**.
-2. Drag a card onto a machine's day. RL One says "Job 10234 planned on ZZM1, 16 Dec". The job's
-   later steps are pushed after it.
-3. To set the run order, drop a card **onto another card**: it runs before that one.
-4. To move a step to another machine that does the same work, drop it on that machine's row.
+2. On **Lanes**, drag a card into a machine's lane, where it should go in the list. RL One asks
+   **which day**: it suggests the day of the cards you dropped it among and lists the machine's
+   next working days with their hours. Pick one and press **Plan on …**. On **Calendar**, drag
+   it onto a machine's day. RL One says "Job 10234 planned on ZZM1, 16 Dec". The job's later
+   steps are pushed after it.
+3. To set the run order, drop a card **onto another card**: it runs before that one (in a lane,
+   when you keep that card's day).
+4. To move a step to another machine that does the same work, drop it in that machine's lane or
+   row.
 5. To take a step off the plan, drag it back to the drawer ("Drop here to unschedule"), or use
    the card's menu → **Unschedule**.
-6. To stop a planned day moving, card menu → **Lock date**.
+6. To change a step's day without dragging, card menu → **Change day…**.
+7. To stop a planned day moving, card menu → **Lock date**.
 
 ## Suggested days
 
