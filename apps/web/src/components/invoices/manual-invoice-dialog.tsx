@@ -46,7 +46,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDate, formatMoney, formatNumber, formatPlace, todayIso } from "@/lib/format";
+import {
+  formatDate,
+  formatMoney,
+  formatMoneyIn,
+  formatNumber,
+  formatPlace,
+  todayIso,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
@@ -598,7 +605,7 @@ function OrderPicker({ code, form }: { readonly code: string; readonly form: Man
                           )}
                           {o.outstandingValue !== null && (
                             <span className="text-muted-foreground ml-auto text-xs tabular">
-                              {formatMoney(o.outstandingValue)}
+                              {formatMoneyIn(o.outstandingValue, o.currencyCode)}
                             </span>
                           )}
                         </CommandItem>
@@ -772,6 +779,8 @@ function Lines({
     if (!line || line.partId <= 0 || fromOrder(line)) return;
     const invoiceDate = form.getFieldValue("invoiceDate");
     const addressId = form.getFieldValue("deliveryAddressId");
+    // Priced in the currency of the order the invoice names, at its rate.
+    const salesOrderNo = form.getFieldValue("salesOrderNo");
     const exit = await loadDefaults({
       payload: {
         customerCode: code,
@@ -779,6 +788,7 @@ function Lines({
         quantity: line.quantity !== undefined && line.quantity > 0 ? line.quantity : 1,
         ...(/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) ? { invoiceDate: invoiceDate as IsoDate } : {}),
         ...(addressId !== ACCOUNT_ADDRESS ? { deliveryAddressId: Number(addressId) } : {}),
+        ...(salesOrderNo !== undefined ? { salesOrderNo } : {}),
       },
     });
     if (!Exit.isSuccess(exit)) return;

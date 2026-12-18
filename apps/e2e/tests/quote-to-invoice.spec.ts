@@ -164,7 +164,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     const sheet = page.getByRole("dialog", { name: new RegExp(`Edit ${customerName}`) });
     await sheet.getByLabel("Street address", { exact: true }).fill("1 ZZ Billing Way");
     await sheet.getByLabel("City", { exact: true }).fill("Zedton");
-    await sheet.getByLabel("Province", { exact: true }).fill("BC");
+    await sheet.getByLabel("Province / state", { exact: true }).fill("BC");
     await sheet.getByLabel("Postcode", { exact: true }).fill("V0Z 0Z0");
     await sheet.getByRole("button", { name: "Save" }).click();
     await expect(sheet).toBeHidden();

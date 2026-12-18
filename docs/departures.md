@@ -364,6 +364,23 @@ Why: a rate per spec goes stale as soon as it is set, and nobody remembers to ru
 change; the bank's published rate is a public reference that needs no one to keep it current. Selling in US$ is a commercial decision, so it stays in
 staff's hands. `FxRateRepo`, `BankOfCanada`, `fx_rates`; [quoting.md](quoting.md#rates-and-settings).
 
+## US dollar orders are priced at the selling divisor and keep it
+
+**The old system** keeps a currency on the customer and an exchange rate on each spec
+(`exchrate`, set for every spec at once by Spec Rate Change, `PCKs008`), and shows a spec's
+prices in another currency (`displaycurr`).
+
+**RL One** keeps no rate on the spec. A customer on US dollars gets orders in US dollars: each
+order records the manual US$ selling divisor (`usdSell`) of the day it is entered, and its
+lines are priced at the customer's US$ price list, else the Canadian price ÷ that divisor, and
+fixed there. Invoices and credit notes carry the order's prices and rate unchanged. Only
+Canadian and US dollars are sold in.
+
+Why: the owner decided (2026-12-18) that an invoice must match what was quoted or ordered, so
+the price is fixed once, on the line, never re-converted at despatch; and one selling rate kept
+by hand on Setup is easier to keep right than a rate on every spec.
+[sales.md](sales.md#orders-in-us-dollars); `apps/server/src/sales/currency.ts`.
+
 ## Price increases can be undone, and take effect on their date
 
 **The old system**'s global price changes (`PCKs005`, `PCKm004`) either print what would change

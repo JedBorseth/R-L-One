@@ -84,6 +84,7 @@ README: what the area is for, its screens and its words.
 - [Log a call, visit or email](sales/log-customer-contact.md): Record a contact with a customer in its contact log, and raise a follow-up task at the same time.
 - [Manage delivery addresses](sales/delivery-addresses.md): Add, edit, make default, deactivate and reactivate the other places a customer's goods are delivered, and how the tax code is picked for goods going to another province.
 - [Order lines](sales/order-lines.md): Order lines across every order, filtered by customer, status, due date and order date: what is outstanding and when it is due.
+- [Orders in US dollars](sales/orders-in-us-dollars.md): How a customer on US dollars is ordered and invoiced in US dollars, at the US$ selling divisor fixed on each order, and how totals treat them.
 - [Price increases](sales/price-increases.md): The list of supplier and customer price increases, and what one increase's page shows: its customers, impact, orders at the new prices and letters.
 - [Print price increase letters](sales/price-increase-letters.md): Print, or copy into an email, the letter telling each customer their prices before and after a customer price increase.
 - [Put an account on stop, or lift it](sales/put-an-account-on-stop.md): Set a customer's credit status (Clear, Refer, Over limit, Pro forma, New / closed, On stop) and what each one does to orders and shipments.

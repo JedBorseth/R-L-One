@@ -79,6 +79,7 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { PoLineStatusBadge } from "@/components/purchasing/po-meta";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -98,8 +99,10 @@ import {
   formatDate,
   formatDayMonth,
   formatDue,
+  formatExchangeRate,
   formatInteger,
   formatMoney,
+  formatMoneyIn,
   formatNumber,
   price as formatPriceText,
   todayIso,
@@ -287,6 +290,14 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             {order.customerCashAccount && <CashAccountBadge />}
             <span aria-hidden>·</span>
             <span>Ordered {formatDate(order.orderDate)}</span>
+            {order.currencyCode !== "CAD" && (
+              <>
+                <span aria-hidden>·</span>
+                <Badge variant="outline" data-testid="order-currency">
+                  In {order.currencyCode}
+                </Badge>
+              </>
+            )}
           </span>
         }
       />
@@ -297,9 +308,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     <>
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
         {prices ? (
-          <Figure label="Order value" value={formatMoney(total)}>
+          <Figure label="Order value" value={formatMoneyIn(total, order.currencyCode)}>
             {live.length} line{live.length === 1 ? "" : "s"}
-            {chargesValue !== 0 && <> + {formatMoney(chargesValue)} charges</>}
+            {chargesValue !== 0 && (
+              <> + {formatMoneyIn(chargesValue, order.currencyCode)} charges</>
+            )}
           </Figure>
         ) : (
           <Figure label="Ordered" value={formatInteger(total)}>
@@ -308,7 +321,11 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         )}
         <Figure
           label="Outstanding"
-          value={prices ? formatMoney(outstanding) : `${formatInteger(outstanding)} pcs`}
+          value={
+            prices
+              ? formatMoneyIn(outstanding, order.currencyCode)
+              : `${formatInteger(outstanding)} pcs`
+          }
         >
           <div className="flex items-center gap-2">
             <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
@@ -376,6 +393,19 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 <Code>{order.customerCode}</Code>
               </Term>
               <Term label="Order date">{formatDate(order.orderDate)}</Term>
+              {order.currencyCode !== "CAD" && (
+                <Term label="Currency">
+                  <span data-testid="order-rate">
+                    {order.currencyCode}
+                    {formatExchangeRate(order.currencyCode, order.exchangeRate) !== null && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        at {formatExchangeRate(order.currencyCode, order.exchangeRate)}
+                      </span>
+                    )}
+                  </span>
+                </Term>
+              )}
               <Term label="Customer PO">
                 <span className="inline-flex items-center justify-end gap-1">
                   {order.customerPo || <Muted>None</Muted>}
@@ -635,7 +665,7 @@ const lineColumns = lineHelper.columns([
     cell: (info) => (
       <span className="inline-flex flex-col items-end leading-tight">
         <span>
-          {formatMoney(info.getValue())}{" "}
+          {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}{" "}
           <span className="text-muted-foreground text-xs">
             <UnitLabel code={info.row.original.priceUnitCode} />
           </span>
@@ -654,7 +684,7 @@ const lineColumns = lineHelper.columns([
           info.row.original.status === "cancelled" && "text-muted-foreground line-through",
         )}
       >
-        {formatMoney(info.getValue())}
+        {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
       </span>
     ),
     meta: { label: "Value", align: "right" },
@@ -1103,7 +1133,9 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                 </div>
               </div>
               {charge.value !== null && (
-                <span className="font-medium tabular">{formatMoney(charge.value)}</span>
+                <span className="font-medium tabular">
+                  {formatMoneyIn(charge.value, order.currencyCode)}
+                </span>
               )}
             </li>
           ))}
@@ -1381,7 +1413,10 @@ function InvoiceRow({ invoice }: { readonly invoice: InvoiceSummary }) {
       </div>
       <StatusBadge tone={invoiceTone[invoice.status]}>{invoiceLabel[invoice.status]}</StatusBadge>
       <span className="w-24 text-right font-medium tabular">
-        {formatMoney(credit && invoice.total !== null ? -invoice.total : invoice.total)}
+        {formatMoneyIn(
+          credit && invoice.total !== null ? -invoice.total : invoice.total,
+          invoice.currencyCode,
+        )}
       </span>
     </li>
   );

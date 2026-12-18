@@ -51,6 +51,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { KitRepo } from "../kits/KitRepo.ts";
+import { amountIn, orderCurrency, piecePriceIn, saleCurrencyFor } from "../sales/currency.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
@@ -311,6 +312,9 @@ interface Analysis {
   readonly known: ReadonlySet<string>;
 }
 const decodeToday = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
+const decodeAccountCurrency = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
+);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
@@ -1095,11 +1099,21 @@ export class ConvertQuote extends Context.Service<
             const [today] = yield* sql`
               SELECT (current_date + ${ctx.settings.leadTimeDays}::int)::text AS day
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
+            // The order is in the customer's currency: for one on US dollars, the US$ price
+            // the quote showed (its Canadian dollar unit price ÷ the US$ selling divisor,
+            // rounded as the customer's copy rounds it). docs/sales.md, "Orders in US dollars".
+            const [account] = yield* sql`
+              SELECT currency_code AS "currencyCode" FROM customers
+              WHERE code = ${row.customerCode}
+            `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie);
+            const currency = yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD");
             const created = yield* orders
               .createFromSpec({
                 ...specRef,
                 quantity: orderQty,
-                price: r4(Math.max(0, (priceBreak ?? orderBreak).unitPrice)),
+                price: r4(
+                  piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
+                ),
                 dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
                 ...(input.order.customerOrderRef === undefined
                   ? {}
@@ -1110,6 +1124,7 @@ export class ConvertQuote extends Context.Service<
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
+            const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
@@ -1120,7 +1135,7 @@ export class ConvertQuote extends Context.Service<
                   orderNo,
                   charges: charges.map((c) => ({
                     description: c.description,
-                    value: c.price,
+                    value: amountIn(c.price, inOrderCurrency),
                     recurring: false,
                   })),
                 })

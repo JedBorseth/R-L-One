@@ -20,7 +20,9 @@ Click an invoice number anywhere, or **Open full page** in the register's side s
 Under the header are the invoice's tabs: **Details** (below), **Comments** and **History** (who
 changed what). See [A record's tabs](../general/record-tabs.md). On **Details**:
 
-- **Totals**: Goods, each tax on its own line, Total and currency (with `prices.view`).
+- **Totals**: Goods, each tax on its own line, Total and currency (with `prices.view`). A US$
+  invoice carries its order's US$ prices and rate, never converted again
+  ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - **Details**: Customer, Date, BOL, Customer PO, Sales order ("Several: see the lines" for a
   BOL of more than one order), Due, Credits invoice (on a credit note), Issued, Posted,
   **Accounting period**, Posting reference, Narrative, Goods returned (credit notes), Invoice

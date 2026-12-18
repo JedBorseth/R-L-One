@@ -17,7 +17,9 @@ Sales → Sales orders → click the order. Needs `orders.view`.
 ## The header
 
 The customer's PO with our order number beside it, the status (Open, Late, Complete or
-Cancelled), and the customer (a link to its record, with **Cash account** when set).
+Cancelled), and the customer (a link to its record, with **Cash account** when set). An order
+in US dollars shows **In USD**, and its prices and values are in US dollars
+([Orders in US dollars](orders-in-us-dollars.md)).
 
 Buttons:
 

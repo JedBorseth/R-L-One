@@ -66,8 +66,8 @@ import {
   formatDayMonth,
   formatDue,
   formatInteger,
-  formatMoney,
   formatMoneyCompact,
+  formatMoneyIn,
   formatMonth,
   formatPercent,
   monthKey,
@@ -446,14 +446,16 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => formatMoney(info.getValue()),
+    cell: (info) => formatMoneyIn(info.getValue(), info.row.original.currencyCode),
     meta: { label: "Value", align: "right" },
   }),
   columnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) =>
       (info.getValue() ?? 0) > 0 ? (
-        <span className="font-medium">{formatMoney(info.getValue())}</span>
+        <span className="font-medium">
+          {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
+        </span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
       ),

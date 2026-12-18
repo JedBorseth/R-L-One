@@ -106,6 +106,38 @@ when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and 
 the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
 as rolled back.
 
+## Orders in US dollars
+
+A customer on US dollars (the account's currency) is ordered and invoiced in US dollars (gap
+6.3; owner's decision 2026-12-18). RL One's breaks, costs and quotes are in Canadian dollars;
+the rate that turns them into US dollars is the **US$ selling divisor** (`usdSell`, C$ per
+US$) on Setup > Quoting rates. Staff set it by hand; it never follows the Bank of Canada rate
+(`fxUSDCAD`), which only costs US$ board.
+
+- **The order keeps its currency and rate.** A new order takes the account's currency and, for
+  US dollars, the divisor of the day (`sales_orders.currency_code`, `exchange_rate`). Both are
+  fixed for the life of the order: lines added later, amendments, charges and freight use the
+  order's rate, and changing the divisor or the account's currency changes no order already
+  entered. Orders from before this (no rate) are left as they were.
+- **Where a US$ price comes from**, in `OrderPricing.price`'s order: the customer's price list
+  in US dollars, as it is; else the quote's US$ price when the line comes from a quote (its
+  Canadian price ÷ the divisor); else the break or a Canadian dollar list ÷ the divisor. Each is
+  rounded as the customer's copy of a quote rounds US$ unit prices (3 decimals under $10, else
+  2), then fixed on the line. A typed price, charge or freight is taken as US dollars. The first
+  order of an item starts the customer's price list in the order's currency.
+- **Invoices follow the order.** A despatch's invoice carries the order's prices, currency and
+  rate, with no re-conversion; lines of a US$ order and a C$ order cannot go on one shipment. A
+  credit note keeps the invoice's currency and rate. A manual invoice naming an order is in the
+  order's currency; one without is in the account's, at today's divisor.
+- **Totals never mix currencies.** The dashboard, order book, invoice totals and morning numbers
+  count in Canadian dollars, a US$ document at its own rate, and say so. Exports (invoice CSV,
+  QuickBooks) carry each invoice's currency and rate.
+- Costs (`cost_price`, margins) stay in Canadian dollars. RL One sells only in Canadian and US
+  dollars: an account on another currency is refused at ordering until its currency is changed.
+
+The customer form sets the country to US when the province / state is a US state, refuses a
+state with the wrong country, and suggests the zero-rated export tax code (Z) for a US account.
+
 ## The last order and the increases since
 
 A reorder can come years after the last one, so order entry and the item page show when the

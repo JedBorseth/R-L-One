@@ -81,6 +81,8 @@ export function AddLines({ order }: { readonly order: SalesOrder }) {
         <LinesEditor
           entry={entry}
           customerCode={order.customerCode}
+          currencyCode={order.currencyCode}
+          orderNo={order.orderNo}
           deliveryAddressId={order.deliveryAddressId}
           orderDate={order.orderDate}
           firstNumber={Math.max(0, ...order.lines.map((l) => l.lineNo)) + 1}

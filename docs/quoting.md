@@ -201,7 +201,9 @@ same rounding applies to:
 - price increases on spec breaks and price bands (`PriceIncreaseRepo`) and a requote with the
   increase;
 - the US$ price on the customer's copy: CAD unit ÷ the US$ selling divisor, printed at 3
-  decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`).
+  decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`). For a customer on US
+  dollars this is the price their order is entered at: the order keeps the divisor of the day
+  it was entered ([sales.md](sales.md#orders-in-us-dollars)).
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
@@ -349,7 +351,8 @@ turning `fxAuto` on sets `fxUSDCAD` to the latest saved rate at once; off, staff
 before and the daily fetch still saves the bank's rate without touching it. A rate more than
 10% from the last saved one (saved within two weeks) is refused as a bad read (logged; the refresh fails with a
 message), and a bank that can't be reached changes nothing. The US$ selling divisor
-(`usdSell`) is always set by hand. `latestFxRate` is open to all staff (purchasing can read
+(`usdSell`) is always set by hand; it prices orders for customers on US dollars, and a change
+applies to orders entered after it. `latestFxRate` is open to all staff (purchasing can read
 the rate); the setup's `fx` is blanked, like the other costing settings, for staff who see
 neither costs nor the workings.
 

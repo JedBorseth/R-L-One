@@ -182,8 +182,9 @@ export class MorningNumbersRepo extends Context.Service<
                       'standardHours', coalesce(sum(standard), 0)::float8,
                       'actualHours', coalesce(sum(actual), 0)::float8)
              FROM finished) AS efficiency,
+            -- In Canadian dollars: a US dollar invoice at its order's rate.
             (SELECT coalesce(sum(CASE WHEN i.type = 'credit_note' THEN -1 ELSE 1 END
-                                 * i.goods_total), 0)::float8
+                                 * i.goods_total * coalesce(i.exchange_rate, 1)), 0)::float8
              FROM invoices i
              WHERE i.status IN ('issued', 'posted')
                AND i.invoice_date BETWEEN ${month}::date AND ${asOf}::date) AS revenue,

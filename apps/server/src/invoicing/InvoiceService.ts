@@ -27,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { assignPeriods, periodLabel } from "../finance/periods.ts";
+import { accountCurrency, amountIn, orderCurrency, type SaleCurrency } from "../sales/currency.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { BILLED_AHEAD_LEFT, LEFT_TO_INVOICE } from "../shared/BilledAhead.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
@@ -79,7 +80,13 @@ const decodeGoods = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ goods: Schema.Number })),
 );
 const decodeOrders = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String })),
+  Schema.Array(
+    Schema.Struct({
+      customerCode: Schema.String,
+      currencyCode: Schema.String,
+      exchangeRate: Schema.NullOr(Schema.Number),
+    }),
+  ),
 );
 const decodeAddressRows = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -182,6 +189,7 @@ const InvoiceableOrderRow = Schema.Struct({
   orderDate: Schema.String,
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  currencyCode: Schema.String,
   outstandingValue: Schema.Number,
   lines: Schema.Unknown,
   charges: Schema.Unknown,
@@ -455,10 +463,11 @@ export class InvoiceService extends Context.Service<
         quantity: number,
         asOf: string | undefined,
         deliveryAddressId: number | null,
+        currency: SaleCurrency,
         priceUnitCode: string = part.priceUnitCode,
       ) {
-        // As a sales order line for the same quantity, date and address would be priced,
-        // per the line's price unit.
+        // As a sales order line for the same quantity, date, address and currency would be
+        // priced, per the line's price unit.
         const priced = yield* pricing.price({
           specVersionId: part.specVersionId,
           customerCode,
@@ -467,12 +476,14 @@ export class InvoiceService extends Context.Service<
           asOf: asOf ?? null,
           deliveryAddressId,
           priceUnitCode,
+          currency,
         });
         const defaults: ManualInvoiceLineDefaults = {
           partId: part.id,
           partNo: part.partNo,
           description: part.description,
           price: priced?.price ?? null,
+          currencyCode: currency.code,
           priceSource: priced?.source ?? null,
           priceUnitCode,
           costPrice: yield* partCost(part, quantity),
@@ -496,6 +507,9 @@ export class InvoiceService extends Context.Service<
           input.quantity,
           input.invoiceDate,
           input.deliveryAddressId ?? null,
+          input.salesOrderNo === undefined
+            ? yield* accountCurrency(sql, customer.currencyCode)
+            : yield* orderCurrency(sql, input.salesOrderNo),
         );
       });
 
@@ -523,6 +537,7 @@ export class InvoiceService extends Context.Service<
         const rows = yield* sql`
           SELECT so.order_no AS "orderNo", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
+                 so.currency_code AS "currencyCode",
                  (coalesce((SELECT sum(round(${sql.literal(VALUE_TO_SHIP(LEFT_TO_INVOICE("l")))}, 2))
                             FROM sales_order_lines l WHERE l.order_no = so.order_no), 0)
                   + coalesce((SELECT sum(ch.value) FROM sales_order_charges ch
@@ -551,6 +566,7 @@ export class InvoiceService extends Context.Service<
             orderDate: row.orderDate as InvoiceableOrder["orderDate"],
             customerPo: row.customerPo,
             deliveryAddressId: row.deliveryAddressId,
+            currencyCode: row.currencyCode,
             outstandingValue: row.outstandingValue,
             lines,
             charges,
@@ -585,10 +601,14 @@ export class InvoiceService extends Context.Service<
             }
             defaultTaxCode = address.taxCode ?? defaultTaxCode;
           }
-          // 'Our order no': one of our sales orders, for this customer (ValidateOrder).
+          // 'Our order no': one of our sales orders, for this customer (ValidateOrder). The
+          // invoice is in its currency at its rate; with no order, in the account's.
+          let currency: SaleCurrency = yield* accountCurrency(sql, customer.currencyCode);
           if (input.salesOrderNo !== undefined) {
             const [order] = yield* sql`
-              SELECT customer_code AS "customerCode" FROM sales_orders
+              SELECT customer_code AS "customerCode", currency_code AS "currencyCode",
+                     exchange_rate::float8 AS "exchangeRate"
+              FROM sales_orders
               WHERE order_no = ${input.salesOrderNo}
             `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
             if (!order) {
@@ -602,6 +622,7 @@ export class InvoiceService extends Context.Service<
                 message: `Sales order ${input.salesOrderNo} is not an order of ${customer.code}`,
               });
             }
+            currency = { code: order.currencyCode, rate: order.exchangeRate };
           }
 
           const invoiceOnly = input.invoiceOnly ?? true;
@@ -706,7 +727,11 @@ export class InvoiceService extends Context.Service<
                 });
               }
               if (description === "") description = charge.description;
-              price ??= charge.attributes.price;
+              // A charge item's price is set up in Canadian dollars.
+              price ??=
+                charge.attributes.price == null
+                  ? charge.attributes.price
+                  : amountIn(charge.attributes.price, currency);
               priceUnitCode = line.priceUnitCode ?? charge.attributes.priceUnit ?? "EAC";
               lineTaxCode ??= charge.attributes.taxCode;
               incomeAccount ??= charge.attributes.incomeAccount;
@@ -840,6 +865,7 @@ export class InvoiceService extends Context.Service<
                 line.quantity,
                 input.invoiceDate,
                 input.deliveryAddressId ?? null,
+                currency,
                 line.priceUnitCode ?? part.priceUnitCode,
               );
               if (description === "") description = defaults.description;
@@ -972,7 +998,8 @@ export class InvoiceService extends Context.Service<
                 invoiceDate: input.invoiceDate ?? null,
                 customerPo: input.customerPo ?? "",
                 narrative: input.narrative ?? "",
-                currencyCode: customer.currencyCode,
+                currencyCode: currency.code,
+                exchangeRate: currency.rate,
                 returnGoods: false,
                 haulier: input.haulier?.trim() ?? "",
                 noteNo: input.noteNo?.trim() ?? "",
@@ -1216,6 +1243,7 @@ export class InvoiceService extends Context.Service<
                 customerPo: input.customerPo?.trim() ?? invoice.customerPo,
                 narrative: input.narrative,
                 currencyCode: invoice.currencyCode,
+                exchangeRate: invoice.exchangeRate,
                 returnGoods,
                 creditRef: input.creditRef?.trim() ?? "",
               });

@@ -411,7 +411,9 @@ function DocumentBody({
                 : []),
               ...(showUsd
                 ? [
-                    `US$ prices are for reference: the Canadian dollar price ÷ ${usdSell}. Invoices follow your account's currency.`,
+                    customer?.currencyCode === "USD"
+                      ? `Your account is in US dollars: orders are priced and invoiced at the US$ prices (the Canadian dollar price ÷ ${usdSell}).`
+                      : `US$ prices are for reference: the Canadian dollar price ÷ ${usdSell}. Invoices follow your account's currency.`,
                   ]
                 : []),
             ]}

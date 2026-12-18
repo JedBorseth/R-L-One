@@ -178,6 +178,12 @@ export const InvoiceSummary = Schema.Struct({
   creditedInvoiceNo: Schema.NullOr(RowId),
   customerPo: Schema.String,
   currencyCode: Schema.String,
+  /**
+   * Canadian dollars per one unit of `currencyCode`: the rate of the order it bills, fixed
+   * when the order was entered (`ExchangeRate`); null in Canadian dollars. For reports only:
+   * nothing on the invoice is converted again.
+   */
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** The totals are null for staff without `prices.view`. */
   goodsTotal: Schema.NullOr(Schema.Number),
   taxTotal: Schema.NullOr(Schema.Number),
@@ -437,6 +443,8 @@ export const InvoiceableOrder = Schema.Struct({
   orderDate: IsoDate,
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(RowId),
+  /** The order's currency: its prices and values are in it, and so is an invoice billing it. */
+  currencyCode: Schema.String,
   /** The value of what is left to invoice, charges included; null without `prices.view`. */
   outstandingValue: Schema.NullOr(Schema.Number),
   lines: Schema.Array(InvoiceableOrderLine),
@@ -522,6 +530,8 @@ export const ManualInvoiceLineDefaultsPayload = Schema.Struct({
   invoiceDate: Schema.optionalKey(IsoDate),
   /** A deliver-to price for this address wins over the customer's default list. */
   deliveryAddressId: Schema.optionalKey(RowId),
+  /** The order the invoice names: priced in its currency at its rate. */
+  salesOrderNo: Schema.optionalKey(RowId),
 });
 export type ManualInvoiceLineDefaultsPayload = typeof ManualInvoiceLineDefaultsPayload.Type;
 
@@ -530,8 +540,13 @@ export const ManualInvoiceLineDefaults = Schema.Struct({
   partId: RowId,
   partNo: Schema.String,
   description: Schema.String,
-  /** Null when neither the spec nor the customer has a price for the quantity. */
+  /**
+   * Null when neither the spec nor the customer has a price for the quantity. In the
+   * invoice's currency: a Canadian dollar break or band is converted for one in US dollars.
+   */
   price: Schema.NullOr(Schema.Number),
+  /** The currency `price` is in: the order's, else the account's. */
+  currencyCode: Schema.String,
   /** `break` = the spec's quantity break; `band` = the customer's price list. */
   priceSource: Schema.NullOr(Schema.Literals(["break", "band"])),
   priceUnitCode: Schema.String,

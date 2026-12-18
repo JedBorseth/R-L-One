@@ -35,11 +35,33 @@ const compactCurrency = new Intl.NumberFormat("en-CA", {
 
 const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
+const decimal4 = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 });
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
 
 /** $1,234.50, or a dash when the value is unknown or hidden (no `prices.view` / `costs.view`). */
 export const formatMoney = (value: number | null | undefined) =>
   value == null ? dash : currency.format(value);
+/**
+ * Money of an order or invoice: as `formatMoney` in Canadian dollars, else followed by its
+ * currency ("$1,234.50 USD"), so a US dollar figure is never read as a Canadian one.
+ */
+export const formatMoneyIn = (value: number | null | undefined, currencyCode: string) =>
+  value == null || currencyCode === "CAD"
+    ? formatMoney(value)
+    : `${currency.format(value)} ${currencyCode}`;
+/**
+ * The rate a foreign-currency order was priced at, as staff set it on Setup (the US$ selling
+ * divisor): "C$1.32 = US$1". Null for Canadian dollars or an unknown rate.
+ */
+export const formatExchangeRate = (currencyCode: string, rate: number | null | undefined) =>
+  currencyCode === "CAD" || rate == null
+    ? null
+    : `C$${decimal4.format(rate)} = ${currencyCode === "USD" ? "US$" : `${currencyCode} `}1`;
+/**
+ * Said under figures that add orders or invoices up: they are in Canadian dollars, a US
+ * dollar one counted at the rate its order was entered at (docs/sales.md).
+ */
+export const IN_CAD_NOTE = "C$; US$ orders and invoices at their order's rate";
 /** $1,235 */
 export const formatMoneyWhole = (value: number) => currencyWhole.format(value);
 /** $12.9K — tile values and axes that reach 10,000. */

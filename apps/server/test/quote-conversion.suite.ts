@@ -9,6 +9,7 @@ import {
   SalesOrderRpcs,
   SpecRpcs,
 } from "@rl-one/domain";
+import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -608,6 +609,43 @@ export const quoteConversionSuite = () =>
           const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
           expect(order.lines[0]?.orderType).toBe("bought_in");
           expect(order.lines[0]?.worksOrderNo).toBeNull();
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
+      "a US$ account's order is priced at the quote's US$ price, at the divisor of the day",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          const { quote, customerCode } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            board: quoteBoard(grade, book),
+          }));
+          yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
+          yield* sql`
+            UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
+          `;
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            boughtIn: "receive_to_stock",
+            order: { breakSeq: 1 },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
+          // The item keeps the Canadian dollar break; the order line has it ÷ 1.25, rounded
+          // as the customer's copy of the quote rounds US$ prices.
+          const cad = spec.qtyBreaks[0]!.priceEach!;
+          const line = order.lines[0]!;
+          expect(line.currencyCode).toBe("USD");
+          expect(line.lineValue! / line.quantity).toBeCloseTo(roundUnitPrice(cad / 1.25), 3);
         }).pipe(withQuoting({})),
       60_000,
     );
