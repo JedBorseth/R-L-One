@@ -87,8 +87,8 @@ export const floorBookingWarning = (job: FloorJob) =>
   bookingWarning(job.jobSheetPrinted, job.loadedQty);
 
 /**
- * The warning beside the controls that start or stop a timer on the job, in words big enough to
- * read at the machine. Nothing when the step is fine to book.
+ * The warning beside the controls that start or stop a timer on the job: one short line, so the
+ * big buttons keep their room on a small tablet. Nothing when the step is fine to book.
  */
 export function BookingWarningNote({
   job,
@@ -107,15 +107,12 @@ export function BookingWarningNote({
       role="status"
       data-testid="booking-warning"
       className={cn(
-        "bg-warning-soft text-warning-ink flex items-start gap-3 rounded-xl px-4 py-3 text-lg font-medium",
+        "bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-1.5 text-base font-medium",
         className,
       )}
     >
-      <TriangleAlertIcon className="mt-1 size-6 shrink-0" aria-hidden />
-      <span>
-        {bookingWarningText(warning, what)}{" "}
-        <span className="font-normal">You can still {what} it; tell the office.</span>
-      </span>
+      <TriangleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <span>{bookingWarningText(warning, what)}</span>
     </p>
   );
 }

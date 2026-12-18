@@ -89,6 +89,7 @@ export function IdleRail({
             Job <span className="font-mono">{job.woNo}</span>
             {!blocked && waits && `. ${stepWaits(waits)} You can still start it.`}
           </p>
+          {!blocked && <BookingWarningNote job={job} what="start" className="mt-2" />}
           {job.heldSetupSeconds + job.heldRunSeconds > 0 && (
             <p className="mt-2 text-lg font-medium">
               {minutesText((job.heldSetupSeconds + job.heldRunSeconds) / 60)} stopped for now
@@ -98,7 +99,6 @@ export function IdleRail({
         </div>
         <BookedHours job={job} />
       </section>
-      {!blocked && <BookingWarningNote job={job} what="start" />}
       {blocked ? (
         <p
           role="status"

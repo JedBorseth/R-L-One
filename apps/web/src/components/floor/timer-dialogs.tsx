@@ -223,7 +223,7 @@ export function StopRunDialog({
               detail="Stays on the list"
             />
           </RadioGroup>
-          <BookingWarningNote job={job} what="book" />
+          <BookingWarningNote job={job} what="book" className="short:hidden" />
           {q.warning && <Alert>{q.warning}</Alert>}
           {error && <Alert>{error}</Alert>}
           <div className="mt-auto grid grid-cols-2 gap-3">
