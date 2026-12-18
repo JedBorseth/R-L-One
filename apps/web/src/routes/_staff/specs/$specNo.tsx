@@ -178,6 +178,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     [
       ["Job notes", spec.jobNotes],
       ["Special requirements", spec.specialRequirements],
+      ["Internal notes", spec.internalNotes],
       ["Notes for the customer", spec.externalNotes],
     ] as const
   ).filter(([, text]) => text.trim() !== "") as Array<[string, string]>;

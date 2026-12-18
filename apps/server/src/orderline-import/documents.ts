@@ -189,7 +189,13 @@ const importOrder = (
       updated_at: new Date(),
     };
     const [h] = yield* run.sql`
-      INSERT INTO sales_orders ${run.sql.insert({ order_no: orderNo, ...header, created_by: IMPORT_USER.id })}
+      INSERT INTO sales_orders ${run.sql.insert({
+        order_no: orderNo,
+        ...header,
+        // OrderlineBOX priced an order in its customer's currency; the rate is not known.
+        currency_code: yield* currencyOf(run, "customers", customer),
+        created_by: IMPORT_USER.id,
+      })}
       ON CONFLICT (order_no) DO UPDATE SET ${run.sql.update(header)}
       RETURNING (xmax = 0) AS inserted
     `.pipe(Effect.flatMap(decodeInserted));

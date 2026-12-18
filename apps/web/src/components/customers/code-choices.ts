@@ -40,6 +40,28 @@ export const taxCodeHint = (options: ReadonlyArray<CodeOption>, value: string): 
     : "What its invoices are taxed at. Pick a zero-rated code for an exempt customer.";
 };
 
+/** Where an account is: Canada, or the US. */
+export const COUNTRY_OPTIONS: ReadonlyArray<CodeOption> = [
+  { value: "CA", label: "Canada (CA)" },
+  { value: "US", label: "United States (US)" },
+];
+
+/** The zero-rated code for goods exported to the US (Setup > Codes). */
+export const EXPORT_TAX_CODE = "Z";
+
+/**
+ * Under the tax code of a US account taxed at another code: goods exported to the US are
+ * zero-rated. Null when that does not apply, or the zero-rated code is not set up.
+ */
+export const exportTaxHint = (
+  options: ReadonlyArray<CodeOption>,
+  value: string,
+  country: string,
+): string | null =>
+  country === "US" && value !== EXPORT_TAX_CODE && options.some((o) => o.value === EXPORT_TAX_CODE)
+    ? `A US customer's goods are exported: they are usually taxed at ${EXPORT_TAX_CODE}, zero-rated.`
+    : null;
+
 /** The currencies a customer can trade in; CAD while they load. */
 export const useCurrencyOptions = (keep: string) => {
   const result = useAtomValue(currencyChoicesAtom);

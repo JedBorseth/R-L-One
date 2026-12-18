@@ -219,7 +219,9 @@ export const palletChargeSuite = () =>
             ["Printing plates", 95],
             ["Cutting die", 45],
           ]);
-          expect(spec.jobNotes).toContain("Quoted to be confirmed, not charged yet: ZZ tooling");
+          expect(spec.internalNotes).toContain(
+            "Quoted to be confirmed, not charged yet: ZZ tooling",
+          );
 
           const order = yield* orders.getSalesOrder({ orderNo: won.salesOrderNo! });
           expect(order.lines[0]).toMatchObject({ palletPrice: 30, palletQty: 300 });

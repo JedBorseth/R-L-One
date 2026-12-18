@@ -43,6 +43,9 @@ const LineRow = Schema.Struct({
   /** Breaks and bands are read as they stood on the order date, as when the line was priced. */
   orderDate: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  /** The order's currency and rate: a reprice is in it, at the rate the order was entered at. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
   /** Put back to its price before an increase (`rollBackOrderLinePrices`). */
   rolledBack: Schema.Boolean,
 });
@@ -141,6 +144,7 @@ export class OrderLineAmendments extends Context.Service<
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
                  so.order_date::text AS "orderDate", so.delivery_address_id AS "deliveryAddressId",
+                 so.currency_code AS "currencyCode", so.exchange_rate::float8 AS "exchangeRate",
                  l.rolled_back_at IS NOT NULL AS "rolledBack"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
@@ -209,6 +213,7 @@ export class OrderLineAmendments extends Context.Service<
           asOf: line.orderDate,
           deliveryAddressId: line.deliveryAddressId,
           priceUnitCode: line.priceUnitCode,
+          currency: { code: line.currencyCode, rate: line.exchangeRate },
         });
         return {
           pricing,

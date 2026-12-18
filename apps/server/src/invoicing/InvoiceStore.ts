@@ -34,6 +34,8 @@ export interface InvoiceHeaderInput {
   readonly customerPo: string;
   readonly narrative: string;
   readonly currencyCode: string;
+  /** Canadian dollars per unit of `currencyCode` (the order's rate); null in Canadian dollars. */
+  readonly exchangeRate: number | null;
   readonly returnGoods: boolean;
   readonly haulier?: string;
   readonly noteNo?: string;
@@ -100,6 +102,7 @@ export const LockedInvoice = Schema.Struct({
   salesOrderNo: Schema.NullOr(Schema.Int),
   customerPo: Schema.String,
   currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 export type LockedInvoice = typeof LockedInvoice.Type;
 
@@ -167,6 +170,7 @@ export const SUMMARY_COLUMNS = `
   i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
   i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
   i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
+  i.exchange_rate::float8 AS "exchangeRate",
   i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
   i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
   i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo", i.period_no AS "periodNo",
@@ -342,13 +346,15 @@ export class InvoiceStore extends Context.Service<
         const rows = yield* sql`
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
-                                narrative, currency_code, return_goods, created_by, haulier,
-                                note_no, credit_ref, invoice_only)
+                                narrative, currency_code, exchange_rate, return_goods,
+                                created_by, haulier, note_no, credit_ref, invoice_only)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
                   ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
                   ${input.creditedInvoiceId},
                   coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
-                  ${input.narrative}, ${input.currencyCode}, ${input.returnGoods}, ${createdBy},
+                  ${input.narrative}, ${input.currencyCode},
+                  ${input.currencyCode === "CAD" ? null : input.exchangeRate}, ${input.returnGoods},
+                  ${createdBy},
                   ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""},
                   ${input.invoiceOnly ?? true})
           RETURNING id
@@ -495,7 +501,8 @@ export class InvoiceStore extends Context.Service<
               SELECT id, invoice_no AS "invoiceNo", type, status, customer_code AS "customerCode",
                      delivery_address_id AS "deliveryAddressId",
                      sales_order_no AS "salesOrderNo", customer_po AS "customerPo",
-                     currency_code AS "currencyCode"
+                     currency_code AS "currencyCode",
+                     exchange_rate::float8 AS "exchangeRate"
               FROM invoices WHERE invoice_no IN ${sql.in(invoiceNos)}
               ORDER BY invoice_no
               FOR UPDATE

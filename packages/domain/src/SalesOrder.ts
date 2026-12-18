@@ -35,6 +35,15 @@ const OrderStage = Schema.Literals(orderStages);
  */
 
 /**
+ * Canadian dollars per one unit of an order's (or invoice's) currency: the US$ selling divisor
+ * (quoting settings `usdSell`) on the day the order was entered, which its Canadian dollar
+ * prices were converted at. Null in Canadian dollars, and on a foreign-currency order entered
+ * before orders kept a rate (docs/sales.md, "Orders in US dollars").
+ */
+export const ExchangeRate = Schema.NullOr(Positive);
+export type ExchangeRate = typeof ExchangeRate.Type;
+
+/**
  * How a line is fulfilled. `sales_and_works` makes and sells, `works_only` makes without
  * invoicing, `sales_only` sells existing stock, `bought_in` is bought from a supplier, `stock`
  * is a stock line.
@@ -196,6 +205,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   customerRef: Schema.String,
   orderType: SalesOrderType,
   quantity: Schema.Number,
+  /** The order's currency: the line's price and value are in it. */
+  currencyCode: Code,
   /**
    * Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line);
    * null for staff without `prices.view`.
@@ -272,6 +283,8 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   orderDate: IsoDate,
   customerPo: Schema.String,
   status: SalesOrderStatus,
+  /** The order's currency: its values are in it. */
+  currencyCode: Code,
   lineCount: Schema.Int,
   /** Value of the lines not cancelled; null for staff without `prices.view`. */
   orderValue: Schema.NullOr(Schema.Number),
@@ -424,6 +437,12 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   deliveryAddressId: Schema.NullOr(RowId),
   specialInstructions: Schema.String,
   status: SalesOrderStatus,
+  /**
+   * The currency the order is priced and invoiced in: its customer's when it was entered,
+   * never changed after.
+   */
+  currencyCode: Code,
+  exchangeRate: ExchangeRate,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
   /** When the order acknowledgement was last marked sent; null if never. */

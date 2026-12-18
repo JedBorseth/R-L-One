@@ -127,11 +127,11 @@ test("colours are named on the quote, and print on the customer's copy and the i
     const [, specNo, orderNo] =
       /item (\S+) with order (\d+)/.exec((await banner.textContent()) ?? "") ?? [];
 
-    // The item lists them by name, and its job notes say which is custom.
+    // The item lists them by name, and its internal notes say which is custom.
     await page.goto(`/specs/${specNo}`);
     await expect(page.locator("dd").filter({ hasText: named })).toBeVisible();
-    const spec = await rpc<{ jobNotes: string }>(request, "getSpec", { specNo });
-    expect(spec.jobNotes).toContain("PMS 186 red (custom ink)");
+    const spec = await rpc<{ internalNotes: string }>(request, "getSpec", { specNo });
+    expect(spec.internalNotes).toContain("PMS 186 red (custom ink)");
     // So does the job sheet, where it said "Colour 1, Colour 2" before.
     const order = await rpc<{ lines: ReadonlyArray<{ worksOrderNo: number | null }> }>(
       request,

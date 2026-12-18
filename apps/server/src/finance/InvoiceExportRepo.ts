@@ -123,6 +123,7 @@ export class InvoiceExportRepo extends Context.Service<
                  i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo",
                  i.period_no AS "periodNo", i.customer_code AS "customerCode",
                  c.name AS "customerName", i.currency_code AS "currencyCode",
+                 i.exchange_rate::float8 AS "exchangeRate",
                  i.despatch_no AS "despatchNo", ci.invoice_no AS "creditedInvoiceNo",
                  i.narrative, l.line_no AS "lineNo", l.sales_order_no AS "orderNo",
                  coalesce(nullif(l.customer_po, ''), i.customer_po) AS "customerPo", coalesce(p.part_no, '') AS "partNo",

@@ -50,6 +50,8 @@ Click a row to open it in a side sheet (lines, tax, totals, credit notes; **Open
 ## Good to know
 
 - Shipment invoices are raised by the BOL; nothing here makes one.
+- Totals on this page are in C$: a US$ invoice is counted at the rate of the order it bills
+  ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 - RL One never sends an invoice to the customer: accounts print and send them, then post them
   to QuickBooks.
 

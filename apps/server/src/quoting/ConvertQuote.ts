@@ -51,6 +51,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { KitRepo } from "../kits/KitRepo.ts";
+import {
+  amountIn,
+  isForeign,
+  orderCurrency,
+  piecePriceIn,
+  saleCurrencyFor,
+} from "../sales/currency.ts";
 import { SalesOrderRepo } from "../sales/SalesOrderRepo.ts";
 import { SpecRepo } from "../specs/SpecRepo.ts";
 import { type EngineRun, QuoteEngines } from "./QuoteEngines.ts";
@@ -311,6 +318,9 @@ interface Analysis {
   readonly known: ReadonlySet<string>;
 }
 const decodeToday = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ day: Schema.String })));
+const decodeAccountCurrency = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ currencyCode: Schema.String })),
+);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
 /**
@@ -514,7 +524,7 @@ export class ConvertQuote extends Context.Service<
 
       const preview = Effect.fn("ConvertQuote.preview")(function* (quoteNo: number) {
         const quote = yield* quotes.get(quoteNo);
-        const ctx = yield* quotes.context();
+        const ctx = yield* quotes.context(quote);
         const quoteType = quote.quoteType as QuoteTypeId;
         const first = quote.breaks.find((b) => b.quantity > 0) ?? quote.breaks[0];
         const a = yield* analyse(
@@ -701,7 +711,7 @@ export class ConvertQuote extends Context.Service<
           }
 
           // What the engine says the job is, for the ordered (or first chosen) break.
-          const ctx = yield* quotes.context();
+          const ctx = yield* quotes.context(row);
           const results = storedResult(row.results);
           const main = orderBreak ?? chosen[0]!;
           const analysis = yield* analyse(quoteType, row.inputs, results, main.seq, ctx);
@@ -847,8 +857,10 @@ export class ConvertQuote extends Context.Service<
             ? routeOf(kitPieces ? (draft?.kit?.route ?? []) : routeDrafts, numberUp)
             : [];
           const unrouted: Array<string> = [];
+          const unroutedLabels: Array<string> = [];
           for (const r of made ? routeDrafts : []) {
             if (r.machineCode && known.has(r.machineCode)) continue;
+            unroutedLabels.push(r.label);
             unrouted.push(
               `${r.label}${r.machineCode ? ` (machine ${r.machineCode} not in RL One)` : ""}: ` +
                 `set-up ${Math.round(r.setupMinutes)} min, ${intText(r.runPerHour)} ${r.basis}/h, ` +
@@ -856,6 +868,10 @@ export class ConvertQuote extends Context.Service<
             );
           }
 
+          // What the quote worked out goes in the item's internal notes, for the office: the
+          // item holds the style, board, print, sheet and scores itself, so the job sheet
+          // prints them without notes. Job notes, printed on every docket, get only a step the
+          // floor must do that the route cannot show.
           const notes: Array<string> = [
             `From quote ${row.reference}${row.title ? `: ${row.title}` : ""}`,
           ];
@@ -1009,7 +1025,11 @@ export class ConvertQuote extends Context.Service<
                   innerStockBoardPartId: innerBoard.stockBoardPartId,
                 }
               : {}),
-            jobNotes: notes.join("\n"),
+            jobNotes:
+              unroutedLabels.length > 0
+                ? `Not on the route (no RL One machine): ${unroutedLabels.join(", ")}`
+                : "",
+            internalNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
             route,
@@ -1061,7 +1081,7 @@ export class ConvertQuote extends Context.Service<
               printMethod: null,
               colours: [],
               palletQty: 0,
-              jobNotes: [
+              internalNotes: [
                 `From quote ${row.reference}: ${p.perUnit} in each ${description || "unit"} (item ${spec.specNo})`,
                 ...p.jobNotes,
               ].join("\n"),
@@ -1095,11 +1115,26 @@ export class ConvertQuote extends Context.Service<
             const [today] = yield* sql`
               SELECT (current_date + ${ctx.settings.leadTimeDays}::int)::text AS day
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
+            // The order is in the customer's currency: for one on US dollars, the US$ price
+            // the quote showed (its Canadian dollar unit price ÷ the quote's own US$ selling
+            // divisor, rounded as the customer's copy rounds it), and the order keeps that
+            // divisor. docs/sales.md, "Orders in US dollars".
+            const [account] = yield* sql`
+              SELECT currency_code AS "currencyCode" FROM customers
+              WHERE code = ${row.customerCode}
+            `.pipe(Effect.flatMap(decodeAccountCurrency), Effect.orDie);
+            const todays = yield* saleCurrencyFor(sql, account?.currencyCode ?? "CAD");
+            const currency =
+              isForeign(todays) && ctx.settings.usdSell > 0
+                ? { ...todays, rate: ctx.settings.usdSell }
+                : todays;
             const created = yield* orders
               .createFromSpec({
                 ...specRef,
                 quantity: orderQty,
-                price: r4(Math.max(0, (priceBreak ?? orderBreak).unitPrice)),
+                price: r4(
+                  piecePriceIn(Math.max(0, (priceBreak ?? orderBreak).unitPrice), currency),
+                ),
                 dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
                 ...(input.order.customerOrderRef === undefined
                   ? {}
@@ -1110,6 +1145,13 @@ export class ConvertQuote extends Context.Service<
                 Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
+            if (isForeign(currency)) {
+              yield* sql`
+                UPDATE sales_orders SET exchange_rate = ${currency.rate}
+                WHERE order_no = ${orderNo} AND currency_code = ${currency.code}
+              `.pipe(Effect.orDie);
+            }
+            const inOrderCurrency = yield* orderCurrency(sql, orderNo);
             // Plates, dies and tooling are billed once, on the order's first invoice
             // (rl-erp round 22; docs/departures.md, "Quote charges are billed on
             // the order").
@@ -1120,7 +1162,7 @@ export class ConvertQuote extends Context.Service<
                   orderNo,
                   charges: charges.map((c) => ({
                     description: c.description,
-                    value: c.price,
+                    value: amountIn(c.price, inOrderCurrency),
                     recurring: false,
                   })),
                 })

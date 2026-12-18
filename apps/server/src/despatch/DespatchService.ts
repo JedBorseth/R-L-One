@@ -204,6 +204,9 @@ const OrderLineRow = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   /** Exact Qty?: no over/under allowance. */
   exactQty: Schema.Boolean,
+  /** The order's currency and rate: the line's price is in it. */
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 type OrderLineRow = typeof OrderLineRow.Type;
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
@@ -758,6 +761,7 @@ export class DespatchService extends Context.Service<
         readonly despatchNo: number;
         readonly customerCode: string;
         readonly currencyCode: string;
+        readonly exchangeRate: number | null;
         readonly deliveryAddressId: number | null;
         readonly taxCode: string | null;
         readonly invoiceDate: string;
@@ -806,6 +810,7 @@ export class DespatchService extends Context.Service<
           customerPo: headerPo,
           narrative: input.narrative,
           currencyCode: input.currencyCode,
+          exchangeRate: input.exchangeRate,
           returnGoods: false,
         });
         let lineNo = 0;
@@ -988,7 +993,9 @@ export class DespatchService extends Context.Service<
                        sol.cost_price::float8 AS "costPrice",
                        sol.pallet_price::float8 AS "palletPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
-                       so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty"
+                       so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty",
+                       so.currency_code AS "currencyCode",
+                       so.exchange_rate::float8 AS "exchangeRate"
                 FROM sales_order_lines sol
                 JOIN sales_orders so ON so.order_no = sol.order_no
                 JOIN parts p ON p.id = sol.part_id
@@ -1030,6 +1037,23 @@ export class DespatchService extends Context.Service<
                 });
               }
               const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
+
+              // One invoice is in one currency: its orders'. Their prices were fixed in it when
+              // each line was entered and are billed as they are, never converted again
+              // (docs/sales.md, "Orders in US dollars").
+              const [first, other] = [...new Set(orderLines.map((l) => l.currencyCode))].map(
+                (code) => orderLines.find((l) => l.currencyCode === code)!,
+              );
+              if (first && other) {
+                return yield* new ValidationFailed({
+                  message: `Order lines ${first.orderNo}/${first.lineNo} (${first.currencyCode}) and ${other.orderNo}/${other.lineNo} (${other.currencyCode}) are in different currencies: ship them on separate BOLs`,
+                });
+              }
+              // The rate the invoice reports at: its latest order's.
+              const latestOrder = orderLines.reduce<OrderLineRow | undefined>(
+                (latest, l) => (latest === undefined || l.orderNo > latest.orderNo ? l : latest),
+                undefined,
+              );
 
               // Tax follows where the goods go: the delivery address's code, else the
               // customer's (docs/departures.md, "Addresses and tax").
@@ -1311,7 +1335,8 @@ export class DespatchService extends Context.Service<
               yield* raiseInvoice({
                 despatchNo,
                 customerCode: customer.code,
-                currencyCode: customer.currencyCode,
+                currencyCode: first?.currencyCode ?? customer.currencyCode,
+                exchangeRate: latestOrder?.exchangeRate ?? null,
                 deliveryAddressId,
                 taxCode,
                 invoiceDate: head!.despatchDate,

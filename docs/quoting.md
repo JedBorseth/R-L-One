@@ -183,7 +183,7 @@ colours in order: `name` (free text, "" while unnamed), `kind` (`stock`, kept in
   drops the colour picked for the old one.
 - *Where the names go*: the description and the customer's copy (never whether an ink is custom),
   the cost breakdown, the route step, and on converting the item's print colours and so
-  the job sheet. The job notes say which are custom. The item itself does not, so costing an item
+  the job sheet. The item's internal notes say which are custom. The item itself does not, so costing an item
   starts with every ink as stock: mark the custom ones on its costing.
 
 **Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
@@ -200,8 +200,9 @@ same rounding applies to:
   as rl-erp's `calc.js` does;
 - price increases on spec breaks and price bands (`PriceIncreaseRepo`) and a requote with the
   increase;
-- the US$ price on the customer's copy: CAD unit ÷ the US$ selling divisor, printed at 3
-  decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`).
+- the US$ price on the customer's copy: CAD unit ÷ the quote's own US$ selling divisor, printed
+  at 3 decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`). For a customer on US
+  dollars this is the price their order is entered at ([sales.md](sales.md#orders-in-us-dollars)).
 
 A converted spec's break price and the order line price take the quote's already-rounded unit
 price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
@@ -339,19 +340,56 @@ someone changed. A machine row can name an RL One machine (`machineCode`) so a w
 lands on real machines.
 
 **The buying FX follows the Bank of Canada.** `fxUSDCAD` (CA$ per US$, used to cost US$ price
-books) follows the bank's daily average rate (Valet series FXUSDCAD) while `fxAuto` is on, the
-default. The backend worker fetches the latest rate every day at 22:15 UTC (a Cron Trigger,
+books) follows the bank's daily average rate (Valet series FXUSDCAD) plus a buffer while
+`fxAuto` is on, the default. The backend worker fetches the latest rate every day at 22:15 UTC (a Cron Trigger,
 `FX_REFRESH_CRON` in `apps/server/src/worker.ts`), after the bank publishes it by 16:30
 Eastern; staff with `setup.edit` can fetch it at once with `refreshFxRate`. Each business day's
-rate is saved in `fx_rates`, and the latest one is written to `fxUSDCAD` (`FxRateRepo`,
-`BankOfCanada`). While `fxAuto` is on, a `fxUSDCAD` sent with a settings save is ignored, and
-turning `fxAuto` on sets `fxUSDCAD` to the latest saved rate at once; off, staff type it as
-before and the daily fetch still saves the bank's rate without touching it. A rate more than
+rate is saved in `fx_rates` as the bank published it, and the latest one plus the buffer is
+written to `fxUSDCAD` (`FxRateRepo`, `BankOfCanada`). The buffer (`fxBufferPct`, 0 to 20%,
+default 0) is the owner's cushion (2026-12-18): RL never buys US dollars at the bank's own
+rate, so 2% turns the bank's 1.4449 into a buying rate of 1.4738 (`bufferedFxRate`, rounded to
+four decimals; 0 keeps the bank's rate exactly). Setup › Quoting rates shows the bank's rate,
+its date, the buffer and the buying rate they make. While `fxAuto` is on, a `fxUSDCAD` sent
+with a settings save is ignored, and turning `fxAuto` on or changing the buffer sets `fxUSDCAD`
+to the latest saved rate plus the buffer at once; off, staff type it as before (the buffer does
+nothing) and the daily fetch still saves the bank's rate without touching it. A rate more than
 10% from the last saved one (saved within two weeks) is refused as a bad read (logged; the refresh fails with a
 message), and a bank that can't be reached changes nothing. The US$ selling divisor
-(`usdSell`) is always set by hand. `latestFxRate` is open to all staff (purchasing can read
+(`usdSell`) is always set by hand; it prices orders for customers on US dollars, and a change
+applies to orders entered after it. `latestFxRate` is open to all staff (purchasing can read
 the rate); the setup's `fx` is blanked, like the other costing settings, for staff who see
 neither costs nor the workings.
+
+**A quote's own exchange rates** (owner's decision, 2026-12-18). Setup's `fxUSDCAD` and
+`usdSell` are what a new quote starts with, not what every quote uses for ever. Each quote saves
+the two rates it is priced with (`quotes.fx_usdcad`, `quotes.usd_sell`; `Quote.fxUSDCAD`,
+`Quote.usdSell`): its US$ price books are costed at its buying rate and its customer's copy
+divides by its selling divisor, so re-opening, printing or sending it later gives the same
+numbers whatever Setup's rates or the bank's do since. The engine takes them through
+`withQuoteRates(ctx, rates)`, which reprices the board at the quote's buying rate
+(`QuotingContext.withRates`); the editor, the customer's copy, `saveQuote` and Convert all price
+a quote that way (`ratesOfQuote`).
+
+- *The editor* shows both under the prices ("US$ buying rate", "US$ selling divisor"), and the
+  person quoting may change either for that quote; prices work out again as it is typed, and
+  saving sends them with `saveQuote` (`fxUSDCAD`, `usdSell`). A rate that is not Setup's now
+  says "Changed from Setup's …", with **Use Setup's** to take Setup's again. Changing either
+  clears an approval as a price change does (the divisor moves the US$ price without moving a
+  CA$ one). A sent quote keeps them as sent, like the rest of it.
+- *A requote or a copy* starts from Setup's current rates (the default: a new version is a new
+  price), unless the quoter keeps the old ones: "Keep this quote's exchange rates" in the
+  requote dialog, or "Duplicate at this quote's exchange rates" (`keepRates` on `requoteQuote`
+  and `duplicateQuote`), offered when the quote's rates are not Setup's.
+- *Quotes saved before quotes kept their rates* (both columns null) follow Setup's, as they
+  did, until someone types a rate on one.
+- *Spec costing* without a quote (item costing, recosts, price increases) keeps using Setup's
+  rates.
+- *Who sees them:* the buying rate goes with the workings (`seesQuoteWorkings`), the divisor
+  with `prices.view`; each is null for anyone else.
+
+Order and invoice currency are not part of this: billing a USD customer in US dollars (a
+separate change) takes the US$ price the quote showed, which is why the quote keeps its own
+divisor.
 
 **Overs default to 0, at RL's request.** RL orders board for quantity ÷ number up, with no extra
 on top. rl-erp's 3% was its own code default (`SO_DEFAULT_OVERS`), not RL's, so RL One's
@@ -464,7 +502,8 @@ paper, carrying the same information as rl-erp's form:
   title is typed and the short title is not printed again); Join; Printed (blank prints the
   description's `colours`: "1 colour", "2 colours: Black, PMS 186 red" once they are named, or
   PLAIN when 0); one row per break with quantity, unit price,
-  the delivered price when chosen, the US$ price when ticked, the unit (each or per M) and the
+  the delivered price when chosen, the US$ price when ticked (CAD ÷ the quote's own selling
+  divisor, "A quote's own exchange rates"), the unit (each or per M) and the
   total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
 - **Choices made for the copy**: which quantities go to the customer (the Send ticks beside the
   prices; "The quote page" below), "Show delivered price" (offered when the quote prices freight), a note to the
@@ -558,7 +597,7 @@ accepts `won` for the API). The spec takes its description and style from
 `describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
-order, layout and scores as job notes. Optionally it raises a sales order for one break with
+order, layout and scores as internal notes (for the office, never printed). Optionally it raises a sales order for one break with
 the existing order service, with the customer's PO from the dialog (editable later on the
 order). The order is priced from the break its quantity falls in (`breakForQuantity`: the
 largest quoted quantity at or below it), not the break picked in the dialog, so a smaller
@@ -586,10 +625,17 @@ So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to
   colours, with a placeholder (`Colour 2`) for each one the quote leaves unnamed, to be named on
   the spec. The dialog lets the user change each but the colours, which it lists.
 - **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
-  machine, with a link to Setup › Quoting rates; they still go to the job notes.
-- **Notes.** The requirements page becomes the spec's special requirements and the internal
-  notes are added to the job notes, so both reach the job. The spec page links back to the
-  quote (`listQuotes` by `specNo`).
+  machine, with a link to Setup › Quoting rates; the job notes name them ("Not on the route (no
+  RL One machine): …"), so the job sheet tells the floor, and the internal notes keep their
+  rates.
+- **Notes.** The requirements page becomes the spec's special requirements, which print on the
+  job sheet. Everything else the quote worked out goes in the spec's internal notes, never
+  printed: where it came from, style, board, print and which inks are custom, the engine's job
+  ticket lines, sheets to order, charges still to confirm, and the quote's internal notes. The
+  spec holds style, board, print, sheet and scores itself, so the job sheet prints them without
+  notes; before, every converted job's docket carried a block of notes repeating them (old
+  system: job notes are 4 lines of 30 characters). The spec page links back to the quote
+  (`listQuotes` by `specNo`).
 - **Delivery.** The address picked in the dialog, else the customer's default address; the
   order raised with it ships there. The dialog shows the customer's credit status and raises
   no order for an account on stop.
@@ -628,7 +674,7 @@ not counted, and a laminated box's inner sleeve has a board of its own). So:
   nothing on file is refused until one is picked. Raising the order approves the pieces with
   the kit; converting without one leaves them pending, to approve with the kit (an order takes
   only approved components). A custom line's blank, other than the first line's typed blank, is
-  its sheet shared by its number out, and the job notes say to check it.
+  its sheet shared by its number out, and the internal notes say to check it.
 - **A laminated box** stays one item with an inner sleeve, and the sleeve gets the board the
   quote priced it on (`innerBoard`, matched like the outer's; the dialog asks when nothing
   matches). The job sheet prints it. Board to order does not yet propose the sleeve's board
@@ -798,7 +844,7 @@ quote types work out the quantity per pallet and per truck
   they cost ("The pallet charge" below).
 - **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
   ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
-- **Convert.** The spec's pallet quantity and the job notes' pallet and freight lines take the
+- **Convert.** The spec's pallet quantity and the internal notes' pallet and freight lines take the
   quantity in use, typed or worked out. A laminated box's pieces work out none: only a typed
   quantity reaches its spec.
 
@@ -868,7 +914,7 @@ to the engine's own. Left out when empty, so an older quote reads back as it was
 
 Each can be **to be confirmed** (`toConfirm`) when its cost isn't known: the copy prints that in
 place of an amount. Converting asks for the amounts (`confirmedCharges`, by the charge's key). One
-left blank is not charged, and the item's job notes say it is still to come.
+left blank is not charged, and the item's internal notes say it is still to come.
 
 ### Chipboard rolls
 

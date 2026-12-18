@@ -70,7 +70,8 @@ export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">)
 
 /**
  * On paper, everything prints in solid black: a laser printer dithers grey text and brown
- * line work into dots, which reads as blurry. The board tints of the drawings stay.
+ * line work into dots, which reads as blurry. The board tints of the drawings stay; the notes'
+ * tint does not (it is grey on a laser), so they print as black text in a black border.
  */
 const JOB_SHEET_PRINT_CSS = `
 @media print {
@@ -78,7 +79,8 @@ const JOB_SHEET_PRINT_CSS = `
   .job-sheet :not(.docket-band-label) { color: #000 !important; }
   .job-sheet svg text, .job-sheet svg tspan { fill: #000 !important; }
   .job-sheet svg [stroke="#2b2621"] { stroke: #000; }
-  .job-sheet .border-warning { border-color: #000; }
+  .job-sheet .border-warning { border-color: #000; border-width: 2px; }
+  .job-sheet .bg-warning-soft { background: none !important; }
 }
 `;
 

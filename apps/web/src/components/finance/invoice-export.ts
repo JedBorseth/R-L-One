@@ -26,6 +26,7 @@ const COLUMNS: ReadonlyArray<readonly [string, (r: InvoiceExportRow) => CsvValue
   ["Customer", (r) => r.customerCode],
   ["Customer Name", (r) => r.customerName],
   ["Currency", (r) => r.currencyCode],
+  ["Exchange Rate", (r) => r.exchangeRate],
   ["BOL", (r) => r.despatchNo],
   ["Credits Invoice", (r) => r.creditedInvoiceNo],
   ["Narrative", (r) => r.narrative],

@@ -40,6 +40,8 @@ invoice. It is listed under **Credit notes against this invoice**.
 - A pending invoice can't be credited: [correct it](correct-a-pending-invoice.md), void the
   manual invoice, or [cancel the BOL](cancel-a-bol.md).
 - A credit note can't be credited or edited: void it (while To issue) and raise another.
+- A credit note is in its invoice's currency, at its rate: a US$ invoice is credited in US
+  dollars ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 
 ## Coming from the old system
 

@@ -133,6 +133,12 @@ export class SummaryRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const lineValue = sql.literal(LINE_VALUE);
+      /**
+       * A document's money in Canadian dollars: × the rate it was entered at, for an order
+       * (`so`) or invoice (`i`) in US dollars (docs/sales.md, "Orders in US dollars"). The
+       * figures here add documents up, so one in another currency is never added as it is.
+       */
+      const toCad = (alias: "so" | "i") => sql.literal(`coalesce(${alias}.exchange_rate, 1)`);
 
       const dashboard = Effect.fn("SummaryRepo.dashboard")(function* (
         input: DashboardSummaryInput,
@@ -170,8 +176,8 @@ export class SummaryRepo extends Context.Service<
                    coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS customer_po,
                    so.customer_code, c.name AS customer_name,
                    p.part_no, d.due_on, d.late_qty,
-                   ${sql.literal(VALUE_TO_SHIP("d.late_qty"))} AS late_value,
-                   ${sql.literal(OUTSTANDING_VALUE())} AS outstanding_value
+                   ${sql.literal(VALUE_TO_SHIP("d.late_qty"))} * ${toCad("so")} AS late_value,
+                   ${sql.literal(OUTSTANDING_VALUE())} * ${toCad("so")} AS outstanding_value
             FROM sales_order_lines l
             JOIN sales_orders so ON so.order_no = l.order_no
             JOIN customers c ON c.code = so.customer_code
@@ -185,7 +191,8 @@ export class SummaryRepo extends Context.Service<
           ),
           taken AS (
             SELECT so.order_date,
-                   coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0)
+                   coalesce(sum(${lineValue} * ${toCad("so")})
+                              FILTER (WHERE l.status <> 'cancelled'), 0)
                      AS value
             FROM sales_orders so
             LEFT JOIN sales_order_lines l ON l.order_no = so.order_no
@@ -266,9 +273,10 @@ export class SummaryRepo extends Context.Service<
           WITH orders AS (
             SELECT so.order_no, so.customer_po, so.customer_code, c.name AS customer_name, so.order_date,
                    so.status,
-                   coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0)::float8
+                   coalesce(sum(${lineValue} * ${toCad("so")})
+                              FILTER (WHERE l.status <> 'cancelled'), 0)::float8
                      AS order_value,
-                   coalesce(sum(${sql.literal(OUTSTANDING_VALUE())})
+                   coalesce(sum(${sql.literal(OUTSTANDING_VALUE())} * ${toCad("so")})
                               FILTER (WHERE l.status = 'open'), 0)::float8
                      AS outstanding,
                    min(CASE WHEN l.status = 'open' THEN ${sql.literal(NEXT_DUE)} END) AS next_due
@@ -309,8 +317,10 @@ export class SummaryRepo extends Context.Service<
                AND next_due <= ${asOf}::date + 7) AS "dueThisWeek",
             (SELECT json_build_object(
                       'count', count(*)::int,
-                      'value', coalesce(sum(${sql.literal(VALUE_TO_SHIP("d.late_qty"))}), 0)::float8)
+                      'value', coalesce(sum(${sql.literal(VALUE_TO_SHIP("d.late_qty"))}
+                                            * ${toCad("so")}), 0)::float8)
              FROM sales_order_lines l
+             JOIN sales_orders so ON so.order_no = l.order_no
              CROSS JOIN LATERAL (
                SELECT sum(quantity) AS late_qty FROM (${sql.literal(DELIVERIES)}) owed
                WHERE due_on < ${asOf}::date
@@ -342,8 +352,9 @@ export class SummaryRepo extends Context.Service<
         const rows = yield* sql`
           WITH docs AS (
             SELECT i.type, i.status, i.customer_code, c.name AS customer_name, i.invoice_date,
-                   i.goods_total::float8 AS goods, i.tax_total::float8 AS tax,
-                   i.total::float8 AS total,
+                   (i.goods_total * ${toCad("i")})::float8 AS goods,
+                   (i.tax_total * ${toCad("i")})::float8 AS tax,
+                   (i.total * ${toCad("i")})::float8 AS total,
                    CASE WHEN i.type = 'credit_note' THEN -1 ELSE 1 END AS sign
             FROM invoices i
             JOIN customers c ON c.code = i.customer_code

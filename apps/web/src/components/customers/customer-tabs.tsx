@@ -54,6 +54,7 @@ import {
   formatDue,
   formatMoney,
   formatMoneyCompact,
+  formatMoneyIn,
   formatMonth,
   formatMonthYear,
   formatPlace,
@@ -186,14 +187,22 @@ const orderColumns = orderColumnHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) => {
       const value = info.getValue();
-      return value !== null && value > 0 ? formatMoney(value) : <Dash />;
+      return value !== null && value > 0 ? (
+        formatMoneyIn(value, info.row.original.currencyCode)
+      ) : (
+        <Dash />
+      );
     },
     meta: { align: "right" },
     sortFn: "basic",
   }),
   orderColumnHelper.accessor("orderValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
-    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="font-medium">
+        {formatMoneyIn(info.getValue(), info.row.original.currencyCode)}
+      </span>
+    ),
     meta: { label: "Value", align: "right", priority: 1 },
     sortFn: "basic",
   }),

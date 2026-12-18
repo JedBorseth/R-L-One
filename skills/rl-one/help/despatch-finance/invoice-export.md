@@ -23,7 +23,8 @@ Finance → **Invoice export**. Needs `invoicing.view`; money needs `prices.view
 ## What's in the file
 
 One row per invoice line, with the invoice's values: invoice no, type, status, invoice date,
-posting date, posting reference, period, customer code and name, currency, BOL, the invoice a
+posting date, posting reference, period, customer code and name, currency, **exchange rate** (C$ per unit of the invoice's currency,
+the rate of the order it bills; empty for C$), BOL, the invoice a
 credit note credits, narrative, line, order no, customer PO, product, description, whether it
 is a charge, the income account and its name (what to key the line to:
 [income accounts and charge items](income-accounts-and-charge-items.md)), quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and

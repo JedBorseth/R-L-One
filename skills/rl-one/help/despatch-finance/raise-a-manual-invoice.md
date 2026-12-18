@@ -17,7 +17,10 @@ Delivery and invoicing → **Invoices** → **New manual invoice**. Needs `invoi
 
 ## Steps
 
-1. **Customer**: choose the account (ZZACME). Its tax code and currency apply.
+1. **Customer**: choose the account (ZZACME). Its tax code and currency apply. For an account
+   on US dollars, prices are in US dollars: at the order's rate when you pick **Our order no.**,
+   else at today's US$ selling divisor
+   ([Orders in US dollars](../sales/orders-in-us-dollars.md)).
 2. **Invoice date**, **Customer PO** (optional), **Our order no.** (optional; see
    [Invoice from an open order](#invoice-from-an-open-order)), **Haulier** and **Delivery note
    no.** (optional).

@@ -230,6 +230,7 @@ const designColumns = {
   priceUnitCode: "price_unit_code",
   jobNotes: "job_notes",
   specialRequirements: "special_requirements",
+  internalNotes: "internal_notes",
   externalNotes: "external_notes",
 } satisfies Record<keyof SpecDesignPatch, string>;
 

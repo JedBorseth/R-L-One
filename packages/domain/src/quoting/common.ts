@@ -86,6 +86,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   benefits: DEFAULT_BENEFITS,
   fxUSDCAD: 1.38,
   fxAuto: true,
+  fxBufferPct: 0,
   usdSell: 1.32,
   overheadPct: 0,
   // RL orders board for quantity ÷ number up, no extra: 0 at RL's request (rl-erp's 3% was
@@ -228,13 +229,63 @@ export interface QuotingSetupData {
 }
 
 export const makeQuotingContext = (setup: QuotingSetupData, today: string): QuotingContext => {
-  const settings = quotingSettings(setup.settings);
-  return {
+  const make = (settings: QuotingSettingsValue): QuotingContext => ({
     settings,
     savedRates: (key) => setup.rates[key],
     board: makeBoardPricer(setup.books, settings, today),
     today,
-  };
+    withRates: (rates) => make({ ...settings, fxUSDCAD: rates.fxUSDCAD, usdSell: rates.usdSell }),
+  });
+  return make(quotingSettings(setup.settings));
+};
+
+// ---------------------------------------------------------------------------------------
+// Exchange rates
+
+/**
+ * The buying rate Setup takes from the Bank of Canada's: the bank's rate plus the buffer %,
+ * to four decimals (1.4449 + 2% = 1.4738). No buffer keeps the bank's rate as published.
+ */
+export const bufferedFxRate = (bankRate: number, bufferPct: number): number =>
+  bufferPct > 0 ? round(bankRate * (1 + bufferPct / 100), 4) : bankRate;
+
+/** The exchange rates a quote is priced with (docs/quoting.md, "A quote's own exchange rates"). */
+export interface QuoteRates {
+  /** CA$ per US$ when buying from a US$ price book. */
+  readonly fxUSDCAD: number;
+  /** The customer's US$ price = CAD price ÷ this. */
+  readonly usdSell: number;
+}
+
+/** Setup's rates: what a new quote starts with. */
+export const setupRates = (settings: QuotingSettingsValue): QuoteRates => ({
+  fxUSDCAD: settings.fxUSDCAD,
+  usdSell: settings.usdSell,
+});
+
+/**
+ * The rates a saved quote uses: its own, saved with it, and Setup's for any it lacks (a quote
+ * from before quotes kept their rates).
+ */
+export const ratesOfQuote = (
+  quote: { readonly fxUSDCAD: number | null; readonly usdSell: number | null },
+  settings: QuotingSettingsValue,
+): QuoteRates => ({
+  fxUSDCAD: quote.fxUSDCAD ?? settings.fxUSDCAD,
+  usdSell: quote.usdSell ?? settings.usdSell,
+});
+
+/**
+ * `ctx` pricing at `rates` instead of Setup's: US$ price books costed at the quote's buying
+ * rate, US$ prices at its selling divisor. The same context when they are Setup's.
+ */
+export const withQuoteRates = (ctx: QuotingContext, rates: QuoteRates | null): QuotingContext => {
+  if (rates === null) return ctx;
+  if (rates.fxUSDCAD === ctx.settings.fxUSDCAD && rates.usdSell === ctx.settings.usdSell) {
+    return ctx;
+  }
+  const settings = { ...ctx.settings, fxUSDCAD: rates.fxUSDCAD, usdSell: rates.usdSell };
+  return ctx.withRates?.(rates) ?? { ...ctx, settings };
 };
 
 // ---------------------------------------------------------------------------------------

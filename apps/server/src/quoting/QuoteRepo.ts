@@ -37,10 +37,14 @@ import {
   clamp,
   type PricedBreak,
   priceBreaks,
+  type QuoteRates,
   type QuotingContext,
   r2,
+  ratesOfQuote,
   roundUnitPrice,
+  setupRates,
   unpricedBoardMessage,
+  withQuoteRates,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -210,6 +214,8 @@ const QuoteRowSchema = Schema.Struct({
   inputs: Schema.Unknown,
   results: Schema.Unknown,
   priceOverrides: Schema.Unknown,
+  fxUSDCAD: Schema.NullOr(Schema.Number),
+  usdSell: Schema.NullOr(Schema.Number),
   customerNotes: Schema.String,
   internalNotes: Schema.String,
   notesDoc: Schema.Unknown,
@@ -345,7 +351,8 @@ const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},
   q.contact_id AS "contactId", q.valid_days AS "validDays", q.lost_note AS "lostNote",
   q.sent_at AS "sentAt", q.inputs, q.results,
-  q.price_overrides AS "priceOverrides", q.customer_notes AS "customerNotes",
+  q.price_overrides AS "priceOverrides", q.fx_usdcad::float8 AS "fxUSDCAD",
+  q.usd_sell::float8 AS "usdSell", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
   (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
@@ -573,12 +580,25 @@ const priceSignature = (
   inputs: unknown,
   overrides: Record<string, number>,
   breaks: ReadonlyArray<{ readonly quantity: number; readonly unitPrice: number }>,
+  rates: QuoteRates | null,
 ) =>
   stable({
     inputs,
     overrides,
     prices: breaks.map((b) => [b.quantity, b.unitPrice]),
+    // The selling divisor moves the customer's US$ price without moving a CA$ one.
+    ...(rates === null ? {} : { rates }),
   });
+
+/** A quote's saved exchange rates, as stored (null on a quote from before quotes kept them). */
+export interface SavedRates {
+  readonly fxUSDCAD: number | null;
+  readonly usdSell: number | null;
+}
+
+/** The rates a quote saved (`price` saves both), or null when it saved none (it follows Setup's). */
+const savedRatesOf = (q: SavedRates): QuoteRates | null =>
+  q.fxUSDCAD === null || q.usdSell === null ? null : { fxUSDCAD: q.fxUSDCAD, usdSell: q.usdSell };
 
 /** Allowed status moves; a converted quote stays won. */
 const transitions: Record<QuoteStatus, ReadonlyArray<QuoteStatus>> = {
@@ -652,9 +672,14 @@ export class QuoteRepo extends Context.Service<
       NotFound | InvalidState | UnknownReference | ValidationFailed,
       CurrentUser
     >;
+    /**
+     * A copy of a quote, priced afresh. It takes Setup's exchange rates unless `keepRates`
+     * keeps the quote's.
+     */
     readonly duplicate: (
       quoteNo: number,
       customerCode: string | null | undefined,
+      keepRates?: boolean,
     ) => Effect.Effect<Quote, NotFound | UnknownReference, CurrentUser>;
     readonly remove: (quoteNo: number) => Effect.Effect<void, NotFound | InvalidState, CurrentUser>;
     /** Logs a send (and marks a draft sent): recipients, note and the prices as sent. */
@@ -663,12 +688,16 @@ export class QuoteRepo extends Context.Service<
       readonly recipients: ReadonlyArray<string>;
       readonly note?: string;
     }) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    /** A new version of a sent, won or lost quote under its own number. */
+    /**
+     * A new version of a sent, won or lost quote under its own number. It takes Setup's
+     * exchange rates unless `keepRates` keeps the quote's.
+     */
     readonly requote: (input: {
       readonly quoteNo: number;
       readonly reason: RequoteReason;
       readonly detail?: string;
       readonly prices: RequotePrices;
+      readonly keepRates?: boolean;
     }) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
     readonly setStatus: (input: {
       readonly quoteNo: number;
@@ -707,8 +736,11 @@ export class QuoteRepo extends Context.Service<
         readonly orderNo: number | null;
       },
     ) => Effect.Effect<void, never, CurrentUser>;
-    /** The engine's context for today's setup. */
-    readonly context: () => Effect.Effect<QuotingContext>;
+    /**
+     * The engine's context for today's setup; given a quote, at the quote's own exchange rates
+     * (Setup's for a quote saved before quotes kept them).
+     */
+    readonly context: (quote?: SavedRates) => Effect.Effect<QuotingContext>;
   }
 >()("rl-one/quoting/QuoteRepo") {
   static readonly layer = Layer.effect(
@@ -870,6 +902,8 @@ export class QuoteRepo extends Context.Service<
           inputs: row!.inputs,
           results: row!.results,
           priceOverrides: overridesOf(row!.priceOverrides),
+          fxUSDCAD: row!.fxUSDCAD,
+          usdSell: row!.usdSell,
           customerNotes: row!.customerNotes,
           internalNotes: row!.internalNotes,
           notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
@@ -1377,8 +1411,11 @@ export class QuoteRepo extends Context.Service<
         quoteType: QuoteTypeId,
         rawInputs: unknown,
         overrides: Record<string, number>,
-        ctx: QuotingContext,
+        setupCtx: QuotingContext,
+        /** The quote's own exchange rates; null follows Setup's (a quote from before). */
+        rates: QuoteRates | null,
       ) {
+        const ctx = withQuoteRates(setupCtx, rates);
         const run = engines.run(quoteType, rawInputs, ctx);
         const breaks = priceBreaks(run.result, overrides);
         const description = [run.description.title, run.description.boardLabel]
@@ -1389,6 +1426,8 @@ export class QuoteRepo extends Context.Service<
           SET inputs = ${JSON.stringify(run.inputs)}::jsonb,
               results = ${JSON.stringify(run.result)}::jsonb,
               price_overrides = ${JSON.stringify(overrides)}::jsonb,
+              fx_usdcad = ${rates?.fxUSDCAD ?? null},
+              usd_sell = ${rates?.usdSell ?? null},
               description = ${description}
           WHERE id = ${quoteId}
         `.pipe(Effect.orDie);
@@ -1555,8 +1594,9 @@ export class QuoteRepo extends Context.Service<
             )
           : Effect.void;
 
-      const context = Effect.fn("QuoteRepo.context")(function* () {
-        return (yield* setup.context()).ctx;
+      const context = Effect.fn("QuoteRepo.context")(function* (quote?: SavedRates) {
+        const { ctx } = yield* setup.context();
+        return quote === undefined ? ctx : withQuoteRates(ctx, savedRatesOf(quote));
       });
 
       // -- Writing ----------------------------------------------------------------------
@@ -1594,7 +1634,7 @@ export class QuoteRepo extends Context.Service<
                     }
                   })()
                 : input.inputs;
-            yield* price(created.id, input.quoteType, raw, {}, ctx);
+            yield* price(created.id, input.quoteType, raw, {}, ctx, setupRates(ctx.settings));
             yield* event(created.id, "created");
             return created.quoteNo;
           }),
@@ -1620,6 +1660,8 @@ export class QuoteRepo extends Context.Service<
                 input.customerNotes,
                 input.inputs,
                 input.priceOverrides,
+                input.fxUSDCAD,
+                input.usdSell,
                 input.copy,
               ].some((v) => v !== undefined);
               if (keptAsSent) {
@@ -1662,12 +1704,23 @@ export class QuoteRepo extends Context.Service<
               input.priceOverrides === undefined
                 ? overridesOf(row.priceOverrides)
                 : overridesOf(input.priceOverrides);
+            // A rate typed on the quote is its own from then on; a quote from before quotes
+            // kept their rates keeps following Setup's until one is typed.
+            const rates: QuoteRates | null =
+              input.fxUSDCAD === undefined && input.usdSell === undefined
+                ? savedRatesOf(row)
+                : {
+                    ...ratesOfQuote(row, ctx.settings),
+                    ...(input.fxUSDCAD === undefined ? {} : { fxUSDCAD: input.fxUSDCAD }),
+                    ...(input.usdSell === undefined ? {} : { usdSell: input.usdSell }),
+                  };
             const priced = yield* price(
               row.id,
               row.quoteType as QuoteTypeId,
               input.inputs === undefined ? row.inputs : input.inputs,
               overrides,
               ctx,
+              rates,
             );
 
             const patch: Record<string, unknown> = {
@@ -1701,8 +1754,12 @@ export class QuoteRepo extends Context.Service<
             // A non-approver's change to customer, inputs or prices after approval clears it.
             const changed =
               customerCode !== row.customerCode ||
-              priceSignature(row.inputs, overridesOf(row.priceOverrides), locked.breaks) !==
-                priceSignature(priced.inputs, overrides, priced.breaks);
+              priceSignature(
+                row.inputs,
+                overridesOf(row.priceOverrides),
+                locked.breaks,
+                savedRatesOf(row),
+              ) !== priceSignature(priced.inputs, overrides, priced.breaks, rates);
             if (
               row.approvalStatus === "approved" &&
               changed &&
@@ -1721,6 +1778,7 @@ export class QuoteRepo extends Context.Service<
       const duplicate = Effect.fn("QuoteRepo.duplicate")(function* (
         quoteNo: number,
         customerCode: string | null | undefined,
+        keepRates = false,
       ) {
         const newNo = yield* transaction(
           Effect.gen(function* () {
@@ -1754,7 +1812,14 @@ export class QuoteRepo extends Context.Service<
               copyOf: source,
             });
             // Manual prices stay with the original (rl-erp): the copy is priced afresh.
-            yield* price(created.id, source.quoteType as QuoteTypeId, source.inputs, {}, ctx);
+            yield* price(
+              created.id,
+              source.quoteType as QuoteTypeId,
+              source.inputs,
+              {},
+              ctx,
+              keepRates ? ratesOfQuote(source, ctx.settings) : setupRates(ctx.settings),
+            );
             yield* event(created.id, "duplicated", `Copied from quote ${source.reference}`);
             return created.quoteNo;
           }),
@@ -1865,6 +1930,7 @@ export class QuoteRepo extends Context.Service<
         readonly reason: RequoteReason;
         readonly detail?: string;
         readonly prices: RequotePrices;
+        readonly keepRates?: boolean;
       }) {
         const newNo = yield* transaction(
           Effect.gen(function* () {
@@ -1926,12 +1992,16 @@ export class QuoteRepo extends Context.Service<
                       factor === 1 ? b.unitPrice : roundUnitPrice(b.unitPrice * factor),
                     ]),
                   );
+            // Setup's exchange rates today, unless the quoter keeps the quote's.
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,
               source.inputs,
               overrides,
               ctx,
+              input.keepRates === true
+                ? ratesOfQuote(source, ctx.settings)
+                : setupRates(ctx.settings),
             );
             yield* sql`
               UPDATE quotes

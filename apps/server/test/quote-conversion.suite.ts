@@ -9,6 +9,7 @@ import {
   SalesOrderRpcs,
   SpecRpcs,
 } from "@rl-one/domain";
+import { roundUnitPrice } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
@@ -342,14 +343,18 @@ export const quoteConversionSuite = () =>
               expect(spec.printMethod).toBe("flexo");
               // Every colour the quote names reaches the item; one it doesn't is named there.
               expect(spec.colours).toEqual(inks.map((name) => name || "Colour 3"));
-              expect(spec.jobNotes).toContain(
+              expect(spec.internalNotes).toContain(
                 "Print: 6 colours: Black, ZZ red 186 (custom ink), Colour 3, ZZ blue, ZZ green, ZZ gold (custom ink)",
               );
               expect(spec.deliveryAddressId).toBe(addressId);
               expect(spec.route.map((r) => r.machineCode).sort()).toEqual([glue, print].sort());
-              expect(spec.jobNotes).toContain(`From quote ${quote.reference}`);
-              expect(spec.jobNotes).toContain("ZZ watch the glue flap");
-              expect(spec.jobNotes).toContain("Steps with no RL One machine:");
+              // What the quote worked out is for the office; the job sheet gets only the step
+              // the route cannot show.
+              expect(spec.internalNotes).toContain(`From quote ${quote.reference}`);
+              expect(spec.internalNotes).toContain("ZZ watch the glue flap");
+              expect(spec.internalNotes).toContain("Steps with no RL One machine:");
+              expect(spec.jobNotes).toMatch(/^Not on the route \(no RL One machine\): /);
+              expect(spec.jobNotes).not.toContain("From quote");
               expect(spec.specialRequirements).toBe(
                 "Artwork\n- ZZ logo on two panels\n[x] ZZ proof signed",
               );
@@ -613,6 +618,48 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
+      "a US$ account's order is priced at the quote's US$ price, at the quote's own divisor",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const quotes = yield* RpcTest.makeClient(QuoteRpcs);
+          const specs = yield* RpcTest.makeClient(SpecRpcs);
+          const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+          const grade = freshGrade();
+          const mill = yield* fixtures.supplier();
+          const book = yield* priceBook(grade, mill);
+          // The quote is priced, and keeps its rates, while Setup's divisor is 1.25.
+          yield* sql`
+            UPDATE quoting_settings SET value = value || '{"usdSell": 1.25}'::jsonb WHERE id = 1
+          `;
+          const { quote, customerCode } = yield* quoteFor("slotted", (d) => ({
+            ...(d as object),
+            board: quoteBoard(grade, book),
+          }));
+          yield* sql`UPDATE customers SET currency_code = 'USD' WHERE code = ${customerCode}`;
+          // Setup's divisor moves before the order: the order still takes the quote's.
+          yield* sql`
+            UPDATE quoting_settings SET value = value || '{"usdSell": 1.4}'::jsonb WHERE id = 1
+          `;
+          const result = yield* quotes.convertQuote({
+            quoteNo: quote.quoteNo,
+            boughtIn: "receive_to_stock",
+            order: { breakSeq: 1 },
+          });
+          const spec = yield* specs.getSpec({ specNo: result.specNo });
+          const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+          expect(order).toMatchObject({ currencyCode: "USD", exchangeRate: 1.25 });
+          // The item keeps the Canadian dollar break; the order line has it ÷ 1.25, rounded
+          // as the customer's copy of the quote rounds US$ prices.
+          const cad = spec.qtyBreaks[0]!.priceEach!;
+          const line = order.lines[0]!;
+          expect(line.currencyCode).toBe("USD");
+          expect(line.lineValue! / line.quantity).toBeCloseTo(roundUnitPrice(cad / 1.25), 3);
+        }).pipe(withQuoting({})),
+      60_000,
+    );
+
+    it.effect(
       "an account on stop gets its item but no order",
       () =>
         Effect.gen(function* () {
@@ -796,7 +843,7 @@ export const quoteConversionSuite = () =>
           const unit = yield* specs.getSpec({ specNo: result.specNo });
           expect(unit.supplierMaterialId).toBeNull();
           expect(unit.blankWidth16ths).toBe(0);
-          expect(unit.jobNotes).toContain("Made as a kit of its pieces");
+          expect(unit.internalNotes).toContain("Made as a kit of its pieces");
           const kit = yield* kits.getSpecKit({ specNo: result.specNo });
           expect(kit.components.map((c) => [c.specNo, c.qtyPerKit])).toEqual(
             preview.pieces.map((p, i) => [result.pieceSpecNos[i], p.perUnit]),

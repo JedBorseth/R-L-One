@@ -18,7 +18,8 @@ import { myPreferencesAtom } from "@/rpc/access";
 
 /**
  * Print CSS: hide the sidebar, top bar and toasts, drop the floating panel's margins and
- * shadow, and print on white with the light tokens even when the screen is in dark mode.
+ * shadow, and print on white with the light tokens even when the screen is in dark mode: every
+ * token a document may use, tints included, or a dark-mode tint prints as a black block.
  */
 const printCss = (page: string) => `
 @media print {
@@ -32,8 +33,24 @@ const printCss = (page: string) => `
     --muted: oklch(0.965 0.004 75);
     --muted-foreground: oklch(0.45 0.01 60);
     --border: oklch(0.85 0.005 75);
+    --secondary: oklch(0.965 0.004 75);
+    --secondary-foreground: oklch(0.225 0.008 60);
+    --accent: oklch(0.955 0.005 75);
+    --accent-foreground: oklch(0.205 0.008 60);
     --brand: oklch(0.66 0.15 55);
     --brand-foreground: oklch(0.99 0.01 75);
+    --brand-soft: oklch(0.96 0.03 70);
+    --brand-ink: oklch(0.49 0.12 52);
+    --success-soft: oklch(0.96 0.045 145);
+    --success-ink: #006c10;
+    --warning-soft: oklch(0.97 0.06 90);
+    --warning-ink: oklch(0.5 0.11 70);
+    --serious-soft: oklch(0.96 0.035 50);
+    --serious-ink: oklch(0.52 0.15 45);
+    --critical-soft: oklch(0.96 0.03 25);
+    --critical-ink: oklch(0.5 0.19 27);
+    --info-soft: oklch(0.96 0.025 250);
+    --info-ink: oklch(0.48 0.16 255);
   }
   html, body { background: #fff !important; }
   [data-slot="sidebar"], [data-slot="sidebar-gap"], [data-slot="sidebar-container"],

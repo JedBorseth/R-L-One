@@ -55,6 +55,13 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { ORDER_STAGE } from "../summaries/orderStageSql.ts";
 import { ACK_CHANGED } from "./ackChanged.ts";
+import {
+  amountIn,
+  isForeign,
+  orderCurrency,
+  type SaleCurrency,
+  saleCurrencyFor,
+} from "./currency.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { cancelBoughtInLines, linkedPurchaseLines } from "./linkedPurchases.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
@@ -74,7 +81,7 @@ const LINE_COLUMNS = `
   l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo", l.description, coalesce(v.customer_ref, '') AS "customerRef",
   l.order_type AS "orderType",
-  l.quantity::float8 AS quantity, l.price::float8 AS price,
+  l.quantity::float8 AS quantity, so.currency_code AS "currencyCode", l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
   ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
   ${NEXT_DUE}::text AS "nextDueOn",
@@ -217,6 +224,8 @@ const OrderHeaderRow = Schema.Struct({
   customerCode: Schema.String,
   status: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(OrderHeaderRow));
 
@@ -281,6 +290,8 @@ interface NewLine {
   readonly description: string;
   readonly quantity: number;
   readonly pricing: LinePricing;
+  /** The order's currency: the price is in it, and the item's pallet price is converted to it. */
+  readonly currency: SaleCurrency;
   readonly priceUnitCode: string;
   readonly costPrice: number;
   readonly belowMinimum: { readonly minOrderValue: number; readonly acceptedBy: string } | null;
@@ -437,6 +448,7 @@ export class SalesOrderRepo extends Context.Service<
                  h.order_date::text AS "orderDate",
                  h.customer_po AS "customerPo", h.delivery_address_id AS "deliveryAddressId",
                  h.special_instructions AS "specialInstructions", h.status,
+                 h.currency_code AS "currencyCode", h.exchange_rate::float8 AS "exchangeRate",
                  h.created_at AS "createdAt", h.updated_at AS "updatedAt",
                  h.ack_sent_at AS "ackSentAt",
                  coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
@@ -494,7 +506,7 @@ export class SalesOrderRepo extends Context.Service<
         sql`
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  so.customer_name AS "customerName", so.order_date::text AS "orderDate",
-                 so.customer_po AS "customerPo", so.status,
+                 so.customer_po AS "customerPo", so.status, so.currency_code AS "currencyCode",
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt", so.acknowledgement, so.rep_code AS "repCode",
@@ -674,7 +686,8 @@ export class SalesOrderRepo extends Context.Service<
       const lockOrder = Effect.fn("SalesOrderRepo.lockOrder")(function* (orderNo: number) {
         const rows = yield* sql`
           SELECT order_no AS "orderNo", customer_code AS "customerCode", status,
-                 delivery_address_id AS "deliveryAddressId"
+                 delivery_address_id AS "deliveryAddressId", currency_code AS "currencyCode",
+                 exchange_rate::float8 AS "exchangeRate"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
         const [row] = rows;
@@ -774,8 +787,10 @@ export class SalesOrderRepo extends Context.Service<
             exact_qty: input.flags.exactQty,
             disposable_pallets: input.flags.disposablePallets,
             v_on_flats: input.flags.vOnFlats,
-            // The item's price per pallet as it is now: later changes to the item leave it be.
-            pallet_price: item?.palletPrice ?? null,
+            // The item's price per pallet as it is now, in the order's currency: later changes
+            // to the item leave it be.
+            pallet_price:
+              item?.palletPrice == null ? null : amountIn(item.palletPrice, input.currency),
             created_by: yield* actorId,
           })}
           RETURNING id
@@ -816,14 +831,22 @@ export class SalesOrderRepo extends Context.Service<
 
       // ---- writes --------------------------------------------------------------------
 
+      /**
+       * A new order, in the customer's currency (`currencyCode`) at today's selling rate:
+       * both fixed for the life of the order (docs/sales.md, "Orders in US dollars").
+       */
       const insertOrder = Effect.fn("SalesOrderRepo.insertOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
+        currencyCode: string,
       ) {
+        const currency = yield* saleCurrencyFor(sql, currencyCode);
         const orderNo = yield* sequences.next("sales_order");
         yield* sql`
           INSERT INTO sales_orders ${sql.insert({
             order_no: orderNo,
             customer_code: input.customerCode,
+            currency_code: currency.code,
+            exchange_rate: currency.rate,
             customer_po: input.customerPo ?? "",
             delivery_address_id: input.deliveryAddressId ?? null,
             special_instructions: input.specialInstructions ?? "",
@@ -838,11 +861,11 @@ export class SalesOrderRepo extends Context.Service<
       const openOrder = Effect.fn("SalesOrderRepo.openOrder")(function* (
         input: Omit<EnterSalesOrderInput, "lines" | "charges">,
       ) {
-        yield* customerCanOrder(input.customerCode);
+        const customer = yield* customerCanOrder(input.customerCode);
         if (input.deliveryAddressId != null) {
           yield* checkDeliveryAddress(input.deliveryAddressId, input.customerCode);
         }
-        return yield* insertOrder(input);
+        return yield* insertOrder(input, customer.currencyCode);
       });
 
       /**
@@ -915,12 +938,19 @@ export class SalesOrderRepo extends Context.Service<
           if (input.deliveryAddressId !== undefined) {
             yield* checkDeliveryAddress(input.deliveryAddressId, customer.code);
           }
-          orderNo = yield* insertOrder({
-            ...input,
-            customerCode: customer.code,
-            deliveryAddressId,
-          });
+          orderNo = yield* insertOrder(
+            {
+              ...input,
+              customerCode: customer.code,
+              deliveryAddressId,
+            },
+            customer.currencyCode,
+          );
         }
+        const currency: SaleCurrency =
+          existing === null
+            ? yield* orderCurrency(sql, orderNo)
+            : { code: existing.currencyCode, rate: existing.exchangeRate };
 
         // The finished part for this spec version, created with its first order. It belongs to
         // the spec's customer, so a stock item's part stays the house account's.
@@ -959,6 +989,7 @@ export class SalesOrderRepo extends Context.Service<
                 asOf,
                 deliveryAddressId: orderDeliveryAddressId,
                 priceUnitCode,
+                currency,
               }));
         if (priced === null) {
           return yield* new ValidationFailed({
@@ -987,8 +1018,11 @@ export class SalesOrderRepo extends Context.Service<
           // starts at today's break price and carries that increase's change, so repeats
           // dated before its effective date still get the old price and undo still works.
           // The list holds a price per piece, the line one per its price unit.
+          // In another currency the list starts at the converted price as it stands on the
+          // order date, without the increase's Canadian dollar change.
           const fromBreak = priced.source === "break" ? priced.row : null;
-          const pending = fromBreak !== null && fromBreak.current !== fromBreak.price;
+          const pending =
+            fromBreak !== null && fromBreak.current !== fromBreak.price && !isForeign(currency);
           const listPrice = pending
             ? fromBreak.current
             : yield* pricing.piecePrice(priced, priceUnitCode, input.quantity);
@@ -1002,7 +1036,8 @@ export class SalesOrderRepo extends Context.Service<
                 // A stock item's reference is RL's, not the customer's part number.
                 customer_part_no: spec.house ? "" : spec.customerRef,
                 description: spec.description,
-                currency_code: customer.currencyCode,
+                // In the order's currency, as the price that starts it.
+                currency_code: currency.code,
               })}
               RETURNING id
             `.pipe(
@@ -1056,6 +1091,7 @@ export class SalesOrderRepo extends Context.Service<
           description: input.description ?? spec.description,
           quantity: input.quantity,
           pricing: priced,
+          currency,
           priceUnitCode,
           costPrice,
           belowMinimum,
@@ -1126,6 +1162,7 @@ export class SalesOrderRepo extends Context.Service<
                   asOf,
                   deliveryAddressId: order.deliveryAddressId,
                   priceUnitCode: spec.priceUnitCode,
+                  currency: { code: order.currencyCode, rate: order.exchangeRate },
                 });
           if (priced === null) {
             return yield* new ValidationFailed({
@@ -1159,6 +1196,7 @@ export class SalesOrderRepo extends Context.Service<
             description: input.description ?? (part.description || spec.description),
             quantity: input.quantity,
             pricing: priced,
+            currency: { code: order.currencyCode, rate: order.exchangeRate },
             priceUnitCode: spec.priceUnitCode,
             costPrice: yield* pricing.cost(spec.specVersionId, input.quantity),
             belowMinimum,

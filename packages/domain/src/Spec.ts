@@ -216,6 +216,11 @@ const SpecDesignFields = {
   /** Printed on the job sheet. */
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
+  /**
+   * For the office, never printed: what a quote worked out when it was converted (the sheets
+   * and scores it priced, its notes, charges still to confirm).
+   */
+  internalNotes: Schema.String,
   /** Customer-facing: additional charges and special requirements on the quotation. */
   externalNotes: Schema.String,
 };

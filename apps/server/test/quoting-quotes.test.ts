@@ -73,6 +73,11 @@ interface FakeInputs extends BaseInputs {
   readonly machineCode: string | null;
   /** A laminated box: scores off the 1/16" grid, an inner sleeve, its step marked inner. */
   readonly laminated?: boolean;
+  /**
+   * Board bought in US$, per piece, when > 0: costed at the buying rate (`fxUSDCAD`), and the
+   * US$ price (`values.usd`) at the selling divisor, as the real engines do.
+   */
+  readonly usdBoard?: number;
 }
 
 const FAKE_DEFAULTS: FakeInputs = {
@@ -110,25 +115,31 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
       freightPc: numberOr(r.freightPc, 0),
       machineCode: typeof r.machineCode === "string" ? r.machineCode : null,
       ...(r.laminated === true ? { laminated: true } : {}),
+      ...(typeof r.usdBoard === "number" && r.usdBoard > 0 ? { usdBoard: r.usdBoard } : {}),
     };
   },
-  calc: (inputs): CalcResult => ({
+  calc: (inputs, ctx): CalcResult => ({
     ...emptyResult(),
     columns: inputs.columns.values.map((qty) => {
-      const price = roundUnitPrice(priceFromMargin(inputs.unitCost, inputs.gpPct));
+      const usdBoard = inputs.usdBoard ?? 0;
+      const cost = inputs.unitCost + usdBoard * ctx.settings.fxUSDCAD;
+      const price = roundUnitPrice(priceFromMargin(cost, inputs.gpPct));
       return {
         key: String(qty),
         label: String(qty),
         qty,
         sqft: null,
         msf: null,
-        costPerPc: inputs.unitCost,
+        costPerPc: cost,
         pricePerPc: price,
         total: price * qty,
-        marginPct: marginOf(price, inputs.unitCost),
+        marginPct: marginOf(price, cost),
         gpPct: inputs.gpPct,
         labourHrs: qty / 1000,
-        values: inputs.freightPc > 0 ? { freightPc: inputs.freightPc } : {},
+        values: {
+          ...(inputs.freightPc > 0 ? { freightPc: inputs.freightPc } : {}),
+          ...(usdBoard > 0 ? { usd: price / ctx.settings.usdSell } : {}),
+        },
         orderSheets: [
           sheetOrder(
             {
@@ -602,6 +613,131 @@ layer(TestLayer)("quote RPCs", (it) => {
           1.44,
         );
       }).pipe(rolledBack),
+  );
+
+  it.effect("adds Setup's buffer to the Bank of Canada's rate while fxAuto is on", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DELETE FROM fx_rates`;
+      yield* sql`
+        UPDATE quoting_settings
+        SET value = '{"fxUSDCAD": 1.2, "usdSell": 1.3, "fxBufferPct": 2}'::jsonb
+        WHERE id = 1
+      `;
+      // The daily update: the bank's 1.4449 plus 2% is 1.4738; the bank's own rate is kept.
+      bankSays("2026-12-15", 1.4449);
+      const fetched = yield* rpc.refreshFxRate();
+      expect(fetched.fx?.rate).toBe(1.4449);
+      expect(fetched.settings).toMatchObject({
+        fxAuto: true,
+        fxBufferPct: 2,
+        fxUSDCAD: 1.4738,
+        usdSell: 1.3,
+      });
+
+      // A new buffer applies at once; none follows the bank's rate exactly.
+      const three = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 3 } });
+      expect(three.settings.fxUSDCAD).toBe(1.4882);
+      const none = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 0 } });
+      expect(none.settings.fxUSDCAD).toBe(1.4449);
+
+      // Off: the typed rate stands whatever the buffer; on again: the bank's plus the buffer.
+      yield* rpc.updateQuotingSettings({ settings: { fxAuto: false, fxUSDCAD: 1.5 } });
+      const typed = yield* rpc.updateQuotingSettings({ settings: { fxBufferPct: 2 } });
+      expect(typed.settings).toMatchObject({ fxAuto: false, fxBufferPct: 2, fxUSDCAD: 1.5 });
+      bankSays("2026-12-16", 1.45);
+      expect((yield* rpc.refreshFxRate()).settings.fxUSDCAD).toBe(1.5);
+      const on = yield* rpc.updateQuotingSettings({ settings: { fxAuto: true } });
+      expect(on.settings.fxUSDCAD).toBe(1.479);
+
+      // A buffer out of range is refused.
+      for (const fxBufferPct of [-1, 25]) {
+        const bad = yield* rpc
+          .updateQuotingSettings({ settings: { fxBufferPct } })
+          .pipe(Effect.flip);
+        expect(bad._tag).toBe("ValidationFailed");
+      }
+    }).pipe(rolledBack),
+  );
+
+  it.effect("prices a quote at its own exchange rates, saved with it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const setRates = (fxUSDCAD: number, usdSell: number) =>
+        sql`
+          UPDATE quoting_settings
+          SET value = value || ${JSON.stringify({ fxAuto: false, fxUSDCAD, usdSell })}::jsonb
+          WHERE id = 1
+        `;
+      yield* setRates(1.4, 1.25);
+      const customerCode = yield* fixtures.customer();
+      // $1 of our own costs plus US$1 of board a piece, at 50% margin.
+      const inputs = {
+        columns: { mode: "qty", values: [1000] },
+        unitCost: 1,
+        gpPct: 50,
+        usdBoard: 1,
+      };
+      const usdOf = (q: Quote) => (q.results as CalcResult).columns[0]!.values.usd;
+
+      // A new quote starts with Setup's rates and keeps them.
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode, inputs });
+      expect(quote).toMatchObject({ fxUSDCAD: 1.4, usdSell: 1.25 });
+      expect(prices(quote)).toEqual([[1000, 4.8, 4800]]);
+      expect(usdOf(quote)).toBeCloseTo(4.8 / 1.25, 6);
+
+      // The quoter's own buying rate costs the board at it; their divisor moves the US$ price.
+      const own = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, fxUSDCAD: 1.5 });
+      expect(own).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.25 });
+      expect(prices(own)).toEqual([[1000, 5, 5000]]);
+      const sell = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, usdSell: 1.35 });
+      expect(sell).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+      expect(prices(sell)).toEqual([[1000, 5, 5000]]);
+      expect(usdOf(sell)).toBeCloseTo(5 / 1.35, 6);
+
+      // Setup's rates move: the quote, saved again for something else, prices as before.
+      yield* setRates(1.6, 1.3);
+      const later = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, title: "ZZ later" });
+      expect(later).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+      expect(prices(later)).toEqual([[1000, 5, 5000]]);
+      expect(usdOf(later)).toBeCloseTo(5 / 1.35, 6);
+
+      // Sent, it keeps them; a requote takes Setup's now unless the quoter keeps the quote's.
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] });
+      const refused = yield* rpc
+        .saveQuote({ quoteNo: sent.quoteNo, usdSell: 1.4 })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      const fresh = yield* rpc.requoteQuote({
+        quoteNo: sent.quoteNo,
+        reason: "pricing",
+        prices: "today",
+      });
+      expect(fresh).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
+      expect(prices(fresh)).toEqual([[1000, 5.2, 5200]]);
+      const copy = yield* rpc.duplicateQuote({ quoteNo: sent.quoteNo });
+      expect(copy).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.3 });
+      const kept = yield* rpc.duplicateQuote({ quoteNo: sent.quoteNo, keepRates: true });
+      expect(kept).toMatchObject({ fxUSDCAD: 1.5, usdSell: 1.35 });
+      expect(prices(kept)).toEqual([[1000, 5, 5000]]);
+
+      // A quote from before quotes kept their rates follows Setup's until one is typed.
+      yield* sql`UPDATE quotes SET fx_usdcad = NULL, usd_sell = NULL WHERE quote_no = ${copy.quoteNo}`;
+      const old = yield* rpc.saveQuote({ quoteNo: copy.quoteNo, title: "ZZ old" });
+      expect(old).toMatchObject({ fxUSDCAD: null, usdSell: null });
+      expect(prices(old)).toEqual([[1000, 5.2, 5200]]);
+      const typed = yield* rpc.saveQuote({ quoteNo: copy.quoteNo, usdSell: 1.28 });
+      expect(typed).toMatchObject({ fxUSDCAD: 1.6, usdSell: 1.28 });
+
+      // The buying rate goes with the workings, the divisor with the prices.
+      expect(redactQuote(withRoles(["shopfloor"]), later)).toMatchObject({
+        fxUSDCAD: null,
+        usdSell: null,
+      });
+      expect(redactQuote(withRoles(["sales"]), later).usdSell).toBe(1.35);
+    }).pipe(withSettings(APPROVAL_OFF), rolledBack),
   );
 
   it.effect("creates a quote priced by the engine, checking customer and contact", () =>
@@ -1749,15 +1885,17 @@ layer(TestLayer)("quote RPCs", (it) => {
           op.operators,
         ]),
       ).toEqual([[10, machine, 30, 4000, 2]]);
-      expect(spec.jobNotes).toContain(`From quote ${quote.reference}: ZZ convert`);
-      expect(spec.jobNotes).toContain("Board: ZZ 32 ECT");
-      expect(spec.jobNotes).toContain("Print: 2 colours");
-      expect(spec.jobNotes).toContain("Slotter: 3 – 8 – 3");
-      expect(spec.jobNotes).toContain("Sheets to order for 1,000:");
-      expect(spec.jobNotes).toContain(
+      expect(spec.internalNotes).toContain(`From quote ${quote.reference}: ZZ convert`);
+      expect(spec.internalNotes).toContain("Board: ZZ 32 ECT");
+      expect(spec.internalNotes).toContain("Print: 2 colours");
+      expect(spec.internalNotes).toContain("Slotter: 3 – 8 – 3");
+      expect(spec.internalNotes).toContain("Sheets to order for 1,000:");
+      expect(spec.internalNotes).toContain(
         "- Blank: 24 × 48 · 2 up → 500 · ZZ 32 ECT · scores 3 – 8 – 3",
       );
-      expect(spec.jobNotes).toContain("- Hand glue: set-up 10 min, 300 pieces/h, 1 operator");
+      expect(spec.internalNotes).toContain("- Hand glue: set-up 10 min, 300 pieces/h, 1 operator");
+      // The job sheet prints only the step with no machine, not the quote's workings.
+      expect(spec.jobNotes).toBe("Not on the route (no RL One machine): Hand glue");
 
       const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
       expect(order).toMatchObject({ customerCode, customerPo: "PO-ZZ9" });

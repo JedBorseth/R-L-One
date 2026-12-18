@@ -43,6 +43,7 @@ import {
   formatMoneyCompact,
   formatMonthYear,
   formatPercent,
+  IN_CAD_NOTE,
   monthKey,
   todayIso,
 } from "@/lib/format";
@@ -365,7 +366,7 @@ function MonthlyChart({
     <Panel
       className={className}
       title="Invoiced by month"
-      description={`Goods before tax, last 12 months · ${formatMoney(stats.yearNet)} net`}
+      description={`Goods before tax, last 12 months · ${formatMoney(stats.yearNet)} net · ${IN_CAD_NOTE}`}
       action={<Legend />}
     >
       <StackedColumnChart
@@ -449,7 +450,7 @@ function MonthBreakdown({
   return (
     <Panel
       title={`${formatMonthYear(current)} so far`}
-      description="By document type, goods before tax"
+      description={`By document type, goods before tax · ${IN_CAD_NOTE}`}
     >
       <div className="space-y-4">
         {items.map((item) => (

@@ -36,9 +36,9 @@ requote. Greyed while the quote still needs approval or AI checking.
    - **Kit components** (kitted quotes): list the items and bought-in parts in one kit.
    - **Charges to be confirmed**: plates or tooling quoted without an amount. Type what each costs
      the customer, or leave it blank: it isn't charged until someone adds it to the order's
-     charges, and the item's job notes say so.
+     charges, and the item's internal notes say so.
    - Route steps whose quoting rate names no RL One machine are listed, with a link to Setup ›
-     Quoting rates. They still reach the job notes.
+     Quoting rates. The job notes name them, so the job sheet tells the floor.
 4. **Customer** shows the credit status; pick the **Delivery address**.
 5. **Also raise a sales order** (ticked for staff who can enter orders): pick the **Price break**,
    the **Quantity**, **Required by** and the **Customer PO / reference**. The order pays the
@@ -54,9 +54,12 @@ The quote shows "Converted to item … with order …" with links to both.
 Description, the customer ref (the quote's **Customer's name for it**), style, box and blank
 sizes, scores, glue flap, number up and the ordered sheet, die
 and print (the quote's ink colours by name; one it left unnamed is `Colour 2`, to name on the
-item. The job notes say which are custom inks), packing, the price per pallet,
-the route, the chosen price breaks, one-time charges as item charges, the requirements page as
-special requirements, and the internal notes, sheets to order and layout in the job notes.
+item. The internal notes say which are custom inks), packing, the price per pallet,
+the route, the chosen price breaks, one-time charges as item charges, and the requirements page
+as special requirements. What the quote worked out (the quote's internal notes, sheets to order,
+layout and scores) goes in the item's **Internal notes**, for the office: it is never printed.
+The job notes stay empty unless a step has no machine, so the job sheet carries no block of
+notes.
 
 ## Good to know
 

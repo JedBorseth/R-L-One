@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { CreateCustomerInput, type Customer } from "@rl-one/domain";
+import {
+  CreateCustomerInput,
+  type Customer,
+  countryOfRegion,
+  regionCountryMismatch,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
@@ -23,7 +28,14 @@ import {
   customersListKey,
   repCodesAtom,
 } from "@/rpc/customers";
-import { taxCodeHint, useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
+import {
+  COUNTRY_OPTIONS,
+  EXPORT_TAX_CODE,
+  exportTaxHint,
+  taxCodeHint,
+  useCurrencyOptions,
+  useTaxCodeOptions,
+} from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
@@ -56,6 +68,7 @@ const NewCustomerForm = Schema.Struct({
   address: AddressText,
   city: Schema.String,
   region: RegionText,
+  country: Schema.String,
   postcode: Schema.String,
   /** Goods go to the billing address; unticked, the ship-to fields make a delivery address. */
   shipsToBilling: Schema.Boolean,
@@ -106,6 +119,8 @@ const addressPayload = (a: {
     ...(lines.length > 0 ? { addressLines: lines } : {}),
     ...(a.city.trim() ? { city: a.city.trim() } : {}),
     ...(a.region.trim() ? { region: a.region.trim().toUpperCase() } : {}),
+    // A US state is in the US, never the CA every address used to be saved with.
+    ...(countryOfRegion(a.region) === "US" ? { country: "US" } : {}),
     ...(a.postcode.trim() ? { postcode: a.postcode.trim().toUpperCase() } : {}),
   };
 };
@@ -205,6 +220,7 @@ function NewCustomerFields({
       address: "",
       city: "",
       region: "",
+      country: "CA",
       postcode: "",
       shipsToBilling: true,
       shipName: "",
@@ -235,6 +251,7 @@ function NewCustomerFields({
             }
           : {}),
         ...addressPayload(value),
+        country: value.country,
         ...(value.taxCode ? { taxCode: value.taxCode } : {}),
         currencyCode: value.currencyCode,
         ...(value.shipsToBilling
@@ -275,6 +292,26 @@ function NewCustomerFields({
     },
   });
 
+  /**
+   * A US account (a US state, or trading in US dollars): its country is US, and its tax code
+   * is the zero-rated export code when none is picked yet. The hint under the tax code says
+   * so when another one is picked.
+   */
+  const followUs = () => {
+    form.setFieldValue("country", "US");
+    if (
+      form.getFieldValue("taxCode") === "" &&
+      taxCodes.options.some((o) => o.value === EXPORT_TAX_CODE)
+    ) {
+      form.setFieldValue("taxCode", EXPORT_TAX_CODE);
+    }
+  };
+  const followRegion = (region: string) => {
+    const country = countryOfRegion(region);
+    if (country === "US") followUs();
+    else if (country === "CA") form.setFieldValue("country", "CA");
+  };
+
   /** Street lines, city, province and postcode of the billing address or the ship-to. */
   const addressInputs = (label: string, names: AddressNames) => (
     <>
@@ -299,14 +336,23 @@ function NewCustomerFields({
           />
         )}
       </form.AppField>
-      <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+      <div
+        className={
+          names === BILLING
+            ? "grid gap-4 sm:grid-cols-[1fr_7rem_9rem_8rem]"
+            : "grid gap-4 sm:grid-cols-[1fr_7rem_9rem]"
+        }
+      >
         <form.AppField name={names.city}>
           {(field) => <field.TextField label="City" autoComplete="off" />}
         </form.AppField>
-        <form.AppField name={names.region}>
+        <form.AppField
+          name={names.region}
+          listeners={{ onChange: ({ value }) => names === BILLING && followRegion(value) }}
+        >
           {(field) => (
             <field.TextField
-              label="Province"
+              label="Province / state"
               autoComplete="off"
               maxLength={2}
               transform={(v) => v.toUpperCase()}
@@ -322,6 +368,20 @@ function NewCustomerFields({
             />
           )}
         </form.AppField>
+        {names === BILLING && (
+          <form.AppField
+            name="country"
+            validators={{
+              onChangeListenTo: ["region"],
+              onChange: ({ value, fieldApi }) =>
+                regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ?? undefined,
+              onSubmit: ({ value, fieldApi }) =>
+                regionCountryMismatch(fieldApi.form.getFieldValue("region"), value) ?? undefined,
+            }}
+          >
+            {(field) => <field.SelectField label="Country" options={COUNTRY_OPTIONS} />}
+          </form.AppField>
+        )}
       </div>
     </>
   );
@@ -421,20 +481,44 @@ function NewCustomerFields({
           }}
         >
           {(field) => (
+            <form.Subscribe selector={(state) => state.values.country}>
+              {(country) => (
+                <field.SelectField
+                  label="Tax code"
+                  placeholder="Choose…"
+                  options={taxCodes.options}
+                  description={
+                    taxCodes.loaded && taxCodes.options.length === 0
+                      ? "No tax codes are set up yet (Setup > Codes): invoices can't be issued until it's set."
+                      : (exportTaxHint(taxCodes.options, field.state.value, country) ??
+                        taxCodeHint(taxCodes.options, field.state.value))
+                  }
+                />
+              )}
+            </form.Subscribe>
+          )}
+        </form.AppField>
+        <form.AppField
+          name="currencyCode"
+          listeners={{
+            // US dollars are for US customers, unless the address says it is in Canada.
+            onChange: ({ value }) =>
+              value === "USD" &&
+              countryOfRegion(form.getFieldValue("region")) !== "CA" &&
+              followUs(),
+          }}
+        >
+          {(field) => (
             <field.SelectField
-              label="Tax code"
-              placeholder="Choose…"
-              options={taxCodes.options}
+              label="Currency"
+              options={currencies}
               description={
-                taxCodes.loaded && taxCodes.options.length === 0
-                  ? "No tax codes are set up yet (Setup > Codes): invoices can't be issued until it's set."
-                  : taxCodeHint(taxCodes.options, field.state.value)
+                field.state.value === "USD"
+                  ? "Ordered and invoiced in US dollars, at the US$ selling divisor on Setup."
+                  : undefined
               }
             />
           )}
-        </form.AppField>
-        <form.AppField name="currencyCode">
-          {(field) => <field.SelectField label="Currency" options={currencies} />}
         </form.AppField>
       </div>
       <FieldSet className="gap-4">

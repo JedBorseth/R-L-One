@@ -133,18 +133,18 @@ export const quotesHandlers = Effect.gen(function* () {
     rateQuote: ({ quoteNo, winRatingPct }) => visible(quotes.rate(quoteNo, winRatingPct)),
     createQuote: (input) => visible(quotes.create(input)),
     /**
-     * A caller without `prices.view` never saw the manual prices, so any they send are
-     * dropped and the saved ones kept; everything else saves as usual.
+     * A caller without `prices.view` never saw the manual prices or the quote's selling
+     * divisor, so any they send are dropped and the saved ones kept; everything else saves as
+     * usual.
      */
     saveQuote: (input) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;
-        const { priceOverrides, ...rest } = input;
-        return yield* visible(
-          quotes.save(user.can("prices.view") || priceOverrides === undefined ? input : rest),
-        );
+        const { priceOverrides: _, usdSell: __, ...rest } = input;
+        return yield* visible(quotes.save(user.can("prices.view") ? input : rest));
       }),
-    duplicateQuote: ({ quoteNo, customerCode }) => visible(quotes.duplicate(quoteNo, customerCode)),
+    duplicateQuote: ({ quoteNo, customerCode, keepRates }) =>
+      visible(quotes.duplicate(quoteNo, customerCode, keepRates)),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
     sendQuote: (input) => visible(quotes.send(input)),
     requoteQuote: (input) => visible(quotes.requote(input)),

@@ -30,6 +30,7 @@ import { QueueRepo } from "../queues/QueueRepo.ts";
 import { HOUSE_SPEC } from "../shared/houseAccount.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { CallOffRepo } from "./CallOffRepo.ts";
+import { HOME, orderCurrency, type SaleCurrency, saleCurrencyFor } from "./currency.ts";
 import { lastOrderOf } from "./lastOrder.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
@@ -46,6 +47,8 @@ const SpecRow = Schema.Struct({
   partId: Schema.NullOr(Schema.Int),
   hasPriceList: Schema.Boolean,
   asOf: Schema.String,
+  /** The currency of `customerCode`'s account. */
+  accountCurrency: Schema.String,
 });
 const decodeSpecs = Schema.decodeUnknownEffect(Schema.Array(SpecRow));
 
@@ -55,6 +58,8 @@ const HeaderRow = Schema.Struct({
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(Schema.Int),
   orderDate: Schema.String,
+  currencyCode: Schema.String,
+  exchangeRate: Schema.NullOr(Schema.Number),
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
 
@@ -252,7 +257,9 @@ export class OrderEntry extends Context.Service<
           SELECT spec.*,
                  EXISTS (SELECT 1 FROM customer_prices cp
                          WHERE cp.part_id = spec."partId"
-                           AND cp.customer_code = spec."customerCode") AS "hasPriceList"
+                           AND cp.customer_code = spec."customerCode") AS "hasPriceList",
+                 coalesce((SELECT c.currency_code FROM customers c
+                           WHERE c.code = spec."customerCode"), 'CAD') AS "accountCurrency"
           FROM spec
         `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
         if (!spec) {
@@ -268,7 +275,8 @@ export class OrderEntry extends Context.Service<
         spec: typeof SpecRow.Type,
         quantity: number,
         deliveryAddressId: number | null,
-      ) => prices.options({ ...spec, quantity, deliveryAddressId });
+        currency: SaleCurrency,
+      ) => prices.options({ ...spec, quantity, deliveryAddressId, currency });
 
       const preview = Effect.fn("OrderEntry.preview")(function* (input: PreviewOrderLineInput) {
         const spec = yield* specOf(
@@ -277,10 +285,19 @@ export class OrderEntry extends Context.Service<
           input.orderDate,
           input.customerCode,
         );
+        // The order's currency and rate, else what a new order for the account would take
+        // today; an account in a currency RL One does not sell in is refused when ordered.
+        const currency =
+          input.orderNo === undefined
+            ? yield* saleCurrencyFor(sql, spec.accountCurrency).pipe(
+                Effect.catchTag("ValidationFailed", () => Effect.succeed(HOME)),
+              )
+            : yield* orderCurrency(sql, input.orderNo);
         const { proposed, options } = yield* optionsFor(
           spec,
           input.quantity,
           input.deliveryAddressId ?? null,
+          currency,
         );
         const price = input.price ?? proposed?.price ?? null;
         const lineValue =
@@ -291,6 +308,8 @@ export class OrderEntry extends Context.Service<
           versionNo: input.versionNo,
           quantity: input.quantity,
           priceUnitCode: spec.priceUnitCode,
+          currencyCode: currency.code,
+          exchangeRate: currency.rate,
           firstOrder: !spec.hasPriceList,
           proposed: proposed && asOption(proposed),
           options: [
@@ -315,11 +334,16 @@ export class OrderEntry extends Context.Service<
           readonly customerCode: string;
           readonly orderDate: string;
           readonly deliveryAddressId: number | null;
+          readonly currencyCode: string;
+          readonly exchangeRate: number | null;
         },
       ) {
         const { orderDate, deliveryAddressId } = order;
         const spec = yield* specOf(line.specNo, line.versionNo, orderDate, order.customerCode);
-        const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId);
+        const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId, {
+          code: order.currencyCode,
+          rate: order.exchangeRate,
+        });
         if (line.rollBackReason !== undefined) {
           const { price } = line;
           const carrying = options.filter((o) => o.beforePrice !== null);
@@ -358,6 +382,8 @@ export class OrderEntry extends Context.Service<
           readonly customerPo: string;
           readonly orderDate: string;
           readonly deliveryAddressId: number | null;
+          readonly currencyCode: string;
+          readonly exchangeRate: number | null;
         },
         lines: ReadonlyArray<NewOrderLineInput>,
         charges: ReadonlyArray<SalesOrderChargeInput>,
@@ -567,7 +593,8 @@ export class OrderEntry extends Context.Service<
       const header = (orderNo: number) =>
         sql`
           SELECT customer_code AS "customerCode", status, customer_po AS "customerPo",
-                 delivery_address_id AS "deliveryAddressId", order_date::text AS "orderDate"
+                 delivery_address_id AS "deliveryAddressId", order_date::text AS "orderDate",
+                 currency_code AS "currencyCode", exchange_rate::float8 AS "exchangeRate"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
         `.pipe(
           Effect.flatMap(decodeHeaders),
