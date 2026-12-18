@@ -242,7 +242,7 @@ describe("corrugator scores and slotter panels (order only)", () => {
 });
 
 describe("number up on a sheet", () => {
-  it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the no-trim sheet is 44 × 77", () => {
+  it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the custom sheet is 44 × 77", () => {
     const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
     const g = geometry(inp);
     expect(g.layout).toMatchObject({
@@ -279,7 +279,7 @@ describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
     if (!col) throw new Error("no column");
     return engine.toSpec(inp, col, ctx);
   };
-  it("pads: columns × rows on the stock sheet, or the custom no-trim sheet", () => {
+  it("pads: columns × rows on the stock sheet, or the custom sheet", () => {
     const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
     expect(specOf(padEngine, inp)).toMatchObject({
       numberUp: 28,
@@ -669,7 +669,7 @@ describe("specialty small runs (round 24)", () => {
 });
 
 describe("pads and die cut", () => {
-  it("prices the custom no-trim sheet as an alternative when it is cheaper", () => {
+  it("prices the custom sheet as an alternative when it is cheaper", () => {
     // 10 × 10 on 48 × 80: 32 up with 16.7% trim; a 40 × 80 sheet has none.
     const inp = padEngine.normalize(
       {

@@ -171,7 +171,7 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 
-test("a pad quote switches to its no-trim sheet alternative", async ({ page, request }) => {
+test("a pad quote switches to its custom sheet alternative", async ({ page, request }) => {
   const book = await newPriceBook(request);
   booksToRetire.push(book.code);
   await page.goto("/quotes/new");
@@ -180,6 +180,8 @@ test("a pad quote switches to its no-trim sheet alternative", async ({ page, req
   await page.getByRole("combobox", { name: "Supplier" }).selectOption({ label: book.option });
 
   const cutFrom = page.getByRole("group", { name: "Sheet to cut from" });
+  // Custom sheet comes first, but a new pad quote still starts on a stock sheet.
+  await expect(cutFrom.getByRole("button")).toHaveText(["Custom sheet", "Stock sheet", "By hand"]);
   await expect(cutFrom.getByRole("button", { name: "Stock sheet" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -187,7 +189,7 @@ test("a pad quote switches to its no-trim sheet alternative", async ({ page, req
   const alternative = page.getByRole("listitem").filter({ hasText: /no trim/ });
   await expect(alternative).toBeVisible();
   await alternative.getByRole("button", { name: "Use" }).click();
-  await expect(cutFrom.getByRole("button", { name: "No-trim sheet" })).toHaveAttribute(
+  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -197,7 +199,7 @@ test("a pad quote switches to its no-trim sheet alternative", async ({ page, req
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await page.reload();
-  await expect(cutFrom.getByRole("button", { name: "No-trim sheet" })).toHaveAttribute(
+  await expect(cutFrom.getByRole("button", { name: "Custom sheet" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

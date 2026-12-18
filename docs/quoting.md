@@ -695,8 +695,8 @@ rounds 11 and 22):
   then keeps the blank as it sits (its width is the side across the deckle). A blank with
   corrugator scores never turns.
 - **The ordered sheet** (`toSpec().orderedSheet`) is stored on the spec: its size
-  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (no-trim, or set by
-  hand) or a stock size. The job sheet, the works order and board to order take the sheet size
+  (`sheetDeckle16ths` × `sheetChop16ths`) and whether it is a custom size (a custom sheet cut to fit,
+  or set by hand) or a stock size. The job sheet, the works order and board to order take the sheet size
   from it before the stock board's size or the blank times the number out.
 - **No overs.** The job sheet's sheets needed, and board to order, stay ⌈quantity ÷ number
   out⌉: RL does not normally order extra board, so the quote's overs % (rl-erp adds it to the
