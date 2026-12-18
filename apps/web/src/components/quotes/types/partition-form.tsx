@@ -7,12 +7,15 @@ import {
   mergeRates,
   PARTITION_CHIP_BRACKETS,
   PARTITION_MACHINE_ORDER,
+  PARTITION_SET_KEY,
   type PartitionCell,
   type PartitionInputs,
   type PartitionMachine,
   type PartitionMachineKey,
   type PartitionOrderLine,
   type PartitionRates as PartitionRateTable,
+  type PartitionSetLayout,
+  partitionBundleQty,
   partitionHints,
   partitionMachPerPc,
   partitionMachSetup,
@@ -54,12 +57,108 @@ import { GpField, PricingField } from "./pricing.tsx";
 
 /** Inches to four places: a size from millimetres or a cell falls between sixteenths. */
 const inText = (v: number) => String(r4(v));
+/** A size field on the Partition line: room for about 7 characters, narrower when it must. */
+const SIZE_FIELD = "min-w-[5rem] max-w-32 flex-[1_1_5.5rem]";
+/**
+ * Short labels on the Partition line (Trello card 58), with the full name for a screen reader:
+ * "Box inside length", "Box inside width", "Partition height".
+ */
+const SIZE_LABELS = {
+  L: (
+    <>
+      <span className="sr-only">Box inside </span>Length
+    </>
+  ),
+  W: (
+    <>
+      <span className="sr-only">Box inside </span>Width
+    </>
+  ),
+  H: (
+    <>
+      <span className="sr-only">Partition </span>Height
+    </>
+  ),
+};
 const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
 function Live({ children }: { readonly children: ReactNode }) {
   return (
     <div className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs leading-relaxed [&_b]:text-foreground [&_b]:font-semibold [&_b]:tabular-nums">
       {children}
     </div>
+  );
+}
+
+/**
+ * The whole-partition sheet from above: Width across, Length down, the strips H wide and the
+ * pieces on them, long pieces darker.
+ */
+function SetSheetView({
+  layout,
+  h,
+  L,
+  W,
+}: {
+  readonly layout: PartitionSetLayout;
+  readonly h: number;
+  readonly L: number;
+  readonly W: number;
+}) {
+  const rects: Array<{ x: number; y: number; w: number; l: number; long: boolean }> = [];
+  let strip = 0;
+  for (const p of layout.patterns) {
+    for (let n = 0; n < p.n; n++, strip++) {
+      let at = 0;
+      const pieces = [
+        ...Array.from({ length: p.long }, () => ({ len: L, long: true })),
+        ...Array.from({ length: p.short }, () => ({ len: W, long: false })),
+      ];
+      for (const piece of pieces) {
+        rects.push(
+          layout.run === "length"
+            ? { x: strip * h, y: at, w: h, l: piece.len, long: piece.long }
+            : { x: at, y: strip * h, w: piece.len, l: h, long: piece.long },
+        );
+        at += piece.len;
+      }
+    }
+  }
+  return (
+    <svg
+      role="img"
+      aria-label={`Sheet ${inText(layout.sheetW)} × ${inText(layout.sheetL)}, ${layout.sets} partitions`}
+      viewBox={`-1 -1 ${layout.sheetW + 2} ${layout.sheetL + 2}`}
+      className="h-28 w-auto max-w-full shrink-0"
+    >
+      <rect
+        x={0}
+        y={0}
+        width={layout.sheetW}
+        height={layout.sheetL}
+        className="text-muted-foreground"
+        fill="currentColor"
+        fillOpacity={0.12}
+        stroke="currentColor"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
+      <g className="text-foreground">
+        {rects.map((r) => (
+          <rect
+            key={`${r.x}:${r.y}`}
+            x={r.x}
+            y={r.y}
+            width={r.w}
+            height={r.l}
+            fill="currentColor"
+            fillOpacity={r.long ? 0.3 : 0.12}
+            stroke="currentColor"
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </g>
+    </svg>
   );
 }
 
@@ -130,6 +229,8 @@ export function PartitionForm({
   ];
   const sheetMode = I.sheet.mode;
   const layoutMode = g.mode;
+  // Whole partitions on one sheet (Trello card 54): one sheet line for the set.
+  const sets = I.sheet.layout === "sets" && !g.cell.pad;
   const rollOptions = [
     { value: "0", label: "Least trim" },
     ...R.rollWidths.map((w) => ({ value: String(w), label: `${w}"` })),
@@ -138,21 +239,86 @@ export function PartitionForm({
   return (
     <QuoteForm readOnly={readOnly}>
       <QuoteSection title="Partition" hint="box size and cell count">
-        <div className="flex flex-wrap items-end gap-2.5">
+        {/* Trello card 58: cells, the three sizes and metric on one line; it wraps when narrow.
+            The sizes show short labels; their full names are what a screen reader says. */}
+        <div className="flex flex-wrap items-end gap-2">
           <SelectInput
             label="Cells"
             value={I.cellType}
             options={cellOptions}
             onChange={(cellType) => set({ cellType })}
-            className="min-w-48 flex-1"
+            className="min-w-[6.5rem] flex-[1.5_1_7rem]"
           />
-          <CheckChip
-            checked={I.metric}
-            onChange={(metric) => set({ metric })}
+          {I.metric ? (
+            <>
+              <NumberInput
+                label={SIZE_LABELS.L}
+                aria-label="Box inside length"
+                value={I.mmL}
+                suffix="mm"
+                min={0}
+                onChange={(v) => set({ mmL: v ?? 0 })}
+                className={SIZE_FIELD}
+                inputClassName="pr-8 pl-2"
+              />
+              <NumberInput
+                label={SIZE_LABELS.W}
+                aria-label="Box inside width"
+                value={I.mmW}
+                suffix="mm"
+                min={0}
+                onChange={(v) => set({ mmW: v ?? 0 })}
+                className={SIZE_FIELD}
+                inputClassName="pr-8 pl-2"
+              />
+              <NumberInput
+                label={SIZE_LABELS.H}
+                aria-label="Partition height"
+                value={I.mmH}
+                suffix="mm"
+                min={0}
+                onChange={(v) => set({ mmH: v ?? 0 })}
+                className={SIZE_FIELD}
+                inputClassName="pr-8 pl-2"
+              />
+            </>
+          ) : (
+            <>
+              <InchInput
+                label={SIZE_LABELS.L}
+                value={I.L}
+                onChange={(L) => set({ L })}
+                className={SIZE_FIELD}
+                inputClassName="pr-5 pl-2"
+              />
+              <InchInput
+                label={SIZE_LABELS.W}
+                value={I.W}
+                onChange={(W) => set({ W })}
+                className={SIZE_FIELD}
+                inputClassName="pr-5 pl-2"
+              />
+              <InchInput
+                label={SIZE_LABELS.H}
+                value={I.H}
+                onChange={(H) => set({ H })}
+                className={SIZE_FIELD}
+                inputClassName="pr-5 pl-2"
+              />
+            </>
+          )}
+          <label
             title={`mm × ${R.metricFactor} to inches`}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 text-xs font-medium select-none"
           >
+            <input
+              type="checkbox"
+              className="accent-foreground size-4"
+              checked={I.metric}
+              onChange={(e) => set({ metric: e.target.checked })}
+            />
             Metric (mm)
-          </CheckChip>
+          </label>
         </div>
         {I.cellType === "custom" && (
           <FieldGrid cols={3}>
@@ -178,39 +344,6 @@ export function PartitionForm({
             />
           </FieldGrid>
         )}
-        <FieldGrid cols={3}>
-          {I.metric ? (
-            <>
-              <NumberInput
-                label="Box inside length"
-                value={I.mmL}
-                suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmL: v ?? 0 })}
-              />
-              <NumberInput
-                label="Box inside width"
-                value={I.mmW}
-                suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmW: v ?? 0 })}
-              />
-              <NumberInput
-                label="Partition height"
-                value={I.mmH}
-                suffix="mm"
-                min={0}
-                onChange={(v) => set({ mmH: v ?? 0 })}
-              />
-            </>
-          ) : (
-            <>
-              <InchInput label="Box inside length" value={I.L} onChange={(L) => set({ L })} />
-              <InchInput label="Box inside width" value={I.W} onChange={(W) => set({ W })} />
-              <InchInput label="Partition height" value={I.H} onChange={(H) => set({ H })} />
-            </>
-          )}
-        </FieldGrid>
         <Live>
           Sq ft per partition <b>{g.sqft.toFixed(4)}</b>
           {!g.cell.pad && h.cellSize && (
@@ -339,6 +472,17 @@ export function PartitionForm({
             }}
           />
         )}
+        {!g.cell.pad && (
+          <Segmented
+            label="Lay out"
+            value={I.sheet.layout}
+            options={[
+              { value: "sets", label: "Whole partitions on one sheet" },
+              { value: "pieces", label: "Each piece on its own sheet" },
+            ]}
+            onChange={(layout) => set({ sheet: { ...I.sheet, layout } })}
+          />
+        )}
         {!chip && (
           <StockSheetDialog
             open={choosing}
@@ -397,6 +541,29 @@ export function PartitionForm({
               />
             </>
           )}
+          {sets && layoutMode !== "manual" && (
+            <NumberInput
+              label="Partitions a sheet"
+              value={I.sheet.sets > 0 ? I.sheet.sets : null}
+              allowBlank
+              min={0}
+              placeholder={g.set && g.set.sets > 0 ? `auto ${g.set.sets}` : "auto"}
+              onChange={(v) => set({ sheet: { ...I.sheet, sets: v && v > 0 ? Math.round(v) : 0 } })}
+              hint={
+                I.sheet.sets > 0 ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto p-0 text-[11px]"
+                    onClick={() => set({ sheet: { ...I.sheet, sets: 0 } })}
+                  >
+                    Use the worked-out number
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
           <NumberInput
             label="Waste"
             value={I.wastePct}
@@ -406,27 +573,37 @@ export function PartitionForm({
           />
         </FieldGrid>
         <Live>
-          {layoutMode === "manual"
-            ? "Type the vendor sheet and number up in Sheets, below."
-            : g.parts.map((p) => {
-                const t = h.layoutText(p);
-                return (
-                  <div key={p.key}>
-                    {p.label} {inText(p.w)} × {inText(p.l)}: {t ? <b>{t}</b> : <b>doesn’t fit</b>}
-                    {t &&
-                      layoutMode === "stock" &&
-                      p.lay &&
-                      p.lay.trimPct > 0.05 &&
-                      p.lay.custom && (
-                        <span>
-                          {" "}
-                          · custom sheet {inText(p.lay.custom.sheetW)} ×{" "}
-                          {inText(p.lay.custom.sheetL)}
-                        </span>
-                      )}
+          {layoutMode === "manual" ? (
+            "Type the vendor sheet and number up in Sheets, below."
+          ) : g.set !== null ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {g.set.sets > 0 && <SetSheetView layout={g.set} h={g.H} L={g.L} W={g.W} />}
+              <div className="min-w-0">
+                Whole partitions: {h.setText ? <b>{h.setText}</b> : <b>don’t fit</b>}
+                {g.set.sets > 0 && firstCol && (
+                  <div>
+                    {intText(firstCol.qty)} partitions ÷ {g.set.sets} a sheet ={" "}
+                    <b>{intText(Math.ceil(firstCol.qty / g.set.sets - 1e-9))}</b> sheets
                   </div>
-                );
-              })}
+                )}
+              </div>
+            </div>
+          ) : (
+            g.parts.map((p) => {
+              const t = h.layoutText(p);
+              return (
+                <div key={p.key}>
+                  {p.label} {inText(p.w)} × {inText(p.l)}: {t ? <b>{t}</b> : <b>doesn’t fit</b>}
+                  {t && layoutMode === "stock" && p.lay && p.lay.trimPct > 0.05 && p.lay.custom && (
+                    <span>
+                      {" "}
+                      · custom sheet {inText(p.lay.custom.sheetW)} × {inText(p.lay.custom.sheetL)}
+                    </span>
+                  )}
+                </div>
+              );
+            })
+          )}
         </Live>
       </QuoteSection>
 
@@ -564,7 +741,7 @@ export function PartitionForm({
           <p>
             {I.costFromSheets
               ? "Material cost from the ordered sheets (incl. overs), $/MSF tier at the total ordered MSF."
-              : `Material cost: ${g.laid ? "sheet area per piece incl. trim" : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
+              : `Material cost: ${g.laid ? (g.set ? "sheet area ÷ partitions a sheet, incl. trim" : "sheet area per piece incl. trim") : "piece area"} + ${g.waste}% waste. Tick “Cost from ordered sheets” to cost what you actually buy.`}
           </p>
         }
       >
@@ -611,7 +788,7 @@ export function PartitionForm({
                     onChange={(sheetL) => editLine(l.key, { sheetL })}
                   />
                   <NumberInput
-                    label="Number up"
+                    label={l.key === PARTITION_SET_KEY ? "Partitions a sheet" : "Number up"}
                     value={l.up}
                     min={1}
                     onChange={(v) => v !== null && v >= 1 && editLine(l.key, { up: Math.round(v) })}
@@ -1014,6 +1191,35 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
             hint="RL One machine"
             value={R.stripMachineCode ?? ""}
             onChange={(v) => set({ stripMachineCode: v.trim() || null })}
+          />
+        </FieldGrid>
+      </QuoteSection>
+
+      <QuoteSection
+        title="Partition pallets"
+        hint="assembled partitions, collapsed flat, in bundles"
+        help={
+          <p>
+            A collapsed partition is (long + short pieces) × boards per piece × the board caliper
+            thick. The pallet, its overhang and the stack height are the box quotes&apos; (Box
+            rates).
+          </p>
+        }
+      >
+        <FieldGrid cols={4}>
+          <NumberInput
+            label="Partitions in a bundle"
+            hint={ph(R.bundleQty, D.bundleQty, "a multiple of 5")}
+            value={R.bundleQty}
+            min={5}
+            onChange={(v) => v !== null && set({ bundleQty: partitionBundleQty(v) })}
+          />
+          <NumberInput
+            label="Collapsed: boards per piece"
+            hint="1 = the pieces lie flat on one another"
+            value={R.collapsedBoardsPerPiece}
+            min={0}
+            onChange={(v) => set({ collapsedBoardsPerPiece: v ?? 1 })}
           />
         </FieldGrid>
       </QuoteSection>

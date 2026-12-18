@@ -4,9 +4,11 @@ import { businessToday } from "./dates.ts";
 import { newQuote, openQuote, retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
 
 /**
- * The board picker's flutes (docs/quoting.md, "Board"): a board always has a flute (no "Any"),
- * a book's single-wall or double-wall price holds for every flute of that wall, and a flute
- * upcharge in the book goes on boards in that flute only. Made-up grades and a made-up book.
+ * The board picker's flutes (docs/quoting.md, "Board"): every flute is one button in one row,
+ * single wall's then double wall's, and picking one picks its wall (no SW/DW toggle, Trello
+ * card 55); a board always has a flute (no "Any"), a book's single-wall or double-wall price
+ * holds for every flute of that wall, and a flute upcharge in the book goes on boards in that
+ * flute only. Made-up grades and a made-up book.
  */
 
 test.use({ storageState: STAFF_STATE });
@@ -100,6 +102,12 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
     await openQuote(page, quote);
     await expect(flutes(page)).toBeVisible();
     await expect(chip(page, "Any")).toHaveCount(0);
+    // No wall toggle: single wall's flutes and double wall's sit in one row, single wall first.
+    await expect(page.getByRole("group", { name: "Wall" })).toHaveCount(0);
+    const names = await flutes(page).getByRole("button").allTextContents();
+    for (const f of ["B", "C", "E", "F"])
+      expect(names.indexOf(f)).toBeLessThan(names.indexOf("BC"));
+    await expect(chip(page, "BC")).toHaveAttribute("aria-pressed", "false");
     // It opens in single wall's default flute, priced.
     await expect(chip(page, "C")).toHaveAttribute("aria-pressed", "true");
     await expect(priceLine(page, "$150.00")).toBeVisible();
@@ -114,14 +122,30 @@ test("a board always has a flute, and every flute of a wall takes the wall's pri
     await expect(priceLine(page, "$150.00")).toBeVisible();
     await expect(page.getByText(/flute only|confirm F flute/)).toHaveCount(0);
 
-    // Double wall starts in BC, and still has no "Any".
-    await page
-      .getByRole("group", { name: "Wall" })
-      .getByRole("button", { name: "DW", exact: true })
-      .click();
+    // One click on BC picks double wall: the grade keeps, at the book's double-wall price.
+    await chip(page, "BC").click();
     await expect(chip(page, "BC")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "F")).toHaveAttribute("aria-pressed", "false");
     await expect(chip(page, "Any")).toHaveCount(0);
     await expect(priceLine(page, "$200.00")).toBeVisible();
+
+    // It saves as double wall in BC, and opens again with BC picked.
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
+    const saved = await rpc<{ inputs: { board?: { wall?: string; flute?: string } } }>(
+      request,
+      "getQuote",
+      { quoteNo: quote.quoteNo },
+    );
+    expect([saved.inputs.board?.wall, saved.inputs.board?.flute]).toEqual(["DW", "BC"]);
+    await page.reload();
+    await expect(chip(page, "BC")).toHaveAttribute("aria-pressed", "true");
+    await expect(priceLine(page, "$200.00")).toBeVisible();
+
+    // And back to single wall with one click on C.
+    await chip(page, "C").click();
+    await expect(chip(page, "C")).toHaveAttribute("aria-pressed", "true");
+    await expect(priceLine(page, "$150.00")).toBeVisible();
   } finally {
     await retirePriceBook(request, code);
   }

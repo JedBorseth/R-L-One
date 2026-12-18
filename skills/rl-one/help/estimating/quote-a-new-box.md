@@ -34,8 +34,9 @@ Admin). The command menu (⌘K / Ctrl+K) also offers **New quote**.
    reorder them, tick reverse scores), click **Edit scores…**; to change the blank's width or
    length, click **Change sheet size** in the same editor
    ([Quote editor](quote-editor.md)).
-4. Choose the **Board**: **Wall**, **Flute** (C for single wall and BC for double wall unless you
-   pick another), **Grade**, **Liner** and any **Upgrades**. Leave
+4. Choose the **Board**: the **Flute** (every flute is a button in one row, single wall's such as
+   B, C and E first, then double wall's such as BC: the flute you click sets the wall; a new
+   board starts in C), **Grade**, **Liner** and any **Upgrades**. Leave
    **Supplier** on **Auto — cheapest**, or pick a supplier's book. A board no book has:
    **+ Add a board that isn't listed** ([how](use-a-board-that-isnt-listed.md)).
 5. Under **Making it**, tick the machines (printing shows its fields under **Printing** when Jumbo

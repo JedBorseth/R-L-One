@@ -100,6 +100,15 @@ The box table holds:
 - **Flute allowances**: per flute, the inches added to each inside Length, Width and Depth per
   panel, and the caliper.
 
+The Partitions card holds its machines, rates, chipboard prices, cell types and **Partition
+pallets**:
+
+- **Partitions in a bundle**: the bundle quantity a partition quote uses when its own is blank, a
+  multiple of 5 (25 to start).
+- **Collapsed: boards per piece**: how thick an assembled partition is folded flat: (long + short
+  pieces) × this × the board caliper. 1 means the pieces lie flat on one another. Partitions use
+  the box table's pallet size, overhang and stack height.
+
 ## Good to know
 
 - New US$ purchase orders fill in their exchange rate from the same Bank of Canada rate

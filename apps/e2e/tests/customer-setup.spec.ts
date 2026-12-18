@@ -442,7 +442,7 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   await dialog.getByRole("button", { name: "Add address" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("combobox", { name: "Deliver to" })).toContainText(
-    "1 · ZZ West Site, Westzed",
+    "1 · ZZ West Site: Westzed",
   );
 
   await page.getByRole("button", { name: "Add line" }).click();

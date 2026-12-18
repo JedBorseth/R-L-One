@@ -37,8 +37,8 @@ import { cn } from "@/lib/utils";
 import { AddBoardDialog } from "./add-board-dialog";
 
 /**
- * Picks a board: wall, flute, grade, liner, upgrades and supplier, with the live price
- * line ("ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF") and a supplier compare
+ * Picks a board: flute (and so the wall), grade, liner, upgrades and supplier, with the live
+ * price line ("ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF") and a supplier compare
  * (left out inside `BoardCompareOff`).
  * OWNER: board agent. Quote type forms use it as below; the props are the contract.
  *
@@ -247,23 +247,33 @@ export function BoardPicker({
   if (s.grade && !gradeOpts.some((g) => g.key === s.grade))
     gradeOpts.push({ key: s.grade, label: `${gradeLabel(s.grade)} (not listed)`, wall: s.wall });
   const selGrades = sel ? boardBookGradeKeys(sel, s.wall) : null;
-  const flutes = [...board.flutes(s.wall)];
-  if (s.flute && !flutes.includes(s.flute)) flutes.push(s.flute);
+  // Every flute in one row, single wall's then double wall's as the books list them: picking
+  // one picks its wall too (no separate SW/DW choice, Trello card 55).
+  const flutes: Array<{ readonly flute: string; readonly wall: Wall }> = (
+    ["SW", "DW"] as const
+  ).flatMap((w) => board.flutes(w).map((flute) => ({ flute, wall: w })));
+  if (s.flute && !flutes.some((f) => f.flute === s.flute && f.wall === s.wall))
+    flutes.push({ flute: s.flute, wall: s.wall });
+  /** A flute some book names in both walls says which button is which. */
+  const fluteText = (f: { readonly flute: string; readonly wall: Wall }) =>
+    flutes.filter((x) => x.flute === f.flute).length > 1 ? `${f.flute} ${f.wall}` : f.flute;
   const anyOffers = (k: string) => books.some((b) => boardBookOffers(b, k));
   const liners = BOARD_LINERS.filter(
     (l) => l.value === "kraft" || anyOffers(l.value) || s.liner === l.value,
   );
 
-  const setWall = (w: Wall) => {
-    if (w === s.wall) return;
+  /** Picks a flute and the wall it is in; a new wall keeps the grade when that wall sells it. */
+  const setFlute = (flute: string, w: Wall) => {
+    if (w === s.wall) {
+      commit({ ...s, flute });
+      return;
+    }
     const gs = board.grades(w);
     const grade = gs.some((g) => g.key === s.grade)
       ? s.grade
       : gs.some((g) => g.key === DEFAULT_BOARD_GRADE[w])
         ? DEFAULT_BOARD_GRADE[w]
         : (gs[0]?.key ?? "");
-    const offered = board.flutes(w);
-    const flute = s.flute && offered.includes(s.flute) ? s.flute : defaultBoardFlute(w, offered);
     commit({ ...s, wall: w, grade, flute });
   };
 
@@ -311,40 +321,33 @@ export function BoardPicker({
   return (
     <div className={cn("flex min-w-0 flex-col", gap)}>
       {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
-      <div className={cn("flex min-w-0 flex-wrap items-center", gap, "gap-x-5")}>
-        <Group label="Wall">
-          <Seg
-            label="Wall"
-            value={s.wall}
-            onChange={(w) => setWall(w as Wall)}
-            options={[
-              { value: "SW", label: "SW", title: "Single wall" },
-              { value: "DW", label: "DW", title: "Double wall" },
-            ]}
-          />
-        </Group>
-        <Group label="Flute">
-          <fieldset aria-label="Flute" className="flex flex-wrap gap-1.5 border-0 p-0">
-            {flutes.map((f) => (
+      <Group label="Flute">
+        <fieldset aria-label="Flute" className="flex min-w-0 flex-wrap gap-1.5 border-0 p-0">
+          {flutes.map((f, i) => {
+            const on = s.flute === f.flute && s.wall === f.wall;
+            return (
               <button
-                key={f}
+                key={`${f.wall}:${f.flute}`}
                 type="button"
-                aria-pressed={s.flute === f}
-                onClick={() => commit({ ...s, flute: f })}
+                title={f.wall === "SW" ? "Single wall" : "Double wall"}
+                aria-pressed={on}
+                onClick={() => setFlute(f.flute, f.wall)}
                 className={cn(
-                  "min-w-9 rounded-full border px-3 text-sm font-medium",
+                  "min-w-9 rounded-full border px-2.5 text-sm font-medium",
                   compact ? "min-h-8" : "min-h-9",
-                  s.flute === f
+                  // A little more room where single wall ends and double wall starts.
+                  i > 0 && f.wall !== flutes[i - 1]?.wall && "ml-2",
+                  on
                     ? "border-foreground bg-foreground text-background"
                     : "border-border bg-card hover:bg-muted",
                 )}
               >
-                {f}
+                {fluteText(f)}
               </button>
-            ))}
-          </fieldset>
-        </Group>
-      </div>
+            );
+          })}
+        </fieldset>
+      </Group>
       <div className={cn("flex min-w-0 flex-wrap items-end", gap, "gap-x-5")}>
         <NativeSelect
           label="Grade"

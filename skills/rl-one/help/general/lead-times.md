@@ -1,14 +1,15 @@
 ---
 title: Lead times
-summary: Set the days added to today to propose a due date for a new sales order line and for a purchase order line entered without one.
+summary: Set the days added to the order date to propose a new sales order line's due date, and to today for a purchase order line entered without one.
 screens: ["/setup/sequences"]
 roles: [admin, manager, sales, purchasing]
 ---
 
 # Lead times
 
-"Days added to today to propose the due date of a new sales order line, and of a purchase order
-line entered without one. 0 proposes nothing."
+"Sales: days added to the order date to propose a new sales order line's due date (0: the order
+date itself). Purchase: days added to today for a purchase order line entered without one (0
+proposes nothing)."
 
 ## Where
 
@@ -24,7 +25,10 @@ times".) Admin and Manager can change them; anyone can see them.
 
 - The days are calendar days, not working days.
 - It only proposes a date: you can change the due date on the order or PO line.
-- 0 leaves the due date empty for you to fill in, which is how RL Packaging works today.
+- A sales line's due date starts at the order date plus the sales lead time (lines added to a
+  saved order: today plus it), so 0 makes it the order date. It follows the order date until you
+  type a due date of your own.
+- A purchase lead time of 0 leaves the due date empty for you to fill in.
 
 ## Coming from the old system
 

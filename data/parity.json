@@ -1596,7 +1596,8 @@
         "listOrderItems",
         "previewOrderLine",
         "enterSalesOrder",
-        "addSalesOrderLines"
+        "addSalesOrderLines",
+        "createSpec"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/new.tsx"
@@ -1607,7 +1608,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/price-increases.spec.ts"
       ],
-      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. The old system's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14). Each job line can carry a board required date (it becomes the board PO's due date) and, with purchasing.edit, order its board there and then from the item's board supplier, for the sheets the job needs (qty ÷ number up) at the supplier's price, in the same transaction as the order. Each line shows the customer's last order of the item (date, order, quantity and price) and the customer increases since, with the last price raised by them, which one click puts on the line; the item page shows the same (docs/sales.md, \"The last order and the increases since\")."
+      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. The old system's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14). Each job line can carry a board required date (it becomes the board PO's due date) and, with purchasing.edit, order its board there and then from the item's board supplier, for the sheets the job needs (qty ÷ number up) at the supplier's price, in the same transaction as the order. Each line shows the customer's last order of the item (date, order, quantity and price) and the customer increases since, with the last price raised by them, which one click puts on the line; the item page shows the same (docs/sales.md, \"The last order and the increases since\"). The screen is one compact header row and a table of lines; a new line is due on the order date plus the sales lead time and follows the order date until a date is typed, and \"New item\" makes a pending item for the customer without leaving the order (docs/departures.md, \"A new order line is due from the order date\")."
     },
     "PCKt014": {
       "area": "sales",
@@ -2357,6 +2358,7 @@
         "apps/e2e/tests/quote-custom-board.spec.ts",
         "apps/e2e/tests/quote-pallets.spec.ts",
         "apps/e2e/tests/quote-pallet-charge.spec.ts",
+        "apps/e2e/tests/quote-partitions.spec.ts",
         "apps/e2e/tests/quote-customer-ref.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",

@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
-import { deliveryAddressesAtom } from "@/rpc/customers";
+import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 
 const ACCOUNT = "account";
 
@@ -31,6 +31,21 @@ export const addressLabel = (address: DeliveryAddress) =>
     .filter(Boolean)
     .join(", ");
 
+/** Where an address is: its first street line and town, "" when neither is known. */
+const streetAndTown = (address: {
+  readonly addressLines: ReadonlyArray<string>;
+  readonly city: string;
+}) =>
+  [address.addressLines.find((l) => l.trim() !== "")?.trim(), address.city.trim()]
+    .filter(Boolean)
+    .join(", ");
+
+/** "2 · ZZ depot: 45 Dock Rd, Kelowna", for picking an address by where it is. */
+const addressOption = (address: DeliveryAddress) => {
+  const where = streetAndTown(address);
+  return `${address.number} · ${address.shortName || address.name || "Unnamed"}${where ? `: ${where}` : ""}`;
+};
+
 /** Where an order is delivered: one of the customer's addresses, or the account's own. */
 export function DeliveryAddressSelect({
   customerCode,
@@ -44,6 +59,8 @@ export function DeliveryAddressSelect({
   readonly id: string;
 }) {
   const addresses = useDeliveryAddresses(customerCode);
+  const customer = useAtomValue(customerAtom(customerCode as CustomerCode));
+  const accountWhere = AsyncResult.isSuccess(customer) ? streetAndTown(customer.value) : "";
   const offered = (addresses ?? []).filter((a) => a.active || a.id === value);
   return (
     <Select
@@ -51,14 +68,16 @@ export function DeliveryAddressSelect({
       onValueChange={(v) => onChange(v === ACCOUNT ? null : Number(v))}
       disabled={addresses === undefined}
     >
-      <SelectTrigger id={id} className="w-full">
+      <SelectTrigger id={id} className="w-full min-w-0 [&>span]:truncate">
         <SelectValue placeholder="Loading…" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ACCOUNT}>Account address</SelectItem>
+        <SelectItem value={ACCOUNT}>
+          Account address{accountWhere ? `: ${accountWhere}` : ""}
+        </SelectItem>
         {offered.map((a) => (
           <SelectItem key={a.id} value={String(a.id)}>
-            {addressLabel(a)}
+            {addressOption(a)}
           </SelectItem>
         ))}
       </SelectContent>

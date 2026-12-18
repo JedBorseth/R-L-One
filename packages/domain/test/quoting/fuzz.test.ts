@@ -267,7 +267,10 @@ const gen = (r: Rng) => {
         stockL: pick([80, 96]),
         rollW: pick([0, 0, 36, 42, 48]),
         maxL: pick([80, 80, 60, 96]),
+        layout: pick(["sets", "sets", "pieces"]),
+        sets: pick([0, 0, 0, 2]),
       },
+      pallet: { perPallet: pick([0, 0, 500]), bundleQty: pick([null, 10, 25]) },
     }),
     sheeter: (i) => ({
       ...i,

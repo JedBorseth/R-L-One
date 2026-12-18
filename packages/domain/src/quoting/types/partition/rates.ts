@@ -91,6 +91,16 @@ export interface PartitionRates {
   /** RL One machines for the hand steps (rl-erp wc_assembly / wc_stripping). */
   readonly manualMachineCode: string | null;
   readonly stripMachineCode: string | null;
+  /**
+   * Partitions in a bundle when a quote leaves it blank: a multiple of 5 (Trello card 56, RL
+   * One only). The pallet, stack height and truck are the box quotes' (boxes rates).
+   */
+  readonly bundleQty: number;
+  /**
+   * Board thicknesses a piece adds to a collapsed assembled partition (RL One only): it is
+   * (long + short pieces) × this × the board caliper thick. 1 = the pieces lie flat on one another.
+   */
+  readonly collapsedBoardsPerPiece: number;
 }
 
 /** rl-erp CELLS: names and piece counts are the table's; the assembly $ are placeholders. */
@@ -217,6 +227,9 @@ export const defaultPartitionRates = (): PartitionRates => ({
   cal: { chip: 0.0625, E: 0.0625, F: 0.03125, B: 0.125, C: 0.15625, EB: 0.1875, BC: 0.25 },
   manualMachineCode: null,
   stripMachineCode: null,
+  // Trello card 56: bundles of 5, 10, 15, 20, 25 …; 25 is a placeholder for RL to confirm.
+  bundleQty: 25,
+  collapsedBoardsPerPiece: 1,
 });
 
 /** The saved table merged over the defaults (rl-erp `rates()`: an empty cell list keeps the defaults). */

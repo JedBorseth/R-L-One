@@ -88,6 +88,21 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   it (the item's blank opens as **Manual**). A size the same as the worked-out one follows the
   sizes again. **Reset to calculated** (in the editor or beside the line) goes back to the
   worked-out size. The quote's **History** records who changed the size and when.
+- **Partition** (partitions): **Cells**, **Length**, **Width** (the box's inside length and
+  width), **Height** (the partition's) and **Metric (mm)**, on one line; it wraps on a narrow
+  screen. Under it: sq ft per partition, the cells and their size, and the rule inches.
+- **Lay out** (partitions): **Whole partitions on one sheet** (new quotes) cuts every piece of a
+  partition from the same sheet, so the sheet carries whole partitions and the order is
+  partitions ÷ partitions a sheet. The sheet is cut in strips as wide as the partition is high,
+  each with pieces end to end: a 12 × 10 × 10, 12 cell partition is 4 rows of 2 long + 3 short
+  pieces on a 40 × 54 custom sheet, 4 up. The form draws the sheet and says how many sheets the
+  first quantity takes. A custom sheet takes the least trim (then the most partitions); a stock
+  sheet the most partitions on it; chipboard the least trim off the rolls. Type **Partitions a
+  sheet** to set the number up yourself (blank is worked out; **Use the worked-out number** goes
+  back); a warning says when that
+  many don't fit. **Each piece on its own sheet** is the older layout: quotes saved before
+  keep it, and their prices, until you switch. A partition on one sheet becomes one item when
+  converted; each piece on its own sheet becomes a kit of the pieces.
 - **Cut from** (pads, die cut and corrugated partitions): **Custom sheet** (a sheet ordered to
   fit the layout, with no trim; on pads and die cut it adds the custom sheet one-time charge from
   Quoting rates), **Stock sheet** (the layout and its trim on a stock size), or **By hand** (type
@@ -115,12 +130,16 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
   - The names print on the customer's copy ("2 colours: Black, PMS 186 red") and go to the item
     and its job sheet. The customer never sees which inks are custom. An older quote shows as many
     unnamed colours as it was priced with; its prices don't change.
-- **Board**: Wall, Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
+- **Board**: Flute, Grade, Liner, Supplier (**Auto — cheapest** picks the cheapest price
   book that makes it) and Upgrades. **+ Add a board that isn't listed** takes one the
-  price books don't have ([how](use-a-board-that-isnt-listed.md)). A board always has a flute:
-  a new board starts in C (single wall) or BC (double wall), and changing the wall picks that
-  wall's. A quote saved without a flute opens showing the default, kept once you change the
-  board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
+  price books don't have ([how](use-a-board-that-isnt-listed.md)). There is no single wall /
+  double wall switch: every flute the price books list is a button in one row, single-wall
+  flutes (B, C, E, F…) first, then double-wall ones (BC, EB…), and clicking a flute picks its
+  wall too (hover a flute to see which). The **Grade** list then shows that wall's grades; a
+  grade both walls sell stays picked. This is the same on every quote type with a board:
+  boxes, partitions, sheets, laminated (outer and inner), custom and kitting. A board always
+  has a flute: a new board starts in C. A quote saved without a flute opens showing its wall's
+  default (C, or BC for double wall), kept once you change the board. Any flute of the wall takes the book's wall price, plus the book's flute upcharge if it
   has one. **Your $/MSF** prices the board
   yourself when no book can.
   - **Upgrades** lists every upgrade the price books offer for the board, with its price. The
@@ -132,6 +151,14 @@ On the left, in labelled rows. A "?" beside a row's name explains it.
     top adder counts as a weight when its name says it ("#35" or "35#", set on the book's Adders
     tab). Changing the Liner afterwards drops the weight.
 - **More**: parts most quotes leave alone. Click one to open it.
+  - **Pallets and freight** on a partition: assembled partitions fold flat and go on the pallet
+    in bundles. **Bundle qty** is a multiple of 5 (click **5**, **10**, **15**, **20** or **25**;
+    blank takes Quoting rates'). The card says it briefly ("40 × 48 pallet · 13 bundles of 25 a
+    layer · 6 layers · 1,950 per pallet"), with a top view of a layer, how big a collapsed
+    partition and a bundle are, and the pallets each quantity takes. **Qty per pallet**, **Max
+    stack**, **Pallet W** and **Pallet L** work as on a box quote. Shipped knocked down (Assembly
+    unticked), nothing is worked out: type the quantity per pallet. The pallet charge and the
+    converted item use the quantity per pallet.
   - **Pallets and freight** (box types): Truck freight, quantity per pallet (blank = worked out),
     bundle quantity, this job's pallet and stack height, and a picture of one layer.
     - The pallet card gives the quantity per pallet as an answer: "450 per pallet (30 bundles of

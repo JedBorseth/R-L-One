@@ -2121,6 +2121,24 @@ order, the job sheet and the stock screen count only a spec's first blank, and a
 lines can be on different boards; as items, each piece's board is proposed, cut and booked like
 any job's, through the kit machinery that already exists. `ConvertQuote`, `SpecDraft.kit`.
 
+Partition sheet layout: **the old system**'s partition calculator (`PCKt001y`) works out the A
+and B pieces per sheet one piece at a time, and rl-erp lays each piece on a sheet of its own.
+**RL One** lays whole partitions on one sheet (Trello card 54, December 2026, staff: "everything
+for the sheet size to work with the correct multiple on each 1 sheet size for the order", e.g. 4
+rows of 2 long and 3 short pieces, 4 up). The sheet is cut in strips the partition's height wide,
+each carrying pieces end to end; sets a sheet is the number up and sheets = partitions ÷ sets a
+sheet. A partition laid out this way converts to one item cut from that sheet, as the old system
+kept it, not a kit of pieces. A quote saved before this keeps each piece on its own sheet, and
+so its prices, until someone switches it; that choice stays on the form. Why: one sheet size
+per order is what staff order and cut. `partition/sets.ts`, `PartitionInputs.sheet.layout`.
+
+Partition pallets: **the old system** has no pallet pattern for partitions (`PCKt001p` is metric
+and never shown at RL). **RL One** works out assembled partitions on a pallet (Trello card 56):
+collapsed flat, in bundles of a multiple of 5, bundles a layer either way round and layers up
+to the box quotes' stack height. How thick a collapsed partition is is not written anywhere:
+RL One takes one board a piece, (long + short pieces) × caliper, with a factor on Quoting rates
+("Collapsed: boards per piece", 1) for RL to correct. `partition/pallet.ts`.
+
 ## Outwork
 
 **The old system** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
@@ -3400,3 +3418,17 @@ the whole order, so existing board POs are priced exactly as before, and Board t
 board keeps counting each line's area; suggestions round up to a bundle only once one is set.
 Migration `20270123000000_stock_board_cover.sql`; `StockBoardPurchasing`,
 `apps/web/src/components/stock/stock-board-review.tsx`.
+
+## A new order line is due from the order date
+
+**The old system** proposes a new sales order line's due date as today plus the sales lead time
+(`PCKs014`), and with a lead time of 0 proposes none.
+
+**RL One** proposes the order date plus the sales lead time, so with 0 the line is due on the
+order date, and the proposal follows the order date until staff type a due date of their own.
+Lines added to a saved order start from today. Order entry can also make a new
+(Pending) item for the customer without leaving the order; it still goes on an order only once
+approved (see "Only approved and live specs are ordered").
+
+Why: staff asked that new lines take the order date (2026-12-18), and to add a new item from the
+order's lines. `apps/web/src/components/orders/entry/use-entry-lines.ts`, `lines-editor.tsx`.
