@@ -44,6 +44,7 @@ import { unitCodesAtom } from "@/rpc/stock";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
 import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { formatSixteenths, InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
+import { ProductionSheetPlanner } from "./spec-production-sheet";
 import {
   BlankDrawing,
   CalcState,
@@ -784,6 +785,55 @@ function SpecDesignFields({
           </div>
           <form.Subscribe selector={(st) => st.values}>
             {(values) => <SheetFollows values={values} />}
+          </form.Subscribe>
+          <form.Subscribe selector={(st) => st.values}>
+            {(values) => {
+              const typed = {
+                deckle: sixteenths(values.sheetDeckle),
+                chop: sixteenths(values.sheetChop),
+              };
+              const calc = sheetCalcOf(values);
+              const recorded = typed.deckle > 0 && typed.chop > 0;
+              return (
+                <ProductionSheetPlanner
+                  quantity={spec.qtyBreaks[0]?.quantity ?? 1000}
+                  sheet={{
+                    blankWidth16ths: sixteenths(values.blankWidth),
+                    blankLength16ths: sixteenths(values.blankLength),
+                    sheetDeckle16ths: recorded
+                      ? typed.deckle
+                      : calc.kind === "blank"
+                        ? calc.deckle16ths
+                        : 0,
+                    sheetChop16ths: recorded
+                      ? typed.chop
+                      : calc.kind === "blank"
+                        ? calc.chop16ths
+                        : 0,
+                    numberOutDeckle: Math.max(1, values.numberOutDeckle ?? 1),
+                    numberOutChop: Math.max(1, values.numberOutChop ?? 1),
+                    onStockBoard: calc.kind === "stock",
+                  }}
+                  onApply={(layout) => {
+                    const quiet = { dontRunListeners: true } as const;
+                    form.setFieldValue("sheetManual", true, quiet);
+                    form.setFieldValue(
+                      "sheetDeckle",
+                      sixteenthsText(layout.sheetDeckle16ths),
+                      quiet,
+                    );
+                    form.setFieldValue("sheetChop", sixteenthsText(layout.sheetChop16ths), quiet);
+                    form.setFieldValue("numberOutDeckle", layout.numberOutDeckle, quiet);
+                    form.setFieldValue("numberOutChop", layout.numberOutChop, quiet);
+                    form.setFieldValue("trimDeckle", sixteenthsText(layout.trimDeckle16ths), quiet);
+                    form.setFieldValue("trimChop", sixteenthsText(layout.trimChop16ths), quiet);
+                    if (layout.stockSize !== null) {
+                      form.setFieldValue("sheetCustom", !layout.stockSize, quiet);
+                    }
+                  }}
+                />
+              );
+            }}
           </form.Subscribe>
           <form.AppField name="sheetCustom">
             {(f) => (

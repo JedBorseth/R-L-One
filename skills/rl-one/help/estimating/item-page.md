@@ -119,6 +119,24 @@ Each of the three shows **Calculated** or **Manual**:
 - A style whose blank or scores are keyed (manual dimensions, pads, die cut) says so, and you
   type them.
 
+### Production sheet
+
+Under **Sheet**, **Production sheet** plans the sheet this item's jobs run on, with what RL One
+works out from it: the **sheet**, the **number up** (across × along), the **trim** left at
+each edge, the **waste** (the share of the sheet not used by blanks) and the **sheets** a
+quantity needs (**Sheets for**, starting at the first price break; no overs added).
+
+- **Run on a stock sheet size** (needs Purchasing view): pick a stock board sheet with free
+  stock. Each shows how many blanks fit, least waste first. Picking one sets the ordered sheet to
+  that size, the number out across and along, and the trim, and clears **Custom sheet size**.
+- Type an ordered sheet size, then **Lay out on this sheet** to fit as many blanks as it holds.
+- Change **Number out across** or **along** to run a different number up. On a worked-out
+  sheet the sheet follows; on a sheet you set, RL One warns when the blanks no longer fit.
+
+Picking or typing a sheet marks the ordered sheet **Manual**. The job sheet, **Board to
+order**, board decisions and issuing material all use this sheet and number up. A board
+decision that puts one job onto stock sheets still overrides it for that job.
+
 ### Scores
 
 Each score is its own row: **Add score** adds one, the bin deletes one, and the handle drags it
