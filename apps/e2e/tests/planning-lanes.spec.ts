@@ -132,6 +132,16 @@ test("plans jobs in a machine's lane, asking for the day", async ({ page, reques
   await expect.poll(() => jobsIn(lane)).toEqual([String(first), String(second)]);
   await expect(lane.locator("[data-lane-day]")).toHaveCount(2);
 
+  // A lane grows with its cards rather than scrolling inside itself.
+  const laneScrolls = await lane.evaluate(
+    (el) =>
+      getComputedStyle(el).maxHeight !== "none" ||
+      [el, ...el.querySelectorAll("*")].some((node) =>
+        /auto|scroll/.test(getComputedStyle(node).overflowY),
+      ),
+  );
+  expect(laneScrolls).toBe(false);
+
   // Saved: the plan survives a reload, and the calendar shows the same.
   await page.reload();
   await expect
