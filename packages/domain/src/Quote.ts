@@ -487,6 +487,7 @@ export const QuoteTypeId = Schema.Literals([
   "partition",
   "sheeter",
   "lamination",
+  "custom_lamination",
   "kitting",
   "custom",
 ]);

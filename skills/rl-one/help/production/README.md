@@ -21,7 +21,7 @@ machine.
 2. **Board is sorted out.** Purchasing orders the board or takes it from stock sheets (see the
    Purchasing help). The job's page and the planning board show where its board is.
 3. **The job is planned.** A planner drags each step onto a machine and day on **Planning**, sets
-   the run order and the week's crew, and prints the morning plan and work-to lists.
+   the run order and the week's crew, and prints the daily tasks sheet and work-to lists.
 4. **The job sheet is printed.** Printing the docket marks the job "printed" (released to the
    floor).
 5. **Board is issued** to the job from stock. Nothing can be booked until it is.
@@ -58,7 +58,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [The planning board](planning-board.md), [stock on order](stock-on-order.md), [plan the week](plan-the-week.md),
   [try a what-if](what-if.md), [crew the machines](crew-the-week.md),
   [catch up arrears](reschedule-arrears.md).
-- [Morning plan](morning-plan.md) and [work-to list](work-to-list.md).
+- [Daily tasks](morning-plan.md) and [work-to list](work-to-list.md).
 - [Production plan](production-plan.md): jobs due, with their board.
 - Shop floor tablet: [set up a tablet](floor-tablet.md), [start a job](floor-start-a-job.md),
   [pause or stop](floor-pause-and-stop.md), [record downtime](floor-downtime.md),

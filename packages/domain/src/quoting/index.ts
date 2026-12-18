@@ -10,6 +10,7 @@ import {
   wrapEngine,
 } from "./types/boxes.ts";
 import { customEngine } from "./types/custom.ts";
+import { customLaminationEngine } from "./types/custom-lamination.ts";
 import { kittingEngine } from "./types/kitting.ts";
 import { laminationEngine } from "./types/lamination.ts";
 import { partitionEngine } from "./types/partition.ts";
@@ -32,6 +33,7 @@ export * from "./spec-costing.ts";
 export * from "./stock-sheets.ts";
 export * from "./types/boxes.ts";
 export * from "./types/custom.ts";
+export * from "./types/custom-lamination.ts";
 export * from "./types/kitting.ts";
 export * from "./types/lamination.ts";
 export * from "./types/partition.ts";
@@ -53,6 +55,7 @@ export const QUOTE_ENGINES: Readonly<Record<QuoteTypeId, QuoteEngine<any>>> = {
   partition: withOneTimeCharges(partitionEngine),
   sheeter: withOneTimeCharges(sheeterEngine),
   lamination: withOneTimeCharges(laminationEngine),
+  custom_lamination: withOneTimeCharges(customLaminationEngine),
   kitting: withOneTimeCharges(kittingEngine),
   custom: withOneTimeCharges(customEngine),
 };

@@ -28,7 +28,7 @@ Without the keys (the browser tests, a checkout with none in `.env`) Setup > Qui
 an admin connects again.
 
 The app's **Redirect URIs** on developer.intuit.com must list each site's
-`<origin>/quickbooks/callback` (staging: `https://rl-one-staging.rlpackaging.workers.dev/quickbooks/callback`).
+`<origin>/quickbooks/callback` (staging: `https://staging.rl-one.com/quickbooks/callback`, production: `https://rl-one.com/quickbooks/callback`).
 `alchemy dev` has no fixed port, so a local checkout can't finish connecting.
 
 ## Connecting

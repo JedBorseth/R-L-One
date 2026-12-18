@@ -285,29 +285,45 @@ const gen = (r: Rng) => {
       const W = rr(3, 30, 0.0625);
       const D = rr(2, 30, 0.0625);
       const piece = (w: "outer" | "inner") => {
-        const auto = w === "outer" ? rnd() < 0.8 : rnd() < 0.2;
+        const typed = w === "outer" && rnd() < 0.8;
         return {
           ...(i[w] as Inputs),
           flaps: pick(["RSC", "HSC", "FOL", "SLEEVE"]),
           board: board(),
           machine: pick(w === "outer" ? ["aopack", "jumbo", "jumboprint"] : ["aopack", "jumbo"]),
-          auto,
           glueTab: pick([1.625, 2]),
           print: print(),
-          ...(auto ? {} : w === "inner" ? { L, W, D } : { L: L + 0.5, W: W + 0.5, D: D + 0.25 }),
+          ...(typed ? { L: L + 0.5, W: W + 0.5, D: D + 0.25 } : {}),
         };
       };
+      const byBlank = rnd() < 0.3;
       return {
         ...i,
         L,
         W,
         D,
+        ...(byBlank
+          ? { sizeBy: "blank", blankW: rr(10, 60, 0.0625), blankL: rr(20, 110, 0.0625) }
+          : {}),
         marginPct: pick([35, 35, 30, 45]),
         columns: qtys(),
         outer: piece("outer"),
         inner: piece("inner"),
       };
     },
+    custom_lamination: (i) => ({
+      ...i,
+      blankW: rr(10, 60, 0.0625),
+      blankL: rr(20, 110, 0.0625),
+      marginPct: pick([35, 30, 45]),
+      columns: qtys(),
+      layers: Array.from({ length: 2 + Math.floor(rnd() * 4) }, (_, k) => ({
+        board: board(),
+        machine: pick(k === 0 ? ["none", "aopack", "jumbo", "jumboprint"] : ["none", "jumbo"]),
+        print: print(),
+        msfOverride: rnd() < 0.2 ? rr(200, 900, 1) : null,
+      })),
+    }),
     kitting: (i) => ({
       ...i,
       lines: Array.from({ length: 1 + Math.floor(rnd() * 4) }, (_, k) => ({

@@ -306,7 +306,7 @@ function PlanningView() {
       <Button variant="outline" size="sm" className="h-8" asChild>
         <Link to="/planning/morning">
           <SunriseIcon />
-          Plan morning
+          Daily tasks
         </Link>
       </Button>
       <Button

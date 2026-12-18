@@ -76,7 +76,7 @@ whether its board is in stock. Its menu opens the job, **Lock date** / **Unlock 
 | Arrears | Steps planned before today, not done ([Reschedule arrears](reschedule-arrears.md)) |
 | What if | Try moves without saving ([What if](what-if.md)) |
 | Work-to | Print the day's work-to lists ([Work-to list](work-to-list.md)) |
-| Plan morning | The morning sheet ([Morning plan](morning-plan.md)) |
+| Daily tasks | Who does what on a day, printed ([Daily tasks](morning-plan.md)) |
 | CSV | Download the board |
 | ‹ This week › | Move between weeks |
 

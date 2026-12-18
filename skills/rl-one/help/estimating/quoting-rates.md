@@ -80,8 +80,8 @@ rates here.
 ## Rate tables
 
 One card per rate table: the box types share one (Slotted boxes, Pads, Trays, 5-panel wraps,
-Specialty boxes, Die cut), and Partitions, Sheeter & laminating, Laminated, Kitted and Custom
-have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
+Specialty boxes, Die cut), Laminated and Custom laminated share the Laminated card, and
+Partitions, Sheeter & laminating, Kitted and Custom have their own. A card marked **Placeholder defaults** still has the made-up starting numbers:
 replace them. Each card has **Save**, **Discard changes** and **Reset to defaults**.
 
 The box table holds:

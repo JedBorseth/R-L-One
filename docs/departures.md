@@ -614,6 +614,22 @@ size kept apart from the outer's, or worked out with an allowance, can drift fro
 sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_sleeve.sql`;
 `Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
+## Laminated quotes by the blank size, and with more than two layers
+
+**rl-erp's** laminated quote worked out each piece's blank from its style and the box inside, and
+laminated exactly two pieces; a piece's size could follow the box inside or be typed.
+
+**RL One** keeps that, but the outer's inside size is always typed (it is never the box inside,
+so the "same as the box inside" tick is gone), and a **Quote by the blank size** tick cuts both
+pieces to one typed blank instead, for octagons and other shapes the box formulas don't lay
+out. A new **Custom laminated** quote type laminates two to eight flat layers cut to one blank,
+each on its own board, charging a laminator pass and a glue line for every join; a won one
+becomes a kit of an item per layer.
+
+Why: the owner quotes octagon bins by their blank, and some laminated sheets are three or more
+plies. `lamination.ts`, `custom-lamination.ts` (quote), `lamination-form.tsx`,
+`custom-lamination-form.tsx`.
+
 ## Invoices print each tax on its own line
 
 **The old system** prints one VAT figure on an invoice.
@@ -725,11 +741,15 @@ and shows the hours and flags they would give (`planWhatIf` applies them in a tr
 rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
 drops them. **Arrears** lists the steps still to do planned before today and moves the ones
 ticked to one working day, at the end of its run order, pushing each job's later steps after,
-rather than re-planning the whole factory. **Plan morning** prints where each operator starts
-a day: operator, then machine, then the machine's jobs in run order. It is filled in from the
-week's crew and the day's plan, and every line can be typed over or have its machine dragged
-to another operator; the sheet is kept in the browser, one per day, and never changes the
-plan or the crew (the old system has nothing like it).
+rather than re-planning the whole factory. **Daily tasks** (the planning board's
+morning sheet, owner request 2026-12-18) is the paper sheet handed out for a day: who does
+what (each employee, their machines and each machine's jobs in run order, with a note), then
+jobs to keep on track, temp labour, and "Don't forget to do" lines left empty for a pen. It is
+filled in from the last sheet kept (whoever was taken off stays off), the week's crew, each
+operator's usual machine (`usualMachines`: most days booked in 13 weeks, else most weeks
+crewed in 26) and the day's plan; every line can be typed over or have its machine dragged to
+another line. It is kept on the server, one per day (`dailyTasks`, `saveDailyTasks`), and
+never changes the plan or the crew (the old system has nothing like it).
 
 **On order** is a second view on the planning page: the purchase order lines for board, rolls
 and bought-in parts that haven't all come in, the job each is for, and which jobs are planned to
@@ -757,7 +777,7 @@ nothing to say which can run now beyond a loaded quantity of 0.
 whether it is the **current step** or a later one, and then which step it waits for. A job of one
 step says nothing. Nothing is stored: `JobStep` is worked out as the jobs are read
 (`stepSql.ts`), so a booking, a tick, a reopened step, a correction or a changed route shows at
-once on the planning board and drawer, the tablets, the work-to list, the morning sheet, the CSV,
+once on the planning board and drawer, the tablets, the work-to list, the daily tasks sheet, the CSV,
 Arrears, the job page and Bookings.
 
 - A step is **done** when it is ticked complete or its planned quantity is all booked, scrap

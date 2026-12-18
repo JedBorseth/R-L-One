@@ -45,5 +45,5 @@ Replaces WorkTo on the Works Order Plan, and the work-to list of Shopfloor Data 
 
 ## Related
 
-- [Morning plan](morning-plan.md)
+- [Daily tasks](morning-plan.md)
 - [The planning board](planning-board.md)

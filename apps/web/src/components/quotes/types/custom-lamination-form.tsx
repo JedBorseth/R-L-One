@@ -1,0 +1,243 @@
+import {
+  CUSTOM_LAMINATION_MACHINES,
+  CUSTOM_LAMINATION_MAX_LAYERS,
+  CUSTOM_LAMINATION_MIN_LAYERS,
+  type CustomLaminationInputs,
+  type CustomLaminationLayer,
+  type CustomLaminationMachine,
+  customLaminationLayerLabel,
+  newCustomLaminationLayer,
+} from "@rl-one/domain/quoting";
+import { PlusIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { BoardPicker } from "../board-picker.tsx";
+import {
+  FieldGrid,
+  InchInput,
+  LineItem,
+  NumberInput,
+  QField,
+  QuoteForm,
+  QuoteHint,
+  QuoteSection,
+  Segmented,
+} from "../fields.tsx";
+import { BoardAndPrice } from "./board-and-price.tsx";
+import { InkFields } from "./boxes/print-fields.tsx";
+import { LiveLine } from "./boxes/shared.tsx";
+import type { QuoteFormProps } from "./form-types.ts";
+import { LaminatorSection } from "./lamination-form.tsx";
+
+/**
+ * Custom laminated quote form (engine: @rl-one/domain quoting/types/custom-lamination.ts): the
+ * blank every layer is cut to, the layers (board, machine, and printing on the outside one),
+ * and the laminator. The editor draws the quantities and prices, with `LaminationPricing`
+ * under them.
+ */
+
+type Props = QuoteFormProps<CustomLaminationInputs>;
+
+const sqftText = (v: number) => v.toLocaleString("en-CA", { maximumFractionDigits: 3 });
+/** The most colours offered on the outside layer. */
+const MAX_COLOURS = 4;
+
+const MACHINES = (first: boolean) =>
+  (Object.keys(CUSTOM_LAMINATION_MACHINES) as Array<CustomLaminationMachine>)
+    .filter((m) => first || m !== "jumboprint")
+    .map((value) => ({ value, label: CUSTOM_LAMINATION_MACHINES[value] }));
+
+function LayerRow({
+  i,
+  count,
+  layer,
+  onChange,
+  onRemove,
+  onMove,
+  ctx,
+  msf,
+  readOnly,
+}: {
+  readonly i: number;
+  readonly count: number;
+  readonly layer: CustomLaminationLayer;
+  readonly onChange: (layer: CustomLaminationLayer) => void;
+  readonly onRemove: () => void;
+  readonly onMove: (to: number) => void;
+  readonly ctx: Props["ctx"];
+  readonly msf: unknown;
+  readonly readOnly: boolean;
+}) {
+  const label = customLaminationLayerLabel(i);
+  const set = (patch: Partial<CustomLaminationLayer>) => onChange({ ...layer, ...patch });
+  return (
+    <LineItem
+      title={label}
+      hint={i === 0 ? "outside" : i === count - 1 ? "inside" : undefined}
+      onUp={i > 0 ? () => onMove(i - 1) : undefined}
+      onDown={i < count - 1 ? () => onMove(i + 1) : undefined}
+      onRemove={count > CUSTOM_LAMINATION_MIN_LAYERS ? onRemove : undefined}
+      disabled={readOnly}
+    >
+      <QField label="Machine">
+        <Segmented
+          label={`${label} machine`}
+          value={layer.machine}
+          options={MACHINES(i === 0)}
+          onChange={(machine) => set({ machine })}
+        />
+      </QField>
+      <BoardAndPrice
+        price={
+          !layer.board.custom && (
+            <NumberInput
+              label="Your $/MSF"
+              prefix="$"
+              allowBlank
+              min={0}
+              value={layer.msfOverride}
+              placeholder="book"
+              onChange={(v) => set({ msfOverride: v && v > 0 ? v : null })}
+            />
+          )
+        }
+      >
+        <BoardPicker
+          label={`${label} board`}
+          value={layer.board}
+          onChange={(board) => set({ board })}
+          ctx={ctx}
+          msf={typeof msf === "number" ? msf : undefined}
+          compact
+          readOnly={readOnly}
+        />
+      </BoardAndPrice>
+      {i === 0 && layer.machine === "jumboprint" && (
+        <div className="space-y-2">
+          <InkFields
+            print={layer.print}
+            onChange={(print) => set({ print })}
+            ctx={ctx}
+            max={MAX_COLOURS}
+          />
+          <QuoteHint>
+            Printing set-up, ink and the print add-on come from the Boxes rates. Plates are billed
+            once, not in the unit price.
+          </QuoteHint>
+        </div>
+      )}
+    </LineItem>
+  );
+}
+
+export function CustomLaminationForm({ inputs, onChange, result, readOnly, ctx }: Props) {
+  const set = (patch: Partial<CustomLaminationInputs>) => onChange({ ...inputs, ...patch });
+  const layers = inputs.layers;
+  const setLayers = (next: ReadonlyArray<CustomLaminationLayer>) =>
+    // Only the outside layer is printed: a printed layer moved inside runs on the Jumbo.
+    set({
+      layers: next.map((l, i) =>
+        i > 0 && l.machine === "jumboprint" ? { ...l, machine: "jumbo" } : l,
+      ),
+    });
+  const move = (from: number, to: number) => {
+    const next = [...layers];
+    const [l] = next.splice(from, 1);
+    if (l) next.splice(to, 0, l);
+    setLayers(next);
+  };
+  const first = result.columns[0] ?? null;
+  const made = first?.values.made;
+  const sqft = (inputs.blankW * inputs.blankL) / 144;
+  const joins = Math.max(0, layers.length - 1);
+  return (
+    <QuoteForm readOnly={readOnly}>
+      <QuoteSection
+        title="Blank"
+        hint="every layer is cut to it"
+        help={
+          <p>
+            The finished laminated sheet. Every layer is bought or cut to this blank, so they line
+            up when laminated.
+          </p>
+        }
+      >
+        <FieldGrid cols={3}>
+          <InchInput
+            label="Blank width"
+            value={inputs.blankW}
+            onChange={(blankW) => set({ blankW })}
+            hint="Across the flutes"
+          />
+          <InchInput
+            label="Blank length"
+            value={inputs.blankL}
+            onChange={(blankL) => set({ blankL })}
+          />
+        </FieldGrid>
+        <LiveLine>
+          <b>{sqftText(sqft)}</b> sq ft a layer · <b>{layers.length}</b> layers
+        </LiveLine>
+      </QuoteSection>
+
+      <QuoteSection
+        title="Layers"
+        hint="layer 1 is the outside"
+        help={
+          <p>
+            Each layer has its own board. A layer bought to size needs no machine; pick one when it
+            is cut or printed first. Only the outside layer can be printed. Your $/MSF prices the
+            board yourself; blank takes the price book's.
+          </p>
+        }
+      >
+        <div className="space-y-2">
+          {layers.map((layer, i) => (
+            <LayerRow
+              key={i}
+              i={i}
+              count={layers.length}
+              layer={layer}
+              onChange={(next) => setLayers(layers.map((l, j) => (j === i ? next : l)))}
+              onRemove={() => setLayers(layers.filter((_, j) => j !== i))}
+              onMove={(to) => move(i, to)}
+              ctx={ctx}
+              msf={first?.values[`layer${i}Msf`]}
+              readOnly={readOnly}
+            />
+          ))}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={readOnly || layers.length >= CUSTOM_LAMINATION_MAX_LAYERS}
+            onClick={() => setLayers([...layers, newCustomLaminationLayer()])}
+          >
+            <PlusIcon aria-hidden /> Add a layer
+          </Button>
+        </div>
+      </QuoteSection>
+
+      <LaminatorSection
+        lam={inputs.lam}
+        onChange={(lam) => set({ lam })}
+        help={
+          <p>
+            Every join between two layers is a laminator pass with its own glue line. Price = (every
+            layer + each pass's set-up and running + glue) ÷ (1 − margin), plus the print add-on.
+          </p>
+        }
+      >
+        {" "}
+        · <b>{joins}</b> {joins === 1 ? "pass" : "passes"}, glue on <b>{sqftText(sqft)}</b> sq ft
+        each
+        {first && typeof made === "number" && (
+          <>
+            {" "}
+            · {first.qty.toLocaleString("en-CA")} laminated = <b>{made.toLocaleString("en-CA")}</b>{" "}
+            of each layer made
+          </>
+        )}
+      </LaminatorSection>
+    </QuoteForm>
+  );
+}
