@@ -400,6 +400,27 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         innerStockBoardPartId: null,
       });
       expect(ordered).toMatchObject({ innerSupplierMaterialId: sm, innerStockBoardPartId: null });
+      // The sleeve is the outer's size until it is given its own: both sides, or neither.
+      expect(ordered).toMatchObject({
+        innerBlankWidth16ths: 0,
+        innerBlankLength16ths: 0,
+        innerCrossScores16ths: [],
+      });
+      const half = yield* rpc
+        .updateSpecVersion({ specNo: created.specNo, innerBlankWidth16ths: 112 })
+        .pipe(Effect.flip);
+      expect(half._tag).toBe("ValidationFailed");
+      const sized = yield* rpc.updateSpecVersion({
+        specNo: created.specNo,
+        innerBlankWidth16ths: 112,
+        innerBlankLength16ths: 666,
+        innerCrossScores16ths: [24, 144, 176, 144, 178],
+      });
+      expect(sized).toMatchObject({
+        innerBlankWidth16ths: 112,
+        innerBlankLength16ths: 666,
+        innerCrossScores16ths: [24, 144, 176, 144, 178],
+      });
 
       // A route step can make the sleeve; the next version keeps it all.
       const m1 = yield* fixtures.machine();
@@ -409,6 +430,8 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         specNo: spec.specNo,
         innerSleeve: true,
         innerSupplierMaterialId: sm,
+        innerBlankWidth16ths: 112,
+        innerBlankLength16ths: 640,
       });
       const routed = yield* rpc.setSpecRoute({
         specNo: spec.specNo,
@@ -423,7 +446,13 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       ]);
       yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
       const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Again" });
-      expect(next).toMatchObject({ versionNo: 2, innerSleeve: true, innerSupplierMaterialId: sm });
+      expect(next).toMatchObject({
+        versionNo: 2,
+        innerSleeve: true,
+        innerSupplierMaterialId: sm,
+        innerBlankWidth16ths: 112,
+        innerBlankLength16ths: 640,
+      });
       expect(next.route.map((r) => r.piece)).toEqual(["inner", "outer"]);
     }),
   );

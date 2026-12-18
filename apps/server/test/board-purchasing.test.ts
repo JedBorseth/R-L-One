@@ -470,6 +470,28 @@ layer(TestLive)("job board proposals", (it) => {
         });
         const noSize = yield* proposalFor(unscored.woNo, INNER_SLEEVE_COMPONENT);
         expect(noSize!.problem).toContain(`Item ${unscored.specNo}'s inner sleeve has no size`);
+
+        // A sleeve of its own size (a won quote's inner piece) is ordered at that size, scores
+        // or none, and the job sheet counts the same sheet.
+        yield* sql`
+        UPDATE spec_versions SET inner_blank_width_16ths = 112, inner_blank_length_16ths = 640
+        WHERE id = (SELECT p.spec_version_id FROM works_orders w JOIN parts p ON p.id = w.part_id
+                    WHERE w.wo_no = ${unscored.woNo})
+      `.pipe(Effect.orDie);
+        const own = (yield* proposalFor(unscored.woNo, INNER_SLEEVE_COMPONENT))!;
+        expect(own).toMatchObject({
+          sheetDeckle16ths: 112,
+          sheetChop16ths: 640,
+          numberUp: 1,
+          neededSheets: 100,
+          problem: null,
+        });
+        const ownSheet = yield* production.getJobSheet({ woNo: unscored.woNo });
+        expect(ownSheet.innerSleeve?.board).toMatchObject({
+          sheetDeckle16ths: 112,
+          sheetChop16ths: 640,
+          sheetsRequired: 100,
+        });
       }),
   );
 

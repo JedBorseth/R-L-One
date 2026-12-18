@@ -5,9 +5,9 @@ import { priceOf } from "./quotes-helpers.ts";
 test.use({ storageState: STAFF_STATE });
 
 /**
- * Laminated quotes (docs/quoting.md, "Laminated"): the outer's own inside size, quoting by
- * the blank size (an octagon), and Custom laminated with as many layers as the job needs.
- * Boards are priced with a typed $/MSF, so no price book is needed.
+ * Laminated quotes (docs/quoting.md, "Laminated"): the outer's own inside size, the inner's own
+ * size beside it, quoting by the blank size (an octagon), and Custom laminated with as many
+ * layers as the job needs. Boards are priced with a typed $/MSF, so no price book is needed.
  */
 
 async function save(page: Page) {
@@ -34,22 +34,81 @@ test("a laminated quote is priced by its blank size", async ({ page }) => {
   // Quoting by the blank starts from the blank the outer's style and size lay out.
   const byBlank = page.getByRole("checkbox", { name: "Quote by the blank size" });
   await byBlank.check();
-  const width = page.getByRole("textbox", { name: "Blank width" });
-  const length = page.getByRole("textbox", { name: "Blank length" });
+  const outer = page.getByRole("region", { name: "Outer piece" });
+  const width = outer.getByRole("textbox", { name: "Blank width" });
+  const length = outer.getByRole("textbox", { name: "Blank length" });
   await expect(width).not.toHaveValue("0");
   await expect(page.getByRole("group", { name: "Outer piece style" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Glue tab" })).toHaveCount(0);
 
   await width.fill("40");
   await length.fill("48");
-  await expect(page.getByText(/Cut to the blank: 40 × 48 in/)).toBeVisible();
+  await expect(outer.getByText(/Cut to the blank: 40 × 48 in/)).toBeVisible();
   await expect(selling).not.toHaveValue(byInside);
+
+  // The inner is cut to the outer's blank until it is given its own.
+  const inner = page.getByRole("region", { name: "Inner piece" });
+  await expect(inner.getByText(/Cut to the outer's blank: 40 × 48 in/)).toBeVisible();
+  await inner.getByRole("textbox", { name: "Blank width" }).fill("38");
+  await expect(inner.getByText(/Cut to its own blank: 38 × 48 in/)).toBeVisible();
+  await expect(inner.getByTestId("inner-sheet")).toContainText("Sheet 38 × 48 in");
+  await expect(outer.getByTestId("outer-sheet")).toContainText("Sheet 40 × 48 in");
 
   await save(page);
   await page.reload();
   await expect(byBlank).toBeChecked();
   await expect(width).toHaveValue("40");
   await expect(length).toHaveValue("48");
+  await expect(inner.getByRole("textbox", { name: "Blank width" })).toHaveValue("38");
+});
+
+test("a laminated quote's inner piece has its own size and sheet", async ({ page }) => {
+  await page.goto("/quotes/new");
+  await page.getByRole("button", { name: /^Laminated/ }).click();
+  await expect(page).toHaveURL(/\/quotes\/\d+$/);
+
+  const msf = page.getByRole("textbox", { name: "Your $/MSF" });
+  await msf.nth(0).fill("500");
+  await msf.nth(1).fill("400");
+  const selling = priceOf(page, "1,000");
+  await expect(selling).toHaveValue(/^\$\d/);
+  const same = await selling.inputValue();
+
+  // Two sections, each with its own size and sheet: the inner starts at the outer's size.
+  const outer = page.getByRole("region", { name: "Outer piece" });
+  const inner = page.getByRole("region", { name: "Inner piece" });
+  await expect(inner.getByText("(the outer's size until you change it)")).toBeVisible();
+  const outerSheet = outer.getByTestId("outer-sheet");
+  const innerSheet = inner.getByTestId("inner-sheet");
+  await expect(outerSheet).toContainText(/Sheet .+ up · .+ sheets for/);
+  await expect(innerSheet).toContainText(/Sheet .+ up · .+ sheets for/);
+  const outerBefore = (await outerSheet.textContent()) ?? "";
+  const innerBefore = (await innerSheet.textContent()) ?? "";
+  await expect(inner.getByRole("button", { name: "Same as the outer" })).toHaveCount(0);
+
+  // The outer is 12 × 10 × 8; the inner sleeve 11 × 9 × 7.
+  await inner.getByRole("textbox", { name: "Inside length" }).fill("11");
+  await inner.getByRole("textbox", { name: "Inside width" }).fill("9");
+  await inner.getByRole("textbox", { name: "Inside depth" }).fill("7");
+  await expect(inner.getByText("(its own size)")).toBeVisible();
+  await expect(inner.getByText(/Inside 11 × 9 × 7/)).toBeVisible();
+  // A sleeve's sheet is as wide as its height: each piece's sheet now differs.
+  await expect(innerSheet).toContainText("Sheet 7 × ");
+  await expect(innerSheet).not.toHaveText(innerBefore);
+  await expect(outerSheet).toHaveText(outerBefore);
+  await expect(selling).not.toHaveValue(same);
+
+  await save(page);
+  await page.reload();
+  await expect(inner.getByRole("textbox", { name: "Inside length" })).toHaveValue("11");
+  await expect(inner.getByRole("textbox", { name: "Inside depth" })).toHaveValue("7");
+  await expect(innerSheet).toContainText("Sheet 7 × ");
+
+  // Back to the outer's size: the sheet and price it had.
+  await inner.getByRole("button", { name: "Same as the outer" }).click();
+  await expect(inner.getByText("(the outer's size until you change it)")).toBeVisible();
+  await expect(innerSheet).toHaveText(innerBefore);
+  await expect(selling).toHaveValue(same);
 });
 
 test("a custom laminated quote takes as many layers as the job needs", async ({ page }) => {

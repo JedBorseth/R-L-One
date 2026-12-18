@@ -863,6 +863,24 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         blankLength16ths: 736,
         crossScores16ths: [20, 194, 162, 194, 166],
       });
+      expect(sheet.innerSleeve).toMatchObject({
+        blankWidth16ths: 0,
+        blankLength16ths: 0,
+        crossScores16ths: [],
+      });
+
+      // A sleeve of its own size (a won quote's inner piece): the job sheet carries it.
+      yield* sql`
+        UPDATE spec_versions SET inner_blank_width_16ths = 208, inner_blank_length_16ths = 672,
+               inner_cross_scores_16ths = '{24,176,160,176,136}'
+        WHERE id = ${spec.specVersionId}
+      `;
+      const own = yield* client.getJobSheet({ woNo: job.woNo });
+      expect(own.innerSleeve).toMatchObject({
+        blankWidth16ths: 208,
+        blankLength16ths: 672,
+        crossScores16ths: [24, 176, 160, 176, 136],
+      });
 
       // A plain box has no sleeve.
       const plain = yield* stockJob;

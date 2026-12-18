@@ -593,25 +593,30 @@ floor keeps laminated jobs on an Excel docket workbook. rl-erp's laminated quote
 inner box made to the box inside size with the outer fitted over it, a caliper bigger.
 
 **RL One** makes a laminated box from an outer box and an inner sleeve glued flat to the back
-of the outer's body and folded with it. The spec says only that it has a sleeve
+of the outer's body and folded with it. The spec says that it has a sleeve
 (`inner_sleeve`), which board the sleeve is cut from (a supplier material ordered for the job,
 or a stock sheet), and which route steps make it (`piece` on the route and the job's
-operations). The sleeve has no size of its own: it is always the outer's blank length with
+operations). Unless it has a size of its own, the sleeve is the outer's blank length with
 the outer's cross scores, part for part, and as tall as the outer's depth score
-(`innerSleeveOf`). The docket prints two pages, each one page: the outer with the sleeve
+(`innerSleeveOf`). Since Trello card 53 a sleeve can have its own blank and cross scores
+(`inner_blank_width_16ths`, `inner_blank_length_16ths`, `inner_cross_scores_16ths`, 0 and
+empty for the outer's): estimators quote the inner to its own size, which is almost always
+different, and a won quote's item keeps it. The docket prints two pages, each one page: the outer with the sleeve
 hatched on the back of its body, then the sleeve flat with its board and the steps that make
 it. The sleeve is drawn mirrored, as it lies on the back of the outer (the outer printed side
 down): its glue tab on the left, under the outer's, and its cross scores listed glue tab first.
 A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
-instead. The laminated quote prices both pieces at the same size, the inner always a sleeve
-with the outer's glue tab, and a won quote's spec keeps only the outer's scores (placed on the
-running total, so they add up to the blank) and orders the sleeve's sheets at the outer's
-depth score by blank length. The spec page has a Lamination panel to turn the sleeve on, pick
-its board and mark its steps.
+instead. The laminated quote prices the inner, always a sleeve, at the outer's size with the
+outer's glue tab until staff give it its own inside size and glue tab; a won quote's spec keeps
+the outer's scores (placed on the running total, so they add up to the blank) and orders the
+sleeve's sheets at the outer's depth score by blank length, or at the inner's own blank with its
+own panels. The spec page has a Lamination panel to turn the sleeve on, give it its own size,
+pick its board and mark its steps.
 
-Why: the sleeve is scored where the box is so the laminated blank still folds as a box; any
-size kept apart from the outer's, or worked out with an allowance, can drift from it, and a
-sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_sleeve.sql`;
+Why: the sleeve is scored where the box is so the laminated blank still folds as a box; a
+size kept apart from the outer's can drift from it, and a sleeve 1/8" off does not line up, so
+a sleeve follows the outer unless it is given its own size on purpose. Migrations
+`20261229000000_laminated_inner_sleeve.sql`, `20270202000000_laminated_inner_size.sql`;
 `Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Laminated quotes by the blank size, and with more than two layers
@@ -620,9 +625,10 @@ sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_slee
 laminated exactly two pieces; a piece's size could follow the box inside or be typed.
 
 **RL One** keeps that, but the outer's inside size is always typed (it is never the box inside,
-so the "same as the box inside" tick is gone), and a **Quote by the blank size** tick cuts both
-pieces to one typed blank instead, for octagons and other shapes the box formulas don't lay
-out. A new **Custom laminated** quote type laminates two to eight flat layers cut to one blank,
+so the "same as the box inside" tick is gone), the inner sleeve has its own inside size (the
+outer's until it is changed), and a **Quote by the blank size** tick cuts each piece to a typed
+blank instead (the inner to its own or the outer's), for octagons and other shapes the box
+formulas don't lay out. A new **Custom laminated** quote type laminates two to eight flat layers cut to one blank,
 each on its own board, charging a laminator pass and a glue line for every join; a won one
 becomes a kit of an item per layer.
 
