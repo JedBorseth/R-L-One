@@ -37,16 +37,19 @@ and the screen itself in the middle.
 
 ## Compact view
 
-Turn it on to fit much more on the screen with less scrolling: shorter table rows, smaller page
-titles, and less space around panels, figures and fields. It suits anyone who works in sales
-orders, invoices or shipping all day.
+RL One starts in compact view, the dense, table-like look of the OrderlineBOX screens: short
+table rows with a line between every column, small page titles, and little space around panels,
+figures and fields, so more fits on the screen with less scrolling. An empty list says so in one
+line.
+
+To switch to the roomy look, with bigger rows and more space:
 
 1. Click the **Compact view** button (the rows) at the right of the top bar. Or open the user
-   menu at the bottom of the sidebar and tick **Compact view**, or press ⌘K and run **Compact
+   menu at the bottom of the sidebar and untick **Compact view**, or press ⌘K and run **Compact
    view on or off**.
-2. Do the same again to go back to the roomy look.
+2. Do the same again to go back to compact view.
 
-It is off until you turn it on, it is only for you, and it stays as you left it, on every
+It is on until you turn it off, the choice is only for you, and it stays as you left it, on every
 computer you sign in on. The shop-floor screen, driver mode and everything you print look the
 same either way.
 

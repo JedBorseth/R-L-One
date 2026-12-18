@@ -387,7 +387,7 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
         }),
       );
 
-      it.effect("turns compact view on only for whoever asked", () =>
+      it.effect("turns compact view off only for whoever asked", () =>
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(RlOneRpcs);
           const admin = yield* makeUser(["admin"]);
@@ -397,14 +397,15 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
               as(who),
               Effect.map((p) => p.compactView),
             );
-          expect(yield* compact(user)).toBe(false);
+          // On for everyone to start with.
+          expect(yield* compact(user)).toBe(true);
 
           // Any signed-in role sets their own. There is no way to name someone else: a user id
           // sent along is ignored.
-          const forAdmin = { compact: true, userId: admin.id };
-          expect((yield* client.setCompactView(forAdmin).pipe(as(user))).compactView).toBe(true);
-          expect(yield* compact(user)).toBe(true);
-          expect(yield* compact(admin)).toBe(false);
+          const forAdmin = { compact: false, userId: admin.id };
+          expect((yield* client.setCompactView(forAdmin).pipe(as(user))).compactView).toBe(false);
+          expect(yield* compact(user)).toBe(false);
+          expect(yield* compact(admin)).toBe(true);
 
           // An admin's change to the rest of their preferences keeps it.
           const after = yield* client
@@ -415,10 +416,10 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
               accessHours: null,
             })
             .pipe(as(admin));
-          expect(after).toMatchObject({ printImmediately: true, compactView: true });
+          expect(after).toMatchObject({ printImmediately: true, compactView: false });
 
-          yield* client.setCompactView({ compact: false }).pipe(as(user));
-          expect(yield* compact(user)).toBe(false);
+          yield* client.setCompactView({ compact: true }).pipe(as(user));
+          expect(yield* compact(user)).toBe(true);
         }),
       );
 

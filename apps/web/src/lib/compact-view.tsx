@@ -15,14 +15,17 @@ import { myPreferencesAtom, setCompactViewMutation, staffKey } from "@/rpc/acces
  * them between computers, and mirrored in a cookie, so the server renders the page the way it
  * will stay and nothing jumps on load. It shows as `data-density="compact"` on <html>, which
  * `styles.css` turns into the `compact:` variant and the sizes the shared pieces use.
+ *
+ * It is on unless the person turned it off: office staff work in dense, table-like screens, as
+ * they did in OrderlineBOX. No cookie yet (a new computer) renders compact too.
  */
 
 const COOKIE = "rl-one-compact";
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 const readCookie = createIsomorphicFn()
-  .server(() => getCookie(COOKIE) === "1")
-  .client(() => document.cookie.split("; ").includes(`${COOKIE}=1`));
+  .server(() => getCookie(COOKIE) !== "0")
+  .client(() => !document.cookie.split("; ").includes(`${COOKIE}=0`));
 
 const listeners = new Set<() => void>();
 
