@@ -1,9 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { WorksOrder } from "@rl-one/domain";
+import { type CheckWarning, stockBookingWarnings, type WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, PackageCheckIcon, TriangleAlertIcon } from "lucide-react";
+import { AlertCircleIcon, PackageCheckIcon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useDefaultLocation } from "@/components/app/use-my-defaults";
@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,10 +28,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
+import { jobCheckFactsQuery } from "@/rpc/close-out";
 import { bookToStockAtom, productionKey } from "@/rpc/production";
-import { locationCodesAtom } from "@/rpc/stock";
+import { locationCodesAtom, stockKey } from "@/rpc/stock";
+import { CheckWarnings, LastOffCheck } from "./last-off-check";
 import { PalletQuantities, usePalletSplit } from "./pallet-quantities";
 import { describeFailure } from "./status";
 
@@ -160,12 +164,39 @@ function BookToStockFields({
   }, [waiting]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Close-out checks (docs/departures.md): without what they read, the booking goes unchecked.
+  const { canCall } = useAccess();
+  const factsResult = useAtomValue(
+    queryIf(canCall("jobCheckFacts"), () => jobCheckFactsQuery(job.woNo)),
+  );
+  const facts = AsyncResult.getOrElse(factsResult, () => null);
+  const [ownFinal, setFinal] = useState<boolean | null>(null);
+  const [initials, setInitials] = useState("");
 
   const qty = toNumber(quantity);
   // Pallets follow the quantity until someone types one of their own.
   const split = usePalletSplit(qty, job.palletQty);
-  const warning = stockWarning(job, qty);
-  const ready = split.valid && (warning === null || reason.trim() !== "");
+  // The last of the job when it takes all that was made, and the run is over: its last step is
+  // done or made the job's quantity. Whoever books can say otherwise.
+  const final =
+    ownFinal ??
+    (facts !== null &&
+      qty > 0 &&
+      qty >= job.madeQty - job.bookedToStockQty &&
+      (facts.lastStepDone || job.madeQty >= job.quantity));
+  const made = stockWarning(job, qty);
+  const warnings: ReadonlyArray<CheckWarning> = [
+    ...(made === null ? [] : [{ kind: "over" as const, message: made }]),
+    ...(facts === null || qty <= 0
+      ? []
+      : stockBookingWarnings(facts, {
+          quantity: qty,
+          pallets: split.quantities,
+          final,
+          lastOffInitials: initials,
+        })),
+  ];
+  const ready = split.valid && (warnings.length === 0 || reason.trim() !== "");
 
   const changeQuantity = (text: string) => {
     setOwnQuantity(true);
@@ -178,7 +209,7 @@ function BookToStockFields({
       setError(
         !split.balanced
           ? `The pallets add up to ${formatInteger(split.total)}, not ${formatInteger(qty)}.`
-          : warning !== null && reason.trim() === ""
+          : warnings.length > 0 && reason.trim() === ""
             ? "Say why this stock is going in."
             : "Enter the quantity and what is on each pallet.",
       );
@@ -196,10 +227,13 @@ function BookToStockFields({
         })),
         idempotencyKey,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
-        ...(warning !== null ? { reason: reason.trim() } : {}),
+        ...(warnings.length > 0 ? { reason: reason.trim() } : {}),
         ...(locationCode ? { locationCode } : {}),
+        ...(facts !== null
+          ? { final, ...(final && initials.trim() ? { lastOffInitials: initials.trim() } : {}) }
+          : {}),
       },
-      reactivityKeys: [productionKey],
+      reactivityKeys: [productionKey, stockKey],
     });
     setBusy(false);
     if (Exit.isFailure(exit)) {
@@ -271,27 +305,23 @@ function BookToStockFields({
 
       <PalletQuantities split={split} />
 
-      {warning !== null && (
-        <div className="grid gap-2">
-          <p
-            role="status"
-            className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
-          >
-            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-            {warning}
-          </p>
-          <Field>
-            <FieldLabel htmlFor="stock-reason">Reason</FieldLabel>
-            <Input
-              id="stock-reason"
-              placeholder="Why is this going into stock?"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <FieldDescription>Kept with the receipt.</FieldDescription>
-          </Field>
-        </div>
+      {facts !== null && (
+        <Label className="text-sm font-normal">
+          <Checkbox checked={final} onCheckedChange={(v) => setFinal(v === true)} />
+          The last of the job: nothing more is coming off the machine
+        </Label>
       )}
+      {facts !== null && final && (
+        <LastOffCheck facts={facts} initials={initials} onInitials={setInitials} idPrefix="stock" />
+      )}
+
+      <CheckWarnings
+        warnings={warnings}
+        reason={reason}
+        onReason={setReason}
+        id="stock-reason"
+        placeholder="Why is this going into stock as it is?"
+      />
 
       <div className="flex flex-wrap items-end gap-4">
         {locations.length > 0 && (

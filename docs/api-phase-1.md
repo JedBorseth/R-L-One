@@ -262,7 +262,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
-| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. |
+| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. With `final`, it is checked first (close-out checks): any warning needs a reason, kept on the receipt. |
+| `jobCheckFacts` | What a job's close-out checks read: its board issued and what each sheet gives, the order and its over/under allowance, the item's packing, good and scrap booked, the last-off, and the yield tolerance. |
+| `closeOutJob`, `listJobCloseOuts` | Reconcile a job, planned against actual, in one transaction: board issued, returned or switched (as a substitute), scrap and good booked on its steps, the finished goods' count corrected on its receipts; and the job's reconciliations. |
 | `reverseJobReceipt` | Take a stock receipt back off its pallets while they are untouched. |
 | `amendJobReceipt` | Amend a stock receipt to the quantity it should have been, with a reason: the receipt and its job's stock move together (a decrease comes off the job's undespatched pallets). |
 | `bookProductionBatch` | Batch production bookings (`PCKt033`): up to 100 bookings in one call, each through `bookProduction`'s rules; each line is booked or refused with the reason. |

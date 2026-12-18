@@ -17,7 +17,7 @@ README: what the area is for, its screens and its words.
 - [Code tables](general/code-tables.md): Add, change, retire and restore the small code lists other records refer to (reps, areas, units, tax codes, reasons, stock locations…).
 - [Command menu (⌘K)](general/command-menu.md): Press ⌘K or Ctrl+K to open any screen, find a record by number or name, start a new one, or run an action.
 - [Comments, @mentions and notifications](general/comments-and-notifications.md): Talk about a quote, order, trip or any record on the record itself, @mention someone to tell them, watch a record to hear of its comments and changes, and choose what the bell and your phone tell you.
-- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+- [Company details](general/company-details.md): RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 - [Connect Claude](general/connect-claude.md): Connect RL One to Claude so it can run your daily brief, look things up for you, and make some changes if you allow it, as you, in Claude for Team, Pro or Max, or Claude Code.
 - [Dashboard panels and morning numbers](general/dashboard-panels.md): What each panel and figure on the dashboards shows (late, orders taken, sales, load, stock below minimum, on stop, accounting period, orders by stage, supplier on-time, morning numbers, my orders this week, orders I'm following, quote figures, quote follow-ups, ready to send, lead times).
 - [Day one: Accounts](general/day-one-accounts.md): For accounts staff, what your dashboard shows and the things you'll do most (issue and post invoices, credit notes, supplier invoices, periods and credit overrides).
@@ -167,6 +167,7 @@ README: what the area is for, its screens and its words.
 - [Production report](production/report-production.md): Quantities and hours booked, by day, operator, machine and job, with good per run hour and square feet.
 - [Production valuation](production/report-production-valuation.md): The standard labour and fixed overhead value of what was made, by machine or by job.
 - [Raise a stock job](production/raise-a-stock-job.md): Make an item for stock, with no sales order, using the item's route.
+- [Reconcile a job](production/reconcile-job.md): Put what a job planned against what really happened (board, number up, sheets, good, scrap, pallets) and, in one step, issue or return board, book a board switch, book scrap and correct the stock count.
 - [Record downtime on the tablet](production/floor-downtime.md): Start the downtime clock when the machine is down, with a reason, and go back to run or setup.
 - [Reschedule arrears](production/reschedule-arrears.md): Move steps that were planned before today and are still not done onto one day.
 - [Retire a die or plate](production/retire-a-die-or-plate.md): Take a broken or scrapped die or plate out of use, keep it on record, and free its number.

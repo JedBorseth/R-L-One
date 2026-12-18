@@ -147,8 +147,8 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   /** Why sheets were scrapped (`waste_reason` code). */
   wasteReasonCode: Schema.NullOr(Schema.String),
   /**
-   * Who ran it; on a crew booking, who led the crew. Null only on corrections and on bookings
-   * made before every booking named one.
+   * Who ran it; on a crew booking, who led the crew. Null only on corrections, on what
+   * reconciling a job books, and on bookings made before every booking named one.
    */
   operatorCode: Schema.NullOr(Schema.String),
   /** People on the crew, for hand work booked by crew rather than by hours. */
@@ -1227,6 +1227,15 @@ export const BookToStockInput = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
   /** The stock location the pallets go to (a `location` code). Default WHSE. */
   locationCode: Schema.optionalKey(Code),
+  /**
+   * Close-out checks (`stockBookingWarnings`): given, the booking is checked against the order
+   * and the item's packing, and when `true` (it finishes the job) also against what the board
+   * should give and the last-off check. Any warning then needs `reason`. Omitted, nothing is
+   * checked.
+   */
+  final: Schema.optionalKey(Schema.Boolean),
+  /** Who checked the last box off the machine (print, scores, glue, bundle count). */
+  lastOffInitials: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(10))),
   /** A retried request with the same key returns the first receipt. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });

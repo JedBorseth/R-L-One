@@ -3055,6 +3055,46 @@ the report itself was not used (go-live questionnaire R1). On-time shipping, our
 counts deliveries the same way (latest despatch, no tolerance). `supplierOnTime`,
 `SupplierOnTimeRepo`, `components/dashboard/supplier-on-time.tsx`.
 
+## Close-out checks
+
+**The old system** books a finished job's stock as it is counted, and a job is closed by marking
+it complete. Nothing compares what went to stock with the board issued, the order or the item's
+packing, so a miscount shows up later as wrong stock, a short shipment or a wrong invoice; paper
+bookings and a board switched at the machine were put right by hand, move by move.
+
+**RL One** checks the booking to stock that finishes a job, and gives the office one screen to
+reconcile it (the user guide's `production/book-to-stock.md` and `production/reconcile-job.md`):
+
+- **Soft checks, on the floor tablet and in the office alike** (`stockBookingWarnings`). The
+  booking says whether it is the last of the job (ticked when it takes all that was made and the
+  run is over). Only the last one is checked against what the board issued should give (sheets ×
+  number up, within the tolerance in Setup › Company, 5% unless changed), the order's
+  under-allowance, the pallet count the item's packing makes, and the last-off check
+  (initials; a photo for a sample or a new item). Every booking is checked against the order's
+  over-allowance and pallets fuller than the item's. Each check only warns: a reason lets the
+  booking through, and the reason and the warnings stay with the receipt and on the job's History.
+- **The shop floor may add a photo to a job** (`production.book`), but not rename or delete one
+  ([attachments.md](attachments.md)).
+- **Reconcile job is the office's** (`production.edit`), the last step before Complete job.
+  Planned against actual (board, number up, sheets, good, scrap, pallets), and saving makes the
+  moves in one transaction: board issued or returned, a board switch returned and issued as a
+  substitute (yield then uses its number up), scrap booked, the finished goods' count corrected
+  on the job's receipts. A variance over the tolerance, a board switch or any other warning
+  needs a reason. Each reconciliation is kept (`job_close_outs`) and shown on the job's History.
+- **Good on the last step is only raised to match the count**, never lowered: what the machine
+  was booked with stays as it was booked. Stock booked beyond it (as when the floor booked on
+  paper) is booked on the last step, and names who ran it when nothing was booked there.
+- **Stock already shipped is not taken back.** The count can come down only by what is still in
+  stock from the job; beyond that the reconciliation is refused and nothing changes. Goods that
+  have left come back through a customer return, which keeps the despatch and invoice right.
+- **Not done: saving the actual figures to the item.** Raising a new item version needs the
+  number out across and along the new sheet, not only a total up, and a new version goes back
+  through approval; the item's production sheet is edited in Edit item.
+
+Why: a Trello card from the office asked for a final check before booking to stock, and for
+planned against actual with paper bookings and board switches put right in one step.
+`CloseOut.ts`, `JobCloseOutService`, `components/production/reconcile-job.tsx`.
+
 ## Samples are made on a job of their own
 
 **The old system** keeps a Samples List (`PCKe023`): what was asked for and the customer's answer.

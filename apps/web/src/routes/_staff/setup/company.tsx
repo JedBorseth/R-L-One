@@ -1,5 +1,9 @@
 import { useAtomSet } from "@effect/atom-react";
-import { type CompanySettings, MAX_BOARD_OVERAGE_PCT } from "@rl-one/domain";
+import {
+  type CompanySettings,
+  MAX_BOARD_OVERAGE_PCT,
+  MAX_YIELD_TOLERANCE_PCT,
+} from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
@@ -49,6 +53,7 @@ interface CompanyValues {
   paymentInstructions: string;
   revenueTarget: string;
   overagePct: string;
+  yieldTolerancePct: string;
 }
 
 const ADDRESS_LINES = 4;
@@ -77,6 +82,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           ? ""
           : String(settings.revenuePerLabourHourTarget),
       overagePct: String(settings.stockBoardOveragePct),
+      yieldTolerancePct: String(settings.yieldTolerancePct),
     } as CompanyValues,
     onSubmit: async ({ value }) => {
       setError(null);
@@ -107,6 +113,20 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         );
         return;
       }
+      const toleranceText = value.yieldTolerancePct.trim().replace(/%$/, "").trim();
+      const yieldTolerancePct = toleranceText === "" ? 0 : Number(toleranceText);
+      if (
+        !(
+          Number.isFinite(yieldTolerancePct) &&
+          yieldTolerancePct >= 0 &&
+          yieldTolerancePct <= MAX_YIELD_TOLERANCE_PCT
+        )
+      ) {
+        setError(
+          `The yield tolerance is a percentage from 0 to ${MAX_YIELD_TOLERANCE_PCT}, such as 5.`,
+        );
+        return;
+      }
       const exit = await save({
         payload: {
           name: value.name.trim(),
@@ -121,6 +141,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           paymentInstructions: value.paymentInstructions.trim(),
           ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
           stockBoardOveragePct: overagePct,
+          yieldTolerancePct,
         },
         reactivityKeys: [companyKey],
       });
@@ -253,6 +274,19 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
                   inputMode="decimal"
                   autoComplete="off"
                 />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section
+          title="Checking finished jobs"
+          description="Booking a job's last to stock, and reconciling it, asks why when its good and scrap are further than this from what the board issued should give (sheets times the number up)."
+        >
+          <div className="max-w-xs">
+            <form.AppField name="yieldTolerancePct">
+              {(f) => (
+                <f.TextField label="Yield tolerance (%)" inputMode="decimal" autoComplete="off" />
               )}
             </form.AppField>
           </div>

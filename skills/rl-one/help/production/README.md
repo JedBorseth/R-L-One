@@ -50,6 +50,7 @@ Shop floor staff see jobs and stock but no prices, costs or customer contact det
 - [Book production in the office](book-production.md), [correct a booking](correct-a-booking.md).
 - [Book finished goods to stock](book-to-stock.md), and amend or reverse a receipt.
 - [Print pallet labels](pallet-labels.md).
+- [Reconcile a job](reconcile-job.md): planned against actual before it is completed.
 - [Complete, close out or reopen a job](complete-a-job.md).
 - [Edit, re-plan or cancel a job](edit-replan-cancel-a-job.md).
 - [Change a job's route](change-a-job-route.md): add, move, remove or tick steps.

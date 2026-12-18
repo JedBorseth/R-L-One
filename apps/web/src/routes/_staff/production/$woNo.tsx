@@ -28,6 +28,7 @@ import {
   PlusIcon,
   PrinterIcon,
   RotateCcwIcon,
+  ScaleIcon,
   SearchXIcon,
   TagIcon,
   TriangleAlertIcon,
@@ -74,6 +75,7 @@ import {
 } from "@/components/production/job-plan-dialogs";
 import { SampleBadge, sampleText } from "@/components/production/job-sample";
 import { OperationRoute } from "@/components/production/operation-route";
+import { ReconcileJobDialog, ReconciliationsPanel } from "@/components/production/reconcile-job";
 import {
   AddOperationDialog,
   ChangeMachineDialog,
@@ -178,6 +180,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
   const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
   const kitResult = useAtomValue(kitProgressQuery(job.woNo));
   const kit = AsyncResult.isSuccess(kitResult) ? kitResult.value : null;
   // A kit job's stock comes from assembling its components, not from booking to stock.
@@ -215,6 +218,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         job.status !== "cancelled" &&
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
+  // Reconcile job: planned against actual, the office's last step before Complete job.
+  const canReconcile =
+    canCall("closeOutJob") &&
+    job.status !== "cancelled" &&
+    !AsyncResult.isInitial(kitResult) &&
+    !isKitJob;
   const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
   const canReopen = canCall("reopenWorksOrder") && job.status === "complete";
   const canEditJob = canCall("updateWorksOrder") && outstanding;
@@ -379,6 +388,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               <Button variant="outline" onClick={() => setReplanOpen(true)}>
                 <CalendarClockIcon />
                 Re-plan dates
+              </Button>
+            )}
+            {canReconcile && (
+              <Button variant="outline" onClick={() => setReconcileOpen(true)}>
+                <ScaleIcon />
+                Reconcile job
               </Button>
             )}
             {canComplete && (
@@ -668,6 +683,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         )}
       </Panel>
 
+      <ReconciliationsPanel woNo={job.woNo} />
+
       {job.leftovers.length > 0 && (
         <Panel
           title="Leftover stock"
@@ -714,6 +731,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
       <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
       <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
+      <ReconcileJobDialog job={job} open={reconcileOpen} onOpenChange={setReconcileOpen} />
       <ReopenJobDialog job={job} open={reopenOpen} onOpenChange={setReopenOpen} />
       <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
       <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />

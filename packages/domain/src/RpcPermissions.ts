@@ -359,6 +359,11 @@ export const RPC_PERMISSIONS = {
   completeWorksOrder: "production.edit",
   reopenWorksOrder: "production.edit",
   cancelWorksOrder: "production.edit",
+  // Close-out checks: what booking to stock is checked against, and reconciling a job in the
+  // office (it issues, returns and books, so it is office production work).
+  jobCheckFacts: "production.view",
+  listJobCloseOuts: "production.view",
+  closeOutJob: "production.edit",
   // Shop-floor timers: a stopped timer is a booking. Putting one right is the office's.
   floorOperator: "production.view",
   linkMyOperator: "production.book",

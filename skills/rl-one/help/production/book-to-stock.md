@@ -22,11 +22,39 @@ tablet: **Book to stock**. Production → Show **To book to stock** lists every 
 2. **What goes on each pallet**: starts as full pallets of the item's pallet quantity and a part
    pallet for the rest (1,000 at 300 a pallet is 300, 300, 300, 100). Change any pallet, add or
    remove pallets. They must add up to the quantity.
-3. **Reason**: asked only when you book more than the job has made. Kept with the receipt.
-4. **Location**: where the pallets go (blank is the main warehouse).
-5. Tick **Print pallet labels** to go straight to the labels. The tick is remembered on this
+3. **The last of the job**: ticked when you book all that was made and the run is over. Untick
+   it if more is coming off the machine. The last booking is checked (below).
+4. **Last-off checked by**: on the last booking, the initials of whoever checked the last box
+   off the machine: print, scores, glue and bundle count. For a sample job or a new item, press
+   **Add photo** and take a picture of it; it is kept in the job's Documents.
+5. **Reason**: asked when a check warns (below), or when you book more than the job has made.
+   Kept with the receipt and shown on the job's History.
+6. **Location**: where the pallets go (blank is the main warehouse).
+7. Tick **Print pallet labels** to go straight to the labels. The tick is remembered on this
    computer.
-6. **Notes** (optional), then **Book to stock**.
+8. **Notes** (optional), then **Book to stock**.
+
+## The checks
+
+They only warn: give a reason and the booking goes through. Or put the figures right. Every
+booking warns when:
+
+- the stock would be **over the order** and its over-allowance;
+- a pallet holds **more than the item's pallet quantity**.
+
+The last of the job also warns when:
+
+- good and scrap are further than the **yield tolerance** (Setup → Company, 5% unless changed)
+  from what the board issued gives: "120 sheets × 2 up = 240 expected, booking 180 + 10 scrap:
+  50 unaccounted for";
+- the stock is **short of the order** less its under-allowance;
+- the **pallet count** is not what the item's pallet quantity makes, or a pallet is not whole
+  bundles;
+- nobody has put their initials to the **last-off check**, or a sample job or new item has **no
+  photo** of it.
+
+Figures the office has to correct afterwards (board used, a board switch, a recount) are put
+right with [Reconcile job](reconcile-job.md).
 
 ## Amend or reverse a receipt
 
@@ -56,4 +84,5 @@ by itself, and booking stock twice now asks for a reason.
 ## Related
 
 - [Print pallet labels](pallet-labels.md)
+- [Reconcile a job](reconcile-job.md)
 - [Complete, close out or reopen a job](complete-a-job.md)

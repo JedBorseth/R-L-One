@@ -360,6 +360,9 @@ test.describe("at the tablet", () => {
     await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
     await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("60");
     await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("40");
+    // The last of the job: the close-out checks ask for a reason when something is off.
+    await expect(stock.getByRole("checkbox", { name: /The last of the job/ })).toBeChecked();
+    await stock.getByRole("textbox", { name: "Reason" }).fill("ZZ checked on the floor");
     await stock.getByRole("button", { name: "Book to stock" }).click();
     await expect(stock).toBeHidden();
     await expect(finished).toContainText("100 of 100 in stock");

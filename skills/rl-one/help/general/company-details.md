@@ -1,6 +1,6 @@
 ---
 title: Company details
-summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
+summary: RL Packaging's name, address, contact details, tax registrations, payment details, the stock board overage, the yield tolerance for finished jobs and the revenue-per-labour-hour target, as printed on invoices, credit notes and BOLs.
 screens: ["/setup/company"]
 roles: [admin, manager, sales, estimating, production, purchasing, accounts, readonly]
 ---
@@ -28,6 +28,10 @@ Setup → **Company**. Anyone who can view setup can look; **only an Admin can c
   sheets is issued this many percent more sheets than it needs, rounded up, unless whoever
   issues it chooses another percent for the job. Board bought for a job gets none. 0 issues
   exactly what jobs need; up to 10, the most that can be chosen. See [Issue board to a job](../production/issue-board.md).
+- **Checking finished jobs**: **Yield tolerance (%)**, 5 unless changed, up to 50. When a job's
+  last booking to stock, or its reconciliation, is further than this from what the board issued
+  should give (sheets × number up), whoever books it is asked why. See
+  [Book to stock](../production/book-to-stock.md) and [Reconcile a job](../production/reconcile-job.md).
 - **Morning numbers**: **Revenue per labour hour target ($)**, which the dashboard compares
   with invoiced goods per labour hour booked, month to date. Leave it empty for no target.
   Only shown to staff who can see selling prices.

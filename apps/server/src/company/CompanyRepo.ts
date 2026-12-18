@@ -19,6 +19,7 @@ const SELECT = `
          payment_instructions AS "paymentInstructions",
          revenue_per_labour_hour_target::float8 AS "revenuePerLabourHourTarget",
          stock_board_overage_pct::float8 AS "stockBoardOveragePct",
+         yield_tolerance_pct::float8 AS "yieldTolerancePct",
          updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
@@ -66,7 +67,7 @@ export class CompanyRepo extends Context.Service<
           INSERT INTO company_settings (id, name, address_lines, city, region, postcode, country,
                                         phone, email, tax_registrations, payment_instructions,
                                         revenue_per_labour_hour_target, stock_board_overage_pct,
-                                        updated_at, updated_by)
+                                        yield_tolerance_pct, updated_at, updated_by)
           VALUES (true, ${name},
                   ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
                   ${input.city.trim()}, ${input.region.trim()}, ${input.postcode.trim()},
@@ -74,7 +75,8 @@ export class CompanyRepo extends Context.Service<
                   ${JSON.stringify(registrations)}::jsonb,
                   ${input.paymentInstructions?.trim() ?? ""},
                   ${input.revenuePerLabourHourTarget ?? null},
-                  ${input.stockBoardOveragePct ?? 5}, now(), ${updatedBy})
+                  ${input.stockBoardOveragePct ?? 5}, ${input.yieldTolerancePct ?? 5}, now(),
+                  ${updatedBy})
           ON CONFLICT (id) DO UPDATE SET
             name = excluded.name, address_lines = excluded.address_lines, city = excluded.city,
             region = excluded.region, postcode = excluded.postcode, country = excluded.country,
@@ -91,6 +93,10 @@ export class CompanyRepo extends Context.Service<
               CASE WHEN ${input.stockBoardOveragePct === undefined}
                    THEN company_settings.stock_board_overage_pct
                    ELSE excluded.stock_board_overage_pct END,
+            yield_tolerance_pct =
+              CASE WHEN ${input.yieldTolerancePct === undefined}
+                   THEN company_settings.yield_tolerance_pct
+                   ELSE excluded.yield_tolerance_pct END,
             updated_at = excluded.updated_at,
             updated_by = excluded.updated_by
         `.pipe(Effect.orDie);
