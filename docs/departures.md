@@ -2186,6 +2186,26 @@ with the glue tab on the smaller width panel ("Slotted blanks" above); one geome
 and specs keeps a spec's blank equal to the quote's. Migration
 `20261230040000_styles_flutes_spec_costing.sql`; `seedSpecCosting`, `SpecCostingRepo.fillNew`.
 
+## Edit item recalculates the blank unless it is typed over
+
+**The old system** works a specification's blank out again when staff press `Dimensions`, and
+its costing screen has `UpdateComponents` ("Update Blank Sizes - Are You Sure?") to override the
+blank sizes and `UpdateScores` / `ResetScores` for the scores
+([01-sales-estimating.md](functional/01-sales-estimating.md) 2.7, 3). Scores are typed as text.
+
+**RL One** works the blank, scores and ordered sheet out again on Edit item whenever the style,
+a size, the glue flap, the number out or the trim changes, on the quote engine (`specBlankOf`,
+so an item and a quote for the same box agree). A value staff type over is kept and flagged
+manual (`spec_versions.blank_manual`, `scores_manual`, `sheet_manual`), with Recalculate. A
+flag is NULL on versions saved before RL One kept it: Edit item shows such a value as manual
+where it differs from the calculation, and saves the flag. An item with no ordered sheet keeps
+none (the job sheet already works it out from the blank). Scores are a row each.
+
+Why: staff asked (Trello, Edit item) for the blank never to be left out of step with the box by
+accident, without losing a blank they set on purpose. Existing items keep their stored blanks:
+this release changes none of them by itself. Migration
+`20270122000000_spec_calc_overrides.sql`.
+
 ## Specs are costed on the quote engine
 
 **The old system** costs a spec from its board's price per 1000 ft² band (in the supplier's

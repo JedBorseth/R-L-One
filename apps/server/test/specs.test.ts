@@ -327,6 +327,36 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps whether the blank, scores and sheet were typed over, into a new version", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+
+      // Saved before RL One kept it: neither calculated nor manual.
+      const before = yield* rpc.getSpec({ specNo: spec.specNo });
+      expect([before.blankManual, before.scoresManual, before.sheetManual]).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      const saved = yield* rpc.updateSpecVersion({
+        specNo: spec.specNo,
+        blankManual: true,
+        scoresManual: false,
+        sheetManual: false,
+      });
+      expect([saved.blankManual, saved.scoresManual, saved.sheetManual]).toEqual([
+        true,
+        false,
+        false,
+      ]);
+      yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+      const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "ZZ" });
+      expect([next.versionNo, next.blankManual, next.scoresManual]).toEqual([2, true, false]);
+    }),
+  );
+
   it.effect("keeps a laminated item's inner sleeve and its board, and copies them", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
