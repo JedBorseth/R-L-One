@@ -276,8 +276,10 @@ registrations → New registration:
 - **Supported account types:** this organizational directory only (single tenant).
 - **Redirect URIs (Web):** `<site>/api/auth/callback/microsoft` for each site:
   - `http://localhost/api/auth/callback/microsoft` (local dev; Microsoft ignores the port on localhost)
-  - staging: `https://rl-one-staging.rlpackaging.workers.dev/api/auth/callback/microsoft`
-  - production: `https://rl-one.rlpackaging.workers.dev/api/auth/callback/microsoft`
+  - staging: `https://staging.rl-one.com/api/auth/callback/microsoft`
+  - production: `https://rl-one.com/api/auth/callback/microsoft`
+
+  (The sites' `workers.dev` addresses only redirect to these: [ci.md](ci.md#domains).)
 - **API permissions:** the default `User.Read` is enough. Grant admin consent if users can't
   consent themselves.
 - **Certificates & secrets:** a client secret lasts at most 24 months. Sign-in stops when it
